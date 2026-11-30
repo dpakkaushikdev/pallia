@@ -16,3 +16,5 @@ os.environ["SUPABASE_URL"] = ""
 os.environ["SUPABASE_KEY"] = ""
 # Nor Truein: with the real key the driver master would be replaced from the live staff list.
 os.environ["TRUEIN_SUBSCRIPTION_KEY"] = ""
+os.environ["TRUEIN_ACCESS_KEY_ID"] = ""
+os.environ["TRUEIN_SECRET_ACCESS_KEY"] = ""

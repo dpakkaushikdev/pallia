@@ -84,6 +84,7 @@ def rows_from_truein(staff: list[dict], old_rows: list[DriverRow]) -> list[Drive
             father_name=_text(person.get("father_name"), 120), email=_text(person.get("email"), 254),
             status="Active" if str(person.get("status") or "").strip().lower() == "active" else "Deactive",
             department=_text(person.get("department"), 80), date_of_joining=_date(person.get("joining_date")),
+            gender=_text(person.get("gender"), 10).upper(), shift=_text(person.get("shift_code"), 80),
             dl_number=_licence_number(person),
             **({field: getattr(old, field) for field in KEPT_FIELDS} if old else {}),
         ))

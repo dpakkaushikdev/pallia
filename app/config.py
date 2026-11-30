@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     # Truein (attendance system) "API Access Key"; the EEE-Taxi driver master is copied from its staff list.
     truein_subscription_key: str = ""
+    # Truein's second key pair, for its token APIs: the attendance summary behind the HR salary sheet.
+    truein_access_key_id: str = ""
+    truein_secret_access_key: str = ""
     gemini_model: str = "gemini-2.0-flash"
 
     # --- TMS ---

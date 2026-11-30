@@ -1,0 +1,266 @@
+"""HR salary sheet: pay for the days a driver was present, from Truein's attendance summary."""
+import io
+from datetime import date
+
+import pytest
+from fastapi.testclient import TestClient
+from openpyxl import load_workbook
+
+from app.database import SessionLocal
+from app.main import app
+from app.models import EeeTaxiDriverMaster, User, UserRole
+from app.services import truein
+from app.services.auth import get_password_hash
+from app.services.eee_taxi_drivers import DriverRow
+from app.services.eee_taxi_salary import salary_sheet
+
+SHIFTS = [{"shiftCode": "ETS MORNING 8AM", "shiftName": "ETS MORNING 8AM ", "duration": "12:00"},
+          {"shiftCode": "ETS Morning 9AM", "shiftName": "ETS Morning 9AM", "duration": "15:00"},
+          {"shiftCode": "ETS Morning 8AM F", "shiftName": "ETS Morning 8AM F", "duration": "11:00"}]
+NOV_1, NOV_10, NOV_30 = date(2026, 11, 1), date(2026, 11, 10), date(2026, 11, 30)
+
+
+def _driver(truein_id="EEED/VK/9001", shift="ETS MORNING 8AM", gender="M", name="TEST DRIVER", joined="01/01/2024"):
+    return DriverRow(name=name, truein_id=truein_id, shift=shift, gender=gender, status="Active", date_of_joining=joined)
+
+
+def _attendance(emp_id="EEED/VK/9001", present=26, category="12 hours", **more):
+    return {"emp_id": emp_id, "name": "TEST DRIVER", "present_days": present, "absent_days": 0,
+            "worked_hours": "312:00", "category": category, "department": "ETS", **more}
+
+
+def _one(present, driver=None, attendance=None, start=NOV_1, end=NOV_30, today=date(2026, 12, 1)):
+    driver = driver or _driver()
+    attendance = attendance or _attendance(emp_id=driver.truein_id, present=present)
+    [row] = salary_sheet([attendance], [driver], SHIFTS, start, end, today)["rows"]
+    return row
+
+
+def test_a_12_hour_driver_present_every_working_day_gets_the_full_salary_and_the_attendance_incentive():
+    row = _one(26)   # November has 30 days; a 12-hour driver has 4 weekly offs
+
+    assert (row["shift_hours"], row["target_days"], row["base_salary"]) == (12, 26, 20000)
+    assert (row["attendance_pay"], row["incentive"], row["incentive_status"], row["total"]) == (20000, 3000, "Earned", 23000)
+
+
+def test_pay_is_for_the_days_present_only():
+    row = _one(13)
+
+    assert row["attendance_pay"] == 10000 and row["incentive"] == 0 and row["total"] == 10000
+    assert row["incentive_status"] == "Not earned" and "13 days short" in row["incentive_note"]
+
+
+def test_a_half_day_counts_as_half():
+    assert _one(25.5)["attendance_pay"] == 19615   # 20,000 / 26 x 25.5, to the rupee
+
+
+def test_a_15_hour_driver_has_8_weekly_offs_so_22_days_in_a_30_day_month():
+    row = _one(22, driver=_driver(shift="ETS Morning 9AM"))
+
+    assert (row["shift_hours"], row["target_days"], row["attendance_pay"], row["incentive"]) == (15, 22, 20000, 3000)
+
+
+def test_targets_follow_the_length_of_the_month():
+    december = dict(start=date(2026, 12, 1), end=date(2026, 12, 31), today=date(2027, 1, 2))
+
+    assert _one(27, **december)["target_days"] == 27
+    assert _one(23, driver=_driver(shift="ETS Morning 9AM"), **december)["target_days"] == 23
+
+
+def test_nips_drivers_have_a_base_of_21000():
+    row = _one(26, driver=_driver(truein_id="EEED/VK/NIPS/9002"))
+
+    assert (row["group"], row["base_salary"], row["attendance_pay"]) == ("NIPS", 21000, 21000)
+
+
+def test_tata_play_drivers_get_1000_for_attendance():
+    row = _one(26, driver=_driver(truein_id="EEED/TP/9003"))
+
+    assert (row["group"], row["incentive"], row["total"]) == ("Tata Play", 1000, 21000)
+
+
+def test_days_worked_beyond_the_target_are_paid_at_the_same_day_rate_and_shown():
+    row = _one(27)
+
+    assert row["extra_days"] == 1 and row["attendance_pay"] == 20769
+
+
+def test_part_of_a_month_pays_those_days_and_says_whether_the_incentive_is_still_on_track():
+    on_track = _one(8, end=NOV_10, today=date(2026, 11, 15))    # 2 days off out of the 4 allowed
+    missed = _one(5, end=NOV_10, today=date(2026, 11, 15))      # 5 days off already
+
+    assert (on_track["days_in_range"], on_track["attendance_pay"], on_track["incentive"]) == (10, 6154, 0)
+    assert on_track["incentive_status"] == "On track" and missed["incentive_status"] == "Missed"
+    assert on_track["total"] == 6154
+
+
+def test_a_range_that_does_not_start_on_the_1st_cannot_judge_the_incentive():
+    row = _one(3, start=date(2026, 11, 10), end=date(2026, 11, 12), today=date(2026, 11, 15))
+
+    assert (row["days_in_range"], row["attendance_pay"], row["incentive_status"]) == (3, 2308, "Full month needed")
+
+
+def test_on_the_last_day_itself_the_month_is_not_over_so_nothing_is_decided_yet():
+    today = date(2026, 11, 30)
+    one_short = _one(25, end=NOV_30, today=today)   # 25 so far; today's punch may still make it 26
+    already_out = _one(22, end=NOV_30, today=today)
+
+    assert salary_sheet([], [], SHIFTS, NOV_1, NOV_30, today)["full_month"] is False
+    assert (one_short["incentive_status"], one_short["incentive"]) == ("On track", 0)
+    assert already_out["incentive_status"] == "Missed"
+    assert _one(25, end=NOV_30, today=date(2026, 12, 1))["incentive_status"] == "Not earned"   # decided the next day
+
+
+def test_a_person_listed_under_two_sites_keeps_the_attendance_with_more_days():
+    rows = salary_sheet([_attendance(present=0), _attendance(present=26)], [_driver()], SHIFTS, NOV_1, NOV_30,
+                        date(2026, 12, 1))["rows"]
+
+    assert len(rows) == 1 and rows[0]["attendance_pay"] == 20000 and "two sites" in rows[0]["to_check"]
+
+
+def test_odd_ids_and_shifts_are_still_paid_and_noted():
+    no_slashes = _one(26, driver=_driver(truein_id="EEED9005"))
+    ten_hours = salary_sheet([_attendance(present=26)], [_driver(shift="TEN")],
+                             [{"shiftCode": "TEN", "shiftName": "TEN", "duration": "10:00"}], NOV_1, NOV_30,
+                             date(2026, 12, 1))["rows"][0]
+    not_a_number = _one(0, attendance=_attendance(present="nan"))
+
+    assert (no_slashes["group"], no_slashes["attendance_pay"]) == ("Driver", 20000)
+    assert ten_hours["target_days"] == 26 and "10-hour shift has no rule" in ten_hours["to_check"]
+    assert not_a_number["attendance_pay"] == 0
+
+
+def test_things_hr_should_look_at_are_noted_on_the_row():
+    mismatch = _one(20, attendance=_attendance(present=20, category="15 hours"))
+    man_on_female_shift = _one(20, driver=_driver(shift="ETS Morning 8AM F"))
+    unknown_shift = _one(20, driver=_driver(shift="NEW SHIFT"))
+    not_in_master = salary_sheet([_attendance(emp_id="EEED/VK/9999")], [], SHIFTS, NOV_1, NOV_30, date(2026, 12, 1))["rows"][0]
+
+    assert "Truein category says 15 hours" in " ".join(mismatch["notes"])
+    assert man_on_female_shift["shift_hours"] == 11 and "11-hour shift" in " ".join(man_on_female_shift["notes"])
+    assert "category" not in " ".join(man_on_female_shift["notes"])   # Truein has no 11-hour category to disagree with
+    woman_on_female_shift = _one(20, driver=_driver(shift="ETS Morning 8AM F", gender="F"))
+    assert woman_on_female_shift["notes"] == [] and woman_on_female_shift["target_days"] == 26
+    assert unknown_shift["shift_hours"] == 12 and "Shift not found" in " ".join(unknown_shift["notes"])
+    assert "Not in the driver master" in " ".join(not_in_master["notes"])
+
+
+def test_staff_who_are_not_drivers_show_attendance_but_no_salary():
+    row = _one(20, driver=_driver(truein_id="EEECO9004"))
+
+    assert row["group"] == "Staff" and row["base_salary"] is None and row["total"] is None
+
+
+def test_totals_add_up_and_a_range_across_two_months_is_refused():
+    drivers = [_driver(), _driver(truein_id="EEED/TP/9003", name="SECOND")]
+    sheet = salary_sheet([_attendance(present=26), _attendance(emp_id="EEED/TP/9003", present=13)], drivers, SHIFTS,
+                         NOV_1, NOV_30, date(2026, 12, 1))
+
+    assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "incentive": 3000, "total": 33000, "to_check": 0}
+    with pytest.raises(ValueError, match="one month"):
+        salary_sheet([], [], SHIFTS, date(2026, 10, 25), date(2026, 11, 5), date(2026, 12, 1))
+
+
+# ---- the HR page's API ----
+
+HR = "/api/eee-taxi/hr/salary"
+
+
+def _user(email, role, permissions):
+    with SessionLocal() as db:
+        db.query(User).filter(User.email == email).delete()
+        db.add(User(email=email, hashed_password=get_password_hash("Password123"), role=role, is_active=True,
+                    permissions=permissions))
+        db.commit()
+
+
+@pytest.fixture()
+def client(monkeypatch):
+    monkeypatch.setattr(truein, "has_timesheet_keys", lambda: True)
+    monkeypatch.setattr(truein, "fetch_shifts", lambda: SHIFTS)
+    monkeypatch.setattr(truein, "fetch_timesheet_summary", lambda start, end: [_attendance(present=8)])
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            db.query(EeeTaxiDriverMaster).delete()
+            db.add(EeeTaxiDriverMaster(id=1, rows=[_driver().model_dump()]))
+            db.commit()
+        yield c
+        with SessionLocal() as db:
+            db.query(EeeTaxiDriverMaster).delete()
+            db.query(User).filter(User.email.like("salary-%@test.com")).delete(synchronize_session=False)
+            db.commit()
+
+
+def _headers(client, email, role=UserRole.USER, permissions=("eee_taxi", "eee_hr")):
+    _user(email, role, list(permissions))
+    token = client.post("/api/auth/login", json={"email": email, "password": "Password123"}).json()["access_token"]
+    return {"Authorization": "Bearer " + token}
+
+
+def test_the_salary_sheet_needs_the_hr_permission(client):
+    assert client.get(HR, params={"from": "2026-11-01", "to": "2026-11-10"}).status_code == 401
+    billing_only = _headers(client, "salary-billing@test.com", permissions=("eee_taxi",))
+    assert client.get(HR, params={"from": "2026-11-01", "to": "2026-11-10"}, headers=billing_only).status_code == 403
+
+
+def test_an_hr_only_user_belongs_to_eee_taxi_and_reads_the_sheet(client):
+    headers = _headers(client, "salary-hr@test.com", permissions=("eee_hr",))
+
+    me = client.get("/api/auth/me", headers=headers).json()
+    reply = client.get(HR, params={"from": "2026-11-01", "to": "2026-11-10"}, headers=headers)
+
+    assert me["business"] == "eee_taxi"
+    assert reply.status_code == 200, reply.text
+    body = reply.json()
+    assert body["from"] == "2026-11-01" and body["to"] == "2026-11-10" and body["full_month"] is False
+    assert body["rows"][0]["truein_id"] == "EEED/VK/9001" and body["rows"][0]["attendance_pay"] == 6154
+
+
+def test_bad_dates_are_refused_with_a_plain_message(client):
+    headers = _headers(client, "salary-hr@test.com")
+
+    two_months = client.get(HR, params={"from": "2026-10-25", "to": "2026-11-05"}, headers=headers)
+    backwards = client.get(HR, params={"from": "2026-11-10", "to": "2026-11-01"}, headers=headers)
+    future = client.get(HR, params={"from": "2099-01-01", "to": "2099-01-05"}, headers=headers)
+
+    assert two_months.status_code == 400 and "one month" in two_months.json()["detail"]
+    assert backwards.status_code == 400 and future.status_code == 400
+
+
+def test_a_truein_failure_is_reported_not_shown_as_an_empty_sheet(client, monkeypatch):
+    def refuse(start, end):
+        raise truein.TrueinError("Truein said: Too many requests")
+    monkeypatch.setattr(truein, "fetch_timesheet_summary", refuse)
+
+    reply = client.get(HR, params={"from": "2026-11-01", "to": "2026-11-10"}, headers=_headers(client, "salary-hr@test.com"))
+
+    assert reply.status_code == 502 and "Too many requests" in reply.json()["detail"]
+
+
+def test_a_to_date_after_today_is_read_up_to_today(client, monkeypatch):
+    from app.services.eee_taxi_mis_query import ist_today
+    asked = {}
+    monkeypatch.setattr(truein, "fetch_timesheet_summary",
+                        lambda start, end: asked.update(end=end) or [_attendance(present=1)])
+    today = ist_today()
+    month_end = today.replace(day=28)   # every month has a 28th; when today is past it, nothing is clamped
+    headers = _headers(client, "salary-hr@test.com")
+
+    reply = client.get(HR, params={"from": today.replace(day=1).isoformat(), "to": max(today, month_end).isoformat()},
+                       headers=headers)
+
+    assert reply.status_code == 200, reply.text
+    assert asked["end"] <= today and reply.json()["to"] == asked["end"].isoformat()
+
+
+def test_the_sheet_downloads_as_excel_with_numbers_that_add_up(client):
+    headers = _headers(client, "salary-hr@test.com")
+
+    reply = client.get(HR + "/export", params={"from": "2026-11-01", "to": "2026-11-10"}, headers=headers)
+
+    assert reply.status_code == 200, reply.text
+    assert reply.headers["content-disposition"].startswith('attachment; filename="Salary_2026-11-01_to_2026-11-10')
+    rows = list(load_workbook(io.BytesIO(reply.content)).active.iter_rows(values_only=True))
+    header = rows[0]
+    assert rows[1][header.index("Truein ID")] == "EEED/VK/9001"
+    assert rows[1][header.index("Pay for days present")] == 6154    # a number, so Excel can add the column

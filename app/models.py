@@ -124,7 +124,7 @@ class User(Base):
         role = getattr(self.role, "value", self.role)
         if role == UserRole.ADMIN.value:
             return "both"
-        return "eee_taxi" if "eee_taxi" in (self.permissions or []) else "pallia"
+        return "eee_taxi" if {"eee_taxi", "eee_hr"} & set(self.permissions or []) else "pallia"
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<User {self.email} role={self.role} active={self.is_active}>"

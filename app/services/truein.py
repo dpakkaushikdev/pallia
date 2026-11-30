@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import http.client
 import json
-from datetime import date
+from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 
 from app.config import settings
@@ -72,3 +72,83 @@ def fetch_staff() -> list[dict]:
 def fetch_punches(day: date) -> list[dict]:
     """Clock-ins of one day (``empid``, ``inTime``, ``outTime``; ``outTime`` is "-" until the person clocks out)."""
     return _all_pages("inOutDtls", {"from_date": day.isoformat(), "to_date": day.isoformat()})
+
+
+# ---- Token APIs (sites, shifts, the attendance summary) ----
+# These use Truein's second key pair: it is exchanged for a token that lasts a day by Truein's page, an hour by
+# its reply; the token is kept for the shorter time, in this process only.
+
+TOKEN_LIFE = timedelta(minutes=50)
+SUMMARY_MAX_DAYS = 31
+_token: tuple[str, datetime] | None = None
+
+
+def has_timesheet_keys() -> bool:
+    return bool(settings.truein_access_key_id and settings.truein_secret_access_key)
+
+
+def _request(method: str, path: str, headers: dict[str, str], body: dict | None = None) -> dict:
+    connection = http.client.HTTPSConnection(HOST, timeout=TIMEOUT_SECONDS)
+    try:
+        connection.request(method, path, body=json.dumps(body) if body is not None else None,
+                           headers={"Content-Type": "application/json", **headers})
+        reply = json.loads(connection.getresponse().read().decode("utf-8", "replace"))
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        raise TrueinError(f"Truein could not be reached: {exc}") from exc
+    finally:
+        connection.close()
+    if not isinstance(reply, dict) or str(reply.get("code")) != "200":
+        message = reply.get("message") if isinstance(reply, dict) else reply
+        raise TrueinError(f"Truein said: {str(message)[:200]}")
+    return reply
+
+
+def _access_token() -> str:
+    global _token
+    if not has_timesheet_keys():
+        raise TrueinError("The Truein attendance keys are not set.")
+    if _token and _token[1] > datetime.utcnow():
+        return _token[0]
+    reply = _request("POST", "/connect/token", {}, {
+        "access_key_id": settings.truein_access_key_id, "secret_access_key": settings.truein_secret_access_key,
+        "grant_type": "client_credentials"})
+    data = reply.get("data")
+    first = data[0] if isinstance(data, list) and data else data
+    token = str(first.get("access_token") or "") if isinstance(first, dict) else ""
+    if not token:
+        raise TrueinError("Truein did not give an access token.")
+    _token = (token, datetime.utcnow() + TOKEN_LIFE)
+    return token
+
+
+def _token_get(path: str, params: dict[str, str] | None = None) -> list[dict]:
+    global _token
+    query = f"?{urlencode(params)}" if params else ""
+    try:
+        data = _request("GET", f"{path}{query}", {"Authorization": f"Bearer {_access_token()}"}).get("data")
+    except TrueinError:
+        _token = None   # a token Truein has dropped early must not be reused for the rest of its 50 minutes
+        raise
+    return [row for row in data if isinstance(row, dict)] if isinstance(data, list) else []
+
+
+def fetch_site_codes() -> list[str]:
+    """Truein's sites. The summary must be asked for one site at a time, or its day counts go wrong."""
+    return [str(site.get("siteCode") or "") for site in _token_get("/ext/v1/client-site/getClientSites") if site.get("siteCode")]
+
+
+def fetch_shifts() -> list[dict]:
+    """Shift definitions (``shiftCode``, ``shiftName``, ``duration`` as "12:00", ...)."""
+    return _token_get("/ext/v1/shift/getShifts")
+
+
+def fetch_timesheet_summary(start: date, end: date) -> list[dict]:
+    """One row per person for the dates, both included (at most 31 days): ``emp_id``, ``present_days``,
+    ``absent_days``, ``worked_hours`` ("41:42"), ``category``... People with no attendance are included."""
+    if end < start or (end - start).days + 1 > SUMMARY_MAX_DAYS:
+        raise TrueinError("Truein gives an attendance summary for at most 31 days at a time.")
+    rows: list[dict] = []
+    for site in fetch_site_codes() or [""]:
+        params = {"fromDate": start.isoformat(), "toDate": end.isoformat(), "includeAbsent": "1"}
+        rows += _token_get("/ext/v1/timesheet/getTimesheetSummary", {**params, "siteCode": site} if site else params)
+    return rows

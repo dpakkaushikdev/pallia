@@ -31,6 +31,9 @@ class DriverRow(BaseModel):
     branch: str = Field(default="", max_length=80)
     department: str = Field(default="", max_length=80)
     date_of_joining: str = Field(default="", max_length=20)
+    # Copied from Truein for the HR salary sheet: "M"/"F", and the shift the driver is on ("ETS MORNING 8AM").
+    gender: str = Field(default="", max_length=10)
+    shift: str = Field(default="", max_length=80)
     dl_number: str = Field(default="", max_length=40)
     dl_expiry: str = Field(default="", max_length=20)
     emergency_contact_name: str = Field(default="", max_length=120)

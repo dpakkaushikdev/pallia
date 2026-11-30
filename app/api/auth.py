@@ -20,7 +20,7 @@ from app.services.auth import (
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 PALLIA_MODULES = {"billing", "tracking", "accounts", "others", "api_dashboard"}
-EEE_MODULES = {"eee_taxi"}
+EEE_MODULES = {"eee_taxi", "eee_hr"}
 
 
 def _checked_password(password: str) -> str:

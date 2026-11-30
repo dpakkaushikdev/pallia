@@ -91,7 +91,8 @@ class SuggestedSuffixOut(BaseModel):
     suggested: str
 
 
-ALL_MODULES = ["billing", "tracking", "accounts", "others", "api_dashboard", "eee_taxi"]
+# eee_hr is the HR (salary) page of EEE-Taxi: its own tick, because salaries are not for every EEE-Taxi user.
+ALL_MODULES = ["billing", "tracking", "accounts", "others", "api_dashboard", "eee_taxi", "eee_hr"]
 
 
 class UserCreateIn(BaseModel):

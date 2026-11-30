@@ -668,6 +668,38 @@
     #misRows tr.mis-flag td:first-child {box-shadow:inset 3px 0 0 var(--warn);}
     #misRows .mis-empty {padding:36px 18px;text-align:center;color:var(--muted);font-size:14px;cursor:default;}
     .mis-tablebox {position:relative;}
+    /* HR: salary sheet */
+    #pane-eee-hr .hr-bar {display:flex;align-items:end;gap:14px;flex-wrap:wrap;}
+    #pane-eee-hr .hr-bar label {display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted);}
+    #pane-eee-hr .hr-bar input[type="date"] {width:165px;}
+    #pane-eee-hr .hr-chips {display:flex;gap:6px;flex-wrap:wrap;padding-bottom:3px;}
+    #pane-eee-hr .hr-grow {flex:1;}
+    #pane-eee-hr #hrAbout {margin:10px 0 0;}
+    #pane-eee-hr #hrMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
+    .hr-sums {display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0;}
+    .hr-sum {background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px 16px 13px;}
+    .hr-sum span {display:block;font-size:12px;font-weight:500;color:var(--muted);}
+    .hr-sum b {display:block;margin-top:3px;font-size:22px;line-height:1.15;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap;transition:opacity .15s;}
+    .hr-sum.total {border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
+    .hr-sum.check b {color:var(--warn);}
+    .mis-loading .hr-sum b {opacity:.35;}
+    #pane-eee-hr .hr-tools {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;}
+    #pane-eee-hr .hr-tools input[type="search"] {width:260px;}
+    #pane-eee-hr .hr-tools select {width:auto;}
+    #pane-eee-hr .ed-table-wrap {max-height:calc(100vh - 150px);min-height:320px;overflow:auto;border:1px solid var(--border);border-radius:10px;background:var(--panel);}
+    #pane-eee-hr thead th {position:sticky;top:0;z-index:2;background:var(--panel);white-space:nowrap;box-shadow:inset 0 -1px 0 var(--border);}
+    #pane-eee-hr .num {text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+    #pane-eee-hr td {vertical-align:top;}
+    #pane-eee-hr td b {font-weight:600;}
+    .hr-sub {display:block;margin-top:2px;font-size:11.5px;color:var(--muted);}
+    .hr-pill {display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap;}
+    .hr-pill.earned {background:var(--ok-bg);color:var(--ok);}
+    .hr-pill.on-track {background:var(--accent-soft);color:var(--accent);}
+    .hr-pill.missed, .hr-pill.not-earned {background:var(--err-bg);color:var(--err);}
+    .hr-pill.full-month-needed {background:var(--panel-3);color:var(--muted);}
+    #hrRows tr.hr-flag td:first-child {box-shadow:inset 3px 0 0 var(--warn-line);}
+    #hrRows .hr-note {display:block;max-width:250px;font-size:12px;color:var(--warn);}
+    #hrRows .hr-empty {padding:42px 14px;text-align:center;color:var(--muted);}
     .mis-loader {position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:96px;border-radius:10px;background:rgba(255,255,255,.82);font-size:14px;font-weight:600;color:var(--muted);opacity:0;visibility:hidden;transition:opacity .16s,visibility 0s .16s;}
     /* A reply that comes at once never shows the loader: it waits a moment before fading in. */
     .mis-loading .mis-loader {opacity:1;visibility:visible;transition:opacity .16s .15s,visibility 0s .15s;}
@@ -1325,6 +1357,49 @@
       <datalist id="misPayments"><option value="Paid online"><option value="Cash received"><option value="Pending"></datalist>
     </div>
 
+    <div class="tab-pane" id="pane-eee-hr">
+      <div class="card" style="padding:18px 20px;">
+        <div class="hr-bar">
+          <label>From <input type="date" id="hrFrom" onchange="hrDatesChanged()" /></label>
+          <label>To <input type="date" id="hrTo" onchange="hrDatesChanged()" /></label>
+          <button class="btn" id="hrGet" onclick="hrLoad()">Get data</button>
+          <div class="hr-chips">
+            <button class="mis-chip" onclick="hrQuick('month')">This month so far</button>
+            <button class="mis-chip" onclick="hrQuick('last')">Last month</button>
+          </div>
+          <span class="hr-grow"></span>
+          <button class="btn secondary" id="hrDownload" onclick="hrDownload(this)" disabled>Download Excel</button>
+        </div>
+        <p class="meta" id="hrAbout">Salary for the days each driver was present, read from Truein when you press Get data. Correct a missed punch in Truein, press Get data again, and the salary follows.</p>
+        <div id="hrMessage" role="alert"></div>
+      </div>
+      <div class="hr-sums" id="hrSums"></div>
+      <div class="hr-tools">
+        <input type="search" id="hrSearch" placeholder="Search name or Truein ID" oninput="hrRender()" aria-label="Search name or Truein ID" />
+        <select id="hrShow" onchange="hrRender()" aria-label="Which drivers to show">
+          <option value="all">All drivers</option>
+          <option value="check">To check</option>
+          <option value="Earned">Incentive earned</option>
+          <option value="On track">Incentive on track</option>
+          <option value="lost">Incentive missed or not earned</option>
+        </select>
+        <select id="hrGroup" onchange="hrRender()" aria-label="Group"><option value="">All groups</option></select>
+        <span class="meta" id="hrCount"></span>
+      </div>
+      <div class="mis-tablebox" id="hrTableBox">
+        <div class="ed-table-wrap">
+          <table class="data-table">
+            <thead><tr>
+              <th>Driver</th><th>Group</th><th>Shift</th><th class="num">Days present</th><th class="num">Days to work<br>in the month</th>
+              <th class="num">Pay per day</th><th class="num">Pay for days<br>present</th><th>Attendance incentive</th><th class="num">Total</th><th>To check</th>
+            </tr></thead>
+            <tbody id="hrRows"><tr><td colspan="10" class="hr-empty">Pick the dates and press Get data.</td></tr></tbody>
+          </table>
+        </div>
+        <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="hrLoaderText" role="status"></span></div>
+      </div>
+    </div>
+
     <div class="tab-pane" id="pane-eee-billing">
       <div class="page-hd">
         <h1>EEE-Taxi — Invoice Generation</h1>
@@ -1975,6 +2050,7 @@
 </div>
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_mis.js?v=20261126-12"></script>
+<script src="/static/eee_hr.js?v=20261130-1"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
 <script>
@@ -1982,10 +2058,10 @@
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 const today = () => new Date().toISOString().split("T")[0];
-const ALL_MODULES = ["billing", "tracking", "accounts", "others", "api_dashboard", "eee_taxi"];
+const ALL_MODULES = ["billing", "tracking", "accounts", "others", "api_dashboard", "eee_taxi", "eee_hr"];
 const USER_PALLIA_MODULES = ["billing", "tracking", "accounts", "others", "api_dashboard"];
-const EEE_MODULES = ["eee_taxi"];
-const MODULE_LABELS = { billing: "Billing", tracking: "Tracking", accounts: "Accounts", others: "Others", api_dashboard: "API Dashboard", eee_taxi: "EEE-Taxi" };
+const EEE_MODULES = ["eee_taxi", "eee_hr"];
+const MODULE_LABELS = { billing: "Billing", tracking: "Tracking", accounts: "Accounts", others: "Others", api_dashboard: "API Dashboard", eee_taxi: "EEE-Taxi", eee_hr: "HR / Salary" };
 
 async function loadAuthImage(imgEl, url) {
   try {
@@ -2217,9 +2293,16 @@ function canAccessEee() {
   return isAdmin() || (currentUser.permissions || []).includes("eee_taxi");
 }
 
+// The HR (salary) page has its own tick on the Users page: salaries are not for every EEE-Taxi user.
+function canAccessHr() {
+  if (!currentUser) return false;
+  return isAdmin() || (currentUser.permissions || []).includes("eee_hr");
+}
+
 function visibleTabs() {
   const tabs = TAB_DEFS.filter(canAccess).map(t => t.id);
   if (canAccessEee()) tabs.push("eee-billing", "eee-documents", "eee-document-history");
+  if (canAccessHr()) tabs.push("eee-hr");
   return tabs;
 }
 
@@ -2283,7 +2366,7 @@ function buildSidebar() {
   }
 
   // EEE-Taxi collapsible group
-  if (!canAccessEee()) return;
+  if (!canAccessEee() && !canAccessHr()) return;
   const eeeLabel = document.createElement("div");
   eeeLabel.className = "sb-section-label";
   eeeLabel.textContent = "EEE-Taxi";
@@ -2308,8 +2391,9 @@ function buildSidebar() {
     { id: "eee-rates",      label: "Masters",    icon: _ico('<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>') },
     { id: "eee-documents", label: "Document", icon: _ico('<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/>') },
     { id: "eee-document-history", label: "Document History", icon: _ico('<path d="M3 3h18v18H3z"/>') },
+    { id: "eee-hr", label: "HR", icon: _ico('<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M16 11h6"/>') },
   ];
-  eeeSubs.forEach(sub => {
+  eeeSubs.filter(sub => sub.id === "eee-hr" ? canAccessHr() : canAccessEee()).forEach(sub => {
     const subBtn = document.createElement("button");
     subBtn.className = "sb-sub-item";
     subBtn.dataset.tab = sub.id;
@@ -2334,6 +2418,7 @@ const EEE_SUB_DEFS = [
   { id: "eee-rates",      label: "EEE-Taxi — Masters" },
   { id: "eee-documents", label: "EEE-Taxi — Document" },
   { id: "eee-document-history", label: "EEE-Taxi — Document History" },
+  { id: "eee-hr", label: "EEE-Taxi — HR" },
 ];
 
 function switchTab(tabId) {
@@ -2380,6 +2465,7 @@ function switchTab(tabId) {
   if (tabId === "eee-tally") txLoad();
   if (tabId === "eee-documents") edLoad();
   if (tabId === "eee-document-history") edHistoryLoad();
+  if (tabId === "eee-hr") hrInit();
 }
 
 // ── Dashboard ─────────────────────────────────────────────────────────────────
@@ -5697,13 +5783,13 @@ function mstConfirmDelete(title, onDelete) {
 }
 
 // Driver master: add, edit or delete one driver at a time, then save with the masters password.
-const DM_FIELDS = { name: "Name", truein_id: "Truein ID", mobile: "Mobile", alternate_mobile: "Alternate mobile", father_name: "Father name", email: "Email", status: "Status", availability: "Availability", branch: "Branch", department: "Department", date_of_joining: "Date of joining (DD/MM/YYYY)", dl_number: "DL number", dl_expiry: "DL expiry (DD/MM/YYYY)", emergency_contact_name: "Emergency contact name", emergency_contact_number: "Emergency contact number", emergency_contact_relationship: "Emergency contact relationship" };
+const DM_FIELDS = { name: "Name", truein_id: "Truein ID", mobile: "Mobile", alternate_mobile: "Alternate mobile", father_name: "Father name", email: "Email", status: "Status", availability: "Availability", branch: "Branch", department: "Department", date_of_joining: "Date of joining (DD/MM/YYYY)", gender: "Gender", shift: "Shift", dl_number: "DL number", dl_expiry: "DL expiry (DD/MM/YYYY)", emergency_contact_name: "Emergency contact name", emergency_contact_number: "Emergency contact number", emergency_contact_relationship: "Emergency contact relationship" };
 const DM_COLUMNS = ["name", "truein_id", "mobile", "status", "department", "branch", "dl_number", "dl_expiry"];
 const DM_CHOICES = { status: ["Active", "Deactive"] };
 // With Truein connected the list is a copy of Truein's staff: nobody is added or deleted here, and only
 // the details Truein does not hold can be edited. attendance is today's clock-in per Truein ID.
 let _dm = { saved: [], rows: [], editing: false, password: null, fromTruein: false, attendance: {} };
-const DM_TRUEIN_FIELDS = ["name", "truein_id", "mobile", "father_name", "email", "status", "department", "date_of_joining", "dl_number"];
+const DM_TRUEIN_FIELDS = ["name", "truein_id", "mobile", "father_name", "email", "status", "department", "date_of_joining", "gender", "shift", "dl_number"];
 const DM_TRUEIN_SECTIONS = [
   ["From Truein (change these in Truein)", DM_TRUEIN_FIELDS],
   ["Kept in the web app", ["alternate_mobile", "availability", "branch", "dl_expiry"]],
@@ -5774,7 +5860,7 @@ function dmCancel() {
 }
 const DM_SECTIONS = [
   ["Personal details", ["name", "father_name", "mobile", "alternate_mobile", "email"]],
-  ["Work details", ["truein_id", "status", "availability", "branch", "department", "date_of_joining"]],
+  ["Work details", ["truein_id", "status", "availability", "branch", "department", "date_of_joining", "gender", "shift"]],
   ["Licence", ["dl_number", "dl_expiry"]],
   ["Emergency contact", ["emergency_contact_name", "emergency_contact_number", "emergency_contact_relationship"]],
 ];

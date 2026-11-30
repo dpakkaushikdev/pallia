@@ -1,0 +1,180 @@
+// EEE-Taxi -> HR: the salary sheet for the days each driver was present.
+// Attendance is read from Truein each time Get data is pressed, never by itself: every read is a few calls
+// to Truein. Uses $, $$, api and authToken from index.html.
+
+const _hr = { sheet: null, from: "", to: "", loadSeq: 0, started: false };
+
+function hrEsc(value) {
+  return String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
+function hrIso(year, month, day) {   // month is 1-12; day 0 gives the last day of the month before
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.toISOString().slice(0, 10);
+}
+
+function hrToday() {   // today in India, whatever the PC's clock zone
+  return new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+}
+
+function hrMoney(amount) {
+  return amount == null ? "–" : "₹" + Number(amount).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+}
+
+function hrDayText(iso) {
+  const [year, month, day] = iso.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+function hrInit() {
+  if (_hr.started) return;
+  _hr.started = true;
+  const today = hrToday();
+  $("#hrFrom").value = today.slice(0, 8) + "01";
+  $("#hrTo").value = today;
+  $("#hrFrom").max = $("#hrTo").max = today;
+}
+
+function hrSay(text) { $("#hrMessage").textContent = text || ""; }
+
+// Dates picked but not fetched yet: the sheet on screen still belongs to the earlier dates.
+function hrDatesChanged() {
+  const pending = !!_hr.sheet && ($("#hrFrom").value !== _hr.from || $("#hrTo").value !== _hr.to);
+  $("#hrGet").textContent = pending ? "Get data for these dates" : "Get data";
+}
+
+function hrQuick(kind) {
+  const today = hrToday();
+  const [year, month] = today.split("-").map(Number);
+  if (kind === "last") {
+    $("#hrFrom").value = hrIso(year, month - 1, 1);
+    $("#hrTo").value = hrIso(year, month, 0);
+  } else {
+    $("#hrFrom").value = today.slice(0, 8) + "01";
+    $("#hrTo").value = today;
+  }
+  hrLoad();
+}
+
+function hrBusy(on) {
+  $("#pane-eee-hr").classList.toggle("mis-loading", on);
+  $("#hrTableBox").setAttribute("aria-busy", on ? "true" : "false");
+  $("#hrLoaderText").textContent = on ? "Getting attendance from Truein…" : "";
+  $("#hrGet").disabled = on;
+}
+
+function hrCheckDates(from, to) {
+  if (!from || !to) return "Pick both dates.";
+  if (from > to) return "The From date is after the To date.";
+  if (from.slice(0, 7) !== to.slice(0, 7)) return "Pick dates inside one month: salary is worked out month by month.";
+  if (from > hrToday()) return "The From date is in the future: there is no attendance yet.";
+  return "";
+}
+
+async function hrLoad() {
+  const from = $("#hrFrom").value, to = $("#hrTo").value;
+  const problem = hrCheckDates(from, to);
+  if (problem) { hrSay(problem); return; }
+  hrSay("");
+  const request = ++_hr.loadSeq;
+  hrBusy(true);
+  try {
+    const sheet = await api(`/api/eee-taxi/hr/salary?from=${from}&to=${to}`);
+    if (request !== _hr.loadSeq) return;
+    _hr.sheet = sheet;
+    _hr.from = from;
+    _hr.to = to;
+    // A To date after today comes back as today.
+    if (sheet.to !== to) { $("#hrTo").value = sheet.to; _hr.to = sheet.to; }
+    hrFillGroups();
+    hrRender();
+    hrDatesChanged();
+    $("#hrDownload").disabled = false;
+  } catch (error) {
+    if (request === _hr.loadSeq) hrSay(error.message);
+  } finally {
+    if (request === _hr.loadSeq) hrBusy(false);
+  }
+}
+
+function hrFillGroups() {
+  const picked = $("#hrGroup").value;
+  const groups = [...new Set(_hr.sheet.rows.map(row => row.group))];
+  $("#hrGroup").innerHTML = '<option value="">All groups</option>' + groups.map(g => `<option value="${hrEsc(g)}">${hrEsc(g)}</option>`).join("");
+  if (groups.includes(picked)) $("#hrGroup").value = picked;
+}
+
+function hrShown() {
+  const q = $("#hrSearch").value.trim().toLowerCase(), show = $("#hrShow").value, group = $("#hrGroup").value;
+  return _hr.sheet.rows.filter(row => {
+    if (q && !(row.name.toLowerCase().includes(q) || row.truein_id.toLowerCase().includes(q))) return false;
+    if (group && row.group !== group) return false;
+    if (show === "check") return row.notes.length > 0;
+    if (show === "lost") return row.incentive_status === "Missed" || row.incentive_status === "Not earned";
+    if (show !== "all") return row.incentive_status === show;
+    return true;
+  });
+}
+
+function hrIncentiveCell(row) {
+  if (!row.incentive_status) return "–";
+  const cls = row.incentive_status.toLowerCase().replace(/ /g, "-");
+  const amount = row.incentive_status === "Earned" ? ` <b>${hrMoney(row.incentive)}</b>` : "";
+  const later = row.incentive_status === "On track" ? ` for ${hrMoney(row.incentive_if_earned)}` : "";
+  return `<span class="hr-pill ${cls}">${hrEsc(row.incentive_status)}${later}</span>${amount}<span class="hr-sub">${hrEsc(row.incentive_note)}</span>`;
+}
+
+function hrRow(row) {
+  const extra = row.extra_days ? `<span class="hr-sub">${row.extra_days} beyond the ${row.target_days}</span>` : "";
+  return `<tr class="${row.notes.length ? "hr-flag" : ""}">
+    <td><b>${hrEsc(row.name)}</b><span class="hr-sub">${hrEsc(row.truein_id)}${row.status === "Deactive" ? " · left" : ""}</span></td>
+    <td>${hrEsc(row.group)}<span class="hr-sub">${hrEsc(row.department)}${row.gender === "F" ? " · Female" : ""}</span></td>
+    <td>${row.shift_hours} hours<span class="hr-sub">${hrEsc(row.shift || "No shift in Truein")}</span></td>
+    <td class="num"><b>${row.present_days}</b> of ${row.days_in_range}<span class="hr-sub">${hrEsc(row.worked_hours || "0")} hours</span></td>
+    <td class="num">${row.target_days}<span class="hr-sub">${row.weekly_offs} weekly offs</span></td>
+    <td class="num">${hrMoney(row.day_rate)}<span class="hr-sub">${row.base_salary == null ? "" : "of " + hrMoney(row.base_salary)}</span></td>
+    <td class="num">${hrMoney(row.attendance_pay)}${extra}</td>
+    <td>${hrIncentiveCell(row)}</td>
+    <td class="num"><b>${hrMoney(row.total)}</b></td>
+    <td>${row.notes.map(note => `<span class="hr-note">${hrEsc(note)}</span>`).join("")}</td>
+  </tr>`;
+}
+
+function hrRender() {
+  if (!_hr.sheet) return;
+  const sheet = _hr.sheet, totals = sheet.totals, rows = hrShown();
+  const range = sheet.from === sheet.to ? hrDayText(sheet.from) : `${hrDayText(sheet.from)} to ${hrDayText(sheet.to)}`;
+  $("#hrAbout").textContent = sheet.full_month
+    ? `Salary for ${range}, the whole month. Attendance was read from Truein just now.`
+    : sheet.running_today
+      ? `Salary for ${range}. Today is still running, so today's attendance can still change and the attendance incentive is not decided yet. Attendance was read from Truein just now.`
+      : `Salary for ${range}, part of the month: pay is for these days only, and the attendance incentive is decided on the whole month. Attendance was read from Truein just now.`;
+  $("#hrSums").innerHTML = [
+    ["", "Drivers", totals.drivers],
+    ["", "Pay for days present", hrMoney(totals.attendance_pay)],
+    ["", sheet.full_month ? "Attendance incentive" : "Attendance incentive (whole month only)", hrMoney(totals.incentive)],
+    ["total", "Total", hrMoney(totals.total)],
+    ["check", "Drivers to check", totals.to_check],
+  ].map(([cls, label, value]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b></div>`).join("");
+  $("#hrCount").textContent = rows.length === sheet.rows.length ? `${rows.length} people` : `${rows.length} of ${sheet.rows.length} people`;
+  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="10" class="hr-empty">Nobody matches.</td></tr>';
+}
+
+async function hrDownload(button) {
+  if (!_hr.sheet) return;
+  button.disabled = true;
+  hrSay("");
+  try {
+    const resp = await fetch(`/api/eee-taxi/hr/salary/export?from=${_hr.from}&to=${_hr.to}`, { headers: { Authorization: `Bearer ${authToken}` } });
+    if (!resp.ok) {
+      const body = await resp.json().catch(() => ({}));
+      throw new Error(body.detail || "The Excel could not be made.");
+    }
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(await resp.blob());
+    link.download = `Salary_${_hr.from}_to_${_hr.to}.xlsx`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+  } catch (error) { hrSay(error.message); }
+  finally { button.disabled = false; }
+}
