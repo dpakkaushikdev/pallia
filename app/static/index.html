@@ -1939,9 +1939,10 @@
     <div class="grid-2" style="gap:12px;margin-bottom:14px;">
       <div>
         <label class="field">Password <span id="umPwdHint" style="font-size:10px;color:var(--muted);text-transform:none;">(leave blank to keep)</span></label>
-        <!-- new-password: the browser must not drop the admin's own saved password into this box. -->
-        <input type="password" id="umPassword" placeholder="Type a password" autocomplete="new-password" />
-        <label class="um-show"><input type="checkbox" id="umShowPwd" onchange="umShowPassword(this.checked)" /> Show password</label>
+        <!-- Plain text unless the admin unticks Show password: what is saved must be what the admin sees, and a
+             browser's password manager (auto-fill, "suggest strong password") leaves a text box alone. -->
+        <input type="text" id="umPassword" placeholder="Type a password" autocomplete="new-password" spellcheck="false" autocapitalize="off" />
+        <label class="um-show"><input type="checkbox" id="umShowPwd" checked onchange="umShowPassword(this.checked)" /> Show password</label>
       </div>
       <div>
         <label class="field">Role</label>
@@ -2151,6 +2152,7 @@ function logout() {
   $("#loginPage").style.display = "";
   $("#loginPassword").value = "";
   loginShowPassword(false);
+  usersSay("");   // it can hold a password the admin just set
   $("#loginError").textContent = "";
 }
 
@@ -2568,7 +2570,7 @@ function umShowPassword(show) {
 }
 
 function openCreateUserModal() {
-  umShowPassword(false);
+  umShowPassword(true);
   $("#userModalId").value = "";
   $("#userModalTitle").textContent = "Add User";
   $("#userModalSub").textContent = "Create a new user account and assign module access.";
@@ -2585,7 +2587,7 @@ function openCreateUserModal() {
 }
 
 function openEditUserModal(u) {
-  umShowPassword(false);
+  umShowPassword(true);
   $("#userModalId").value = u.id;
   $("#userModalTitle").textContent = "Edit User";
   $("#userModalSub").textContent = "Update permissions, name, or password.";
@@ -2630,8 +2632,9 @@ async function saveUserModal() {
       await api("/api/auth/register", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ email, full_name: fullName || null, password, role, permissions, business }) });
     }
     closeUserModal();
-    usersSay(!isEdit ? `User ${email} is created and can sign in now with the password you typed.`
-      : password ? `Saved. ${email} now signs in with the new password you typed.`
+    // The password is repeated exactly as it was sent, so the admin can read it or copy it for the user.
+    usersSay(!isEdit ? `User ${email} is created. Password saved: ${password}`
+      : password ? `Saved. New password of ${email}: ${password}`
       : `Saved. The password of ${email} was not changed.`);
     refreshUsers();
   } catch(e) { $("#userModalError").textContent = e.message; }
