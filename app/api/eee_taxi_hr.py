@@ -1,8 +1,9 @@
 """HR page: the attendance-based salary sheet, read from Truein for the dates asked for."""
-from datetime import date
+from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
+from loguru import logger
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -11,7 +12,8 @@ from app.services import truein
 from app.services.auth import require_permission
 from app.services.eee_taxi_driver_sync import sync_drivers, sync_if_stale
 from app.services.eee_taxi_drivers import get_driver_rows
-from app.services.eee_taxi_mis_query import ist_today
+from app.services.eee_taxi_mis_query import IST_OFFSET, ist_today
+from app.services.eee_taxi_punches import missed_punch_outs
 from app.services.eee_taxi_salary import XLSX_MEDIA_TYPE, salary_sheet, salary_workbook
 
 router = APIRouter(prefix="/api/eee-taxi/hr", tags=["eee-taxi"])
@@ -24,6 +26,18 @@ def _day(text: str, label: str) -> date:
         return date.fromisoformat(text)
     except ValueError:
         raise HTTPException(400, f"The {label} date is not a date.") from None
+
+
+def _missed(start: date, end: date, today: date) -> dict[str, list[dict]] | None:
+    """Missed punch-outs for the dates; None when the punch log cannot be read (the salary sheet still comes)."""
+    # The day after is read as well: a night shift's Out falls there.
+    read_to = min(end + timedelta(days=1), today)
+    try:
+        punches = truein.fetch_punch_log(datetime.combine(start, time.min), datetime.combine(read_to, time(23, 59, 59)))
+    except truein.TrueinError as exc:
+        logger.warning("Truein punch log not read for {} to {}: {}", start, end, exc)
+        return None
+    return missed_punch_outs(punches, start, end, datetime.utcnow() + IST_OFFSET)
 
 
 def _sheet(db: Session, start_text: str, end_text: str) -> dict:
@@ -47,7 +61,7 @@ def _sheet(db: Session, start_text: str, end_text: str) -> dict:
         summary, shifts = truein.fetch_timesheet_summary(start, end), truein.fetch_shifts()
     except truein.TrueinError as exc:
         raise HTTPException(502, f"Attendance could not be read from Truein. {exc}") from exc
-    return salary_sheet(summary, drivers, shifts, start, end, today)
+    return salary_sheet(summary, drivers, shifts, start, end, today, _missed(start, end, today))
 
 
 @router.get("/salary")

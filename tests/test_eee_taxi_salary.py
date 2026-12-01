@@ -1,6 +1,6 @@
 """HR salary sheet: pay for the days a driver was present, from Truein's attendance summary."""
 import io
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -156,9 +156,33 @@ def test_totals_add_up_and_a_range_across_two_months_is_refused():
     sheet = salary_sheet([_attendance(present=26), _attendance(emp_id="EEED/TP/9003", present=13)], drivers, SHIFTS,
                          NOV_1, NOV_30, date(2026, 12, 1))
 
-    assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "incentive": 3000, "total": 33000, "to_check": 0}
+    assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "incentive": 3000, "total": 33000, "to_check": 0,
+                               "missed_punches": 0}
     with pytest.raises(ValueError, match="one month"):
         salary_sheet([], [], SHIFTS, date(2026, 10, 25), date(2026, 11, 5), date(2026, 12, 1))
+
+
+def test_a_missed_punch_out_is_noted_on_the_driver_and_counted():
+    missed = {"EEEDVK9001": [{"date": "2026-11-06", "in_time": "14:06"}, {"date": "2026-11-17", "in_time": "10:04"}]}
+
+    sheet = salary_sheet([_attendance(present=24)], [_driver()], SHIFTS, NOV_1, NOV_30, date(2026, 12, 1), missed)
+    row = sheet["rows"][0]
+
+    assert row["missed_punches"] == missed["EEEDVK9001"] and row["missed_punch_days"] == "6 Nov, 17 Nov"
+    assert "No punch-out on 6 Nov, 17 Nov: counted absent in Truein until corrected" in row["notes"]
+    assert sheet["missed_punches_read"] is True
+    assert (sheet["totals"]["missed_punches"], sheet["totals"]["to_check"]) == (2, 1)
+    assert row["attendance_pay"] == 18462   # pay stays on Truein's 24 days: the sheet only points the punch out
+
+
+def test_a_sheet_made_without_the_punch_log_says_so_and_flags_nobody():
+    sheet = salary_sheet([_attendance(present=24)], [_driver()], SHIFTS, NOV_1, NOV_30, date(2026, 12, 1))
+    read_but_clean = salary_sheet([_attendance(present=24)], [_driver()], SHIFTS, NOV_1, NOV_30, date(2026, 12, 1), {})
+
+    assert sheet["missed_punches_read"] is False and read_but_clean["missed_punches_read"] is True
+    for made in (sheet, read_but_clean):
+        assert made["rows"][0]["missed_punches"] == [] and made["rows"][0]["missed_punch_days"] == ""
+        assert made["rows"][0]["notes"] == [] and made["totals"]["missed_punches"] == 0
 
 
 # ---- the HR page's API ----
@@ -179,6 +203,7 @@ def client(monkeypatch):
     monkeypatch.setattr(truein, "has_timesheet_keys", lambda: True)
     monkeypatch.setattr(truein, "fetch_shifts", lambda: SHIFTS)
     monkeypatch.setattr(truein, "fetch_timesheet_summary", lambda start, end: [_attendance(present=8)])
+    monkeypatch.setattr(truein, "fetch_punch_log", lambda start, end: [])
     with TestClient(app) as c:
         with SessionLocal() as db:
             db.query(EeeTaxiDriverMaster).delete()
@@ -264,3 +289,36 @@ def test_the_sheet_downloads_as_excel_with_numbers_that_add_up(client):
     header = rows[0]
     assert rows[1][header.index("Truein ID")] == "EEED/VK/9001"
     assert rows[1][header.index("Pay for days present")] == 6154    # a number, so Excel can add the column
+
+
+def test_the_sheet_flags_a_missed_punch_out_read_from_the_day_after_too(client, monkeypatch):
+    asked = {}
+
+    def punch_log(start, end):
+        asked.update(start=start, end=end)
+        return [{"empId": "EEED/VK/9001", "punchTime": "2026-11-06 14:06:15", "status": "In"},
+                {"empId": "EEED/VK/9001", "punchTime": "2026-11-07 09:00:00", "status": "In"},
+                {"empId": "EEED/VK/9001", "punchTime": "2026-11-07 21:00:00", "status": "Out"}]
+    monkeypatch.setattr(truein, "fetch_punch_log", punch_log)
+    headers = _headers(client, "salary-hr@test.com")
+
+    body = client.get(HR, params={"from": "2026-11-01", "to": "2026-11-10"}, headers=headers).json()
+    excel = client.get(HR + "/export", params={"from": "2026-11-01", "to": "2026-11-10"}, headers=headers)
+
+    # The day after the dates is read as well: a night shift's Out falls there.
+    assert (asked["start"], asked["end"]) == (datetime(2026, 11, 1), datetime(2026, 11, 11, 23, 59, 59))
+    assert body["missed_punches_read"] is True and body["totals"]["missed_punches"] == 1
+    assert body["rows"][0]["missed_punches"] == [{"date": "2026-11-06", "in_time": "14:06"}]
+    rows = list(load_workbook(io.BytesIO(excel.content)).active.iter_rows(values_only=True))
+    assert rows[1][rows[0].index("Missed punch-outs")] == "6 Nov"
+
+
+def test_the_sheet_still_comes_when_the_punch_log_cannot_be_read(client, monkeypatch):
+    def refuse(start, end):
+        raise truein.TrueinError("Truein said: Too many requests")
+    monkeypatch.setattr(truein, "fetch_punch_log", refuse)
+
+    reply = client.get(HR, params={"from": "2026-11-01", "to": "2026-11-10"}, headers=_headers(client, "salary-hr@test.com"))
+
+    assert reply.status_code == 200, reply.text
+    assert reply.json()["missed_punches_read"] is False and reply.json()["rows"][0]["attendance_pay"] == 6154

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import time
 from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 
@@ -121,14 +122,18 @@ def _access_token() -> str:
     return token
 
 
-def _token_get(path: str, params: dict[str, str] | None = None) -> list[dict]:
+def _token_data(path: str, params: dict[str, str] | None = None) -> object:
     global _token
     query = f"?{urlencode(params)}" if params else ""
     try:
-        data = _request("GET", f"{path}{query}", {"Authorization": f"Bearer {_access_token()}"}).get("data")
+        return _request("GET", f"{path}{query}", {"Authorization": f"Bearer {_access_token()}"}).get("data")
     except TrueinError:
         _token = None   # a token Truein has dropped early must not be reused for the rest of its 50 minutes
         raise
+
+
+def _token_get(path: str, params: dict[str, str] | None = None) -> list[dict]:
+    data = _token_data(path, params)
     return [row for row in data if isinstance(row, dict)] if isinstance(data, list) else []
 
 
@@ -152,3 +157,46 @@ def fetch_timesheet_summary(start: date, end: date) -> list[dict]:
         params = {"fromDate": start.isoformat(), "toDate": end.isoformat(), "includeAbsent": "1"}
         rows += _token_get("/ext/v1/timesheet/getTimesheetSummary", {**params, "siteCode": site} if site else params)
     return rows
+
+
+PUNCH_LOG_MAX_DAYS = 31
+PUNCH_LOG_MAX_PAGES = 40
+# A month is about four pages and four seconds. Past this the reader gives up, so the page that asked gets
+# an answer without the punch log before the server's own time limit cuts the whole request off.
+PUNCH_LOG_MAX_SECONDS = 25
+PUNCH_LOG_TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+
+def _punch_log_part(start: datetime, end: datetime, give_up_at: float) -> list[dict]:
+    punches: list[dict] = []
+    last_uid = "0"
+    for _ in range(PUNCH_LOG_MAX_PAGES):
+        if time.monotonic() > give_up_at:
+            raise TrueinError("Truein's punch log is too slow to read just now.")
+        data = _token_data("/ext/v1/time-tracking/getPunchLog", {
+            "lastUid": last_uid, "from_time": start.strftime(PUNCH_LOG_TIME_FORMAT),
+            "to_time": end.strftime(PUNCH_LOG_TIME_FORMAT)})
+        data = data if isinstance(data, dict) else {}
+        page = [punch for punch in data.get("punches") or [] if isinstance(punch, dict)]
+        punches += page
+        if str(data.get("moreRows")).lower() not in ("true", "1"):
+            return punches
+        # Half a log would make every driver's last In look like a missed punch-out: never pass one on.
+        if not page:
+            raise TrueinError("Truein's punch log stopped part way through.")
+        last_uid = str(data.get("lastUid") or "")
+    raise TrueinError("Truein's punch log for these dates is too long to read.")
+
+
+def fetch_punch_log(start: datetime, end: datetime) -> list[dict]:
+    """Every punch from ``start`` to ``end``, one row per In or Out: ``empId``, ``punchTime``
+    ("2026-11-17 10:04:54", India time), ``status`` ("In" / "Out"). Truein gives 31 days at a time, so longer
+    dates are read in parts. A punch HR corrects in Truein shows here the next time it is read."""
+    punches: list[dict] = []
+    part_start = start
+    give_up_at = time.monotonic() + PUNCH_LOG_MAX_SECONDS
+    while part_start <= end:
+        part_end = min(end, part_start + timedelta(days=PUNCH_LOG_MAX_DAYS) - timedelta(seconds=1))
+        punches += _punch_log_part(part_start, part_end, give_up_at)
+        part_start = part_end + timedelta(seconds=1)
+    return punches

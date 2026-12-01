@@ -11,6 +11,9 @@ of Truein. Rules, as HR gave them on 25 Nov 2026:
 - Pay is for days present only: base / days to work x days present.
 - Attendance incentive (3,000; Tata Play 1,000) on completing the days to work.
 
+A day with an In and no Out is counted absent by Truein until HR corrects the punch; those days are pointed
+out on the driver's row (see ``eee_taxi_punches``). Pay stays on Truein's own count.
+
 Revenue share, quality and senior incentives, challans and advances are not
 here yet.
 """
@@ -47,7 +50,8 @@ EXCEL_COLUMNS = [
     ("absent_days", "Days absent"), ("worked_hours", "Hours worked"), ("target_days", "Days to work in the month"),
     ("base_salary", "Monthly salary"), ("day_rate", "Pay per day"), ("attendance_pay", "Pay for days present"),
     ("extra_days", "Days beyond the month's days to work"), ("incentive_status", "Attendance incentive"),
-    ("incentive", "Attendance incentive amount"), ("total", "Total"), ("to_check", "To check"),
+    ("incentive", "Attendance incentive amount"), ("total", "Total"),
+    ("missed_punch_days", "Missed punch-outs"), ("to_check", "To check"),
 ]
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -106,6 +110,11 @@ def _category_hours(category: object) -> int | None:
     return found.pop() if len(found) == 1 else None
 
 
+def _day_text(iso_day: str) -> str:
+    day = date.fromisoformat(iso_day)
+    return f"{day.day} {day:%b}"
+
+
 def _incentive(present: float, days_over: int, target: int, offs: int, amount: int, start: date,
                full_month: bool) -> tuple[str, int, str]:
     """(status, amount earned, a line of explanation). ``days_over`` leaves out a day still running."""
@@ -122,7 +131,7 @@ def _incentive(present: float, days_over: int, target: int, offs: int, amount: i
 
 
 def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, int], start: date, end: date,
-         full_month: bool, running_today: bool) -> dict:
+         full_month: bool, running_today: bool, missed: list[dict]) -> dict:
     truein_id = str(attendance.get("emp_id") or "").strip()
     group, notes = group_of(truein_id), []
     shift = driver.shift if driver else ""
@@ -147,6 +156,9 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
         notes.append(f"A {hours}-hour shift has no rule: 4 weekly offs are taken")
     if attendance.get("_two_sites"):
         notes.append("Attendance is under two sites in Truein: the one with more days is used")
+    missed_days = ", ".join(_day_text(punch["date"]) for punch in missed)
+    if missed:
+        notes.append(f"No punch-out on {missed_days}: counted absent in Truein until corrected")
 
     month_days = calendar.monthrange(start.year, start.month)[1]
     days_in_range = (end - start).days + 1
@@ -161,6 +173,7 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
         "days_in_range": days_in_range, "present_days": _tidy(present),
         "absent_days": _tidy(_number(attendance.get("absent_days"))), "worked_hours": str(attendance.get("worked_hours") or ""),
         "weekly_offs": offs, "target_days": target, "notes": notes, "to_check": "; ".join(notes),
+        "missed_punches": missed, "missed_punch_days": missed_days,
         "base_salary": None, "day_rate": None, "attendance_pay": None, "extra_days": 0,
         "incentive_status": "", "incentive_note": "", "incentive": None, "incentive_if_earned": None, "total": None,
     }
@@ -179,8 +192,11 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
 
 
 def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dict], start: date, end: date,
-                 today: date) -> dict:
-    """The sheet for ``start`` to ``end`` (both included, inside one month, ``end`` not after ``today``)."""
+                 today: date, missed: dict[str, list[dict]] | None = None) -> dict:
+    """The sheet for ``start`` to ``end`` (both included, inside one month, ``end`` not after ``today``).
+
+    ``missed`` is each person's missed punch-outs (``eee_taxi_punches.missed_punch_outs``); None when the
+    punch log could not be read, which the sheet then says."""
     if end < start:
         raise ValueError("The From date is after the To date.")
     if (start.year, start.month) != (end.year, end.month):
@@ -205,17 +221,19 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
             continue
         best = max(other, attendance, key=lambda found: _number(found.get("present_days")))
         by_person[key] = {**best, "_two_sites": True}
-    rows = [_row(attendance, by_id.get(key), hours_by_shift, start, end, full_month, running_today)
+    rows = [_row(attendance, by_id.get(key), hours_by_shift, start, end, full_month, running_today,
+                 (missed or {}).get(key, []))
             for key, attendance in by_person.items()]
     rows.sort(key=lambda row: (row["group"] == STAFF, row["group"], row["name"].lower()))
     paid = [row for row in rows if row["total"] is not None]
     return {
         "from": start.isoformat(), "to": end.isoformat(), "month_days": month_days, "full_month": full_month,
-        "running_today": running_today,
+        "running_today": running_today, "missed_punches_read": missed is not None,
         "rows": rows,
         "totals": {"drivers": len(paid), "attendance_pay": sum(row["attendance_pay"] for row in paid),
                    "incentive": sum(row["incentive"] for row in paid), "total": sum(row["total"] for row in paid),
-                   "to_check": sum(1 for row in rows if row["notes"])},
+                   "to_check": sum(1 for row in rows if row["notes"]),
+                   "missed_punches": sum(len(row["missed_punches"]) for row in rows)},
     }
 
 
@@ -246,6 +264,9 @@ def salary_workbook(sheet: dict) -> bytes:
                  "Days to work = days of the month less weekly offs (8 for a 15-hour shift, 4 otherwise).",
                  "The attendance incentive is decided on the whole month only." if not sheet["full_month"] else
                  "The attendance incentive is earned on completing the days to work.",
+                 "Missed punch-outs: days with an In and no Out. Truein counts them absent until the punch is "
+                 "corrected there; read the sheet again after correcting." if sheet.get("missed_punches_read") else
+                 "Missed punch-outs could not be read from Truein when this sheet was made.",
                  "Not included yet: revenue share, quality and senior incentives, challans, penalties, advances."):
         about.append([line])
     about.column_dimensions["A"].width = 110

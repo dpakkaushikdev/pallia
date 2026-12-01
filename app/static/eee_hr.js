@@ -110,6 +110,7 @@ function hrShown() {
     if (q && !(row.name.toLowerCase().includes(q) || row.truein_id.toLowerCase().includes(q))) return false;
     if (group && row.group !== group) return false;
     if (show === "check") return row.notes.length > 0;
+    if (show === "missed") return row.missed_punches.length > 0;
     if (show === "lost") return row.incentive_status === "Missed" || row.incentive_status === "Not earned";
     if (show !== "all") return row.incentive_status === show;
     return true;
@@ -124,6 +125,13 @@ function hrIncentiveCell(row) {
   return `<span class="hr-pill ${cls}">${hrEsc(row.incentive_status)}${later}</span>${amount}<span class="hr-sub">${hrEsc(row.incentive_note)}</span>`;
 }
 
+// When each missed punch-out was clocked in, so HR can find the punch in Truein.
+function hrMissedCell(row) {
+  if (!row.missed_punches.length) return "";
+  const times = row.missed_punches.map(punch => `${hrDayText(punch.date).replace(/ \d{4}$/, "")} in at ${punch.in_time}`);
+  return `<span class="hr-sub">${hrEsc(times.join(" · "))}</span>`;
+}
+
 function hrRow(row) {
   const extra = row.extra_days ? `<span class="hr-sub">${row.extra_days} beyond the ${row.target_days}</span>` : "";
   return `<tr class="${row.notes.length ? "hr-flag" : ""}">
@@ -136,7 +144,7 @@ function hrRow(row) {
     <td class="num">${hrMoney(row.attendance_pay)}${extra}</td>
     <td>${hrIncentiveCell(row)}</td>
     <td class="num"><b>${hrMoney(row.total)}</b></td>
-    <td>${row.notes.map(note => `<span class="hr-note">${hrEsc(note)}</span>`).join("")}</td>
+    <td>${row.notes.map(note => `<span class="hr-note">${hrEsc(note)}</span>`).join("")}${hrMissedCell(row)}</td>
   </tr>`;
 }
 
@@ -144,17 +152,25 @@ function hrRender() {
   if (!_hr.sheet) return;
   const sheet = _hr.sheet, totals = sheet.totals, rows = hrShown();
   const range = sheet.from === sheet.to ? hrDayText(sheet.from) : `${hrDayText(sheet.from)} to ${hrDayText(sheet.to)}`;
-  $("#hrAbout").textContent = sheet.full_month
+  const about = sheet.full_month
     ? `Salary for ${range}, the whole month. Attendance was read from Truein just now.`
     : sheet.running_today
       ? `Salary for ${range}. Today is still running, so today's attendance can still change and the attendance incentive is not decided yet. Attendance was read from Truein just now.`
       : `Salary for ${range}, part of the month: pay is for these days only, and the attendance incentive is decided on the whole month. Attendance was read from Truein just now.`;
+  const missed = !sheet.missed_punches_read
+    ? " Missed punch-outs could not be read from Truein just now: press Get data again to see them."
+    : totals.missed_punches
+      ? " A missed punch-out is a day with an In and no Out: Truein counts it absent until the punch is corrected there. Correct it in Truein, then press Get data again."
+      : "";
+  $("#hrAbout").textContent = about + missed;
   $("#hrSums").innerHTML = [
     ["", "Drivers", totals.drivers],
     ["", "Pay for days present", hrMoney(totals.attendance_pay)],
     ["", sheet.full_month ? "Attendance incentive" : "Attendance incentive (whole month only)", hrMoney(totals.incentive)],
     ["total", "Total", hrMoney(totals.total)],
     ["check", "Drivers to check", totals.to_check],
+    [totals.missed_punches ? "check" : "", sheet.missed_punches_read ? "Missed punch-outs" : "Missed punch-outs (not read)",
+      sheet.missed_punches_read ? totals.missed_punches : "–"],
   ].map(([cls, label, value]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b></div>`).join("");
   $("#hrCount").textContent = rows.length === sheet.rows.length ? `${rows.length} people` : `${rows.length} of ${sheet.rows.length} people`;
   $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="10" class="hr-empty">Nobody matches.</td></tr>';
