@@ -700,6 +700,32 @@
     #hrRows tr.hr-flag td:first-child {box-shadow:inset 3px 0 0 var(--warn-line);}
     #hrRows .hr-note {display:block;max-width:250px;font-size:12px;color:var(--warn);}
     #hrRows .hr-empty {padding:42px 14px;text-align:center;color:var(--muted);}
+    #pane-eee-hr .hr-th {display:inline-flex;align-items:center;gap:5px;text-align:inherit;}
+    #pane-eee-hr thead th {padding-left:10px;padding-right:10px;}
+    #hrRows td {padding-left:10px;padding-right:10px;}
+    #hrRows td:last-child {min-width:200px;}
+    .hr-fbtn {flex:none;display:inline-flex;align-items:center;justify-content:center;gap:2px;height:22px;min-width:22px;padding:0 4px;border:1px solid var(--border-2);border-radius:6px;background:var(--panel);color:var(--muted);font:inherit;font-size:12px;font-weight:700;line-height:1;cursor:pointer;}
+    .hr-fbtn:hover, .hr-fbtn[aria-expanded="true"] {border-color:var(--accent);color:var(--accent);background:var(--accent-soft);}
+    .hr-fbtn:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+    .hr-fbtn.on, .hr-fbtn.asc, .hr-fbtn.desc {border-color:var(--accent);background:var(--accent);color:#fff;}
+    .hr-fbtn.asc::after {content:"\2191";}
+    .hr-fbtn.desc::after {content:"\2193";}
+    .hr-filter {position:fixed;z-index:60;width:280px;max-width:calc(100vw - 16px);padding:8px;background:var(--panel);border:1px solid var(--border-2);border-radius:12px;box-shadow:0 12px 32px rgba(16,24,40,.16);font-size:13px;}
+    .hr-filter[hidden] {display:none;}
+    .hr-fsort {display:block;width:100%;padding:7px 8px;border:0;border-radius:6px;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer;}
+    .hr-fsort:hover {background:var(--panel-3);}
+    .hr-fsort:focus-visible, .hr-filter label:focus-within {outline:2px solid var(--accent);outline-offset:-2px;}
+    .hr-filter input[type="search"] {width:100%;margin:6px 0;}
+    .hr-filter label {display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;cursor:pointer;}
+    .hr-filter label:hover {background:var(--panel-3);}
+    .hr-filter label input {flex:none;width:15px;height:15px;margin:0;accent-color:var(--accent);}
+    .hr-filter label span {flex:1;min-width:0;overflow-wrap:anywhere;}
+    .hr-filter label i {flex:none;font-style:normal;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;}
+    .hr-fall {font-weight:600;border-bottom:1px solid var(--border);border-radius:6px 6px 0 0;}
+    .hr-flist {max-height:230px;overflow:auto;}
+    .hr-fnone {margin:0;padding:14px 8px;color:var(--muted);text-align:center;}
+    .hr-ffoot {display:flex;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border);}
+    .hr-ffoot .btn {padding:6px 12px;font-size:12.5px;}
     .mis-loader {position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:96px;border-radius:10px;background:rgba(255,255,255,.82);font-size:14px;font-weight:600;color:var(--muted);opacity:0;visibility:hidden;transition:opacity .16s,visibility 0s .16s;}
     /* A reply that comes at once never shows the loader: it waits a moment before fading in. */
     .mis-loading .mis-loader {opacity:1;visibility:visible;transition:opacity .16s .15s,visibility 0s .15s;}
@@ -1376,29 +1402,20 @@
       <div class="hr-sums" id="hrSums"></div>
       <div class="hr-tools">
         <input type="search" id="hrSearch" placeholder="Search name or Truein ID" oninput="hrRender()" aria-label="Search name or Truein ID" />
-        <select id="hrShow" onchange="hrRender()" aria-label="Which drivers to show">
-          <option value="all">All drivers</option>
-          <option value="check">To check</option>
-          <option value="missed">Missed punch-out</option>
-          <option value="Earned">Incentive earned</option>
-          <option value="On track">Incentive on track</option>
-          <option value="lost">Incentive missed or not earned</option>
-        </select>
-        <select id="hrGroup" onchange="hrRender()" aria-label="Group"><option value="">All groups</option></select>
         <span class="meta" id="hrCount"></span>
+        <button class="mis-chip" id="hrClear" onclick="hrFilterClear()" hidden>Clear filters</button>
+        <span class="meta">Use the arrow beside a column heading to filter or sort, as in Excel. The Excel download always has everyone.</span>
       </div>
       <div class="mis-tablebox" id="hrTableBox">
         <div class="ed-table-wrap">
           <table class="data-table">
-            <thead><tr>
-              <th>Driver</th><th>Group</th><th>Shift</th><th class="num">Days present</th><th class="num">Days to work<br>in the month</th>
-              <th class="num">Pay per day</th><th class="num">Pay for days<br>present</th><th>Attendance incentive</th><th class="num">Total</th><th>To check</th>
-            </tr></thead>
+            <thead><tr id="hrHead"></tr></thead>
             <tbody id="hrRows"><tr><td colspan="10" class="hr-empty">Pick the dates and press Get data.</td></tr></tbody>
           </table>
         </div>
         <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="hrLoaderText" role="status"></span></div>
       </div>
+      <div class="hr-filter" id="hrFilter" role="dialog" hidden></div>
     </div>
 
     <div class="tab-pane" id="pane-eee-billing">
@@ -2051,7 +2068,8 @@
 </div>
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_mis.js?v=20261126-12"></script>
-<script src="/static/eee_hr.js?v=20261201-1"></script>
+<script src="/static/eee_hr_filter.js?v=20261202-1"></script>
+<script src="/static/eee_hr.js?v=20261202-1"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
 <script>

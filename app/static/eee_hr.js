@@ -1,8 +1,9 @@
 // EEE-Taxi -> HR: the salary sheet for the days each driver was present.
 // Attendance is read from Truein each time Get data is pressed, never by itself: every read is a few calls
-// to Truein. Uses $, $$, api and authToken from index.html.
+// to Truein. Uses $, $$, api and authToken from index.html; the column filters are in eee_hr_filter.js.
 
-const _hr = { sheet: null, from: "", to: "", loadSeq: 0, started: false };
+// filters: column key -> the Set of values left ticked. sort: { key, dir } or null for the sheet's own order.
+const _hr = { sheet: null, from: "", to: "", loadSeq: 0, started: false, filters: {}, sort: null };
 
 function hrEsc(value) {
   return String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
@@ -33,6 +34,7 @@ function hrInit() {
   $("#hrFrom").value = today.slice(0, 8) + "01";
   $("#hrTo").value = today;
   $("#hrFrom").max = $("#hrTo").max = today;
+  hrFilterStart();
 }
 
 function hrSay(text) { $("#hrMessage").textContent = text || ""; }
@@ -76,17 +78,20 @@ async function hrLoad() {
   const problem = hrCheckDates(from, to);
   if (problem) { hrSay(problem); return; }
   hrSay("");
+  hrFilterClose();
   const request = ++_hr.loadSeq;
   hrBusy(true);
   try {
     const sheet = await api(`/api/eee-taxi/hr/salary?from=${from}&to=${to}`);
     if (request !== _hr.loadSeq) return;
+    // Filters ticked on one set of dates would hide people on another, so new dates start with everyone.
+    // The same dates fetched again (after a punch is corrected in Truein) keep them.
+    if (from !== _hr.from || to !== _hr.to) { _hr.filters = {}; _hr.sort = null; }
     _hr.sheet = sheet;
     _hr.from = from;
     _hr.to = to;
     // A To date after today comes back as today.
     if (sheet.to !== to) { $("#hrTo").value = sheet.to; _hr.to = sheet.to; }
-    hrFillGroups();
     hrRender();
     hrDatesChanged();
     $("#hrDownload").disabled = false;
@@ -97,24 +102,13 @@ async function hrLoad() {
   }
 }
 
-function hrFillGroups() {
-  const picked = $("#hrGroup").value;
-  const groups = [...new Set(_hr.sheet.rows.map(row => row.group))];
-  $("#hrGroup").innerHTML = '<option value="">All groups</option>' + groups.map(g => `<option value="${hrEsc(g)}">${hrEsc(g)}</option>`).join("");
-  if (groups.includes(picked)) $("#hrGroup").value = picked;
+function hrSearched() {   // the rows the search box lets through
+  const q = $("#hrSearch").value.trim().toLowerCase();
+  return _hr.sheet.rows.filter(row => !q || row.name.toLowerCase().includes(q) || row.truein_id.toLowerCase().includes(q));
 }
 
 function hrShown() {
-  const q = $("#hrSearch").value.trim().toLowerCase(), show = $("#hrShow").value, group = $("#hrGroup").value;
-  return _hr.sheet.rows.filter(row => {
-    if (q && !(row.name.toLowerCase().includes(q) || row.truein_id.toLowerCase().includes(q))) return false;
-    if (group && row.group !== group) return false;
-    if (show === "check") return row.notes.length > 0;
-    if (show === "missed") return row.missed_punches.length > 0;
-    if (show === "lost") return row.incentive_status === "Missed" || row.incentive_status === "Not earned";
-    if (show !== "all") return row.incentive_status === show;
-    return true;
-  });
+  return hrSorted(hrSearched().filter(row => hrPassesColumns(row)));
 }
 
 function hrIncentiveCell(row) {
@@ -173,7 +167,8 @@ function hrRender() {
       sheet.missed_punches_read ? totals.missed_punches : "–"],
   ].map(([cls, label, value]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b></div>`).join("");
   $("#hrCount").textContent = rows.length === sheet.rows.length ? `${rows.length} people` : `${rows.length} of ${sheet.rows.length} people`;
-  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="10" class="hr-empty">Nobody matches.</td></tr>';
+  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="10" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
+  hrFilterMarks();
 }
 
 async function hrDownload(button) {
