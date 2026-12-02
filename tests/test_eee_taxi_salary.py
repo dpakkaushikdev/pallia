@@ -198,17 +198,34 @@ def test_staff_who_are_not_drivers_show_attendance_but_no_salary():
 
 def test_daily_rental_and_part_time_drivers_are_not_on_the_hourly_salary():
     rental = _one(20, attendance=_attendance(present=20, category="Other", department="Daily Rental"))
-    part_time = _one(20, attendance=_attendance(present=20, category="Other", department="Part Time"))
+    part_time = _one(20, attendance=_attendance(present=20, category="Other", department="Part Time"))   # MIS not read
     by_category = _one(20, attendance=_attendance(present=20, category="Part-time"))
     sheet = salary_sheet([_attendance(present=26), _attendance(emp_id="EEED/VK/9010", present=20, department="Daily Rental")],
                          [_driver(), _driver(truein_id="EEED/VK/9010", name="RENTAL")], SHIFTS, NOV_1, NOV_30, date(2026, 12, 1))
 
     assert rental["total"] is None and rental["attendance_pay"] is None and "pays us" in rental["no_salary"]
     assert rental["notes"] == [] and rental["present_days"] == 20   # attendance still shows; the hours are of no concern
-    assert part_time["total"] is None and "35% of revenue" in part_time["no_salary"]
-    assert by_category["total"] is None and "35% of revenue" in by_category["no_salary"]
+    assert part_time["total"] is None and "MIS could not be read" in part_time["no_salary"]
+    assert by_category["total"] is None and by_category["pay_kind"] == "Part Time"
     assert _one(20)["no_salary"] == "" and "Staff" in _one(20, driver=_driver(truein_id="EEECO9004"))["no_salary"]
     assert (sheet["totals"]["drivers"], sheet["totals"]["total"]) == (1, 23000)
+
+
+def test_a_part_time_driver_is_paid_35_percent_of_his_trip_fare_in_the_mis_and_nothing_else():
+    revenue = {"EEEDVK9001": {"fare": 40001.0, "trips": 31}, "EEEDVK9020": {"fare": 90000.0, "trips": 60}}
+    sheet = salary_sheet([_attendance(present=26, category="Other", department="Part Time"),
+                          _attendance(emp_id="EEED/VK/9020", present=26)],
+                         [_driver(), _driver(truein_id="EEED/VK/9020", name="SALARIED")], SHIFTS, NOV_1, NOV_30,
+                         date(2026, 12, 1), revenue=revenue)
+    part_time, salaried = sorted(sheet["rows"], key=lambda row: row["truein_id"])
+    no_trips = salary_sheet([_attendance(present=5, department="Part Time")], [_driver()], SHIFTS, NOV_1, NOV_30,
+                            date(2026, 12, 1), revenue={})["rows"][0]
+
+    assert (part_time["trip_fare"], part_time["mis_trips"], part_time["revenue_share"], part_time["total"]) == (40001, 31, 14000, 14000)
+    assert (part_time["no_salary"], part_time["base_salary"], part_time["ot_pay"], part_time["incentive"]) == ("", None, 0, 0)
+    assert (salaried["trip_fare"], salaried["revenue_share"], salaried["total"]) == (90000, None, 23000)   # the fare changes nothing for him
+    assert (no_trips["revenue_share"], no_trips["total"], no_trips["no_salary"]) == (0, 0, "")
+    assert sheet["revenue_read"] is True and (sheet["totals"]["revenue_share"], sheet["totals"]["total"]) == (14000, 37000)
 
 
 def test_totals_add_up_and_a_range_across_two_months_is_refused():
@@ -216,8 +233,8 @@ def test_totals_add_up_and_a_range_across_two_months_is_refused():
     sheet = salary_sheet([_attendance(present=26), _attendance(emp_id="EEED/TP/9003", present=13)], drivers, SHIFTS,
                          NOV_1, NOV_30, date(2026, 12, 1))
 
-    assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "ot_pay": 0, "incentive": 3000, "total": 33000,
-                               "to_check": 0, "missed_punches": 0}
+    assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "ot_pay": 0, "revenue_share": 0, "incentive": 3000,
+                               "total": 33000, "to_check": 0, "missed_punches": 0}
     with pytest.raises(ValueError, match="one month"):
         salary_sheet([], [], SHIFTS, date(2026, 10, 25), date(2026, 11, 5), date(2026, 12, 1))
 
@@ -383,3 +400,27 @@ def test_the_sheet_still_comes_when_the_punch_log_cannot_be_read(client, monkeyp
 
     assert reply.status_code == 200, reply.text
     assert reply.json()["missed_punches_read"] is False and reply.json()["rows"][0]["attendance_pay"] == 6154
+
+
+def test_the_sheet_reads_each_drivers_trip_fare_from_the_mis(client):
+    from app.models import EeeTaxiMisTrip
+
+    def trip(number, driver_id, fare, day="2026-11-05", hired=""):
+        return EeeTaxiMisTrip(id=f"salary-test-{number}", company_name="MMT", trip_date=date.fromisoformat(day), source="manual",
+                              created_by="test", data={"driver_id": driver_id, "trip_fare": fare, "hired": hired})
+
+    with SessionLocal() as db:
+        db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.id.like("salary-test-%")).delete(synchronize_session=False)
+        db.add_all([trip(1, "EEED/VK/9001", "1000"), trip(2, "eeed-vk-9001", "500.50"), trip(3, "EEED/VK/9001", ""),
+                    trip(4, "EEED/VK/9001", "700", day="2026-11-20"), trip(5, "Innova", "9000", hired="Yes"),
+                    trip(6, "EEED/VK/9002", "300")])
+        db.commit()
+    try:
+        row = client.get(HR, params={"from": "2026-11-01", "to": "2026-11-10"}, headers=_headers(client, "salary-hr@test.com")).json()["rows"][0]
+    finally:
+        with SessionLocal() as db:
+            db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.id.like("salary-test-%")).delete(synchronize_session=False)
+            db.commit()
+
+    # Trips of the dates only, the ID read whatever its punctuation, an empty fare as nothing, hired cabs left out.
+    assert (row["truein_id"], row["trip_fare"], row["mis_trips"]) == ("EEED/VK/9001", 1500.5, 3)

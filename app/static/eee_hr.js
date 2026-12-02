@@ -128,20 +128,23 @@ function hrMissedCell(row) {
 }
 
 function hrRow(row) {
-  const paid = row.total != null;
-  const short = paid && row.hours_short ? `<span class="hr-sub hr-short">${row.hours_short} short of ${row.hours_due}</span>`
-    : `<span class="hr-sub">${paid ? "of " + row.hours_due + " to work" : ""}</span>`;
+  // paid: has a total at all. salaried: on the hourly salary (a Part Time driver is paid, but by Trip Fare).
+  const paid = row.total != null, salaried = row.base_salary != null;
+  const share = row.revenue_share != null
+    ? `<span class="hr-sub hr-nosalary">35% of ${hrMoney(row.trip_fare)} Trip Fare (${row.mis_trips} ${row.mis_trips === 1 ? "trip" : "trips"} in the MIS)</span>` : "";
+  const short = salaried && row.hours_short ? `<span class="hr-sub hr-short">${row.hours_short} short of ${row.hours_due}</span>`
+    : `<span class="hr-sub">${salaried ? "of " + row.hours_due + " to work" : ""}</span>`;
   return `<tr class="${row.notes.length ? "hr-flag" : ""}">
     <td><b>${hrEsc(row.name)}</b><span class="hr-sub">${hrEsc(row.truein_id)}${row.status === "Deactive" ? " · left" : ""}</span></td>
     <td>${hrEsc(row.group)}<span class="hr-sub">${hrEsc(row.department)}${row.gender === "F" ? " · Female" : ""}</span></td>
     <td>${row.shift_hours} hours<span class="hr-sub">${hrEsc(row.shift || "No shift in Truein")}</span></td>
     <td class="num"><b>${row.present_days}</b> of ${row.days_in_range}<span class="hr-sub">${row.target_days} days to work</span></td>
     <td class="num"><b>${hrEsc(row.worked_hours || "0")}</b>${short}</td>
-    <td class="num">${hrMoney(row.hour_rate)}<span class="hr-sub">${paid ? hrMoney(row.base_salary) + " for " + row.month_hours + " h" : ""}</span></td>
-    <td class="num">${hrMoney(row.attendance_pay)}<span class="hr-sub">${paid ? row.hours_paid + " h paid" : ""}</span></td>
-    <td class="num">${paid && row.ot_pay ? hrMoney(row.ot_pay) : "–"}<span class="hr-sub">${paid && row.ot_hours ? row.ot_hours + " h at ₹60" : ""}</span></td>
+    <td class="num">${hrMoney(row.hour_rate)}<span class="hr-sub">${salaried ? hrMoney(row.base_salary) + " for " + row.month_hours + " h" : ""}</span></td>
+    <td class="num">${salaried ? hrMoney(row.attendance_pay) : "–"}<span class="hr-sub">${salaried ? row.hours_paid + " h paid" : ""}</span></td>
+    <td class="num">${salaried && row.ot_pay ? hrMoney(row.ot_pay) : "–"}<span class="hr-sub">${salaried && row.ot_hours ? row.ot_hours + " h at ₹60" : ""}</span></td>
     <td>${hrIncentiveCell(row)}</td>
-    <td class="num"><b>${hrMoney(row.total)}</b>${paid ? "" : `<span class="hr-sub hr-nosalary">${hrEsc(row.no_salary || "")}</span>`}</td>
+    <td class="num"><b>${hrMoney(row.total)}</b>${paid ? share : `<span class="hr-sub hr-nosalary">${hrEsc(row.no_salary || "")}</span>`}</td>
     <td>${row.notes.map(note => `<span class="hr-note">${hrEsc(note)}</span>`).join("")}${hrMissedCell(row)}</td>
   </tr>`;
 }
@@ -166,6 +169,7 @@ function hrRender() {
     ["", "Drivers", totals.drivers],
     ["", "Pay for hours", hrMoney(totals.attendance_pay)],
     ["", "Overtime (OT)", hrMoney(totals.ot_pay)],
+    ["", "Part time (35% of Trip Fare)", hrMoney(totals.revenue_share)],
     ["", sheet.full_month ? "Attendance incentive" : "Attendance incentive (whole month only)", hrMoney(totals.incentive)],
     ["total", "Total", hrMoney(totals.total)],
     ["check", "Drivers to check", totals.to_check],

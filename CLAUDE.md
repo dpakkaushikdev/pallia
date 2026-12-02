@@ -243,12 +243,11 @@ The rules below are HR's (note of 25 Nov 2026) and the user's (2 Dec 2026). The 
 - **Overtime (OT):** hours beyond those owed, at 60 an hour.
 - **Attendance incentive:** 3,000 (Tata Play 1,000) on completing the days to work. Decided on the whole month only.
 - **No salary:** Daily Rental drivers. They run our taxi on rent and pay us a fixed rent. Known by "Daily Rental" in the department or category in Truein. Staff who are not drivers also show attendance only.
-- **Part Time drivers** ("Part Time" in the department or category in Truein) are taken off the hourly salary. Their pay is 35% of their revenue and nothing else, which is **not worked out yet** (see below).
+- **Part Time drivers** ("Part Time" in the department or category in Truein) get **35% of their Trip Fare in the MIS** for the dates and nothing else: no base, no OT, no incentive. The fare is summed by Driver ID (`eee_taxi_mis_query.fare_by_driver`), hired cabs left out, so the MIS must be up to date and its Driver IDs right (`scripts/sync_mis_month`, `scripts/fix_mis_driver_ids`).
 - **Missed punch-outs** (an In with no Out) are counted absent by Truein and pointed out on the row; pay follows Truein's own days and hours.
 
 **Not built yet (HR's rules, waiting on data):**
 
-- **Part Time pay:** 35% of the driver's revenue. Revenue comes from the Trip MIS (hand-typed Driver IDs, so typos must be fixed first).
 - **Tata Play drivers doing EEE duties:** 35% of that revenue on top of their salary. Which MIS trips count as "EEE duties" is not yet answered.
 - **Quality incentive:** 2,000 for VK drivers, 1,000 for Tata Play, only when the attendance incentive is earned and challans and penalties are 0. Needs challans and penalties (AppSheet).
 - **Senior driver incentive:** VK 2,000 when the date of joining is at least a year old and revenue is 65,000 or more; Tata Play 1,000 when the date of joining is at least a year old.

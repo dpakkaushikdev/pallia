@@ -7,6 +7,7 @@ from datetime import date, datetime, time, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from loguru import logger
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -17,7 +18,7 @@ from app.services.auth import require_permission
 from app.services.eee_taxi_attendance import attendance_register
 from app.services.eee_taxi_driver_sync import sync_drivers, sync_if_stale
 from app.services.eee_taxi_drivers import get_driver_rows
-from app.services.eee_taxi_mis_query import IST_OFFSET, ist_today
+from app.services.eee_taxi_mis_query import IST_OFFSET, fare_by_driver, ist_today
 from app.services.eee_taxi_punches import missed_punch_outs
 from app.services.eee_taxi_salary import XLSX_MEDIA_TYPE, salary_sheet, salary_workbook
 
@@ -45,6 +46,16 @@ def _missed(start: date, end: date, today: date) -> dict[str, list[dict]] | None
     return missed_punch_outs(punches, start, end, datetime.utcnow() + IST_OFFSET)
 
 
+def _revenue(db: Session, start: date, end: date) -> dict[str, dict] | None:
+    """Each driver's Trip Fare in the MIS for the dates; None when it cannot be read (the sheet still comes)."""
+    try:
+        return fare_by_driver(db, start, end)
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.warning("MIS trip fares not read for {} to {}: {}", start, end, exc)
+        return None
+
+
 def _sheet(db: Session, start_text: str, end_text: str) -> dict:
     start, end, today = _day(start_text, "From"), _day(end_text, "To"), ist_today()
     if start > today:
@@ -66,7 +77,7 @@ def _sheet(db: Session, start_text: str, end_text: str) -> dict:
         summary, shifts = truein.fetch_timesheet_summary(start, end), truein.fetch_shifts()
     except truein.TrueinError as exc:
         raise HTTPException(502, f"Attendance could not be read from Truein. {exc}") from exc
-    return salary_sheet(summary, drivers, shifts, start, end, today, _missed(start, end, today))
+    return salary_sheet(summary, drivers, shifts, start, end, today, _missed(start, end, today), _revenue(db, start, end))
 
 
 @router.get("/salary")

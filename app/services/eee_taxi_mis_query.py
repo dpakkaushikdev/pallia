@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.models import EeeTaxiMisTrip as Trip
-from app.services.eee_taxi_mis import CLOSING_KEYS, Crew, MasterIndex
+from app.services.eee_taxi_mis import CLOSING_KEYS, Crew, MasterIndex, id_key
 
 VIEWS = ("all", "open", "closed", "fix", "pipeline")
 GROUP_KEYS = ("company_name", "date", "dispatcher_name", "driver_name", "cab_no", "pickup_zone")
@@ -186,3 +186,23 @@ def dashboard(db: Session, year: int | None, month: int | None) -> dict:
     years = list(range(last.year, first.year - 1, -1)) if first else []
     in_pipeline = db.query(func.count(Trip.id)).filter(*conditions, Trip.in_pipeline.is_(True)).scalar()
     return {**_totals(db, conditions), "pipeline": in_pipeline, "years": years}
+
+
+def fare_by_driver(db: Session, date_from: date, date_to: date) -> dict[str, dict]:
+    """Each driver's Trip Fare and trip count for trips dated in the range, by ``id_key`` of the Driver ID.
+
+    Hired cabs are left out: their Driver ID cell is not one of our drivers. Used by the HR salary sheet.
+    """
+    # Grouped by the column's label: Postgres does not see two spellings of the same JSON lookup as one column.
+    rows = db.query(field("driver_id").label("typed_id"), _amount("trip_fare"), func.count(Trip.id)).filter(
+        Trip.trip_date >= date_from, Trip.trip_date <= date_to, func.lower(field("hired")) != "yes",
+    ).group_by("typed_id").all()
+    totals: dict[str, dict] = {}
+    for typed, fare, trips in rows:
+        key = id_key(typed)
+        if not key:
+            continue
+        found = totals.setdefault(key, {"fare": 0.0, "trips": 0})   # the same ID typed two ways is one driver
+        found["fare"] += float(fare or 0)
+        found["trips"] += int(trips or 0)
+    return totals

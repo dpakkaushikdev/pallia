@@ -17,8 +17,8 @@ Rules, as HR gave them on 25 Nov 2026:
   the other 10 are overtime at 60 an hour. Hours past the month's own hours are overtime as well.
 - Attendance incentive (3,000; Tata Play 1,000) on completing the days to work.
 - No salary for Daily Rental drivers (HR, 2 Dec 2026): they run our taxi on rent and pay us a fixed rent.
-- Part Time drivers are paid 35% of their revenue and nothing else. That needs each driver's revenue from the
-  MIS and is not worked out here yet, so for now they show with no salary and the reason.
+- Part Time drivers are paid 35% of their Trip Fare in the MIS for the dates, and nothing else (HR, 2 Dec 2026):
+  no base, no overtime, no incentive. Hired cabs' trips are nobody's.
   Both are known by "Daily Rental" / "Part Time" in the person's department or category in Truein.
 
 A day with an In and no Out is counted absent by Truein until HR corrects the punch; those days are pointed
@@ -51,10 +51,12 @@ OT_RATE = 60   # rupees for an hour of overtime, the same for everyone
 ATTENDANCE_INCENTIVE = 3000
 TATA_PLAY_ATTENDANCE_INCENTIVE = 1000
 TATA_PLAY, NIPS, STAFF, DRIVER = "Tata Play", "NIPS", "Staff", "Driver"
+PART_TIME = "Part Time"
+PART_TIME_SHARE = 35   # per cent of the driver's Trip Fare in the MIS
 NO_SALARY = {
     "Staff": "Staff: not on the drivers' salary sheet",
     "Daily Rental": "Daily Rental: runs our taxi on rent and pays us, so no salary",
-    "Part Time": "Part time: paid 35% of revenue, which is not worked out here yet",
+    PART_TIME: f"Part time: paid {PART_TIME_SHARE}% of Trip Fare, but the MIS could not be read just now",
 }
 EARNED, NOT_EARNED, ON_TRACK, MISSED, FULL_MONTH_NEEDED = "Earned", "Not earned", "On track", "Missed", "Full month needed"
 
@@ -66,7 +68,8 @@ EXCEL_COLUMNS = [
     ("month_hours", "Hours to work in the month"), ("base_salary", "Monthly salary"), ("hour_rate", "Pay per hour"),
     ("hours_due", "Hours to work for the days present"), ("hours_paid", "Hours paid"), ("hours_short", "Hours short"),
     ("attendance_pay", "Pay for hours"), ("ot_hours", "OT hours"), ("ot_pay", "OT pay"),
-    ("incentive_status", "Attendance incentive"),
+    ("mis_trips", "Trips in the MIS"), ("trip_fare", "Trip Fare in the MIS"),
+    ("revenue_share", f"{PART_TIME_SHARE}% of Trip Fare (Part Time)"), ("incentive_status", "Attendance incentive"),
     ("incentive", "Attendance incentive amount"), ("total", "Total"),
     ("no_salary", "No salary because"), ("missed_punch_days", "Missed punch-outs"), ("to_check", "To check"),
 ]
@@ -127,12 +130,11 @@ def _category_hours(category: object) -> int | None:
     return found.pop() if len(found) == 1 else None
 
 
-def _no_salary(group: str, *places: object) -> str:
-    """Why this person is not on the hourly salary ("" when they are): staff, Daily Rental or Part Time,
-    the last two as written in their department or category in Truein."""
+def _pay_kind(group: str, *places: object) -> str:
+    """Who is not on the hourly salary: "Staff", "Daily Rental" or "Part Time" ("" for a salaried driver).
+    The last two are as written in the person's department or category in Truein."""
     where = " ".join(" ".join(str(place or "").lower().replace("-", " ").split()) for place in places)
-    kind = "Staff" if group == STAFF else "Daily Rental" if "daily rental" in where else "Part Time" if "part time" in where else ""
-    return NO_SALARY.get(kind, "")
+    return "Staff" if group == STAFF else "Daily Rental" if "daily rental" in where else PART_TIME if "part time" in where else ""
 
 
 def _hours_worked(text: object) -> Decimal:
@@ -166,12 +168,15 @@ def _incentive(present: float, days_over: int, target: int, offs: int, amount: i
 
 
 def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, int], start: date, end: date,
-         full_month: bool, running_today: bool, missed: list[dict]) -> dict:
+         full_month: bool, running_today: bool, missed: list[dict], revenue: dict | None) -> dict:
     truein_id = str(attendance.get("emp_id") or "").strip()
     group, notes, hour_notes = group_of(truein_id), [], []
     shift = driver.shift if driver else ""
     department = str(attendance.get("department") or "").strip() or (driver.department if driver else "")
-    no_salary = _no_salary(group, department, driver.department if driver else "", attendance.get("category"))
+    kind = _pay_kind(group, department, driver.department if driver else "", attendance.get("category"))
+    earned_in_mis = (revenue or {}).get(id_key(truein_id), {})
+    share_known = kind == PART_TIME and revenue is not None
+    no_salary = "" if share_known else NO_SALARY.get(kind, "")
     if driver is None:
         notes.append("Not in the driver master")
     # The category decides the hours. The shift is asked only when the category names none.
@@ -188,7 +193,7 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
         notes.append("Gender is blank in Truein")
     if hours not in WEEKLY_OFFS:
         hour_notes.append(f"No rule for {hours} hours: 4 weekly offs are taken")
-    if not no_salary:
+    if not kind:
         notes += hour_notes   # the hours matter only to someone paid by them
     if attendance.get("_two_sites"):
         notes.append("Attendance is under two sites in Truein: the one with more days is used")
@@ -203,7 +208,9 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
     target = month_days - offs
     row = {
         "truein_id": truein_id, "name": driver.name if driver else str(attendance.get("name") or ""),
-        "group": group, "department": department, "no_salary": no_salary,
+        "group": group, "department": department, "no_salary": no_salary, "pay_kind": kind,
+        "mis_trips": earned_in_mis.get("trips", 0) if revenue is not None else None,
+        "trip_fare": _tidy(round(earned_in_mis.get("fare", 0.0), 2)) if revenue is not None else None, "revenue_share": None,
         "gender": gender, "shift": shift, "shift_hours": hours,
         "date_of_joining": driver.date_of_joining if driver else "", "status": driver.status if driver else "",
         "days_in_range": days_in_range, "present_days": _tidy(present),
@@ -216,6 +223,9 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
     }
     if no_salary:
         return row
+    if kind == PART_TIME:
+        share = _rupees(Decimal(str(earned_in_mis.get("fare", 0.0))) * PART_TIME_SHARE / 100)
+        return {**row, "attendance_pay": 0, "ot_pay": 0, "incentive": 0, "revenue_share": share, "total": share}
     base = NIPS_BASE_SALARY if group == NIPS else BASE_SALARY
     month_hours = Decimal(target * hours)
     hour_rate = Decimal(base) / month_hours
@@ -236,11 +246,12 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
 
 
 def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dict], start: date, end: date,
-                 today: date, missed: dict[str, list[dict]] | None = None) -> dict:
+                 today: date, missed: dict[str, list[dict]] | None = None, revenue: dict[str, dict] | None = None) -> dict:
     """The sheet for ``start`` to ``end`` (both included, inside one month, ``end`` not after ``today``).
 
     ``missed`` is each person's missed punch-outs (``eee_taxi_punches.missed_punch_outs``); None when the
-    punch log could not be read, which the sheet then says."""
+    punch log could not be read, which the sheet then says. ``revenue`` is each driver's Trip Fare and trips in
+    the MIS for the dates (``eee_taxi_mis_query.fare_by_driver``); None when the MIS could not be read."""
     if end < start:
         raise ValueError("The From date is after the To date.")
     if (start.year, start.month) != (end.year, end.month):
@@ -266,16 +277,17 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
         best = max(other, attendance, key=lambda found: _number(found.get("present_days")))
         by_person[key] = {**best, "_two_sites": True}
     rows = [_row(attendance, by_id.get(key), hours_by_shift, start, end, full_month, running_today,
-                 (missed or {}).get(key, []))
+                 (missed or {}).get(key, []), revenue)
             for key, attendance in by_person.items()]
     rows.sort(key=lambda row: (row["group"] == STAFF, row["group"], row["name"].lower()))
     paid = [row for row in rows if row["total"] is not None]
     return {
         "from": start.isoformat(), "to": end.isoformat(), "month_days": month_days, "full_month": full_month,
-        "running_today": running_today, "missed_punches_read": missed is not None,
+        "running_today": running_today, "missed_punches_read": missed is not None, "revenue_read": revenue is not None,
         "rows": rows,
         "totals": {"drivers": len(paid), "attendance_pay": sum(row["attendance_pay"] for row in paid),
                    "ot_pay": sum(row["ot_pay"] for row in paid),
+                   "revenue_share": sum(row["revenue_share"] or 0 for row in paid),
                    "incentive": sum(row["incentive"] for row in paid), "total": sum(row["total"] for row in paid),
                    "to_check": sum(1 for row in rows if row["notes"]),
                    "missed_punches": sum(len(row["missed_punches"]) for row in rows)},
@@ -309,6 +321,8 @@ def salary_workbook(sheet: dict) -> bytes:
                  "Pay for hours = hours worked x pay per hour, up to the hours of the days present (days present x the "
                  "category's hours, and never more than the month's own hours).",
                  f"Hours worked beyond those are overtime (OT) at Rs {OT_RATE} an hour.",
+                 f"Part Time drivers are paid {PART_TIME_SHARE}% of their Trip Fare in the MIS for the dates, and nothing else. "
+                 "Daily Rental drivers pay us rent and have no salary.",
                  "Days to work = days of the month less weekly offs (8 when the driver's category in Truein is 15 hours, "
                  "4 otherwise).",
                  "The attendance incentive is decided on the whole month only." if not sheet["full_month"] else
