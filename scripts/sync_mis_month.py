@@ -46,14 +46,19 @@ def _fare(value: object) -> float:
 
 def _match(trip: MisTrip, rows: list[EeeTaxiMisTrip], taken: set[str]) -> EeeTaxiMisTrip | None:
     """The same booking already in the MIS. Two sheet rows with the same client and time are two cabs, so a
-    trip matched once (``taken``) is not matched again."""
+    trip matched once (``taken``) is not matched again; of two look-alikes the one that already agrees with
+    the sheet row on more cells is taken, so a second run pairs them as the first did."""
+    alike = []
     for row in rows:
         data = row.data or {}
         same_ride = ((trip.route_no and data.get("route_no") == trip.route_no)
                      or _text(data.get("guest_name")).lower() == trip.guest_name.lower())
         if row.id not in taken and data.get("pickup_time", "") == trip.pickup_time and same_ride:
-            return row
-    return None
+            alike.append(row)
+    if len(alike) < 2:
+        return alike[0] if alike else None
+    typed = {key: _text(value) for key, value in trip.model_dump().items() if _text(value)}
+    return max(alike, key=lambda row: sum(1 for key, value in typed.items() if _text((row.data or {}).get(key)) == value))
 
 
 def _plan(trips: list[MisTrip], rows: list[EeeTaxiMisTrip]) -> tuple[list[MisTrip], list[tuple[EeeTaxiMisTrip, dict]], set[str]]:
