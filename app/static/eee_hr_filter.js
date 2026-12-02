@@ -16,7 +16,7 @@ function hrNoteKind(note) {
 const HR_COLUMNS = [
   { key: "name", name: "Driver", values: row => [row.name] },
   { key: "group", name: "Group", values: row => [row.group] },
-  { key: "shift", name: "Shift", values: row => [`${row.shift_hours} hours`], order: row => row.shift_hours },
+  { key: "shift", name: "Hours", values: row => [`${row.shift_hours} hours`], order: row => row.shift_hours },
   { key: "present", name: "Days present", head: "Days<br>present", number: true, values: row => [row.present_days] },
   { key: "target", name: "Days to work in the month", head: "Days to work<br>in the month", number: true, values: row => [row.target_days] },
   { key: "rate", name: "Pay per day", head: "Pay per<br>day", number: true, money: true, values: row => [row.day_rate] },

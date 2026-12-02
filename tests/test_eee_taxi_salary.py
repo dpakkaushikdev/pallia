@@ -55,16 +55,36 @@ def test_a_half_day_counts_as_half():
 
 
 def test_a_15_hour_driver_has_8_weekly_offs_so_22_days_in_a_30_day_month():
-    row = _one(22, driver=_driver(shift="ETS Morning 9AM"))
+    row = _one(22, attendance=_attendance(present=22, category="15 hours"))
 
     assert (row["shift_hours"], row["target_days"], row["attendance_pay"], row["incentive"]) == (15, 22, 20000, 3000)
+
+
+def test_the_category_decides_the_hours_whatever_the_shift_says():
+    on_a_15_hour_shift = _one(26, driver=_driver(shift="ETS Morning 9AM"))                   # category: 12 hours
+    on_a_12_hour_shift = _one(22, attendance=_attendance(present=22, category="15 hours"))   # shift: 12 hours
+    two_words = _one(26, attendance=_attendance(category="Other,12 hours"))
+
+    assert (on_a_15_hour_shift["shift_hours"], on_a_15_hour_shift["target_days"], on_a_15_hour_shift["notes"]) == (12, 26, [])
+    assert (on_a_12_hour_shift["shift_hours"], on_a_12_hour_shift["target_days"], on_a_12_hour_shift["notes"]) == (15, 22, [])
+    assert (two_words["shift_hours"], two_words["notes"]) == (12, [])
+
+
+def test_a_category_that_names_no_hours_falls_back_to_the_shift_and_says_so():
+    from_shift = _one(22, driver=_driver(shift="ETS Morning 9AM"), attendance=_attendance(present=22, category="Other"))
+    from_nothing = _one(26, driver=_driver(shift="NEW SHIFT"), attendance=_attendance(category="Contract"))
+
+    assert (from_shift["shift_hours"], from_shift["target_days"]) == (15, 22)
+    assert from_shift["notes"] == ["Truein category does not say the hours: the shift's 15 hours are used"]
+    assert (from_nothing["shift_hours"], from_nothing["target_days"]) == (12, 26)
+    assert from_nothing["notes"] == ["Neither the category nor the shift in Truein says the hours: 12 hours are taken"]
 
 
 def test_targets_follow_the_length_of_the_month():
     december = dict(start=date(2026, 12, 1), end=date(2026, 12, 31), today=date(2027, 1, 2))
 
     assert _one(27, **december)["target_days"] == 27
-    assert _one(23, driver=_driver(shift="ETS Morning 9AM"), **december)["target_days"] == 23
+    assert _one(23, attendance=_attendance(present=23, category="15 hours"), **december)["target_days"] == 23
 
 
 def test_nips_drivers_have_a_base_of_21000():
@@ -120,29 +140,22 @@ def test_a_person_listed_under_two_sites_keeps_the_attendance_with_more_days():
 
 def test_odd_ids_and_shifts_are_still_paid_and_noted():
     no_slashes = _one(26, driver=_driver(truein_id="EEED9005"))
-    ten_hours = salary_sheet([_attendance(present=26)], [_driver(shift="TEN")],
-                             [{"shiftCode": "TEN", "shiftName": "TEN", "duration": "10:00"}], NOV_1, NOV_30,
-                             date(2026, 12, 1))["rows"][0]
+    ten_hours = _one(26, attendance=_attendance(present=26, category="10 hours"))
     not_a_number = _one(0, attendance=_attendance(present="nan"))
 
     assert (no_slashes["group"], no_slashes["attendance_pay"]) == ("Driver", 20000)
-    assert ten_hours["target_days"] == 26 and "10-hour shift has no rule" in ten_hours["to_check"]
+    assert ten_hours["target_days"] == 26 and "No rule for 10 hours" in ten_hours["to_check"]
     assert not_a_number["attendance_pay"] == 0
 
 
 def test_things_hr_should_look_at_are_noted_on_the_row():
-    mismatch = _one(20, attendance=_attendance(present=20, category="15 hours"))
-    man_on_female_shift = _one(20, driver=_driver(shift="ETS Morning 8AM F"))
-    unknown_shift = _one(20, driver=_driver(shift="NEW SHIFT"))
+    no_gender = _one(20, driver=_driver(gender=""))
+    unknown_shift = _one(20, driver=_driver(shift="NEW SHIFT"))   # the category gives the hours, so the shift is not needed
     not_in_master = salary_sheet([_attendance(emp_id="EEED/VK/9999")], [], SHIFTS, NOV_1, NOV_30, date(2026, 12, 1))["rows"][0]
 
-    assert "Truein category says 15 hours" in " ".join(mismatch["notes"])
-    assert man_on_female_shift["shift_hours"] == 11 and "11-hour shift" in " ".join(man_on_female_shift["notes"])
-    assert "category" not in " ".join(man_on_female_shift["notes"])   # Truein has no 11-hour category to disagree with
-    woman_on_female_shift = _one(20, driver=_driver(shift="ETS Morning 8AM F", gender="F"))
-    assert woman_on_female_shift["notes"] == [] and woman_on_female_shift["target_days"] == 26
-    assert unknown_shift["shift_hours"] == 12 and "Shift not found" in " ".join(unknown_shift["notes"])
-    assert "Not in the driver master" in " ".join(not_in_master["notes"])
+    assert no_gender["notes"] == ["Gender is blank in Truein"]
+    assert unknown_shift["shift_hours"] == 12 and unknown_shift["notes"] == []
+    assert not_in_master["notes"] == ["Not in the driver master"] and not_in_master["target_days"] == 26
 
 
 def test_staff_who_are_not_drivers_show_attendance_but_no_salary():

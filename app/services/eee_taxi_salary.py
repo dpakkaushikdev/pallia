@@ -1,13 +1,16 @@
 """HR salary sheet: what each driver has earned for the days they were present.
 
 Attendance comes from Truein's summary for the dates asked for (so a punch HR
-corrects in Truein shows the next time the sheet is read); who is on which
-shift, their group and joining date come from the driver master, itself a copy
-of Truein. Rules, as HR gave them on 25 Nov 2026:
+corrects in Truein shows the next time the sheet is read); the driver's
+group and joining date come from the driver master, itself a copy of Truein.
+Rules, as HR gave them on 25 Nov 2026:
 
 - Base salary 20,000 a month; 21,000 for NIPS drivers (Truein ID EEED/VK/NIPS/...).
-- A 15-hour shift has 8 weekly offs a month, a 12-hour or 11-hour shift has 4.
+- A 15-hour driver has 8 weekly offs a month, a 12-hour or 11-hour driver has 4.
   The days to work are the days of the month less those offs (22/23 or 26/27).
+  The hours are those of the driver's category in Truein ("12 hours",
+  "15 hours"), as HR asked on 2 Dec 2026. The shift is used only when the
+  category names no hours ("Other", "Contract"), and the row then says so.
 - Pay is for days present only: base / days to work x days present.
 - Attendance incentive (3,000; Tata Play 1,000) on completing the days to work.
 
@@ -37,7 +40,6 @@ BASE_SALARY = 20000
 NIPS_BASE_SALARY = 21000
 WEEKLY_OFFS = {15: 8, 12: 4, 11: 4}
 DEFAULT_SHIFT_HOURS = 12
-FEMALE_SHIFT_HOURS = 11
 ATTENDANCE_INCENTIVE = 3000
 TATA_PLAY_ATTENDANCE_INCENTIVE = 1000
 TATA_PLAY, NIPS, STAFF, DRIVER = "Tata Play", "NIPS", "Staff", "Driver"
@@ -45,7 +47,7 @@ EARNED, NOT_EARNED, ON_TRACK, MISSED, FULL_MONTH_NEEDED = "Earned", "Not earned"
 
 EXCEL_COLUMNS = [
     ("name", "Name"), ("truein_id", "Truein ID"), ("group", "Group"), ("department", "Department"),
-    ("gender", "Gender"), ("shift", "Shift"), ("shift_hours", "Shift hours"), ("date_of_joining", "Date of joining"),
+    ("gender", "Gender"), ("shift", "Shift"), ("shift_hours", "Hours (Truein category)"), ("date_of_joining", "Date of joining"),
     ("status", "Status"), ("days_in_range", "Days in the dates"), ("present_days", "Days present"),
     ("absent_days", "Days absent"), ("worked_hours", "Hours worked"), ("target_days", "Days to work in the month"),
     ("base_salary", "Monthly salary"), ("day_rate", "Pay per day"), ("attendance_pay", "Pay for days present"),
@@ -135,25 +137,22 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
     truein_id = str(attendance.get("emp_id") or "").strip()
     group, notes = group_of(truein_id), []
     shift = driver.shift if driver else ""
-    category_hours = _category_hours(attendance.get("category"))
-    hours = hours_by_shift.get(_key(shift)) if shift else None
     if driver is None:
         notes.append("Not in the driver master")
-    elif shift and hours is None:
-        notes.append(f"Shift not found in Truein's shift list: {shift}")
-    elif not shift:
-        notes.append("No shift given in Truein")
-    # Truein has no 11-hour category, so the 11-hour shift is never "different" from its category.
-    if hours and category_hours and hours != category_hours and hours != FEMALE_SHIFT_HOURS:
-        notes.append(f"Truein category says {category_hours} hours, the shift is {hours} hours")
-    hours = hours or category_hours or DEFAULT_SHIFT_HOURS
+    # The category decides the hours. The shift is asked only when the category names none.
+    hours = _category_hours(attendance.get("category"))
+    if hours is None:
+        hours = hours_by_shift.get(_key(shift)) if shift else None
+        if hours:
+            notes.append(f"Truein category does not say the hours: the shift's {hours} hours are used")
+        elif driver is not None:
+            notes.append(f"Neither the category nor the shift in Truein says the hours: {DEFAULT_SHIFT_HOURS} hours are taken")
+        hours = hours or DEFAULT_SHIFT_HOURS
     gender = driver.gender if driver else ""
     if driver and not gender:
         notes.append("Gender is blank in Truein")
-    if hours == FEMALE_SHIFT_HOURS and gender == "M":
-        notes.append("On the 11-hour shift, which is for female drivers")
     if hours not in WEEKLY_OFFS:
-        notes.append(f"A {hours}-hour shift has no rule: 4 weekly offs are taken")
+        notes.append(f"No rule for {hours} hours: 4 weekly offs are taken")
     if attendance.get("_two_sites"):
         notes.append("Attendance is under two sites in Truein: the one with more days is used")
     missed_days = ", ".join(_day_text(punch["date"]) for punch in missed)
@@ -261,7 +260,8 @@ def salary_workbook(sheet: dict) -> bytes:
     for line in (f"Salary for {sheet['from']} to {sheet['to']}, attendance read from Truein on "
                  f"{datetime.utcnow():%d %b %Y %H:%M} UTC.",
                  "Pay for days present = monthly salary / days to work in the month x days present.",
-                 "Days to work = days of the month less weekly offs (8 for a 15-hour shift, 4 otherwise).",
+                 "Days to work = days of the month less weekly offs (8 when the driver's category in Truein is 15 hours, "
+                 "4 otherwise).",
                  "The attendance incentive is decided on the whole month only." if not sheet["full_month"] else
                  "The attendance incentive is earned on completing the days to work.",
                  "Missed punch-outs: days with an In and no Out. Truein counts them absent until the punch is "
