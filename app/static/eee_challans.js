@@ -129,7 +129,9 @@ function chOpen(id) {
   $("#chModalTitle").textContent = row ? `Challan ${row.challan_no}` : "New challan";
   $("#chNo").value = row ? row.challan_no : "";
   $("#chVehicle").value = row ? row.vehicle_no : "";
-  $("#chWhen").value = row ? row.offence_at : "";
+  const [day, clock] = (row ? row.offence_at : "").split("T");
+  $("#chDate").value = day || "";
+  $("#chTime").value = clock || "";
   $("#chAmount").value = row ? row.amount : "";
   $("#chOffence").value = row ? row.offence : "";
   $("#chLocation").value = row ? row.location : "";
@@ -166,7 +168,9 @@ async function chSave() {
   const say = text => { $("#chFormMessage").textContent = text || ""; };
   let body;
   try {
-    body = { challan_no: $("#chNo").value, vehicle_no: $("#chVehicle").value, offence_at: $("#chWhen").value,
+    const day = $("#chDate").value, clock = $("#chTime").value;
+    if (clock && !day) throw new Error("Enter the offence date as well as the time.");
+    body = { challan_no: $("#chNo").value, vehicle_no: $("#chVehicle").value, offence_at: day ? `${day}T${clock || "00:00"}` : "",
       amount: Number($("#chAmount").value || 0), offence: $("#chOffence").value, location: $("#chLocation").value,
       status: $("#chStatus").value, payment_note: $("#chPayNote").value, paid: $("#chPaid").checked,
       driver_debit: $("#chDebit").checked, remarks: $("#chRemarks").value, ...chDriverPicked() };
@@ -248,6 +252,9 @@ async function chAddFile() {
   } catch (error) { $("#chUploadBody").insertAdjacentHTML("beforeend", `<p class="ch-error" role="alert">${hrEsc(error.message)}</p>`); }
   finally { $("#chUploadAdd").disabled = false; }
 }
+
+// A message about what was wrong goes as soon as the form is being corrected.
+$("#chModal").addEventListener("input", () => { $("#chFormMessage").textContent = ""; });
 
 document.addEventListener("keydown", event => {
   if (event.key === "Escape" && (!$("#chModal").classList.contains("hidden") || !$("#chUploadModal").classList.contains("hidden"))) chClose();

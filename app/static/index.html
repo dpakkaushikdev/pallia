@@ -695,12 +695,12 @@
     .hr-sub.hr-short {color:var(--warn);font-weight:600;}
     .hr-sub.hr-nosalary {max-width:170px;margin-left:auto;white-space:normal;text-align:right;}
     .ch-modal {max-width:660px;}
-    .ch-form {display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;}
-    .ch-form label {display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted);}
-    .ch-form .wide {grid-column:1 / -1;}
-    .ch-form .tick {flex-direction:row;align-items:center;gap:8px;font-size:13.5px;font-weight:500;color:var(--text);cursor:pointer;}
-    .ch-form .tick input {width:16px;height:16px;margin:0;accent-color:var(--accent);}
-    @media(max-width:560px) {.ch-form {grid-template-columns:1fr;}}
+    .modal.mis-form.ch-modal {max-width:860px;}
+    .ch-modal .mis-grid .ch-tick {flex-direction:row;align-items:center;gap:8px;align-self:end;min-height:36px;font-size:13.5px;cursor:pointer;}
+    .ch-modal .mis-grid .ch-tick input {width:16px;height:16px;margin:0;accent-color:var(--accent);}
+    .ch-modal .mis-grid .ch-remarks {grid-column:1 / -1;}
+    @media(max-width:720px) {.ch-modal .mis-grid {grid-template-columns:repeat(2,minmax(0,1fr));}}
+    @media(max-width:440px) {.ch-modal .mis-grid {grid-template-columns:1fr;} .ch-modal .mis-grid label.wide {grid-column:auto;}}
     .ch-error {min-height:18px;margin-top:10px;font-size:13px;font-weight:500;color:var(--err);}
     :is(#pane-eee-hr, #pane-eee-challans) #chAbout {margin:10px 0 0;}
     :is(#pane-eee-hr, #pane-eee-challans) #chMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
@@ -2137,23 +2137,33 @@
 
 <!-- PIN Modal -->
 <div id="chModal" class="modal-backdrop hidden" onclick="chClose()">
-  <div class="modal ch-modal" role="dialog" aria-modal="true" aria-labelledby="chModalTitle" onclick="event.stopPropagation()">
+  <!-- The same form as a new MIS trip and the Masters: .modal.mis-form, a fieldset a section, fields in .mis-grid. -->
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="chModalTitle" onclick="event.stopPropagation()">
     <h3 id="chModalTitle">New challan</h3>
     <p class="modal-sub">Pick the vehicle and the driver from the lists: they come from the masters.</p>
-    <div class="ch-form">
-      <label>Challan no <input id="chNo" maxlength="40" autocomplete="off" /></label>
-      <label>Vehicle no <input id="chVehicle" list="chVehicles" maxlength="20" autocomplete="off" /></label>
-      <label>Offence date and time <input type="datetime-local" id="chWhen" /></label>
-      <label>Penalty amount (Rs) <input type="number" id="chAmount" min="0" step="1" inputmode="numeric" /></label>
-      <label class="wide">Offence <input id="chOffence" list="chOffences" maxlength="255" autocomplete="off" /></label>
-      <label class="wide">Place <input id="chLocation" maxlength="255" autocomplete="off" /></label>
-      <label class="wide">Driver <input id="chDriver" list="chDrivers" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" /></label>
-      <label>Status <input id="chStatus" list="chStatuses" maxlength="80" autocomplete="off" /></label>
-      <label>Payment note <input id="chPayNote" maxlength="120" autocomplete="off" /></label>
-      <label class="tick"><input type="checkbox" id="chPaid" /> Paid</label>
-      <label class="tick"><input type="checkbox" id="chDebit" /> Debited from the driver</label>
-      <label class="wide">Remarks <input id="chRemarks" maxlength="255" autocomplete="off" /></label>
-    </div>
+    <fieldset><legend>Challan</legend><div class="mis-grid">
+      <label>Challan no<input type="text" id="chNo" maxlength="40" autocomplete="off" /></label>
+      <label>Vehicle no<input type="text" id="chVehicle" list="chVehicles" maxlength="20" autocomplete="off" placeholder="Pick from the vehicle master" /></label>
+      <label>Offence date<input type="date" id="chDate" /></label>
+      <label>Offence time<input type="time" id="chTime" /></label>
+    </div></fieldset>
+    <fieldset><legend>Offence</legend><div class="mis-grid">
+      <label class="wide">Offence<input type="text" id="chOffence" list="chOffences" maxlength="255" autocomplete="off" /></label>
+      <label class="wide">Place<input type="text" id="chLocation" maxlength="255" autocomplete="off" /></label>
+      <label>Penalty amount (Rs)<input type="number" id="chAmount" min="0" step="1" inputmode="numeric" /></label>
+      <label>Status<input type="text" id="chStatus" list="chStatuses" maxlength="80" autocomplete="off" /></label>
+    </div></fieldset>
+    <fieldset><legend>Driver</legend><div class="mis-grid">
+      <label class="wide">Driver<input type="text" id="chDriver" list="chDrivers" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" /></label>
+      <label class="ch-tick"><input type="checkbox" id="chDebit" /> Debited from the driver</label>
+    </div></fieldset>
+    <fieldset><legend>Payment</legend><div class="mis-grid">
+      <label class="ch-tick"><input type="checkbox" id="chPaid" /> Paid</label>
+      <label class="wide">Payment note<input type="text" id="chPayNote" maxlength="120" autocomplete="off" /></label>
+    </div></fieldset>
+    <fieldset><legend>Remarks</legend><div class="mis-grid">
+      <label class="ch-remarks">Remarks<input type="text" id="chRemarks" maxlength="255" autocomplete="off" /></label>
+    </div></fieldset>
     <datalist id="chVehicles"></datalist><datalist id="chOffences"></datalist><datalist id="chStatuses"></datalist><datalist id="chDrivers"></datalist>
     <div id="chFormMessage" class="ch-error" role="alert"></div>
     <div class="modal-actions">
@@ -2286,7 +2296,7 @@
 <script src="/static/eee_hr_filter.js?v=20261202-3"></script>
 <script src="/static/eee_hr.js?v=20261202-6"></script>
 <script src="/static/eee_hr_attendance.js?v=20261202-4"></script>
-<script src="/static/eee_challans.js?v=20261202-2"></script>
+<script src="/static/eee_challans.js?v=20261202-3"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
 <script>
