@@ -96,7 +96,7 @@ def _punches_around(start: date, read_to: date, today: date) -> list[dict] | Non
 
 def _dashboard_url() -> str:
     url = settings.truein_dashboard_url.strip()
-    return url if re.match(r"https?://", url) else "https://truein.com/"
+    return url if re.match(r"https?://", url) else "https://dashboard.truein.com/account/login"
 
 
 @router.get("/attendance")

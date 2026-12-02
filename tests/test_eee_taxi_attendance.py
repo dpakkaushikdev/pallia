@@ -271,7 +271,7 @@ def test_the_register_for_a_past_month_reads_the_whole_month_and_the_days_around
     assert reply.status_code == 200, reply.text
     body = reply.json()
     assert (body["month"], body["read_to"], len(body["days"])) == ("2026-10", "2026-10-31", 31)
-    assert body["rows"][0]["codes"] == ["P"] * 31 and body["truein_url"].startswith("https://")
+    assert body["rows"][0]["codes"] == ["P"] * 31 and body["truein_url"] == "https://dashboard.truein.com/account/login"
     assert asked == {"start": datetime(2026, 9, 30), "end": datetime(2026, 11, 1, 23, 59, 59)}
 
 

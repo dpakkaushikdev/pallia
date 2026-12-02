@@ -55,7 +55,7 @@ class Settings(BaseSettings):
     truein_access_key_id: str = ""
     truein_secret_access_key: str = ""
     # Where HR signs in to Truein to correct a punch: the Attendance page's "Open Truein" button goes here.
-    truein_dashboard_url: str = "https://truein.com/"
+    truein_dashboard_url: str = "https://dashboard.truein.com/account/login"
     gemini_model: str = "gemini-2.0-flash"
 
     # --- TMS ---
