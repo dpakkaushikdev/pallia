@@ -726,19 +726,29 @@
     .hr-fnone {margin:0;padding:14px 8px;color:var(--muted);text-align:center;}
     .hr-ffoot {display:flex;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border);}
     .hr-ffoot .btn {padding:6px 12px;font-size:12.5px;}
-    .hr-tabs {display:flex;gap:2px;margin:-4px 0 16px;border-bottom:1px solid var(--border-2);}
-    .hr-tabs button {padding:10px 18px 11px;margin-bottom:-1px;border:0;border-bottom:3px solid transparent;border-radius:8px 8px 0 0;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--muted);cursor:pointer;}
-    .hr-tabs button:hover {color:var(--text);background:var(--panel-3);}
-    .hr-tabs button.active {color:var(--accent-2);border-bottom-color:var(--accent);}
-    .hr-tabs button:focus-visible {outline:2px solid var(--accent);outline-offset:-2px;}
+    .sb-group-sub.open .sb-group-arrow {transform:rotate(90deg);}
+    .sb-hr-nav {padding-left:26px;}
+    .sb-sub-item:focus-visible {outline:2px solid #fff;outline-offset:-2px;}
     #pane-eee-hr #atAbout {margin:10px 0 0;}
     #pane-eee-hr #atMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
     #pane-eee-hr .hr-bar select {width:auto;min-width:180px;}
     #atTruein {display:inline-flex;align-items:center;text-decoration:none;}
-    .at-fixcard {padding:16px 20px 14px;margin-bottom:14px;}
-    .at-fixhead {display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
-    .at-fixhead h3 {margin:0;font-size:15px;font-weight:600;}
-    .at-fixcard .meta {margin:6px 0 0;}
+    .at-fixcard {padding:0;margin-bottom:14px;}
+    .at-fixcard summary {display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 20px;border-radius:inherit;cursor:pointer;list-style:none;}
+    .at-fixcard summary::-webkit-details-marker {display:none;}
+    .at-fixcard summary:hover {background:var(--panel-2);}
+    .at-fixcard summary:focus-visible {outline:2px solid var(--accent);outline-offset:-2px;}
+    .at-fixcard summary h3 {margin:0;font-size:15px;font-weight:600;}
+    .at-fixcard summary .meta {margin:0;}
+    .at-fixarrow {font-size:10px;color:var(--muted);transition:transform .15s;}
+    .at-fixcard[open] .at-fixarrow {transform:rotate(90deg);}
+    .at-fixopen {margin-left:auto;font-size:12.5px;font-weight:600;color:var(--accent);}
+    .at-fixopen::after {content:"Show the list";}
+    .at-fixcard[open] .at-fixopen::after {content:"Hide the list";}
+    .at-fixcard > .hr-chips, .at-fixcard > .meta, .at-fixcard > .at-fixwrap {margin-left:20px;margin-right:20px;}
+    .at-fixcard > .meta {margin-top:8px;margin-bottom:0;}
+    .at-fixcard > .at-fixwrap {margin-bottom:16px;}
+    @media(prefers-reduced-motion:reduce) {.at-fixarrow {transition:none;}}
     .at-fixcard .mis-chip.on {border-color:var(--accent);background:var(--accent-soft);color:var(--accent-2);}
     .at-fixwrap {max-height:290px;margin-top:10px;overflow:auto;border:1px solid var(--border);border-radius:10px;}
     .at-fixwrap td {font-size:13px;}
@@ -754,13 +764,13 @@
     #hrAttendance .at-grid {width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;}
     #hrAttendance .at-grid th, #hrAttendance .at-grid td {padding:0;border-bottom:1px solid var(--border);vertical-align:middle;}
     #hrAttendance .at-grid thead th {padding:6px 0;font-size:11.5px;font-weight:600;color:var(--muted);text-align:center;}
-    #hrAttendance .at-grid .at-name {position:sticky;left:0;z-index:1;min-width:165px;max-width:220px;padding:6px 10px;background:var(--panel);font-weight:400;text-align:left;box-shadow:inset -1px 0 0 var(--border-2);}
+    #hrAttendance .at-grid .at-name {position:sticky;left:0;z-index:1;width:210px;min-width:165px;padding:6px 10px;background:var(--panel);font-weight:400;text-align:left;box-shadow:inset -1px 0 0 var(--border-2);}
     #hrAttendance .at-grid thead .at-name {z-index:3;box-shadow:inset -1px -1px 0 var(--border-2);}
     #hrAttendance .at-grid .at-name b {font-weight:600;}
     .at-day span {display:block;font-size:10px;font-weight:500;color:var(--faint);}
     #hrAttendance .at-grid th.at-sun {background:var(--panel-3);}
     #hrAttendance .at-grid th.at-today {color:var(--accent-2);box-shadow:inset 0 -3px 0 var(--accent);}
-    .at-c {width:24px;min-width:24px;height:32px;text-align:center;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:inset 0 0 0 1px var(--panel);}
+    .at-c {min-width:24px;height:32px;text-align:center;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:inset 0 0 0 1px var(--panel);}
     td.at-c[data-d] {cursor:pointer;}
     td.at-c[data-d]:hover {filter:brightness(.93);}
     .at-p {background:var(--ok-bg);color:var(--ok);}
@@ -774,8 +784,8 @@
     .at-c.at-fix {box-shadow:inset 0 0 0 2px var(--err);}
     .at-c.at-m.at-fix {box-shadow:inset 0 0 0 2px #7f1d1d;}
     .at-c.at-check {box-shadow:inset 0 0 0 2px var(--warn-line);}
-    #hrAttendance .at-grid .at-t {padding:0 6px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
-    #hrAttendance .at-grid thead .at-t {padding:6px 6px;text-align:right;line-height:1.25;}
+    #hrAttendance .at-grid .at-t {width:1%;padding:0 7px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
+    #hrAttendance .at-grid thead .at-t {padding:6px 7px;text-align:right;line-height:1.25;}
     #hrAttendance .at-grid .at-tfix {color:var(--err);font-weight:700;}
     #hrAttendance .at-grid .at-tcheck {color:var(--warn);font-weight:600;}
     .mis-loader {position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:96px;border-radius:10px;background:rgba(255,255,255,.82);font-size:14px;font-weight:600;color:var(--muted);opacity:0;visibility:hidden;transition:opacity .16s,visibility 0s .16s;}
@@ -1436,11 +1446,7 @@
     </div>
 
     <div class="tab-pane" id="pane-eee-hr">
-      <div class="hr-tabs" id="hrTabs" role="tablist" aria-label="HR pages" onkeydown="hrTabKey(event)">
-        <button type="button" role="tab" id="hrTabSalary" data-tab="salary" class="active" aria-selected="true" aria-controls="hrSalary" onclick="hrTab('salary')">Salary</button>
-        <button type="button" role="tab" id="hrTabAttendance" data-tab="attendance" aria-selected="false" aria-controls="hrAttendance" onclick="hrTab('attendance')">Attendance</button>
-      </div>
-      <div id="hrSalary" role="tabpanel" aria-labelledby="hrTabSalary">
+      <div id="hrSalary">
       <div class="card" style="padding:18px 20px;">
         <div class="hr-bar">
           <label>From <input type="date" id="hrFrom" onchange="hrDatesChanged()" /></label>
@@ -1474,7 +1480,7 @@
       </div>
       <div class="hr-filter" id="hrFilter" role="dialog" hidden></div>
       </div>
-      <div id="hrAttendance" role="tabpanel" aria-labelledby="hrTabAttendance" hidden>
+      <div id="hrAttendance" hidden>
         <div class="card" style="padding:18px 20px;">
           <div class="hr-bar">
             <label>Month <select id="atMonth" onchange="atLoad()"></select></label>
@@ -1486,8 +1492,9 @@
           <div id="atMessage" role="alert"></div>
         </div>
         <div class="hr-sums" id="atSums"></div>
-        <div class="card at-fixcard">
-          <div class="at-fixhead"><h3>Needs correction</h3><div class="hr-chips" id="atKinds"></div></div>
+        <details class="card at-fixcard" id="atFix">
+          <summary><span class="at-fixarrow" aria-hidden="true">&#9654;</span><h3>Needs correction</h3><span class="meta" id="atFixCount"></span><span class="at-fixopen"></span></summary>
+          <div class="hr-chips" id="atKinds"></div>
           <p class="meta">Correct these in Truein, then press Refresh here: this register and the salary sheet both follow. Click a driver to see their month.</p>
           <div class="at-fixwrap">
             <table class="data-table">
@@ -1495,7 +1502,7 @@
               <tbody id="atFixRows"><tr><td colspan="4" class="hr-empty">Reading attendance from Truein.</td></tr></tbody>
             </table>
           </div>
-        </div>
+        </details>
         <div class="hr-tools">
           <input type="search" id="atSearch" placeholder="Search name or Truein ID" oninput="atRender()" aria-label="Search name or Truein ID" />
           <select id="atGroup" onchange="atRender()" aria-label="Group"><option value="">All groups</option></select>
@@ -2171,8 +2178,8 @@
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_mis.js?v=20261126-12"></script>
 <script src="/static/eee_hr_filter.js?v=20261202-2"></script>
-<script src="/static/eee_hr.js?v=20261202-2"></script>
-<script src="/static/eee_hr_attendance.js?v=20261202-1"></script>
+<script src="/static/eee_hr.js?v=20261202-3"></script>
+<script src="/static/eee_hr_attendance.js?v=20261202-2"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
 <script>
@@ -2518,10 +2525,11 @@ function buildSidebar() {
   eeeSubs.filter(sub => sub.id === "eee-hr" ? canAccessHr() : canAccessEee()).forEach(sub => {
     const subBtn = document.createElement("button");
     subBtn.className = "sb-sub-item";
-    subBtn.dataset.tab = sub.id;
     subBtn.innerHTML = `<span class="sb-icon">${sub.icon}</span>${sub.label}`;
-    subBtn.addEventListener("click", () => switchTab(sub.id));
     eeeSubNav.appendChild(subBtn);
+    if (sub.id === "eee-hr") { addHrPages(subBtn, eeeSubNav); return; }
+    subBtn.dataset.tab = sub.id;
+    subBtn.addEventListener("click", () => switchTab(sub.id));
   });
   nav.appendChild(eeeSubNav);
 
@@ -2529,6 +2537,39 @@ function buildSidebar() {
     const open = eeeParent.classList.toggle("open");
     eeeSubNav.classList.toggle("open", open);
   });
+}
+
+// HR has two pages of its own, Salary and Attendance, listed under it in the sidebar.
+function addHrPages(parent, nav) {
+  parent.id = "hrGroupParent";
+  parent.classList.add("sb-group-sub");
+  parent.setAttribute("aria-expanded", "false");
+  parent.insertAdjacentHTML("beforeend", '<span class="sb-group-arrow">▶</span>');
+  const pages = document.createElement("div");
+  pages.className = "sb-sub-nav sb-hr-nav";
+  pages.id = "hrSubNav";
+  [["salary", "Salary"], ["attendance", "Attendance"]].forEach(([name, label]) => {
+    const page = document.createElement("button");
+    page.className = "sb-sub-item sb-hr-item";
+    page.dataset.hr = name;
+    page.textContent = label;
+    page.addEventListener("click", () => { _hr.tab = name; switchTab("eee-hr"); });
+    pages.appendChild(page);
+  });
+  nav.appendChild(pages);
+  parent.addEventListener("click", () => {
+    const open = !pages.classList.contains("open");
+    hrPagesOpen(open);
+    if (open && !$("#pane-eee-hr").classList.contains("active")) switchTab("eee-hr");
+  });
+}
+
+function hrPagesOpen(open) {
+  const parent = $("#hrGroupParent"), pages = $("#hrSubNav");
+  if (!parent || !pages) return;
+  parent.classList.toggle("open", open);
+  parent.setAttribute("aria-expanded", open ? "true" : "false");
+  pages.classList.toggle("open", open);
 }
 
 const EEE_SUB_DEFS = [
@@ -2587,7 +2628,7 @@ function switchTab(tabId) {
   if (tabId === "eee-tally") txLoad();
   if (tabId === "eee-documents") edLoad();
   if (tabId === "eee-document-history") edHistoryLoad();
-  if (tabId === "eee-hr") hrInit();
+  if (tabId === "eee-hr") { hrInit(); hrPagesOpen(true); hrTab(_hr.tab); }
 }
 
 // ── Dashboard ─────────────────────────────────────────────────────────────────

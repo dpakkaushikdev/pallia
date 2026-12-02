@@ -24,23 +24,19 @@ const AT_FLAGS = { fix: "To fix in Truein", check: "To check" };
 // triedAt: when it was last asked, so a refresh that fails waits its five minutes too.
 const _at = { sheet: null, month: "", loadSeq: 0, started: false, loading: false, readAt: 0, triedAt: 0, kind: "fix" };
 
+// HR's two pages, Salary and Attendance, are picked under HR in the sidebar (see addHrPages in index.html).
 function hrTab(name) {
-  $$("#hrTabs button").forEach(button => {
-    const on = button.dataset.tab === name;
+  _hr.tab = name === "attendance" ? "attendance" : "salary";
+  $$(".sb-hr-item").forEach(button => {
+    const on = button.dataset.hr === _hr.tab;
     button.classList.toggle("active", on);
-    button.setAttribute("aria-selected", on ? "true" : "false");
+    if (on) button.setAttribute("aria-current", "page"); else button.removeAttribute("aria-current");
   });
-  $("#hrSalary").hidden = name !== "salary";
-  $("#hrAttendance").hidden = name !== "attendance";
+  $("#hrSalary").hidden = _hr.tab !== "salary";
+  $("#hrAttendance").hidden = _hr.tab !== "attendance";
+  $("#contentTitle").textContent = `EEE-Taxi — HR — ${_hr.tab === "salary" ? "Salary" : "Attendance"}`;
   hrFilterClose();
-  if (name === "attendance") atInit();
-}
-
-function hrTabKey(event) {   // left and right arrows move between the tabs, as on any tab bar
-  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-  const other = [...$$("#hrTabs button")].find(button => !button.classList.contains("active"));
-  hrTab(other.dataset.tab);
-  other.focus();
+  if (_hr.tab === "attendance") atInit();
 }
 
 function atMonthText(month) {   // "2026-11" -> "November 2026"
@@ -162,6 +158,8 @@ function atLegend() {
 
 function atCorrections() {
   const all = _at.sheet.corrections, counts = { fix: _at.sheet.totals.fix, check: _at.sheet.totals.check, all: all.length };
+  const days = count => `${count} ${count === 1 ? "day" : "days"}`;
+  $("#atFixCount").textContent = all.length ? `${days(counts.fix)} to fix in Truein, ${days(counts.check)} to check` : "Nothing this month";
   const kinds = [["fix", "To fix in Truein"], ["check", "To check"], ["all", "All"]];
   $("#atKinds").innerHTML = kinds.map(([kind, label]) => `<button type="button" class="mis-chip${_at.kind === kind ? " on" : ""}" aria-pressed="${_at.kind === kind}" onclick="atKind('${kind}')">${label} (${counts[kind]})</button>`).join("");
   const shown = all.filter(item => _at.kind === "all" || item.flag === _at.kind);

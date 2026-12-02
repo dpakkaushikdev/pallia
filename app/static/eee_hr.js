@@ -3,7 +3,8 @@
 // to Truein. Uses $, $$, api and authToken from index.html; the column filters are in eee_hr_filter.js.
 
 // filters: column key -> the Set of values left ticked. sort: { key, dir } or null for the sheet's own order.
-const _hr = { sheet: null, from: "", to: "", loadSeq: 0, started: false, filters: {}, sort: null };
+// tab: which of HR's two pages is on screen, "salary" or "attendance" (picked in the sidebar).
+const _hr = { sheet: null, from: "", to: "", loadSeq: 0, started: false, filters: {}, sort: null, tab: "salary" };
 
 function hrEsc(value) {
   return String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
