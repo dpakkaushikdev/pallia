@@ -196,6 +196,21 @@ def test_staff_who_are_not_drivers_show_attendance_but_no_salary():
     assert row["group"] == "Staff" and row["base_salary"] is None and row["total"] is None
 
 
+def test_daily_rental_and_part_time_drivers_are_not_on_the_hourly_salary():
+    rental = _one(20, attendance=_attendance(present=20, category="Other", department="Daily Rental"))
+    part_time = _one(20, attendance=_attendance(present=20, category="Other", department="Part Time"))
+    by_category = _one(20, attendance=_attendance(present=20, category="Part-time"))
+    sheet = salary_sheet([_attendance(present=26), _attendance(emp_id="EEED/VK/9010", present=20, department="Daily Rental")],
+                         [_driver(), _driver(truein_id="EEED/VK/9010", name="RENTAL")], SHIFTS, NOV_1, NOV_30, date(2026, 12, 1))
+
+    assert rental["total"] is None and rental["attendance_pay"] is None and "pays us" in rental["no_salary"]
+    assert rental["notes"] == [] and rental["present_days"] == 20   # attendance still shows; the hours are of no concern
+    assert part_time["total"] is None and "35% of revenue" in part_time["no_salary"]
+    assert by_category["total"] is None and "35% of revenue" in by_category["no_salary"]
+    assert _one(20)["no_salary"] == "" and "Staff" in _one(20, driver=_driver(truein_id="EEECO9004"))["no_salary"]
+    assert (sheet["totals"]["drivers"], sheet["totals"]["total"]) == (1, 23000)
+
+
 def test_totals_add_up_and_a_range_across_two_months_is_refused():
     drivers = [_driver(), _driver(truein_id="EEED/TP/9003", name="SECOND")]
     sheet = salary_sheet([_attendance(present=26), _attendance(emp_id="EEED/TP/9003", present=13)], drivers, SHIFTS,

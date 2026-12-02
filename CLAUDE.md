@@ -230,6 +230,34 @@ curl -s -H "Authorization: Bearer $VT" "https://api.vercel.com/v6/deployments?pr
 
 ---
 
+## EEE-Taxi HR: salary logic
+
+The rules below are HR's (note of 25 Nov 2026) and the user's (2 Dec 2026). The sheet is on the HR page (sidebar: EEE-Taxi, HR, Salary). Code: `app/services/eee_taxi_salary.py`, `app/api/eee_taxi_hr.py`, `app/static/eee_hr.js`, tests in `tests/test_eee_taxi_salary.py`. Attendance is read live from Truein each time; nothing is stored. Change a rule only when the user says so, and update this section in the same commit.
+
+**Built:**
+
+- **Base salary:** 20,000 a month; 21,000 for NIPS drivers (Truein ID `EEED/VK/NIPS/...`).
+- **Hours:** taken from the driver's **category** in Truein ("11 hours", "12 hours", "15 hours"), not from the shift. The shift is used only when the category names no hours ("Other", "Contract"), and the row says so. The 11-hour category is for female drivers.
+- **Weekly offs:** 15 hours has 8 a month; 11 and 12 hours have 4. Days to work = days in the month less the weekly offs (22 or 23 for 15 hours, 26 or 27 otherwise).
+- **Pay is by the hour.** Hours in the month = days to work x category hours (22 x 15 = 330). Pay per hour = base / those hours (20,000 / 330 = 60.61). A driver is paid for the hours worked, up to the hours owed for the days present (days present x category hours). Present 10 days owes 150 hours: worked 120 is paid 120 x 60.61; worked 160 is paid 150 x 60.61 plus 10 hours of overtime.
+- **Overtime (OT):** hours beyond those owed, at 60 an hour.
+- **Attendance incentive:** 3,000 (Tata Play 1,000) on completing the days to work. Decided on the whole month only.
+- **No salary:** Daily Rental drivers. They run our taxi on rent and pay us a fixed rent. Known by "Daily Rental" in the department or category in Truein. Staff who are not drivers also show attendance only.
+- **Part Time drivers** ("Part Time" in the department or category in Truein) are taken off the hourly salary. Their pay is 35% of their revenue and nothing else, which is **not worked out yet** (see below).
+- **Missed punch-outs** (an In with no Out) are counted absent by Truein and pointed out on the row; pay follows Truein's own days and hours.
+
+**Not built yet (HR's rules, waiting on data):**
+
+- **Part Time pay:** 35% of the driver's revenue. Revenue comes from the Trip MIS (hand-typed Driver IDs, so typos must be fixed first).
+- **Tata Play drivers doing EEE duties:** 35% of that revenue on top of their salary. Which MIS trips count as "EEE duties" is not yet answered.
+- **Quality incentive:** 2,000 for VK drivers, 1,000 for Tata Play, only when the attendance incentive is earned and challans and penalties are 0. Needs challans and penalties (AppSheet).
+- **Senior driver incentive:** VK 2,000 when the date of joining is at least a year old and revenue is 65,000 or more; Tata Play 1,000 when the date of joining is at least a year old.
+- Challans, penalties and advances as deductions.
+
+**Readings of mine the user has not confirmed:** OT is a flat 60 an hour for everyone (a 12-hour driver's normal hour is 64.10); hours beyond the month's own hours (days worked beyond the days to work) are OT; the 11-hour category has 4 weekly offs; UDH and GGN drivers are paid like VK drivers.
+
+---
+
 ## User context & preferences
 
 **Who they are:** Pallia Trans Logistics ops team. Not a software developer day-to-day, but capable of running commands and following step-by-step instructions. Uses Windows. Has a Claude account.

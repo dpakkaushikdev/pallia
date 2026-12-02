@@ -16,6 +16,10 @@ Rules, as HR gave them on 25 Nov 2026:
   days owes 150 hours: having worked 120 he is paid for 120; having worked 160 he is paid for 150 and
   the other 10 are overtime at 60 an hour. Hours past the month's own hours are overtime as well.
 - Attendance incentive (3,000; Tata Play 1,000) on completing the days to work.
+- No salary for Daily Rental drivers (HR, 2 Dec 2026): they run our taxi on rent and pay us a fixed rent.
+- Part Time drivers are paid 35% of their revenue and nothing else. That needs each driver's revenue from the
+  MIS and is not worked out here yet, so for now they show with no salary and the reason.
+  Both are known by "Daily Rental" / "Part Time" in the person's department or category in Truein.
 
 A day with an In and no Out is counted absent by Truein until HR corrects the punch; those days are pointed
 out on the driver's row (see ``eee_taxi_punches``). Pay stays on Truein's own count.
@@ -47,6 +51,11 @@ OT_RATE = 60   # rupees for an hour of overtime, the same for everyone
 ATTENDANCE_INCENTIVE = 3000
 TATA_PLAY_ATTENDANCE_INCENTIVE = 1000
 TATA_PLAY, NIPS, STAFF, DRIVER = "Tata Play", "NIPS", "Staff", "Driver"
+NO_SALARY = {
+    "Staff": "Staff: not on the drivers' salary sheet",
+    "Daily Rental": "Daily Rental: runs our taxi on rent and pays us, so no salary",
+    "Part Time": "Part time: paid 35% of revenue, which is not worked out here yet",
+}
 EARNED, NOT_EARNED, ON_TRACK, MISSED, FULL_MONTH_NEEDED = "Earned", "Not earned", "On track", "Missed", "Full month needed"
 
 EXCEL_COLUMNS = [
@@ -59,7 +68,7 @@ EXCEL_COLUMNS = [
     ("attendance_pay", "Pay for hours"), ("ot_hours", "OT hours"), ("ot_pay", "OT pay"),
     ("incentive_status", "Attendance incentive"),
     ("incentive", "Attendance incentive amount"), ("total", "Total"),
-    ("missed_punch_days", "Missed punch-outs"), ("to_check", "To check"),
+    ("no_salary", "No salary because"), ("missed_punch_days", "Missed punch-outs"), ("to_check", "To check"),
 ]
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -118,6 +127,14 @@ def _category_hours(category: object) -> int | None:
     return found.pop() if len(found) == 1 else None
 
 
+def _no_salary(group: str, *places: object) -> str:
+    """Why this person is not on the hourly salary ("" when they are): staff, Daily Rental or Part Time,
+    the last two as written in their department or category in Truein."""
+    where = " ".join(" ".join(str(place or "").lower().replace("-", " ").split()) for place in places)
+    kind = "Staff" if group == STAFF else "Daily Rental" if "daily rental" in where else "Part Time" if "part time" in where else ""
+    return NO_SALARY.get(kind, "")
+
+
 def _hours_worked(text: object) -> Decimal:
     """Truein's hours ("371:30") as hours (371.5)."""
     found = re.fullmatch(r"\s*(\d+)(?::(\d{1,2}))?(?::\d{1,2})?\s*", str(text or ""))
@@ -151,8 +168,10 @@ def _incentive(present: float, days_over: int, target: int, offs: int, amount: i
 def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, int], start: date, end: date,
          full_month: bool, running_today: bool, missed: list[dict]) -> dict:
     truein_id = str(attendance.get("emp_id") or "").strip()
-    group, notes = group_of(truein_id), []
+    group, notes, hour_notes = group_of(truein_id), [], []
     shift = driver.shift if driver else ""
+    department = str(attendance.get("department") or "").strip() or (driver.department if driver else "")
+    no_salary = _no_salary(group, department, driver.department if driver else "", attendance.get("category"))
     if driver is None:
         notes.append("Not in the driver master")
     # The category decides the hours. The shift is asked only when the category names none.
@@ -160,15 +179,17 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
     if hours is None:
         hours = hours_by_shift.get(_key(shift)) if shift else None
         if hours:
-            notes.append(f"Truein category does not say the hours: the shift's {hours} hours are used")
+            hour_notes.append(f"Truein category does not say the hours: the shift's {hours} hours are used")
         elif driver is not None:
-            notes.append(f"Neither the category nor the shift in Truein says the hours: {DEFAULT_SHIFT_HOURS} hours are taken")
+            hour_notes.append(f"Neither the category nor the shift in Truein says the hours: {DEFAULT_SHIFT_HOURS} hours are taken")
         hours = hours or DEFAULT_SHIFT_HOURS
     gender = driver.gender if driver else ""
     if driver and not gender:
         notes.append("Gender is blank in Truein")
     if hours not in WEEKLY_OFFS:
-        notes.append(f"No rule for {hours} hours: 4 weekly offs are taken")
+        hour_notes.append(f"No rule for {hours} hours: 4 weekly offs are taken")
+    if not no_salary:
+        notes += hour_notes   # the hours matter only to someone paid by them
     if attendance.get("_two_sites"):
         notes.append("Attendance is under two sites in Truein: the one with more days is used")
     missed_days = ", ".join(_day_text(punch["date"]) for punch in missed)
@@ -182,7 +203,7 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
     target = month_days - offs
     row = {
         "truein_id": truein_id, "name": driver.name if driver else str(attendance.get("name") or ""),
-        "group": group, "department": (driver.department if driver else "") or str(attendance.get("department") or ""),
+        "group": group, "department": department, "no_salary": no_salary,
         "gender": gender, "shift": shift, "shift_hours": hours,
         "date_of_joining": driver.date_of_joining if driver else "", "status": driver.status if driver else "",
         "days_in_range": days_in_range, "present_days": _tidy(present),
@@ -193,7 +214,7 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
         "hours_short": None, "attendance_pay": None, "ot_hours": None, "ot_pay": None,
         "incentive_status": "", "incentive_note": "", "incentive": None, "incentive_if_earned": None, "total": None,
     }
-    if group == STAFF:
+    if no_salary:
         return row
     base = NIPS_BASE_SALARY if group == NIPS else BASE_SALARY
     month_hours = Decimal(target * hours)

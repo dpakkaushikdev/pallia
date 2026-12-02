@@ -141,7 +141,7 @@ function hrRow(row) {
     <td class="num">${hrMoney(row.attendance_pay)}<span class="hr-sub">${paid ? row.hours_paid + " h paid" : ""}</span></td>
     <td class="num">${paid && row.ot_pay ? hrMoney(row.ot_pay) : "–"}<span class="hr-sub">${paid && row.ot_hours ? row.ot_hours + " h at ₹60" : ""}</span></td>
     <td>${hrIncentiveCell(row)}</td>
-    <td class="num"><b>${hrMoney(row.total)}</b></td>
+    <td class="num"><b>${hrMoney(row.total)}</b>${paid ? "" : `<span class="hr-sub hr-nosalary">${hrEsc(row.no_salary || "")}</span>`}</td>
     <td>${row.notes.map(note => `<span class="hr-note">${hrEsc(note)}</span>`).join("")}${hrMissedCell(row)}</td>
   </tr>`;
 }
