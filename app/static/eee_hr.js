@@ -128,15 +128,18 @@ function hrMissedCell(row) {
 }
 
 function hrRow(row) {
-  const extra = row.extra_days ? `<span class="hr-sub">${row.extra_days} beyond the ${row.target_days}</span>` : "";
+  const paid = row.total != null;
+  const short = paid && row.hours_short ? `<span class="hr-sub hr-short">${row.hours_short} short of ${row.hours_due}</span>`
+    : `<span class="hr-sub">${paid ? "of " + row.hours_due + " to work" : ""}</span>`;
   return `<tr class="${row.notes.length ? "hr-flag" : ""}">
     <td><b>${hrEsc(row.name)}</b><span class="hr-sub">${hrEsc(row.truein_id)}${row.status === "Deactive" ? " · left" : ""}</span></td>
     <td>${hrEsc(row.group)}<span class="hr-sub">${hrEsc(row.department)}${row.gender === "F" ? " · Female" : ""}</span></td>
     <td>${row.shift_hours} hours<span class="hr-sub">${hrEsc(row.shift || "No shift in Truein")}</span></td>
-    <td class="num"><b>${row.present_days}</b> of ${row.days_in_range}<span class="hr-sub">${hrEsc(row.worked_hours || "0")} hours</span></td>
-    <td class="num">${row.target_days}<span class="hr-sub">${row.weekly_offs} weekly offs</span></td>
-    <td class="num">${hrMoney(row.day_rate)}<span class="hr-sub">${row.base_salary == null ? "" : "of " + hrMoney(row.base_salary)}</span></td>
-    <td class="num">${hrMoney(row.attendance_pay)}${extra}</td>
+    <td class="num"><b>${row.present_days}</b> of ${row.days_in_range}<span class="hr-sub">${row.target_days} days to work</span></td>
+    <td class="num"><b>${hrEsc(row.worked_hours || "0")}</b>${short}</td>
+    <td class="num">${hrMoney(row.hour_rate)}<span class="hr-sub">${paid ? hrMoney(row.base_salary) + " for " + row.month_hours + " h" : ""}</span></td>
+    <td class="num">${hrMoney(row.attendance_pay)}<span class="hr-sub">${paid ? row.hours_paid + " h paid" : ""}</span></td>
+    <td class="num">${paid && row.ot_pay ? hrMoney(row.ot_pay) : "–"}<span class="hr-sub">${paid && row.ot_hours ? row.ot_hours + " h at ₹60" : ""}</span></td>
     <td>${hrIncentiveCell(row)}</td>
     <td class="num"><b>${hrMoney(row.total)}</b></td>
     <td>${row.notes.map(note => `<span class="hr-note">${hrEsc(note)}</span>`).join("")}${hrMissedCell(row)}</td>
@@ -152,15 +155,17 @@ function hrRender() {
     : sheet.running_today
       ? `Salary for ${range}. Today is still running, so today's attendance can still change and the attendance incentive is not decided yet. Attendance was read from Truein just now.`
       : `Salary for ${range}, part of the month: pay is for these days only, and the attendance incentive is decided on the whole month. Attendance was read from Truein just now.`;
+  const rule = " Pay is by the hour: a driver is paid for the hours worked, up to the hours of the days present, and hours beyond those are overtime at ₹60 an hour.";
   const missed = !sheet.missed_punches_read
     ? " Missed punch-outs could not be read from Truein just now: press Get data again to see them."
     : totals.missed_punches
       ? " A missed punch-out is a day with an In and no Out: Truein counts it absent until the punch is corrected there. Correct it in Truein, then press Get data again."
       : "";
-  $("#hrAbout").textContent = about + missed;
+  $("#hrAbout").textContent = about + rule + missed;
   $("#hrSums").innerHTML = [
     ["", "Drivers", totals.drivers],
-    ["", "Pay for days present", hrMoney(totals.attendance_pay)],
+    ["", "Pay for hours", hrMoney(totals.attendance_pay)],
+    ["", "Overtime (OT)", hrMoney(totals.ot_pay)],
     ["", sheet.full_month ? "Attendance incentive" : "Attendance incentive (whole month only)", hrMoney(totals.incentive)],
     ["total", "Total", hrMoney(totals.total)],
     ["check", "Drivers to check", totals.to_check],
@@ -168,7 +173,7 @@ function hrRender() {
       sheet.missed_punches_read ? totals.missed_punches : "–"],
   ].map(([cls, label, value]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b></div>`).join("");
   $("#hrCount").textContent = rows.length === sheet.rows.length ? `${rows.length} people` : `${rows.length} of ${sheet.rows.length} people`;
-  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="10" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
+  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="11" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
   hrFilterMarks();
 }
 

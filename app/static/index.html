@@ -692,6 +692,7 @@
     #pane-eee-hr td {vertical-align:top;}
     #pane-eee-hr td b {font-weight:600;}
     .hr-sub {display:block;margin-top:2px;font-size:11.5px;color:var(--muted);}
+    .hr-sub.hr-short {color:var(--warn);font-weight:600;}
     .hr-pill {display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap;}
     .hr-pill.earned {background:var(--ok-bg);color:var(--ok);}
     .hr-pill.on-track {background:var(--accent-soft);color:var(--accent);}
@@ -703,7 +704,7 @@
     #pane-eee-hr .hr-th {display:inline-flex;align-items:center;gap:5px;text-align:inherit;}
     #pane-eee-hr thead th {padding-left:10px;padding-right:10px;}
     #hrRows td {padding-left:10px;padding-right:10px;}
-    #hrRows td:last-child {min-width:200px;}
+    #hrRows td:last-child {min-width:170px;}
     .hr-fbtn {flex:none;display:inline-flex;align-items:center;justify-content:center;gap:2px;height:22px;min-width:22px;padding:0 4px;border:1px solid var(--border-2);border-radius:6px;background:var(--panel);color:var(--muted);font:inherit;font-size:12px;font-weight:700;line-height:1;cursor:pointer;}
     .hr-fbtn:hover, .hr-fbtn[aria-expanded="true"] {border-color:var(--accent);color:var(--accent);background:var(--accent-soft);}
     .hr-fbtn:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
@@ -1473,7 +1474,7 @@
         <div class="ed-table-wrap">
           <table class="data-table">
             <thead><tr id="hrHead"></tr></thead>
-            <tbody id="hrRows"><tr><td colspan="10" class="hr-empty">Pick the dates and press Get data.</td></tr></tbody>
+            <tbody id="hrRows"><tr><td colspan="11" class="hr-empty">Pick the dates and press Get data.</td></tr></tbody>
           </table>
         </div>
         <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="hrLoaderText" role="status"></span></div>
@@ -2177,8 +2178,8 @@
 </div>
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_mis.js?v=20261126-12"></script>
-<script src="/static/eee_hr_filter.js?v=20261202-2"></script>
-<script src="/static/eee_hr.js?v=20261202-3"></script>
+<script src="/static/eee_hr_filter.js?v=20261202-3"></script>
+<script src="/static/eee_hr.js?v=20261202-4"></script>
 <script src="/static/eee_hr_attendance.js?v=20261202-2"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 

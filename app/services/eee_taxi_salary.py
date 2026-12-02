@@ -1,4 +1,4 @@
-"""HR salary sheet: what each driver has earned for the days they were present.
+"""HR salary sheet: what each driver has earned for the hours they worked.
 
 Attendance comes from Truein's summary for the dates asked for (so a punch HR
 corrects in Truein shows the next time the sheet is read); the driver's
@@ -11,7 +11,10 @@ Rules, as HR gave them on 25 Nov 2026:
   The hours are those of the driver's category in Truein ("12 hours",
   "15 hours"), as HR asked on 2 Dec 2026. The shift is used only when the
   category names no hours ("Other", "Contract"), and the row then says so.
-- Pay is for days present only: base / days to work x days present.
+- Pay is by the hour (HR, 2 Dec 2026). The month's hours are the days to work x the category's hours
+  (22 x 15 = 330), and an hour is worth base / those hours (20,000 / 330 = 60.61). A driver present 10
+  days owes 150 hours: having worked 120 he is paid for 120; having worked 160 he is paid for 150 and
+  the other 10 are overtime at 60 an hour. Hours past the month's own hours are overtime as well.
 - Attendance incentive (3,000; Tata Play 1,000) on completing the days to work.
 
 A day with an In and no Out is counted absent by Truein until HR corrects the punch; those days are pointed
@@ -40,6 +43,7 @@ BASE_SALARY = 20000
 NIPS_BASE_SALARY = 21000
 WEEKLY_OFFS = {15: 8, 12: 4, 11: 4}
 DEFAULT_SHIFT_HOURS = 12
+OT_RATE = 60   # rupees for an hour of overtime, the same for everyone
 ATTENDANCE_INCENTIVE = 3000
 TATA_PLAY_ATTENDANCE_INCENTIVE = 1000
 TATA_PLAY, NIPS, STAFF, DRIVER = "Tata Play", "NIPS", "Staff", "Driver"
@@ -50,8 +54,10 @@ EXCEL_COLUMNS = [
     ("gender", "Gender"), ("shift", "Shift"), ("shift_hours", "Hours (Truein category)"), ("date_of_joining", "Date of joining"),
     ("status", "Status"), ("days_in_range", "Days in the dates"), ("present_days", "Days present"),
     ("absent_days", "Days absent"), ("worked_hours", "Hours worked"), ("target_days", "Days to work in the month"),
-    ("base_salary", "Monthly salary"), ("day_rate", "Pay per day"), ("attendance_pay", "Pay for days present"),
-    ("extra_days", "Days beyond the month's days to work"), ("incentive_status", "Attendance incentive"),
+    ("month_hours", "Hours to work in the month"), ("base_salary", "Monthly salary"), ("hour_rate", "Pay per hour"),
+    ("hours_due", "Hours to work for the days present"), ("hours_paid", "Hours paid"), ("hours_short", "Hours short"),
+    ("attendance_pay", "Pay for hours"), ("ot_hours", "OT hours"), ("ot_pay", "OT pay"),
+    ("incentive_status", "Attendance incentive"),
     ("incentive", "Attendance incentive amount"), ("total", "Total"),
     ("missed_punch_days", "Missed punch-outs"), ("to_check", "To check"),
 ]
@@ -110,6 +116,16 @@ def _category_hours(category: object) -> int | None:
     """Truein's staff category ('12 hours', 'Other,12 hours', '15 hours') as a number, when it names one."""
     found = {int(hours) for hours in re.findall(r"(\d{1,2})\s*hours", str(category or "").lower())}
     return found.pop() if len(found) == 1 else None
+
+
+def _hours_worked(text: object) -> Decimal:
+    """Truein's hours ("371:30") as hours (371.5)."""
+    found = re.fullmatch(r"\s*(\d+)(?::(\d{1,2}))?(?::\d{1,2})?\s*", str(text or ""))
+    return Decimal(found.group(1)) + Decimal(found.group(2) or 0) / 60 if found else Decimal(0)
+
+
+def _hours(value: Decimal) -> int | float:
+    return _tidy(float(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)))
 
 
 def _day_text(iso_day: str) -> str:
@@ -173,21 +189,29 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
         "absent_days": _tidy(_number(attendance.get("absent_days"))), "worked_hours": str(attendance.get("worked_hours") or ""),
         "weekly_offs": offs, "target_days": target, "notes": notes, "to_check": "; ".join(notes),
         "missed_punches": missed, "missed_punch_days": missed_days,
-        "base_salary": None, "day_rate": None, "attendance_pay": None, "extra_days": 0,
+        "month_hours": target * hours, "base_salary": None, "hour_rate": None, "hours_due": None, "hours_paid": None,
+        "hours_short": None, "attendance_pay": None, "ot_hours": None, "ot_pay": None,
         "incentive_status": "", "incentive_note": "", "incentive": None, "incentive_if_earned": None, "total": None,
     }
     if group == STAFF:
         return row
     base = NIPS_BASE_SALARY if group == NIPS else BASE_SALARY
-    day_rate = Decimal(base) / Decimal(target)
+    month_hours = Decimal(target * hours)
+    hour_rate = Decimal(base) / month_hours
     amount = TATA_PLAY_ATTENDANCE_INCENTIVE if group == TATA_PLAY else ATTENDANCE_INCENTIVE
     status, earned, note = _incentive(present, days_in_range - (1 if running_today else 0), target, offs, amount,
                                       start, full_month)
-    pay = _rupees(day_rate * Decimal(str(present)))
-    return {**row, "base_salary": base, "day_rate": float(day_rate.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
-            "attendance_pay": pay, "extra_days": _tidy(max(0.0, present - target)),
+    # The hours owed are those of the days present, and never more than the month's own hours: whatever is
+    # worked past them is overtime, whether it is a long day or a day beyond the days to work.
+    worked = _hours_worked(attendance.get("worked_hours"))
+    due = min(Decimal(str(present)) * hours, month_hours)
+    paid, overtime = min(worked, due), max(Decimal(0), worked - due)
+    pay, ot_pay = _rupees(paid * hour_rate), _rupees(overtime * OT_RATE)
+    return {**row, "base_salary": base, "hour_rate": float(hour_rate.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+            "hours_due": _hours(due), "hours_paid": _hours(paid), "hours_short": _hours(max(Decimal(0), due - worked)),
+            "attendance_pay": pay, "ot_hours": _hours(overtime), "ot_pay": ot_pay,
             "incentive_status": status, "incentive_note": note, "incentive": earned, "incentive_if_earned": amount,
-            "total": pay + earned}
+            "total": pay + ot_pay + earned}
 
 
 def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dict], start: date, end: date,
@@ -230,6 +254,7 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
         "running_today": running_today, "missed_punches_read": missed is not None,
         "rows": rows,
         "totals": {"drivers": len(paid), "attendance_pay": sum(row["attendance_pay"] for row in paid),
+                   "ot_pay": sum(row["ot_pay"] for row in paid),
                    "incentive": sum(row["incentive"] for row in paid), "total": sum(row["total"] for row in paid),
                    "to_check": sum(1 for row in rows if row["notes"]),
                    "missed_punches": sum(len(row["missed_punches"]) for row in rows)},
@@ -259,7 +284,10 @@ def salary_workbook(sheet: dict) -> bytes:
     about = book.create_sheet("About")
     for line in (f"Salary for {sheet['from']} to {sheet['to']}, attendance read from Truein on "
                  f"{datetime.utcnow():%d %b %Y %H:%M} UTC.",
-                 "Pay for days present = monthly salary / days to work in the month x days present.",
+                 "Pay per hour = monthly salary / (days to work in the month x the hours of the driver's category).",
+                 "Pay for hours = hours worked x pay per hour, up to the hours of the days present (days present x the "
+                 "category's hours, and never more than the month's own hours).",
+                 f"Hours worked beyond those are overtime (OT) at Rs {OT_RATE} an hour.",
                  "Days to work = days of the month less weekly offs (8 when the driver's category in Truein is 15 hours, "
                  "4 otherwise).",
                  "The attendance incentive is decided on the whole month only." if not sheet["full_month"] else

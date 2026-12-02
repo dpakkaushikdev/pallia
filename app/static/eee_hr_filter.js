@@ -18,9 +18,10 @@ const HR_COLUMNS = [
   { key: "group", name: "Group", values: row => [row.group] },
   { key: "shift", name: "Hours", values: row => [`${row.shift_hours} hours`], order: row => row.shift_hours },
   { key: "present", name: "Days present", head: "Days<br>present", number: true, values: row => [row.present_days] },
-  { key: "target", name: "Days to work in the month", head: "Days to work<br>in the month", number: true, values: row => [row.target_days] },
-  { key: "rate", name: "Pay per day", head: "Pay per<br>day", number: true, money: true, values: row => [row.day_rate] },
-  { key: "pay", name: "Pay for days present", head: "Pay for days<br>present", number: true, money: true, values: row => [row.attendance_pay] },
+  { key: "hours", name: "Hours worked", head: "Hours<br>worked", values: row => [row.worked_hours || "0"], order: row => hrHoursNumber(row.worked_hours) },
+  { key: "rate", name: "Pay per hour", head: "Pay per<br>hour", number: true, money: true, values: row => [row.hour_rate] },
+  { key: "pay", name: "Pay for hours", head: "Pay for<br>hours", number: true, money: true, values: row => [row.attendance_pay] },
+  { key: "ot", name: "OT", number: true, money: true, values: row => [row.ot_pay] },
   { key: "incentive", name: "Attendance incentive", head: "Attendance<br>incentive", values: row => [row.incentive_status] },
   { key: "total", name: "Total", number: true, money: true, values: row => [row.total] },
   { key: "check", name: "To check", values: row => (row.notes.length ? [...new Set(row.notes.map(hrNoteKind))] : [HR_NOTHING]), order: row => row.notes.length },
@@ -28,6 +29,11 @@ const HR_COLUMNS = [
 
 // The open popup: its column, the heading button it hangs under and where that button was, its search text
 // and the values on offer.
+function hrHoursNumber(text) {   // "371:30" -> 371.5, so the column sorts by time and not by spelling
+  const [hours, minutes] = String(text || "0").split(":").map(Number);
+  return (hours || 0) + (minutes || 0) / 60;
+}
+
 const _hrf = { key: "", button: null, left: 0, top: 0, q: "", values: [] };
 
 function hrColumn(key) { return HR_COLUMNS.find(col => col.key === key); }

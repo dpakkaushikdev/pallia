@@ -1,5 +1,6 @@
-"""HR salary sheet: pay for the days a driver was present, from Truein's attendance summary."""
+"""HR salary sheet: pay for the hours a driver worked, from Truein's attendance summary."""
 import io
+import re
 from datetime import date, datetime
 
 import pytest
@@ -24,9 +25,14 @@ def _driver(truein_id="EEED/VK/9001", shift="ETS MORNING 8AM", gender="M", name=
     return DriverRow(name=name, truein_id=truein_id, shift=shift, gender=gender, status="Active", date_of_joining=joined)
 
 
-def _attendance(emp_id="EEED/VK/9001", present=26, category="12 hours", **more):
+def _attendance(emp_id="EEED/VK/9001", present=26, category="12 hours", hours=None, **more):
+    """One person's summary. Unless ``hours`` is given they worked exactly their category's hours each day present."""
+    if hours is None:
+        a_day = int(re.search(r"\d+", category).group()) if re.search(r"\d+", category) else 12
+        minutes = round(present * a_day * 60) if isinstance(present, (int, float)) else 0
+        hours = f"{minutes // 60}:{minutes % 60:02d}"
     return {"emp_id": emp_id, "name": "TEST DRIVER", "present_days": present, "absent_days": 0,
-            "worked_hours": "312:00", "category": category, "department": "ETS", **more}
+            "worked_hours": hours, "category": category, "department": "ETS", **more}
 
 
 def _one(present, driver=None, attendance=None, start=NOV_1, end=NOV_30, today=date(2026, 12, 1)):
@@ -41,6 +47,29 @@ def test_a_12_hour_driver_present_every_working_day_gets_the_full_salary_and_the
 
     assert (row["shift_hours"], row["target_days"], row["base_salary"]) == (12, 26, 20000)
     assert (row["attendance_pay"], row["incentive"], row["incentive_status"], row["total"]) == (20000, 3000, "Earned", 23000)
+
+
+def test_pay_is_by_the_hour_and_hours_short_of_the_days_present_are_not_paid():
+    # HR's own example: a 15-hour driver has 22 days to work, so 330 hours for 20,000: 60.61 an hour.
+    # Present 10 days he owes 150 hours; he worked 120, so he is paid for 120.
+    row = _one(10, attendance=_attendance(present=10, category="15 hours", hours="120:00"))
+
+    assert (row["month_hours"], row["hour_rate"], row["hours_due"], row["hours_paid"], row["hours_short"]) == (330, 60.61, 150, 120, 30)
+    assert (row["attendance_pay"], row["ot_hours"], row["ot_pay"], row["total"]) == (7273, 0, 0, 7273)
+
+
+def test_hours_beyond_those_of_the_days_present_are_overtime_at_60_an_hour():
+    row = _one(10, attendance=_attendance(present=10, category="15 hours", hours="160:00"))   # 150 owed, 10 over
+
+    assert (row["hours_paid"], row["attendance_pay"], row["ot_hours"], row["ot_pay"], row["total"]) == (150, 9091, 10, 600, 9691)
+    assert row["hours_short"] == 0
+
+
+def test_minutes_count_and_a_nips_driver_has_his_own_rate():
+    row = _one(10, driver=_driver(truein_id="EEED/VK/NIPS/9002"),
+               attendance=_attendance(emp_id="EEED/VK/NIPS/9002", present=10, hours="100:30"))
+
+    assert (row["hour_rate"], row["hours_paid"], row["attendance_pay"]) == (67.31, 100.5, 6764)   # 21,000 / 312 x 100.5
 
 
 def test_pay_is_for_the_days_present_only():
@@ -99,10 +128,13 @@ def test_tata_play_drivers_get_1000_for_attendance():
     assert (row["group"], row["incentive"], row["total"]) == ("Tata Play", 1000, 21000)
 
 
-def test_days_worked_beyond_the_target_are_paid_at_the_same_day_rate_and_shown():
-    row = _one(27)
+def test_hours_beyond_the_months_own_hours_are_overtime_too():
+    one_day_more = _one(27)   # 26 days x 12 hours = 312 is the month; the 27th day's 12 hours are overtime
+    long_month = _one(26, attendance=_attendance(present=26, category="15 hours", hours="371:30"))   # 330 is the month
 
-    assert row["extra_days"] == 1 and row["attendance_pay"] == 20769
+    assert (one_day_more["hours_paid"], one_day_more["attendance_pay"], one_day_more["ot_hours"], one_day_more["ot_pay"]) == (312, 20000, 12, 720)
+    assert one_day_more["total"] == 20000 + 720 + 3000
+    assert (long_month["hours_due"], long_month["attendance_pay"], long_month["ot_hours"], long_month["ot_pay"]) == (330, 20000, 41.5, 2490)
 
 
 def test_part_of_a_month_pays_those_days_and_says_whether_the_incentive_is_still_on_track():
@@ -169,8 +201,8 @@ def test_totals_add_up_and_a_range_across_two_months_is_refused():
     sheet = salary_sheet([_attendance(present=26), _attendance(emp_id="EEED/TP/9003", present=13)], drivers, SHIFTS,
                          NOV_1, NOV_30, date(2026, 12, 1))
 
-    assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "incentive": 3000, "total": 33000, "to_check": 0,
-                               "missed_punches": 0}
+    assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "ot_pay": 0, "incentive": 3000, "total": 33000,
+                               "to_check": 0, "missed_punches": 0}
     with pytest.raises(ValueError, match="one month"):
         salary_sheet([], [], SHIFTS, date(2026, 10, 25), date(2026, 11, 5), date(2026, 12, 1))
 
@@ -185,7 +217,7 @@ def test_a_missed_punch_out_is_noted_on_the_driver_and_counted():
     assert "No punch-out on 6 Nov, 17 Nov: counted absent in Truein until corrected" in row["notes"]
     assert sheet["missed_punches_read"] is True
     assert (sheet["totals"]["missed_punches"], sheet["totals"]["to_check"]) == (2, 1)
-    assert row["attendance_pay"] == 18462   # pay stays on Truein's 24 days: the sheet only points the punch out
+    assert row["attendance_pay"] == 18462   # pay stays on Truein's own days and hours: the sheet only points the punch out
 
 
 def test_a_sheet_made_without_the_punch_log_says_so_and_flags_nobody():
@@ -301,7 +333,8 @@ def test_the_sheet_downloads_as_excel_with_numbers_that_add_up(client):
     rows = list(load_workbook(io.BytesIO(reply.content)).active.iter_rows(values_only=True))
     header = rows[0]
     assert rows[1][header.index("Truein ID")] == "EEED/VK/9001"
-    assert rows[1][header.index("Pay for days present")] == 6154    # a number, so Excel can add the column
+    assert rows[1][header.index("Pay for hours")] == 6154    # a number, so Excel can add the column
+    assert (rows[1][header.index("Pay per hour")], rows[1][header.index("OT pay")]) == (64.1, 0)
 
 
 def test_the_sheet_flags_a_missed_punch_out_read_from_the_day_after_too(client, monkeypatch):
