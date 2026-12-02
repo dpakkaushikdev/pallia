@@ -26,7 +26,7 @@ const _at = { sheet: null, month: "", loadSeq: 0, started: false, loading: false
 
 // HR's two pages, Salary and Attendance, are picked under HR in the sidebar (see addHrPages in index.html).
 function hrTab(name) {
-  const titles = { salary: "Salary", attendance: "Attendance", challans: "Challans" };
+  const titles = { salary: "Salary", attendance: "Attendance" };
   _hr.tab = titles[name] ? name : "salary";
   $$(".sb-hr-item").forEach(button => {
     const on = button.dataset.hr === _hr.tab;
@@ -35,11 +35,9 @@ function hrTab(name) {
   });
   $("#hrSalary").hidden = _hr.tab !== "salary";
   $("#hrAttendance").hidden = _hr.tab !== "attendance";
-  $("#hrChallans").hidden = _hr.tab !== "challans";
   $("#contentTitle").textContent = `EEE-Taxi — HR — ${titles[_hr.tab]}`;
   hrFilterClose();
   if (_hr.tab === "attendance") atInit();
-  if (_hr.tab === "challans") chInit();
 }
 
 function atMonthText(month) {   // "2026-11" -> "November 2026"

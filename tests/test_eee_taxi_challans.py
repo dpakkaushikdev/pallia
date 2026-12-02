@@ -14,7 +14,7 @@ from app.services.eee_taxi_challans import ChallanIn, Masters, challan_key, pars
 from app.services.eee_taxi_drivers import DriverRow
 from app.services.eee_taxi_vehicles import VehicleRow
 
-API = "/api/eee-taxi/hr/challans"
+API = "/api/eee-taxi/challans"
 DRIVERS = [DriverRow(name="TEST DRIVER", truein_id="EEED/VK/9001", mobile="9000000001", status="Active"),
            DriverRow(name="SECOND DRIVER", truein_id="EEED/VK/9002", mobile="9000000002", status="Active"),
            DriverRow(name="TWIN NAME", truein_id="EEED/VK/9003", mobile="9000000003", status="Active"),
@@ -59,6 +59,8 @@ def test_a_driver_is_the_masters_by_id_and_else_by_phone_or_an_unmistakable_name
     assert masters.driver("", "Twin Name") == ("", "Twin Name")                              # two of that name: not guessed
     assert masters.driver("", "Twin Name", "9000000004.0") == ("EEED/VK/9004", "TWIN NAME")   # the phone settles it
     assert masters.driver("", "NOBODY KNOWN") == ("", "NOBODY KNOWN")
+    assert masters.driver("", "Secnd Driver") == ("EEED/VK/9002", "SECOND DRIVER")   # a letter out: still him
+    assert masters.driver("", "Second") == ("", "Second")                             # half a name is not
     with pytest.raises(ValueError, match="not in the driver master"):
         masters.driver("EEED/VK/1", "TEST DRIVER")
 
@@ -130,7 +132,7 @@ def client():
             db.commit()
 
 
-def _headers(client, email="challan-hr@test.com", permissions=("eee_hr",)):
+def _headers(client, email="challan-user@test.com", permissions=("eee_taxi",)):
     with SessionLocal() as db:
         db.query(User).filter(User.email == email).delete()
         db.add(User(email=email, hashed_password=get_password_hash("Password123"), role=UserRole.USER, is_active=True,
@@ -140,11 +142,12 @@ def _headers(client, email="challan-hr@test.com", permissions=("eee_hr",)):
     return {"Authorization": "Bearer " + token}
 
 
-def test_the_register_needs_the_hr_permission(client):
+def test_the_register_is_for_eee_taxi_users_and_is_not_part_of_hr(client):
     assert client.get(API).status_code == 401
-    billing_only = _headers(client, "challan-billing@test.com", permissions=("eee_taxi",))
-    assert client.get(API, headers=billing_only).status_code == 403
-    assert client.post(API, json=_body(), headers=billing_only).status_code == 403
+    hr_only = _headers(client, "challan-hr@test.com", permissions=("eee_hr",))
+    assert client.get(API, headers=hr_only).status_code == 403
+    assert client.post(API, json=_body(), headers=hr_only).status_code == 403
+    assert client.get("/api/eee-taxi/hr/challans", headers=hr_only).status_code == 404   # it has left the HR address
 
 
 def test_a_challan_is_registered_against_the_masters_and_listed(client):
@@ -211,13 +214,47 @@ def test_the_excel_list_is_checked_first_and_added_on_the_second_send(client):
     assert (report["drivers_matched"], report["drivers_not_in_master"], report["drivers_not_named"]) == (1, 1, 3)
     assert nothing_yet == []
     assert added.json()["added"] == 5 and len(rows) == 5
-    assert (again.json()["added"], again.json()["already_registered"]) == (0, 5)
+    assert (again.json()["added"], again.json()["updated"], again.json()["already_registered"]) == (0, 0, 5)
     sold = next(row for row in rows if row["vehicle_no"] == "HR26XX1234")
     assert sold["issues"] == ["Vehicle not in the vehicle master", "No driver named"] and sold["source"] == "upload"
     # A challan on a vehicle since sold can still be edited, as long as the vehicle is left as it is.
     kept = client.put(f"{API}/{sold['id']}", json={**_body(challan_no="DL999", vehicle_no="HR26XX1234", offence="OVER SPEED"),
                                                    "driver_id": "EEED/VK/9001"}, headers=headers)
     assert kept.status_code == 200 and kept.json()["issues"] == ["Vehicle not in the vehicle master"]
+
+
+def test_a_later_list_updates_the_challans_already_registered_without_undoing_anything(client):
+    headers = _headers(client)
+    made = client.post(API, json=_body(challan_no="56847979", offence="OVER SPEED", amount=0, status="Pending for Payment",
+                                       paid=False, payment_note="", location=""), headers=headers).json()
+    kept_paid = client.post(API, json=_body(challan_no="DL302145", offence="Improper Parking", paid=True, driver_debit=True),
+                            headers=headers).json()
+
+    report = client.post(f"{API}/upload", files={"file": ("Challan List.xlsx", _workbook())}, data={"dry_run": "false"},
+                         headers=headers).json()
+    rows = {row["id"]: row for row in client.get(API, headers=headers).json()["rows"]}
+
+    assert (report["updated"], report["added"]) == (1, 3)
+    updated = rows[made["id"]]   # the sheet now says: sent to court, paid, debited, by a driver the master knows
+    assert (updated["status"], updated["paid"], updated["driver_debit"], updated["payment_note"]) == ("Sent to Virtual Court", True, True, "DONE")
+    assert (updated["amount"], updated["location"], updated["driver_id"]) == (2000, "MG ROAD", "EEED/VK/9001")
+    assert (rows[kept_paid["id"]]["paid"], rows[kept_paid["id"]]["driver_debit"]) == (True, True)   # the sheet's blank undoes nothing
+
+
+def test_done_typed_under_status_and_a_paid_note_both_mean_paid():
+    book = Workbook()
+    book.active.append(["Challan No", "Vehicle Number", "Offence Detail", "Status", "Make Payment"])
+    book.active.append(["A1", "DL52GD9001", "OVER SPEED", "DONE/NO", None])
+    book.active.append(["A2", "DL52GD9001", "OVER SPEED", "Sent to Virtual Court", "Paid Dwarka Court"])
+    book.active.append(["A3", "DL52GD9001", "OVER SPEED", "Pending for Payment", "L- 22/03/2026"])
+    out = io.BytesIO()
+    book.save(out)
+
+    first, second, third = [data for data, _ in read_workbook(out.getvalue())[0]]
+
+    assert (first.status, first.payment_note, first.paid) == ("", "DONE/NO", True)
+    assert (second.status, second.paid) == ("Sent to Virtual Court", True)
+    assert (third.status, third.payment_note, third.paid) == ("Pending for Payment", "L- 22/03/2026", False)
 
 
 def test_a_file_that_is_not_a_challan_list_is_refused_plainly(client):

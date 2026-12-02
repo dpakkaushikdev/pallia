@@ -1,4 +1,4 @@
-"""HR -> Challans: the register of traffic challans on EEE-Taxi vehicles."""
+"""EEE-Taxi -> Challans: the register of traffic challans on our vehicles. Its own tab, open to EEE-Taxi users."""
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
@@ -9,8 +9,8 @@ from app.services.eee_taxi_challans import (ChallanIn, Masters, apply, import_ch
                                             same_challan)
 from app.services.eee_taxi_driver_sync import sync_if_stale
 
-router = APIRouter(prefix="/api/eee-taxi/hr/challans", tags=["eee-taxi"])
-_hr_user = require_permission("eee_hr")
+router = APIRouter(prefix="/api/eee-taxi/challans", tags=["eee-taxi"])
+_hr_user = require_permission("eee_taxi")
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 MAX_ROWS = 5000
 

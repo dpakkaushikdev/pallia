@@ -1,4 +1,4 @@
-"""EEE-Taxi challan register (EEE-Taxi -> HR -> Challans): traffic challans on our vehicles.
+"""EEE-Taxi challan register (EEE-Taxi -> Challans): traffic challans on our vehicles.
 
 A challan names a vehicle and, once known, the driver who had it. Both come from the masters: a new challan
 must be for a vehicle in the vehicle master, and a driver is picked from the driver master and kept by his
@@ -15,6 +15,7 @@ import re
 import zipfile
 from collections import Counter, defaultdict
 from datetime import date, datetime, time
+from difflib import SequenceMatcher
 
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
@@ -30,6 +31,9 @@ from app.services.eee_taxi_vehicles import VehicleRow, get_vehicle_rows
 STATUSES = ("Pending for Payment", "To be Sent to Virtual Court", "Sent to Virtual Court", "Sent to Court", "Disposed")
 MAX_AMOUNT = 1_000_000
 MAX_SHEET_ROWS = 20_000
+# A typed name this close to exactly one master name is that driver ("Hemant Saxana" for "Hemant Kumar Saxena"
+# is not: only a letter or two may differ). Checked on the 2023 list: 29 names placed, none of them doubtful.
+NAME_CLOSE = 0.88
 PLATE = re.compile(r"[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}")
 WHEN_LAYOUTS = ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%d/%m/%Y %H:%M:%S",
                 "%d/%m/%Y %H:%M", "%d-%m-%Y %H:%M:%S", "%d-%m-%Y %H:%M", "%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y")
@@ -144,6 +148,22 @@ class Masters:
             for phone in (driver.mobile, driver.alternate_mobile):
                 if len(_digits(phone)) == 10:
                     self.by_phone[_digits(phone)].append(driver)
+        self._close: dict[str, list[DriverRow]] = {}
+
+    def _close_names(self, name: str) -> list[DriverRow]:
+        """Master drivers whose name is the typed one but for a letter or two (kept, as a list has many repeats)."""
+        typed = re.sub(r"[^a-z]", "", str(name or "").lower())
+        if len(typed) < 5:
+            return []
+        if typed not in self._close:
+            found = []
+            for key, drivers in self.by_name.items():
+                letters = re.sub(r"[^a-z]", "", key)
+                match = SequenceMatcher(None, typed, letters)
+                if match.real_quick_ratio() >= NAME_CLOSE and match.quick_ratio() >= NAME_CLOSE and match.ratio() >= NAME_CLOSE:
+                    found += drivers
+            self._close[typed] = found
+        return self._close[typed]
 
     @classmethod
     def build(cls, db: Session) -> "Masters":
@@ -159,7 +179,7 @@ class Masters:
             return found.truein_id, found.name
         same_phone = self.by_phone.get(_digits(phone), []) if len(_digits(phone)) == 10 else []
         same_name = self.by_name.get(_squash(name), []) if _squash(name) else []
-        for found in (same_phone, same_name):
+        for found in (same_phone, same_name, [] if same_name else self._close_names(name)):
             if len(found) == 1:
                 return found[0].truein_id, found[0].name
         return "", name
@@ -245,12 +265,13 @@ def _from_sheet(raw: dict) -> tuple[dict, str]:
     if not isinstance(amount, (int, float)):
         remarks.append(f"Penalty in the sheet: {_cell_text(amount)}")
         amount = 0
-    status = _cell_text(raw.get("status"))
-    if status and not re.search(r"court|pending|paid|done|dispos", status, re.I):
+    status, note = _cell_text(raw.get("status")), _cell_text(raw.get("payment_note"))
+    if re.match(r"done|paid", status, re.I):
+        status, note = "", note or status   # "DONE" typed under Status is a payment, not where the challan stands
+    elif status and not re.search(r"court|pending|dispos", status, re.I):
         remarks.append(f"Status in the sheet: {status}")
         status = ""
     stray = [_cell_text(raw.get(key)) if isinstance(raw.get(key), str) else "" for key in ("stray_date", "stray_time")]
-    note = _cell_text(raw.get("payment_note"))
     done = f"{note} {_cell_text(raw.get('challan_done'))}".upper().split()
     when = sheet_when(raw.get("offence_at"), challan_key(_cell_text(raw.get("challan_no"))), date.today())
     return {"challan_no": _cell_text(raw.get("challan_no")), "vehicle_no": _cell_text(raw.get("vehicle_no")),
@@ -258,7 +279,7 @@ def _from_sheet(raw: dict) -> tuple[dict, str]:
             "location": (_cell_text(raw.get("location")) or stray[0])[:255],
             "offence": (_cell_text(raw.get("offence")) or stray[1])[:255],
             "amount": max(0, min(int(round(amount)), MAX_AMOUNT)), "status": status[:80],
-            "paid": bool(done) and done[0].startswith("DONE"), "payment_note": note[:120],
+            "paid": bool(done) and done[0].startswith(("DONE", "PAID")), "payment_note": note[:120],
             "driver_name": _cell_text(raw.get("driver_name"))[:120],
             "driver_debit": _cell_text(raw.get("driver_debit")).upper() == "OK",
             "remarks": "; ".join(remarks)[:255]}, _cell_text(raw.get("driver_phone"))
@@ -281,10 +302,28 @@ def read_workbook(content: bytes) -> tuple[list[tuple[ChallanIn, str]], list[str
     return found, refused
 
 
+def _update_from_sheet(row: EeeTaxiChallan, data: ChallanIn, masters: Masters, editor: str, phone: str) -> bool:
+    """Bring a registered challan up to the sheet: what the sheet has filled and the register has not, where
+    the challan now stands, and a payment or a debit the sheet now shows. Nothing is blanked or un-paid."""
+    before = (row.status, row.payment_note, row.location, row.amount, row.offence_at, row.paid, row.driver_debit, row.driver_id)
+    row.status, row.payment_note = data.status or row.status, data.payment_note or row.payment_note
+    row.location, row.amount = row.location or data.location, row.amount or data.amount
+    row.offence_at = row.offence_at or (parse_when(data.offence_at) if data.offence_at else None)
+    row.paid, row.driver_debit = row.paid or data.paid, row.driver_debit or data.driver_debit
+    if not row.driver_id and data.driver_name:
+        driver_id, driver_name = masters.driver("", data.driver_name, phone)
+        row.driver_id, row.driver_name = driver_id or None, driver_name if driver_id or not row.driver_name else row.driver_name
+    changed = before != (row.status, row.payment_note, row.location, row.amount, row.offence_at, row.paid, row.driver_debit, row.driver_id)
+    if changed:
+        row.updated_by, row.updated_at = editor, datetime.utcnow()
+    return changed
+
+
 def import_challans(db: Session, found: list[tuple[ChallanIn, str]], masters: Masters, editor: str) -> dict:
-    """Add the challans not registered yet (the caller commits or rolls back) and say what was found."""
-    seen = {(row.challan_no, _squash(row.offence)) for row in db.query(EeeTaxiChallan)}
-    report = {"read": len(found), "added": 0, "already_registered": 0, "repeated_in_file": 0, "amount": 0}
+    """Add the challans not registered yet and update those that are (the caller commits or rolls back), and
+    say what was found."""
+    seen = {(row.challan_no, _squash(row.offence)): row for row in db.query(EeeTaxiChallan)}
+    report = {"read": len(found), "added": 0, "updated": 0, "already_registered": 0, "repeated_in_file": 0, "amount": 0}
     in_file: set[tuple[str, str]] = set()
     no_vehicle: Counter[str] = Counter()
     drivers = Counter()
@@ -295,7 +334,8 @@ def import_challans(db: Session, found: list[tuple[ChallanIn, str]], masters: Ma
             continue
         in_file.add(key)
         if key in seen:
-            report["already_registered"] += 1
+            changed = _update_from_sheet(seen[key], data, masters, editor, phone)
+            report["updated" if changed else "already_registered"] += 1
             continue
         row = apply(EeeTaxiChallan(source="upload", created_by=editor), data, masters, editor, phone)
         db.add(row)

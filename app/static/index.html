@@ -669,13 +669,13 @@
     #misRows .mis-empty {padding:36px 18px;text-align:center;color:var(--muted);font-size:14px;cursor:default;}
     .mis-tablebox {position:relative;}
     /* HR: salary sheet */
-    #pane-eee-hr .hr-bar {display:flex;align-items:end;gap:14px;flex-wrap:wrap;}
-    #pane-eee-hr .hr-bar label {display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted);}
-    #pane-eee-hr .hr-bar input[type="date"] {width:165px;}
-    #pane-eee-hr .hr-chips {display:flex;gap:6px;flex-wrap:wrap;padding-bottom:3px;}
-    #pane-eee-hr .hr-grow {flex:1;}
-    #pane-eee-hr #hrAbout {margin:10px 0 0;}
-    #pane-eee-hr #hrMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
+    :is(#pane-eee-hr, #pane-eee-challans) .hr-bar {display:flex;align-items:end;gap:14px;flex-wrap:wrap;}
+    :is(#pane-eee-hr, #pane-eee-challans) .hr-bar label {display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted);}
+    :is(#pane-eee-hr, #pane-eee-challans) .hr-bar input[type="date"] {width:165px;}
+    :is(#pane-eee-hr, #pane-eee-challans) .hr-chips {display:flex;gap:6px;flex-wrap:wrap;padding-bottom:3px;}
+    :is(#pane-eee-hr, #pane-eee-challans) .hr-grow {flex:1;}
+    :is(#pane-eee-hr, #pane-eee-challans) #hrAbout {margin:10px 0 0;}
+    :is(#pane-eee-hr, #pane-eee-challans) #hrMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
     .hr-sums {display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0;}
     .hr-sum {background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px 16px 13px;}
     .hr-sum span {display:block;font-size:12px;font-weight:500;color:var(--muted);}
@@ -683,14 +683,14 @@
     .hr-sum.total {border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
     .hr-sum.check b {color:var(--warn);}
     .mis-loading .hr-sum b {opacity:.35;}
-    #pane-eee-hr .hr-tools {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;}
-    #pane-eee-hr .hr-tools input[type="search"] {width:260px;}
-    #pane-eee-hr .hr-tools select {width:auto;}
-    #pane-eee-hr .ed-table-wrap {max-height:calc(100vh - 150px);min-height:320px;overflow:auto;border:1px solid var(--border);border-radius:10px;background:var(--panel);}
-    #pane-eee-hr thead th {position:sticky;top:0;z-index:2;background:var(--panel);white-space:nowrap;box-shadow:inset 0 -1px 0 var(--border);}
-    #pane-eee-hr .num {text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
-    #pane-eee-hr td {vertical-align:top;}
-    #pane-eee-hr td b {font-weight:600;}
+    :is(#pane-eee-hr, #pane-eee-challans) .hr-tools {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;}
+    :is(#pane-eee-hr, #pane-eee-challans) .hr-tools input[type="search"] {width:260px;}
+    :is(#pane-eee-hr, #pane-eee-challans) .hr-tools select {width:auto;}
+    :is(#pane-eee-hr, #pane-eee-challans) .ed-table-wrap {max-height:calc(100vh - 150px);min-height:320px;overflow:auto;border:1px solid var(--border);border-radius:10px;background:var(--panel);}
+    :is(#pane-eee-hr, #pane-eee-challans) thead th {position:sticky;top:0;z-index:2;background:var(--panel);white-space:nowrap;box-shadow:inset 0 -1px 0 var(--border);}
+    :is(#pane-eee-hr, #pane-eee-challans) .num {text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+    :is(#pane-eee-hr, #pane-eee-challans) td {vertical-align:top;}
+    :is(#pane-eee-hr, #pane-eee-challans) td b {font-weight:600;}
     .hr-sub {display:block;margin-top:2px;font-size:11.5px;color:var(--muted);}
     .hr-sub.hr-short {color:var(--warn);font-weight:600;}
     .hr-sub.hr-nosalary {max-width:170px;margin-left:auto;white-space:normal;text-align:right;}
@@ -702,15 +702,19 @@
     .ch-form .tick input {width:16px;height:16px;margin:0;accent-color:var(--accent);}
     @media(max-width:560px) {.ch-form {grid-template-columns:1fr;}}
     .ch-error {min-height:18px;margin-top:10px;font-size:13px;font-weight:500;color:var(--err);}
-    #pane-eee-hr #chAbout {margin:10px 0 0;}
-    #pane-eee-hr #chMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
-    #pane-eee-hr .hr-tools #chSearch {width:320px;max-width:100%;}
+    :is(#pane-eee-hr, #pane-eee-challans) #chAbout {margin:10px 0 0;}
+    :is(#pane-eee-hr, #pane-eee-challans) #chMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
+    :is(#pane-eee-hr, #pane-eee-challans) .hr-tools #chSearch {width:320px;max-width:100%;}
     .ch-table td {font-size:13px;}
-    #hrChallans .ch-table th, #hrChallans .ch-table td {padding-left:9px;padding-right:9px;}
-    #hrChallans .ch-table td:nth-child(2) {max-width:150px;overflow-wrap:anywhere;}
-    #hrChallans .ch-table td:nth-child(5) {min-width:170px;}
+    #chPane .ch-table th, #chPane .ch-table td {padding-left:9px;padding-right:9px;}
+    #chPane .ch-table td:nth-child(2) {max-width:150px;overflow-wrap:anywhere;}
+    #chPane .ch-table td:nth-child(5) {min-width:170px;}
     .ch-when {white-space:nowrap;}
     .ch-yes {font-weight:600;color:var(--ok);}
+    .ch-quick {display:block;margin-top:4px;padding:0;border:0;background:none;font:inherit;font-size:11.5px;font-weight:600;color:var(--accent);cursor:pointer;text-align:left;}
+    .ch-quick:hover {text-decoration:underline;}
+    .ch-quick:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+    .ch-quick:disabled {color:var(--muted);cursor:default;text-decoration:none;}
     .ch-no {color:var(--muted);}
     .ch-hide {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
     .ch-report {margin:0 0 12px;padding:0;list-style:none;font-size:13.5px;}
@@ -724,8 +728,8 @@
     #hrRows tr.hr-flag td:first-child {box-shadow:inset 3px 0 0 var(--warn-line);}
     #hrRows .hr-note {display:block;max-width:250px;font-size:12px;color:var(--warn);}
     #hrRows .hr-empty {padding:42px 14px;text-align:center;color:var(--muted);}
-    #pane-eee-hr .hr-th {display:inline-flex;align-items:center;gap:5px;text-align:inherit;}
-    #pane-eee-hr thead th {padding-left:10px;padding-right:10px;}
+    :is(#pane-eee-hr, #pane-eee-challans) .hr-th {display:inline-flex;align-items:center;gap:5px;text-align:inherit;}
+    :is(#pane-eee-hr, #pane-eee-challans) thead th {padding-left:10px;padding-right:10px;}
     #hrRows td {padding-left:10px;padding-right:10px;}
     #hrRows td:last-child {min-width:170px;}
     .hr-fbtn {flex:none;display:inline-flex;align-items:center;justify-content:center;gap:2px;height:22px;min-width:22px;padding:0 4px;border:1px solid var(--border-2);border-radius:6px;background:var(--panel);color:var(--muted);font:inherit;font-size:12px;font-weight:700;line-height:1;cursor:pointer;}
@@ -753,9 +757,9 @@
     .sb-group-sub.open .sb-group-arrow {transform:rotate(90deg);}
     .sb-hr-nav {padding-left:26px;}
     .sb-sub-item:focus-visible {outline:2px solid #fff;outline-offset:-2px;}
-    #pane-eee-hr #atAbout {margin:10px 0 0;}
-    #pane-eee-hr #atMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
-    #pane-eee-hr .hr-bar select {width:auto;min-width:180px;}
+    :is(#pane-eee-hr, #pane-eee-challans) #atAbout {margin:10px 0 0;}
+    :is(#pane-eee-hr, #pane-eee-challans) #atMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
+    :is(#pane-eee-hr, #pane-eee-challans) .hr-bar select {width:auto;min-width:180px;}
     #atTruein {display:inline-flex;align-items:center;text-decoration:none;}
     .at-fixcard {padding:0;margin-bottom:14px;}
     .at-fixcard summary {display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 20px;border-radius:inherit;cursor:pointer;list-style:none;}
@@ -784,7 +788,7 @@
     .at-legend {display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 0 6px;font-size:12.5px;color:var(--muted);}
     .at-key {display:inline-flex;align-items:center;gap:6px;}
     .at-key .at-c {display:inline-flex;align-items:center;justify-content:center;width:22px;min-width:22px;height:22px;border-radius:5px;font-style:normal;}
-    #pane-eee-hr .at-detail {min-height:18px;margin:0 0 8px;color:var(--text);}
+    :is(#pane-eee-hr, #pane-eee-challans) .at-detail {min-height:18px;margin:0 0 8px;color:var(--text);}
     #hrAttendance .at-grid {width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;}
     #hrAttendance .at-grid th, #hrAttendance .at-grid td {padding:0;border-bottom:1px solid var(--border);vertical-align:middle;}
     #hrAttendance .at-grid thead th {padding:6px 0;font-size:11.5px;font-weight:600;color:var(--muted);text-align:center;}
@@ -1549,7 +1553,10 @@
           <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="atLoaderText" role="status"></span></div>
         </div>
       </div>
-      <div id="hrChallans" hidden>
+    </div>
+
+    <div class="tab-pane" id="pane-eee-challans">
+      <div id="chPane">
         <div class="card" style="padding:18px 20px;">
           <div class="hr-bar">
             <button class="btn" onclick="chOpen()">Add challan</button>
@@ -2278,8 +2285,8 @@
 <script src="/static/eee_mis.js?v=20261126-12"></script>
 <script src="/static/eee_hr_filter.js?v=20261202-3"></script>
 <script src="/static/eee_hr.js?v=20261202-6"></script>
-<script src="/static/eee_hr_attendance.js?v=20261202-3"></script>
-<script src="/static/eee_hr_challans.js?v=20261202-1"></script>
+<script src="/static/eee_hr_attendance.js?v=20261202-4"></script>
+<script src="/static/eee_challans.js?v=20261202-2"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
 <script>
@@ -2530,7 +2537,7 @@ function canAccessHr() {
 
 function visibleTabs() {
   const tabs = TAB_DEFS.filter(canAccess).map(t => t.id);
-  if (canAccessEee()) tabs.push("eee-billing", "eee-documents", "eee-document-history");
+  if (canAccessEee()) tabs.push("eee-billing", "eee-documents", "eee-document-history", "eee-challans");
   if (canAccessHr()) tabs.push("eee-hr");
   return tabs;
 }
@@ -2621,6 +2628,7 @@ function buildSidebar() {
     { id: "eee-documents", label: "Document", icon: _ico('<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/>') },
     { id: "eee-document-history", label: "Document History", icon: _ico('<path d="M3 3h18v18H3z"/>') },
     { id: "eee-hr", label: "HR", icon: _ico('<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M16 11h6"/>') },
+    { id: "eee-challans", label: "Challans", icon: _ico('<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 12v4M12 18.5v.5"/>') },
   ];
   eeeSubs.filter(sub => sub.id === "eee-hr" ? canAccessHr() : canAccessEee()).forEach(sub => {
     const subBtn = document.createElement("button");
@@ -2648,7 +2656,7 @@ function addHrPages(parent, nav) {
   const pages = document.createElement("div");
   pages.className = "sb-sub-nav sb-hr-nav";
   pages.id = "hrSubNav";
-  [["salary", "Salary"], ["attendance", "Attendance"], ["challans", "Challans"]].forEach(([name, label]) => {
+  [["salary", "Salary"], ["attendance", "Attendance"]].forEach(([name, label]) => {
     const page = document.createElement("button");
     page.className = "sb-sub-item sb-hr-item";
     page.dataset.hr = name;
@@ -2682,6 +2690,7 @@ const EEE_SUB_DEFS = [
   { id: "eee-documents", label: "EEE-Taxi — Document" },
   { id: "eee-document-history", label: "EEE-Taxi — Document History" },
   { id: "eee-hr", label: "EEE-Taxi — HR" },
+  { id: "eee-challans", label: "EEE-Taxi — Challans" },
 ];
 
 function switchTab(tabId) {
@@ -2729,6 +2738,7 @@ function switchTab(tabId) {
   if (tabId === "eee-documents") edLoad();
   if (tabId === "eee-document-history") edHistoryLoad();
   if (tabId === "eee-hr") { hrInit(); hrPagesOpen(true); hrTab(_hr.tab); }
+  if (tabId === "eee-challans") chInit();
 }
 
 // ── Dashboard ─────────────────────────────────────────────────────────────────

@@ -1,9 +1,9 @@
-// EEE-Taxi -> HR -> Challans: the register of traffic challans on our vehicles.
+// EEE-Taxi -> Challans: the register of traffic challans on our vehicles (its own tab, not part of HR).
 // A challan's vehicle is picked from the vehicle master and its driver from the driver master; the old Excel
 // list can be uploaded, checked first and added on confirming. Uses $, $$, api from index.html and hrEsc,
 // hrMoney from the salary script.
 
-const CH_API = "/api/eee-taxi/hr/challans";
+const CH_API = "/api/eee-taxi/challans";
 // editing: the row in the form (null for a new challan). file: the Excel list checked and waiting to be added.
 const _ch = { rows: [], lookups: null, started: false, editing: null, file: null };
 
@@ -16,7 +16,7 @@ function chInit() {
 function chSay(text) { $("#chMessage").textContent = text || ""; }
 
 async function chLoad() {
-  $("#hrChallans").classList.add("mis-loading");
+  $("#chPane").classList.add("mis-loading");
   $("#chLoaderText").textContent = "Getting the challans…";
   try {
     const body = await api(CH_API);
@@ -26,7 +26,7 @@ async function chLoad() {
     chRender();
     chSay("");
   } catch (error) { chSay(error.message); }
-  finally { $("#hrChallans").classList.remove("mis-loading"); }
+  finally { $("#chPane").classList.remove("mis-loading"); }
 }
 
 function chDriverText(id, name) { return id ? `${name} (${id})` : name || ""; }
@@ -76,11 +76,34 @@ function chRow(row) {
     <td>${hrEsc(row.offence)}<span class="hr-sub">${hrEsc(row.location)}</span></td>
     <td class="num"><b>${hrMoney(row.amount)}</b></td>
     <td>${hrEsc(row.status)}</td>
-    <td>${chTick(row.paid, "Paid", "Not paid")}<span class="hr-sub">${hrEsc(row.payment_note)}</span></td>
-    <td>${chTick(row.driver_debit, "Debited", "No")}</td>
+    <td>${chTick(row.paid, "Paid", "Not paid")}<span class="hr-sub">${hrEsc(row.payment_note)}</span>${chQuick(row, "paid", "Mark paid", "Mark not paid")}</td>
+    <td>${chTick(row.driver_debit, "Debited", "No")}${chQuick(row, "driver_debit", "Mark debited", "Mark not debited")}</td>
     <td>${row.issues.map(issue => `<span class="hr-note">${hrEsc(issue)}</span>`).join("")}<span class="hr-sub">${hrEsc(row.remarks)}</span></td>
     <td><button type="button" class="btn secondary xs" onclick="chOpen(this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Edit challan ${hrEsc(row.challan_no)}">Edit</button></td>
   </tr>`;
+}
+
+// One click on a row changes whether the challan is paid, or debited from the driver; Edit changes the rest.
+function chQuick(row, field, turnOn, turnOff) {
+  return `<button type="button" class="ch-quick" data-id="${hrEsc(row.id)}" data-field="${field}" onclick="chToggle(this)">${row[field] ? turnOff : turnOn}</button>`;
+}
+
+function chBody(row) {   // a row as the server takes it back
+  const { id, issues, source, ...body } = row;
+  return body;
+}
+
+async function chToggle(button) {
+  const row = _ch.rows.find(found => found.id === button.dataset.id), field = button.dataset.field;
+  if (!row) return;
+  button.disabled = true;
+  try {
+    const saved = await api(`${CH_API}/${row.id}`, { method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...chBody(row), [field]: !row[field] }) });
+    _ch.rows = _ch.rows.map(found => (found.id === saved.id ? saved : found));
+    chRender();
+    chSay("");
+  } catch (error) { chSay(error.message); button.disabled = false; }
 }
 
 function chRender() {
@@ -195,7 +218,8 @@ function chReport(report, file) {
   const lines = [
     ["Challans in the file", report.read],
     [report.dry_run ? "New, to be added" : "Added", `${report.added} (${hrMoney(report.amount)})`],
-    ["Already in the register", report.already_registered],
+    [report.dry_run ? "Already in the register, to be updated from the file" : "Updated from the file", report.updated],
+    ["Already in the register and the same", report.already_registered],
     ["Repeated in the file", report.repeated_in_file],
     ["Rows that could not be read", report.refused],
     ["Driver found in the driver master", report.drivers_matched],
@@ -208,8 +232,8 @@ function chReport(report, file) {
   $("#chUploadBody").innerHTML = `<ul class="ch-report">${lines.map(([label, value]) => `<li><span>${label}</span><b>${hrEsc(value)}</b></li>`).join("")}</ul>`
     + (vehicles ? `<p class="meta">Not in the vehicle master: ${hrEsc(vehicles)}. Their challans are still added and marked to fix.</p>` : "")
     + (report.refused_rows.length ? `<p class="meta">Could not be read: ${hrEsc(report.refused_rows.join("; "))}</p>` : "");
-  $("#chUploadAdd").classList.toggle("hidden", !report.dry_run || !report.added);
-  $("#chUploadAdd").textContent = `Add ${report.added} challans`;
+  $("#chUploadAdd").classList.toggle("hidden", !report.dry_run || !(report.added + report.updated));
+  $("#chUploadAdd").textContent = report.added ? `Add ${report.added} challans${report.updated ? " and update " + report.updated : ""}` : `Update ${report.updated} challans`;
   $("#chUploadModal").classList.remove("hidden");
   $("#chUploadClose").focus();
 }
