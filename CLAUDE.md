@@ -253,6 +253,8 @@ The rules below are HR's (note of 25 Nov 2026) and the user's (2 Dec 2026). The 
 - **Senior driver incentive:** VK 2,000 when the date of joining is at least a year old and revenue is 65,000 or more; Tata Play 1,000 when the date of joining is at least a year old.
 - Challans, penalties and advances as deductions.
 
+**Challan register (built 2 Dec 2026, sidebar: EEE-Taxi, HR, Challans):** traffic challans on our vehicles, table `eee_taxi_challans`. Code: `app/services/eee_taxi_challans.py`, `app/api/eee_taxi_challans.py`, `app/static/eee_hr_challans.js`, tests in `tests/test_eee_taxi_challans.py`. The vehicle must be a plate in the vehicle master and the driver is picked from the driver master and kept by Truein ID. The old Excel list ("Challan List -2023.xlsx", several sheets, typed by hand) is uploaded on the page: checked first, added on confirming, with rows for vehicles since sold or drivers the master cannot place kept and marked "to fix". One challan number can carry several offences, so a duplicate is the same number and the same offence. It records whether a challan is paid and whether it was debited from the driver, but the salary sheet does **not** read it yet (quality incentive and deductions are still to build).
+
 **Readings of mine the user has not confirmed:** OT is a flat 60 an hour for everyone (a 12-hour driver's normal hour is 64.10); hours beyond the month's own hours (days worked beyond the days to work) are OT; the 11-hour category has 4 weekly offs; UDH and GGN drivers are paid like VK drivers.
 
 ---

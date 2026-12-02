@@ -694,6 +694,28 @@
     .hr-sub {display:block;margin-top:2px;font-size:11.5px;color:var(--muted);}
     .hr-sub.hr-short {color:var(--warn);font-weight:600;}
     .hr-sub.hr-nosalary {max-width:170px;margin-left:auto;white-space:normal;text-align:right;}
+    .ch-modal {max-width:660px;}
+    .ch-form {display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;}
+    .ch-form label {display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted);}
+    .ch-form .wide {grid-column:1 / -1;}
+    .ch-form .tick {flex-direction:row;align-items:center;gap:8px;font-size:13.5px;font-weight:500;color:var(--text);cursor:pointer;}
+    .ch-form .tick input {width:16px;height:16px;margin:0;accent-color:var(--accent);}
+    @media(max-width:560px) {.ch-form {grid-template-columns:1fr;}}
+    .ch-error {min-height:18px;margin-top:10px;font-size:13px;font-weight:500;color:var(--err);}
+    #pane-eee-hr #chAbout {margin:10px 0 0;}
+    #pane-eee-hr #chMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
+    #pane-eee-hr .hr-tools #chSearch {width:320px;max-width:100%;}
+    .ch-table td {font-size:13px;}
+    #hrChallans .ch-table th, #hrChallans .ch-table td {padding-left:9px;padding-right:9px;}
+    #hrChallans .ch-table td:nth-child(2) {max-width:150px;overflow-wrap:anywhere;}
+    #hrChallans .ch-table td:nth-child(5) {min-width:170px;}
+    .ch-when {white-space:nowrap;}
+    .ch-yes {font-weight:600;color:var(--ok);}
+    .ch-no {color:var(--muted);}
+    .ch-hide {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+    .ch-report {margin:0 0 12px;padding:0;list-style:none;font-size:13.5px;}
+    .ch-report li {display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--border);}
+    .ch-report b {font-variant-numeric:tabular-nums;}
     .hr-pill {display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap;}
     .hr-pill.earned {background:var(--ok-bg);color:var(--ok);}
     .hr-pill.on-track {background:var(--accent-soft);color:var(--accent);}
@@ -1527,6 +1549,42 @@
           <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="atLoaderText" role="status"></span></div>
         </div>
       </div>
+      <div id="hrChallans" hidden>
+        <div class="card" style="padding:18px 20px;">
+          <div class="hr-bar">
+            <button class="btn" onclick="chOpen()">Add challan</button>
+            <button class="btn secondary" onclick="document.getElementById('chFile').click()">Upload Excel list</button>
+            <input type="file" id="chFile" accept=".xlsx" hidden onchange="chPicked(this)" />
+            <span class="hr-grow"></span>
+            <button class="btn secondary" onclick="chLoad()">Refresh</button>
+          </div>
+          <p class="meta" id="chAbout">Traffic challans on our vehicles. The vehicle comes from the vehicle master and the driver from the driver master. An uploaded Excel list is checked first; nothing is added until you confirm.</p>
+          <div id="chMessage" role="alert"></div>
+        </div>
+        <div class="hr-sums" id="chSums"></div>
+        <div class="hr-tools">
+          <input type="search" id="chSearch" placeholder="Search challan, vehicle, driver or offence" oninput="chRender()" aria-label="Search challan, vehicle, driver or offence" />
+          <select id="chYear" onchange="chRender()" aria-label="Year of the offence"><option value="">All years</option></select>
+          <select id="chShow" onchange="chRender()" aria-label="Which challans to show">
+            <option value="all">All challans</option>
+            <option value="unpaid">Not paid</option>
+            <option value="paid">Paid</option>
+            <option value="undebited">Not debited from the driver</option>
+            <option value="fix">To fix (vehicle or driver not in the masters)</option>
+          </select>
+          <span class="meta" id="chCount"></span>
+        </div>
+        <div class="mis-tablebox">
+          <div class="ed-table-wrap">
+            <table class="data-table ch-table">
+              <thead><tr><th>Offence date</th><th>Challan no</th><th>Vehicle</th><th>Driver</th><th>Offence</th><th class="num">Penalty</th>
+                <th>Status</th><th>Payment</th><th>Driver debit</th><th>To fix</th><th><span class="ch-hide">Edit</span></th></tr></thead>
+              <tbody id="chRows"><tr><td colspan="11" class="hr-empty">Getting the challans.</td></tr></tbody>
+            </table>
+          </div>
+          <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="chLoaderText" role="status"></span></div>
+        </div>
+      </div>
     </div>
 
     <div class="tab-pane" id="pane-eee-billing">
@@ -2071,6 +2129,45 @@
 </div><!-- /appShell -->
 
 <!-- PIN Modal -->
+<div id="chModal" class="modal-backdrop hidden" onclick="chClose()">
+  <div class="modal ch-modal" role="dialog" aria-modal="true" aria-labelledby="chModalTitle" onclick="event.stopPropagation()">
+    <h3 id="chModalTitle">New challan</h3>
+    <p class="modal-sub">Pick the vehicle and the driver from the lists: they come from the masters.</p>
+    <div class="ch-form">
+      <label>Challan no <input id="chNo" maxlength="40" autocomplete="off" /></label>
+      <label>Vehicle no <input id="chVehicle" list="chVehicles" maxlength="20" autocomplete="off" /></label>
+      <label>Offence date and time <input type="datetime-local" id="chWhen" /></label>
+      <label>Penalty amount (Rs) <input type="number" id="chAmount" min="0" step="1" inputmode="numeric" /></label>
+      <label class="wide">Offence <input id="chOffence" list="chOffences" maxlength="255" autocomplete="off" /></label>
+      <label class="wide">Place <input id="chLocation" maxlength="255" autocomplete="off" /></label>
+      <label class="wide">Driver <input id="chDriver" list="chDrivers" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" /></label>
+      <label>Status <input id="chStatus" list="chStatuses" maxlength="80" autocomplete="off" /></label>
+      <label>Payment note <input id="chPayNote" maxlength="120" autocomplete="off" /></label>
+      <label class="tick"><input type="checkbox" id="chPaid" /> Paid</label>
+      <label class="tick"><input type="checkbox" id="chDebit" /> Debited from the driver</label>
+      <label class="wide">Remarks <input id="chRemarks" maxlength="255" autocomplete="off" /></label>
+    </div>
+    <datalist id="chVehicles"></datalist><datalist id="chOffences"></datalist><datalist id="chStatuses"></datalist><datalist id="chDrivers"></datalist>
+    <div id="chFormMessage" class="ch-error" role="alert"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="chClose()">Cancel</button>
+      <button class="btn danger hidden" id="chDelete" onclick="chRemove()">Remove</button>
+      <button class="btn" id="chSaveBtn" onclick="chSave()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div id="chUploadModal" class="modal-backdrop hidden" onclick="chClose()">
+  <div class="modal ch-modal" role="dialog" aria-modal="true" aria-labelledby="chUploadTitle" onclick="event.stopPropagation()">
+    <h3 id="chUploadTitle">Check before adding</h3>
+    <div id="chUploadBody"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" id="chUploadClose" onclick="chClose()">Close</button>
+      <button class="btn" id="chUploadAdd" onclick="chAddFile()">Add</button>
+    </div>
+  </div>
+</div>
+
 <div id="pinModal" class="modal-backdrop hidden">
   <div class="modal" onclick="event.stopPropagation()">
     <h3>🔏 Sign PDF with DSC Token</h3>
@@ -2181,7 +2278,8 @@
 <script src="/static/eee_mis.js?v=20261126-12"></script>
 <script src="/static/eee_hr_filter.js?v=20261202-3"></script>
 <script src="/static/eee_hr.js?v=20261202-6"></script>
-<script src="/static/eee_hr_attendance.js?v=20261202-2"></script>
+<script src="/static/eee_hr_attendance.js?v=20261202-3"></script>
+<script src="/static/eee_hr_challans.js?v=20261202-1"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
 <script>
@@ -2550,7 +2648,7 @@ function addHrPages(parent, nav) {
   const pages = document.createElement("div");
   pages.className = "sb-sub-nav sb-hr-nav";
   pages.id = "hrSubNav";
-  [["salary", "Salary"], ["attendance", "Attendance"]].forEach(([name, label]) => {
+  [["salary", "Salary"], ["attendance", "Attendance"], ["challans", "Challans"]].forEach(([name, label]) => {
     const page = document.createElement("button");
     page.className = "sb-sub-item sb-hr-item";
     page.dataset.hr = name;

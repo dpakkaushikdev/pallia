@@ -1,0 +1,309 @@
+"""EEE-Taxi challan register (EEE-Taxi -> HR -> Challans): traffic challans on our vehicles.
+
+A challan names a vehicle and, once known, the driver who had it. Both come from the masters: a new challan
+must be for a vehicle in the vehicle master, and a driver is picked from the driver master and kept by his
+Truein ID. The old Excel list is typed by hand and goes back to vehicles since sold and drivers since left, so
+an upload keeps such rows and marks them to fix instead of refusing them.
+
+One challan number can carry several offences (the Excel has one row for each), so a row is a duplicate only
+when the challan number and the offence are both the same.
+"""
+from __future__ import annotations
+
+import io
+import re
+import zipfile
+from collections import Counter, defaultdict
+from datetime import date, datetime, time
+
+from openpyxl import load_workbook
+from openpyxl.utils.exceptions import InvalidFileException
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from sqlalchemy.orm import Session
+
+from app.models import EeeTaxiChallan
+from app.services.eee_taxi_cost_centres import normalize_vehicle_no
+from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
+from app.services.eee_taxi_mis import id_key
+from app.services.eee_taxi_vehicles import VehicleRow, get_vehicle_rows
+
+STATUSES = ("Pending for Payment", "To be Sent to Virtual Court", "Sent to Virtual Court", "Sent to Court", "Disposed")
+MAX_AMOUNT = 1_000_000
+MAX_SHEET_ROWS = 20_000
+PLATE = re.compile(r"[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}")
+WHEN_LAYOUTS = ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%d/%m/%Y %H:%M:%S",
+                "%d/%m/%Y %H:%M", "%d-%m-%Y %H:%M:%S", "%d-%m-%Y %H:%M", "%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y")
+NO_VEHICLE, NO_DRIVER, DRIVER_NOT_IN_MASTER = "Vehicle not in the vehicle master", "No driver named", "Driver not in the driver master"
+# Sheet headings, lower case and single-spaced, to the field they fill.
+HEADINGS = {"challan no": "challan_no", "notice no": "challan_no", "vehicle number": "vehicle_no",
+            "offence date & time": "offence_at", "date": "stray_date", "time": "stray_time",
+            "offence location": "location", "offence detail": "offence", "penalty amount (rs)": "amount",
+            "status": "status", "driver name": "driver_name", "mobile no.": "driver_phone",
+            "make payment": "payment_note", "challan done": "challan_done", "driver debit": "driver_debit"}
+
+
+def challan_key(value: object) -> str:
+    """A challan number as kept: no spaces, upper case, and not the '.0' Excel adds to a number."""
+    text = re.sub(r"\s+", "", str(value if value is not None else "")).upper()
+    return re.sub(r"\.0+$", "", text)
+
+
+def parse_when(value: object) -> datetime | None:
+    if isinstance(value, datetime):
+        return value.replace(microsecond=0)
+    if isinstance(value, date):
+        return datetime.combine(value, time.min)
+    text = " ".join(str(value or "").split())
+    for layout in WHEN_LAYOUTS:
+        try:
+            return datetime.strptime(text, layout)
+        except ValueError:
+            continue
+    return None
+
+
+def challan_stamp(challan_no: str) -> datetime | None:
+    """The time an e-challan number carries in its last twelve digits (DL302145 260316 123506 = 16 Mar 2026, 12:35:06)."""
+    found = re.search(r"\d{12}$", challan_no) if len(challan_no) >= 18 else None
+    try:
+        return datetime.strptime(found.group(), "%y%m%d%H%M%S") if found else None
+    except ValueError:
+        return None
+
+
+def sheet_when(value: object, challan_no: str, today: date) -> datetime | None:
+    """The offence time of a row of the old Excel list. Excel has swapped day and month on some dates up to
+    the 12th (12 June kept as 6 December): the challan number's own time settles it, and failing that a date
+    still to come is turned round when that puts it in the past."""
+    when, stamp = parse_when(value), challan_stamp(challan_no)
+    swapped = when.replace(month=when.day, day=when.month) if when and when.day <= 12 else None
+    if stamp and (when is None or stamp.date() in (when.date(), swapped.date() if swapped else None)):
+        return stamp
+    if when and swapped and when.date() > today >= swapped.date():
+        return swapped
+    return when
+
+
+class ChallanIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    challan_no: str = Field(min_length=1, max_length=40)
+    vehicle_no: str = Field(min_length=1, max_length=20)
+    offence_at: str = Field(default="", max_length=30)
+    location: str = Field(default="", max_length=255)
+    offence: str = Field(default="", max_length=255)
+    amount: int = Field(default=0, ge=0, le=MAX_AMOUNT)
+    status: str = Field(default="", max_length=80)
+    paid: bool = False
+    payment_note: str = Field(default="", max_length=120)
+    driver_id: str = Field(default="", max_length=40)
+    driver_name: str = Field(default="", max_length=120)
+    driver_debit: bool = False
+    remarks: str = Field(default="", max_length=255)
+
+    @field_validator("challan_no")
+    @classmethod
+    def tidy_number(cls, value: str) -> str:
+        if not challan_key(value):
+            raise ValueError("Enter the challan number.")
+        return challan_key(value)
+
+    @field_validator("vehicle_no")
+    @classmethod
+    def valid_plate(cls, value: str) -> str:
+        plate = normalize_vehicle_no(value)
+        if not PLATE.fullmatch(plate):
+            raise ValueError("Enter a valid vehicle registration number.")
+        return plate
+
+    @field_validator("offence_at")
+    @classmethod
+    def a_real_time(cls, value: str) -> str:
+        if value and parse_when(value) is None:
+            raise ValueError("The offence date and time is not a date.")
+        return value
+
+
+def _digits(text: object) -> str:
+    return re.sub(r"\D", "", str(text if text is not None else "").split(".")[0])[-10:]
+
+
+def _squash(text: object) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(text or "").lower())
+
+
+class Masters:
+    """The vehicle and driver masters, as a challan needs them."""
+
+    def __init__(self, drivers: list[DriverRow], vehicles: list[VehicleRow]):
+        self.plates = {normalize_vehicle_no(vehicle.vehicle_no) for vehicle in vehicles}
+        self.by_id = {id_key(driver.truein_id): driver for driver in drivers if id_key(driver.truein_id)}
+        self.by_name: dict[str, list[DriverRow]] = defaultdict(list)
+        self.by_phone: dict[str, list[DriverRow]] = defaultdict(list)
+        for driver in self.by_id.values():
+            self.by_name[_squash(driver.name)].append(driver)
+            for phone in (driver.mobile, driver.alternate_mobile):
+                if len(_digits(phone)) == 10:
+                    self.by_phone[_digits(phone)].append(driver)
+
+    @classmethod
+    def build(cls, db: Session) -> "Masters":
+        return cls(get_driver_rows(db), get_vehicle_rows(db))
+
+    def driver(self, driver_id: str, name: str, phone: str = "") -> tuple[str, str]:
+        """(the master's Truein ID, the master's name) for a driver; ("", the name as typed) when the master
+        has nobody it can be. A Driver ID that is given must be in the master."""
+        if id_key(driver_id):
+            found = self.by_id.get(id_key(driver_id))
+            if found is None:
+                raise ValueError(f"Driver ID {driver_id} is not in the driver master.")
+            return found.truein_id, found.name
+        same_phone = self.by_phone.get(_digits(phone), []) if len(_digits(phone)) == 10 else []
+        same_name = self.by_name.get(_squash(name), []) if _squash(name) else []
+        for found in (same_phone, same_name):
+            if len(found) == 1:
+                return found[0].truein_id, found[0].name
+        return "", name
+
+    def issues(self, row: EeeTaxiChallan) -> list[str]:
+        found = [] if row.vehicle_no in self.plates else [NO_VEHICLE]
+        if not row.driver_id:
+            found.append(DRIVER_NOT_IN_MASTER if row.driver_name else NO_DRIVER)
+        elif id_key(row.driver_id) not in self.by_id:
+            found.append(DRIVER_NOT_IN_MASTER)
+        return found
+
+
+def same_challan(db: Session, challan_no: str, offence: str, but_not: str = "") -> EeeTaxiChallan | None:
+    """A challan already registered under this number for this offence."""
+    for row in db.query(EeeTaxiChallan).filter(EeeTaxiChallan.challan_no == challan_no):
+        if row.id != but_not and _squash(row.offence) == _squash(offence):
+            return row
+    return None
+
+
+def apply(row: EeeTaxiChallan, data: ChallanIn, masters: Masters, editor: str, phone: str = "") -> EeeTaxiChallan:
+    """Put ``data`` on ``row``, the driver as the master knows him. Raises ValueError for a Driver ID not in it."""
+    driver_id, driver_name = masters.driver(data.driver_id, data.driver_name, phone)
+    row.challan_no, row.vehicle_no = data.challan_no, data.vehicle_no
+    row.offence_at = parse_when(data.offence_at) if data.offence_at else None
+    row.location, row.offence, row.amount, row.status = data.location, data.offence, data.amount, data.status
+    row.paid, row.payment_note, row.driver_debit, row.remarks = data.paid, data.payment_note, data.driver_debit, data.remarks
+    row.driver_id, row.driver_name = driver_id or None, driver_name
+    row.updated_by, row.updated_at = editor, datetime.utcnow()
+    return row
+
+
+def row_response(row: EeeTaxiChallan, masters: Masters) -> dict:
+    return {"id": row.id, "challan_no": row.challan_no, "vehicle_no": row.vehicle_no,
+            "offence_at": row.offence_at.isoformat(timespec="minutes") if row.offence_at else "",
+            "location": row.location, "offence": row.offence, "amount": row.amount, "status": row.status,
+            "paid": row.paid, "payment_note": row.payment_note, "driver_id": row.driver_id or "",
+            "driver_name": row.driver_name, "driver_debit": row.driver_debit, "remarks": row.remarks,
+            "source": row.source, "issues": masters.issues(row)}
+
+
+def lookups(db: Session, masters: Masters) -> dict:
+    """What the form offers: vehicles and drivers from the masters, and the offences and statuses in use."""
+    offences = [name for (name,) in db.query(EeeTaxiChallan.offence).distinct() if name]
+    statuses = [name for (name,) in db.query(EeeTaxiChallan.status).distinct() if name]
+    drivers = sorted(masters.by_id.values(), key=lambda driver: driver.name.lower())
+    return {"vehicles": sorted(masters.plates), "offences": sorted(offences)[:200],
+            "statuses": list(dict.fromkeys([*STATUSES, *sorted(statuses)])),
+            "drivers": [{"id": driver.truein_id, "name": driver.name, "active": driver.status != "Deactive"} for driver in drivers]}
+
+
+# ---- the old Excel list ----
+
+def _cell_text(value: object) -> str:
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return " ".join(str(value if value is not None else "").split())
+
+
+def _sheet_rows(sheet) -> list[dict]:
+    """A sheet's rows by field, once a heading row naming the vehicle and the challan has been found."""
+    fields: list[str] = []
+    found = []
+    for number, cells in enumerate(sheet.iter_rows(values_only=True), 1):
+        if number > MAX_SHEET_ROWS:
+            break
+        if not fields:
+            names = [HEADINGS.get(" ".join(str(cell or "").lower().split()), "") for cell in cells]
+            fields = names if {"challan_no", "vehicle_no"} <= set(names) else []
+            continue
+        raw = {field: cell for field, cell in zip(fields, cells) if field and cell not in (None, "")}
+        if raw:
+            found.append({**raw, "_at": f"{sheet.title} row {number}"})
+    return found
+
+
+def _from_sheet(raw: dict) -> tuple[dict, str]:
+    """(the fields of a challan, the driver's phone) from one sheet row. Some rows of the old list have the
+    place and the offence typed one cell to the left, under Date and Time."""
+    remarks = []
+    amount = raw.get("amount", 0)
+    if not isinstance(amount, (int, float)):
+        remarks.append(f"Penalty in the sheet: {_cell_text(amount)}")
+        amount = 0
+    status = _cell_text(raw.get("status"))
+    if status and not re.search(r"court|pending|paid|done|dispos", status, re.I):
+        remarks.append(f"Status in the sheet: {status}")
+        status = ""
+    stray = [_cell_text(raw.get(key)) if isinstance(raw.get(key), str) else "" for key in ("stray_date", "stray_time")]
+    note = _cell_text(raw.get("payment_note"))
+    done = f"{note} {_cell_text(raw.get('challan_done'))}".upper().split()
+    when = sheet_when(raw.get("offence_at"), challan_key(_cell_text(raw.get("challan_no"))), date.today())
+    return {"challan_no": _cell_text(raw.get("challan_no")), "vehicle_no": _cell_text(raw.get("vehicle_no")),
+            "offence_at": when.isoformat() if when else "",
+            "location": (_cell_text(raw.get("location")) or stray[0])[:255],
+            "offence": (_cell_text(raw.get("offence")) or stray[1])[:255],
+            "amount": max(0, min(int(round(amount)), MAX_AMOUNT)), "status": status[:80],
+            "paid": bool(done) and done[0].startswith("DONE"), "payment_note": note[:120],
+            "driver_name": _cell_text(raw.get("driver_name"))[:120],
+            "driver_debit": _cell_text(raw.get("driver_debit")).upper() == "OK",
+            "remarks": "; ".join(remarks)[:255]}, _cell_text(raw.get("driver_phone"))
+
+
+def read_workbook(content: bytes) -> tuple[list[tuple[ChallanIn, str]], list[str]]:
+    """Every challan row of an Excel list, with the driver's phone, and the rows that could not be read."""
+    try:
+        book = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+    except (InvalidFileException, zipfile.BadZipFile, KeyError, OSError, ValueError) as exc:
+        raise ValueError("That file is not an Excel workbook (.xlsx).") from exc
+    found, refused = [], []
+    for sheet in book.worksheets:
+        for raw in _sheet_rows(sheet):
+            fields, phone = _from_sheet(raw)
+            try:
+                found.append((ChallanIn(**fields), phone))
+            except ValidationError as exc:
+                refused.append(f"{raw['_at']}: {exc.errors()[0]['msg'].removeprefix('Value error, ')}")
+    return found, refused
+
+
+def import_challans(db: Session, found: list[tuple[ChallanIn, str]], masters: Masters, editor: str) -> dict:
+    """Add the challans not registered yet (the caller commits or rolls back) and say what was found."""
+    seen = {(row.challan_no, _squash(row.offence)) for row in db.query(EeeTaxiChallan)}
+    report = {"read": len(found), "added": 0, "already_registered": 0, "repeated_in_file": 0, "amount": 0}
+    in_file: set[tuple[str, str]] = set()
+    no_vehicle: Counter[str] = Counter()
+    drivers = Counter()
+    for data, phone in found:
+        key = (data.challan_no, _squash(data.offence))
+        if key in in_file:
+            report["repeated_in_file"] += 1
+            continue
+        in_file.add(key)
+        if key in seen:
+            report["already_registered"] += 1
+            continue
+        row = apply(EeeTaxiChallan(source="upload", created_by=editor), data, masters, editor, phone)
+        db.add(row)
+        report["added"] += 1
+        report["amount"] += row.amount
+        if row.vehicle_no not in masters.plates:
+            no_vehicle[row.vehicle_no] += 1
+        drivers["matched" if row.driver_id else "not_in_master" if row.driver_name else "not_named"] += 1
+    return {**report, "vehicles_not_in_master": [{"vehicle_no": plate, "challans": count} for plate, count in no_vehicle.most_common()],
+            "drivers_matched": drivers["matched"], "drivers_not_in_master": drivers["not_in_master"],
+            "drivers_not_named": drivers["not_named"]}

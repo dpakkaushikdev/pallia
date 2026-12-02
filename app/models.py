@@ -503,3 +503,34 @@ class EeeTaxiClient(Base):
     address: Mapped[str] = mapped_column(String(600), nullable=False)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EeeTaxiChallan(Base):
+    """One traffic challan on an EEE-Taxi vehicle (EEE-Taxi -> HR -> Challans).
+
+    The vehicle is a plate from the vehicle master and the driver a Truein ID from the driver master
+    (``app.services.eee_taxi_challans``). ``driver_name`` keeps the name as typed in the old Excel list
+    when the master has nobody it can be. A challan number can carry several offences, one row each.
+    """
+    __tablename__ = "eee_taxi_challans"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    challan_no: Mapped[str] = mapped_column(String(40), index=True)
+    vehicle_no: Mapped[str] = mapped_column(String(20), index=True)
+    offence_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    location: Mapped[str] = mapped_column(String(255), default="")
+    offence: Mapped[str] = mapped_column(String(255), default="")
+    amount: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(80), default="")
+    paid: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_false())
+    payment_note: Mapped[str] = mapped_column(String(120), default="")
+    driver_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    driver_name: Mapped[str] = mapped_column(String(120), default="")
+    # The penalty has been taken from the driver's salary.
+    driver_debit: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_false())
+    remarks: Mapped[str] = mapped_column(String(255), default="")
+    source: Mapped[str] = mapped_column(String(16), default="manual")
+    created_by: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
