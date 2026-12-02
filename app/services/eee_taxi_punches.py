@@ -17,6 +17,7 @@ from app.services.eee_taxi_mis import id_key
 OPEN_IN_HOURS = 18
 PUNCH_TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 IN, OUT = "IN", "OUT"
+PAIRED, OPEN, MISSED = "paired", "open", "missed"
 
 
 def _when(text: object) -> datetime | None:
@@ -44,15 +45,50 @@ def missed_punch_outs(punches: list[dict], start: date, end: date, now: datetime
     ``punches`` must run past ``end`` by a day, or a night shift's Out is not seen. ``now`` is the time in
     India, as the punch times are.
     """
-    still_open = timedelta(hours=OPEN_IN_HOURS)
     missed: dict[str, list[dict]] = {}
     for key, mine in _by_person(punches).items():
         for (when, status), after in zip(mine, [*mine[1:], None]):
-            if status != IN or not start <= when.date() <= end:
-                continue
-            if after is None and now - when < still_open:
-                continue
-            if after is not None and after[1] != IN:
-                continue
-            missed.setdefault(key, []).append({"date": when.date().isoformat(), "in_time": f"{when:%H:%M}"})
+            if status == IN and start <= when.date() <= end and _in_state(when, after, now) == MISSED:
+                missed.setdefault(key, []).append({"date": when.date().isoformat(), "in_time": f"{when:%H:%M}"})
     return missed
+
+
+def _in_state(when: datetime, after: tuple[datetime, str] | None, now: datetime) -> str:
+    """What became of an In: paired with the Out after it, still open (on duty), or never clocked out."""
+    if after is None:
+        return OPEN if now - when < timedelta(hours=OPEN_IN_HOURS) else MISSED
+    return PAIRED if after[1] == OUT else MISSED
+
+
+_STATE_RANK = {PAIRED: 0, OPEN: 1, MISSED: 2}
+
+
+def punch_days(punches: list[dict], start: date, end: date, now: datetime) -> dict[str, dict[date, dict]]:
+    """Each person's punches by the day the duty began, for the attendance register.
+
+    A day is ``{"in", "out", "state", "orphan_out"}``: the first In ("08:41"), the last Out that closed an In of
+    that day ("20:00", or "08:00 next day" for a night shift), ``state`` paired / open / missed (a missed In wins
+    over the rest of the day), and ``orphan_out`` for an Out with no In before it. ``punches`` must begin a day
+    before ``start`` and run a day past ``end``, as for ``missed_punch_outs``.
+    """
+    days: dict[str, dict[date, dict]] = {}
+    for key, mine in _by_person(punches).items():
+        before = ""
+        for (when, status), after in zip(mine, [*mine[1:], None]):
+            previous, before = before, status
+            if not start <= when.date() <= end or (status == OUT and previous == IN):
+                continue
+            day = days.setdefault(key, {}).setdefault(when.date(), {"in": "", "out": "", "state": "", "orphan_out": ""})
+            if status == OUT:
+                day["orphan_out"] = day["orphan_out"] or f"{when:%H:%M}"
+                continue
+            state = _in_state(when, after, now)
+            out = ""
+            if state == PAIRED:
+                out = f"{after[0]:%H:%M}" + (" next day" if after[0].date() > when.date() else "")
+            if not day["state"] or _STATE_RANK[state] > _STATE_RANK[day["state"]]:
+                first_in = day["in"] if state == PAIRED and day["in"] else f"{when:%H:%M}"
+                day.update({"in": first_in, "state": state, "out": out})
+            elif state == PAIRED and day["state"] == PAIRED:
+                day["out"] = out
+    return days

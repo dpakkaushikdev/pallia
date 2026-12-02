@@ -726,6 +726,58 @@
     .hr-fnone {margin:0;padding:14px 8px;color:var(--muted);text-align:center;}
     .hr-ffoot {display:flex;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border);}
     .hr-ffoot .btn {padding:6px 12px;font-size:12.5px;}
+    .hr-tabs {display:flex;gap:2px;margin:-4px 0 16px;border-bottom:1px solid var(--border-2);}
+    .hr-tabs button {padding:10px 18px 11px;margin-bottom:-1px;border:0;border-bottom:3px solid transparent;border-radius:8px 8px 0 0;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--muted);cursor:pointer;}
+    .hr-tabs button:hover {color:var(--text);background:var(--panel-3);}
+    .hr-tabs button.active {color:var(--accent-2);border-bottom-color:var(--accent);}
+    .hr-tabs button:focus-visible {outline:2px solid var(--accent);outline-offset:-2px;}
+    #pane-eee-hr #atAbout {margin:10px 0 0;}
+    #pane-eee-hr #atMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
+    #pane-eee-hr .hr-bar select {width:auto;min-width:180px;}
+    #atTruein {display:inline-flex;align-items:center;text-decoration:none;}
+    .at-fixcard {padding:16px 20px 14px;margin-bottom:14px;}
+    .at-fixhead {display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+    .at-fixhead h3 {margin:0;font-size:15px;font-weight:600;}
+    .at-fixcard .meta {margin:6px 0 0;}
+    .at-fixcard .mis-chip.on {border-color:var(--accent);background:var(--accent-soft);color:var(--accent-2);}
+    .at-fixwrap {max-height:290px;margin-top:10px;overflow:auto;border:1px solid var(--border);border-radius:10px;}
+    .at-fixwrap td {font-size:13px;}
+    .at-when {white-space:nowrap;}
+    .at-who {display:block;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;}
+    .at-who:hover b {color:var(--accent);text-decoration:underline;}
+    .at-who:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+    .hr-pill.at-pcheck {background:var(--warn-bg);color:var(--warn);}
+    .at-legend {display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 0 6px;font-size:12.5px;color:var(--muted);}
+    .at-key {display:inline-flex;align-items:center;gap:6px;}
+    .at-key .at-c {display:inline-flex;align-items:center;justify-content:center;width:22px;min-width:22px;height:22px;border-radius:5px;font-style:normal;}
+    #pane-eee-hr .at-detail {min-height:18px;margin:0 0 8px;color:var(--text);}
+    #hrAttendance .at-grid {width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;}
+    #hrAttendance .at-grid th, #hrAttendance .at-grid td {padding:0;border-bottom:1px solid var(--border);vertical-align:middle;}
+    #hrAttendance .at-grid thead th {padding:6px 0;font-size:11.5px;font-weight:600;color:var(--muted);text-align:center;}
+    #hrAttendance .at-grid .at-name {position:sticky;left:0;z-index:1;min-width:165px;max-width:220px;padding:6px 10px;background:var(--panel);font-weight:400;text-align:left;box-shadow:inset -1px 0 0 var(--border-2);}
+    #hrAttendance .at-grid thead .at-name {z-index:3;box-shadow:inset -1px -1px 0 var(--border-2);}
+    #hrAttendance .at-grid .at-name b {font-weight:600;}
+    .at-day span {display:block;font-size:10px;font-weight:500;color:var(--faint);}
+    #hrAttendance .at-grid th.at-sun {background:var(--panel-3);}
+    #hrAttendance .at-grid th.at-today {color:var(--accent-2);box-shadow:inset 0 -3px 0 var(--accent);}
+    .at-c {width:24px;min-width:24px;height:32px;text-align:center;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:inset 0 0 0 1px var(--panel);}
+    td.at-c[data-d] {cursor:pointer;}
+    td.at-c[data-d]:hover {filter:brightness(.93);}
+    .at-p {background:var(--ok-bg);color:var(--ok);}
+    .at-h {background:var(--warn-bg);color:var(--warn);}
+    .at-a {background:var(--panel-3);color:var(--muted);}
+    .at-m {background:var(--err);color:#fff;}
+    .at-d {background:var(--accent);color:#fff;}
+    .at-o {background:#e0e7ff;color:#4338ca;}
+    .at-y {color:var(--faint);}
+    .at-x {background:repeating-linear-gradient(135deg,transparent 0 4px,var(--panel-3) 4px 5px);}
+    .at-c.at-fix {box-shadow:inset 0 0 0 2px var(--err);}
+    .at-c.at-m.at-fix {box-shadow:inset 0 0 0 2px #7f1d1d;}
+    .at-c.at-check {box-shadow:inset 0 0 0 2px var(--warn-line);}
+    #hrAttendance .at-grid .at-t {padding:0 6px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
+    #hrAttendance .at-grid thead .at-t {padding:6px 6px;text-align:right;line-height:1.25;}
+    #hrAttendance .at-grid .at-tfix {color:var(--err);font-weight:700;}
+    #hrAttendance .at-grid .at-tcheck {color:var(--warn);font-weight:600;}
     .mis-loader {position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:96px;border-radius:10px;background:rgba(255,255,255,.82);font-size:14px;font-weight:600;color:var(--muted);opacity:0;visibility:hidden;transition:opacity .16s,visibility 0s .16s;}
     /* A reply that comes at once never shows the loader: it waits a moment before fading in. */
     .mis-loading .mis-loader {opacity:1;visibility:visible;transition:opacity .16s .15s,visibility 0s .15s;}
@@ -1384,6 +1436,11 @@
     </div>
 
     <div class="tab-pane" id="pane-eee-hr">
+      <div class="hr-tabs" id="hrTabs" role="tablist" aria-label="HR pages" onkeydown="hrTabKey(event)">
+        <button type="button" role="tab" id="hrTabSalary" data-tab="salary" class="active" aria-selected="true" aria-controls="hrSalary" onclick="hrTab('salary')">Salary</button>
+        <button type="button" role="tab" id="hrTabAttendance" data-tab="attendance" aria-selected="false" aria-controls="hrAttendance" onclick="hrTab('attendance')">Attendance</button>
+      </div>
+      <div id="hrSalary" role="tabpanel" aria-labelledby="hrTabSalary">
       <div class="card" style="padding:18px 20px;">
         <div class="hr-bar">
           <label>From <input type="date" id="hrFrom" onchange="hrDatesChanged()" /></label>
@@ -1416,6 +1473,51 @@
         <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="hrLoaderText" role="status"></span></div>
       </div>
       <div class="hr-filter" id="hrFilter" role="dialog" hidden></div>
+      </div>
+      <div id="hrAttendance" role="tabpanel" aria-labelledby="hrTabAttendance" hidden>
+        <div class="card" style="padding:18px 20px;">
+          <div class="hr-bar">
+            <label>Month <select id="atMonth" onchange="atLoad()"></select></label>
+            <button class="btn" id="atRefresh" onclick="atLoad()">Refresh</button>
+            <span class="hr-grow"></span>
+            <a class="btn secondary" id="atTruein" href="https://truein.com/" target="_blank" rel="noopener noreferrer">Open Truein to correct &#8599;</a>
+          </div>
+          <p class="meta" id="atAbout">The month's attendance, one box a day for each driver, read from Truein.</p>
+          <div id="atMessage" role="alert"></div>
+        </div>
+        <div class="hr-sums" id="atSums"></div>
+        <div class="card at-fixcard">
+          <div class="at-fixhead"><h3>Needs correction</h3><div class="hr-chips" id="atKinds"></div></div>
+          <p class="meta">Correct these in Truein, then press Refresh here: this register and the salary sheet both follow. Click a driver to see their month.</p>
+          <div class="at-fixwrap">
+            <table class="data-table">
+              <thead><tr><th>Day</th><th>Driver</th><th>What</th><th>Details</th></tr></thead>
+              <tbody id="atFixRows"><tr><td colspan="4" class="hr-empty">Reading attendance from Truein.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="hr-tools">
+          <input type="search" id="atSearch" placeholder="Search name or Truein ID" oninput="atRender()" aria-label="Search name or Truein ID" />
+          <select id="atGroup" onchange="atRender()" aria-label="Group"><option value="">All groups</option></select>
+          <select id="atShow" onchange="atRender()" aria-label="Which drivers to show">
+            <option value="all">Everyone</option>
+            <option value="fix">With a day to fix</option>
+            <option value="check">With a day to check</option>
+          </select>
+          <span class="meta" id="atCount"></span>
+        </div>
+        <div class="at-legend" id="atLegend"></div>
+        <p class="meta at-detail" id="atDetail" aria-live="polite"></p>
+        <div class="mis-tablebox" id="atGridBox">
+          <div class="ed-table-wrap">
+            <table class="at-grid">
+              <thead id="atHead"></thead>
+              <tbody id="atRows" onclick="atPick(event)"><tr><td class="hr-empty">Reading attendance from Truein.</td></tr></tbody>
+            </table>
+          </div>
+          <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="atLoaderText" role="status"></span></div>
+        </div>
+      </div>
     </div>
 
     <div class="tab-pane" id="pane-eee-billing">
@@ -2069,7 +2171,8 @@
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_mis.js?v=20261126-12"></script>
 <script src="/static/eee_hr_filter.js?v=20261202-2"></script>
-<script src="/static/eee_hr.js?v=20261202-1"></script>
+<script src="/static/eee_hr.js?v=20261202-2"></script>
+<script src="/static/eee_hr_attendance.js?v=20261202-1"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
 <script>

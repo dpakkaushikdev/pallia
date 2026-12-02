@@ -59,7 +59,7 @@ function hrQuick(kind) {
 }
 
 function hrBusy(on) {
-  $("#pane-eee-hr").classList.toggle("mis-loading", on);
+  $("#hrSalary").classList.toggle("mis-loading", on);
   $("#hrTableBox").setAttribute("aria-busy", on ? "true" : "false");
   $("#hrLoaderText").textContent = on ? "Getting attendance from Truein…" : "";
   $("#hrGet").disabled = on;

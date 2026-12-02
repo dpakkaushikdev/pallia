@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import http.client
 import json
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 
@@ -82,6 +84,8 @@ def fetch_punches(day: date) -> list[dict]:
 TOKEN_LIFE = timedelta(minutes=50)
 SUMMARY_MAX_DAYS = 31
 _token: tuple[str, datetime] | None = None
+# A month of days is read side by side: without the lock, calls that find no token would each ask for one.
+_token_lock = threading.Lock()
 
 
 def has_timesheet_keys() -> bool:
@@ -108,18 +112,19 @@ def _access_token() -> str:
     global _token
     if not has_timesheet_keys():
         raise TrueinError("The Truein attendance keys are not set.")
-    if _token and _token[1] > datetime.utcnow():
-        return _token[0]
-    reply = _request("POST", "/connect/token", {}, {
-        "access_key_id": settings.truein_access_key_id, "secret_access_key": settings.truein_secret_access_key,
-        "grant_type": "client_credentials"})
-    data = reply.get("data")
-    first = data[0] if isinstance(data, list) and data else data
-    token = str(first.get("access_token") or "") if isinstance(first, dict) else ""
-    if not token:
-        raise TrueinError("Truein did not give an access token.")
-    _token = (token, datetime.utcnow() + TOKEN_LIFE)
-    return token
+    with _token_lock:
+        if _token and _token[1] > datetime.utcnow():
+            return _token[0]
+        reply = _request("POST", "/connect/token", {}, {
+            "access_key_id": settings.truein_access_key_id, "secret_access_key": settings.truein_secret_access_key,
+            "grant_type": "client_credentials"})
+        data = reply.get("data")
+        first = data[0] if isinstance(data, list) and data else data
+        token = str(first.get("access_token") or "") if isinstance(first, dict) else ""
+        if not token:
+            raise TrueinError("Truein did not give an access token.")
+        _token = (token, datetime.utcnow() + TOKEN_LIFE)
+        return token
 
 
 def _token_data(path: str, params: dict[str, str] | None = None) -> object:
@@ -154,9 +159,45 @@ def fetch_timesheet_summary(start: date, end: date) -> list[dict]:
         raise TrueinError("Truein gives an attendance summary for at most 31 days at a time.")
     rows: list[dict] = []
     for site in fetch_site_codes() or [""]:
-        params = {"fromDate": start.isoformat(), "toDate": end.isoformat(), "includeAbsent": "1"}
-        rows += _token_get("/ext/v1/timesheet/getTimesheetSummary", {**params, "siteCode": site} if site else params)
+        rows += _summary(start, end, site)
     return rows
+
+
+def _summary(start: date, end: date, site: str) -> list[dict]:
+    params = {"fromDate": start.isoformat(), "toDate": end.isoformat(), "includeAbsent": "1"}
+    return _token_get("/ext/v1/timesheet/getTimesheetSummary", {**params, "siteCode": site} if site else params)
+
+
+# Truein has no list of each person's status day by day that can be read for a month: its daily log takes one
+# date a call and only a few calls a minute. The summary has no such limit, and asked for a single day it gives
+# that day's count (1, 0.5 or 0). Checked on November 2026: the 30 days added up to the month's own summary
+# for all 101 people, and the 60 calls took under 3 seconds, eight at a time.
+DAILY_SUMMARY_WORKERS = 8
+# Past this the days not yet asked for are given up, so the page gets a plain "too slow" and not the server's
+# own time limit cutting the request off.
+DAILY_SUMMARY_MAX_SECONDS = 20
+
+
+def fetch_daily_summaries(start: date, end: date) -> dict[date, list[dict]]:
+    """The summary of each single day from ``start`` to ``end`` (at most 31 days), by day. Fails as a whole."""
+    if end < start or (end - start).days + 1 > SUMMARY_MAX_DAYS:
+        raise TrueinError("Truein gives an attendance summary for at most 31 days at a time.")
+    sites = fetch_site_codes() or [""]   # also gets the token before the calls below run side by side
+    days = [start + timedelta(days=number) for number in range((end - start).days + 1)]
+    jobs = [(day, site) for day in days for site in sites]
+    give_up_at = time.monotonic() + DAILY_SUMMARY_MAX_SECONDS
+
+    def one_day(job: tuple[date, str]) -> list[dict]:
+        if time.monotonic() > give_up_at:
+            raise TrueinError("Truein is too slow to read a month of attendance just now.")
+        return _summary(job[0], job[0], job[1])
+
+    with ThreadPoolExecutor(DAILY_SUMMARY_WORKERS) as pool:
+        replies = list(pool.map(one_day, jobs))
+    by_day: dict[date, list[dict]] = {day: [] for day in days}
+    for (day, _), rows in zip(jobs, replies):
+        by_day[day] += rows
+    return by_day
 
 
 PUNCH_LOG_MAX_DAYS = 31

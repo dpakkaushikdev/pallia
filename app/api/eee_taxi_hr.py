@@ -1,4 +1,7 @@
-"""HR page: the attendance-based salary sheet, read from Truein for the dates asked for."""
+"""HR page: the attendance-based salary sheet and the month's attendance register, read from Truein."""
+import calendar
+import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -6,10 +9,12 @@ from fastapi.responses import Response
 from loguru import logger
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.models import User
 from app.services import truein
 from app.services.auth import require_permission
+from app.services.eee_taxi_attendance import attendance_register
 from app.services.eee_taxi_driver_sync import sync_drivers, sync_if_stale
 from app.services.eee_taxi_drivers import get_driver_rows
 from app.services.eee_taxi_mis_query import IST_OFFSET, ist_today
@@ -77,3 +82,43 @@ def salary_export(start: str = Query(alias="from"), end: str = Query(alias="to")
     filename = f"Salary_{sheet['from']}_to_{sheet['to']}.xlsx"
     return Response(salary_workbook(sheet), media_type=XLSX_MEDIA_TYPE,
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+def _punches_around(start: date, read_to: date, today: date) -> list[dict] | None:
+    """The punch log from the day before to the day after (night shifts cross midnight); None when it cannot be read."""
+    try:
+        return truein.fetch_punch_log(datetime.combine(start - timedelta(days=1), time.min),
+                                      datetime.combine(min(read_to + timedelta(days=1), today), time(23, 59, 59)))
+    except truein.TrueinError as exc:
+        logger.warning("Truein punch log not read for the register from {}: {}", start, exc)
+        return None
+
+
+def _dashboard_url() -> str:
+    url = settings.truein_dashboard_url.strip()
+    return url if re.match(r"https?://", url) else "https://truein.com/"
+
+
+@router.get("/attendance")
+def attendance(month: str = Query(), _: User = Depends(_hr_user), db: Session = Depends(get_db)):
+    found = re.fullmatch(r"(\d{4})-(\d{2})", month.strip())
+    if not found or not 1 <= int(found.group(2)) <= 12 or int(found.group(1)) < 2000:
+        raise HTTPException(400, "Pick a month.")
+    start, today = date(int(found.group(1)), int(found.group(2)), 1), ist_today()
+    if start > today:
+        raise HTTPException(400, "That month has not begun: there is no attendance yet.")
+    if not truein.has_timesheet_keys():
+        raise HTTPException(503, "The Truein attendance keys are not set on the server, so attendance cannot be read.")
+    read_to = min(start.replace(day=calendar.monthrange(start.year, start.month)[1]), today)
+    sync_if_stale(db)
+    drivers = get_driver_rows(db)
+    # The punch log is read alongside the days: together they take a few seconds, one after the other twice that.
+    with ThreadPoolExecutor(1) as pool:
+        log = pool.submit(_punches_around, start, read_to, today)
+        try:
+            daily = truein.fetch_daily_summaries(start, read_to)
+        except truein.TrueinError as exc:
+            raise HTTPException(502, f"Attendance could not be read from Truein. {exc}") from exc
+        punches = log.result()
+    register = attendance_register(daily, punches, drivers, start, today, datetime.utcnow() + IST_OFFSET)
+    return {**register, "truein_url": _dashboard_url()}

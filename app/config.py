@@ -54,6 +54,8 @@ class Settings(BaseSettings):
     # Truein's second key pair, for its token APIs: the attendance summary behind the HR salary sheet.
     truein_access_key_id: str = ""
     truein_secret_access_key: str = ""
+    # Where HR signs in to Truein to correct a punch: the Attendance page's "Open Truein" button goes here.
+    truein_dashboard_url: str = "https://truein.com/"
     gemini_model: str = "gemini-2.0-flash"
 
     # --- TMS ---

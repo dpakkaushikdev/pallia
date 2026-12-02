@@ -1,0 +1,217 @@
+// EEE-Taxi -> HR -> Attendance: the month's register, one box a day for each driver, as Truein counts it.
+// Read from Truein when the tab is opened, when Refresh is pressed, and by itself every few minutes while the
+// current month is on screen (there are no background jobs on the server, so the page does the asking).
+// Uses $, $$, api from index.html and hrEsc, hrToday, hrFilterClose from the salary scripts.
+
+const AT_REFRESH_MS = 5 * 60 * 1000;
+const AT_MONTHS_BACK = 12;
+const AT_CODES = {
+  P: { text: "P", cls: "p", label: "Present" },
+  H: { text: "½", cls: "h", label: "Half day" },
+  A: { text: "A", cls: "a", label: "Absent or off" },
+  M: { text: "M", cls: "m", label: "No punch-out" },
+  D: { text: "In", cls: "d", label: "On duty now" },
+  O: { text: "O", cls: "o", label: "Weekly off" },
+  L: { text: "L", cls: "o", label: "Leave" },
+  PH: { text: "H", cls: "o", label: "Holiday" },
+  N: { text: "", cls: "x", label: "Not on the rolls" },
+  Y: { text: "·", cls: "y", label: "Not in yet today" },
+  "": { text: "", cls: "e", label: "" },
+};
+const AT_FLAGS = { fix: "To fix in Truein", check: "To check" };
+
+// kind: which corrections the list shows ("fix", "check" or "all"); readAt: when Truein was last read;
+// triedAt: when it was last asked, so a refresh that fails waits its five minutes too.
+const _at = { sheet: null, month: "", loadSeq: 0, started: false, loading: false, readAt: 0, triedAt: 0, kind: "fix" };
+
+function hrTab(name) {
+  $$("#hrTabs button").forEach(button => {
+    const on = button.dataset.tab === name;
+    button.classList.toggle("active", on);
+    button.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  $("#hrSalary").hidden = name !== "salary";
+  $("#hrAttendance").hidden = name !== "attendance";
+  hrFilterClose();
+  if (name === "attendance") atInit();
+}
+
+function hrTabKey(event) {   // left and right arrows move between the tabs, as on any tab bar
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  const other = [...$$("#hrTabs button")].find(button => !button.classList.contains("active"));
+  hrTab(other.dataset.tab);
+  other.focus();
+}
+
+function atMonthText(month) {   // "2026-11" -> "November 2026"
+  const [year, number] = month.split("-").map(Number);
+  return new Date(Date.UTC(year, number - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+function atDayText(iso) {   // "2026-11-19" -> "Thu 19 Nov"
+  const [year, month, day] = iso.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+function atInit() {
+  if (_at.started) { atRefreshIfStale(); return; }
+  _at.started = true;
+  const [year, month] = hrToday().split("-").map(Number);
+  const months = Array.from({ length: AT_MONTHS_BACK }, (_, back) => new Date(Date.UTC(year, month - 1 - back, 1)).toISOString().slice(0, 7));
+  $("#atMonth").innerHTML = months.map(value => `<option value="${value}">${hrEsc(atMonthText(value))}</option>`).join("");
+  setInterval(atRefreshIfStale, 60 * 1000);
+  document.addEventListener("visibilitychange", atRefreshIfStale);
+  atLoad();
+}
+
+// The current month goes stale as drivers punch; a past month changes only when HR corrects it, so that waits for Refresh.
+function atRefreshIfStale() {
+  const onScreen = document.visibilityState === "visible" && $("#hrAttendance").offsetParent !== null;
+  const current = _at.month === hrToday().slice(0, 7) && $("#atMonth").value === _at.month;
+  if (onScreen && current && !_at.loading && _at.sheet && Date.now() - Math.max(_at.readAt, _at.triedAt) >= AT_REFRESH_MS) atLoad(true);
+}
+
+function atSay(text) { $("#atMessage").textContent = text || ""; }
+
+async function atLoad(quiet) {   // quiet: a refresh by itself, which must not blank the table being read
+  const month = $("#atMonth").value, request = ++_at.loadSeq;
+  _at.loading = true;
+  _at.triedAt = Date.now();
+  if (!quiet) {
+    atSay("");
+    $("#hrAttendance").classList.add("mis-loading");
+    $("#atLoaderText").textContent = "Getting attendance from Truein…";
+  }
+  $("#atRefresh").disabled = true;
+  try {
+    const sheet = await api(`/api/eee-taxi/hr/attendance?month=${month}`);
+    if (request !== _at.loadSeq) return;
+    const fresh = _at.month !== sheet.month;
+    Object.assign(_at, { sheet, month: sheet.month, readAt: Date.now() });
+    if (fresh) { _at.kind = sheet.totals.fix ? "fix" : "all"; $("#atSearch").value = ""; $("#atShow").value = "all"; }
+    if (/^https?:\/\//.test(sheet.truein_url || "")) $("#atTruein").href = sheet.truein_url;
+    atFillGroups();
+    atRender();
+    atSay("");
+  } catch (error) {
+    // A refresh by itself that fails leaves the last reading on screen and says how old it is.
+    if (request !== _at.loadSeq) return;
+    atSay(quiet ? `Truein could not be read just now, so this is the reading from ${atClock(_at.readAt)}. ${error.message}` : error.message);
+    if (_at.month) $("#atMonth").value = _at.month;   // the table on screen is still that month's
+  } finally {
+    if (request === _at.loadSeq) {
+      _at.loading = false;
+      $("#hrAttendance").classList.remove("mis-loading");
+      $("#atRefresh").disabled = false;
+    }
+  }
+}
+
+function atClock(when) {
+  return new Date(when).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+}
+
+function atFillGroups() {
+  const picked = $("#atGroup").value, groups = [...new Set(_at.sheet.rows.map(row => row.group))].sort();
+  $("#atGroup").innerHTML = '<option value="">All groups</option>' + groups.map(g => `<option value="${hrEsc(g)}">${hrEsc(g)}</option>`).join("");
+  if (groups.includes(picked)) $("#atGroup").value = picked;
+}
+
+function atShown() {
+  const q = $("#atSearch").value.trim().toLowerCase(), group = $("#atGroup").value, show = $("#atShow").value;
+  return _at.sheet.rows.filter(row => (!q || row.name.toLowerCase().includes(q) || row.truein_id.toLowerCase().includes(q))
+    && (!group || row.group === group) && (show === "all" || row[show] > 0));
+}
+
+function atCellTitle(row, index, code) {
+  const day = _at.sheet.days[index], known = row.info[String(day.day)] || {};
+  const times = [known.in && `in ${known.in}`, known.out && `out ${known.out}`, known.hours && `${known.hours} hours`].filter(Boolean).join(", ");
+  return [atDayText(day.date), AT_CODES[code].label, times, known.note].filter(Boolean).join(" · ");
+}
+
+function atCell(row, rowIndex, code, index) {
+  const look = AT_CODES[code] || AT_CODES[""], known = row.info[String(index + 1)] || {};
+  if (!code) return '<td class="at-c at-e"></td>';
+  const flag = known.flag ? ` at-${known.flag}` : "";
+  return `<td class="at-c at-${look.cls}${flag}" data-r="${rowIndex}" data-d="${index}" title="${hrEsc(atCellTitle(row, index, code))}">${look.text}</td>`;
+}
+
+function atRow(row, rowIndex) {
+  return `<tr>
+    <th scope="row" class="at-name"><b>${hrEsc(row.name)}</b><span class="hr-sub">${hrEsc(row.truein_id)} · ${hrEsc(row.group)}${row.left ? " · left" : ""}</span></th>
+    ${row.codes.map((code, index) => atCell(row, rowIndex, code, index)).join("")}
+    <td class="at-t"><b>${row.present}</b></td><td class="at-t">${row.half_days || ""}</td><td class="at-t">${row.absent || ""}</td>
+    <td class="at-t${row.fix ? " at-tfix" : ""}">${row.fix || ""}</td><td class="at-t${row.check ? " at-tcheck" : ""}">${row.check || ""}</td>
+  </tr>`;
+}
+
+function atHead() {
+  const sheet = _at.sheet;
+  return `<tr><th class="at-name">Driver</th>${sheet.days.map(day => `<th class="at-day${day.weekday === "Sun" ? " at-sun" : ""}${day.date === sheet.today ? " at-today" : ""}"
+    title="${hrEsc(atDayText(day.date))}"><span>${day.weekday[0]}</span>${day.day}</th>`).join("")}
+    <th class="at-t" title="Days present, as Truein counts them">Present</th><th class="at-t" title="Half days">Half</th>
+    <th class="at-t" title="Days absent or off">Absent<br>or off</th><th class="at-t" title="Days to fix in Truein">To fix</th><th class="at-t" title="Days to check">To check</th></tr>`;
+}
+
+function atLegend() {
+  const used = new Set(_at.sheet.rows.flatMap(row => row.codes));
+  const codes = ["P", "H", "A", "M", "D", "O", "L", "PH", "Y", "N"].filter(code => used.has(code) || ["P", "H", "A", "M"].includes(code));
+  return codes.map(code => `<span class="at-key"><i class="at-c at-${AT_CODES[code].cls}">${AT_CODES[code].text}</i>${AT_CODES[code].label}</span>`).join("")
+    + '<span class="at-key"><i class="at-c at-a at-fix">A</i>Red edge: fix in Truein</span><span class="at-key"><i class="at-c at-h at-check">½</i>Amber edge: check</span>';
+}
+
+function atCorrections() {
+  const all = _at.sheet.corrections, counts = { fix: _at.sheet.totals.fix, check: _at.sheet.totals.check, all: all.length };
+  const kinds = [["fix", "To fix in Truein"], ["check", "To check"], ["all", "All"]];
+  $("#atKinds").innerHTML = kinds.map(([kind, label]) => `<button type="button" class="mis-chip${_at.kind === kind ? " on" : ""}" aria-pressed="${_at.kind === kind}" onclick="atKind('${kind}')">${label} (${counts[kind]})</button>`).join("");
+  const shown = all.filter(item => _at.kind === "all" || item.flag === _at.kind);
+  $("#atFixRows").innerHTML = shown.map(item => `<tr>
+    <td class="at-when">${hrEsc(atDayText(item.date))}</td>
+    <td><button type="button" class="at-who" onclick="atFind(this.dataset.id)" data-id="${hrEsc(item.truein_id)}" title="Show this driver in the register"><b>${hrEsc(item.name)}</b><span class="hr-sub">${hrEsc(item.truein_id)}</span></button></td>
+    <td><span class="hr-pill ${item.flag === "fix" ? "not-earned" : "at-pcheck"}">${hrEsc(item.kind)}</span></td>
+    <td>${hrEsc(item.text)}</td></tr>`).join("")
+    || `<tr><td colspan="4" class="hr-empty">${all.length ? "Nothing of this kind." : _at.sheet.punches_read ? "Nothing needs correcting this month." : "Nothing found, but the punches could not be read."}</td></tr>`;
+}
+
+function atKind(kind) {
+  _at.kind = kind;
+  atCorrections();
+}
+
+function atFind(trueinId) {   // from a correction to that driver's row
+  $("#atSearch").value = trueinId;
+  $("#atGroup").value = "";
+  $("#atShow").value = "all";
+  atRender();
+  $("#atGridBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function atPick(event) {   // a box that was clicked or tapped says what it is under the legend
+  const cell = event.target.closest("td[data-d]");
+  if (!cell) return;
+  const row = atShown()[Number(cell.dataset.r)], index = Number(cell.dataset.d);
+  if (row) $("#atDetail").textContent = `${row.name} · ${atCellTitle(row, index, row.codes[index])}`;
+}
+
+function atRender() {
+  if (!_at.sheet) return;
+  const sheet = _at.sheet, totals = sheet.totals, rows = atShown(), current = sheet.month === hrToday().slice(0, 7);
+  const upTo = sheet.read_to === sheet.to ? "" : ` up to ${atDayText(sheet.read_to)}`;
+  $("#atAbout").textContent = `Attendance for ${atMonthText(sheet.month)}${upTo}, as Truein counts it. Read from Truein at ${atClock(_at.readAt)}`
+    + (current ? ", and again every 5 minutes while this page is open." : ". Press Refresh after correcting a punch in Truein.")
+    + (sheet.punches_read ? "" : " The punches could not be read just now, so the reasons for absent days are missing: press Refresh.")
+    + " Truein has no weekly offs marked, so a day off shows as absent.";
+  $("#atSums").innerHTML = [
+    ["", "People", totals.people],
+    ...(totals.in_today == null ? [] : [["", "In today", totals.in_today]]),
+    [totals.fix ? "check" : "", "Days to fix in Truein", totals.fix],
+    ["", "Drivers with a day to fix", totals.fix_people],
+    ["", "Days to check", totals.check],
+  ].map(([cls, label, value]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b></div>`).join("");
+  atCorrections();
+  $("#atLegend").innerHTML = atLegend();
+  $("#atCount").textContent = rows.length === sheet.rows.length ? `${rows.length} people` : `${rows.length} of ${sheet.rows.length} people`;
+  $("#atHead").innerHTML = atHead();
+  $("#atRows").innerHTML = rows.map(atRow).join("") || `<tr><td colspan="${sheet.days.length + 6}" class="hr-empty">Nobody matches.</td></tr>`;
+  $("#atDetail").textContent = "Click a box to see that day's punches.";
+}
