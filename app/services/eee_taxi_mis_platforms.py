@@ -36,14 +36,14 @@ def _text(value: float) -> str:
 
 
 def same_driver(one: dict, other: dict) -> bool:
-    """Two MIS rows name the same driver: by the phone in the platform's file when both came from one, else by
-    Driver ID when both have one, else by mobile, else by name."""
-    filed = one.get("platform_phone", ""), other.get("platform_phone", "")
-    if all(filed) and filed[0] == filed[1]:
-        return True
+    """Two MIS rows name the same driver: by Driver ID when both have one (two drivers can share a phone), else by
+    the phone in the platform's file when both came from one, else by mobile, else by name."""
     ids = id_key(one.get("driver_id", "")), id_key(other.get("driver_id", ""))
     if all(ids):
         return ids[0] == ids[1]
+    filed = one.get("platform_phone", ""), other.get("platform_phone", "")
+    if all(filed) and filed[0] == filed[1]:
+        return True
     phones = normalize_phone(one.get("driver_contact", "")), normalize_phone(other.get("driver_contact", ""))
     if all(phones):
         return phones[0] == phones[1]

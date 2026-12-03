@@ -107,6 +107,10 @@ def test_the_mis_keeps_its_columns_and_has_two_more_at_the_end_for_uber_and_rapi
     assert same_driver({"driver_id": "eeed-vk-9001"}, {"driver_id": "EEED/VK/9001", "driver_contact": "1"})
     assert same_driver({"driver_contact": "9111111111"}, {"driver_id": "EEED/VK/9005", "driver_contact": "09111111111"})
     assert not same_driver({"driver_id": "EEED/VK/9001"}, {"driver_id": "EEED/VK/9002"}) and not same_driver({}, {})
+    # Two drivers the workbook gives one phone are still two; a row put right by hand is found by the file's phone.
+    assert not same_driver({"driver_id": "EEED/VK/9001", "platform_phone": "9111111111"}, {"driver_id": "EEED/VK/9002", "platform_phone": "9111111111"})
+    assert same_driver({"driver_id": "EEED/VK/9001", "driver_contact": "9000000001", "platform_phone": "9111111111"},
+                       {"driver_id": "", "driver_contact": "9111111111", "platform_phone": "9111111111"})
 
 
 # ---- the API ----
@@ -373,6 +377,12 @@ def test_the_earnings_kept_on_the_old_page_move_into_the_mis_once(client):
         db.commit()
 
     assert (first["added"], again["added"], again["same"]) == (2, 0, 2)
+    with SessionLocal() as db:   # two drivers the workbook gives one phone on the same day stay two rows
+        pair = [Found(UBER, date(2026, 11, 9), "Test Driver", "9000000001", 500, 2, 3, driver_id="EEED/VK/9001"),
+                Found(UBER, date(2026, 11, 9), "Second Driver", "9000000001", 700, 3, 4, driver_id="EEED/VK/9002")]
+        shared = save_days(db, pair, Masters.build(db), "mover", "workbook")
+        db.commit()
+    assert (shared["added"], shared["updated"]) == (2, 0)
     uber, rapido = _days(client, headers)["TEST DRIVER"], _days(client, headers, "Rapido")["Someone"]
     assert (uber["trip_fare"], uber["driver_hours"], uber["no_of_trips"], uber["cash_collected"]) == ("785.87", "4.61", "5", "120")
     assert (rapido["trip_fare"], rapido["driver_hours"], rapido["no_of_trips"], rapido["driver_id"], rapido["status"]) == ("136", "1", "", "", "Closed")
