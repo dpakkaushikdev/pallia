@@ -261,6 +261,21 @@ The rules below are HR's (note of 25 Nov 2026) and the user's (2 Dec 2026). The 
 
 ---
 
+## EEE-Taxi: Uber & Rapido earnings and the Driver Revenue report
+
+Built 3 Dec 2026 on the user's word. Two sidebar pages under EEE-Taxi, open to anyone with the `eee_taxi` permission. Code: `app/services/eee_taxi_earnings.py`, `app/services/eee_taxi_revenue_report.py`, `app/api/eee_taxi_revenue.py` (`/api/eee-taxi/revenue`), `app/static/eee_revenue.js`, tests in `tests/test_eee_taxi_revenue.py`.
+
+- **Uber & Rapido** (table `eee_taxi_platform_earnings`): what a driver earned on each platform on one day; one row a driver a day a platform. The MIS itself holds corporate trips only.
+  - **Uber** is uploaded: the "driver performance" file of Uber's portal (`20261202-20261203-driver_performance-....csv`). It has no date inside (the day is the first date in the file's name, and can be corrected) and no Driver ID (the driver is found by phone in the driver master). One day a file: a file whose name covers several days is refused. It is checked first and added on confirming; the same day again updates, never removes.
+  - **Rapido** is typed in from its portal (date, driver from the master, earnings, trips completed, total login time). Rapido started in September 2026.
+  - A driver the master cannot place is still kept, by phone or name, without a Driver Code, and marked on the page.
+- **Driver Revenue** report: a month, one row a driver a day, in the 28 columns of the ops team's workbook ("DRIVER REVENUE & MASTER DELHI NCR 2026.xlsx"), with an Excel download in the same columns and a month-total-per-driver view. The user's rules (3 Dec 2026): **Corporate Revenue** = the day's Trip Fare in the MIS, **No. of Trips** = the day's trips, **Corporate Hour** = pick-up to drop; **Bench, Bench Hour, OT and Truein Hours stay empty**, as in the workbook. Total Hours = Rapido Hours + Uber Hours Online + Corporate Hour; EPH = Total Revenue / Total Hours. Hired cabs are left out and the page says how many.
+- January to November 2026 (and 1 to 2 Dec) Uber and Rapido were loaded from the workbook with `python -m scripts.load_revenue_workbook <workbook.xlsx> [--write]`. In the workbook the 1st to 12th of each month have day and month turned round; the loader puts them right from the sheet's own month. It can be run again: it updates, never removes.
+
+**Readings of mine the user has not confirmed:** hired cabs are left out of the report; a pick-up to drop of more than 7 days is taken as a mistyped date and counts no hours; the heading is spelled "Rapido" where the workbook has "Repido"; "Updated By" is whoever entered the Uber or Rapido row.
+
+---
+
 ## User context & preferences
 
 **Who they are:** Pallia Trans Logistics ops team. Not a software developer day-to-day, but capable of running commands and following step-by-step instructions. Uses Windows. Has a Claude account.

@@ -534,3 +534,33 @@ class EeeTaxiChallan(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EeeTaxiPlatformEarning(Base):
+    """What one driver earned on Uber or on Rapido on one day (EEE-Taxi -> Uber & Rapido).
+
+    Uber's rows come from its "driver performance" file, Rapido's are typed in from its portal. The driver is a
+    Truein ID from the driver master; ``driver_key`` is that ID without punctuation, or the phone or name when the
+    master has nobody it can be, so a driver has one row a day on each platform. ``details`` keeps the columns
+    only Uber gives (cash collected, hours on trip, ...) for the Driver Revenue report.
+    """
+    __tablename__ = "eee_taxi_platform_earnings"
+    __table_args__ = (UniqueConstraint("platform", "day", "driver_key", name="uq_eee_platform_day_driver"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    platform: Mapped[str] = mapped_column(String(8), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    driver_key: Mapped[str] = mapped_column(String(80))
+    driver_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    driver_name: Mapped[str] = mapped_column(String(120), default="")
+    driver_phone: Mapped[str] = mapped_column(String(20), default="")
+    earnings: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    # Uber: hours online. Rapido: total login time.
+    hours: Mapped[Decimal] = mapped_column(Numeric(8, 2), default=0)
+    trips: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    source: Mapped[str] = mapped_column(String(16), default="manual")
+    created_by: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
