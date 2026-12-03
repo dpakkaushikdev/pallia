@@ -11,8 +11,10 @@ import re
 COMPANIES = (
     "MMT", "Amazon", "ARC ETS", "ARC Adhoc", "ATOZ", "B2C", "Capgemini", "Dalmia", "Decathlon",
     "Coforge", "Eco Car Rental", "EY", "Google", "Maintenance", "MongoDB", "PWC", "Rastey Cab", "SAP India",
-    "Seahawk Gartner", "Supreme Gartner", "Swift", "TATA Play", "Wipro",
+    "Seahawk Gartner", "Supreme Gartner", "Swift", "TATA Play", "Wipro", "Uber", "Rapido",
 )
+# Not clients: the two ride platforms. A row of theirs is one driver's whole day there, not one trip.
+PLATFORMS = ("Uber", "Rapido")
 # A one-off client: the trip is filed under Others and its name is typed in ``company_other``.
 OTHERS = "Others"
 _added: tuple[str, ...] = ()   # clients added on the MIS page (table eee_taxi_mis_clients)
@@ -23,7 +25,7 @@ COMPANY_ALIASES = {
     "makemytrip": "MMT", "supermegartner": "Supreme Gartner", "dalmiabharatltd": "Dalmia", "eco": "Eco Car Rental",
     "ecorentel": "Eco Car Rental", "ecorental": "Eco Car Rental", "maintancance": "Maintenance",
     "maintenence": "Maintenance", "manitenance": "Maintenance", "tatapaly": "TATA Play", "swiftroadlink": "Swift",
-    "other": OTHERS,
+    "other": OTHERS, "repido": "Rapido",
 }
 ZONES = ("Airport", "Delhi", "Gurgaon", "Gr Gurgaon", "Noida", "Greater Noida", "Ghaziabad", "Faridabad", "Bahadurgarh")
 ZONE_ALIASES = {

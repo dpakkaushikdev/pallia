@@ -5,6 +5,9 @@ counts on the tabs, the dashboard cards and the summary table are sums the
 database does. Trip values are text inside the JSON ``data`` column. A duty is
 Closed when Trip Fare, Drop Time and Total kms are all filled, the same rule
 as ``MisTrip.status``.
+
+An Uber or Rapido row is a driver's whole day there: it is closed once its Trip
+Fare is in, names no cab, and stands for as many trips as its No of Trips says.
 """
 from __future__ import annotations
 
@@ -16,10 +19,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.models import EeeTaxiMisTrip as Trip
-from app.models import EeeTaxiPlatformEarning as Earning
-from app.services.eee_taxi_mis import CLOSING_KEYS, Crew, MasterIndex, id_key
-
-PLATFORMS = ("uber", "rapido")   # the ``platform`` values of eee_taxi_platform_earnings
+from app.services.eee_taxi_mis import CLOSING_KEYS, PLATFORM_CLOSING_KEYS, Crew, MasterIndex, id_key
+from app.services.eee_taxi_mis_zones import PLATFORMS
 
 VIEWS = ("all", "open", "closed", "fix", "pipeline")
 GROUP_KEYS = ("company_name", "date", "dispatcher_name", "driver_name", "cab_no", "pickup_zone")
@@ -27,7 +28,7 @@ SEARCH_KEYS = ("guest_name", "driver_name", "driver_id", "cab_no", "route_no", "
                "dispatcher_name", "pickup_zone", "drop_zone", "company_other")
 # What decides a driver problem and a cab problem; "hired" is in both because a hired cab or driver is never one.
 DRIVER_KEYS = ("driver_id", "driver_name", "driver_contact", "hired", "still_open")
-CAB_KEYS = ("cab_no", "hired")
+CAB_KEYS = ("cab_no", "hired", "platform")
 MAX_GROUPS = 500
 IST_OFFSET = timedelta(minutes=330)
 
@@ -53,16 +54,36 @@ def field(key: str) -> ColumnElement:
 
 
 def _crew_column(key: str) -> ColumnElement:
-    """A ``Crew`` field as the database sees it; ``still_open`` is worked out, the rest are MIS columns."""
-    return case((_closed(), ""), else_="Yes") if key == "still_open" else field(key)
+    """A ``Crew`` field as the database sees it; ``still_open`` and ``platform`` are worked out, the rest are MIS columns."""
+    if key == "still_open":
+        return case((_closed(), ""), else_="Yes")
+    return case((_is_platform(), "Yes"), else_="") if key == "platform" else field(key)
+
+
+def _is_platform() -> ColumnElement:
+    return Trip.company_name.in_(PLATFORMS)
 
 
 def _amount(key: str) -> ColumnElement:
     return func.coalesce(func.sum(cast(func.nullif(field(key), ""), Numeric(16, 2))), 0)
 
 
+def _filled(keys: tuple[str, ...]) -> ColumnElement:
+    return and_(*(field(key) != "" for key in keys))
+
+
 def _closed() -> ColumnElement:
-    return and_(*(field(key) != "" for key in CLOSING_KEYS))
+    return or_(_filled(CLOSING_KEYS), and_(_is_platform(), _filled(PLATFORM_CLOSING_KEYS)))
+
+
+def _rides() -> ColumnElement:
+    """No of Trips as a number; NULL where the row has none."""
+    return cast(func.nullif(field("no_of_trips"), ""), Numeric(16, 2))
+
+
+def _trip_count() -> ColumnElement:
+    """Trips: one a corporate row, and the rides an Uber or Rapido row stands for."""
+    return func.coalesce(func.sum(case((_is_platform(), func.coalesce(_rides(), 0)), else_=1)), 0)
 
 
 def _closed_count() -> ColumnElement:
@@ -117,7 +138,7 @@ def _crew_check(db: Session, conditions: list[ColumnElement], index: MasterIndex
             bad_cabs.add(tuple(getattr(crew, key) for key in CAB_KEYS))
         flagged += count if driver_bad or cab_bad else 0
     by_driver = tuple_(*(_crew_column(key) for key in DRIVER_KEYS)).in_(bad_drivers) if bad_drivers else false()
-    by_cab = tuple_(*(field(key) for key in CAB_KEYS)).in_(bad_cabs) if bad_cabs else false()
+    by_cab = tuple_(*(_crew_column(key) for key in CAB_KEYS)).in_(bad_cabs) if bad_cabs else false()
     return flagged, or_(by_driver, by_cab)
 
 
@@ -160,29 +181,31 @@ def grouped(db: Session, index: MasterIndex, chosen: TripFilter, group: str) -> 
     """The trips of the chosen tab added up by client, date, dispatcher, driver, cab or zone."""
     name = {"company_name": Trip.company_name, "date": Trip.trip_date}.get(group)
     name = field(group) if name is None else name
-    trips = func.count(Trip.id)
-    query = (db.query(name.label("group_name"), trips, _closed_count(), _amount("total_kms"),
+    trips = _trip_count()
+    query = (db.query(name.label("group_name"), trips, func.count(Trip.id), _closed_count(), _amount("total_kms"),
                       _amount("total_trip_fare"))
              .filter(*_view_conditions(db, index, chosen)).group_by("group_name"))
     # Dates read oldest first; when there are more days than fit, the oldest are the ones left out.
     query = query.order_by(name.desc()) if group == "date" else query.order_by(trips.desc(), "group_name")
-    rows = [{"name": value.isoformat() if isinstance(value, date) else value, "trips": count,
-             "open": count - int(closed), "total_kms": float(kms), "total_trip_fare": float(fare)}
-            for value, count, closed, kms, fare in query.limit(MAX_GROUPS)]
+    rows = [{"name": value.isoformat() if isinstance(value, date) else value, "trips": int(count),
+             "open": entries - int(closed), "total_kms": float(kms), "total_trip_fare": float(fare)}
+            for value, count, entries, closed, kms, fare in query.limit(MAX_GROUPS)]
     return rows[::-1] if group == "date" else rows
 
 
 def dashboard(db: Session, year: int | None, month: int | None) -> dict:
     """Totals of one month, one year, one month across the years, or everything.
 
-    Bookings still in the pipeline are open trips and are counted; ``pipeline`` says how many.
+    Bookings still in the pipeline are open trips and are counted; ``pipeline`` says how many. The trips, kms
+    and fare are the corporate trips'; Uber and Rapido have their own totals under ``uber`` and ``rapido``.
     """
-    conditions = _period(Trip.trip_date, year, month)
+    period = _period(Trip.trip_date, year, month)
+    conditions = [*period, not_(_is_platform())]
     first, last = db.query(func.min(Trip.trip_date), func.max(Trip.trip_date)).one()
     years = list(range(last.year, first.year - 1, -1)) if first else []
     in_pipeline = db.query(func.count(Trip.id)).filter(*conditions, Trip.in_pipeline.is_(True)).scalar()
     return {**_totals(db, conditions), "pipeline": in_pipeline, "years": years,
-            **_platform_totals(db, _period(Earning.day, year, month))}
+            **_platform_totals(db, period)}
 
 
 def _period(column: ColumnElement, year: int | None, month: int | None) -> list[ColumnElement]:
@@ -195,25 +218,28 @@ def _period(column: ColumnElement, year: int | None, month: int | None) -> list[
 
 
 def _platform_totals(db: Session, conditions: list[ColumnElement]) -> dict[str, dict]:
-    """What the drivers earned on Uber and on Rapido, and the trips they did there (the MIS has corporate trips only).
+    """What the drivers earned on Uber and on Rapido, and the trips they did there: the MIS rows of the two.
 
-    ``no_trip_count`` is how many entries were saved without a number of trips, so the page can say the count is short.
+    ``entries`` is the driver-days; ``no_trip_count`` how many of them have no No of Trips, so the page can say
+    the count is short.
     """
-    rows = db.query(Earning.platform, func.coalesce(func.sum(Earning.earnings), 0), func.coalesce(func.sum(Earning.trips), 0),
-                    func.count(Earning.id), func.count(Earning.trips)).filter(*conditions).group_by(Earning.platform).all()
-    found = {platform: {"earnings": float(earnings), "trips": int(trips), "entries": entries, "no_trip_count": entries - counted}
-             for platform, earnings, trips, entries, counted in rows}
+    rows = db.query(Trip.company_name, _amount("trip_fare"), func.coalesce(func.sum(_rides()), 0), func.count(Trip.id),
+                    func.count(_rides())).filter(*conditions, _is_platform()).group_by(Trip.company_name).all()
+    found = {name: {"earnings": float(earnings), "trips": int(trips), "entries": entries, "no_trip_count": entries - counted}
+             for name, earnings, trips, entries, counted in rows}
     nothing = {"earnings": 0.0, "trips": 0, "entries": 0, "no_trip_count": 0}
-    return {platform: found.get(platform, nothing) for platform in PLATFORMS}
+    return {name.lower(): found.get(name, nothing) for name in PLATFORMS}
 
 
 def fare_by_driver(db: Session, date_from: date, date_to: date) -> dict[str, dict]:
     """Each driver's Trip Fare and trip count for trips dated in the range, by ``id_key`` of the Driver ID.
 
-    Hired cabs are left out: their Driver ID cell is not one of our drivers. Used by the HR salary sheet.
+    Hired cabs are left out: their Driver ID cell is not one of our drivers. A driver's Uber and Rapido days are
+    in the MIS too, so they are part of the fare (the user, 3 Dec 2026: revenue is Corp + Uber + Rapido) and of
+    the trips, by their No of Trips. Used by the HR salary sheet.
     """
     # Grouped by the column's label: Postgres does not see two spellings of the same JSON lookup as one column.
-    rows = db.query(field("driver_id").label("typed_id"), _amount("trip_fare"), func.count(Trip.id)).filter(
+    rows = db.query(field("driver_id").label("typed_id"), _amount("trip_fare"), _trip_count()).filter(
         Trip.trip_date >= date_from, Trip.trip_date <= date_to, func.lower(field("hired")) != "yes",
     ).group_by("typed_id").all()
     totals: dict[str, dict] = {}

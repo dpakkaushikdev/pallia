@@ -1471,9 +1471,11 @@
         <button class="btn" onclick="misOpenForm()">New trip <kbd>N</kbd></button>
         <button class="btn secondary" id="misUploadBtn" onclick="$('#misFile').click()" title="MMT portal export (.xlsx, sheet Trip Report). Trips already in the MIS are skipped.">Upload MMT file</button>
         <button class="btn secondary" id="misMongoBtn" onclick="$('#misMongoFile').click()" title="MongoDB raw data report (.csv). Guests sharing a Trip ID become one trip, priced from the MongoDB rate list.">Upload MongoDB file</button>
+        <button class="btn secondary" id="misUberBtn" onclick="$('#misUberFile').click()" title="Uber's driver performance file for one day (.csv). Each driver who was online becomes one MIS row for the day, with Uber as the client. The same day again updates, never doubles.">Upload Uber file</button>
         <button class="btn secondary" id="misExport" onclick="misExport()" title="Every trip of the dates, client and search chosen (not just this page), in the same columns as the month sheet">Download Excel</button>
         <input type="file" id="misFile" accept=".xlsx" class="hidden" onchange="misUpload(this)">
         <input type="file" id="misMongoFile" accept=".csv" class="hidden" onchange="misUpload(this, 'mongodb')">
+        <input type="file" id="misUberFile" accept=".csv,.xlsx" class="hidden" onchange="misUberPicked(this)">
         <span class="mis-spacer"></span>
         <label class="mis-me">Dispatcher<input type="text" id="misDispatcher" maxlength="120" placeholder="Your name" autocomplete="off"></label>
       </div>
@@ -1626,42 +1628,6 @@
       </div>
     </div>
 
-    <div class="tab-pane" id="pane-eee-earnings">
-      <div id="uePane">
-        <div class="card" style="padding:18px 20px;">
-          <div class="hr-bar">
-            <label>Month<input type="month" id="ueMonth" onchange="ueLoad()" /></label>
-            <button class="btn" onclick="document.getElementById('ueFile').click()">Upload Uber file</button>
-            <input type="file" id="ueFile" accept=".csv,.xlsx" hidden onchange="uePicked(this)" />
-            <button class="btn secondary" onclick="ueOpen()">Add Rapido</button>
-            <span class="hr-grow"></span>
-            <button class="btn secondary" onclick="ueLoad()">Refresh</button>
-          </div>
-          <p class="meta" id="ueAbout">What each driver earned on Uber and on Rapido, day by day. Uber: upload the day's "driver performance" file from Uber's portal; it is checked first and nothing is added until you confirm. Rapido: type it in from Rapido's portal. The Driver Revenue report reads both.</p>
-          <div id="ueMessage" role="alert"></div>
-        </div>
-        <div class="hr-sums" id="ueSums"></div>
-        <div class="hr-tools">
-          <input type="search" id="ueSearch" placeholder="Search driver, Driver Code, phone or date" oninput="ueRender()" aria-label="Search driver, Driver Code, phone or date" />
-          <select id="uePlatform" onchange="ueRender()" aria-label="Uber or Rapido">
-            <option value="">Uber and Rapido</option>
-            <option value="uber">Uber only</option>
-            <option value="rapido">Rapido only</option>
-          </select>
-          <span class="meta" id="ueCount"></span>
-        </div>
-        <div class="mis-tablebox">
-          <div class="ed-table-wrap">
-            <table class="data-table ch-table">
-              <thead><tr><th>Date</th><th>Platform</th><th>Driver</th><th class="num">Earnings</th><th class="num">Hours online / login</th>
-                <th class="num">Trips</th><th>Entered</th><th><span class="ch-hide">Edit</span></th></tr></thead>
-              <tbody id="ueRows"><tr><td colspan="8" class="hr-empty">Getting the entries.</td></tr></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <div class="tab-pane" id="pane-eee-revenue">
       <div id="drPane">
         <div class="card" style="padding:18px 20px;">
@@ -1675,7 +1641,7 @@
             <button class="btn secondary" onclick="drLoad()">Refresh</button>
             <button class="btn" onclick="drDownload(this)">Download Excel</button>
           </div>
-          <p class="meta" id="drAbout">Driver revenue for the month: Uber and Rapido from the Uber &amp; Rapido page, Corporate from the MIS.</p>
+          <p class="meta" id="drAbout">Driver revenue for the month, all from the MIS: Uber and Rapido are its Uber and Rapido rows, Corporate every other trip.</p>
           <div id="drMessage" role="alert"></div>
         </div>
         <div class="hr-sums" id="drSums"></div>
@@ -2285,40 +2251,14 @@
   </div>
 </div>
 
-<div id="ueModal" class="modal-backdrop hidden" onclick="ueClose()">
-  <!-- The app's standard add/edit form: .modal.mis-form, a fieldset a section, fields in .mis-grid. -->
-  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="ueModalTitle" onclick="event.stopPropagation()">
-    <h3 id="ueModalTitle">Add Rapido earnings</h3>
-    <p class="modal-sub">One entry for a driver's day, from the platform's portal. Pick the driver from the list: it comes from the driver master.</p>
-    <fieldset><legend>Driver and day</legend><div class="mis-grid">
-      <label>Platform<select id="uePlatformIn"><option value="rapido">Rapido</option><option value="uber">Uber</option></select></label>
-      <label>Date<input type="date" id="ueDay" /></label>
-      <label class="wide">Driver<input type="text" id="ueDriver" list="ueDrivers" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" /></label>
-    </div></fieldset>
-    <fieldset><legend>From the portal</legend><div class="mis-grid">
-      <label>Earnings (Rs)<input type="number" id="ueEarnings" min="0" step="0.01" inputmode="decimal" /></label>
-      <label>Trips completed<input type="number" id="ueTrips" min="0" step="1" inputmode="numeric" /></label>
-      <label>Total login time: hours<input type="number" id="ueHoursIn" min="0" max="24" step="1" inputmode="numeric" placeholder="3" /></label>
-      <label>Minutes<input type="number" id="ueMinutesIn" min="0" max="59" step="1" inputmode="numeric" placeholder="16" /></label>
-    </div></fieldset>
-    <datalist id="ueDrivers"></datalist>
-    <div id="ueFormMessage" class="ch-error" role="alert"></div>
-    <div class="modal-actions">
-      <button class="btn secondary" onclick="ueClose()">Cancel</button>
-      <button class="btn danger hidden" id="ueDelete" onclick="ueRemove()">Remove</button>
-      <button class="btn" id="ueSaveBtn" onclick="ueSave()">Save</button>
-    </div>
-  </div>
-</div>
-
-<div id="ueUploadModal" class="modal-backdrop hidden" onclick="ueClose()">
+<div id="ueUploadModal" class="modal-backdrop hidden" onclick="misUberClose()">
   <div class="modal ch-modal" role="dialog" aria-modal="true" aria-labelledby="ueUploadTitle" onclick="event.stopPropagation()">
     <h3 id="ueUploadTitle">Check before adding</h3>
-    <label class="ue-day">This file is for<input type="date" id="ueUploadDay" onchange="ueDayChanged()" /></label>
+    <label class="ue-day">This file is for<input type="date" id="ueUploadDay" onchange="misUberDay()" /></label>
     <div id="ueUploadBody"></div>
     <div class="modal-actions">
-      <button class="btn secondary" id="ueUploadClose" onclick="ueClose()">Close</button>
-      <button class="btn" id="ueUploadAdd" onclick="ueAddFile()">Add</button>
+      <button class="btn secondary" id="ueUploadClose" onclick="misUberClose()">Close</button>
+      <button class="btn" id="ueUploadAdd" onclick="misUberAdd()">Add</button>
     </div>
   </div>
 </div>
@@ -2430,12 +2370,12 @@
   </div>
 </div>
 <script src="/static/eee_documents.js"></script>
-<script src="/static/eee_mis.js?v=20261203-1"></script>
+<script src="/static/eee_mis.js?v=20261203-2"></script>
 <script src="/static/eee_hr_filter.js?v=20261203-1"></script>
 <script src="/static/eee_hr.js?v=20261203-1"></script>
 <script src="/static/eee_hr_attendance.js?v=20261202-4"></script>
 <script src="/static/eee_challans.js?v=20261203-1"></script>
-<script src="/static/eee_revenue.js?v=20261203-1"></script>
+<script src="/static/eee_revenue.js?v=20261203-2"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
 <script>
@@ -2686,7 +2626,7 @@ function canAccessHr() {
 
 function visibleTabs() {
   const tabs = TAB_DEFS.filter(canAccess).map(t => t.id);
-  if (canAccessEee()) tabs.push("eee-billing", "eee-documents", "eee-document-history", "eee-challans", "eee-earnings", "eee-revenue");
+  if (canAccessEee()) tabs.push("eee-billing", "eee-documents", "eee-document-history", "eee-challans", "eee-revenue");
   if (canAccessHr()) tabs.push("eee-hr");
   return tabs;
 }
@@ -2776,7 +2716,6 @@ function buildSidebar() {
     { id: "eee-rates",      label: "Masters",    icon: _ico('<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>') },
     { id: "eee-documents", label: "Document", icon: _ico('<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/>') },
     { id: "eee-document-history", label: "Document History", icon: _ico('<path d="M3 3h18v18H3z"/>') },
-    { id: "eee-earnings", label: "Uber & Rapido", icon: _ico('<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 11h20"/><path d="M6 15h4"/>') },
     { id: "eee-revenue", label: "Driver Revenue", icon: _ico('<path d="M3 3v18h18"/><path d="M7 15l4-5 4 3 5-7"/>') },
     { id: "eee-hr", label: "HR", icon: _ico('<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M16 11h6"/>') },
     { id: "eee-challans", label: "Challans", icon: _ico('<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 12v4M12 18.5v.5"/>') },
@@ -2842,7 +2781,6 @@ const EEE_SUB_DEFS = [
   { id: "eee-document-history", label: "EEE-Taxi — Document History" },
   { id: "eee-hr", label: "EEE-Taxi — HR" },
   { id: "eee-challans", label: "EEE-Taxi — Challans" },
-  { id: "eee-earnings", label: "EEE-Taxi — Uber & Rapido" },
   { id: "eee-revenue", label: "EEE-Taxi — Driver Revenue" },
 ];
 
@@ -2892,7 +2830,6 @@ function switchTab(tabId) {
   if (tabId === "eee-document-history") edHistoryLoad();
   if (tabId === "eee-hr") { hrInit(); hrPagesOpen(true); hrTab(_hr.tab); }
   if (tabId === "eee-challans") chInit();
-  if (tabId === "eee-earnings") ueInit();
   if (tabId === "eee-revenue") drInit();
 }
 

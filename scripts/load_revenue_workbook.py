@@ -1,4 +1,4 @@
-"""Loads the Uber and Rapido columns of the ops team's revenue workbook into the Uber & Rapido earnings.
+"""Loads the Uber and Rapido columns of the ops team's revenue workbook into the MIS, one row a driver a day.
 
     python -m scripts.load_revenue_workbook <workbook.xlsx> [--write] [--only Nov-26]
 
@@ -87,7 +87,7 @@ def read_sheet(rows: list[tuple], year: int, month: int, title: str = "") -> tup
 def main(argv: list[str]) -> int:
     from app.database import SessionLocal
     from app.services.eee_taxi_challans import Masters
-    from app.services.eee_taxi_earnings import save_found
+    from app.services.eee_taxi_mis_platforms import save_days
 
     paths = [arg for arg in argv if not arg.startswith("--")]
     only = argv[argv.index("--only") + 1] if "--only" in argv else ""
@@ -106,7 +106,7 @@ def main(argv: list[str]) -> int:
             if when is None or (only and sheet.title != only):
                 continue
             found, refused = read_sheet(list(sheet.iter_rows(values_only=True)), *when, title=sheet.title)
-            report = save_found(db, found, masters, "revenue-workbook", "workbook")
+            report = save_days(db, found, masters, "revenue-workbook", "workbook")
             unplaced.update(report["not_in_master"])
             totals = {platform: round(sum(item.earnings for item in found if item.platform == platform)) for platform in (UBER, RAPIDO)}
             print(f"{sheet.title:9s} {when[0]}-{when[1]:02d} | Uber {totals[UBER]:9,d} Rapido {totals[RAPIDO]:8,d} | rows {report['read']:4d} "

@@ -1,4 +1,4 @@
-"""EEE-Taxi MIS: list, add, edit, delete and upload corporate trips; MongoDB rate list."""
+"""EEE-Taxi MIS: list, add, edit, delete and upload corporate trips and Uber's days; MongoDB rate list."""
 from __future__ import annotations
 
 import re
@@ -16,15 +16,18 @@ from app.database import get_db
 from app.models import EeeTaxiMisClient, EeeTaxiMisTrip, User
 from app.api.eee_taxi_rates import check_edit_password
 from app.services.auth import require_permission
+from app.services.eee_taxi_challans import Masters
 from app.services.eee_taxi_driver_sync import attendance_today, sync_if_stale
 from app.services.eee_taxi_drivers import get_driver_rows
+from app.services.eee_taxi_earnings import read_uber_file, uber_days
 from app.services.eee_taxi_mis import (
     STATUSES, FixList, MasterIndex, MisTrip, copy_for_date, id_key, find_duplicate, list_trips, parse_trip, stamp_closer,
     store_trip, trip_response,
 )
 from app.services.eee_taxi_mis_excel import build_mis_workbook, parse_mmt_export
 from app.services.eee_taxi_mis_mongodb import COMPANY as MONGODB, merge_file_values, parse_mongodb_report
-from app.services.eee_taxi_mis_query import TripFilter, dashboard, grouped, list_page, view_total
+from app.services.eee_taxi_mis_platforms import find_platform_day, save_days
+from app.services.eee_taxi_mis_query import TripFilter, dashboard, grouped, ist_today, list_page, view_total
 from app.services.eee_taxi_mis_zones import (
     OTHERS, ZONES, all_companies, canonical_company, new_company_name, set_added_companies,
 )
@@ -41,6 +44,7 @@ def _load_clients(db: Session = Depends(get_db)) -> None:
 
 router = APIRouter(prefix="/api/eee-taxi/mis", tags=["eee-taxi"], dependencies=[Depends(_load_clients)])
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+MAX_UBER_BYTES = 2 * 1024 * 1024
 PAGE_SIZE = 50
 MAX_PAGE_SIZE = 200
 View = Literal["all", "open", "closed", "fix", "pipeline"]
@@ -100,6 +104,14 @@ def _closer(user: User) -> str:
 def _already_entered(conflict: EeeTaxiMisTrip) -> HTTPException:
     return HTTPException(409, f"This trip is already in the MIS: {conflict.company_name} route "
                               f"{conflict.route_no} on {conflict.trip_date:%d/%m/%Y}.")
+
+
+def _one_day_each(db: Session, trip: MisTrip, exclude_id: str | None = None) -> None:
+    """Uber and Rapido have one row a driver a day; a second one is refused."""
+    if find_platform_day(db, trip, exclude_id):
+        raise HTTPException(409, f"{trip.driver_name or 'This driver'} already has a {trip.company_name} row for "
+                                 f"{date.fromisoformat(trip.date):%d/%m/%Y}. Change that one: {trip.company_name} is one row a "
+                                 "driver a day.")
 
 
 def _chosen(date_from: date | None = None, date_to: date | None = None,
@@ -219,6 +231,7 @@ def create(body: dict = Body(...), pipeline: bool = False,
     conflict = find_duplicate(db, trip)
     if conflict:
         raise _already_entered(conflict)
+    _one_day_each(db, trip)
     row = store_trip(EeeTaxiMisTrip(source="manual", created_by=user.email, in_pipeline=pipeline), trip, user.email)
     db.add(row)
     db.commit()
@@ -232,10 +245,14 @@ def update(trip_id: str, body: dict = Body(...), user: User = Depends(_eee_user)
         raise HTTPException(404, "Trip not found. It may have been deleted.")
     index = MasterIndex.build(db)
     was_open = MisTrip(**row.data).status == "Open"
+    # The form does not show Uber's other figures of the day or the phone in its file, so they ride along from the row.
+    kept = {key: (row.data or {})[key] for key in ("platform_details", "platform_phone") if key in (row.data or {})}
+    body = {**kept, **body}
     trip = stamp_closer(index.fill(_parse(body)), was_open, _closer(user))
     conflict = find_duplicate(db, trip, exclude_id=trip_id)
     if conflict:
         raise _already_entered(conflict)
+    _one_day_each(db, trip, exclude_id=trip_id)
     store_trip(row, trip, user.email)
     db.commit()
     return trip_response(row, index)
@@ -270,7 +287,7 @@ def copy(body: TripCopy, user: User = Depends(_eee_user), db: Session = Depends(
     added, skipped = 0, 0
     for row in rows:
         trip = copy_for_date(MisTrip(**row.data), body.date.isoformat())
-        if find_duplicate(db, trip):
+        if find_duplicate(db, trip) or find_platform_day(db, trip):
             skipped += 1
             continue
         db.add(store_trip(EeeTaxiMisTrip(source="copy", created_by=user.email), trip, user.email))
@@ -363,3 +380,43 @@ def upload_mongodb(file: UploadFile = File(...), dispatcher_name: str = Form("",
             "repeated_in_file": 0, "still_open": still_open,
             "errors": messages, "dry_run": dry_run, **fixes.report(),
             "first_date": min(dates, default=None), "last_date": max(dates, default=None)}
+
+
+@router.post("/upload-uber")
+def upload_uber(file: UploadFile = File(...), day: str = Form(""), dry_run: bool = Form(False),
+                user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """Puts one day of Uber's driver performance file in the MIS: one row a driver, with Uber as the client.
+
+    The same day again updates the rows already there and removes nothing. ``dry_run`` reads the file and
+    reports what would happen.
+    """
+    name = file.filename or ""
+    if not name.lower().endswith((".csv", ".xlsx")):
+        raise HTTPException(400, "Upload Uber's driver performance file (.csv or .xlsx).")
+    content = file.file.read(MAX_UBER_BYTES + 1)
+    if len(content) > MAX_UBER_BYTES:
+        raise HTTPException(413, "That file is larger than 2 MB.")
+    named = uber_days(name)
+    if named and named[1] > 1:
+        raise HTTPException(400, f"This file covers {named[1]} days. Download one day at a time from Uber: "
+                                 "the file has no dates inside, so several days cannot be told apart.")
+    try:
+        the_day = date.fromisoformat(day) if day else (named[0] if named else None)
+    except ValueError as exc:
+        raise HTTPException(400, "The date is not a date.") from exc
+    if the_day is None:
+        raise HTTPException(400, "The file's name does not say which day it is for. Pick the date.")
+    if the_day > ist_today():
+        raise HTTPException(400, "That date is still to come.")
+    try:
+        found = read_uber_file(content, name, the_day)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except Exception as exc:   # a file that is not really a .csv or .xlsx
+        raise HTTPException(400, "That file could not be read.") from exc
+    if not found:
+        raise HTTPException(400, "No driver in this file was online.")
+    sync_if_stale(db)
+    report = save_days(db, found, Masters.build(db), user.email, "uber_upload")
+    db.rollback() if dry_run else db.commit()
+    return {**report, "dry_run": dry_run, "day": the_day.isoformat(), "day_from_name": bool(named) and named[0] == the_day}

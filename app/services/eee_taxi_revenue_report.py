@@ -1,8 +1,8 @@
 """EEE-Taxi -> Driver Revenue: one row a driver a day, in the columns of the ops team's revenue workbook.
 
-Uber and Rapido come from the earnings kept on the Uber & Rapido page; Corporate comes live from the MIS: the
-day's Trip Fare, the number of trips, and the hours from pick-up to drop. Hired cabs are left out, as their driver
-is not ours. Bench, Bench Hour, OT and Truein Hours are kept empty, as the workbook keeps them.
+All of it is read from the MIS. Uber and Rapido are the MIS rows of the two (one a driver's day: Trip Fare is the
+day's earnings, Driver Hours the hours online). Corporate is every other trip: the day's Trip Fare, the number of
+trips, and the hours from pick-up to drop. Hired cabs are left out, as their driver is not ours. Bench, Bench Hour, OT and Truein Hours are kept empty, as the workbook keeps them.
 """
 from __future__ import annotations
 
@@ -16,11 +16,12 @@ from openpyxl.utils import get_column_letter
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiMisTrip as Trip
-from app.models import EeeTaxiPlatformEarning as Earning
 from app.services.eee_taxi_challans import Masters, _digits
-from app.services.eee_taxi_earnings import RAPIDO, UBER, UBER_DETAILS, driver_key, number, place
+from app.services.eee_taxi_earnings import PLATFORM_NAMES, RAPIDO, UBER, UBER_DETAILS, driver_key, number, place
 from app.services.eee_taxi_mis import id_key, trip_duration
+from app.services.eee_taxi_mis_platforms import CASH, hours_number
 from app.services.eee_taxi_mis_query import field
+from app.services.eee_taxi_mis_zones import PLATFORMS
 
 REPORT_COLUMNS = (
     ("date", "Date"), ("driver_name", "Driver Name"), ("driver_phone", "Driver Phone"), ("driver_code", "Driver Code"),
@@ -81,27 +82,35 @@ class _Rows:
         return self.rows[(day, key)]
 
 
-def _add_earnings(rows: _Rows, db: Session, start: date, end: date) -> None:
-    for earning in db.query(Earning).filter(Earning.day >= start, Earning.day <= end):
-        row = rows.row(earning.day, earning.driver_id or "", earning.driver_name, earning.driver_phone)
-        if earning.platform == RAPIDO:
-            row["rapido_earning"] += float(earning.earnings or 0)
-            row["rapido_hours"] += float(earning.hours or 0)
-        elif earning.platform == UBER:
-            row["uber_earning"] += float(earning.earnings or 0)
-            row["hours_online"] += float(earning.hours or 0)
-            row["trips_taken"] += earning.trips or 0
+def _add_platform_days(rows: _Rows, db: Session, start: date, end: date) -> None:
+    """Adds the MIS rows of Uber and Rapido: each is one driver's day there."""
+    for trip in db.query(Trip).filter(Trip.company_name.in_(PLATFORMS), Trip.trip_date >= start, Trip.trip_date <= end):
+        data = trip.data or {}
+        row = rows.row(trip.trip_date, data.get("driver_id", ""), data.get("driver_name", ""), data.get("driver_contact", ""))
+        earned, hours = number(data.get("trip_fare")), hours_number(data.get("driver_hours"))
+        if trip.company_name == PLATFORM_NAMES[RAPIDO]:
+            row["rapido_earning"] += earned
+            row["rapido_hours"] += hours
+        else:
+            taken, details = number(data.get("no_of_trips")), data.get("platform_details") or {}
+            # Uber's own two rates when its file gave them; else worked out from the row.
+            rates = {"earnings_per_hour": earned / hours if hours else 0, "trips_per_hour": taken / hours if hours else 0}
+            row["uber_earning"] += earned
+            row["hours_online"] += hours
+            row["trips_taken"] += taken
+            row[CASH] += number(data.get(CASH))
             for key, _ in UBER_DETAILS:
-                row[key] += number((earning.details or {}).get(key))
-        row["updated_by"] = earning.updated_by or earning.created_by or row["updated_by"]
+                if key != CASH:
+                    row[key] += number(details.get(key)) or rates.get(key, 0)
+        row["updated_by"] = trip.updated_by or trip.created_by or row["updated_by"]
 
 
 def _add_trips(rows: _Rows, db: Session, start: date, end: date) -> dict:
-    """Adds the MIS trips as Corporate; returns what was left out as hired."""
+    """Adds the MIS trips that are not Uber or Rapido as Corporate; returns what was left out as hired."""
     hired = {"trips": 0, "fare": 0.0}
     trips = db.query(Trip.trip_date, field("driver_id"), field("driver_name"), field("driver_contact"), field("trip_fare"),
                      field("pickup_time"), field("trip_end_date"), field("drop_time"), field("hired")).filter(
-        Trip.trip_date >= start, Trip.trip_date <= end)
+        Trip.trip_date >= start, Trip.trip_date <= end, Trip.company_name.notin_(PLATFORMS))
     for day, driver_id, name, phone, fare, pickup, end_date, drop, is_hired in trips:
         if is_hired.strip().lower() == "yes":
             hired["trips"] += 1
@@ -123,7 +132,7 @@ def _finished(row: dict) -> dict:
 
 def revenue_report(db: Session, start: date, end: date, masters: Masters) -> dict:
     rows = _Rows(masters)
-    _add_earnings(rows, db, start, end)
+    _add_platform_days(rows, db, start, end)
     hired = _add_trips(rows, db, start, end)
     done = sorted((_finished(row) for row in rows.rows.values()), key=lambda row: (row["date"], row["driver_name"].lower()))
     totals = {key: round(sum(row[key] for row in done), 2) for key in ("rapido_earning", "uber_earning", "corporate_revenue",
@@ -166,8 +175,8 @@ def revenue_workbook(report: dict) -> bytes:
     page.auto_filter.ref = page.dimensions
     about = book.create_sheet("About")
     for line in (f"Driver revenue for {report['from']} to {report['to']}, made on {datetime.utcnow():%d %b %Y %H:%M} UTC.",
-                 "Uber and Rapido: the earnings kept on the Uber & Rapido page.",
-                 "Corporate: the MIS. Revenue is the Trip Fare, No. of Trips the trips of the day, Corporate Hour the time "
+                 "Uber and Rapido: their rows in the MIS, one a driver's day (Trip Fare is the day's earnings).",
+                 "Corporate: the other MIS trips. Revenue is the Trip Fare, No. of Trips the trips of the day, Corporate Hour the time "
                  "from pick-up to drop. Hired cabs are left out.",
                  "Total Hours = Rapido Hours + Uber Hours Online + Corporate Hour. EPH = Total Revenue / Total Hours.",
                  "Bench, Bench Hour, OT and Truein Hours are kept empty."):

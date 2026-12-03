@@ -1,5 +1,8 @@
 """EEE-Taxi MIS: one row per corporate trip, entered by hand or uploaded.
 
+Uber and Rapido are in the same sheet with one row for a driver's whole day: Trip Fare is the day's earnings,
+Driver Hours the hours online, and the two last columns (Cash Collected, No of Trips) are filled for them only.
+
 Column order and headers follow the team's MMT_MIS.xlsx sheet. Every value is
 kept as text (dates as YYYY-MM-DD, times as HH:MM) so a half-filled trip can
 still be saved; drivers and cabs are checked against the masters and any
@@ -20,7 +23,7 @@ from sqlalchemy.orm import Session
 from app.models import EeeTaxiMisTrip
 from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
-from app.services.eee_taxi_mis_zones import OTHERS, canonical_company, canonical_zone, guess_zone
+from app.services.eee_taxi_mis_zones import OTHERS, PLATFORMS, canonical_company, canonical_zone, guess_zone
 from app.services.eee_taxi_vehicles import get_vehicle_rows
 
 # (key, Excel header) in the order of the team's "Corp Trips Mis" month sheets.
@@ -39,13 +42,15 @@ MIS_COLUMNS = [
     ("cash_to_receive", "Cash to be Recieved"), ("remarks", "Remarks"), ("mmt_base_cost", "MMT Base Cost"),
     ("mmt_prepaid_amount", "MMT Peripaid Amt"), ("duty_closed_by", "Duty closed by"),
     ("b2c_payment_status", "B2C payment Status"),
+    # Added for Uber and Rapido, after the sheet's own columns; empty on a corporate trip.
+    ("cash_collected", "Cash Collected"), ("no_of_trips", "No of Trips"),
 ]
 DATE_KEYS = ("date", "trip_end_date")
 TIME_KEYS = ("pickup_time", "drop_time")
 NUMBER_KEYS = (
     "start_odometer", "end_odometer", "total_kms", "dead_run_kms", "extra_km_charges",
     "extra_time_charges", "night_charge", "trip_fare", "gst", "mcd", "parking", "toll",
-    "total_trip_fare", "cash_to_receive", "mmt_base_cost", "mmt_prepaid_amount",
+    "total_trip_fare", "cash_to_receive", "mmt_base_cost", "mmt_prepaid_amount", "cash_collected", "no_of_trips",
 )
 # Trip Fare already holds the package and extras; these are added on top for the total.
 TOTAL_KEYS = ("trip_fare", "gst", "mcd", "parking", "toll")
@@ -57,6 +62,8 @@ DISPATCH_KEYS = (
 )
 # A trip stays Open until these are filled in.
 CLOSING_KEYS = ("trip_fare", "drop_time", "total_kms")
+# An Uber or Rapido day has no drop time or kms: it is closed once the day's earnings are in.
+PLATFORM_CLOSING_KEYS = ("trip_fare",)
 STATUSES = ("Open", "Closed")
 MAX_LIST_ROWS = 8000   # a month is about 3,600 trips
 
@@ -109,6 +116,13 @@ class MisTrip(BaseModel):
     mmt_prepaid_amount: str = ""
     duty_closed_by: Short
     b2c_payment_status: Short
+    cash_collected: str = ""   # Uber and Rapido only
+    no_of_trips: str = ""      # Uber and Rapido only: the rides this one row stands for
+    # Uber's other figures for the day (hours on trip, confirmation rate, ...), for the Driver Revenue report.
+    platform_details: dict[str, float] = Field(default_factory=dict)   # not a sheet column
+    # The phone Uber's file has for the driver: it finds the row again when the file is uploaded again, even after
+    # a person has put the right driver (with another mobile) on it.
+    platform_phone: str = Field(default="", max_length=20)   # not a sheet column
 
     @field_validator(*DATE_KEYS)
     @classmethod
@@ -160,9 +174,15 @@ class MisTrip(BaseModel):
         return "" if value == "-" else value
 
     @property
+    def platform(self) -> str:
+        """'Yes' on an Uber or Rapido row (text, like ``hired``)."""
+        return "Yes" if self.company_name in PLATFORMS else ""
+
+    @property
     def missing(self) -> list[str]:
         """Sheet names of the closing fields still empty."""
-        return [COLUMN_LABELS[key] for key in CLOSING_KEYS if not getattr(self, key)]
+        keys = PLATFORM_CLOSING_KEYS if self.platform else CLOSING_KEYS
+        return [COLUMN_LABELS[key] for key in keys if not getattr(self, key)]
 
     @property
     def status(self) -> str:
@@ -177,6 +197,8 @@ class MisTrip(BaseModel):
     def derived_values(self):
         if self.company_name != OTHERS:
             self.company_other = ""
+        if not self.platform:
+            self.cash_collected, self.no_of_trips, self.platform_details, self.platform_phone = "", "", {}, ""
         duration = trip_duration(self.date, self.pickup_time, self.trip_end_date, self.drop_time)
         if duration:
             self.trip_duration = duration
@@ -267,6 +289,7 @@ class Crew(NamedTuple):
     cab_no: str
     hired: str = ""
     still_open: str = "Yes"
+    platform: str = ""
 
 
 def name_key(name: str) -> str:
@@ -398,6 +421,8 @@ class MasterIndex:
         return "Driver is Deactive in the master" if driver.status == "Deactive" and trip.still_open else ""
 
     def cab_issue(self, trip: MisTrip | Crew) -> str:
+        if trip.platform:   # Uber and Rapido name no cab
+            return ""
         if not trip.cab_no:
             return "Cab No missing"
         return "" if trip.hired or trip.cab_no in self.plates else f"Cab {trip.cab_no} not in vehicle master"

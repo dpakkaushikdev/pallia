@@ -1,0 +1,125 @@
+"""Uber and Rapido in the MIS: one row for a driver's whole day on the platform.
+
+The platforms give the day's totals, not trips, so the row's Trip Fare is the day's earnings, Driver Hours the
+hours online (Rapido: total login time), No of Trips the rides of the day and Cash Collected the cash the driver
+took. Uber's rows come from its "driver performance" file, Rapido's are typed in as a new trip with Rapido as
+the client. A driver has one row a day on each platform.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import date
+
+from sqlalchemy.orm import Session
+
+from app.models import EeeTaxiMisTrip as Trip
+from app.services.eee_taxi_challans import Masters, _digits
+from app.services.eee_taxi_earnings import PLATFORM_NAMES, Found, _merged, driver_key, number, place
+from app.services.eee_taxi_mis import MisTrip, id_key, name_key, normalize_phone, parse_trip, store_trip
+from app.services.eee_taxi_mis_zones import PLATFORMS
+
+CASH = "cash_collected"
+DRIVER_CELLS = ("driver_id", "driver_name", "driver_contact")
+
+
+def hours_number(text: object) -> float:
+    """Driver Hours as a number: '4.61' and '4:37' are both hours; anything else is 0."""
+    value = str(text if text is not None else "").strip()
+    if ":" in value:
+        whole, _, minutes = value.partition(":")
+        return number(whole) + number(minutes) / 60
+    return number(value)
+
+
+def _text(value: float) -> str:
+    return format(round(value, 2), "f").rstrip("0").rstrip(".") or "0"
+
+
+def same_driver(one: dict, other: dict) -> bool:
+    """Two MIS rows name the same driver: by the phone in the platform's file when both came from one, else by
+    Driver ID when both have one, else by mobile, else by name."""
+    filed = one.get("platform_phone", ""), other.get("platform_phone", "")
+    if all(filed) and filed[0] == filed[1]:
+        return True
+    ids = id_key(one.get("driver_id", "")), id_key(other.get("driver_id", ""))
+    if all(ids):
+        return ids[0] == ids[1]
+    phones = normalize_phone(one.get("driver_contact", "")), normalize_phone(other.get("driver_contact", ""))
+    if all(phones):
+        return phones[0] == phones[1]
+    names = name_key(one.get("driver_name", "")), name_key(other.get("driver_name", ""))
+    return bool(names[0]) and names[0] == names[1]
+
+
+def find_platform_day(db: Session, trip: MisTrip, exclude_id: str | None = None) -> Trip | None:
+    """The row this driver already has on Uber or Rapido for the day; None for a corporate trip."""
+    if not trip.platform or not (trip.driver_id or trip.driver_contact or trip.driver_name):
+        return None
+    rows = db.query(Trip).filter(Trip.company_name == trip.company_name, Trip.trip_date == date.fromisoformat(trip.date))
+    wanted = trip.model_dump()
+    return next((row for row in rows if row.id != exclude_id and same_driver(row.data or {}, wanted)), None)
+
+
+def day_values(item: Found, driver_id: str, name: str, masters: Masters) -> dict:
+    """The MIS cells a platform's day fills. A figure the source does not give leaves its cell as it is."""
+    master = masters.by_id.get(id_key(driver_id))
+    details = {key: value for key, value in item.details.items() if key != CASH}
+    values = {
+        "date": item.day.isoformat(), "company_name": PLATFORM_NAMES[item.platform], "driver_id": driver_id,
+        "driver_name": name[:120], "driver_contact": normalize_phone(master.mobile) if master else _digits(item.phone),
+        "trip_fare": _text(item.earnings), "driver_hours": _text(item.hours),
+    }
+    if _digits(item.phone):
+        values["platform_phone"] = _digits(item.phone)
+    if item.trips is not None:
+        values["no_of_trips"] = str(item.trips)
+    if CASH in item.details:
+        values[CASH] = _text(item.details[CASH])
+    if details:
+        values["platform_details"] = details
+    return values
+
+
+def save_days(db: Session, items: list[Found], masters: Masters, editor: str, source: str) -> dict:
+    """Adds the days that are new to the MIS and updates those that changed; nothing is removed. The caller commits."""
+    wanted: dict[tuple, tuple[Found, str, str]] = {}
+    repeated = 0
+    for item in items:
+        driver_id, name = place(masters, item.driver_id, item.name, item.phone)
+        key = (item.platform, item.day, driver_key(driver_id, name, item.phone))
+        if key in wanted:   # the same driver twice in one file is one day
+            repeated += 1
+            item = _merged(wanted[key][0], item)
+        wanted[key] = (item, driver_id, name)
+    days = {key[1] for key in wanted}
+    stored: dict[tuple, list[Trip]] = defaultdict(list)
+    if days:
+        db.flush()   # the session does not flush by itself: rows added a moment ago must be found, not added twice
+        for row in db.query(Trip).filter(Trip.company_name.in_(PLATFORMS), Trip.trip_date >= min(days), Trip.trip_date <= max(days)):
+            stored[(row.company_name, row.trip_date)].append(row)
+    report = {"read": len(items), "added": 0, "updated": 0, "same": 0, "repeated_in_file": repeated, "amount": 0.0, "not_in_master": []}
+    for item, driver_id, name in wanted.values():
+        values = day_values(item, driver_id, name, masters)
+        report["amount"] += item.earnings
+        rows = stored[(values["company_name"], item.day)]
+        row = next((found for found in rows if same_driver(found.data or {}, values)), None)
+        if not driver_id and row is not None and id_key((row.data or {}).get("driver_id", "")):
+            # The master cannot place the file's driver, but a person has since put the driver on the row: that stays.
+            values = {key: value for key, value in values.items() if key not in DRIVER_CELLS}
+        elif not driver_id:
+            report["not_in_master"].append(f"{name} ({_digits(item.phone) or 'no phone'})")
+        if row is None:
+            row = store_trip(Trip(source=source, created_by=editor), parse_trip({**values, "duty_closed_by": editor[:120]}), editor)
+            db.add(row)
+            rows.append(row)
+            report["added"] += 1
+            continue
+        trip = parse_trip({**row.data, **values})
+        if trip.model_dump() == MisTrip(**row.data).model_dump():
+            report["same"] += 1
+            continue
+        store_trip(row, trip, editor)
+        report["updated"] += 1
+    report["amount"] = round(report["amount"], 2)
+    report["not_in_master"] = sorted(set(report["not_in_master"]))
+    return report

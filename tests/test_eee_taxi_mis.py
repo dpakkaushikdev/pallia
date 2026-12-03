@@ -418,7 +418,10 @@ def test_outside_cab_and_driver_are_not_checked_against_the_masters(client, head
 
 
 def test_excel_download_has_exactly_the_google_sheets_columns(client, headers):
-    """The headings below are copied from row 1 of the team's Nov-2026 Google Sheet tab, line breaks and all."""
+    """The headings below are copied from row 1 of the team's Nov-2026 Google Sheet tab, line breaks and all.
+
+    The user, 3 Dec 2026: two columns come after them, filled on Uber and Rapido rows only.
+    """
     sheet_headings = [
         "Date", "Dispatcher Name", "Driver ID", "Driver Name", "Driver Cont No", "Cab No", "DS no/Route No",
         "Company Name", "Guest Name", "Pickup Address", "Pickup Zone", "Pick up Time", "Drop Location", "Drop Zone",
@@ -429,7 +432,9 @@ def test_excel_download_has_exactly_the_google_sheets_columns(client, headers):
     ]
     _book(client, headers, "2026-11-10")
     sheet = load_workbook(io.BytesIO(client.get(f"{ENDPOINT}/export", headers=headers).content)).active
-    assert [cell.value for cell in sheet[1]] == sheet_headings
+    headings = [cell.value for cell in sheet[1]]
+    assert headings[:40] == sheet_headings
+    assert headings[40:] == ["Cash Collected", "No of Trips"]   # added after the sheet's own, for Uber and Rapido
 
 
 def test_phone_shared_by_two_drivers_does_not_pick_the_wrong_one():

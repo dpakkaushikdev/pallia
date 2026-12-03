@@ -1,4 +1,4 @@
-"""EEE-Taxi Uber & Rapido earnings and the Driver Revenue report."""
+"""Uber and Rapido in the EEE-Taxi MIS (one row a driver a day) and the Driver Revenue report."""
 import io
 from datetime import date, datetime
 
@@ -13,10 +13,15 @@ from app.services.auth import get_password_hash
 from app.services.eee_taxi_challans import Masters
 from app.services.eee_taxi_drivers import DriverRow
 from app.services.eee_taxi_earnings import RAPIDO, UBER, Found, driver_key, month_range, place, read_uber_file, uber_days
+from app.services.eee_taxi_mis import MIS_COLUMNS, parse_trip
+from app.services.eee_taxi_mis_platforms import hours_number, same_driver, save_days
+from app.services.eee_taxi_mis_query import fare_by_driver
 from app.services.eee_taxi_revenue_report import REPORT_COLUMNS
+from scripts.move_earnings_to_mis import as_found
 from scripts.load_revenue_workbook import fix_day, read_sheet, sheet_month
 
 API = "/api/eee-taxi/revenue"
+MIS = "/api/eee-taxi/mis"
 DRIVERS = [DriverRow(name="TEST DRIVER", truein_id="EEED/VK/9001", mobile="9000000001", status="Active"),
            DriverRow(name="SECOND DRIVER", truein_id="EEED/VK/9002", mobile="9000000002", status="Active")]
 UBER_HEAD = ("Driver first name,Driver surname,Driver Email,Driver Phone,Total Earnings,Earnings / hr,Cash Collected,Trips / hr,"
@@ -83,11 +88,33 @@ def test_the_workbooks_sheets_are_read_by_their_own_month_and_turned_dates_put_r
     assert refused == ["Nov-26 row 4: date datetime.datetime(2026, 3, 5, 0, 0)"]   # corporate only is not a row; a wrong month is refused
 
 
+# ---- the MIS row of a driver's day ----
+
+def test_the_mis_keeps_its_columns_and_has_two_more_at_the_end_for_uber_and_rapido():
+    assert [heading for _, heading in MIS_COLUMNS][-3:] == ["B2C payment Status", "Cash Collected", "No of Trips"]
+    assert len(MIS_COLUMNS) == 42
+
+    day = parse_trip({"date": "2026-11-02", "company_name": "repido", "trip_fare": "937", "driver_hours": "3.27",
+                      "no_of_trips": "4", "cash_collected": "120.50"})
+    trip = parse_trip({"date": "2026-11-02", "company_name": "MMT", "trip_fare": "937", "no_of_trips": "4", "cash_collected": "9",
+                       "platform_details": {"hours_on_trip": 1.0}})
+
+    assert (day.company_name, day.status, day.missing, day.no_of_trips, day.cash_collected) == ("Rapido", "Closed", [], "4", "120.5")
+    assert parse_trip({"date": "2026-11-02", "company_name": "Uber"}).missing == ["Trip Fare"]
+    # A corporate trip has neither column, and still needs its drop time and kms.
+    assert (trip.no_of_trips, trip.cash_collected, trip.platform_details, trip.status) == ("", "", {}, "Open")
+    assert hours_number("4.61") == 4.61 and hours_number("4:30") == 4.5 and hours_number("") == 0 and hours_number("soon") == 0
+    assert same_driver({"driver_id": "eeed-vk-9001"}, {"driver_id": "EEED/VK/9001", "driver_contact": "1"})
+    assert same_driver({"driver_contact": "9111111111"}, {"driver_id": "EEED/VK/9005", "driver_contact": "09111111111"})
+    assert not same_driver({"driver_id": "EEED/VK/9001"}, {"driver_id": "EEED/VK/9002"}) and not same_driver({}, {})
+
+
 # ---- the API ----
 
 def _clear(db):
     db.query(EeeTaxiPlatformEarning).delete()
     db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.id.like("revenue-test-%")).delete(synchronize_session=False)
+    db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.company_name.in_(("Uber", "Rapido"))).delete(synchronize_session=False)
     db.query(EeeTaxiDriverMaster).delete()
     db.query(EeeTaxiVehicleMaster).delete()
 
@@ -117,41 +144,53 @@ def _headers(client, email="revenue-user@test.com", permissions=("eee_taxi",)):
 
 
 def _upload(client, headers, dry_run=False, name=UBER_NAME, content=UBER_FILE, day=""):
-    return client.post(f"{API}/uber/upload", headers=headers, files={"file": (name, content, "text/csv")},
+    return client.post(f"{MIS}/upload-uber", headers=headers, files={"file": (name, content, "text/csv")},
                        data={"dry_run": "true" if dry_run else "false", "day": day})
 
 
 def _rapido(**more):
-    return {"platform": "rapido", "day": "2026-11-02", "driver_id": "EEED/VK/9001", "earnings": 937, "hours": 3.27, "trips": 4, **more}
+    """A driver's Rapido day, as typed in the MIS's New trip form."""
+    return {"date": "2026-11-02", "company_name": "Rapido", "driver_id": "EEED/VK/9001", "trip_fare": "937", "driver_hours": "3.27",
+            "no_of_trips": "4", **more}
 
 
-def test_earnings_are_for_eee_taxi_users(client):
-    assert client.get(f"{API}/earnings?month=2026-11").status_code == 401
+def _days(client, headers, company="Uber"):
+    """The MIS rows of a platform in November, by driver name."""
+    body = client.get(MIS, params={"date_from": "2026-11-01", "date_to": "2026-11-30", "company": company}, headers=headers).json()
+    return {trip["driver_name"]: trip for trip in body["trips"]}
+
+
+def test_uber_and_the_report_are_for_eee_taxi_users(client):
     other = _headers(client, "revenue-other@test.com", permissions=("billing",))
-    assert client.get(f"{API}/earnings?month=2026-11", headers=other).status_code == 403
+
+    assert client.get(f"{API}/report?month=2026-11").status_code == 401
     assert client.get(f"{API}/report?month=2026-11", headers=other).status_code == 403
     assert _upload(client, other).status_code == 403
+    assert client.get(f"{API}/earnings?month=2026-11", headers=_headers(client)).status_code == 404   # the old page is gone
 
 
-def test_ubers_file_is_checked_first_then_saved_and_a_second_upload_changes_nothing(client):
+def test_ubers_file_is_checked_first_then_saved_as_mis_rows_and_a_second_upload_changes_nothing(client):
     headers = _headers(client)
 
     check = _upload(client, headers, dry_run=True).json()
 
     assert (check["dry_run"], check["day"], check["day_from_name"], check["read"], check["added"]) == (True, "2026-11-02", True, 2, 2)
     assert check["amount"] == 1065.8 and check["not_in_master"] == ["SOMEONE (9111111111)"]
-    assert client.get(f"{API}/earnings?month=2026-11", headers=headers).json()["rows"] == []   # only a check
+    assert _days(client, headers) == {}   # only a check
 
     saved = _upload(client, headers).json()
     again = _upload(client, headers).json()
     changed = _upload(client, headers, content=UBER_FILE.replace(b"785.87", b"800.00")).json()
 
     assert (saved["added"], again["added"], again["same"], changed["updated"], changed["same"]) == (2, 0, 2, 1, 1)
-    body = client.get(f"{API}/earnings?month=2026-11", headers=headers).json()
-    rows = {row["driver_name"]: row for row in body["rows"]}
-    assert rows["TEST DRIVER"]["driver_id"] == "EEED/VK/9001" and rows["TEST DRIVER"]["earnings"] == 800.0
-    assert (rows["SOMEONE"]["driver_id"], rows["SOMEONE"]["driver_phone"], rows["SOMEONE"]["trips"]) == ("", "9111111111", 1)
-    assert [driver["id"] for driver in body["drivers"]] == ["EEED/VK/9002", "EEED/VK/9001"]
+    rows = _days(client, headers)
+    mine, other = rows["TEST DRIVER"], rows["SOMEONE"]
+    assert (mine["driver_id"], mine["driver_contact"], mine["trip_fare"], mine["total_trip_fare"]) == ("EEED/VK/9001", "9000000001", "800", "800")
+    assert (mine["driver_hours"], mine["no_of_trips"], mine["cash_collected"], mine["status"]) == ("4.61", "5", "0", "Closed")
+    assert (mine["duty_closed_by"], mine["source"], mine["issues"]) == ("revenue-user@test.com", "uber_upload", [])   # no cab is not a problem
+    assert mine["platform_details"]["hours_on_trip"] == 1.1 and "cash_collected" not in mine["platform_details"]
+    assert (other["driver_id"], other["driver_contact"], other["no_of_trips"], other["cash_collected"]) == ("", "9111111111", "1", "284.92")
+    assert other["issues"] == ["Driver not in driver master"]
 
 
 def test_a_driver_saved_before_the_master_had_him_is_one_row_once_the_master_does(client):
@@ -163,12 +202,12 @@ def test_a_driver_saved_before_the_master_had_him_is_one_row_once_the_master_doe
         db.commit()
 
     again = _upload(client, headers).json()
-    typed = client.post(f"{API}/earnings", json=_rapido(platform="uber", driver_id="EEED/VK/9005"), headers=headers)
+    typed = client.post(MIS, json=_rapido(company_name="Uber", driver_id="EEED/VK/9005"), headers=headers)
 
     assert (again["added"], again["updated"], again["same"], again["not_in_master"]) == (0, 1, 1, [])
-    rows = client.get(f"{API}/earnings?month=2026-11", headers=headers).json()["rows"]
-    assert sorted((row["driver_name"], row["driver_id"]) for row in rows) == [("SOME ONE", "EEED/VK/9005"), ("TEST DRIVER", "EEED/VK/9001")]
-    assert typed.status_code == 409   # he has his Uber row for the day already
+    assert sorted((name, trip["driver_id"]) for name, trip in _days(client, headers).items()) == [
+        ("SOME ONE", "EEED/VK/9005"), ("TEST DRIVER", "EEED/VK/9001")]
+    assert typed.status_code == 409 and "one row a driver a day" in typed.json()["detail"]   # he has his Uber row for the day
 
 
 def test_a_file_that_is_not_one_day_of_uber_is_refused(client):
@@ -189,27 +228,58 @@ def test_a_file_that_is_not_one_day_of_uber_is_refused(client):
     assert odd.status_code == 400 and "Row 2" in odd.json()["detail"] and "not a number" in odd.json()["detail"]
 
 
-def test_rapido_is_typed_in_for_a_driver_of_the_master_once_a_day(client):
+def test_rapido_is_a_client_of_the_new_trip_form_with_one_row_a_driver_a_day(client):
     headers = _headers(client)
+    assert {"Uber", "Rapido"} <= set(client.get(f"{MIS}/lookups", headers=headers).json()["companies"])
 
-    added = client.post(f"{API}/earnings", json=_rapido(), headers=headers)
+    added = client.post(MIS, json=_rapido(), headers=headers)
 
     assert added.status_code == 201
     row = added.json()
-    assert (row["driver_name"], row["driver_phone"], row["earnings"], row["hours"], row["trips"]) == ("TEST DRIVER", "9000000001", 937.0, 3.27, 4)
-    assert client.post(f"{API}/earnings", json=_rapido(), headers=headers).status_code == 409             # the same day again
-    assert client.post(f"{API}/earnings", json=_rapido(platform="uber"), headers=headers).status_code == 201   # Uber is its own row
-    assert client.post(f"{API}/earnings", json=_rapido(driver_id="EEED/VK/1"), headers=headers).status_code == 400
-    assert client.post(f"{API}/earnings", json=_rapido(day="2999-01-01"), headers=headers).status_code == 400
-    assert client.post(f"{API}/earnings", json=_rapido(earnings=-1), headers=headers).status_code == 422
-    assert client.post(f"{API}/earnings", json=_rapido(hours=30), headers=headers).status_code == 422
+    assert (row["driver_name"], row["driver_contact"], row["trip_fare"], row["driver_hours"], row["no_of_trips"]) == (
+        "TEST DRIVER", "9000000001", "937", "3.27", "4")
+    assert (row["status"], row["missing"], row["issues"], row["total_trip_fare"]) == ("Closed", [], [], "937")
+    assert client.post(MIS, json=_rapido(), headers=headers).status_code == 409                        # the same day again
+    assert client.post(MIS, json=_rapido(company_name="Uber"), headers=headers).status_code == 201     # Uber is its own row
+    assert client.post(MIS, json=_rapido(date="2026-11-03"), headers=headers).status_code == 201       # and so is the next day
+    assert client.post(MIS, json=_rapido(trip_fare="lots"), headers=headers).status_code == 422
 
-    changed = client.put(f"{API}/earnings/{row['id']}", json=_rapido(earnings=950, day="2026-11-03"), headers=headers)
+    changed = client.put(f"{MIS}/{row['id']}", json=_rapido(trip_fare="950", date="2026-11-04"), headers=headers)
+    clash = client.put(f"{MIS}/{row['id']}", json=_rapido(date="2026-11-03"), headers=headers)
 
-    assert changed.status_code == 200 and (changed.json()["earnings"], changed.json()["day"]) == (950.0, "2026-11-03")
-    assert client.delete(f"{API}/earnings/{row['id']}", headers=headers).status_code == 204
-    assert client.put(f"{API}/earnings/{row['id']}", json=_rapido(), headers=headers).status_code == 404
-    assert client.get(f"{API}/earnings?month=soon", headers=headers).status_code == 400
+    assert changed.status_code == 200 and (changed.json()["trip_fare"], changed.json()["date"]) == ("950", "2026-11-04")
+    assert clash.status_code == 409
+    listed = client.get(MIS, params={"date_from": "2026-11-01", "date_to": "2026-11-30", "view": "closed"}, headers=headers).json()
+    assert listed["total"] == 3 and listed["summary"]["need_fixing"] == 0   # closed on the fare alone, and no cab is not a problem
+
+
+def test_ubers_other_figures_stay_on_the_row_when_it_is_edited_in_the_form(client):
+    headers = _headers(client)
+    _upload(client, headers)
+    row = _days(client, headers)["TEST DRIVER"]
+    sent = {key: row[key] for key, _ in MIS_COLUMNS} | {"remarks": "checked"}   # what the form sends: the sheet's columns
+
+    changed = client.put(f"{MIS}/{row['id']}", json=sent, headers=headers).json()
+    again = _upload(client, headers).json()
+
+    assert changed["remarks"] == "checked" and changed["platform_details"] == row["platform_details"]
+    assert again["same"] == 2 and _days(client, headers)["TEST DRIVER"]["remarks"] == "checked"   # the file does not undo the remark
+
+
+def test_a_driver_put_right_by_hand_stays_when_the_file_is_uploaded_again(client):
+    headers = _headers(client)
+    _upload(client, headers)
+    row = _days(client, headers)["SOMEONE"]   # the master has nobody with the phone in Uber's file
+    sent = {key: row[key] for key, _ in MIS_COLUMNS} | {"driver_id": "EEED/VK/9002", "driver_name": "Second Driver"}
+
+    fixed = client.put(f"{MIS}/{row['id']}", json=sent, headers=headers).json()
+    again = _upload(client, headers, content=UBER_FILE.replace(b"279.93", b"300.00")).json()
+
+    assert (fixed["driver_name"], fixed["driver_contact"], fixed["platform_phone"], fixed["issues"]) == ("SECOND DRIVER", "9000000002", "9111111111", [])
+    assert (again["added"], again["updated"], again["same"], again["not_in_master"]) == (0, 1, 1, [])   # found again by the file's phone
+    rows = _days(client, headers)
+    assert sorted(rows) == ["SECOND DRIVER", "TEST DRIVER"]
+    assert (rows["SECOND DRIVER"]["driver_id"], rows["SECOND DRIVER"]["trip_fare"]) == ("EEED/VK/9002", "300")
 
 
 def _trip(number, driver_id, fare, day="2026-11-02", **more):
@@ -220,7 +290,7 @@ def _trip(number, driver_id, fare, day="2026-11-02", **more):
 def test_the_report_has_a_row_a_driver_a_day_with_uber_rapido_and_the_mis_together(client):
     headers = _headers(client)
     _upload(client, headers)
-    client.post(f"{API}/earnings", json=_rapido(), headers=headers)
+    client.post(MIS, json=_rapido(), headers=headers)
     with SessionLocal() as db:
         db.add_all([
             _trip(1, "eeed-vk-9001", "1000", pickup_time="09:00", drop_time="11:30"),
@@ -239,41 +309,73 @@ def test_the_report_has_a_row_a_driver_a_day_with_uber_rapido_and_the_mis_togeth
     mine = rows[("2026-11-02", "TEST DRIVER")]
     assert (mine["driver_code"], mine["driver_phone"]) == ("EEED/VK/9001", "9000000001")
     assert (mine["rapido_earning"], mine["rapido_hours"], mine["uber_earning"], mine["hours_online"], mine["trips_taken"]) == (937, 3.27, 785.87, 4.61, 5)
-    assert (mine["corporate_revenue"], mine["corporate_trips"], mine["corporate_hour"]) == (1500.5, 2, 4.5)
+    assert (mine["earnings_per_hour"], mine["hours_on_trip"], mine["confirmation_rate"]) == (170.62, 1.1, 0.14)   # Uber's own figures
+    assert (mine["corporate_revenue"], mine["corporate_trips"], mine["corporate_hour"]) == (1500.5, 2, 4.5)       # the two MMT trips only
     assert (mine["total_hours"], mine["total_revenue"], mine["eph"]) == (12.38, 3223.37, 260.37)
     assert (mine["bench"], mine["ot"], mine["bench_hour"], mine["truein_hours"], mine["ot_after"]) == (None, None, None, None, None)
     assert mine["updated_by"] == "revenue-user@test.com"
     second = rows[("2026-11-02", "SECOND DRIVER")]
     assert (second["driver_code"], second["corporate_revenue"], second["corporate_hour"], second["uber_earning"]) == ("EEED/VK/9002", 700, 0, 0)
-    assert rows[("2026-11-02", "SOMEONE")]["driver_code"] == "" and rows[("2026-11-03", "SECOND DRIVER")]["corporate_hour"] == 0   # a year-long trip
+    someone = rows[("2026-11-02", "SOMEONE")]
+    assert (someone["driver_code"], someone["cash_collected"], someone["corporate_trips"]) == ("", 284.92, 0)
+    assert rows[("2026-11-03", "SECOND DRIVER")]["corporate_hour"] == 0   # a year-long trip
     assert body["hired_left_out"] == {"trips": 1, "fare": 9000.0}
     assert body["totals"]["corporate_revenue"] == 2500.5 and body["totals"]["uber_earning"] == 1065.8 and body["totals"]["drivers"] == 3
     assert (body["totals"]["uber_days"], body["totals"]["rapido_days"], body["totals"]["no_code"]) == (1, 1, 1)
     assert [heading for _, heading in body["columns"]] == [heading for _, heading in REPORT_COLUMNS]
 
 
-def _earned(platform, day, key, earnings, trips=None):
-    return EeeTaxiPlatformEarning(platform=platform, day=date.fromisoformat(day), driver_key=key, earnings=earnings, hours=1,
-                                  trips=trips, source="manual", created_by="test")
+def _day(number, company, day, fare, trips=""):
+    return EeeTaxiMisTrip(id=f"revenue-test-{number}", company_name=company, trip_date=date.fromisoformat(day), source="manual",
+                          created_by="test", data={"driver_id": "EEED/VK/9001", "trip_fare": fare, "no_of_trips": trips})
 
 
-def test_the_mis_dashboard_adds_up_uber_and_rapido_for_its_year_and_month(client):
+def test_the_mis_dashboard_keeps_corporate_apart_and_adds_up_uber_and_rapido(client):
     headers = _headers(client)
     with SessionLocal() as db:
         db.add_all([
-            _earned(UBER, "2026-11-02", "A", 800.50, 5), _earned(UBER, "2026-11-30", "B", 200, 2),
-            _earned(UBER, "2026-12-01", "A", 100, 1), _earned(UBER, "2025-11-05", "A", 50, 1),
-            _earned(RAPIDO, "2026-11-02", "A", 300, 4), _earned(RAPIDO, "2026-11-03", "A", 150),   # no trip count kept
+            _day(1, "Uber", "2026-11-02", "800.50", "5"), _day(2, "Uber", "2026-11-30", "200", "2"),
+            _day(3, "Uber", "2026-12-01", "100", "1"), _day(4, "Uber", "2025-11-05", "50", "1"),
+            _day(5, "Rapido", "2026-11-02", "300", "4"), _day(6, "Rapido", "2026-11-03", "150"),   # no trip count kept
+            _trip(7, "EEED/VK/9001", "1000", drop_time="11:00", total_kms="40"), _trip(8, "EEED/VK/9002", "", day="2026-11-04"),
         ])
         db.commit()
-    read = lambda **params: client.get("/api/eee-taxi/mis/dashboard", params=params, headers=headers).json()   # noqa: E731
+    read = lambda **params: client.get(f"{MIS}/dashboard", params=params, headers=headers).json()   # noqa: E731
 
     november = read(year=2026, month=11)
 
     assert november["uber"] == {"earnings": 1000.5, "trips": 7, "entries": 2, "no_trip_count": 0}
     assert november["rapido"] == {"earnings": 450.0, "trips": 4, "entries": 2, "no_trip_count": 1}
+    assert (november["trips"], november["closed"], november["open"], november["trip_fare"], november["total_kms"]) == (2, 1, 1, 1000.0, 40.0)
     assert (read(year=2026)["uber"]["earnings"], read(month=11)["uber"]["earnings"], read()["uber"]["earnings"]) == (1100.5, 1050.5, 1150.5)
     assert read(year=2024)["rapido"] == {"earnings": 0.0, "trips": 0, "entries": 0, "no_trip_count": 0}
+    groups = client.get(f"{MIS}/summary", params={"group": "company_name", "date_from": "2026-11-01", "date_to": "2026-11-30"},
+                        headers=headers).json()["groups"]
+    assert {group["name"]: (group["trips"], group["open"]) for group in groups} == {"Uber": (7, 0), "Rapido": (4, 0), "MMT": (2, 1)}
+    with SessionLocal() as db:   # the salary sheet's revenue is Corp + Uber + Rapido, and its trips count the rides
+        earned = fare_by_driver(db, date(2026, 11, 1), date(2026, 11, 30))
+    assert earned["EEEDVK9001"] == {"fare": 2450.5, "trips": 12} and earned["EEEDVK9002"] == {"fare": 0.0, "trips": 1}
+
+
+def test_the_earnings_kept_on_the_old_page_move_into_the_mis_once(client):
+    headers = _headers(client)
+    kept = [
+        EeeTaxiPlatformEarning(platform=UBER, day=date(2026, 11, 2), driver_key="EEEDVK9001", driver_id="EEED/VK/9001", driver_name="Test Driver",
+                               driver_phone="9000000001", earnings=785.87, hours=4.61, trips=5, source="upload", created_by="first@test.com",
+                               details={"cash_collected": 120.0, "hours_on_trip": 1.1}),
+        EeeTaxiPlatformEarning(platform=RAPIDO, day=date(2026, 11, 2), driver_key="P9111111111", driver_name="Someone", driver_phone="9111111111",
+                               earnings=136, hours=1, trips=None, source="workbook", created_by="revenue-workbook"),
+    ]
+    with SessionLocal() as db:
+        masters = Masters.build(db)
+        first = save_days(db, [as_found(row) for row in kept], masters, "mover", "workbook")
+        again = save_days(db, [as_found(row) for row in kept], masters, "mover", "workbook")
+        db.commit()
+
+    assert (first["added"], again["added"], again["same"]) == (2, 0, 2)
+    uber, rapido = _days(client, headers)["TEST DRIVER"], _days(client, headers, "Rapido")["Someone"]
+    assert (uber["trip_fare"], uber["driver_hours"], uber["no_of_trips"], uber["cash_collected"]) == ("785.87", "4.61", "5", "120")
+    assert (rapido["trip_fare"], rapido["driver_hours"], rapido["no_of_trips"], rapido["driver_id"], rapido["status"]) == ("136", "1", "", "", "Closed")
 
 
 def test_the_report_downloads_as_excel_in_the_workbooks_columns(client):
@@ -290,3 +392,16 @@ def test_the_report_downloads_as_excel_in_the_workbooks_columns(client):
                                   "Total Hours", "Total Revenue", "OT", "EPH", "Updated By"]
     assert rows[1][0] == datetime(2026, 11, 2) and rows[1][1] == "SOMEONE" and rows[1][6] == 279.93 and rows[1][19] is None
     assert len(rows) == 3
+
+
+def test_the_mis_download_has_the_two_new_columns_last(client):
+    headers = _headers(client)
+    _upload(client, headers)
+
+    response = client.get(f"{MIS}/export", params={"date_from": "2026-11-02", "date_to": "2026-11-02", "company": "Uber"}, headers=headers)
+
+    rows = list(load_workbook(io.BytesIO(response.content)).active.iter_rows(values_only=True))
+    head = next(row for row in rows if "Cash Collected" in row)
+    someone = next(row for row in rows if "SOMEONE" in row)
+    assert head[-2:] == ("Cash Collected", "No of Trips") and head[7] == "Company Name"
+    assert (someone[7], someone[-2], someone[-1]) == ("Uber", 284.92, 1)

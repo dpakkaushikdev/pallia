@@ -1,17 +1,24 @@
 // EEE-Taxi MIS: the corporate trip log. Dispatchers book trips (open), closers fill in
 // fare, drop time and kms (closed). Uses $, $$, api, rcEsc, rcModal from index.html.
+// Uber and Rapido are in it too, with one row for a driver's whole day: Trip Fare is the day's
+// earnings, and the two last columns (Cash Collected, No of Trips) are filled for them only.
 
 // [key, label, kind]; kind is date, time, num, wide, company, auto, or list:<datalist id>.
 const MIS_SECTIONS = [
   ["dispatch", "Booking", [["date", "Date (pick-up date) *", "date"], ["company_name", "Company Name *", "company"], ["company_other", "Client name (for Others)"], ["route_no", "DS no/Route No"], ["dispatcher_name", "Dispatcher Name", "list:misDispatchers"], ["guest_name", "Guest Name", "wide"]]],
   ["dispatch", "Driver and cab", [["hired", "Cab and driver from", "hired"], ["driver_name", "Driver Name", "list:misDriverNames"], ["driver_id", "Driver ID (Truein)", "list:misDriverIds"], ["driver_contact", "Driver Cont No"], ["cab_no", "Cab No", "list:misCabs"]]],
   ["dispatch", "Route", [["pickup_address", "Pickup Address", "wide"], ["pickup_zone", "Pickup Zone", "list:misZones"], ["pickup_time", "Pick up Time", "time"], ["drop_location", "Drop Location", "wide"], ["drop_zone", "Drop Zone", "list:misZones"], ["hub_out", "Hub Out", "list:misHubs"]]],
-  ["closing", "Timing and distance", [["drop_time", "Drop Time", "time"], ["trip_end_date", "Trip End Date", "date"], ["trip_duration", "Trip Duration", "auto"], ["driver_hours", "Driver Hours", "num"], ["start_odometer", "Start Odometer", "num"], ["end_odometer", "End Odometer", "num"], ["total_kms", "Total kms", "num"], ["dead_run_kms", "Dead Run Kms", "num"], ["hub_in", "Hub In", "list:misHubIns"]]],
-  ["closing", "Charges", [["package", "Package (name or base price)", "list:misPackages"], ["extra_km_charges", "Km/Extra/Km Charges", "num"], ["extra_time_charges", "Time Extra/Time Charges", "num"], ["night_charge", "Night Charge 11pm to 5am", "num"], ["trip_fare", "Trip Fare", "num"], ["gst", "GST", "num"], ["mcd", "MCD", "num"], ["parking", "Parking", "num"], ["toll", "Toll", "num"], ["total_trip_fare", "Total Trip Fare", "auto"], ["cash_to_receive", "Cash to be Received", "num"], ["mmt_base_cost", "MMT Base Cost", "num"], ["mmt_prepaid_amount", "MMT Prepaid Amt", "num"]]],
+  ["closing", "Timing and distance", [["drop_time", "Drop Time", "time"], ["trip_end_date", "Trip End Date", "date"], ["trip_duration", "Trip Duration", "auto"], ["driver_hours", "Driver Hours", "num"], ["no_of_trips", "No of Trips (rides in the day)", "num"], ["start_odometer", "Start Odometer", "num"], ["end_odometer", "End Odometer", "num"], ["total_kms", "Total kms", "num"], ["dead_run_kms", "Dead Run Kms", "num"], ["hub_in", "Hub In", "list:misHubIns"]]],
+  ["closing", "Charges", [["package", "Package (name or base price)", "list:misPackages"], ["extra_km_charges", "Km/Extra/Km Charges", "num"], ["extra_time_charges", "Time Extra/Time Charges", "num"], ["night_charge", "Night Charge 11pm to 5am", "num"], ["trip_fare", "Trip Fare", "num"], ["gst", "GST", "num"], ["mcd", "MCD", "num"], ["parking", "Parking", "num"], ["toll", "Toll", "num"], ["total_trip_fare", "Total Trip Fare", "auto"], ["cash_to_receive", "Cash to be Received", "num"], ["cash_collected", "Cash Collected", "num"], ["mmt_base_cost", "MMT Base Cost", "num"], ["mmt_prepaid_amount", "MMT Prepaid Amt", "num"]]],
   ["closing", "Wrap-up", [["remarks", "Remarks", "wide list:misRemarks"], ["duty_closed_by", "Duty closed by"], ["b2c_payment_status", "B2C payment Status", "list:misPayments"]]],
 ];
 // Every column of the team's month sheet, in the sheet's order (Full sheet layout).
-const MIS_SHEET = [["date", "Date", "date"], ["dispatcher_name", "Dispatcher Name"], ["driver_id", "Driver ID"], ["driver_name", "Driver Name"], ["driver_contact", "Driver Cont No"], ["cab_no", "Cab No"], ["route_no", "DS no/Route No"], ["company_name", "Company Name"], ["guest_name", "Guest Name", "long"], ["pickup_address", "Pickup Address", "long"], ["pickup_zone", "Pickup Zone"], ["pickup_time", "Pick up Time"], ["drop_location", "Drop Location", "long"], ["drop_zone", "Drop Zone"], ["drop_time", "Drop Time"], ["trip_end_date", "Trip End Date", "date"], ["trip_duration", "Trip Duration"], ["hub_out", "Hub Out"], ["hub_in", "Hub In"], ["start_odometer", "Start Odometer", "num"], ["end_odometer", "End Odometer", "num"], ["total_kms", "Total kms", "num"], ["dead_run_kms", "Dead Run Kms", "num"], ["package", "Package"], ["extra_km_charges", "Km/Extra/Km Charges", "num"], ["extra_time_charges", "Time Extra/Time Charges", "num"], ["night_charge", "Night Charge 11pm to 5am", "num"], ["trip_fare", "Trip Fare", "num"], ["gst", "GST", "num"], ["mcd", "MCD", "num"], ["parking", "Parking", "num"], ["toll", "Toll", "num"], ["total_trip_fare", "Total Trip Fare", "num"], ["driver_hours", "Driver Hours", "num"], ["cash_to_receive", "Cash to be Recieved", "num"], ["remarks", "Remarks", "long"], ["mmt_base_cost", "MMT Base Cost", "num"], ["mmt_prepaid_amount", "MMT Peripaid Amt", "num"], ["duty_closed_by", "Duty closed by"], ["b2c_payment_status", "B2C payment Status"]];
+const MIS_SHEET = [["date", "Date", "date"], ["dispatcher_name", "Dispatcher Name"], ["driver_id", "Driver ID"], ["driver_name", "Driver Name"], ["driver_contact", "Driver Cont No"], ["cab_no", "Cab No"], ["route_no", "DS no/Route No"], ["company_name", "Company Name"], ["guest_name", "Guest Name", "long"], ["pickup_address", "Pickup Address", "long"], ["pickup_zone", "Pickup Zone"], ["pickup_time", "Pick up Time"], ["drop_location", "Drop Location", "long"], ["drop_zone", "Drop Zone"], ["drop_time", "Drop Time"], ["trip_end_date", "Trip End Date", "date"], ["trip_duration", "Trip Duration"], ["hub_out", "Hub Out"], ["hub_in", "Hub In"], ["start_odometer", "Start Odometer", "num"], ["end_odometer", "End Odometer", "num"], ["total_kms", "Total kms", "num"], ["dead_run_kms", "Dead Run Kms", "num"], ["package", "Package"], ["extra_km_charges", "Km/Extra/Km Charges", "num"], ["extra_time_charges", "Time Extra/Time Charges", "num"], ["night_charge", "Night Charge 11pm to 5am", "num"], ["trip_fare", "Trip Fare", "num"], ["gst", "GST", "num"], ["mcd", "MCD", "num"], ["parking", "Parking", "num"], ["toll", "Toll", "num"], ["total_trip_fare", "Total Trip Fare", "num"], ["driver_hours", "Driver Hours", "num"], ["cash_to_receive", "Cash to be Recieved", "num"], ["remarks", "Remarks", "long"], ["mmt_base_cost", "MMT Base Cost", "num"], ["mmt_prepaid_amount", "MMT Peripaid Amt", "num"], ["duty_closed_by", "Duty closed by"], ["b2c_payment_status", "B2C payment Status"], ["cash_collected", "Cash Collected", "num"], ["no_of_trips", "No of Trips", "num"]];
+// Uber and Rapido: a row is a driver's whole day on the platform. These are the only fields such a row has;
+// the last two are shown for them alone.
+const MIS_PLATFORMS = ["Uber", "Rapido"];
+const MIS_PLATFORM_KEYS = ["date", "company_name", "dispatcher_name", "driver_name", "driver_id", "driver_contact", "cab_no", "driver_hours", "no_of_trips", "trip_fare", "total_trip_fare", "cash_collected", "remarks", "duty_closed_by"];
+const MIS_PLATFORM_ONLY = ["no_of_trips", "cash_collected"];
 const MIS_VIEWS = [["all", "All"], ["open", "Open"], ["closed", "Closed"], ["fix", "Needs fixing"], ["pipeline", "Pipeline"]];
 // [endpoint, button, button text, client] for each client file the page can read.
 const MIS_UPLOADS = { mmt: ["/upload-mmt", "#misUploadBtn", "Upload MMT file", "MMT"], mongodb: ["/upload-mongodb", "#misMongoBtn", "Upload MongoDB file", "MongoDB"] };
@@ -387,7 +394,7 @@ function misDeskRow(t, sr) {
     <td>${rcEsc(t.driver_name || "–")}<div class="meta">${rcEsc(t.driver_id || (t.hired ? "Hired" : ""))}</div></td>
     <td>${rcEsc(t.cab_no || "–")}</td><td>${rcEsc(t.route_no || "–")}</td>
     <td><b>${rcEsc(t.company_name)}</b>${t.company_other ? `<div class="meta">${rcEsc(t.company_other)}</div>` : ""}</td>
-    <td><div class="cut" title="${rcEsc(t.guest_name)}">${rcEsc(t.guest_name || "–")}</div></td>
+    <td><div class="cut" title="${rcEsc(t.guest_name)}">${rcEsc(t.guest_name || (MIS_PLATFORMS.includes(t.company_name) ? (t.no_of_trips ? `${t.no_of_trips} trips in the day` : "The day's total") : "–"))}</div></td>
     <td>${place(t.pickup_address, t.pickup_zone)}</td><td>${place(t.drop_location, t.drop_zone)}</td>
     ${misStatusCell(t)}
     <td class="mis-time">${rcEsc(t.drop_time)}<div class="meta">${rcEsc(t.trip_duration && t.drop_time ? t.trip_duration + " h" : "")}</div></td>
@@ -598,6 +605,82 @@ async function misUpload(input, kind = "mmt") {
   } catch (error) { misMessage("Upload failed: " + error.message); }
   finally { button.disabled = false; button.textContent = buttonText; }
 }
+// ── Uber's "driver performance" file: one day, one MIS row a driver. Checked first, added on confirming. ──
+function misUberSend(file, day, dryRun) {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("day", day || "");
+  form.append("dry_run", dryRun ? "true" : "false");
+  return api("/api/eee-taxi/mis/upload-uber", { method: "POST", body: form });
+}
+async function misUberPicked(input) {
+  const file = input.files[0];
+  input.value = "";
+  if (!file) return;
+  const button = $("#misUberBtn");
+  button.disabled = true;
+  button.textContent = "Checking…";
+  try { misUberReport(await misUberSend(file, "", true), file); }
+  catch (error) {
+    // A name that does not say the day: the day is asked for in the check window instead.
+    if (/Pick the date/.test(error.message)) misUberAskDay(file); else misMessage("Uber file: " + error.message);
+  }
+  finally { button.disabled = false; button.textContent = "Upload Uber file"; }
+}
+function misUberAskDay(file) {
+  _mis.uberFile = file;
+  $("#ueUploadTitle").textContent = "Which day is this file for?";
+  $("#ueUploadBody").innerHTML = '<p class="meta">The file\'s name does not say the day, and Uber\'s file has no dates inside.</p>';
+  $("#ueUploadDay").value = "";
+  $("#ueUploadDay").max = misIstToday();
+  $("#ueUploadDay").disabled = false;
+  $("#ueUploadAdd").classList.add("hidden");
+  $("#ueUploadModal").classList.remove("hidden");
+  $("#ueUploadDay").focus();
+}
+async function misUberDay() {   // the day was corrected: the file is checked again for that day
+  if (!_mis.uberFile || !$("#ueUploadDay").value) return;
+  try { misUberReport(await misUberSend(_mis.uberFile, $("#ueUploadDay").value, true), _mis.uberFile); }
+  catch (error) { $("#ueUploadBody").innerHTML = `<p class="ch-error" role="alert">${rcEsc(error.message)}</p>`; $("#ueUploadAdd").classList.add("hidden"); }
+}
+function misUberReport(report, file) {
+  _mis.uberFile = report.dry_run ? file : null;
+  const lines = [
+    ["Drivers online in the file", report.read],
+    ["Uber earnings in the file", misMoney(report.amount)],
+    [report.dry_run ? "New rows to add to the MIS" : "Rows added to the MIS", report.added],
+    [report.dry_run ? "Already in the MIS for this day, to be updated" : "Rows updated", report.updated],
+    ["Already in the MIS and the same", report.same],
+    ["Driver not found in the driver master", report.not_in_master.length],
+  ];
+  $("#ueUploadTitle").textContent = report.dry_run ? "Check before adding" : "Uber added to the MIS";
+  $("#ueUploadBody").innerHTML = `<p class="meta">One MIS row a driver for the day, with Uber as the client: Trip Fare is the day's earnings, Driver Hours the hours online, and No of Trips and Cash Collected are filled.</p>
+    <ul class="ch-report">${lines.map(([label, value]) => `<li><span>${label}</span><b>${rcEsc(String(value))}</b></li>`).join("")}</ul>`
+    + (report.not_in_master.length ? `<p class="meta">Not in the driver master (matched by phone): ${rcEsc(report.not_in_master.join(", "))}. They are still added, without a Driver ID, and show under Needs fixing.</p>` : "")
+    + (report.dry_run && !report.day_from_name ? '<p class="meta">This day was picked by hand: make sure it is the day the file is for.</p>' : "");
+  $("#ueUploadDay").value = report.day;
+  $("#ueUploadDay").max = misIstToday();
+  $("#ueUploadDay").disabled = !report.dry_run;
+  $("#ueUploadAdd").classList.toggle("hidden", !report.dry_run || !(report.added + report.updated));
+  $("#ueUploadAdd").textContent = `Add for ${misDmy(report.day)}`;
+  $("#ueUploadModal").classList.remove("hidden");
+  $("#ueUploadClose").focus();
+}
+async function misUberAdd() {
+  if (!_mis.uberFile) return;
+  $("#ueUploadAdd").disabled = true;
+  try {
+    const report = await misUberSend(_mis.uberFile, $("#ueUploadDay").value, false);
+    // Move the filters so the day's Uber rows are on screen.
+    misUseDates(!_mis.from || report.day < _mis.from ? report.day : _mis.from, _mis.to && report.day > _mis.to ? report.day : _mis.to);
+    if (!["", "Uber"].includes($("#misCompany").value)) $("#misCompany").value = "";
+    _mis.page = 1;
+    await misReload();
+    misUberReport(report, null);
+  } catch (error) { $("#ueUploadBody").insertAdjacentHTML("beforeend", `<p class="ch-error" role="alert">${rcEsc(error.message)}</p>`); }
+  finally { $("#ueUploadAdd").disabled = false; }
+}
+function misUberClose() { $("#ueUploadModal").classList.add("hidden"); _mis.uberFile = null; }
 async function misExport() {
   const params = misQuery();
   if (_mis.view === "open") params.set("status", "Open");
@@ -665,7 +748,7 @@ function misField([key, label, kind = ""], value) {
   const type = kind === "date" || kind === "time" ? kind : "text";
   const list = (kind.match(/list:(\w+)/) || [])[1];
   const attrs = (list ? ` list="${list}"` : "") + (kind === "num" ? ' inputmode="decimal"' : "") + (kind === "auto" ? ' readonly tabindex="-1" placeholder="Worked out for you"' : "");
-  const hinted = ["driver_name", "cab_no", "night_charge", "trip_fare", "total_kms"].includes(key) ? `<span class="field-hint" data-hint="${key}"></span>` : "";
+  const hinted = ["driver_name", "cab_no", "night_charge", "trip_fare", "total_kms", "driver_hours"].includes(key) ? `<span class="field-hint" data-hint="${key}"></span>` : "";
   return `<label class="${wide}">${rcEsc(label)}<input type="${type}" data-m="${key}"${attrs} value="${rcEsc(value || "")}" autocomplete="off">${hinted}</label>`;
 }
 // "+ Add new client…" in the Company Name list: the name joins the list for every dispatcher.
@@ -706,6 +789,17 @@ function misRecalc(form, base, changed = "") {
   const input = key => form.querySelector(`[data-m="${key}"]`);
   misSyncDates(form);
   let v = { ...base, ...misFormValues(form) };
+  // Uber or Rapido: only the fields a driver's day has are shown, and the two that are theirs alone.
+  const platform = MIS_PLATFORMS.includes(v.company_name);
+  form.querySelectorAll("[data-m]").forEach(field => {
+    const key = field.dataset.m;
+    if (MIS_PLATFORM_ONLY.includes(key)) field.closest("label").style.display = platform ? "" : "none";
+    else if (!MIS_PLATFORM_KEYS.includes(key)) field.closest("label").style.display = platform ? "none" : "";
+  });
+  if (platform && input("hired")) input("hired").value = "";
+  if (platform && form.querySelector(".mis-later")) form.querySelector(".mis-later").open = true;
+  misHint(form, "driver_hours", platform ? (v.company_name === "Uber" ? "Hours online" : "Total login time") + ", in hours: 4.5 or 4:30" : "");
+  v = { ...base, ...misFormValues(form) };
   const other = input("company_other");
   if (other) other.closest("label").style.display = v.company_name === "Others" ? "" : "none";
   // A hired cab and driver have no Truein ID and are not in the masters, so nothing is checked.
@@ -723,7 +817,7 @@ function misRecalc(form, base, changed = "") {
     const parts = MIS_FARE_PARTS.map(key => v[key]).filter(x => x !== "" && Number.isFinite(Number(x)));
     const sum = parts.reduce((s, x) => s + Number(x), 0);
     if (parts.length && sum > 0 && (!fareInput.value || fareInput.dataset.auto === "1")) { fareInput.value = misTrim(sum); fareInput.dataset.auto = "1"; }
-    misHint(form, "trip_fare", fareInput.dataset.auto === "1" ? "Package + extras + night charge. Type over it to change." : "");
+    misHint(form, "trip_fare", platform ? `The day's earnings on ${v.company_name}` : fareInput.dataset.auto === "1" ? "Package + extras + night charge. Type over it to change." : "");
     const hour = v.pickup_time ? Number(v.pickup_time.slice(0, 2)) : -1;
     misHint(form, "night_charge", (hour >= 23 || (hour >= 0 && hour < 5)) && !v.night_charge ? "Pick-up is in night hours" : "", false);
   }
@@ -741,7 +835,9 @@ function misRecalc(form, base, changed = "") {
     const plate = v.cab_no.toUpperCase().replace(/[^A-Z0-9]/g, "");
     misHint(form, "cab_no", !plate ? "" : _mis.lookups.cabs.includes(plate) ? "In the vehicle master" : "Not in the vehicle master", _mis.lookups.cabs.includes(plate));
   }
-  const missing = [["trip_fare", "Trip Fare"], ["drop_time", "Drop Time"], ["total_kms", "Total kms"]].filter(([key]) => !v[key]).map(([, label]) => label);
+  form.querySelectorAll("fieldset").forEach(set => { set.style.display = [...set.querySelectorAll("label")].some(label => label.style.display !== "none") ? "" : "none"; });
+  const needed = [["trip_fare", "Trip Fare"], ["drop_time", "Drop Time"], ["total_kms", "Total kms"]].slice(0, platform ? 1 : 3);
+  const missing = needed.filter(([key]) => !v[key]).map(([, label]) => label);
   const state = form.querySelector("[data-state]");
   state.className = "mis-state " + (missing.length ? "open" : "closed");
   state.textContent = missing.length ? `Will stay Open: needs ${missing.join(", ")}` : "Will be saved as Closed";
@@ -834,7 +930,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
         if (fare) fare.dataset.auto = "1";
         misRecalc(form, {});
         err.className = "mis-ok"; err.textContent = "Booked. Enter the next one.";
-        form.querySelector('[data-m="guest_name"]').focus();
+        form.querySelector(`[data-m="${MIS_PLATFORMS.includes(body.company_name) ? "driver_name" : "guest_name"}"]`).focus();
         return;
       }
       close();
@@ -855,6 +951,11 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
   form.addEventListener("change", e => {
     const key = e.target.dataset.m;
     if (key === "company_name" && e.target.value === "__new__") { misAddClient(e.target); return; }
+    // Switched to Uber or Rapido: what was typed in the fields a day does not have (package, GST, parking, ...) must not ride along hidden.
+    if (key === "company_name" && MIS_PLATFORMS.includes(e.target.value)) {
+      form.querySelectorAll("[data-m]").forEach(field => { if (!MIS_PLATFORM_KEYS.includes(field.dataset.m)) field.value = ""; });
+      if (fare && !fare.value) fare.dataset.auto = "0";
+    }
     if (["driver_id", "driver_name", "driver_contact"].includes(key)) misFillDriver(form, key);
     if (key === "cab_no") e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
     misRecalc(form, isNew ? {} : base);
@@ -876,7 +977,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
   });
   misRecalc(form, isNew ? {} : base);
   const firstMissing = ["drop_time", "total_kms", "trip_fare"].find(key => !values[key]);
-  const focusKey = isNew ? (values.company_name ? "guest_name" : "company_name") : closing ? (firstMissing === "total_kms" ? "start_odometer" : firstMissing || "drop_time") : firstMissing || "guest_name";
+  const focusKey = MIS_PLATFORMS.includes(values.company_name) ? (values.driver_name ? "trip_fare" : "driver_name") : isNew ? (values.company_name ? "guest_name" : "company_name") : closing ? (firstMissing === "total_kms" ? "start_odometer" : firstMissing || "drop_time") : firstMissing || "guest_name";
   (form.querySelector(`[data-m="${focusKey}"]`) || form.querySelector("[data-m]")).focus();
 }
 

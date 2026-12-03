@@ -1,8 +1,8 @@
-"""EEE-Taxi -> Uber & Rapido: what each driver earned on Uber and on Rapido, day by day.
+"""Reading what a driver earned on Uber or Rapido in a day, before it goes into the MIS.
 
 Uber's figures come from the "driver performance" file of its portal: one row a driver, no date inside (the day is
-in the file's name) and no Driver ID (the driver is found by phone in the driver master). Rapido's are typed in from
-its portal. A driver has one row a day on each platform; the Driver Revenue report reads them.
+in the file's name) and no Driver ID (the driver is found by phone in the driver master). Each day becomes one MIS
+row (``app.services.eee_taxi_mis_platforms``).
 """
 from __future__ import annotations
 
@@ -12,14 +12,9 @@ import re
 from itertools import islice
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from decimal import Decimal
-from typing import Literal
 
 from openpyxl import load_workbook
-from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy.orm import Session
 
-from app.models import EeeTaxiPlatformEarning as Earning
 from app.services.eee_taxi_challans import Masters, _digits, _squash
 from app.services.eee_taxi_mis import id_key
 
@@ -32,18 +27,6 @@ UBER_DETAILS = (("earnings_per_hour", "Earnings / hr"), ("cash_collected", "Cash
 UBER_NEEDED = ("Driver Phone", "Total Earnings", "Hours Online", "Trips Taken")
 MAX_FILE_ROWS = 2000
 MAX_FILE_COLUMNS = 40
-MAX_LIST_ROWS = 6000   # a month is about 900 rows
-
-
-class EarningIn(BaseModel):
-    """One driver's day on a platform, as typed in the form."""
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    platform: Literal["uber", "rapido"]
-    day: date
-    driver_id: str = Field(min_length=1, max_length=40)
-    earnings: float = Field(ge=0, le=1_000_000)
-    hours: float = Field(default=0, ge=0, le=24)
-    trips: int | None = Field(default=None, ge=0, le=500)
 
 
 @dataclass(frozen=True)
@@ -144,12 +127,7 @@ def read_uber_file(content: bytes, filename: str, day: date) -> list[Found]:
     return found
 
 
-# ---- saving ----
-
-def _same(row: Earning, item: Found) -> bool:
-    return (round(float(row.earnings or 0), 2) == round(item.earnings, 2) and round(float(row.hours or 0), 2) == round(item.hours, 2)
-            and row.trips == item.trips and (row.details or {}) == item.details)
-
+# ---- the same driver twice ----
 
 def _merged(first: Found, second: Found) -> Found:
     """Two rows for the same driver, day and platform in one file count as one."""
@@ -157,83 +135,6 @@ def _merged(first: Found, second: Found) -> Found:
     details = {key: round(first.details.get(key, 0) + second.details.get(key, 0), 2) for key in {**first.details, **second.details}}
     return Found(first.platform, first.day, first.name, first.phone, first.earnings + second.earnings, first.hours + second.hours,
                  trips, first.driver_id, details)
-
-
-def save_found(db: Session, items: list[Found], masters: Masters, editor: str, source: str) -> dict:
-    """Adds the rows that are new and updates those that changed; nothing is removed. The caller commits."""
-    wanted: dict[tuple, tuple[Found, str, str]] = {}
-    repeated = 0
-    for item in items:
-        driver_id, name = place(masters, item.driver_id, item.name, item.phone)
-        key = (item.platform, item.day, driver_key(driver_id, name, item.phone))
-        if key in wanted:
-            repeated += 1
-            item = _merged(wanted[key][0], item)
-        wanted[key] = (item, driver_id, name)
-    days = {key[1] for key in wanted}
-    stored = {(row.platform, row.day, row.driver_key): row
-              for row in (db.query(Earning).filter(Earning.day >= min(days), Earning.day <= max(days)) if days else [])}
-    report = {"read": len(items), "added": 0, "updated": 0, "same": 0, "repeated_in_file": repeated, "amount": 0.0, "not_in_master": []}
-    now = datetime.utcnow()
-    for key, (item, driver_id, name) in wanted.items():
-        row = stored.get(key)
-        if row is None and driver_id:
-            # Saved before the driver master had this driver, under the phone or the name: the same row, now placed.
-            row = stored.pop((item.platform, item.day, driver_key("", item.name, item.phone)), None)
-            if row is not None:
-                row.driver_key = key[2]
-        report["amount"] += item.earnings
-        if not driver_id:
-            report["not_in_master"].append(f"{name} ({_digits(item.phone) or 'no phone'})")
-        if row is not None and _same(row, item) and (row.driver_id or "") == driver_id:
-            report["same"] += 1
-            continue
-        if row is None:
-            row = Earning(platform=item.platform, day=item.day, driver_key=key[2], source=source, created_by=editor)
-            db.add(row)
-            report["added"] += 1
-        else:
-            report["updated"] += 1
-        row.driver_id, row.driver_name, row.driver_phone = driver_id or None, name[:120], _digits(item.phone)
-        row.earnings, row.hours = Decimal(str(round(item.earnings, 2))), Decimal(str(round(item.hours, 2)))
-        row.trips, row.details = item.trips, item.details
-        row.updated_by, row.updated_at = editor, now
-    report["amount"] = round(report["amount"], 2)
-    report["not_in_master"] = sorted(set(report["not_in_master"]))
-    return report
-
-
-def apply(row: Earning, data: EarningIn, masters: Masters, editor: str, today: date) -> None:
-    """Puts the form's values on a row. The driver must be in the driver master and the day not still to come."""
-    if data.day > today:
-        raise ValueError("That date is still to come.")
-    driver = masters.by_id.get(id_key(data.driver_id))
-    if driver is None:
-        raise ValueError("Pick the driver from the list: drivers come from the driver master.")
-    row.platform, row.day = data.platform, data.day
-    row.driver_id, row.driver_name, row.driver_key = driver.truein_id, driver.name, id_key(driver.truein_id)
-    row.driver_phone = _digits(driver.mobile)
-    row.earnings, row.hours, row.trips = Decimal(str(round(data.earnings, 2))), Decimal(str(round(data.hours, 2))), data.trips
-    # Uber's other columns came with its file; the two rates are worked out again from what was typed.
-    row.details = {**(row.details or {}), "earnings_per_hour": round(data.earnings / data.hours, 2) if data.hours else 0,
-                   "trips_per_hour": round((data.trips or 0) / data.hours, 2) if data.hours else 0} if data.platform == UBER else {}
-    row.updated_by, row.updated_at = editor, datetime.utcnow()
-
-
-def taken(db: Session, platform: str, day: date, driver_id: str, masters: Masters, but_not: str = "") -> bool:
-    """This driver already has a row for the day on the platform, under the Driver ID or, from before the driver
-    master had the driver, under one of the driver's phones."""
-    driver = masters.by_id.get(id_key(driver_id))
-    phones = [_digits(phone) for phone in ((driver.mobile, driver.alternate_mobile) if driver else ())]
-    keys = [id_key(driver_id), *(f"P{phone}" for phone in phones if len(phone) == 10)]
-    rows = db.query(Earning.id).filter(Earning.platform == platform, Earning.day == day, Earning.driver_key.in_(keys)).all()
-    return any(found != but_not for (found,) in rows)
-
-
-def row_response(row: Earning) -> dict:
-    return {"id": row.id, "platform": row.platform, "day": row.day.isoformat(), "driver_id": row.driver_id or "",
-            "driver_name": row.driver_name, "driver_phone": row.driver_phone, "earnings": float(row.earnings or 0),
-            "hours": float(row.hours or 0), "trips": row.trips, "source": row.source, "updated_by": row.updated_by or row.created_by}
 
 
 def month_range(month: str) -> tuple[date, date]:
@@ -244,12 +145,3 @@ def month_range(month: str) -> tuple[date, date]:
         raise ValueError("Pick a month.") from exc
     return start, (start.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
 
-
-def month_rows(db: Session, start: date, end: date) -> list[Earning]:
-    return (db.query(Earning).filter(Earning.day >= start, Earning.day <= end)
-            .order_by(Earning.day.desc(), Earning.platform, Earning.driver_name).limit(MAX_LIST_ROWS).all())
-
-
-def driver_list(masters: Masters) -> list[dict]:
-    drivers = sorted(masters.by_id.values(), key=lambda driver: driver.name.lower())
-    return [{"id": driver.truein_id, "name": driver.name, "active": driver.status != "Deactive"} for driver in drivers]
