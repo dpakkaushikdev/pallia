@@ -225,14 +225,13 @@ function misDashLabel() {
   if (month) return _mis.dashYear ? `${month} ${_mis.dashYear}` : `Every ${month}`;
   return _mis.dashYear ? `Year ${_mis.dashYear}` : "All trips so far";
 }
-// Uber's or Rapido's trips: entries kept without a number of trips (the old workbook had none for Rapido) are said, not counted as 0.
+// Uber's or Rapido's trips. No of Trips is not a required field (the user, 3 Dec 2026): a day without one adds
+// nothing to the count and is not pointed out.
 function misPlatformTrips(p) {
-  const known = p.entries > p.no_trip_count;
   return {
-    count: known ? misCount(p.trips) : "–",
-    line: !p.entries ? "No trips" : known ? `${misCount(p.trips)} trips` : "Trips not recorded",
-    note: !p.entries ? "Nothing entered for these dates" : !p.no_trip_count ? `From ${misCount(p.entries)} driver-days`
-      : known ? `${misCount(p.no_trip_count)} of ${misCount(p.entries)} entries have no trip count` : `${misCount(p.entries)} entries, none with a trip count`,
+    count: misCount(p.trips),
+    line: p.trips ? `${misCount(p.trips)} trips` : "",
+    note: p.entries ? `From ${misCount(p.entries)} driver-days` : "Nothing entered for these dates",
   };
 }
 function misDashCards(d) {
