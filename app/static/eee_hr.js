@@ -120,6 +120,13 @@ function hrIncentiveCell(row) {
   return `<span class="hr-pill ${cls}">${hrEsc(row.incentive_status)}${later}</span>${amount}<span class="hr-sub">${hrEsc(row.incentive_note)}</span>`;
 }
 
+// The quality and the senior driver incentive: earned or not, the amount, and why in a line.
+function hrBonusCell(status, amount, why) {
+  if (!status) return "–";
+  const earned = status === "Earned" ? ` <b>${hrMoney(amount)}</b>` : "";
+  return `<span class="hr-pill ${status.toLowerCase().replace(/ /g, "-")}">${hrEsc(status)}</span>${earned}<span class="hr-sub">${hrEsc(why)}</span>`;
+}
+
 // When each missed punch-out was clocked in, so HR can find the punch in Truein.
 function hrMissedCell(row) {
   if (!row.missed_punches.length) return "";
@@ -130,8 +137,9 @@ function hrMissedCell(row) {
 function hrRow(row) {
   // paid: has a total at all. salaried: on the hourly salary (a Part Time driver is paid, but by Trip Fare).
   const paid = row.total != null, salaried = row.base_salary != null;
+  // 35% of the Trip Fare of the driver's trips in the MIS: all of a Part Time driver's pay, an extra for Tata Play.
   const share = row.revenue_share != null
-    ? `<span class="hr-sub hr-nosalary">35% of ${hrMoney(row.trip_fare)} Trip Fare (${row.mis_trips} ${row.mis_trips === 1 ? "trip" : "trips"} in the MIS)</span>` : "";
+    ? `<b>${hrMoney(row.revenue_share)}</b><span class="hr-sub">of ${hrMoney(row.trip_fare)} · ${row.mis_trips} ${row.mis_trips === 1 ? "trip" : "trips"}</span>` : "–";
   const short = salaried && row.hours_short ? `<span class="hr-sub hr-short">${row.hours_short} short of ${row.hours_due}</span>`
     : `<span class="hr-sub">${salaried ? "of " + row.hours_due + " to work" : ""}</span>`;
   return `<tr class="${row.notes.length ? "hr-flag" : ""}">
@@ -144,7 +152,10 @@ function hrRow(row) {
     <td class="num">${salaried ? hrMoney(row.attendance_pay) : "–"}<span class="hr-sub">${salaried ? row.hours_paid + " h paid" : ""}</span></td>
     <td class="num">${salaried && row.ot_pay ? hrMoney(row.ot_pay) : "–"}<span class="hr-sub">${salaried && row.ot_hours ? row.ot_hours + " h at ₹60" : ""}</span></td>
     <td>${hrIncentiveCell(row)}</td>
-    <td class="num"><b>${hrMoney(row.total)}</b>${paid ? share : `<span class="hr-sub hr-nosalary">${hrEsc(row.no_salary || "")}</span>`}</td>
+    <td>${hrBonusCell(row.quality_status, row.quality, row.quality_note)}</td>
+    <td>${hrBonusCell(row.senior_status, row.senior, row.senior_note)}</td>
+    <td class="num">${share}</td>
+    <td class="num"><b>${hrMoney(row.total)}</b>${paid ? "" : `<span class="hr-sub hr-nosalary">${hrEsc(row.no_salary || "")}</span>`}</td>
     <td>${row.notes.map(note => `<span class="hr-note">${hrEsc(note)}</span>`).join("")}${hrMissedCell(row)}</td>
   </tr>`;
 }
@@ -164,20 +175,27 @@ function hrRender() {
     : totals.missed_punches
       ? " A missed punch-out is a day with an In and no Out: Truein counts it absent until the punch is corrected there. Correct it in Truein, then press Get data again."
       : "";
-  $("#hrAbout").textContent = about + rule + missed;
+  const challans = !sheet.challans_read
+    ? " The challan register could not be read just now, so the quality incentive is not decided: press Get data again."
+    : sheet.challans_without_driver
+      ? ` ${sheet.challans_without_driver} ${sheet.challans_without_driver === 1 ? "challan" : "challans"} in these dates name no driver from the master, so they count against nobody: name the driver on the Challans page.`
+      : "";
+  $("#hrAbout").textContent = about + rule + missed + challans;
   $("#hrSums").innerHTML = [
     ["", "Drivers", totals.drivers],
     ["", "Pay for hours", hrMoney(totals.attendance_pay)],
     ["", "Overtime (OT)", hrMoney(totals.ot_pay)],
-    ["", "Part time (35% of Trip Fare)", hrMoney(totals.revenue_share)],
+    ["", "35% of Trip Fare", hrMoney(totals.revenue_share)],
     ["", sheet.full_month ? "Attendance incentive" : "Attendance incentive (whole month only)", hrMoney(totals.incentive)],
+    ["", sheet.full_month ? "Quality incentive" : "Quality incentive (whole month only)", hrMoney(totals.quality)],
+    ["", sheet.full_month ? "Senior driver incentive" : "Senior driver incentive (whole month only)", hrMoney(totals.senior)],
     ["total", "Total", hrMoney(totals.total)],
     ["check", "Drivers to check", totals.to_check],
     [totals.missed_punches ? "check" : "", sheet.missed_punches_read ? "Missed punch-outs" : "Missed punch-outs (not read)",
       sheet.missed_punches_read ? totals.missed_punches : "–"],
   ].map(([cls, label, value]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b></div>`).join("");
   $("#hrCount").textContent = rows.length === sheet.rows.length ? `${rows.length} people` : `${rows.length} of ${sheet.rows.length} people`;
-  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="11" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
+  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="14" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
   hrFilterMarks();
 }
 

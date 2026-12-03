@@ -19,6 +19,13 @@ Rules, as HR gave them on 25 Nov 2026:
 - No salary for Daily Rental drivers (HR, 2 Dec 2026): they run our taxi on rent and pay us a fixed rent.
 - Part Time drivers are paid 35% of their Trip Fare in the MIS for the dates, and nothing else (HR, 2 Dec 2026):
   no base, no overtime, no incentive. Hired cabs' trips are nobody's.
+- Tata Play drivers get 35% of their Trip Fare in the MIS on top of their salary (HR, 3 Dec 2026).
+- Quality incentive (2,000; Tata Play 1,000): the attendance incentive must be earned and the driver must have
+  no challan in the month in the challan register. One kind is let off: a parking challan of up to 500.
+  Penalties are to count as well once they are kept in the system.
+- Senior driver incentive: 2,000 when the date of joining is a year old and the month's Trip Fare in the MIS is
+  65,000 or more; Tata Play 1,000 when the date of joining is a year old.
+  The three incentives are decided on a whole month only.
   Both are known by "Daily Rental" / "Part Time" in the person's department or category in Truein.
 
 A day with an In and no Out is counted absent by Truein until HR corrects the punch; those days are pointed
@@ -53,12 +60,19 @@ TATA_PLAY_ATTENDANCE_INCENTIVE = 1000
 TATA_PLAY, NIPS, STAFF, DRIVER = "Tata Play", "NIPS", "Staff", "Driver"
 PART_TIME = "Part Time"
 PART_TIME_SHARE = 35   # per cent of the driver's Trip Fare in the MIS
+TATA_PLAY_SHARE = 35   # per cent of a Tata Play driver's Trip Fare in the MIS, on top of the salary
+QUALITY_INCENTIVE, TATA_PLAY_QUALITY_INCENTIVE = 2000, 1000
+PARKING_CHALLAN_LET_OFF = 500   # a parking challan of up to this much does not cost the quality incentive
+SENIOR_INCENTIVE, TATA_PLAY_SENIOR_INCENTIVE = 2000, 1000
+SENIOR_TRIP_FARE = 65000        # the month's Trip Fare a driver (not Tata Play) needs for the senior incentive
 NO_SALARY = {
     "Staff": "Staff: not on the drivers' salary sheet",
     "Daily Rental": "Daily Rental: runs our taxi on rent and pays us, so no salary",
     PART_TIME: f"Part time: paid {PART_TIME_SHARE}% of Trip Fare, but the MIS could not be read just now",
 }
 EARNED, NOT_EARNED, ON_TRACK, MISSED, FULL_MONTH_NEEDED = "Earned", "Not earned", "On track", "Missed", "Full month needed"
+NOT_KNOWN = "Not known"   # what it rests on (the challan register, the MIS) could not be read
+WHOLE_MONTH = (FULL_MONTH_NEEDED, 0, "Decided on the whole month")
 
 EXCEL_COLUMNS = [
     ("name", "Name"), ("truein_id", "Truein ID"), ("group", "Group"), ("department", "Department"),
@@ -69,8 +83,10 @@ EXCEL_COLUMNS = [
     ("hours_due", "Hours to work for the days present"), ("hours_paid", "Hours paid"), ("hours_short", "Hours short"),
     ("attendance_pay", "Pay for hours"), ("ot_hours", "OT hours"), ("ot_pay", "OT pay"),
     ("mis_trips", "Trips in the MIS"), ("trip_fare", "Trip Fare in the MIS"),
-    ("revenue_share", f"{PART_TIME_SHARE}% of Trip Fare (Part Time)"), ("incentive_status", "Attendance incentive"),
-    ("incentive", "Attendance incentive amount"), ("total", "Total"),
+    ("revenue_share", f"{PART_TIME_SHARE}% of Trip Fare"), ("incentive_status", "Attendance incentive"),
+    ("incentive", "Attendance incentive amount"), ("challans", "Challans in the month"),
+    ("quality_status", "Quality incentive"), ("quality", "Quality incentive amount"),
+    ("senior_status", "Senior driver incentive"), ("senior", "Senior driver incentive amount"), ("total", "Total"),
     ("no_salary", "No salary because"), ("missed_punch_days", "Missed punch-outs"), ("to_check", "To check"),
 ]
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -167,8 +183,67 @@ def _incentive(present: float, days_over: int, target: int, offs: int, amount: i
     return MISSED, 0, f"{_tidy(days_off)} days off, {offs} allowed"
 
 
+def _joined(text: object) -> date | None:
+    """The date of joining as the driver master ('05/02/2024') or Truein ('2024-02-05') writes it."""
+    for layout in ("%d/%m/%Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(str(text or "").strip()[:10], layout).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _a_year_before(day: date) -> date:
+    try:
+        return day.replace(year=day.year - 1)
+    except ValueError:   # 29 February
+        return day.replace(year=day.year - 1, day=28)
+
+
+def _challan_counts(challan: dict) -> bool:
+    """False for the one challan that does not cost the quality incentive: a parking challan of up to 500."""
+    parking = "parking" in str(challan.get("offence") or "").lower()
+    return not (parking and _number(challan.get("amount")) <= PARKING_CHALLAN_LET_OFF)
+
+
+def _quality(group: str, attendance: str, challans: list[dict] | None, full_month: bool) -> tuple[str, int, str]:
+    """(status, amount, why) of the quality incentive. ``challans`` are the driver's in the month, None when the
+    register could not be read."""
+    if not full_month:
+        return WHOLE_MONTH
+    if attendance != EARNED:
+        return NOT_EARNED, 0, "Attendance incentive not earned"
+    if challans is None:
+        return NOT_KNOWN, 0, "The challan register could not be read"
+    counted = [challan for challan in challans if _challan_counts(challan)]
+    if counted:
+        return NOT_EARNED, 0, f"{len(counted)} challan{'s' if len(counted) > 1 else ''} in the month"
+    let_off = len(challans)
+    amount = TATA_PLAY_QUALITY_INCENTIVE if group == TATA_PLAY else QUALITY_INCENTIVE
+    return EARNED, amount, f"{let_off} parking challan{'s' if let_off > 1 else ''} of up to {PARKING_CHALLAN_LET_OFF} let off" if let_off else "No challans"
+
+
+def _senior(group: str, joined: date | None, end: date, fare: float | None, full_month: bool) -> tuple[str, int, str]:
+    """(status, amount, why) of the senior driver incentive. ``fare`` is the month's Trip Fare in the MIS, None
+    when the MIS could not be read."""
+    if not full_month:
+        return WHOLE_MONTH
+    if joined is None:
+        return NOT_EARNED, 0, "No date of joining"
+    if joined > _a_year_before(end):
+        return NOT_EARNED, 0, "Joined less than a year ago"
+    if group == TATA_PLAY:
+        return EARNED, TATA_PLAY_SENIOR_INCENTIVE, "Joined over a year ago"
+    if fare is None:
+        return NOT_KNOWN, 0, "The MIS could not be read"
+    if fare < SENIOR_TRIP_FARE:
+        return NOT_EARNED, 0, f"Trip Fare {fare:,.0f} of {SENIOR_TRIP_FARE:,}"
+    return EARNED, SENIOR_INCENTIVE, f"Trip Fare {fare:,.0f}"
+
+
 def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, int], start: date, end: date,
-         full_month: bool, running_today: bool, missed: list[dict], revenue: dict | None) -> dict:
+         full_month: bool, running_today: bool, missed: list[dict], revenue: dict | None,
+         challans: list[dict] | None) -> dict:
     truein_id = str(attendance.get("emp_id") or "").strip()
     group, notes, hour_notes = group_of(truein_id), [], []
     shift = driver.shift if driver else ""
@@ -220,12 +295,15 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
         "month_hours": target * hours, "base_salary": None, "hour_rate": None, "hours_due": None, "hours_paid": None,
         "hours_short": None, "attendance_pay": None, "ot_hours": None, "ot_pay": None,
         "incentive_status": "", "incentive_note": "", "incentive": None, "incentive_if_earned": None, "total": None,
+        "challans": len(challans) if challans is not None else None,
+        "quality_status": "", "quality_note": "", "quality": None, "senior_status": "", "senior_note": "", "senior": None,
     }
     if no_salary:
         return row
     if kind == PART_TIME:
         share = _rupees(Decimal(str(earned_in_mis.get("fare", 0.0))) * PART_TIME_SHARE / 100)
-        return {**row, "attendance_pay": 0, "ot_pay": 0, "incentive": 0, "revenue_share": share, "total": share}
+        return {**row, "attendance_pay": 0, "ot_pay": 0, "incentive": 0, "quality": 0, "senior": 0, "revenue_share": share,
+                "total": share}
     base = NIPS_BASE_SALARY if group == NIPS else BASE_SALARY
     month_hours = Decimal(target * hours)
     hour_rate = Decimal(base) / month_hours
@@ -238,20 +316,30 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
     due = min(Decimal(str(present)) * hours, month_hours)
     paid, overtime = min(worked, due), max(Decimal(0), worked - due)
     pay, ot_pay = _rupees(paid * hour_rate), _rupees(overtime * OT_RATE)
+    fare = earned_in_mis.get("fare", 0.0) if revenue is not None else None
+    quality_status, quality, quality_note = _quality(group, status, challans, full_month)
+    senior_status, senior, senior_note = _senior(group, _joined(driver.date_of_joining if driver else ""), end, fare, full_month)
+    # A Tata Play driver's trips in the MIS earn him 35% of their Trip Fare on top of the salary.
+    share = _rupees(Decimal(str(fare)) * TATA_PLAY_SHARE / 100) if group == TATA_PLAY and fare is not None else None
     return {**row, "base_salary": base, "hour_rate": float(hour_rate.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
             "hours_due": _hours(due), "hours_paid": _hours(paid), "hours_short": _hours(max(Decimal(0), due - worked)),
             "attendance_pay": pay, "ot_hours": _hours(overtime), "ot_pay": ot_pay,
             "incentive_status": status, "incentive_note": note, "incentive": earned, "incentive_if_earned": amount,
-            "total": pay + ot_pay + earned}
+            "quality_status": quality_status, "quality_note": quality_note, "quality": quality,
+            "senior_status": senior_status, "senior_note": senior_note, "senior": senior, "revenue_share": share,
+            "total": pay + ot_pay + earned + quality + senior + (share or 0)}
 
 
 def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dict], start: date, end: date,
-                 today: date, missed: dict[str, list[dict]] | None = None, revenue: dict[str, dict] | None = None) -> dict:
+                 today: date, missed: dict[str, list[dict]] | None = None, revenue: dict[str, dict] | None = None,
+                 challans: dict[str, list[dict]] | None = None) -> dict:
     """The sheet for ``start`` to ``end`` (both included, inside one month, ``end`` not after ``today``).
 
     ``missed`` is each person's missed punch-outs (``eee_taxi_punches.missed_punch_outs``); None when the
     punch log could not be read, which the sheet then says. ``revenue`` is each driver's Trip Fare and trips in
-    the MIS for the dates (``eee_taxi_mis_query.fare_by_driver``); None when the MIS could not be read."""
+    the MIS for the dates (``eee_taxi_mis_query.fare_by_driver``); None when the MIS could not be read.
+    ``challans`` is each driver's challans of the dates (``eee_taxi_challans.challans_by_driver``); None when
+    the register could not be read."""
     if end < start:
         raise ValueError("The From date is after the To date.")
     if (start.year, start.month) != (end.year, end.month):
@@ -277,17 +365,19 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
         best = max(other, attendance, key=lambda found: _number(found.get("present_days")))
         by_person[key] = {**best, "_two_sites": True}
     rows = [_row(attendance, by_id.get(key), hours_by_shift, start, end, full_month, running_today,
-                 (missed or {}).get(key, []), revenue)
+                 (missed or {}).get(key, []), revenue, None if challans is None else challans.get(key, []))
             for key, attendance in by_person.items()]
     rows.sort(key=lambda row: (row["group"] == STAFF, row["group"], row["name"].lower()))
     paid = [row for row in rows if row["total"] is not None]
     return {
         "from": start.isoformat(), "to": end.isoformat(), "month_days": month_days, "full_month": full_month,
         "running_today": running_today, "missed_punches_read": missed is not None, "revenue_read": revenue is not None,
+        "challans_read": challans is not None, "challans_without_driver": len((challans or {}).get("", [])),
         "rows": rows,
         "totals": {"drivers": len(paid), "attendance_pay": sum(row["attendance_pay"] for row in paid),
                    "ot_pay": sum(row["ot_pay"] for row in paid),
                    "revenue_share": sum(row["revenue_share"] or 0 for row in paid),
+                   "quality": sum(row["quality"] for row in paid), "senior": sum(row["senior"] for row in paid),
                    "incentive": sum(row["incentive"] for row in paid), "total": sum(row["total"] for row in paid),
                    "to_check": sum(1 for row in rows if row["notes"]),
                    "missed_punches": sum(len(row["missed_punches"]) for row in rows)},
@@ -323,6 +413,11 @@ def salary_workbook(sheet: dict) -> bytes:
                  f"Hours worked beyond those are overtime (OT) at Rs {OT_RATE} an hour.",
                  f"Part Time drivers are paid {PART_TIME_SHARE}% of their Trip Fare in the MIS for the dates, and nothing else. "
                  "Daily Rental drivers pay us rent and have no salary.",
+                 f"Tata Play drivers get {TATA_PLAY_SHARE}% of their Trip Fare in the MIS on top of their salary.",
+                 f"Quality incentive (Rs {QUALITY_INCENTIVE}; Tata Play Rs {TATA_PLAY_QUALITY_INCENTIVE}): the attendance incentive is "
+                 f"earned and the driver has no challan in the month. A parking challan of up to Rs {PARKING_CHALLAN_LET_OFF} is let off.",
+                 f"Senior driver incentive: Rs {SENIOR_INCENTIVE} when the date of joining is a year old and the month's Trip Fare "
+                 f"is Rs {SENIOR_TRIP_FARE} or more; Tata Play Rs {TATA_PLAY_SENIOR_INCENTIVE} when the date of joining is a year old.",
                  "Days to work = days of the month less weekly offs (8 when the driver's category in Truein is 15 hours, "
                  "4 otherwise).",
                  "The attendance incentive is decided on the whole month only." if not sheet["full_month"] else

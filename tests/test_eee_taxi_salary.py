@@ -125,7 +125,8 @@ def test_nips_drivers_have_a_base_of_21000():
 def test_tata_play_drivers_get_1000_for_attendance():
     row = _one(26, driver=_driver(truein_id="EEED/TP/9003"))
 
-    assert (row["group"], row["incentive"], row["total"]) == ("Tata Play", 1000, 21000)
+    # 20,000 + 1,000 for attendance + 1,000 as a senior driver (joined over a year ago; no Trip Fare is asked of Tata Play)
+    assert (row["group"], row["incentive"], row["senior"], row["total"]) == ("Tata Play", 1000, 1000, 22000)
 
 
 def test_hours_beyond_the_months_own_hours_are_overtime_too():
@@ -223,9 +224,86 @@ def test_a_part_time_driver_is_paid_35_percent_of_his_trip_fare_in_the_mis_and_n
 
     assert (part_time["trip_fare"], part_time["mis_trips"], part_time["revenue_share"], part_time["total"]) == (40001, 31, 14000, 14000)
     assert (part_time["no_salary"], part_time["base_salary"], part_time["ot_pay"], part_time["incentive"]) == ("", None, 0, 0)
-    assert (salaried["trip_fare"], salaried["revenue_share"], salaried["total"]) == (90000, None, 23000)   # the fare changes nothing for him
+    assert (salaried["trip_fare"], salaried["revenue_share"], salaried["senior"], salaried["total"]) == (90000, None, 2000, 25000)
+    assert (part_time["quality"], part_time["senior"]) == (0, 0)   # 35% is all a part-time driver gets
     assert (no_trips["revenue_share"], no_trips["total"], no_trips["no_salary"]) == (0, 0, "")
-    assert sheet["revenue_read"] is True and (sheet["totals"]["revenue_share"], sheet["totals"]["total"]) == (14000, 37000)
+    assert sheet["revenue_read"] is True and (sheet["totals"]["revenue_share"], sheet["totals"]["total"]) == (14000, 39000)
+
+
+def _full_month(present=26, driver=None, fare=None, challans=None, category="12 hours", **dates):
+    """One driver's row for November with the MIS and the challan register read."""
+    driver = driver or _driver()
+    key = driver.truein_id.replace("/", "")
+    revenue = {key: {"fare": float(fare), "trips": 40}} if fare is not None else {}
+    sheet = salary_sheet([_attendance(emp_id=driver.truein_id, present=present, category=category)], [driver], SHIFTS,
+                         dates.get("start", NOV_1), dates.get("end", NOV_30), dates.get("today", date(2026, 12, 1)),
+                         revenue=revenue, challans={key: challans or []})
+    return sheet["rows"][0]
+
+
+def _challan(offence="OVER SPEED", amount=2000):
+    return {"challan_no": "X1", "offence": offence, "amount": amount, "date": "2026-11-12"}
+
+
+def test_the_quality_incentive_needs_the_attendance_incentive_and_a_month_without_challans():
+    clean = _full_month()
+    with_challan = _full_month(challans=[_challan()])
+    absent_too_much = _full_month(present=20)
+    tata_play = _full_month(driver=_driver(truein_id="EEED/TP/9003"))
+
+    assert (clean["quality_status"], clean["quality"], clean["quality_note"], clean["challans"]) == ("Earned", 2000, "No challans", 0)
+    assert clean["total"] == 20000 + 3000 + 2000
+    assert (with_challan["quality_status"], with_challan["quality"], with_challan["quality_note"]) == ("Not earned", 0, "1 challan in the month")
+    assert with_challan["total"] == 23000 and with_challan["challans"] == 1
+    assert (absent_too_much["quality"], absent_too_much["quality_note"]) == (0, "Attendance incentive not earned")
+    assert tata_play["quality"] == 1000
+
+
+def test_a_parking_challan_of_up_to_500_does_not_cost_the_quality_incentive():
+    let_off = _full_month(challans=[_challan("Improper Parking", 500)])
+    dear_parking = _full_month(challans=[_challan("No Parking", 1000)])
+    cheap_but_not_parking = _full_month(challans=[_challan("Violating stop line", 500)])
+    both = _full_month(challans=[_challan("Improper Parking", 500), _challan(), _challan("Red Light Jumping", 5000)])
+
+    assert (let_off["quality"], let_off["quality_note"]) == (2000, "1 parking challan of up to 500 let off")
+    assert dear_parking["quality"] == 0 and cheap_but_not_parking["quality"] == 0
+    assert (both["quality"], both["quality_note"]) == (0, "2 challans in the month")
+
+
+def test_the_senior_incentive_needs_a_year_of_service_and_for_all_but_tata_play_65000_of_trip_fare():
+    senior = _full_month(fare=65000)
+    just_short = _full_month(fare=64999)
+    new_joiner = _full_month(driver=_driver(joined="15/12/2025"), fare=90000)
+    a_year_to_the_day = _full_month(driver=_driver(joined="30/11/2025"), fare=90000)
+    tata_play = _full_month(driver=_driver(truein_id="EEED/TP/9003"), fare=0)
+    tata_play_new = _full_month(driver=_driver(truein_id="EEED/TP/9003", joined="2026-06-01"), fare=0)
+    no_date = _full_month(driver=_driver(joined=""), fare=90000)
+
+    assert (senior["senior_status"], senior["senior"], senior["senior_note"]) == ("Earned", 2000, "Trip Fare 65,000")
+    assert (just_short["senior"], just_short["senior_note"]) == (0, "Trip Fare 64,999 of 65,000")
+    assert (new_joiner["senior"], new_joiner["senior_note"]) == (0, "Joined less than a year ago")
+    assert a_year_to_the_day["senior"] == 2000
+    assert (tata_play["senior"], tata_play_new["senior"], no_date["senior_note"]) == (1000, 0, "No date of joining")
+    assert senior["total"] == 20000 + 3000 + 2000 + 2000   # attendance, quality and senior
+
+
+def test_a_tata_play_driver_gets_35_percent_of_his_trip_fare_on_top_of_the_salary():
+    row = _full_month(driver=_driver(truein_id="EEED/TP/9003"), fare=10001)
+    vk = _full_month(fare=10001)
+
+    assert (row["trip_fare"], row["revenue_share"]) == (10001, 3500)
+    assert row["total"] == 20000 + 1000 + 1000 + 1000 + 3500   # salary, attendance, quality, senior, 35%
+    assert vk["revenue_share"] is None
+
+
+def test_part_of_a_month_decides_no_incentive_and_what_cannot_be_read_is_said_not_guessed():
+    part = _full_month(present=8, end=NOV_10, today=date(2026, 11, 15), fare=90000)
+    unread = salary_sheet([_attendance(present=26)], [_driver()], SHIFTS, NOV_1, NOV_30, date(2026, 12, 1))
+    row = unread["rows"][0]
+
+    assert (part["quality_status"], part["senior_status"], part["quality"], part["senior"]) == ("Full month needed", "Full month needed", 0, 0)
+    assert (unread["challans_read"], unread["revenue_read"]) == (False, False)
+    assert (row["quality_status"], row["senior_status"], row["challans"], row["total"]) == ("Not known", "Not known", None, 23000)
 
 
 def test_totals_add_up_and_a_range_across_two_months_is_refused():
@@ -233,8 +311,8 @@ def test_totals_add_up_and_a_range_across_two_months_is_refused():
     sheet = salary_sheet([_attendance(present=26), _attendance(emp_id="EEED/TP/9003", present=13)], drivers, SHIFTS,
                          NOV_1, NOV_30, date(2026, 12, 1))
 
-    assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "ot_pay": 0, "revenue_share": 0, "incentive": 3000,
-                               "total": 33000, "to_check": 0, "missed_punches": 0}
+    assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "ot_pay": 0, "revenue_share": 0, "quality": 0, "senior": 1000,
+                               "incentive": 3000, "total": 34000, "to_check": 0, "missed_punches": 0}
     with pytest.raises(ValueError, match="one month"):
         salary_sheet([], [], SHIFTS, date(2026, 10, 25), date(2026, 11, 5), date(2026, 12, 1))
 

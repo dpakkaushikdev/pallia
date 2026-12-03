@@ -10,6 +10,7 @@ const _ch = { rows: [], lookups: null, started: false, editing: null, file: null
 function chInit() {
   if (_ch.started) return;
   _ch.started = true;
+  chListen();
   chLoad();
 }
 
@@ -253,9 +254,11 @@ async function chAddFile() {
   finally { $("#chUploadAdd").disabled = false; }
 }
 
-// A message about what was wrong goes as soon as the form is being corrected.
-$("#chModal").addEventListener("input", () => { $("#chFormMessage").textContent = ""; });
-
-document.addEventListener("keydown", event => {
-  if (event.key === "Escape" && (!$("#chModal").classList.contains("hidden") || !$("#chUploadModal").classList.contains("hidden"))) chClose();
-});
+// Wired up from chInit, not as the script loads: $ is defined by the page's own script, which comes after this file.
+function chListen() {
+  // A message about what was wrong goes as soon as the form is being corrected.
+  $("#chModal").addEventListener("input", () => { $("#chFormMessage").textContent = ""; });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && (!$("#chModal").classList.contains("hidden") || !$("#chUploadModal").classList.contains("hidden"))) chClose();
+  });
+}

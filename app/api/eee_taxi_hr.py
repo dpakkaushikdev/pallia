@@ -16,6 +16,7 @@ from app.models import User
 from app.services import truein
 from app.services.auth import require_permission
 from app.services.eee_taxi_attendance import attendance_register
+from app.services.eee_taxi_challans import challans_by_driver
 from app.services.eee_taxi_driver_sync import sync_drivers, sync_if_stale
 from app.services.eee_taxi_drivers import get_driver_rows
 from app.services.eee_taxi_mis_query import IST_OFFSET, fare_by_driver, ist_today
@@ -56,6 +57,16 @@ def _revenue(db: Session, start: date, end: date) -> dict[str, dict] | None:
         return None
 
 
+def _challans(db: Session, start: date, end: date) -> dict[str, list[dict]] | None:
+    """Each driver's challans of the dates, for the quality incentive; None when the register cannot be read."""
+    try:
+        return challans_by_driver(db, start, end)
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.warning("Challan register not read for {} to {}: {}", start, end, exc)
+        return None
+
+
 def _sheet(db: Session, start_text: str, end_text: str) -> dict:
     start, end, today = _day(start_text, "From"), _day(end_text, "To"), ist_today()
     if start > today:
@@ -77,7 +88,8 @@ def _sheet(db: Session, start_text: str, end_text: str) -> dict:
         summary, shifts = truein.fetch_timesheet_summary(start, end), truein.fetch_shifts()
     except truein.TrueinError as exc:
         raise HTTPException(502, f"Attendance could not be read from Truein. {exc}") from exc
-    return salary_sheet(summary, drivers, shifts, start, end, today, _missed(start, end, today), _revenue(db, start, end))
+    return salary_sheet(summary, drivers, shifts, start, end, today, _missed(start, end, today), _revenue(db, start, end),
+                        _challans(db, start, end))
 
 
 @router.get("/salary")

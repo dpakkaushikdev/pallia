@@ -257,6 +257,23 @@ def test_done_typed_under_status_and_a_paid_note_both_mean_paid():
     assert (third.status, third.payment_note, third.paid) == ("Pending for Payment", "L- 22/03/2026", False)
 
 
+def test_the_salary_sheet_is_given_each_drivers_challans_of_the_month(client):
+    from app.services.eee_taxi_challans import challans_by_driver
+    headers = _headers(client)
+    for number, when, driver in (("C1", "2026-11-01T00:00", "EEED/VK/9001"), ("C2", "2026-11-30T23:59", "eeed-vk-9001"),
+                                 ("C3", "2026-12-01T00:00", "EEED/VK/9001"), ("C4", "2026-11-15T10:00", "EEED/VK/9002"),
+                                 ("C5", "2026-11-16T10:00", ""), ("C6", "", "EEED/VK/9001")):
+        assert client.post(API, json=_body(challan_no=number, offence_at=when, driver_id=driver), headers=headers).status_code == 201
+
+    with SessionLocal() as db:
+        found = challans_by_driver(db, date(2026, 11, 1), date(2026, 11, 30))
+
+    assert sorted(found) == ["", "EEEDVK9001", "EEEDVK9002"]
+    assert [challan["challan_no"] for challan in sorted(found["EEEDVK9001"], key=lambda c: c["challan_no"])] == ["C1", "C2"]
+    assert found["EEEDVK9002"] == [{"challan_no": "C4", "offence": "Red Light Jumping", "amount": 2000, "date": "2026-11-15"}]
+    assert len(found[""]) == 1   # no driver named: counts against nobody
+
+
 def test_a_file_that_is_not_a_challan_list_is_refused_plainly(client):
     headers = _headers(client)
 

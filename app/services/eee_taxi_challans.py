@@ -347,3 +347,17 @@ def import_challans(db: Session, found: list[tuple[ChallanIn, str]], masters: Ma
     return {**report, "vehicles_not_in_master": [{"vehicle_no": plate, "challans": count} for plate, count in no_vehicle.most_common()],
             "drivers_matched": drivers["matched"], "drivers_not_in_master": drivers["not_in_master"],
             "drivers_not_named": drivers["not_named"]}
+
+
+def challans_by_driver(db: Session, start: date, end: date) -> dict[str, list[dict]]:
+    """The challans whose offence fell on ``start`` to ``end``, by ``id_key`` of the driver named on them.
+    Those with no driver from the master are under "": they count against nobody until a driver is named.
+    Used by the HR salary sheet for the quality incentive."""
+    rows = db.query(EeeTaxiChallan.driver_id, EeeTaxiChallan.challan_no, EeeTaxiChallan.offence, EeeTaxiChallan.amount,
+                    EeeTaxiChallan.offence_at).filter(EeeTaxiChallan.offence_at >= datetime.combine(start, time.min),
+                                                      EeeTaxiChallan.offence_at <= datetime.combine(end, time.max)).all()
+    found: dict[str, list[dict]] = defaultdict(list)
+    for driver_id, challan_no, offence, amount, offence_at in rows:
+        found[id_key(driver_id or "")].append({"challan_no": challan_no, "offence": offence, "amount": amount,
+                                              "date": offence_at.date().isoformat()})
+    return dict(found)
