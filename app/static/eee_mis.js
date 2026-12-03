@@ -239,19 +239,24 @@ function misDashCards(d) {
   const uber = d.uber || none, rapido = d.rapido || none;
   const uberTrips = misPlatformTrips(uber), rapidoTrips = misPlatformTrips(rapido);
   const allTrips = misCount(d.trips + uber.trips + rapido.trips);
+  // Fixed monthly contracts (Tata Play ETS): corporate revenue that is no trip, so it is in the money and not in the trip rates.
+  const contracts = (d.contracts || []).filter(c => c.months);
+  const fixed = contracts.reduce((sum, c) => sum + c.revenue, 0), fixedBilled = contracts.reduce((sum, c) => sum + c.billing, 0);
+  const fixedText = contracts.map(c => `${c.name} ${misMoney(c.revenue)} (fixed ${misMoney(c.monthly)} a month${c.months > 1 ? `, ${c.months} months` : ""})`).join(" and ");
   const perKm = d.total_kms ? "₹" + (d.trip_fare / d.total_kms).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "–";
   const corpNote = `${misCount(d.closed)} closed · ${misCount(d.open)} open` + (d.pipeline ? ` (${misCount(d.pipeline)} in pipeline)` : "");
   // The top row adds up: Corp + Uber + Rapido = Total. The cards after it are about corporate trips only.
   return [
     ["lead top", "Total trips", allTrips, "", `Corp ${misCount(d.trips)} · Uber ${uberTrips.count} · Rapido ${rapidoTrips.count}`],
-    ["fare top", "Corp revenue", misMoney(d.trip_fare), `${misCount(d.trips)} trips`, `${corpNote}. Trip Fare before GST, MCD, parking and toll`],
+    ["fare top", "Corp revenue", misMoney(d.trip_fare + fixed), `${misCount(d.trips)} trips`, fixed ? `Trips ${misMoney(d.trip_fare)} (${corpNote}) + ${fixedText}. Before GST, MCD, parking and toll`
+      : `${corpNote}. Trip Fare before GST, MCD, parking and toll`],
     ["uber top", "Uber", misMoney(uber.earnings), uberTrips.line, uberTrips.note],
     ["rapido top", "Rapido", misMoney(rapido.earnings), rapidoTrips.line, rapidoTrips.note],
-    ["total top", "Total revenue", misMoney(d.trip_fare + uber.earnings + rapido.earnings), `${allTrips} trips`, "Corp + Uber + Rapido"],
+    ["total top", "Total revenue", misMoney(d.trip_fare + fixed + uber.earnings + rapido.earnings), `${allTrips} trips`, "Corp + Uber + Rapido"],
     ["km", "Corp kms", misCount(d.total_kms), "", d.closed ? `${misCount(d.total_kms / d.closed)} km per closed trip` : "No closed trips yet"],
-    ["rate", "Corp fare per km", perKm, "", "Corp revenue divided by corp kms"],
-    ["avg", "Average corp fare per trip", d.closed ? misMoney(d.trip_fare / d.closed) : "–", "", "Corp revenue divided by closed trips"],
-    ["billed", "Corp billing", misMoney(d.total_trip_fare), "", "Corp revenue with GST, MCD, parking and toll"],
+    ["rate", "Corp fare per km", perKm, "", "Fare of the corp trips divided by their kms"],
+    ["avg", "Average corp fare per trip", d.closed ? misMoney(d.trip_fare / d.closed) : "–", "", "Fare of the corp trips divided by the closed trips"],
+    ["billed", "Corp billing", misMoney(d.total_trip_fare + fixedBilled), "", "Corp revenue with GST, MCD, parking and toll" + (fixed ? `, of which ${contracts.map(c => c.name).join(" and ")} ${misMoney(fixedBilled)}` : "")],
   ].map(([tone, label, value, line, note]) =>
     `<div class="mis-card ${tone}"><span>${label}</span><b>${value}</b>${line ? `<em>${line}</em>` : ""}<small>${note}</small></div>`).join("");
 }

@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.models import EeeTaxiMisTrip as Trip
+from app.services.eee_taxi_contracts import contract_totals
 from app.services.eee_taxi_mis import CLOSING_KEYS, PLATFORM_CLOSING_KEYS, Crew, MasterIndex, id_key
 from app.services.eee_taxi_mis_zones import PLATFORMS
 
@@ -197,7 +198,8 @@ def dashboard(db: Session, year: int | None, month: int | None) -> dict:
     """Totals of one month, one year, one month across the years, or everything.
 
     Bookings still in the pipeline are open trips and are counted; ``pipeline`` says how many. The trips, kms
-    and fare are the corporate trips'; Uber and Rapido have their own totals under ``uber`` and ``rapido``.
+    and fare are the corporate trips'; Uber and Rapido have their own totals under ``uber`` and ``rapido``, and
+    the fixed monthly contracts (Tata Play ETS), which are no trips at all, theirs under ``contracts``.
     """
     period = _period(Trip.trip_date, year, month)
     conditions = [*period, not_(_is_platform())]
@@ -205,7 +207,7 @@ def dashboard(db: Session, year: int | None, month: int | None) -> dict:
     years = list(range(last.year, first.year - 1, -1)) if first else []
     in_pipeline = db.query(func.count(Trip.id)).filter(*conditions, Trip.in_pipeline.is_(True)).scalar()
     return {**_totals(db, conditions), "pipeline": in_pipeline, "years": years,
-            **_platform_totals(db, period)}
+            **_platform_totals(db, period), "contracts": contract_totals(year, month, ist_today())}
 
 
 def _period(column: ColumnElement, year: int | None, month: int | None) -> list[ColumnElement]:

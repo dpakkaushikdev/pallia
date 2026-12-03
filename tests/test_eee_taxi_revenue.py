@@ -11,6 +11,7 @@ from app.main import app
 from app.models import EeeTaxiDriverMaster, EeeTaxiMisTrip, EeeTaxiPlatformEarning, EeeTaxiVehicleMaster, User, UserRole
 from app.services.auth import get_password_hash
 from app.services.eee_taxi_challans import Masters
+from app.services.eee_taxi_contracts import CONTRACTS, contract_totals, months_counted
 from app.services.eee_taxi_drivers import DriverRow
 from app.services.eee_taxi_earnings import RAPIDO, UBER, Found, driver_key, month_range, place, read_uber_file, uber_days
 from app.services.eee_taxi_mis import MIS_COLUMNS, parse_trip
@@ -359,6 +360,25 @@ def test_the_mis_dashboard_keeps_corporate_apart_and_adds_up_uber_and_rapido(cli
     with SessionLocal() as db:   # the salary sheet's revenue is Corp + Uber + Rapido, and its trips count the rides
         earned = fare_by_driver(db, date(2026, 11, 1), date(2026, 11, 30))
     assert earned["EEEDVK9001"] == {"fare": 2450.5, "trips": 12} and earned["EEEDVK9002"] == {"fare": 0.0, "trips": 1}
+
+
+def test_a_fixed_monthly_contract_is_counted_for_each_month_from_its_first_to_this_one(client):
+    first, today = date(2026, 1, 1), date(2026, 12, 3)
+
+    assert months_counted(first, today, 2026, 11) == 1 and months_counted(first, today, 2026, 12) == 1   # the month in progress, in full
+    assert months_counted(first, today, 2026, None) == 12 and months_counted(first, today, None, None) == 12
+    assert months_counted(first, today, 2025, 12) == 0 and months_counted(first, today, 2027, 1) == 0 and months_counted(first, today, 2025, None) == 0
+    assert months_counted(first, date(2027, 2, 1), None, 1) == 2 and months_counted(first, date(2027, 2, 1), None, None) == 14
+    tata = CONTRACTS[0]
+    assert (tata.name, tata.basic, tata.billed, tata.billed - tata.tds) == ("Tata Play ETS", 1_000_000, 1_204_000, 1_183_520)
+    assert contract_totals(2026, None, date(2026, 3, 31)) == [
+        {"name": "Tata Play ETS", "months": 3, "monthly": 1_000_000, "revenue": 3_000_000, "billing": 3_612_000}]
+
+    body = client.get(f"{MIS}/dashboard", params={"year": 2026, "month": 1}, headers=_headers(client)).json()
+    before = client.get(f"{MIS}/dashboard", params={"year": 2025}, headers=_headers(client)).json()
+
+    assert body["contracts"] == [{"name": "Tata Play ETS", "months": 1, "monthly": 1_000_000, "revenue": 1_000_000, "billing": 1_204_000}]
+    assert before["contracts"][0]["months"] == 0 and body["trip_fare"] == 0   # not mixed into the trips' own fare
 
 
 def test_the_earnings_kept_on_the_old_page_move_into_the_mis_once(client):
