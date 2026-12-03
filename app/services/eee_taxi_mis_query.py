@@ -16,7 +16,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.models import EeeTaxiMisTrip as Trip
+from app.models import EeeTaxiPlatformEarning as Earning
 from app.services.eee_taxi_mis import CLOSING_KEYS, Crew, MasterIndex, id_key
+
+PLATFORMS = ("uber", "rapido")   # the ``platform`` values of eee_taxi_platform_earnings
 
 VIEWS = ("all", "open", "closed", "fix", "pipeline")
 GROUP_KEYS = ("company_name", "date", "dispatcher_name", "driver_name", "cab_no", "pickup_zone")
@@ -174,18 +177,34 @@ def dashboard(db: Session, year: int | None, month: int | None) -> dict:
 
     Bookings still in the pipeline are open trips and are counted; ``pipeline`` says how many.
     """
-    conditions = []
-    if year and month:
-        conditions += [Trip.trip_date >= date(year, month, 1),
-                       Trip.trip_date < date(year + month // 12, month % 12 + 1, 1)]
-    elif year:
-        conditions += [Trip.trip_date >= date(year, 1, 1), Trip.trip_date < date(year + 1, 1, 1)]
-    elif month:
-        conditions.append(extract("month", Trip.trip_date) == month)
+    conditions = _period(Trip.trip_date, year, month)
     first, last = db.query(func.min(Trip.trip_date), func.max(Trip.trip_date)).one()
     years = list(range(last.year, first.year - 1, -1)) if first else []
     in_pipeline = db.query(func.count(Trip.id)).filter(*conditions, Trip.in_pipeline.is_(True)).scalar()
-    return {**_totals(db, conditions), "pipeline": in_pipeline, "years": years}
+    return {**_totals(db, conditions), "pipeline": in_pipeline, "years": years,
+            **_platform_totals(db, _period(Earning.day, year, month))}
+
+
+def _period(column: ColumnElement, year: int | None, month: int | None) -> list[ColumnElement]:
+    """The conditions that keep a date column inside the year and month chosen."""
+    if year and month:
+        return [column >= date(year, month, 1), column < date(year + month // 12, month % 12 + 1, 1)]
+    if year:
+        return [column >= date(year, 1, 1), column < date(year + 1, 1, 1)]
+    return [extract("month", column) == month] if month else []
+
+
+def _platform_totals(db: Session, conditions: list[ColumnElement]) -> dict[str, dict]:
+    """What the drivers earned on Uber and on Rapido, and the trips they did there (the MIS has corporate trips only).
+
+    ``no_trip_count`` is how many entries were saved without a number of trips, so the page can say the count is short.
+    """
+    rows = db.query(Earning.platform, func.coalesce(func.sum(Earning.earnings), 0), func.coalesce(func.sum(Earning.trips), 0),
+                    func.count(Earning.id), func.count(Earning.trips)).filter(*conditions).group_by(Earning.platform).all()
+    found = {platform: {"earnings": float(earnings), "trips": int(trips), "entries": entries, "no_trip_count": entries - counted}
+             for platform, earnings, trips, entries, counted in rows}
+    nothing = {"earnings": 0.0, "trips": 0, "entries": 0, "no_trip_count": 0}
+    return {platform: found.get(platform, nothing) for platform in PLATFORMS}
 
 
 def fare_by_driver(db: Session, date_from: date, date_to: date) -> dict[str, dict]:

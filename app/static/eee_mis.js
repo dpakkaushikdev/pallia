@@ -218,16 +218,36 @@ function misDashLabel() {
   if (month) return _mis.dashYear ? `${month} ${_mis.dashYear}` : `Every ${month}`;
   return _mis.dashYear ? `Year ${_mis.dashYear}` : "All trips so far";
 }
+// Uber's or Rapido's trips: entries kept without a number of trips (the old workbook had none for Rapido) are said, not counted as 0.
+function misPlatformTrips(p) {
+  const known = p.entries > p.no_trip_count;
+  return {
+    count: known ? misCount(p.trips) : "–",
+    line: !p.entries ? "No trips" : known ? `${misCount(p.trips)} trips` : "Trips not recorded",
+    note: !p.entries ? "Nothing entered for these dates" : !p.no_trip_count ? `From ${misCount(p.entries)} driver-days`
+      : known ? `${misCount(p.no_trip_count)} of ${misCount(p.entries)} entries have no trip count` : `${misCount(p.entries)} entries, none with a trip count`,
+  };
+}
 function misDashCards(d) {
+  const none = { earnings: 0, trips: 0, entries: 0, no_trip_count: 0 };
+  const uber = d.uber || none, rapido = d.rapido || none;
+  const uberTrips = misPlatformTrips(uber), rapidoTrips = misPlatformTrips(rapido);
+  const allTrips = misCount(d.trips + uber.trips + rapido.trips);
   const perKm = d.total_kms ? "₹" + (d.trip_fare / d.total_kms).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "–";
+  const corpNote = `${misCount(d.closed)} closed · ${misCount(d.open)} open` + (d.pipeline ? ` (${misCount(d.pipeline)} in pipeline)` : "");
+  // The top row adds up: Corp + Uber + Rapido = Total. The cards after it are about corporate trips only.
   return [
-    ["lead", "Total trips", misCount(d.trips), `${misCount(d.closed)} closed · ${misCount(d.open)} open` + (d.pipeline ? ` (${misCount(d.pipeline)} in pipeline)` : "")],
-    ["km", "Total kms", misCount(d.total_kms), d.closed ? `${misCount(d.total_kms / d.closed)} km per closed trip` : "No closed trips yet"],
-    ["fare", "Fare", misMoney(d.trip_fare), "Trip Fare, before GST, MCD, parking and toll"],
-    ["rate", "Fare per km", perKm, "Fare divided by total kms"],
-    ["avg", "Average fare per trip", d.closed ? misMoney(d.trip_fare / d.closed) : "–", "Fare divided by closed trips"],
-    ["billed", "Revenue", misMoney(d.total_trip_fare), "Fare with GST, MCD, parking and toll"],
-  ].map(([tone, label, value, note]) => `<div class="mis-card ${tone}"><span>${label}</span><b>${value}</b><small>${note}</small></div>`).join("");
+    ["lead top", "Total trips", allTrips, "", `Corp ${misCount(d.trips)} · Uber ${uberTrips.count} · Rapido ${rapidoTrips.count}`],
+    ["fare top", "Corp revenue", misMoney(d.trip_fare), `${misCount(d.trips)} trips`, `${corpNote}. Trip Fare before GST, MCD, parking and toll`],
+    ["uber top", "Uber", misMoney(uber.earnings), uberTrips.line, uberTrips.note],
+    ["rapido top", "Rapido", misMoney(rapido.earnings), rapidoTrips.line, rapidoTrips.note],
+    ["total top", "Total revenue", misMoney(d.trip_fare + uber.earnings + rapido.earnings), `${allTrips} trips`, "Corp + Uber + Rapido"],
+    ["km", "Corp kms", misCount(d.total_kms), "", d.closed ? `${misCount(d.total_kms / d.closed)} km per closed trip` : "No closed trips yet"],
+    ["rate", "Corp fare per km", perKm, "", "Corp revenue divided by corp kms"],
+    ["avg", "Average corp fare per trip", d.closed ? misMoney(d.trip_fare / d.closed) : "–", "", "Corp revenue divided by closed trips"],
+    ["billed", "Corp billing", misMoney(d.total_trip_fare), "", "Corp revenue with GST, MCD, parking and toll"],
+  ].map(([tone, label, value, line, note]) =>
+    `<div class="mis-card ${tone}"><span>${label}</span><b>${value}</b>${line ? `<em>${line}</em>` : ""}<small>${note}</small></div>`).join("");
 }
 async function misLoadDash() {
   const request = _mis.dashSeq = (_mis.dashSeq || 0) + 1;

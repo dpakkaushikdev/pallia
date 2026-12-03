@@ -252,6 +252,30 @@ def test_the_report_has_a_row_a_driver_a_day_with_uber_rapido_and_the_mis_togeth
     assert [heading for _, heading in body["columns"]] == [heading for _, heading in REPORT_COLUMNS]
 
 
+def _earned(platform, day, key, earnings, trips=None):
+    return EeeTaxiPlatformEarning(platform=platform, day=date.fromisoformat(day), driver_key=key, earnings=earnings, hours=1,
+                                  trips=trips, source="manual", created_by="test")
+
+
+def test_the_mis_dashboard_adds_up_uber_and_rapido_for_its_year_and_month(client):
+    headers = _headers(client)
+    with SessionLocal() as db:
+        db.add_all([
+            _earned(UBER, "2026-11-02", "A", 800.50, 5), _earned(UBER, "2026-11-30", "B", 200, 2),
+            _earned(UBER, "2026-12-01", "A", 100, 1), _earned(UBER, "2025-11-05", "A", 50, 1),
+            _earned(RAPIDO, "2026-11-02", "A", 300, 4), _earned(RAPIDO, "2026-11-03", "A", 150),   # no trip count kept
+        ])
+        db.commit()
+    read = lambda **params: client.get("/api/eee-taxi/mis/dashboard", params=params, headers=headers).json()   # noqa: E731
+
+    november = read(year=2026, month=11)
+
+    assert november["uber"] == {"earnings": 1000.5, "trips": 7, "entries": 2, "no_trip_count": 0}
+    assert november["rapido"] == {"earnings": 450.0, "trips": 4, "entries": 2, "no_trip_count": 1}
+    assert (read(year=2026)["uber"]["earnings"], read(month=11)["uber"]["earnings"], read()["uber"]["earnings"]) == (1100.5, 1050.5, 1150.5)
+    assert read(year=2024)["rapido"] == {"earnings": 0.0, "trips": 0, "entries": 0, "no_trip_count": 0}
+
+
 def test_the_report_downloads_as_excel_in_the_workbooks_columns(client):
     headers = _headers(client)
     _upload(client, headers)

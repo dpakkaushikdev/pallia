@@ -614,6 +614,15 @@
     .mis-card.lead span, .mis-card.lead small {color:rgba(255,255,255,.85);}
     .mis-card.km {--tone:#0d9488;} .mis-card.fare {--tone:var(--ok);} .mis-card.rate {--tone:#7c3aed;}
     .mis-card.avg {--tone:var(--warn-line);} .mis-card.billed {--tone:#334155;}
+    .mis-card.uber {--tone:#111827;} .mis-card.rapido {--tone:#f5b301;}
+    .mis-card em {display:block;margin:-1px 0 5px;font-style:normal;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;}
+    .mis-card.total {background:#0f172a;border-color:#0f172a;color:#fff;}
+    .mis-card.total::before {display:none;}
+    .mis-card.total span, .mis-card.total small {color:rgba(255,255,255,.8);}
+    /* The MIS dashboard: a top row of five that adds up (Corp + Uber + Rapido = Total), then four about corporate trips. */
+    .mis-cards.mis-nine {grid-template-columns:repeat(20,minmax(0,1fr));}
+    .mis-nine .mis-card {grid-column:span 5;}
+    .mis-nine .mis-card.top {grid-column:span 4;}
     .mis-filters {margin:0 0 14px;padding:16px 20px 18px;border:1px solid var(--border);border-radius:14px;background:var(--panel);}
     .mis-filters .mis-bar {margin:10px 0 0;align-items:flex-end;}
     .mis-filters .mis-range {padding-bottom:9px;}
@@ -894,6 +903,11 @@
     .mis-form .modal-actions {justify-content:flex-end;flex-wrap:wrap;}
     .mis-form .modal-actions .btn {flex:0 0 auto;}
     @media(max-width:1700px) {.mis-cards {grid-template-columns:repeat(3,minmax(0,1fr));} .mis-card b {font-size:30px;}}
+    /* Narrower: three rows of three. The totals first, then Corp, Uber and Rapido, then the corporate rates. */
+    @media(max-width:1500px) {.mis-cards.mis-nine {grid-template-columns:repeat(3,minmax(0,1fr));} .mis-nine .mis-card, .mis-nine .mis-card.top {grid-column:auto;}
+      .mis-nine .mis-card.lead {order:-3;} .mis-nine .mis-card.total {order:-2;} .mis-nine .mis-card.km {order:-1;}}
+    @media(max-width:760px) {.mis-cards.mis-nine {grid-template-columns:repeat(2,minmax(0,1fr));} .mis-nine .mis-card.lead {grid-column:1 / -1;}}
+    @media(max-width:480px) {.mis-cards.mis-nine {grid-template-columns:1fr;}}
     @media(max-width:760px) {.mis-cards {grid-template-columns:repeat(2,minmax(0,1fr));} .mis-card b {font-size:22px;} .mis-grid {grid-template-columns:repeat(2,minmax(0,1fr));} .mis-dates input {width:132px;} .mis-search {max-width:none;} .mis-me {display:none;}}
     @media(max-width:480px) {.mis-cards {grid-template-columns:1fr;}}
     @media(prefers-reduced-motion:reduce) {.mis-card b, .mis-tab, .mis-chip {transition:none;}}
@@ -1427,7 +1441,7 @@
           <label class="mis-pick">Year<select id="misDashYear" onchange="misSetDash()"><option value="">All years</option></select></label>
           <label class="mis-pick">Month<select id="misDashMonth" onchange="misSetDash()"><option value="">All months</option></select></label>
         </div>
-        <div class="mis-cards" id="misCards" role="status"></div>
+        <div class="mis-cards mis-nine" id="misCards" role="status"></div>
       </section>
       <section class="mis-filters" aria-label="Trips to show">
         <span class="mis-eyebrow">Trips to show</span>
@@ -2416,7 +2430,7 @@
   </div>
 </div>
 <script src="/static/eee_documents.js"></script>
-<script src="/static/eee_mis.js?v=20261126-12"></script>
+<script src="/static/eee_mis.js?v=20261203-1"></script>
 <script src="/static/eee_hr_filter.js?v=20261203-1"></script>
 <script src="/static/eee_hr.js?v=20261203-1"></script>
 <script src="/static/eee_hr_attendance.js?v=20261202-4"></script>
