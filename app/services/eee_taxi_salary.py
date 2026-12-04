@@ -26,6 +26,9 @@ Rules, as HR gave them on 25 Nov 2026:
 - Senior driver incentive: 2,000 when the date of joining is a year old and the month's Trip Fare in the MIS is
   65,000 or more; Tata Play 1,000 when the date of joining is a year old.
   The three incentives are decided on a whole month only.
+- Top revenue incentive (HR, 4 Dec 2026): the three drivers of the ETS and ADHOC departments with the most
+  revenue in the month (their Trip Fare in the MIS: corporate, Uber and Rapido) get 3,000, 2,000 and 1,000.
+  One list for the two departments; decided on a whole month only.
   Both are known by "Daily Rental" / "Part Time" in the person's department or category in Truein.
 
 A day with an In and no Out is counted absent by Truein until HR corrects the punch; those days are pointed
@@ -65,6 +68,8 @@ QUALITY_INCENTIVE, TATA_PLAY_QUALITY_INCENTIVE = 2000, 1000
 PARKING_CHALLAN_LET_OFF = 500   # a parking challan of up to this much does not cost the quality incentive
 SENIOR_INCENTIVE, TATA_PLAY_SENIOR_INCENTIVE = 2000, 1000
 SENIOR_TRIP_FARE = 65000        # the month's Trip Fare a driver (not Tata Play) needs for the senior incentive
+TOP_REVENUE_INCENTIVES = (3000, 2000, 1000)   # the month's 1st, 2nd and 3rd driver by revenue ...
+TOP_REVENUE_DEPARTMENTS = {"ETS", "ADHOC"}    # ... among those of these departments in Truein
 NO_SALARY = {
     "Staff": "Staff: not on the drivers' salary sheet",
     "Daily Rental": "Daily Rental: runs our taxi on rent and pays us, so no salary",
@@ -86,7 +91,9 @@ EXCEL_COLUMNS = [
     ("revenue_share", f"{PART_TIME_SHARE}% of Trip Fare"), ("incentive_status", "Attendance incentive"),
     ("incentive", "Attendance incentive amount"), ("challans", "Challans in the month"),
     ("quality_status", "Quality incentive"), ("quality", "Quality incentive amount"),
-    ("senior_status", "Senior driver incentive"), ("senior", "Senior driver incentive amount"), ("total", "Total"),
+    ("senior_status", "Senior driver incentive"), ("senior", "Senior driver incentive amount"),
+    ("top_status", "Top revenue incentive"), ("top", "Top revenue incentive amount"), ("top_note", "Place by revenue"),
+    ("total", "Total"),
     ("no_salary", "No salary because"), ("missed_punch_days", "Missed punch-outs"), ("to_check", "To check"),
 ]
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -241,6 +248,45 @@ def _senior(group: str, joined: date | None, end: date, fare: float | None, full
     return EARNED, SENIOR_INCENTIVE, f"Trip Fare {fare:,.0f}"
 
 
+def _place(rank: int) -> str:
+    ending = "th" if 10 <= rank % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(rank % 10, "th")
+    return f"{rank}{ending}"
+
+
+def _in_the_ranking(row: dict) -> bool:
+    """A salaried driver of the ETS or ADHOC department. Tata Play drivers (by their ID) are on their own scheme."""
+    words = set(re.findall(r"[A-Z]+", row["department"].upper().replace("AD HOC", "ADHOC").replace("AD-HOC", "ADHOC")))
+    return row["base_salary"] is not None and row["group"] != TATA_PLAY and bool(words & TOP_REVENUE_DEPARTMENTS)
+
+
+def _top_revenue(fare: float, fares: list[float], full_month: bool) -> tuple[str, int, str]:
+    """(status, amount, why) of the top revenue incentive. ``fares`` are those of everyone in the ranking, the
+    largest first; drivers level on revenue share the place, and the place after them is left empty."""
+    rank = fares.index(fare) + 1
+    place = f"{_place(rank)} of {len(fares)} by revenue"
+    if not full_month:
+        return FULL_MONTH_NEEDED, 0, f"Now {place}"
+    if not fare:
+        return NOT_EARNED, 0, "No revenue in the MIS"
+    if rank > len(TOP_REVENUE_INCENTIVES):
+        return NOT_EARNED, 0, place
+    return EARNED, TOP_REVENUE_INCENTIVES[rank - 1], place
+
+
+def _with_top_revenue(rows: list[dict], full_month: bool, revenue_read: bool) -> list[dict]:
+    """The rows with the top revenue incentive decided for the ETS and ADHOC drivers and added to their total."""
+    fares = sorted((row["trip_fare"] for row in rows if _in_the_ranking(row)), reverse=True) if revenue_read else []
+
+    def decided(row: dict) -> dict:
+        if not _in_the_ranking(row):
+            return row
+        status, amount, note = (_top_revenue(row["trip_fare"], fares, full_month) if revenue_read
+                                else (NOT_KNOWN, 0, "The MIS could not be read"))
+        return {**row, "top_status": status, "top_note": note, "top": amount, "total": row["total"] + amount}
+
+    return [decided(row) for row in rows]
+
+
 def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, int], start: date, end: date,
          full_month: bool, running_today: bool, missed: list[dict], revenue: dict | None,
          challans: list[dict] | None) -> dict:
@@ -297,12 +343,13 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
         "incentive_status": "", "incentive_note": "", "incentive": None, "incentive_if_earned": None, "total": None,
         "challans": len(challans) if challans is not None else None,
         "quality_status": "", "quality_note": "", "quality": None, "senior_status": "", "senior_note": "", "senior": None,
+        "top_status": "", "top_note": "", "top": None,   # decided in ``_with_top_revenue``, once every row is known
     }
     if no_salary:
         return row
     if kind == PART_TIME:
         share = _rupees(Decimal(str(earned_in_mis.get("fare", 0.0))) * PART_TIME_SHARE / 100)
-        return {**row, "attendance_pay": 0, "ot_pay": 0, "incentive": 0, "quality": 0, "senior": 0, "revenue_share": share,
+        return {**row, "attendance_pay": 0, "ot_pay": 0, "incentive": 0, "quality": 0, "senior": 0, "top": 0, "revenue_share": share,
                 "total": share}
     base = NIPS_BASE_SALARY if group == NIPS else BASE_SALARY
     month_hours = Decimal(target * hours)
@@ -326,7 +373,7 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
             "attendance_pay": pay, "ot_hours": _hours(overtime), "ot_pay": ot_pay,
             "incentive_status": status, "incentive_note": note, "incentive": earned, "incentive_if_earned": amount,
             "quality_status": quality_status, "quality_note": quality_note, "quality": quality,
-            "senior_status": senior_status, "senior_note": senior_note, "senior": senior, "revenue_share": share,
+            "senior_status": senior_status, "senior_note": senior_note, "senior": senior, "top": 0, "revenue_share": share,
             "total": pay + ot_pay + earned + quality + senior + (share or 0)}
 
 
@@ -367,6 +414,7 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
     rows = [_row(attendance, by_id.get(key), hours_by_shift, start, end, full_month, running_today,
                  (missed or {}).get(key, []), revenue, None if challans is None else challans.get(key, []))
             for key, attendance in by_person.items()]
+    rows = _with_top_revenue(rows, full_month, revenue is not None)
     rows.sort(key=lambda row: (row["group"] == STAFF, row["group"], row["name"].lower()))
     paid = [row for row in rows if row["total"] is not None]
     return {
@@ -378,6 +426,7 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
                    "ot_pay": sum(row["ot_pay"] for row in paid),
                    "revenue_share": sum(row["revenue_share"] or 0 for row in paid),
                    "quality": sum(row["quality"] for row in paid), "senior": sum(row["senior"] for row in paid),
+                   "top": sum(row["top"] for row in paid),
                    "incentive": sum(row["incentive"] for row in paid), "total": sum(row["total"] for row in paid),
                    "to_check": sum(1 for row in rows if row["notes"]),
                    "missed_punches": sum(len(row["missed_punches"]) for row in rows)},
@@ -418,6 +467,9 @@ def salary_workbook(sheet: dict) -> bytes:
                  f"earned and the driver has no challan in the month. A parking challan of up to Rs {PARKING_CHALLAN_LET_OFF} is let off.",
                  f"Senior driver incentive: Rs {SENIOR_INCENTIVE} when the date of joining is a year old and the month's Trip Fare "
                  f"is Rs {SENIOR_TRIP_FARE} or more; Tata Play Rs {TATA_PLAY_SENIOR_INCENTIVE} when the date of joining is a year old.",
+                 f"Top revenue incentive: the three drivers of the ETS and ADHOC departments with the most revenue in the month "
+                 f"(Trip Fare in the MIS: corporate, Uber and Rapido) get Rs {TOP_REVENUE_INCENTIVES[0]}, Rs {TOP_REVENUE_INCENTIVES[1]} "
+                 f"and Rs {TOP_REVENUE_INCENTIVES[2]}.",
                  "Days to work = days of the month less weekly offs (8 when the driver's category in Truein is 15 hours, "
                  "4 otherwise).",
                  "The attendance incentive is decided on the whole month only." if not sheet["full_month"] else

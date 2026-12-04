@@ -154,6 +154,7 @@ function hrRow(row) {
     <td>${hrIncentiveCell(row)}</td>
     <td>${hrBonusCell(row.quality_status, row.quality, row.quality_note)}</td>
     <td>${hrBonusCell(row.senior_status, row.senior, row.senior_note)}</td>
+    <td>${hrBonusCell(row.top_status, row.top, row.top_note)}</td>
     <td class="num">${share}</td>
     <td class="num"><b>${hrMoney(row.total)}</b>${paid ? "" : `<span class="hr-sub hr-nosalary">${hrEsc(row.no_salary || "")}</span>`}</td>
     <td>${row.notes.map(note => `<span class="hr-note">${hrEsc(note)}</span>`).join("")}${hrMissedCell(row)}</td>
@@ -189,13 +190,14 @@ function hrRender() {
     ["", sheet.full_month ? "Attendance incentive" : "Attendance incentive (whole month only)", hrMoney(totals.incentive)],
     ["", sheet.full_month ? "Quality incentive" : "Quality incentive (whole month only)", hrMoney(totals.quality)],
     ["", sheet.full_month ? "Senior driver incentive" : "Senior driver incentive (whole month only)", hrMoney(totals.senior)],
+    ["", sheet.full_month ? "Top revenue incentive" : "Top revenue incentive (whole month only)", hrMoney(totals.top)],
     ["total", "Total", hrMoney(totals.total)],
     ["check", "Drivers to check", totals.to_check],
     [totals.missed_punches ? "check" : "", sheet.missed_punches_read ? "Missed punch-outs" : "Missed punch-outs (not read)",
       sheet.missed_punches_read ? totals.missed_punches : "–"],
   ].map(([cls, label, value]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b></div>`).join("");
   $("#hrCount").textContent = rows.length === sheet.rows.length ? `${rows.length} people` : `${rows.length} of ${sheet.rows.length} people`;
-  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="14" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
+  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="15" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
   hrFilterMarks();
 }
 

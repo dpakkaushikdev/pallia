@@ -25,6 +25,9 @@ const HR_COLUMNS = [
   { key: "incentive", name: "Attendance incentive", head: "Attendance<br>incentive", values: row => [row.incentive_status] },
   { key: "quality", name: "Quality incentive", head: "Quality<br>incentive", values: row => [row.quality_status] },
   { key: "senior", name: "Senior driver incentive", head: "Senior<br>incentive", values: row => [row.senior_status] },
+  // The three ETS and ADHOC drivers with the most revenue in the month. Sorted by the place, so the winners come first.
+  { key: "top", name: "Top revenue incentive", head: "Top revenue<br>incentive", values: row => [row.top_status || "Not in the ranking"],
+    order: row => (row.top_status ? -(row.trip_fare || 0) : Infinity) },
   { key: "share", name: "35% of Trip Fare", head: "35% of<br>Trip Fare", number: true, money: true, values: row => [row.revenue_share] },
   { key: "total", name: "Total", number: true, money: true, values: row => [row.total] },
   { key: "check", name: "To check", values: row => (row.notes.length ? [...new Set(row.notes.map(hrNoteKind))] : [HR_NOTHING]), order: row => row.notes.length },

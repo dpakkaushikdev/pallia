@@ -224,10 +224,10 @@ def test_a_part_time_driver_is_paid_35_percent_of_his_trip_fare_in_the_mis_and_n
 
     assert (part_time["trip_fare"], part_time["mis_trips"], part_time["revenue_share"], part_time["total"]) == (40001, 31, 14000, 14000)
     assert (part_time["no_salary"], part_time["base_salary"], part_time["ot_pay"], part_time["incentive"]) == ("", None, 0, 0)
-    assert (salaried["trip_fare"], salaried["revenue_share"], salaried["senior"], salaried["total"]) == (90000, None, 2000, 25000)
+    assert (salaried["trip_fare"], salaried["revenue_share"], salaried["senior"], salaried["total"]) == (90000, None, 2000, 28000)   # with 3,000 as the only driver in the top revenue list
     assert (part_time["quality"], part_time["senior"]) == (0, 0)   # 35% is all a part-time driver gets
     assert (no_trips["revenue_share"], no_trips["total"], no_trips["no_salary"]) == (0, 0, "")
-    assert sheet["revenue_read"] is True and (sheet["totals"]["revenue_share"], sheet["totals"]["total"]) == (14000, 39000)
+    assert sheet["revenue_read"] is True and (sheet["totals"]["revenue_share"], sheet["totals"]["total"]) == (14000, 42000)
 
 
 def _full_month(present=26, driver=None, fare=None, challans=None, category="12 hours", **dates):
@@ -284,7 +284,7 @@ def test_the_senior_incentive_needs_a_year_of_service_and_for_all_but_tata_play_
     assert (new_joiner["senior"], new_joiner["senior_note"]) == (0, "Joined less than a year ago")
     assert a_year_to_the_day["senior"] == 2000
     assert (tata_play["senior"], tata_play_new["senior"], no_date["senior_note"]) == (1000, 0, "No date of joining")
-    assert senior["total"] == 20000 + 3000 + 2000 + 2000   # attendance, quality and senior
+    assert senior["total"] == 20000 + 3000 + 2000 + 2000 + 3000   # attendance, quality, senior, and top revenue as the only driver
 
 
 def test_a_tata_play_driver_gets_35_percent_of_his_trip_fare_on_top_of_the_salary():
@@ -306,12 +306,53 @@ def test_part_of_a_month_decides_no_incentive_and_what_cannot_be_read_is_said_no
     assert (row["quality_status"], row["senior_status"], row["challans"], row["total"]) == ("Not known", "Not known", None, 23000)
 
 
+def _ranked(fares, start=NOV_1, end=NOV_30, read=True, **departments):
+    """November for drivers 9001, 9002, ... with these fares, all in ETS unless ``departments`` (d9002="TATA") says."""
+    ids = [f"EEED/VK/{9001 + at}" for at in range(len(fares))]
+    people = [_attendance(emp_id=truein_id, department=departments.get(f"d{truein_id[-4:]}", "ETS")) for truein_id in ids]
+    revenue = {truein_id.replace("/", ""): {"fare": float(fare), "trips": 10} for truein_id, fare in zip(ids, fares)}
+    sheet = salary_sheet(people, [_driver(truein_id=truein_id, name=truein_id) for truein_id in ids], SHIFTS, start, end,
+                         date(2026, 12, 1), revenue=revenue if read else None, challans={})
+    return sheet, {row["truein_id"][-4:]: row for row in sheet["rows"]}
+
+
+def test_the_three_ets_and_adhoc_drivers_with_the_most_revenue_get_3000_2000_and_1000():
+    sheet, rows = _ranked([50000, 90000, 70000, 60000, 99000, 99000], d9002="ADHOC", d9005="TATA", d9006="Part Time")
+
+    assert [(rows[key]["top_status"], rows[key]["top"], rows[key]["top_note"]) for key in ("9002", "9003", "9004", "9001")] == [
+        ("Earned", 3000, "1st of 4 by revenue"), ("Earned", 2000, "2nd of 4 by revenue"),
+        ("Earned", 1000, "3rd of 4 by revenue"), ("Not earned", 0, "4th of 4 by revenue")]
+    # Not of the ETS or ADHOC department: no place in the list, whatever the revenue.
+    assert [(rows[key]["top_status"], rows[key]["top"]) for key in ("9005", "9006")] == [("", 0), ("", 0)]
+    assert sheet["totals"]["top"] == 6000
+    assert rows["9002"]["total"] == 20000 + 3000 + 2000 + 2000 + 3000   # salary, attendance, quality, senior, top revenue
+
+
+def test_drivers_level_on_revenue_share_the_place_and_no_revenue_earns_nothing():
+    _, level = _ranked([80000, 90000, 80000, 70000])
+    _, idle = _ranked([40000, 0, 0])
+
+    assert [level[key]["top"] for key in ("9002", "9001", "9003", "9004")] == [3000, 2000, 2000, 0]
+    assert level["9004"]["top_note"] == "4th of 4 by revenue"
+    assert (idle["9001"]["top"], idle["9002"]["top"], idle["9002"]["top_note"]) == (3000, 0, "No revenue in the MIS")
+
+
+def test_the_top_revenue_incentive_waits_for_the_whole_month_and_for_the_mis():
+    _, part = _ranked([50000, 90000], end=NOV_10)
+    _, unread = _ranked([50000, 90000], read=False)
+    tata_play = _full_month(driver=_driver(truein_id="EEED/TP/9003"), fare=90000)
+
+    assert (part["9002"]["top_status"], part["9002"]["top"], part["9002"]["top_note"]) == ("Full month needed", 0, "Now 1st of 2 by revenue")
+    assert (unread["9001"]["top_status"], unread["9001"]["top"], unread["9001"]["top_note"]) == ("Not known", 0, "The MIS could not be read")
+    assert (tata_play["top_status"], tata_play["top"]) == ("", 0)   # a Tata Play driver is on the 35%, not in this list
+
+
 def test_totals_add_up_and_a_range_across_two_months_is_refused():
     drivers = [_driver(), _driver(truein_id="EEED/TP/9003", name="SECOND")]
     sheet = salary_sheet([_attendance(present=26), _attendance(emp_id="EEED/TP/9003", present=13)], drivers, SHIFTS,
                          NOV_1, NOV_30, date(2026, 12, 1))
 
-    assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "ot_pay": 0, "revenue_share": 0, "quality": 0, "senior": 1000,
+    assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "ot_pay": 0, "revenue_share": 0, "quality": 0, "senior": 1000, "top": 0,
                                "incentive": 3000, "total": 34000, "to_check": 0, "missed_punches": 0}
     with pytest.raises(ValueError, match="one month"):
         salary_sheet([], [], SHIFTS, date(2026, 10, 25), date(2026, 11, 5), date(2026, 12, 1))
