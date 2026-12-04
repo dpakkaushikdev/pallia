@@ -36,6 +36,7 @@ function hrTab(name) {
   $("#hrSalary").hidden = _hr.tab !== "salary";
   $("#hrAttendance").hidden = _hr.tab !== "attendance";
   $("#contentTitle").textContent = `EEE-Taxi — HR — ${titles[_hr.tab]}`;
+  pageAddress(`eee-hr/${_hr.tab}`);
   hrFilterClose();
   if (_hr.tab === "attendance") atInit();
 }

@@ -179,6 +179,7 @@
       transition: color .12s, background .12s;
     }
     .sb-sub-item:hover { color: #fff; }
+    a.sb-item, a.sb-sub-item { text-decoration: none; box-sizing: border-box; }
     .sb-sub-item.active { color: #fff; font-weight: 500; background: var(--sb-bg-2); }
 
     .sb-footer { border-top: 1px solid var(--sb-line); padding: 12px 14px; }
@@ -2373,7 +2374,7 @@
 <script src="/static/eee_mis.js?v=20261203-4"></script>
 <script src="/static/eee_hr_filter.js?v=20261204-1"></script>
 <script src="/static/eee_hr.js?v=20261204-1"></script>
-<script src="/static/eee_hr_attendance.js?v=20261202-4"></script>
+<script src="/static/eee_hr_attendance.js?v=20261204-1"></script>
 <script src="/static/eee_challans.js?v=20261203-1"></script>
 <script src="/static/eee_revenue.js?v=20261203-2"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
@@ -2578,8 +2579,42 @@ function showApp() {
   $("#loginPage").style.display = "none";
   $("#appShell").classList.add("visible");
   buildSidebar();
+  if (openPageFromAddress()) return;
   const firstTab = visibleTabs()[0];
   if (firstTab) switchTab(firstTab);
+}
+
+// Each page has its own address (#eee-mis, #eee-hr/salary), so a sidebar entry can be opened in a new tab or
+// window, side by side with another page. Returns false when the address names no page this user can open.
+function openPageFromAddress() {
+  const [tabId, hrPage] = decodeURIComponent(location.hash.slice(1)).split("/");
+  if (!tabId) return false;
+  if (tabId === "eee-hr") {
+    if (!$("#hrGroupParent")) return false;
+    if (hrPage) _hr.tab = hrPage;
+  } else if (![...$$(".sb-item, .sb-sub-item")].some(item => item.dataset.tab === tabId)) {
+    return false;
+  }
+  switchTab(tabId);
+  return true;
+}
+
+function pageAddress(address) {
+  if (location.hash !== `#${address}`) history.replaceState(null, "", `#${address}`);
+}
+
+// A sidebar entry as a link to its page: a plain click opens it here, while a right-click, Ctrl+click or a
+// middle click is left to the browser (open in a new tab or window).
+function sidebarLink(className, address, onOpen) {
+  const link = document.createElement("a");
+  link.className = className;
+  link.href = `#${address}`;
+  link.addEventListener("click", event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    onOpen();
+  });
+  return link;
 }
 
 // ── Sidebar ──────────────────────────────────────────────────────────────────
@@ -2653,11 +2688,9 @@ function buildSidebar() {
     // Verification API lives under the expandable Others group below.
     if (tab.id === "pallia-verification" || tab.id === "others") return;
     if (!canAccess(tab)) return;
-    const btn = document.createElement("button");
-    btn.className = "sb-item";
+    const btn = sidebarLink("sb-item", tab.id, () => switchTab(tab.id));
     btn.dataset.tab = tab.id;
     btn.innerHTML = `<span class="sb-icon">${tab.icon}</span>${tab.label}`;
-    btn.addEventListener("click", () => switchTab(tab.id));
     nav.appendChild(btn);
   });
 
@@ -2675,11 +2708,9 @@ function buildSidebar() {
     othersSubNav.className = "sb-sub-nav";
     othersSubNav.id = "othersSubNav";
     if (canAccess(verificationTab)) {
-      const verificationItem = document.createElement("button");
-      verificationItem.className = "sb-sub-item";
+      const verificationItem = sidebarLink("sb-sub-item", verificationTab.id, () => switchTab(verificationTab.id));
       verificationItem.dataset.tab = verificationTab.id;
       verificationItem.innerHTML = `<span class="sb-icon">${verificationTab.icon}</span>${verificationTab.label}`;
-      verificationItem.addEventListener("click", () => switchTab(verificationTab.id));
       othersSubNav.appendChild(verificationItem);
     }
     nav.appendChild(othersSubNav);
@@ -2721,13 +2752,13 @@ function buildSidebar() {
     { id: "eee-challans", label: "Challans", icon: _ico('<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 12v4M12 18.5v.5"/>') },
   ];
   eeeSubs.filter(sub => sub.id === "eee-hr" ? canAccessHr() : canAccessEee()).forEach(sub => {
-    const subBtn = document.createElement("button");
+    // HR opens and closes its own two pages, so it stays a button; they are the links.
+    const subBtn = sub.id === "eee-hr" ? document.createElement("button") : sidebarLink("sb-sub-item", sub.id, () => switchTab(sub.id));
     subBtn.className = "sb-sub-item";
     subBtn.innerHTML = `<span class="sb-icon">${sub.icon}</span>${sub.label}`;
     eeeSubNav.appendChild(subBtn);
     if (sub.id === "eee-hr") { addHrPages(subBtn, eeeSubNav); return; }
     subBtn.dataset.tab = sub.id;
-    subBtn.addEventListener("click", () => switchTab(sub.id));
   });
   nav.appendChild(eeeSubNav);
 
@@ -2747,11 +2778,9 @@ function addHrPages(parent, nav) {
   pages.className = "sb-sub-nav sb-hr-nav";
   pages.id = "hrSubNav";
   [["salary", "Salary"], ["attendance", "Attendance"]].forEach(([name, label]) => {
-    const page = document.createElement("button");
-    page.className = "sb-sub-item sb-hr-item";
+    const page = sidebarLink("sb-sub-item sb-hr-item", `eee-hr/${name}`, () => { _hr.tab = name; switchTab("eee-hr"); });
     page.dataset.hr = name;
     page.textContent = label;
-    page.addEventListener("click", () => { _hr.tab = name; switchTab("eee-hr"); });
     pages.appendChild(page);
   });
   nav.appendChild(pages);
@@ -2790,6 +2819,7 @@ function switchTab(tabId) {
   $$(".tab-pane").forEach(p => p.classList.remove("active"));
   const pane = $(`#pane-${tabId}`);
   if (pane) pane.classList.add("active");
+  if (tabId !== "eee-hr") pageAddress(tabId);   // HR's own pages set theirs in hrTab
 
   const def = TAB_DEFS.find(t => t.id === tabId);
   const eeeDef = EEE_SUB_DEFS.find(t => t.id === tabId);
