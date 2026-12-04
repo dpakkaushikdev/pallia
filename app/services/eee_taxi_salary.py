@@ -51,7 +51,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from app.services.eee_taxi_drivers import DriverRow
+from app.services.eee_taxi_drivers import PART_TIME_SHARE_DEFAULT, DriverRow
 from app.services.eee_taxi_mis import id_key
 
 BASE_SALARY = 20000
@@ -63,7 +63,7 @@ ATTENDANCE_INCENTIVE = 3000
 TATA_PLAY_ATTENDANCE_INCENTIVE = 1000
 TATA_PLAY, NIPS, STAFF, DRIVER = "Tata Play", "NIPS", "Staff", "Driver"
 PART_TIME = "Part Time"
-PART_TIME_SHARE = 35   # per cent of the driver's Trip Fare in the MIS
+PART_TIME_SHARE = PART_TIME_SHARE_DEFAULT   # per cent of the Trip Fare in the MIS, when the driver master has none
 TATA_PLAY_SHARE = 35   # per cent of a Tata Play driver's Trip Fare in the MIS, on top of the salary
 QUALITY_INCENTIVE, TATA_PLAY_QUALITY_INCENTIVE = 2000, 1000
 PARKING_CHALLAN_LET_OFF = 500   # a parking challan of up to this much does not cost the quality incentive
@@ -75,7 +75,7 @@ TOP_REVENUE_DEPARTMENTS = {"ETS", "ADHOC"}    # ... among those of these departm
 NO_SALARY = {
     "Staff": "Staff: not on the drivers' salary sheet",
     "Daily Rental": "Daily Rental: runs our taxi on rent and pays us, so no salary",
-    PART_TIME: f"Part time: paid {PART_TIME_SHARE}% of Trip Fare, but the MIS could not be read just now",
+    PART_TIME: f"Part time: paid a share (usually {PART_TIME_SHARE}%) of Trip Fare, but the MIS could not be read just now",
 }
 EARNED, NOT_EARNED, ON_TRACK, MISSED, FULL_MONTH_NEEDED = "Earned", "Not earned", "On track", "Missed", "Full month needed"
 NOT_KNOWN = "Not known"   # what it rests on (the challan register, the MIS) could not be read
@@ -90,7 +90,7 @@ EXCEL_COLUMNS = [
     ("hours_due", "Hours to work for the days present"), ("hours_paid", "Hours paid"), ("hours_short", "Hours short"),
     ("attendance_pay", "Pay for hours"), ("ot_hours", "OT hours"), ("ot_pay", "OT pay"),
     ("mis_trips", "Trips in the MIS"), ("trip_fare", "Trip Fare in the MIS"),
-    ("revenue_share", f"{PART_TIME_SHARE}% of Trip Fare"), ("incentive_status", "Attendance incentive"),
+    ("share_percent", "Share %"), ("revenue_share", "Share of Trip Fare"), ("incentive_status", "Attendance incentive"),
     ("incentive", "Attendance incentive amount"), ("challans", "Challans in the month"),
     ("quality_status", "Quality incentive"), ("quality", "Quality incentive amount"),
     ("senior_status", "Senior driver incentive"), ("senior", "Senior driver incentive amount"),
@@ -372,7 +372,7 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
         "truein_id": truein_id, "name": driver.name if driver else str(attendance.get("name") or ""),
         "group": group, "department": department, "no_salary": no_salary, "pay_kind": kind,
         "mis_trips": earned_in_mis.get("trips", 0) if revenue is not None else None,
-        "trip_fare": _tidy(round(earned_in_mis.get("fare", 0.0), 2)) if revenue is not None else None, "revenue_share": None,
+        "trip_fare": _tidy(round(earned_in_mis.get("fare", 0.0), 2)) if revenue is not None else None, "revenue_share": None, "share_percent": None,
         "gender": gender, "shift": shift, "shift_hours": hours,
         "date_of_joining": driver.date_of_joining if driver else "", "status": driver.status if driver else "",
         "days_in_range": days_in_range, "present_days": _tidy(present),
@@ -389,9 +389,10 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
     if no_salary:
         return row
     if kind == PART_TIME:
-        share = _rupees(Decimal(str(earned_in_mis.get("fare", 0.0))) * PART_TIME_SHARE / 100)
+        percent = driver.part_time_share if driver else PART_TIME_SHARE
+        share = _rupees(Decimal(str(earned_in_mis.get("fare", 0.0))) * percent / 100)
         return {**row, "attendance_pay": 0, "ot_pay": 0, "incentive": 0, "quality": 0, "senior": 0, "top": 0, "revenue_share": share,
-                "total": share}
+                "share_percent": percent, "total": share}
     base = NIPS_BASE_SALARY if group == NIPS else BASE_SALARY
     month_hours = Decimal(target * hours)
     hour_rate = Decimal(base) / month_hours
@@ -409,7 +410,7 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
     senior_status, senior, senior_note = _senior(group, _joined(driver.date_of_joining if driver else ""), end, fare, full_month, present)
     # A Tata Play driver's trips in the MIS earn him 35% of their Trip Fare on top of the salary.
     share = _rupees(Decimal(str(fare)) * TATA_PLAY_SHARE / 100) if group == TATA_PLAY and fare is not None else None
-    return {**row, "base_salary": base, "hour_rate": float(hour_rate.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+    return {**row, "share_percent": TATA_PLAY_SHARE if share is not None else None, "base_salary": base, "hour_rate": float(hour_rate.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
             "hours_due": _hours(due), "hours_paid": _hours(paid), "hours_short": _hours(max(Decimal(0), due - worked)),
             "attendance_pay": pay, "ot_hours": _hours(overtime), "ot_pay": ot_pay,
             "incentive_status": status, "incentive_note": note, "incentive": earned, "incentive_if_earned": amount,
@@ -504,7 +505,7 @@ def salary_workbook(sheet: dict) -> bytes:
                  "Pay for hours = hours worked x pay per hour, up to the hours of the days present (days present x the "
                  "category's hours, and never more than the month's own hours).",
                  f"Hours worked beyond those are overtime (OT) at Rs {OT_RATE} an hour.",
-                 f"Part Time drivers are paid {PART_TIME_SHARE}% of their Trip Fare in the MIS for the dates, and nothing else. "
+                 f"Part Time drivers are paid their share in the driver master (usually {PART_TIME_SHARE}%) of their Trip Fare in the MIS for the dates, and nothing else. "
                  "Daily Rental drivers pay us rent and have no salary.",
                  f"Tata Play drivers get {TATA_PLAY_SHARE}% of their Trip Fare in the MIS on top of their salary.",
                  f"Quality incentive (Rs {QUALITY_INCENTIVE}; Tata Play Rs {TATA_PLAY_QUALITY_INCENTIVE}): the attendance incentive is "

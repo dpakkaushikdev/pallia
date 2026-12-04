@@ -30,7 +30,7 @@ const HR_COLUMNS = [
   // The three ETS and ADHOC drivers with the most revenue in the month. Sorted by the place, so the winners come first.
   { key: "top", name: "Top revenue incentive", head: "Top revenue<br>incentive", values: row => [row.top_status || "Not in the ranking"],
     order: row => (row.top_status ? -(row.trip_fare || 0) : Infinity) },
-  { key: "share", name: "35% of Trip Fare", head: "35% of<br>Trip Fare", number: true, money: true, values: row => [row.revenue_share] },
+  { key: "share", name: "Share of Trip Fare", head: "Share of<br>Trip Fare", number: true, money: true, values: row => [row.revenue_share] },
   { key: "total", name: "Total", number: true, money: true, values: row => [row.total] },
   { key: "debit", name: "Challan debit", head: "Challan<br>debit", number: true, money: true, values: row => [row.challan_debit] },
   { key: "net", name: "Net pay", head: "Net<br>pay", number: true, money: true, values: row => [row.net_pay] },

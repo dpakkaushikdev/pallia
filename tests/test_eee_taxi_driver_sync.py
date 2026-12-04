@@ -160,3 +160,10 @@ def test_a_driver_who_has_left_is_flagged_only_on_a_trip_still_to_run(client, he
     _book(client, headers, "2026-11-10", guest_name="Booked After Leaving", **crew)
     body = client.get(ENDPOINT, params={"view": "fix"}, headers=headers).json()
     assert [t["guest_name"] for t in body["trips"]] == ["Booked After Leaving"] and body["summary"]["need_fixing"] == 1
+
+
+def test_a_sync_from_truein_keeps_the_part_time_share_set_in_the_web_app():
+    old = DriverRow(driver_id="p1", name="PART TIMER", truein_id="EEED/VK/0950", mobile="9000000950", part_time_share=38)
+    person = {"empId": "EEED/VK/0950", "name": "PART TIMER", "mobile": "9000000950", "status": "active", "department": "Part Time"}
+    assert sync.rows_from_truein([person], [old])[0].part_time_share == 38
+    assert sync.rows_from_truein([person], [])[0].part_time_share == 35

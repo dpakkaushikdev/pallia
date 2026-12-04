@@ -2425,8 +2425,8 @@
 </div>
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_mis.js?v=20261203-4"></script>
-<script src="/static/eee_hr_filter.js?v=20261204-2"></script>
-<script src="/static/eee_hr.js?v=20261204-2"></script>
+<script src="/static/eee_hr_filter.js?v=20261204-3"></script>
+<script src="/static/eee_hr.js?v=20261204-3"></script>
 <script src="/static/eee_hr_attendance.js?v=20261204-1"></script>
 <script src="/static/eee_challans.js?v=20261204-2"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
@@ -6231,22 +6231,30 @@ function mstConfirmDelete(title, onDelete) {
 }
 
 // Driver master: add, edit or delete one driver at a time, then save with the masters password.
-const DM_FIELDS = { name: "Name", truein_id: "Truein ID", mobile: "Mobile", alternate_mobile: "Alternate mobile", father_name: "Father name", email: "Email", status: "Status", availability: "Availability", branch: "Branch", department: "Department", date_of_joining: "Date of joining (DD/MM/YYYY)", gender: "Gender", shift: "Shift", dl_number: "DL number", dl_expiry: "DL expiry (DD/MM/YYYY)", emergency_contact_name: "Emergency contact name", emergency_contact_number: "Emergency contact number", emergency_contact_relationship: "Emergency contact relationship" };
-const DM_COLUMNS = ["name", "truein_id", "mobile", "status", "department", "branch", "dl_number", "dl_expiry"];
-const DM_CHOICES = { status: ["Active", "Deactive"] };
+const DM_FIELDS = { name: "Name", truein_id: "Truein ID", mobile: "Mobile", alternate_mobile: "Alternate mobile", father_name: "Father name", email: "Email", status: "Status", availability: "Availability", branch: "Branch", department: "Department", date_of_joining: "Date of joining (DD/MM/YYYY)", gender: "Gender", shift: "Shift", dl_number: "DL number", dl_expiry: "DL expiry (DD/MM/YYYY)", emergency_contact_name: "Emergency contact name", emergency_contact_number: "Emergency contact number", emergency_contact_relationship: "Emergency contact relationship", part_time_share: "Part time share (% of Trip Fare)" };
+const DM_COLUMNS = ["name", "truein_id", "mobile", "status", "department", "branch", "dl_number", "dl_expiry", "part_time_share"];
+// A Part Time driver is paid this per cent of his Trip Fare in the MIS; 35 unless set otherwise.
+const DM_SHARE_CHOICES = Array.from({ length: 31 }, (_, i) => String(20 + i));
+const DM_CHOICES = { status: ["Active", "Deactive"], part_time_share: DM_SHARE_CHOICES };
 // With Truein connected the list is a copy of Truein's staff: nobody is added or deleted here, and only
 // the details Truein does not hold can be edited. attendance is today's clock-in per Truein ID.
 let _dm = { saved: [], rows: [], editing: false, password: null, fromTruein: false, attendance: {} };
 const DM_TRUEIN_FIELDS = ["name", "truein_id", "mobile", "father_name", "email", "status", "department", "date_of_joining", "gender", "shift", "dl_number"];
 const DM_TRUEIN_SECTIONS = [
   ["From Truein (change these in Truein)", DM_TRUEIN_FIELDS],
-  ["Kept in the web app", ["alternate_mobile", "availability", "branch", "dl_expiry"]],
+  ["Kept in the web app", ["alternate_mobile", "availability", "branch", "dl_expiry", "part_time_share"]],
   ["Emergency contact", ["emergency_contact_name", "emergency_contact_number", "emergency_contact_relationship"]],
 ];
 function dmToday(row) {
   const punch = _dm.attendance[row.truein_id];
   if (!punch || !punch.in) return row.status === "Deactive" ? "" : '<span class="meta">Not in</span>';
   return punch.out ? `<span class="meta">Out ${rcEsc(punch.out)}</span>` : `<span class="badge generated">In since ${rcEsc(punch.in)}</span>`;
+}
+function dmIsPartTime(row) { return /part\s*time/i.test(row.department || ""); }
+function dmShareCell(row) {
+  const share = row.part_time_share ?? 35;
+  if (!dmIsPartTime(row)) return share == 35 ? "" : `<span class="meta">${rcEsc(String(share))}%</span>`;
+  return share == 35 ? "35%" : `<b>${rcEsc(String(share))}%</b>`;
 }
 function dmMessage(text, ok = false) {
   $("#dmMsg").className = text ? "extraction-note " + (ok ? "ok" : "err") : "hidden";
@@ -6256,7 +6264,7 @@ function dmRender() {
   const query = $("#dmSearch").value.trim().toLowerCase();
   const filters = { status: mstFillFilter("#dmFilterStatus", _dm.rows, "status"), department: mstFillFilter("#dmFilterDepartment", _dm.rows, "department"), branch: mstFillFilter("#dmFilterBranch", _dm.rows, "branch") };
   const heading = key => `<th>${rcEsc(DM_FIELDS[key].replace(/ \(.*\)$/, ""))}</th>` + (key === "status" && _dm.fromTruein ? "<th>Today</th>" : "");
-  const cell = (row, key) => `<td>${rcEsc(row[key] || "")}</td>` + (key === "status" && _dm.fromTruein ? `<td>${dmToday(row)}</td>` : "");
+  const cell = (row, key) => key === "part_time_share" ? `<td>${dmShareCell(row)}</td>` : `<td>${rcEsc(row[key] || "")}</td>` + (key === "status" && _dm.fromTruein ? `<td>${dmToday(row)}</td>` : "");
   // A list copied from Truein has no Delete: the next sync would bring the driver back.
   const actions = index => _dm.fromTruein ? `<td><button class="btn secondary sm" onclick="dmEditRow(${index})">Edit</button></td>` : mstRowActions("dm", index);
   $("#dmTable thead tr").innerHTML = DM_COLUMNS.map(heading).join("") + (_dm.editing ? "<th>Actions</th>" : "");
@@ -6308,14 +6316,15 @@ function dmCancel() {
 }
 const DM_SECTIONS = [
   ["Personal details", ["name", "father_name", "mobile", "alternate_mobile", "email"]],
-  ["Work details", ["truein_id", "status", "availability", "branch", "department", "date_of_joining", "gender", "shift"]],
+  ["Work details", ["truein_id", "status", "availability", "branch", "department", "date_of_joining", "gender", "shift", "part_time_share"]],
   ["Licence", ["dl_number", "dl_expiry"]],
   ["Emergency contact", ["emergency_contact_name", "emergency_contact_number", "emergency_contact_relationship"]],
 ];
 function dmEditRow(index) {
-  mstRowForm("Edit driver", DM_FIELDS, _dm.rows[index], values => {
+  const current = { ..._dm.rows[index], part_time_share: String(_dm.rows[index].part_time_share ?? 35) };
+  mstRowForm("Edit driver", DM_FIELDS, current, values => {
     if (!values.name) throw new Error("Name is required.");
-    _dm.rows[index] = { ..._dm.rows[index], ...values };
+    _dm.rows[index] = { ..._dm.rows[index], ...values, part_time_share: Number(values.part_time_share) || 35 };
     dmRender(); dmMessage("Driver updated. Click Save driver master to keep the change.", true);
   }, DM_CHOICES, _dm.fromTruein ? DM_TRUEIN_SECTIONS : DM_SECTIONS, _dm.fromTruein ? DM_TRUEIN_FIELDS : []);
 }
@@ -6332,9 +6341,9 @@ async function dmSync() {
   finally { button.disabled = false; button.textContent = "Sync from Truein now"; }
 }
 function dmAddRow() {
-  mstRowForm("Add driver", DM_FIELDS, {}, values => {
+  mstRowForm("Add driver", DM_FIELDS, { part_time_share: "35" }, values => {
     if (!values.name) throw new Error("Name is required.");
-    _dm.rows.unshift({ driver_id: "", ...values });
+    _dm.rows.unshift({ driver_id: "", ...values, part_time_share: Number(values.part_time_share) || 35 });
     dmRender(); dmMessage("Driver added. Click Save driver master to keep the change.", true);
   }, DM_CHOICES, DM_SECTIONS);
 }

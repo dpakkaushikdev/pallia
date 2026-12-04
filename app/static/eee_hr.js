@@ -140,9 +140,9 @@ function hrMissedCell(row) {
 function hrRow(row) {
   // paid: has a total at all. salaried: on the hourly salary (a Part Time driver is paid, but by Trip Fare).
   const paid = row.total != null, salaried = row.base_salary != null;
-  // 35% of the Trip Fare of the driver's trips in the MIS: all of a Part Time driver's pay, an extra for Tata Play.
+  // A share of the Trip Fare of the driver's trips in the MIS (Part Time: the driver master's %, usually 35; Tata Play 35%).
   const share = row.revenue_share != null
-    ? `<b>${hrMoney(row.revenue_share)}</b><span class="hr-sub">of ${hrMoney(row.trip_fare)} · ${row.mis_trips} ${row.mis_trips === 1 ? "trip" : "trips"}</span>` : "–";
+    ? `<b>${hrMoney(row.revenue_share)}</b><span class="hr-sub">${row.share_percent ?? 35}% of ${hrMoney(row.trip_fare)} · ${row.mis_trips} ${row.mis_trips === 1 ? "trip" : "trips"}</span>` : "–";
   const short = salaried && row.hours_short ? `<span class="hr-sub hr-short">${row.hours_short} short of ${row.hours_due}</span>`
     : `<span class="hr-sub">${salaried ? "of " + row.hours_due + " to work" : ""}</span>`;
   return `<tr class="${row.notes.length ? "hr-flag" : ""}">
@@ -195,7 +195,7 @@ function hrRender() {
     ["", "Drivers", totals.drivers],
     ["", "Pay for hours", hrMoney(totals.attendance_pay)],
     ["", "Overtime (OT)", hrMoney(totals.ot_pay)],
-    ["", "35% of Trip Fare", hrMoney(totals.revenue_share)],
+    ["", "Share of Trip Fare", hrMoney(totals.revenue_share)],
     ["", sheet.full_month ? "Attendance incentive" : "Attendance incentive (whole month only)", hrMoney(totals.incentive)],
     ["", sheet.full_month ? "Quality incentive" : "Quality incentive (whole month only)", hrMoney(totals.quality)],
     ["", sheet.full_month ? "Senior driver incentive" : "Senior driver incentive (whole month only)", hrMoney(totals.senior)],

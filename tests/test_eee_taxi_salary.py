@@ -628,3 +628,24 @@ def test_tata_play_or_vk_follows_the_department_and_a_code_that_disagrees_is_not
     monkeypatch.setattr(eee_taxi_salary, "GROUP_BY_DEPARTMENT", False)   # the way back: by the code alone
     by_code = _one(26, driver=tp_code, attendance=_attendance(emp_id="EEED/TP/9003", present=26, department="ETS"))
     assert (by_code["group"], by_code["incentive"]) == ("Tata Play", 1000)
+
+
+def test_a_part_time_driver_is_paid_the_share_set_in_the_driver_master():
+    revenue = {"EEEDVK9001": {"fare": 40000.0, "trips": 31}, "EEEDVK9002": {"fare": 40000.0, "trips": 20}}
+    sheet = salary_sheet([_attendance(present=26, category="Other", department="Part Time"),
+                          _attendance(emp_id="EEED/VK/9002", present=26, category="Other", department="Part Time")],
+                         [_driver().model_copy(update={"part_time_share": 38}), _driver(truein_id="EEED/VK/9002", name="USUAL")],
+                         SHIFTS, NOV_1, NOV_30, date(2026, 12, 1), revenue=revenue)
+    at_38, at_35 = sorted(sheet["rows"], key=lambda row: row["truein_id"])
+
+    assert (at_38["share_percent"], at_38["revenue_share"], at_38["total"]) == (38, 15200, 15200)
+    assert (at_35["share_percent"], at_35["revenue_share"], at_35["total"]) == (35, 14000, 14000)
+
+
+def test_the_part_time_share_defaults_to_35_and_stays_between_1_and_100():
+    assert DriverRow(name="A").part_time_share == 35
+    assert DriverRow(name="A", part_time_share="").part_time_share == 35
+    assert DriverRow(name="A", part_time_share="38%").part_time_share == 38
+    for wrong in (0, 101, "abc"):
+        with pytest.raises(ValueError):
+            DriverRow(name="A", part_time_share=wrong)

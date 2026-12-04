@@ -17,6 +17,9 @@ from app.models import EeeTaxiDriverMaster
 DRIVER_STATUSES = {"active": "Active", "deactive": "Deactive", "inactive": "Deactive"}
 
 
+PART_TIME_SHARE_DEFAULT = 35   # per cent of the Trip Fare, unless the driver master says otherwise
+
+
 class DriverRow(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     driver_id: str = Field(default="", max_length=40)
@@ -39,6 +42,13 @@ class DriverRow(BaseModel):
     emergency_contact_name: str = Field(default="", max_length=120)
     emergency_contact_number: str = Field(default="", max_length=20)
     emergency_contact_relationship: str = Field(default="", max_length=40)
+    # Kept in the web app: the per cent of the MIS Trip Fare a Part Time driver is paid (the user, 4 Dec 2026).
+    part_time_share: int = Field(default=PART_TIME_SHARE_DEFAULT, ge=1, le=100)
+
+    @field_validator("part_time_share", mode="before")
+    @classmethod
+    def share_or_default(cls, value):
+        return PART_TIME_SHARE_DEFAULT if value in (None, "") else str(value).strip().rstrip("%").strip()
 
     @field_validator("status")
     @classmethod
