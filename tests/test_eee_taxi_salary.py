@@ -287,6 +287,15 @@ def test_the_senior_incentive_needs_a_year_of_service_and_for_all_but_tata_play_
     assert senior["total"] == 20000 + 3000 + 2000 + 2000 + 3000   # attendance, quality, senior, and top revenue as the only driver
 
 
+def test_a_tata_play_senior_driver_also_needs_20_days_present_in_the_month():
+    tp = _driver(truein_id="EEED/TP/9003")
+    twenty, nineteen_half = _full_month(present=20, driver=tp, fare=0), _full_month(present=19.5, driver=tp, fare=0)
+
+    assert (twenty["senior_status"], twenty["senior"]) == ("Earned", 1000)
+    assert (nineteen_half["senior_status"], nineteen_half["senior"], nineteen_half["senior_note"]) == ("Not earned", 0, "19.5 of 20 days present")
+    assert _full_month(present=10, fare=90000)["senior"] == 2000   # the days are asked of Tata Play drivers only
+
+
 def test_a_tata_play_driver_gets_35_percent_of_his_trip_fare_on_top_of_the_salary():
     row = _full_month(driver=_driver(truein_id="EEED/TP/9003"), fare=10001)
     vk = _full_month(fare=10001)
@@ -352,8 +361,8 @@ def test_totals_add_up_and_a_range_across_two_months_is_refused():
     sheet = salary_sheet([_attendance(present=26), _attendance(emp_id="EEED/TP/9003", present=13)], drivers, SHIFTS,
                          NOV_1, NOV_30, date(2026, 12, 1))
 
-    assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "ot_pay": 0, "revenue_share": 0, "quality": 0, "senior": 1000, "top": 0,
-                               "incentive": 3000, "total": 34000, "to_check": 0, "missed_punches": 0}
+    assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "ot_pay": 0, "revenue_share": 0, "quality": 0, "senior": 0, "top": 0,
+                               "incentive": 3000, "total": 33000, "to_check": 0, "missed_punches": 0}
     with pytest.raises(ValueError, match="one month"):
         salary_sheet([], [], SHIFTS, date(2026, 10, 25), date(2026, 11, 5), date(2026, 12, 1))
 

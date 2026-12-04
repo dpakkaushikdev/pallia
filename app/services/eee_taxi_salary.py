@@ -24,7 +24,8 @@ Rules, as HR gave them on 25 Nov 2026:
   no challan in the month in the challan register. One kind is let off: a parking challan of up to 500.
   Penalties are to count as well once they are kept in the system.
 - Senior driver incentive: 2,000 when the date of joining is a year old and the month's Trip Fare in the MIS is
-  65,000 or more; Tata Play 1,000 when the date of joining is a year old.
+  65,000 or more; Tata Play 1,000 when the date of joining is a year old and the driver was present at least
+  20 days in the month (the user, 4 Dec 2026).
   The three incentives are decided on a whole month only.
 - Top revenue incentive (HR, 4 Dec 2026): the three drivers of the ETS and ADHOC departments with the most
   revenue in the month (their Trip Fare in the MIS: corporate, Uber and Rapido) get 3,000, 2,000 and 1,000.
@@ -67,6 +68,7 @@ TATA_PLAY_SHARE = 35   # per cent of a Tata Play driver's Trip Fare in the MIS, 
 QUALITY_INCENTIVE, TATA_PLAY_QUALITY_INCENTIVE = 2000, 1000
 PARKING_CHALLAN_LET_OFF = 500   # a parking challan of up to this much does not cost the quality incentive
 SENIOR_INCENTIVE, TATA_PLAY_SENIOR_INCENTIVE = 2000, 1000
+TATA_PLAY_SENIOR_DAYS = 20      # days present in the month a Tata Play driver needs for the senior incentive
 SENIOR_TRIP_FARE = 65000        # the month's Trip Fare a driver (not Tata Play) needs for the senior incentive
 TOP_REVENUE_INCENTIVES = (3000, 2000, 1000)   # the month's 1st, 2nd and 3rd driver by revenue ...
 TOP_REVENUE_DEPARTMENTS = {"ETS", "ADHOC"}    # ... among those of these departments in Truein
@@ -230,9 +232,10 @@ def _quality(group: str, attendance: str, challans: list[dict] | None, full_mont
     return EARNED, amount, f"{let_off} parking challan{'s' if let_off > 1 else ''} of up to {PARKING_CHALLAN_LET_OFF} let off" if let_off else "No challans"
 
 
-def _senior(group: str, joined: date | None, end: date, fare: float | None, full_month: bool) -> tuple[str, int, str]:
+def _senior(group: str, joined: date | None, end: date, fare: float | None, full_month: bool,
+            present: float) -> tuple[str, int, str]:
     """(status, amount, why) of the senior driver incentive. ``fare`` is the month's Trip Fare in the MIS, None
-    when the MIS could not be read."""
+    when the MIS could not be read; ``present`` the days present in the month."""
     if not full_month:
         return WHOLE_MONTH
     if joined is None:
@@ -240,7 +243,9 @@ def _senior(group: str, joined: date | None, end: date, fare: float | None, full
     if joined > _a_year_before(end):
         return NOT_EARNED, 0, "Joined less than a year ago"
     if group == TATA_PLAY:
-        return EARNED, TATA_PLAY_SENIOR_INCENTIVE, "Joined over a year ago"
+        if present < TATA_PLAY_SENIOR_DAYS:
+            return NOT_EARNED, 0, f"{_tidy(present)} of {TATA_PLAY_SENIOR_DAYS} days present"
+        return EARNED, TATA_PLAY_SENIOR_INCENTIVE, f"Joined over a year ago, {_tidy(present)} days present"
     if fare is None:
         return NOT_KNOWN, 0, "The MIS could not be read"
     if fare < SENIOR_TRIP_FARE:
@@ -365,7 +370,7 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
     pay, ot_pay = _rupees(paid * hour_rate), _rupees(overtime * OT_RATE)
     fare = earned_in_mis.get("fare", 0.0) if revenue is not None else None
     quality_status, quality, quality_note = _quality(group, status, challans, full_month)
-    senior_status, senior, senior_note = _senior(group, _joined(driver.date_of_joining if driver else ""), end, fare, full_month)
+    senior_status, senior, senior_note = _senior(group, _joined(driver.date_of_joining if driver else ""), end, fare, full_month, present)
     # A Tata Play driver's trips in the MIS earn him 35% of their Trip Fare on top of the salary.
     share = _rupees(Decimal(str(fare)) * TATA_PLAY_SHARE / 100) if group == TATA_PLAY and fare is not None else None
     return {**row, "base_salary": base, "hour_rate": float(hour_rate.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
@@ -466,7 +471,8 @@ def salary_workbook(sheet: dict) -> bytes:
                  f"Quality incentive (Rs {QUALITY_INCENTIVE}; Tata Play Rs {TATA_PLAY_QUALITY_INCENTIVE}): the attendance incentive is "
                  f"earned and the driver has no challan in the month. A parking challan of up to Rs {PARKING_CHALLAN_LET_OFF} is let off.",
                  f"Senior driver incentive: Rs {SENIOR_INCENTIVE} when the date of joining is a year old and the month's Trip Fare "
-                 f"is Rs {SENIOR_TRIP_FARE} or more; Tata Play Rs {TATA_PLAY_SENIOR_INCENTIVE} when the date of joining is a year old.",
+                 f"is Rs {SENIOR_TRIP_FARE} or more; Tata Play Rs {TATA_PLAY_SENIOR_INCENTIVE} when the date of joining is a year old "
+                 f"and the driver was present at least {TATA_PLAY_SENIOR_DAYS} days in the month.",
                  f"Top revenue incentive: the three drivers of the ETS and ADHOC departments with the most revenue in the month "
                  f"(Trip Fare in the MIS: corporate, Uber and Rapido) get Rs {TOP_REVENUE_INCENTIVES[0]}, Rs {TOP_REVENUE_INCENTIVES[1]} "
                  f"and Rs {TOP_REVENUE_INCENTIVES[2]}.",
