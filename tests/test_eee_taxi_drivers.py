@@ -133,3 +133,10 @@ def test_driver_status_is_active_or_deactive(given, kept):
 def test_driver_status_rejects_other_values():
     with pytest.raises(ValueError, match="Active or Deactive"):
         DriverRows(rows=[{**DRIVER, "status": "On leave"}])
+
+
+def test_the_part_time_share_is_saved_with_the_master(client):
+    headers = _headers(client)
+    saved = client.put(ENDPOINT, json={"rows": [{**DRIVER, "part_time_share": 38}], "edit_password": "DriverEdit1"}, headers=headers)
+    assert saved.status_code == 200 and saved.json()["rows"][0]["part_time_share"] == 38
+    assert client.get(ENDPOINT, headers=headers).json()["rows"][0]["part_time_share"] == 38
