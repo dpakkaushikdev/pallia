@@ -530,10 +530,19 @@ class EeeTaxiChallan(Base):
     driver_debit: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_false())
     remarks: Mapped[str] = mapped_column(String(255), default="")
     source: Mapped[str] = mapped_column(String(16), default="manual")
+    # Paid is set by hand only, with a proof of payment (PDF or photo); an upload never sets it. The proof is in
+    # file storage under proof_key, or in proof_data when storage is off (deferred: lists never pull it).
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    paid_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    proof_name: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    proof_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     created_by: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    # The update date: the last change of any kind (added, edited, replaced by an upload, paid, debited).
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
 
 
 class EeeTaxiPlatformEarning(Base):

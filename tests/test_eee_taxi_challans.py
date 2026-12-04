@@ -1,10 +1,12 @@
 """EEE-Taxi challan register: challans on our vehicles, tied to the vehicle and driver masters."""
 import io
+import json
 from datetime import date, datetime
 
 import pytest
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
+from pypdf import PdfWriter
 
 from app.database import SessionLocal
 from app.main import app
@@ -99,14 +101,15 @@ def test_the_old_excel_list_is_read_sheet_by_sheet_with_its_quirks():
 
     assert len(rows) == 6 and len(refused) == 1 and refused[0].startswith("Sheet1 row 7")
     first, shifted, pending = rows[0], rows[1], rows[2]
-    assert (first.challan_no, first.offence_at, first.amount, first.paid, first.driver_debit) == ("56847979", "2026-03-16T12:35:06", 2000, True, True)
+    assert (first.challan_no, first.offence_at, first.amount, first.payment_note, first.driver_debit) == ("56847979", "2026-03-16T12:35:06", 2000, "DONE", True)
+    assert not hasattr(first, "paid")   # an upload never says a challan is paid
     assert found[0][1] == "9000000001"
-    assert (shifted.location, shifted.offence, shifted.status, shifted.paid, shifted.payment_note) == (
-        "LADO SARAI", "Red Light Jumping", "", False, "L- 22/03/2026")
+    assert (shifted.location, shifted.offence, shifted.status, shifted.payment_note) == (
+        "LADO SARAI", "Red Light Jumping", "", "L- 22/03/2026")
     assert shifted.remarks == "Status in the sheet: SOMEBODY"
     assert (pending.amount, pending.remarks) == (0, "Penalty in the sheet: PENDING")
     assert rows[4].offence_at == "2026-04-02T19:16:46"
-    assert (rows[5].challan_no, rows[5].vehicle_no, rows[5].paid) == ("55905428", "DL1NA9002", True)
+    assert (rows[5].challan_no, rows[5].vehicle_no, rows[5].payment_note) == ("55905428", "DL1NA9002", "DONE")
     with pytest.raises(ValueError, match="not an Excel workbook"):
         read_workbook(b"not a workbook")
 
@@ -185,12 +188,14 @@ def test_a_challan_can_be_changed_and_removed(client):
     made = client.post(API, json=_body(), headers=headers).json()
     assert made["issues"] == ["No driver named"]
 
-    changed = client.put(f"{API}/{made['id']}", json=_body(driver_id="EEED/VK/9002", paid=True, driver_debit=True,
+    changed = client.put(f"{API}/{made['id']}", json=_body(driver_id="EEED/VK/9002", driver_debit=True,
                                                              payment_note="Paid online", status="Disposed"), headers=headers)
+    by_edit = client.put(f"{API}/{made['id']}", json=_body(paid=True), headers=headers)
 
     assert changed.status_code == 200, changed.text
     assert (changed.json()["driver_name"], changed.json()["paid"], changed.json()["driver_debit"], changed.json()["issues"]) == (
-        "SECOND DRIVER", True, True, [])
+        "SECOND DRIVER", False, True, [])
+    assert by_edit.status_code == 422   # paid is not set by editing: it needs a proof
     assert client.delete(f"{API}/{made['id']}", headers=headers).status_code == 204
     assert client.get(API, headers=headers).json()["rows"] == []
     assert client.put(f"{API}/{made['id']}", json=_body(), headers=headers).status_code == 404
@@ -213,8 +218,9 @@ def test_the_excel_list_is_checked_first_and_added_on_the_second_send(client):
     assert report["vehicles_not_in_master"] == [{"vehicle_no": "HR26XX1234", "challans": 1}]
     assert (report["drivers_matched"], report["drivers_not_in_master"], report["drivers_not_named"]) == (1, 1, 3)
     assert nothing_yet == []
-    assert added.json()["added"] == 5 and len(rows) == 5
-    assert (again.json()["added"], again.json()["updated"], again.json()["already_registered"]) == (0, 0, 5)
+    assert report["existing"] == []
+    assert added.json()["added"] == 5 and len(rows) == 5 and not any(row["paid"] for row in rows)
+    assert (again.json()["added"], again.json()["left_out"], again.json()["replaced"]) == (0, 5, 0)
     sold = next(row for row in rows if row["vehicle_no"] == "HR26XX1234")
     assert sold["issues"] == ["Vehicle not in the vehicle master", "No driver named"] and sold["source"] == "upload"
     # A challan on a vehicle since sold can still be edited, as long as the vehicle is left as it is.
@@ -223,38 +229,98 @@ def test_the_excel_list_is_checked_first_and_added_on_the_second_send(client):
     assert kept.status_code == 200 and kept.json()["issues"] == ["Vehicle not in the vehicle master"]
 
 
-def test_a_later_list_updates_the_challans_already_registered_without_undoing_anything(client):
-    headers = _headers(client)
-    made = client.post(API, json=_body(challan_no="56847979", offence="OVER SPEED", amount=0, status="Pending for Payment",
-                                       paid=False, payment_note="", location=""), headers=headers).json()
-    kept_paid = client.post(API, json=_body(challan_no="DL302145", offence="Improper Parking", paid=True, driver_debit=True),
-                            headers=headers).json()
+def _upload(client, headers, dry, replace=None):
+    data = {"dry_run": "true" if dry else "false"}
+    if replace is not None:
+        data["replace"] = json.dumps(replace)
+    return client.post(f"{API}/upload", files={"file": ("Challan List.xlsx", _workbook())}, data=data, headers=headers)
 
-    report = client.post(f"{API}/upload", files={"file": ("Challan List.xlsx", _workbook())}, data={"dry_run": "false"},
-                         headers=headers).json()
+
+def test_the_check_lists_each_challan_already_registered_with_register_and_file_amounts(client):
+    headers = _headers(client)
+    made = client.post(API, json=_body(challan_no="56847979", offence="over speed", amount=500), headers=headers).json()
+
+    report = _upload(client, headers, True).json()
+
+    assert report["added"] == 4 and report["left_out"] == 1
+    assert report["existing"] == [{"key": "56847979|overspeed", "challan_no": "56847979", "offence": "over speed",
+                                   "vehicle_no": "DL52GD9001", "amount": 500, "file_amount": 2000,
+                                   "status": "Pending for Payment", "file_status": "Sent to Virtual Court", "paid": False}]
+    assert client.get(API, headers=headers).json()["rows"][0]["id"] == made["id"]   # a check saves nothing
+
+
+def test_a_challan_left_out_is_untouched_and_one_replaced_takes_the_files_filled_cells_only(client):
+    headers = _headers(client)
+    left = client.post(API, json=_body(challan_no="DL302145", offence="Red Light Jumping", amount=900, location="OLD PLACE",
+                                       driver_id="EEED/VK/9002"), headers=headers).json()
+    swapped = client.post(API, json=_body(challan_no="56847979", offence="OVER SPEED", amount=500, location="",
+                                          status="Pending for Payment", remarks="keep me", driver_id="EEED/VK/9002"),
+                          headers=headers).json()
+
+    report = _upload(client, headers, False, replace=["56847979|overspeed"]).json()
     rows = {row["id"]: row for row in client.get(API, headers=headers).json()["rows"]}
 
-    assert (report["updated"], report["added"]) == (1, 3)
-    updated = rows[made["id"]]   # the sheet now says: sent to court, paid, debited, by a driver the master knows
-    assert (updated["status"], updated["paid"], updated["driver_debit"], updated["payment_note"]) == ("Sent to Virtual Court", True, True, "DONE")
-    assert (updated["amount"], updated["location"], updated["driver_id"]) == (2000, "MG ROAD", "EEED/VK/9001")
-    assert (rows[kept_paid["id"]]["paid"], rows[kept_paid["id"]]["driver_debit"]) == (True, True)   # the sheet's blank undoes nothing
+    assert (report["added"], report["replaced"], report["left_out"]) == (3, 1, 1)
+    assert rows[left["id"]]["amount"] == 900 and rows[left["id"]]["location"] == "OLD PLACE"   # left out: as it was
+    replaced = rows[swapped["id"]]
+    assert (replaced["amount"], replaced["location"], replaced["status"]) == (2000, "MG ROAD", "Sent to Virtual Court")
+    assert (replaced["driver_id"], replaced["driver_debit"], replaced["payment_note"]) == ("EEED/VK/9001", True, "DONE")
+    assert replaced["remarks"] == "keep me"   # the file's empty Remarks keep the register's
+    assert replaced["paid"] is False          # the file's DONE is not a payment
 
 
-def test_done_typed_under_status_and_a_paid_note_both_mean_paid():
+def test_paid_needs_a_proof_that_is_kept_with_the_challan_and_can_be_opened(client):
+    headers = _headers(client)
+    made = client.post(API, json=_body(), headers=headers).json()
+    writer, out = PdfWriter(), io.BytesIO()
+    writer.add_blank_page(width=100, height=100)
+    writer.write(out)
+    pdf = out.getvalue()
+
+    no_proof = client.post(f"{API}/{made['id']}/payment", data={"note": "x"}, headers=headers)
+    not_a_proof = client.post(f"{API}/{made['id']}/payment", files={"proof": ("proof.txt", b"hello")}, headers=headers)
+    paid = client.post(f"{API}/{made['id']}/payment", files={"proof": ("receipt.pdf", pdf, "application/pdf")},
+                       data={"note": "Paid online"}, headers=headers)
+    opened = client.get(f"{API}/{made['id']}/proof?inline=true", headers=headers)
+
+    assert no_proof.status_code == 422 and not_a_proof.status_code == 400
+    assert paid.status_code == 200, paid.text
+    row = paid.json()
+    assert (row["paid"], row["proof"], row["payment_note"]) == (True, {"name": "receipt.pdf", "type": "application/pdf"}, "Paid online")
+    assert row["paid_by"] == "challan-user@test.com" and row["paid_at"]
+    assert opened.status_code == 200 and opened.content == pdf and opened.headers["content-type"] == "application/pdf"
+    # An edit keeps it paid; undoing the payment takes the proof away.
+    assert client.put(f"{API}/{made['id']}", json=_body(remarks="edited"), headers=headers).json()["paid"] is True
+    undone = client.delete(f"{API}/{made['id']}/payment", headers=headers).json()
+    assert (undone["paid"], undone["proof"], undone["paid_at"]) == (False, None, "")
+    assert client.get(f"{API}/{made['id']}/proof", headers=headers).status_code == 404
+
+
+def test_the_list_is_the_last_changed_first(client):
+    headers = _headers(client)
+    first = client.post(API, json=_body(challan_no="F1"), headers=headers).json()
+    second = client.post(API, json=_body(challan_no="F2"), headers=headers).json()
+    assert [row["id"] for row in client.get(API, headers=headers).json()["rows"]] == [second["id"], first["id"]]
+
+    client.put(f"{API}/{first['id']}", json=_body(challan_no="F1", driver_debit=True), headers=headers)
+
+    rows = client.get(API, headers=headers).json()["rows"]
+    assert [row["id"] for row in rows] == [first["id"], second["id"]]
+    assert rows[0]["updated_at"] >= rows[1]["updated_at"] and rows[0]["updated_by"] == "challan-user@test.com"
+
+
+def test_done_or_paid_in_the_sheet_is_kept_as_a_note_and_never_marks_paid():
     book = Workbook()
     book.active.append(["Challan No", "Vehicle Number", "Offence Detail", "Status", "Make Payment"])
     book.active.append(["A1", "DL52GD9001", "OVER SPEED", "DONE/NO", None])
     book.active.append(["A2", "DL52GD9001", "OVER SPEED", "Sent to Virtual Court", "Paid Dwarka Court"])
-    book.active.append(["A3", "DL52GD9001", "OVER SPEED", "Pending for Payment", "L- 22/03/2026"])
     out = io.BytesIO()
     book.save(out)
 
-    first, second, third = [data for data, _ in read_workbook(out.getvalue())[0]]
+    first, second = [data for data, _ in read_workbook(out.getvalue())[0]]
 
-    assert (first.status, first.payment_note, first.paid) == ("", "DONE/NO", True)
-    assert (second.status, second.paid) == ("Sent to Virtual Court", True)
-    assert (third.status, third.payment_note, third.paid) == ("Pending for Payment", "L- 22/03/2026", False)
+    assert (first.status, first.payment_note) == ("", "DONE/NO")
+    assert (second.status, second.payment_note) == ("Sent to Virtual Court", "Paid Dwarka Court")
 
 
 def test_the_salary_sheet_is_given_each_drivers_challans_of_the_month(client):

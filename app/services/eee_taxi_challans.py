@@ -7,6 +7,10 @@ an upload keeps such rows and marks them to fix instead of refusing them.
 
 One challan number can carry several offences (the Excel has one row for each), so a row is a duplicate only
 when the challan number and the offence are both the same.
+
+Paid is set by hand only, with a proof of payment attached (``mark_paid``). An upload never sets or changes it.
+A challan of an upload that is already in the register is left out unless the user chose to replace it; then
+the file's filled cells overwrite the register and its empty cells keep what the register has.
 """
 from __future__ import annotations
 
@@ -97,7 +101,6 @@ class ChallanIn(BaseModel):
     offence: str = Field(default="", max_length=255)
     amount: int = Field(default=0, ge=0, le=MAX_AMOUNT)
     status: str = Field(default="", max_length=80)
-    paid: bool = False
     payment_note: str = Field(default="", max_length=120)
     driver_id: str = Field(default="", max_length=40)
     driver_name: str = Field(default="", max_length=120)
@@ -207,19 +210,45 @@ def apply(row: EeeTaxiChallan, data: ChallanIn, masters: Masters, editor: str, p
     row.challan_no, row.vehicle_no = data.challan_no, data.vehicle_no
     row.offence_at = parse_when(data.offence_at) if data.offence_at else None
     row.location, row.offence, row.amount, row.status = data.location, data.offence, data.amount, data.status
-    row.paid, row.payment_note, row.driver_debit, row.remarks = data.paid, data.payment_note, data.driver_debit, data.remarks
+    row.payment_note, row.driver_debit, row.remarks = data.payment_note, data.driver_debit, data.remarks
+    row.paid = bool(row.paid)   # never changed here: see mark_paid
     row.driver_id, row.driver_name = driver_id or None, driver_name
     row.updated_by, row.updated_at = editor, datetime.utcnow()
     return row
 
 
+def _iso(when: datetime | None) -> str:
+    return when.isoformat(timespec="minutes") if when else ""
+
+
 def row_response(row: EeeTaxiChallan, masters: Masters) -> dict:
-    return {"id": row.id, "challan_no": row.challan_no, "vehicle_no": row.vehicle_no,
-            "offence_at": row.offence_at.isoformat(timespec="minutes") if row.offence_at else "",
+    return {"id": row.id, "challan_no": row.challan_no, "vehicle_no": row.vehicle_no, "offence_at": _iso(row.offence_at),
             "location": row.location, "offence": row.offence, "amount": row.amount, "status": row.status,
-            "paid": row.paid, "payment_note": row.payment_note, "driver_id": row.driver_id or "",
+            "paid": bool(row.paid), "paid_at": _iso(row.paid_at), "paid_by": row.paid_by or "",
+            "proof": {"name": row.proof_name, "type": row.proof_type} if row.proof_name else None,
+            "payment_note": row.payment_note, "driver_id": row.driver_id or "",
             "driver_name": row.driver_name, "driver_debit": row.driver_debit, "remarks": row.remarks,
-            "source": row.source, "issues": masters.issues(row)}
+            "source": row.source, "updated_at": _iso(row.updated_at or row.created_at), "updated_by": row.updated_by or "",
+            "issues": masters.issues(row)}
+
+
+def mark_paid(row: EeeTaxiChallan, proof_name: str, proof_type: str, note: str, editor: str) -> None:
+    """Paid, by hand, once the proof is stored (the caller stores it and sets proof_key or proof_data)."""
+    now = datetime.utcnow()
+    row.paid, row.paid_at, row.paid_by = True, now, editor
+    row.proof_name, row.proof_type = proof_name, proof_type
+    row.payment_note = note or row.payment_note
+    row.updated_by, row.updated_at = editor, now
+
+
+def mark_unpaid(row: EeeTaxiChallan, editor: str) -> str | None:
+    """Not paid after all: the proof goes too. Returns its storage key, to delete once committed."""
+    stale = row.proof_key
+    row.paid, row.paid_at, row.paid_by = False, None, None
+    row.proof_name = row.proof_type = row.proof_key = None
+    row.proof_data = None
+    row.updated_by, row.updated_at = editor, datetime.utcnow()
+    return stale
 
 
 def lookups(db: Session, masters: Masters) -> dict:
@@ -265,21 +294,20 @@ def _from_sheet(raw: dict) -> tuple[dict, str]:
     if not isinstance(amount, (int, float)):
         remarks.append(f"Penalty in the sheet: {_cell_text(amount)}")
         amount = 0
-    status, note = _cell_text(raw.get("status")), _cell_text(raw.get("payment_note"))
+    status = _cell_text(raw.get("status"))
+    note = _cell_text(raw.get("payment_note")) or _cell_text(raw.get("challan_done"))   # a note only: never Paid
     if re.match(r"done|paid", status, re.I):
         status, note = "", note or status   # "DONE" typed under Status is a payment, not where the challan stands
     elif status and not re.search(r"court|pending|dispos", status, re.I):
         remarks.append(f"Status in the sheet: {status}")
         status = ""
     stray = [_cell_text(raw.get(key)) if isinstance(raw.get(key), str) else "" for key in ("stray_date", "stray_time")]
-    done = f"{note} {_cell_text(raw.get('challan_done'))}".upper().split()
     when = sheet_when(raw.get("offence_at"), challan_key(_cell_text(raw.get("challan_no"))), date.today())
     return {"challan_no": _cell_text(raw.get("challan_no")), "vehicle_no": _cell_text(raw.get("vehicle_no")),
             "offence_at": when.isoformat() if when else "",
             "location": (_cell_text(raw.get("location")) or stray[0])[:255],
             "offence": (_cell_text(raw.get("offence")) or stray[1])[:255],
-            "amount": max(0, min(int(round(amount)), MAX_AMOUNT)), "status": status[:80],
-            "paid": bool(done) and done[0].startswith(("DONE", "PAID")), "payment_note": note[:120],
+            "amount": max(0, min(int(round(amount)), MAX_AMOUNT)), "status": status[:80], "payment_note": note[:120],
             "driver_name": _cell_text(raw.get("driver_name"))[:120],
             "driver_debit": _cell_text(raw.get("driver_debit")).upper() == "OK",
             "remarks": "; ".join(remarks)[:255]}, _cell_text(raw.get("driver_phone"))
@@ -302,49 +330,75 @@ def read_workbook(content: bytes) -> tuple[list[tuple[ChallanIn, str]], list[str
     return found, refused
 
 
-def _update_from_sheet(row: EeeTaxiChallan, data: ChallanIn, masters: Masters, editor: str, phone: str) -> bool:
-    """Bring a registered challan up to the sheet: what the sheet has filled and the register has not, where
-    the challan now stands, and a payment or a debit the sheet now shows. Nothing is blanked or un-paid."""
-    before = (row.status, row.payment_note, row.location, row.amount, row.offence_at, row.paid, row.driver_debit, row.driver_id)
-    row.status, row.payment_note = data.status or row.status, data.payment_note or row.payment_note
-    row.location, row.amount = row.location or data.location, row.amount or data.amount
-    row.offence_at = row.offence_at or (parse_when(data.offence_at) if data.offence_at else None)
-    row.paid, row.driver_debit = row.paid or data.paid, row.driver_debit or data.driver_debit
-    if not row.driver_id and data.driver_name:
+def register_key(challan_no: str, offence: str) -> str:
+    """One challan and offence, as the upload check names it to the page and back."""
+    return f"{challan_no}|{_squash(offence)}"
+
+
+def _replace_from_sheet(row: EeeTaxiChallan, data: ChallanIn, masters: Masters, editor: str, phone: str) -> bool:
+    """The file overwrites the register, cell by cell: a filled cell replaces the register's value and an empty
+    one keeps it. Paid is never touched. True when anything changed."""
+    fields = ("vehicle_no", "offence_at", "location", "offence", "amount", "status", "payment_note", "driver_id",
+              "driver_name", "driver_debit", "remarks")
+    before = tuple(getattr(row, name) for name in fields)
+    when = parse_when(data.offence_at) if data.offence_at else None
+    for name, value in (("vehicle_no", data.vehicle_no), ("offence_at", when), ("location", data.location),
+                        ("offence", data.offence), ("amount", data.amount), ("status", data.status),
+                        ("payment_note", data.payment_note), ("remarks", data.remarks)):
+        if value:
+            setattr(row, name, value)
+    row.driver_debit = row.driver_debit or data.driver_debit   # a blank Driver Debit cell is an empty cell
+    if data.driver_name:
         driver_id, driver_name = masters.driver("", data.driver_name, phone)
-        row.driver_id, row.driver_name = driver_id or None, driver_name if driver_id or not row.driver_name else row.driver_name
-    changed = before != (row.status, row.payment_note, row.location, row.amount, row.offence_at, row.paid, row.driver_debit, row.driver_id)
+        row.driver_id, row.driver_name = driver_id or None, driver_name
+    changed = before != tuple(getattr(row, name) for name in fields)
     if changed:
         row.updated_by, row.updated_at = editor, datetime.utcnow()
     return changed
 
 
-def import_challans(db: Session, found: list[tuple[ChallanIn, str]], masters: Masters, editor: str) -> dict:
-    """Add the challans not registered yet and update those that are (the caller commits or rolls back), and
-    say what was found."""
-    seen = {(row.challan_no, _squash(row.offence)): row for row in db.query(EeeTaxiChallan)}
-    report = {"read": len(found), "added": 0, "updated": 0, "already_registered": 0, "repeated_in_file": 0, "amount": 0}
-    in_file: set[tuple[str, str]] = set()
+def _compare(row: EeeTaxiChallan, data: ChallanIn) -> dict:
+    """A challan of the file that is already in the register, side by side, for the upload check."""
+    return {"key": register_key(row.challan_no, row.offence), "challan_no": row.challan_no, "offence": row.offence,
+            "vehicle_no": row.vehicle_no, "amount": row.amount, "file_amount": data.amount,
+            "status": row.status, "file_status": data.status, "paid": bool(row.paid)}
+
+
+def import_challans(db: Session, found: list[tuple[ChallanIn, str]], masters: Masters, editor: str,
+                    replace: set[str] | frozenset[str] = frozenset()) -> dict:
+    """Add the challans not registered yet; of those already registered, replace from the file the ones whose
+    ``register_key`` is in ``replace`` and leave the others out (the caller commits or rolls back). Says what
+    was found, with every challan already in the register listed for the user to decide on."""
+    seen = {register_key(row.challan_no, row.offence): row for row in db.query(EeeTaxiChallan)}
+    report = {"read": len(found), "added": 0, "replaced": 0, "replaced_same": 0, "left_out": 0, "repeated_in_file": 0,
+              "amount": 0}
+    existing, in_file = [], set()
     no_vehicle: Counter[str] = Counter()
     drivers = Counter()
     for data, phone in found:
-        key = (data.challan_no, _squash(data.offence))
+        key = register_key(data.challan_no, data.offence)
         if key in in_file:
             report["repeated_in_file"] += 1
             continue
         in_file.add(key)
         if key in seen:
-            changed = _update_from_sheet(seen[key], data, masters, editor, phone)
-            report["updated" if changed else "already_registered"] += 1
+            existing.append(_compare(seen[key], data))
+            if key not in replace:
+                report["left_out"] += 1
+            elif _replace_from_sheet(seen[key], data, masters, editor, phone):
+                report["replaced"] += 1
+            else:
+                report["replaced_same"] += 1
             continue
-        row = apply(EeeTaxiChallan(source="upload", created_by=editor), data, masters, editor, phone)
+        row = apply(EeeTaxiChallan(source="upload", created_by=editor, paid=False), data, masters, editor, phone)
         db.add(row)
         report["added"] += 1
         report["amount"] += row.amount
         if row.vehicle_no not in masters.plates:
             no_vehicle[row.vehicle_no] += 1
         drivers["matched" if row.driver_id else "not_in_master" if row.driver_name else "not_named"] += 1
-    return {**report, "vehicles_not_in_master": [{"vehicle_no": plate, "challans": count} for plate, count in no_vehicle.most_common()],
+    return {**report, "existing": existing,
+            "vehicles_not_in_master": [{"vehicle_no": plate, "challans": count} for plate, count in no_vehicle.most_common()],
             "drivers_matched": drivers["matched"], "drivers_not_in_master": drivers["not_in_master"],
             "drivers_not_named": drivers["not_named"]}
 

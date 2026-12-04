@@ -727,6 +727,23 @@
     .ch-quick:disabled {color:var(--muted);cursor:default;text-decoration:none;}
     .ch-no {color:var(--muted);}
     .ch-hide {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+    .ch-cards {margin:14px 0;}
+    #chPane .ed-list-toolbar {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 10px;}
+    #chPane #chPagerBottom {margin-top:10px;}
+    .ch-paidtext {grid-column:span 2;align-self:end;margin:0 0 8px;font-size:13px;color:var(--muted);}
+    .ch-noproof {color:var(--warn);font-weight:600;}
+    .ch-quick.ch-undo {color:var(--muted);font-weight:500;}
+    .ch-sub {margin:16px 0 4px;font-size:14px;}
+    .ch-picks-all {display:flex;gap:6px;justify-content:flex-end;margin:6px 0;}
+    .ch-existing {max-height:300px;overflow:auto;border:1px solid var(--border);border-radius:8px;}
+    .ch-existing td, .ch-existing th {font-size:13px;}
+    .ch-existing .ch-picks {white-space:nowrap;text-align:right;}
+    .ch-existing .ch-picks .btn + .btn {margin-left:6px;}
+    .ch-existing .ch-diff {font-weight:700;color:var(--warn);}
+    .ch-existing .ch-same {color:var(--muted);}
+    .ch-existing tr.ch-left-out td:not(.ch-picks) {opacity:.45;text-decoration:line-through;}
+    .ch-existing tr.ch-replacing td:first-child {box-shadow:inset 3px 0 0 var(--accent);}
+    .modal.ch-modal:has(.ch-existing) {max-width:820px;}
     .ch-report {margin:0 0 12px;padding:0;list-style:none;font-size:13.5px;}
     .ch-report li {display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--border);}
     .ch-report b {font-variant-numeric:tabular-nums;}
@@ -1600,32 +1617,38 @@
             <span class="hr-grow"></span>
             <button class="btn secondary" onclick="chLoad()">Refresh</button>
           </div>
-          <p class="meta" id="chAbout">Traffic challans on our vehicles. The vehicle comes from the vehicle master and the driver from the driver master. An uploaded Excel list is checked first; nothing is added until you confirm.</p>
+          <p class="meta" id="chAbout">Traffic challans on our vehicles. The vehicle comes from the vehicle master and the driver from the driver master. An uploaded Excel list is checked first; nothing is added until you confirm. Paid is marked by hand, with the proof of payment attached.</p>
           <div id="chMessage" role="alert"></div>
         </div>
-        <div class="hr-sums" id="chSums"></div>
         <div class="hr-tools">
-          <input type="search" id="chSearch" placeholder="Search challan, vehicle, driver or offence" oninput="chRender()" aria-label="Search challan, vehicle, driver or offence" />
-          <select id="chYear" onchange="chRender()" aria-label="Year of the offence"><option value="">All years</option></select>
-          <select id="chShow" onchange="chRender()" aria-label="Which challans to show">
+          <select id="chYear" onchange="chFilter()" aria-label="Year of the offence"><option value="">All years</option></select>
+          <select id="chMonth" onchange="chFilter()" aria-label="Month of the offence"></select>
+          <input type="search" id="chSearch" placeholder="Search challan, vehicle, driver or offence" oninput="chFilter()" aria-label="Search challan, vehicle, driver or offence" />
+          <select id="chShow" onchange="chFilter()" aria-label="Which challans to show">
             <option value="all">All challans</option>
             <option value="unpaid">Not paid</option>
             <option value="paid">Paid</option>
             <option value="undebited">Not debited from the driver</option>
             <option value="fix">To fix (vehicle or driver not in the masters)</option>
           </select>
-          <span class="meta" id="chCount"></span>
+          <select id="chSort" onchange="chFilter()" aria-label="Order of the list">
+            <option value="updated">Last updated first</option>
+            <option value="offence">Latest offence first</option>
+          </select>
         </div>
+        <div class="mis-cards ch-cards" id="chCards"></div>
+        <div class="ed-list-toolbar"><div class="meta" id="chCount"></div><div class="mis-pager ch-pager" id="chPagerTop"></div></div>
         <div class="mis-tablebox">
           <div class="ed-table-wrap">
             <table class="data-table ch-table">
-              <thead><tr><th>Offence date</th><th>Challan no</th><th>Vehicle</th><th>Driver</th><th>Offence</th><th class="num">Penalty</th>
+              <thead><tr><th>Updated</th><th>Offence date</th><th>Challan no</th><th>Vehicle</th><th>Driver</th><th>Offence</th><th class="num">Penalty</th>
                 <th>Status</th><th>Payment</th><th>Driver debit</th><th>To fix</th><th><span class="ch-hide">Edit</span></th></tr></thead>
-              <tbody id="chRows"><tr><td colspan="11" class="hr-empty">Getting the challans.</td></tr></tbody>
+              <tbody id="chRows"><tr><td colspan="12" class="hr-empty">Getting the challans.</td></tr></tbody>
             </table>
           </div>
           <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="chLoaderText" role="status"></span></div>
         </div>
+        <div class="mis-pager ch-pager" id="chPagerBottom"></div>
       </div>
     </div>
 
@@ -2225,7 +2248,7 @@
       <label class="ch-tick"><input type="checkbox" id="chDebit" /> Debited from the driver</label>
     </div></fieldset>
     <fieldset><legend>Payment</legend><div class="mis-grid">
-      <label class="ch-tick"><input type="checkbox" id="chPaid" /> Paid</label>
+      <p class="ch-paidtext" id="chPaidText"></p>
       <label class="wide">Payment note<input type="text" id="chPayNote" maxlength="120" autocomplete="off" /></label>
     </div></fieldset>
     <fieldset><legend>Remarks</legend><div class="mis-grid">
@@ -2237,6 +2260,22 @@
       <button class="btn secondary" onclick="chClose()">Cancel</button>
       <button class="btn danger hidden" id="chDelete" onclick="chRemove()">Remove</button>
       <button class="btn" id="chSaveBtn" onclick="chSave()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div id="chPayModal" class="modal-backdrop hidden" onclick="chClose()">
+  <div class="modal mis-form ch-modal ch-pay" role="dialog" aria-modal="true" aria-labelledby="chPayTitle" onclick="event.stopPropagation()">
+    <h3 id="chPayTitle">Mark paid</h3>
+    <p class="modal-sub" id="chPayWhat"></p>
+    <fieldset><legend>Proof of payment</legend><div class="mis-grid">
+      <label class="wide">Receipt or screenshot (PDF or photo, up to 5 MB)<input type="file" id="chPayFile" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp" /></label>
+      <label class="wide">Payment note<input type="text" id="chPayNote2" maxlength="120" autocomplete="off" placeholder="For example: paid online, Dwarka court" /></label>
+    </div></fieldset>
+    <div id="chPayMessage" class="ch-error" role="alert"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="chClose()">Cancel</button>
+      <button class="btn" id="chPaySaveBtn" onclick="chPaySave()">Mark paid</button>
     </div>
   </div>
 </div>
@@ -2375,7 +2414,7 @@
 <script src="/static/eee_hr_filter.js?v=20261204-1"></script>
 <script src="/static/eee_hr.js?v=20261204-1"></script>
 <script src="/static/eee_hr_attendance.js?v=20261204-1"></script>
-<script src="/static/eee_challans.js?v=20261203-1"></script>
+<script src="/static/eee_challans.js?v=20261204-1"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
