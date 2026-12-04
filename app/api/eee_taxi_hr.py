@@ -1,22 +1,29 @@
 """HR page: the attendance-based salary sheet and the month's attendance register, read from Truein."""
 import calendar
 import re
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from loguru import logger
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
-from app.models import User
+from app.api.eee_taxi_documents import validate_file
+from app.models import EeeTaxiSalaryMonth, User
 from app.services import truein
-from app.services.auth import require_permission
+from app.services.auth import require_admin, require_permission
 from app.services.eee_taxi_attendance import attendance_register
-from app.services.eee_taxi_challans import challans_by_driver
+from app.services.eee_taxi_challans import challans_by_driver, debits_by_driver
+from app.services.eee_taxi_files import proof_bytes, shrink_image, store_proof
+from app.services import eee_taxi_salary_months as salary_months
 from app.services.eee_taxi_driver_sync import sync_drivers, sync_if_stale
 from app.services.eee_taxi_drivers import get_driver_rows
 from app.services.eee_taxi_mis_query import IST_OFFSET, fare_by_driver, ist_today
@@ -67,7 +74,27 @@ def _challans(db: Session, start: date, end: date) -> dict[str, list[dict]] | No
         return None
 
 
+MAX_PROOF_BYTES = 5 * 1024 * 1024
+
+
+def _debits(db: Session, month: str) -> dict[str, list[dict]]:
+    try:
+        return debits_by_driver(db, month)
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise HTTPException(503, "The challan register could not be read, so the challans to debit are not known. Try again.") from exc
+
+
+def _locked(db: Session, start_text: str) -> dict | None:
+    """The submitted salary of the month the dates are in: it no longer follows Truein."""
+    record = salary_months.submitted(db, _day(start_text, "From").isoformat()[:7])
+    return {**record.sheet, "submission": salary_months.info(record)} if record else None
+
+
 def _sheet(db: Session, start_text: str, end_text: str) -> dict:
+    locked = _locked(db, start_text)
+    if locked:
+        return locked
     start, end, today = _day(start_text, "From"), _day(end_text, "To"), ist_today()
     if start > today:
         raise HTTPException(400, "The From date is in the future: there is no attendance yet.")
@@ -88,8 +115,10 @@ def _sheet(db: Session, start_text: str, end_text: str) -> dict:
         summary, shifts = truein.fetch_timesheet_summary(start, end), truein.fetch_shifts()
     except truein.TrueinError as exc:
         raise HTTPException(502, f"Attendance could not be read from Truein. {exc}") from exc
-    return salary_sheet(summary, drivers, shifts, start, end, today, _missed(start, end, today), _revenue(db, start, end),
-                        _challans(db, start, end))
+    sheet = salary_sheet(summary, drivers, shifts, start, end, today, _missed(start, end, today), _revenue(db, start, end),
+                         _challans(db, start, end), _debits(db, start.isoformat()[:7]))
+    # A whole month that is over can be submitted: its salary is then kept as it is now.
+    return {**sheet, "submission": None, "can_submit": sheet["full_month"] and end < today}
 
 
 @router.get("/salary")
@@ -105,6 +134,68 @@ def salary_export(start: str = Query(alias="from"), end: str = Query(alias="to")
     filename = f"Salary_{sheet['from']}_to_{sheet['to']}.xlsx"
     return Response(salary_workbook(sheet), media_type=XLSX_MEDIA_TYPE,
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@router.post("/salary/submit")
+def submit_salary(month: str = Form(...), proof: UploadFile = File(...), user: User = Depends(_hr_user),
+                  db: Session = Depends(get_db)):
+    """Submit a month's salary, with the proof of payment. Its sheet is kept as it is now and the month's
+    challans are marked debited from the drivers."""
+    try:
+        first = date.fromisoformat(month + "-01")
+    except ValueError:
+        raise HTTPException(400, "The month is not a month.") from None
+    last = first.replace(day=calendar.monthrange(first.year, first.month)[1])
+    if last >= ist_today():
+        raise HTTPException(400, "A month can be submitted only once it is over.")
+    if salary_months.submitted(db, month):
+        raise HTTPException(409, "This month's salary is already submitted.")
+    data = proof.file.read(MAX_PROOF_BYTES + 1)
+    if not data:
+        raise HTTPException(400, "Attach the proof of payment: a PDF or a photo.")
+    if len(data) > MAX_PROOF_BYTES:
+        raise HTTPException(413, "The proof of payment must be 5 MB or smaller.")
+    content_type, suffix = validate_file(data)
+    if content_type != "application/pdf":
+        data, content_type, suffix = shrink_image(data, content_type, suffix)
+    sheet = _sheet(db, first.isoformat(), last.isoformat())
+    if sheet.get("submission") or not sheet.get("full_month"):
+        raise HTTPException(409, "This month's salary cannot be submitted now. Get the data again.")
+    name = "".join(ch for ch in (proof.filename or "").replace("\\", "/").split("/")[-1] if ord(ch) >= 32).strip()
+    stem = name.rsplit(".", 1)[0] if "." in name else name
+    record = EeeTaxiSalaryMonth(id=uuid.uuid4().hex, month=month, submitted_by=user.email, submitted_at=datetime.utcnow(),
+                                proof_name=(stem or f"salary-payment-{month}")[:200] + suffix, proof_type=content_type)
+    store_proof(record, "salary", data, content_type, suffix)
+    debited = salary_months.submit(db, record, sheet)
+    db.commit()
+    return {**record.sheet, "submission": salary_months.info(record), "challans_debited": debited}
+
+
+class ReopenIn(BaseModel):
+    month: str = Field(min_length=7, max_length=7)
+    reason: str = Field(min_length=3, max_length=255)
+
+
+@router.post("/salary/reopen")
+def reopen_salary(body: ReopenIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Admin only: reopen a submitted month. Its challans go back to not debited and HR submits it again."""
+    record = salary_months.submitted(db, body.month)
+    if record is None:
+        raise HTTPException(404, "This month's salary is not submitted.")
+    given_back = salary_months.reopen(db, record, " ".join(body.reason.split()), admin.email)
+    db.commit()
+    return {"month": body.month, "challans_given_back": given_back}
+
+
+@router.get("/salary/submissions/{submission_id}/proof")
+def salary_proof(submission_id: str, inline: bool = False, _: User = Depends(_hr_user), db: Session = Depends(get_db)):
+    record = db.get(EeeTaxiSalaryMonth, submission_id)
+    if record is None or not record.proof_name:
+        raise HTTPException(404, "No proof of payment.")
+    disposition = "inline" if inline else "attachment"
+    return Response(proof_bytes(record), media_type=record.proof_type or "application/octet-stream", headers={
+        "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(record.proof_name, safe='')}",
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
 
 def _punches_around(start: date, read_to: date, today: date) -> list[dict] | None:

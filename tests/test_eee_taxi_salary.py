@@ -362,7 +362,8 @@ def test_totals_add_up_and_a_range_across_two_months_is_refused():
                          NOV_1, NOV_30, date(2026, 12, 1))
 
     assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "ot_pay": 0, "revenue_share": 0, "quality": 0, "senior": 0, "top": 0,
-                               "incentive": 3000, "total": 33000, "to_check": 0, "missed_punches": 0}
+                               "incentive": 3000, "total": 33000, "challan_debit": 0, "net_pay": 33000, "to_check": 0,
+                               "missed_punches": 0}
     with pytest.raises(ValueError, match="one month"):
         salary_sheet([], [], SHIFTS, date(2026, 10, 25), date(2026, 11, 5), date(2026, 12, 1))
 
@@ -552,3 +553,60 @@ def test_the_sheet_reads_each_drivers_trip_fare_from_the_mis(client):
 
     # Trips of the dates only, the ID read whatever its punctuation, an empty fare as nothing, hired cabs left out.
     assert (row["truein_id"], row["trip_fare"], row["mis_trips"]) == ("EEED/VK/9001", 1500.5, 3)
+
+
+def _png() -> bytes:
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new("RGB", (40, 30), "white").save(out, format="PNG")
+    return out.getvalue()
+
+
+def test_challans_of_the_debit_month_come_off_the_pay_and_a_submitted_month_stays_as_it_was(client, monkeypatch):
+    from app.models import EeeTaxiChallan, EeeTaxiSalaryMonth
+    hr = _headers(client, "salary-hr@test.com")
+    admin = _headers(client, "salary-admin@test.com", role=UserRole.ADMIN)
+    month = {"from": "2026-10-01", "to": "2026-10-31"}
+    with SessionLocal() as db:
+        db.query(EeeTaxiChallan).delete()
+        db.query(EeeTaxiSalaryMonth).delete()
+        for number, debit_month in (("C1", "2026-10"), ("C2", "2026-10"), ("C3", "2026-11")):
+            db.add(EeeTaxiChallan(challan_no=number, vehicle_no="DL52GD9001", amount=500, driver_id="EEED/VK/9001",
+                                  driver_name="TEST DRIVER", debit_month=debit_month, created_by="t"))
+        db.commit()
+    try:
+        live = client.get(HR, params=month, headers=hr).json()
+        row = live["rows"][0]
+        assert (row["challan_debit"], row["net_pay"], live["can_submit"], live["submission"]) == (1000, row["total"] - 1000, True, None)
+
+        no_proof = client.post(f"{HR}/submit", data={"month": "2026-10"}, headers=hr)
+        too_soon = client.post(f"{HR}/submit", data={"month": "2026-12"}, files={"proof": ("bank.png", _png())}, headers=hr)
+        done = client.post(f"{HR}/submit", data={"month": "2026-10"}, files={"proof": ("bank.png", _png())}, headers=hr)
+        assert no_proof.status_code == 422 and too_soon.status_code == 400
+        assert done.status_code == 200, done.text
+        assert done.json()["challans_debited"] == 2 and done.json()["submission"]["submitted_by"] == "salary-hr@test.com"
+
+        # Attendance changed in Truein afterwards: the submitted salary does not move.
+        monkeypatch.setattr(truein, "fetch_timesheet_summary", lambda start, end: [_attendance(present=1)])
+        kept = client.get(HR, params=month, headers=hr).json()
+        assert kept["rows"][0]["net_pay"] == row["net_pay"] and kept["submission"]["id"] == done.json()["submission"]["id"]
+        assert client.post(f"{HR}/submit", data={"month": "2026-10"}, files={"proof": ("bank.png", _png())}, headers=hr).status_code == 409
+        proof = client.get(f"{HR}/submissions/{kept['submission']['id']}/proof", headers=hr)
+        assert proof.status_code == 200 and proof.headers["content-type"].startswith("image/")
+        with SessionLocal() as db:
+            assert sorted((c.challan_no, c.driver_debit) for c in db.query(EeeTaxiChallan)) == [("C1", True), ("C2", True), ("C3", False)]
+
+        # Only an admin reopens; the challans are given back and the sheet follows Truein again.
+        assert client.post(f"{HR}/reopen", json={"month": "2026-10", "reason": "wrong OT"}, headers=hr).status_code == 403
+        reopened = client.post(f"{HR}/reopen", json={"month": "2026-10", "reason": "wrong OT"}, headers=admin)
+        assert reopened.status_code == 200 and reopened.json()["challans_given_back"] == 2
+        again = client.get(HR, params=month, headers=hr).json()
+        assert again["submission"] is None and again["rows"][0]["present_days"] == 1
+        with SessionLocal() as db:
+            assert not any(c.driver_debit for c in db.query(EeeTaxiChallan))
+            assert [r.status for r in db.query(EeeTaxiSalaryMonth)] == ["reopened"]
+    finally:
+        with SessionLocal() as db:
+            db.query(EeeTaxiChallan).delete()
+            db.query(EeeTaxiSalaryMonth).delete()
+            db.commit()

@@ -95,7 +95,7 @@ EXCEL_COLUMNS = [
     ("quality_status", "Quality incentive"), ("quality", "Quality incentive amount"),
     ("senior_status", "Senior driver incentive"), ("senior", "Senior driver incentive amount"),
     ("top_status", "Top revenue incentive"), ("top", "Top revenue incentive amount"), ("top_note", "Place by revenue"),
-    ("total", "Total"),
+    ("total", "Total"), ("challan_debit", "Challan debit"), ("challan_debit_list", "Challans debited"), ("net_pay", "Net pay"),
     ("no_salary", "No salary because"), ("missed_punch_days", "Missed punch-outs"), ("to_check", "To check"),
 ]
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -292,6 +292,16 @@ def _with_top_revenue(rows: list[dict], full_month: bool, revenue_read: bool) ->
     return [decided(row) for row in rows]
 
 
+def _with_debits(row: dict, debits: list[dict]) -> dict:
+    """The challans whose debit month is this month, taken from the driver's pay: Net pay = Total - Challan debit.
+    A driver with no salary from us (Daily Rental, staff) has nothing to take them from."""
+    amount = sum(challan["amount"] for challan in debits)
+    listed = ", ".join(f"{challan['challan_no']} ({challan['amount']})" for challan in debits)
+    total = row["total"]
+    return {**row, "challan_debit": amount, "challan_debits": debits, "challan_debit_list": listed,
+            "net_pay": None if total is None else total - amount}
+
+
 def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, int], start: date, end: date,
          full_month: bool, running_today: bool, missed: list[dict], revenue: dict | None,
          challans: list[dict] | None) -> dict:
@@ -384,14 +394,15 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
 
 def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dict], start: date, end: date,
                  today: date, missed: dict[str, list[dict]] | None = None, revenue: dict[str, dict] | None = None,
-                 challans: dict[str, list[dict]] | None = None) -> dict:
+                 challans: dict[str, list[dict]] | None = None, debits: dict[str, list[dict]] | None = None) -> dict:
     """The sheet for ``start`` to ``end`` (both included, inside one month, ``end`` not after ``today``).
 
     ``missed`` is each person's missed punch-outs (``eee_taxi_punches.missed_punch_outs``); None when the
     punch log could not be read, which the sheet then says. ``revenue`` is each driver's Trip Fare and trips in
     the MIS for the dates (``eee_taxi_mis_query.fare_by_driver``); None when the MIS could not be read.
     ``challans`` is each driver's challans of the dates (``eee_taxi_challans.challans_by_driver``); None when
-    the register could not be read."""
+    the register could not be read. ``debits`` is the challans to take from each driver's pay this month, by
+    their debit month (``eee_taxi_challans.debits_by_driver``)."""
     if end < start:
         raise ValueError("The From date is after the To date.")
     if (start.year, start.month) != (end.year, end.month):
@@ -420,6 +431,7 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
                  (missed or {}).get(key, []), revenue, None if challans is None else challans.get(key, []))
             for key, attendance in by_person.items()]
     rows = _with_top_revenue(rows, full_month, revenue is not None)
+    rows = [_with_debits(row, (debits or {}).get(id_key(row["truein_id"]), [])) for row in rows]
     rows.sort(key=lambda row: (row["group"] == STAFF, row["group"], row["name"].lower()))
     paid = [row for row in rows if row["total"] is not None]
     return {
@@ -433,6 +445,7 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
                    "quality": sum(row["quality"] for row in paid), "senior": sum(row["senior"] for row in paid),
                    "top": sum(row["top"] for row in paid),
                    "incentive": sum(row["incentive"] for row in paid), "total": sum(row["total"] for row in paid),
+                   "challan_debit": sum(row["challan_debit"] for row in paid), "net_pay": sum(row["net_pay"] for row in paid),
                    "to_check": sum(1 for row in rows if row["notes"]),
                    "missed_punches": sum(len(row["missed_punches"]) for row in rows)},
     }
@@ -483,7 +496,8 @@ def salary_workbook(sheet: dict) -> bytes:
                  "Missed punch-outs: days with an In and no Out. Truein counts them absent until the punch is "
                  "corrected there; read the sheet again after correcting." if sheet.get("missed_punches_read") else
                  "Missed punch-outs could not be read from Truein when this sheet was made.",
-                 "Not included yet: revenue share, quality and senior incentives, challans, penalties, advances."):
+                 "Challan debit: the challans whose debit month is this month, taken from the pay. Net pay = Total - Challan debit.",
+                 "Not included yet: penalties, advances."):
         about.append([line])
     about.column_dimensions["A"].width = 110
     out = io.BytesIO()

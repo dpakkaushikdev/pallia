@@ -717,8 +717,8 @@
     :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) .hr-tools #chSearch {width:320px;max-width:100%;}
     .ch-table td {font-size:13px;}
     #chPane .ch-table th, #chPane .ch-table td {padding-left:9px;padding-right:9px;}
-    #chPane .ch-table td:nth-child(2) {max-width:150px;overflow-wrap:anywhere;}
-    #chPane .ch-table td:nth-child(5) {min-width:170px;}
+    #chPane .ch-table td:nth-child(3) {max-width:150px;overflow-wrap:anywhere;}
+    #chPane .ch-table td:nth-child(6) {min-width:170px;}
     .ch-when {white-space:nowrap;}
     .ch-yes {font-weight:600;color:var(--ok);}
     .ch-quick {display:block;margin-top:4px;padding:0;border:0;background:none;font:inherit;font-size:11.5px;font-weight:600;color:var(--accent);cursor:pointer;text-align:left;}
@@ -728,6 +728,12 @@
     .ch-no {color:var(--muted);}
     .ch-hide {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
     .ch-cards {margin:14px 0;}
+    .hr-submit {display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;border:1px solid var(--warn-line);border-radius:10px;background:var(--panel-3);font-size:13px;}
+    .hr-submit[hidden] {display:none;}
+    .hr-submit span {flex:1;min-width:240px;color:var(--muted);}
+    .hr-submit.hr-submitted {border-color:var(--ok);}
+    #pane-eee-hr #hrMessage.ok {color:var(--ok);}
+    .hr-submit.hr-submitted b {color:var(--ok);}
     #chPane .ed-list-toolbar {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 10px;}
     #chPane #chPagerBottom {margin-top:10px;}
     .ch-paidtext {grid-column:span 2;align-self:end;margin:0 0 8px;font-size:13px;color:var(--muted);}
@@ -1541,6 +1547,7 @@
         </div>
         <p class="meta" id="hrAbout">Salary for the days each driver was present, read from Truein when you press Get data. Correct a missed punch in Truein, press Get data again, and the salary follows.</p>
         <div id="hrMessage" role="alert"></div>
+        <div id="hrSubmitBar" class="hr-submit" hidden></div>
       </div>
       <div class="hr-sums" id="hrSums"></div>
       <div class="hr-tools">
@@ -1553,7 +1560,7 @@
         <div class="ed-table-wrap">
           <table class="data-table">
             <thead><tr id="hrHead"></tr></thead>
-            <tbody id="hrRows"><tr><td colspan="15" class="hr-empty">Pick the dates and press Get data.</td></tr></tbody>
+            <tbody id="hrRows"><tr><td colspan="17" class="hr-empty">Pick the dates and press Get data.</td></tr></tbody>
           </table>
         </div>
         <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="hrLoaderText" role="status"></span></div>
@@ -1624,26 +1631,16 @@
           <select id="chYear" onchange="chFilter()" aria-label="Year of the offence"><option value="">All years</option></select>
           <select id="chMonth" onchange="chFilter()" aria-label="Month of the offence"></select>
           <input type="search" id="chSearch" placeholder="Search challan, vehicle, driver or offence" oninput="chFilter()" aria-label="Search challan, vehicle, driver or offence" />
-          <select id="chShow" onchange="chFilter()" aria-label="Which challans to show">
-            <option value="all">All challans</option>
-            <option value="unpaid">Not paid</option>
-            <option value="paid">Paid</option>
-            <option value="undebited">Not debited from the driver</option>
-            <option value="fix">To fix (vehicle or driver not in the masters)</option>
-          </select>
-          <select id="chSort" onchange="chFilter()" aria-label="Order of the list">
-            <option value="updated">Last updated first</option>
-            <option value="offence">Latest offence first</option>
-          </select>
+          <button class="mis-chip" id="chClear" onclick="hrFilterClear('ch')" hidden>Clear filters</button>
+          <span class="meta">Use the arrow beside a column heading to filter or sort, as in Excel. With no sort, the last updated come first.</span>
         </div>
         <div class="mis-cards ch-cards" id="chCards"></div>
         <div class="ed-list-toolbar"><div class="meta" id="chCount"></div><div class="mis-pager ch-pager" id="chPagerTop"></div></div>
         <div class="mis-tablebox">
           <div class="ed-table-wrap">
             <table class="data-table ch-table">
-              <thead><tr><th>Updated</th><th>Offence date</th><th>Challan no</th><th>Vehicle</th><th>Driver</th><th>Offence</th><th class="num">Penalty</th>
-                <th>Status</th><th>Payment</th><th>Driver debit</th><th>To fix</th><th><span class="ch-hide">Edit</span></th></tr></thead>
-              <tbody id="chRows"><tr><td colspan="12" class="hr-empty">Getting the challans.</td></tr></tbody>
+              <thead><tr id="chHead"></tr></thead>
+              <tbody id="chRows"><tr><td colspan="13" class="hr-empty">Getting the challans.</td></tr></tbody>
             </table>
           </div>
           <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="chLoaderText" role="status"></span></div>
@@ -2245,7 +2242,8 @@
     </div></fieldset>
     <fieldset><legend>Driver</legend><div class="mis-grid">
       <label class="wide">Driver<input type="text" id="chDriver" list="chDrivers" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" /></label>
-      <label class="ch-tick"><input type="checkbox" id="chDebit" /> Debited from the driver</label>
+      <label>Debit month (salary)<input type="month" id="chDebitMonth" /></label>
+      <p class="ch-paidtext" id="chDebitText"></p>
     </div></fieldset>
     <fieldset><legend>Payment</legend><div class="mis-grid">
       <p class="ch-paidtext" id="chPaidText"></p>
@@ -2260,6 +2258,22 @@
       <button class="btn secondary" onclick="chClose()">Cancel</button>
       <button class="btn danger hidden" id="chDelete" onclick="chRemove()">Remove</button>
       <button class="btn" id="chSaveBtn" onclick="chSave()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div id="hrSubmitModal" class="modal-backdrop hidden" onclick="hrSubmitClose()">
+  <div class="modal mis-form ch-modal ch-pay" role="dialog" aria-modal="true" aria-labelledby="hrSubmitTitle" onclick="event.stopPropagation()">
+    <h3 id="hrSubmitTitle">Submit salary</h3>
+    <p class="modal-sub" id="hrSubmitWhat"></p>
+    <fieldset><legend>Proof of payment</legend><div class="mis-grid">
+      <label class="wide">Bank transfer sheet, receipt or screenshot (PDF or photo, up to 5 MB)<input type="file" id="hrSubmitFile" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp" /></label>
+    </div></fieldset>
+    <p class="meta">Once submitted, the month's salary is locked: attendance changed in Truein afterwards does not change it. Only an admin can reopen it.</p>
+    <div id="hrSubmitMessage" class="ch-error" role="alert"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="hrSubmitClose()">Cancel</button>
+      <button class="btn" id="hrSubmitSave" onclick="hrSubmitSave()">Submit salary</button>
     </div>
   </div>
 </div>
@@ -2411,10 +2425,10 @@
 </div>
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_mis.js?v=20261203-4"></script>
-<script src="/static/eee_hr_filter.js?v=20261204-1"></script>
-<script src="/static/eee_hr.js?v=20261204-1"></script>
+<script src="/static/eee_hr_filter.js?v=20261204-2"></script>
+<script src="/static/eee_hr.js?v=20261204-2"></script>
 <script src="/static/eee_hr_attendance.js?v=20261204-1"></script>
-<script src="/static/eee_challans.js?v=20261204-1"></script>
+<script src="/static/eee_challans.js?v=20261204-2"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 

@@ -1,6 +1,8 @@
-// EEE-Taxi -> HR: Excel-like filter and sort on each column heading of the salary table.
+// Excel-like filter and sort on each column heading of a table: the HR salary sheet and the challan register.
 // A filter is the set of values left ticked in a column; a row shows when every filtered column has one of
-// its values ticked. Uses $, $$ from index.html and _hr, hrEsc, hrMoney, hrRender from eee_hr.js.
+// its values ticked. A table registers itself with filterTable({ name, state, columns, searched, render, head,
+// clear, search, ready }): state holds its filters and sort, searched() gives the rows before the column
+// filters, render() draws it again. Uses $, $$ from index.html and _hr, hrEsc, hrMoney, hrRender from eee_hr.js.
 
 const HR_BLANK = "(Blank)";
 const HR_NOTHING = "Nothing to check";
@@ -30,19 +32,24 @@ const HR_COLUMNS = [
     order: row => (row.top_status ? -(row.trip_fare || 0) : Infinity) },
   { key: "share", name: "35% of Trip Fare", head: "35% of<br>Trip Fare", number: true, money: true, values: row => [row.revenue_share] },
   { key: "total", name: "Total", number: true, money: true, values: row => [row.total] },
+  { key: "debit", name: "Challan debit", head: "Challan<br>debit", number: true, money: true, values: row => [row.challan_debit] },
+  { key: "net", name: "Net pay", head: "Net<br>pay", number: true, money: true, values: row => [row.net_pay] },
   { key: "check", name: "To check", values: row => (row.notes.length ? [...new Set(row.notes.map(hrNoteKind))] : [HR_NOTHING]), order: row => row.notes.length },
 ];
 
-// The open popup: its column, the heading button it hangs under and where that button was, its search text
-// and the values on offer.
 function hrHoursNumber(text) {   // "371:30" -> 371.5, so the column sorts by time and not by spelling
   const [hours, minutes] = String(text || "0").split(":").map(Number);
   return (hours || 0) + (minutes || 0) / 60;
 }
 
-const _hrf = { key: "", button: null, left: 0, top: 0, q: "", values: [] };
+const FILTER_TABLES = {};
+function filterTable(table) { FILTER_TABLES[table.name] = table; }
 
-function hrColumn(key) { return HR_COLUMNS.find(col => col.key === key); }
+// The open popup: its table and column, the heading button it hangs under and where that button was, its
+// search text and the values on offer.
+const _hrf = { table: null, key: "", button: null, left: 0, top: 0, q: "", values: [] };
+
+function hrColumn(key, table = _hrf.table) { return table.columns.find(col => col.key === key); }
 
 function hrIsBlank(value) { return value == null || value === ""; }
 
@@ -50,13 +57,14 @@ function hrColumnValues(col, row) {
   return col.values(row).map(value => (hrIsBlank(value) ? HR_BLANK : String(value)));
 }
 
-function hrValueText(col, value) {
-  return col.money && value !== HR_BLANK ? hrMoney(Number(value)) : value;
+function hrValueText(col, value) {   // col.text shows a value kept in sortable form (a date as 2026-12-04)
+  if (value === HR_BLANK) return value;
+  return col.text ? col.text(value) : col.money ? hrMoney(Number(value)) : value;
 }
 
-function hrPassesColumns(row, exceptKey) {
-  return HR_COLUMNS.every(col => {
-    const allowed = _hr.filters[col.key];
+function hrPassesColumns(row, exceptKey, table = FILTER_TABLES.hr) {
+  return table.columns.every(col => {
+    const allowed = table.state.filters[col.key];
     return !allowed || col.key === exceptKey || hrColumnValues(col, row).some(value => allowed.has(value));
   });
 }
@@ -66,61 +74,69 @@ function hrCompare(a, b) {   // blanks last, numbers by size, words by the alpha
   return typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), "en", { sensitivity: "base", numeric: true });
 }
 
-function hrSorted(rows) {
-  const col = _hr.sort && hrColumn(_hr.sort.key);
+function hrSorted(rows, table = FILTER_TABLES.hr) {
+  const sort = table.state.sort, col = sort && hrColumn(sort.key, table);
   if (!col) return rows;
   const by = col.order || (row => col.values(row)[0]);
   // A blank stays at the bottom whichever way the column is sorted.
-  return [...rows].sort((a, b) => (hrIsBlank(by(a)) || hrIsBlank(by(b)) ? hrCompare(by(a), by(b)) : _hr.sort.dir * hrCompare(by(a), by(b))));
+  return [...rows].sort((a, b) => (hrIsBlank(by(a)) || hrIsBlank(by(b)) ? hrCompare(by(a), by(b)) : sort.dir * hrCompare(by(a), by(b))));
 }
 
-function hrHead() {
-  $("#hrHead").innerHTML = HR_COLUMNS.map(col => `<th${col.number ? ' class="num"' : ""}><span class="hr-th">${col.head || col.name}
-    <button type="button" class="hr-fbtn" data-col="${col.key}" onclick="hrFilterOpen('${col.key}', this)" aria-haspopup="dialog" aria-expanded="false" aria-label="Filter or sort ${col.name}">${HR_FILTER_ICON}</button></span></th>`).join("");
+function hrHead(table = FILTER_TABLES.hr) {
+  $(table.head).innerHTML = table.columns.map(col => `<th${col.number ? ' class="num"' : ""}><span class="hr-th">${col.head || col.name}
+    <button type="button" class="hr-fbtn" data-col="${col.key}" onclick="hrFilterOpen('${table.name}', '${col.key}', this)" aria-haspopup="dialog" aria-expanded="false" aria-label="Filter or sort ${col.name}">${HR_FILTER_ICON}</button></span></th>`).join("")
+    + (table.tail || "");
 }
 
 // The heading buttons show which columns are filtered or sorted; the Clear filters button shows when any is.
-function hrFilterMarks() {
-  $$("#hrHead .hr-fbtn").forEach(button => {
-    const key = button.dataset.col, sorted = _hr.sort && _hr.sort.key === key;
-    button.classList.toggle("on", !!_hr.filters[key]);
-    button.classList.toggle("asc", !!sorted && _hr.sort.dir === 1);
-    button.classList.toggle("desc", !!sorted && _hr.sort.dir === -1);
-    const state = [_hr.filters[key] ? "filtered" : "", sorted ? "sorted" : ""].filter(Boolean).join(" and ");
-    button.setAttribute("aria-label", `Filter or sort ${hrColumn(key).name}${state ? ": " + state : ""}`);
+function hrFilterMarks(table = FILTER_TABLES.hr) {
+  const { filters, sort } = table.state;
+  $$(`${table.head} .hr-fbtn`).forEach(button => {
+    const key = button.dataset.col, sorted = sort && sort.key === key;
+    button.classList.toggle("on", !!filters[key]);
+    button.classList.toggle("asc", !!sorted && sort.dir === 1);
+    button.classList.toggle("desc", !!sorted && sort.dir === -1);
+    const state = [filters[key] ? "filtered" : "", sorted ? "sorted" : ""].filter(Boolean).join(" and ");
+    button.setAttribute("aria-label", `Filter or sort ${hrColumn(key, table).name}${state ? ": " + state : ""}`);
   });
-  $("#hrClear").hidden = !Object.keys(_hr.filters).length && !_hr.sort && !$("#hrSearch").value.trim();
+  $(table.clear).hidden = !Object.keys(filters).length && !sort && !$(table.search).value.trim();
 }
 
-function hrFilterClear() {
-  _hr.filters = {};
-  _hr.sort = null;
-  $("#hrSearch").value = "";
+function hrFilterClear(name = "hr") {
+  const table = FILTER_TABLES[name];
+  table.state.filters = {};
+  table.state.sort = null;
+  $(table.search).value = "";
   hrFilterClose();
-  hrRender();
+  table.render();
 }
 
 // The values on offer are those of the rows the other columns and the search box still let through, as in Excel.
-function hrFilterValues(col) {
+function hrFilterValues(table, col) {
   const counts = new Map();
-  hrSearched().filter(row => hrPassesColumns(row, col.key)).forEach(row => {
+  table.searched().filter(row => hrPassesColumns(row, col.key, table)).forEach(row => {
     hrColumnValues(col, row).forEach(value => counts.set(value, (counts.get(value) || 0) + 1));
   });
   const asSortable = value => (value === HR_BLANK ? null : col.number ? Number(value) : value);
-  return [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => hrCompare(asSortable(a.value), asSortable(b.value)));
+  // Dates are listed newest first, as a register is read; everything else from the smallest or A.
+  const sign = col.dates ? -1 : 1;
+  return [...counts].map(([value, count]) => ({ value, count }))
+    .sort((a, b) => (a.value === HR_BLANK || b.value === HR_BLANK ? hrCompare(asSortable(a.value), asSortable(b.value))
+      : sign * hrCompare(asSortable(a.value), asSortable(b.value))));
 }
 
-function hrFilterOpen(key, button) {
-  if (!_hr.sheet) return;
-  const again = _hrf.key === key;
+function hrFilterOpen(name, key, button) {
+  const table = FILTER_TABLES[name];
+  if (!table || !table.ready()) return;
+  const again = _hrf.table === table && _hrf.key === key;
   hrFilterClose();
   if (again) return;
-  const col = hrColumn(key), box = $("#hrFilter");
-  Object.assign(_hrf, { key, button, q: "", values: hrFilterValues(col) });
+  const col = hrColumn(key, table), box = $("#hrFilter");
+  Object.assign(_hrf, { table, key, button, q: "", values: hrFilterValues(table, col) });
   box.setAttribute("aria-label", `Filter or sort ${col.name}`);
   box.innerHTML = `
-    <button type="button" class="hr-fsort" onclick="hrFilterSort(1)">Sort ${col.number ? "smallest to largest" : "A to Z"}</button>
-    <button type="button" class="hr-fsort" onclick="hrFilterSort(-1)">Sort ${col.number ? "largest to smallest" : "Z to A"}</button>
+    <button type="button" class="hr-fsort" onclick="hrFilterSort(1)">Sort ${col.number ? "smallest to largest" : col.dates ? "oldest to newest" : "A to Z"}</button>
+    <button type="button" class="hr-fsort" onclick="hrFilterSort(-1)">Sort ${col.number ? "largest to smallest" : col.dates ? "newest to oldest" : "Z to A"}</button>
     <input type="search" id="hrFilterSearch" placeholder="Search these values" aria-label="Search the values of ${col.name}" oninput="hrFilterSearch(this.value)" />
     <label class="hr-fall"><input type="checkbox" id="hrFilterAll" onchange="hrFilterAll(this.checked)" /> <span id="hrFilterAllText">Select all</span></label>
     <div class="hr-flist" id="hrFilterList"></div>
@@ -143,7 +159,7 @@ function hrFilterClose(backToButton) {
   $("#hrFilter").hidden = true;
   _hrf.button.setAttribute("aria-expanded", "false");
   if (backToButton) _hrf.button.focus();
-  Object.assign(_hrf, { key: "", button: null, q: "", values: [] });
+  Object.assign(_hrf, { table: null, key: "", button: null, q: "", values: [] });
 }
 
 function hrFilterVisible() {   // the values the popup's own search box leaves on show
@@ -152,7 +168,7 @@ function hrFilterVisible() {   // the values the popup's own search box leaves o
 }
 
 function hrFilterTicked(value) {
-  const allowed = _hr.filters[_hrf.key];
+  const allowed = _hrf.table.state.filters[_hrf.key];
   return !allowed || allowed.has(value);
 }
 
@@ -173,13 +189,13 @@ function hrFilterAllMark() {
 
 // Ticking everything on offer is the same as no filter on the column.
 function hrFilterSet(allowed) {
-  const { [_hrf.key]: old, ...others } = _hr.filters;
-  _hr.filters = _hrf.values.every(item => allowed.has(item.value)) ? others : { ...others, [_hrf.key]: allowed };
-  hrRender();
+  const state = _hrf.table.state, { [_hrf.key]: old, ...others } = state.filters;
+  state.filters = _hrf.values.every(item => allowed.has(item.value)) ? others : { ...others, [_hrf.key]: allowed };
+  _hrf.table.render();
 }
 
 function hrFilterAllowed() {
-  return new Set(_hr.filters[_hrf.key] || _hrf.values.map(item => item.value));
+  return new Set(_hrf.table.state.filters[_hrf.key] || _hrf.values.map(item => item.value));
 }
 
 function hrFilterTick(index, on) {
@@ -202,21 +218,27 @@ function hrFilterSearch(text) {
 }
 
 function hrFilterReset() {
-  const { [_hrf.key]: old, ...others } = _hr.filters;
-  _hr.filters = others;
-  if (_hr.sort && _hr.sort.key === _hrf.key) _hr.sort = null;
-  hrRender();
+  const table = _hrf.table, state = table.state, { [_hrf.key]: old, ...others } = state.filters;
+  state.filters = others;
+  if (state.sort && state.sort.key === _hrf.key) state.sort = null;
+  table.render();
   hrFilterClose(true);
 }
 
 function hrFilterSort(dir) {
-  _hr.sort = { key: _hrf.key, dir };
-  hrRender();
+  const table = _hrf.table;
+  table.state.sort = { key: _hrf.key, dir };
+  table.render();
   hrFilterClose(true);
 }
 
-function hrFilterStart() {   // once, from hrInit
-  hrHead();
+let _hrfListening = false;
+// Once for the whole page, whichever table starts first. The popup is moved to the page's body so that it
+// shows on any page, not only inside the HR one.
+function filterListen() {
+  if (_hrfListening) return;
+  _hrfListening = true;
+  document.body.appendChild($("#hrFilter"));
   document.addEventListener("mousedown", event => {
     if (_hrf.key && !event.target.closest("#hrFilter") && !event.target.closest(".hr-fbtn")) hrFilterClose();
   });
@@ -238,4 +260,11 @@ function hrFilterStart() {   // once, from hrInit
     const at = _hrf.button.getBoundingClientRect();
     if (Math.abs(at.left - _hrf.left) > 1 || Math.abs(at.top - _hrf.top) > 1) hrFilterClose();
   }, true);
+}
+
+function hrFilterStart() {   // once, from hrInit
+  filterTable({ name: "hr", state: _hr, columns: HR_COLUMNS, searched: hrSearched, render: hrRender, head: "#hrHead",
+    clear: "#hrClear", search: "#hrSearch", ready: () => !!_hr.sheet });
+  hrHead();
+  filterListen();
 }

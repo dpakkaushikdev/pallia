@@ -206,7 +206,8 @@ def _migrate_existing_db() -> None:
             datetime_type = DateTime().compile(dialect=engine.dialect)
             for column, kind in (("paid_at", datetime_type), ("paid_by", "VARCHAR(255)"), ("proof_name", "VARCHAR(240)"),
                                  ("proof_type", "VARCHAR(40)"), ("proof_key", "VARCHAR(255)"),
-                                 ("proof_data", LargeBinary().compile(dialect=engine.dialect))):
+                                 ("proof_data", LargeBinary().compile(dialect=engine.dialect)),
+                                 ("debit_month", "VARCHAR(7)"), ("debited_in", "VARCHAR(32)")):
                 if column not in existing:
                     conn.execute(text(f"ALTER TABLE eee_taxi_challans ADD COLUMN {column} {kind}"))
             conn.execute(text("CREATE INDEX IF NOT EXISTS ix_eee_taxi_challans_updated_at ON eee_taxi_challans (updated_at)"))

@@ -14,7 +14,8 @@ from app.services.auth import require_permission
 from app.services.eee_taxi_challans import (ChallanIn, Masters, apply, import_challans, lookups, mark_paid, mark_unpaid,
                                             read_workbook, row_response, same_challan)
 from app.services.eee_taxi_driver_sync import sync_if_stale
-from app.services.eee_taxi_files import challan_proof_bytes, shrink_image, store_challan_proof
+from app.services.eee_taxi_salary_months import locked_months
+from app.services.eee_taxi_files import proof_bytes, shrink_image, store_proof
 
 router = APIRouter(prefix="/api/eee-taxi/challans", tags=["eee-taxi"])
 _hr_user = require_permission("eee_taxi")
@@ -44,7 +45,7 @@ def _save(db: Session, row: EeeTaxiChallan, data: ChallanIn, masters: Masters, u
     if same_challan(db, data.challan_no, data.offence, but_not=row.id or ""):
         raise HTTPException(409, f"Challan {data.challan_no} is already registered for this offence.")
     try:
-        apply(row, data, masters, user.email)
+        apply(row, data, masters, user.email, locked_months=locked_months(db))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     db.add(row)
@@ -95,7 +96,7 @@ def pay_challan(challan_id: str, proof: UploadFile = File(...), note: str = Form
         data, content_type, suffix = shrink_image(data, content_type, suffix)
     name = "".join(ch for ch in (proof.filename or "").replace("\\", "/").split("/")[-1] if ord(ch) >= 32).strip()
     stem = name.rsplit(".", 1)[0] if "." in name else name
-    stale = store_challan_proof(row, data, content_type, suffix)
+    stale = store_proof(row, "challans", data, content_type, suffix)
     mark_paid(row, ((stem or f"payment-{row.challan_no}")[:200] + suffix), content_type, " ".join(note.split())[:120], user.email)
     db.commit()
     file_store.delete(stale)
@@ -118,7 +119,7 @@ def challan_proof(challan_id: str, inline: bool = False, _: User = Depends(_hr_u
     if not row.proof_name:
         raise HTTPException(404, "This challan has no proof of payment.")
     disposition = "inline" if inline else "attachment"
-    return Response(challan_proof_bytes(row), media_type=row.proof_type or "application/octet-stream", headers={
+    return Response(proof_bytes(row), media_type=row.proof_type or "application/octet-stream", headers={
         "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(row.proof_name, safe='')}",
         "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 

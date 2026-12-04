@@ -526,8 +526,12 @@ class EeeTaxiChallan(Base):
     payment_note: Mapped[str] = mapped_column(String(120), default="")
     driver_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     driver_name: Mapped[str] = mapped_column(String(120), default="")
-    # The penalty has been taken from the driver's salary.
+    # The penalty has been taken from the driver's salary. Set only by submitting the salary of the challan's
+    # debit month (``debited_in`` is that submission), never by hand or by an upload.
     driver_debit: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_false())
+    # The salary month ("2026-11") the penalty is to be taken from.
+    debit_month: Mapped[str | None] = mapped_column(String(7), nullable=True, index=True)
+    debited_in: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     remarks: Mapped[str] = mapped_column(String(255), default="")
     source: Mapped[str] = mapped_column(String(16), default="manual")
     # Paid is set by hand only, with a proof of payment (PDF or photo); an upload never sets it. The proof is in
@@ -543,6 +547,31 @@ class EeeTaxiChallan(Base):
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # The update date: the last change of any kind (added, edited, replaced by an upload, paid, debited).
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class EeeTaxiSalaryMonth(Base):
+    """A month's salary as HR submitted it, with the proof of payment (EEE-Taxi -> HR -> Salary).
+
+    The sheet is read live from Truein until then; once submitted, ``sheet`` is the salary of that month and
+    attendance changed in Truein afterwards no longer moves it. An admin can reopen it (``status`` becomes
+    "reopened", kept for the record) and HR submits it again as a new row."""
+    __tablename__ = "eee_taxi_salary_months"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    month: Mapped[str] = mapped_column(String(7), index=True)
+    status: Mapped[str] = mapped_column(String(12), default="submitted", index=True)
+    sheet: Mapped[dict] = mapped_column(JSON, deferred=True)
+    net_pay: Mapped[int] = mapped_column(Integer, default=0)
+    challan_debit: Mapped[int] = mapped_column(Integer, default=0)
+    proof_name: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    proof_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    submitted_by: Mapped[str] = mapped_column(String(255))
+    submitted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    reopened_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    reopened_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reopen_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
 class EeeTaxiPlatformEarning(Base):

@@ -101,8 +101,8 @@ def test_the_old_excel_list_is_read_sheet_by_sheet_with_its_quirks():
 
     assert len(rows) == 6 and len(refused) == 1 and refused[0].startswith("Sheet1 row 7")
     first, shifted, pending = rows[0], rows[1], rows[2]
-    assert (first.challan_no, first.offence_at, first.amount, first.payment_note, first.driver_debit) == ("56847979", "2026-03-16T12:35:06", 2000, "DONE", True)
-    assert not hasattr(first, "paid")   # an upload never says a challan is paid
+    assert (first.challan_no, first.offence_at, first.amount, first.payment_note) == ("56847979", "2026-03-16T12:35:06", 2000, "DONE")
+    assert not hasattr(first, "paid") and not hasattr(first, "driver_debit")   # an upload never sets paid or debited
     assert found[0][1] == "9000000001"
     assert (shifted.location, shifted.offence, shifted.status, shifted.payment_note) == (
         "LADO SARAI", "Red Light Jumping", "", "L- 22/03/2026")
@@ -188,14 +188,17 @@ def test_a_challan_can_be_changed_and_removed(client):
     made = client.post(API, json=_body(), headers=headers).json()
     assert made["issues"] == ["No driver named"]
 
-    changed = client.put(f"{API}/{made['id']}", json=_body(driver_id="EEED/VK/9002", driver_debit=True,
+    changed = client.put(f"{API}/{made['id']}", json=_body(driver_id="EEED/VK/9002", debit_month="2026-12",
                                                              payment_note="Paid online", status="Disposed"), headers=headers)
     by_edit = client.put(f"{API}/{made['id']}", json=_body(paid=True), headers=headers)
+    debited_by_hand = client.put(f"{API}/{made['id']}", json=_body(driver_debit=True), headers=headers)
 
     assert changed.status_code == 200, changed.text
-    assert (changed.json()["driver_name"], changed.json()["paid"], changed.json()["driver_debit"], changed.json()["issues"]) == (
-        "SECOND DRIVER", False, True, [])
-    assert by_edit.status_code == 422   # paid is not set by editing: it needs a proof
+    body = changed.json()
+    assert (body["driver_name"], body["paid"], body["driver_debit"], body["debit_month"], body["issues"]) == (
+        "SECOND DRIVER", False, False, "2026-12", [])
+    assert by_edit.status_code == 422           # paid is not set by editing: it needs a proof
+    assert debited_by_hand.status_code == 422   # debited comes only from submitting the salary
     assert client.delete(f"{API}/{made['id']}", headers=headers).status_code == 204
     assert client.get(API, headers=headers).json()["rows"] == []
     assert client.put(f"{API}/{made['id']}", json=_body(), headers=headers).status_code == 404
@@ -264,7 +267,7 @@ def test_a_challan_left_out_is_untouched_and_one_replaced_takes_the_files_filled
     assert rows[left["id"]]["amount"] == 900 and rows[left["id"]]["location"] == "OLD PLACE"   # left out: as it was
     replaced = rows[swapped["id"]]
     assert (replaced["amount"], replaced["location"], replaced["status"]) == (2000, "MG ROAD", "Sent to Virtual Court")
-    assert (replaced["driver_id"], replaced["driver_debit"], replaced["payment_note"]) == ("EEED/VK/9001", True, "DONE")
+    assert (replaced["driver_id"], replaced["driver_debit"], replaced["payment_note"]) == ("EEED/VK/9001", False, "DONE")
     assert replaced["remarks"] == "keep me"   # the file's empty Remarks keep the register's
     assert replaced["paid"] is False          # the file's DONE is not a payment
 
@@ -302,7 +305,7 @@ def test_the_list_is_the_last_changed_first(client):
     second = client.post(API, json=_body(challan_no="F2"), headers=headers).json()
     assert [row["id"] for row in client.get(API, headers=headers).json()["rows"]] == [second["id"], first["id"]]
 
-    client.put(f"{API}/{first['id']}", json=_body(challan_no="F1", driver_debit=True), headers=headers)
+    client.put(f"{API}/{first['id']}", json=_body(challan_no="F1", remarks="changed"), headers=headers)
 
     rows = client.get(API, headers=headers).json()["rows"]
     assert [row["id"] for row in rows] == [first["id"], second["id"]]
@@ -348,3 +351,42 @@ def test_a_file_that_is_not_a_challan_list_is_refused_plainly(client):
 
     assert wrong_type.status_code == 400 and ".xlsx" in wrong_type.json()["detail"]
     assert not_excel.status_code == 400 and "not an Excel workbook" in not_excel.json()["detail"]
+
+
+def test_a_debit_month_needs_a_driver_and_a_month_whose_salary_is_not_submitted(client):
+    from app.models import EeeTaxiSalaryMonth
+    headers = _headers(client)
+    nobody = client.post(API, json=_body(challan_no="D1", debit_month="2026-11"), headers=headers)
+    bad = client.post(API, json=_body(challan_no="D2", driver_id="EEED/VK/9001", debit_month="Nov"), headers=headers)
+    with SessionLocal() as db:
+        db.add(EeeTaxiSalaryMonth(month="2026-10", sheet={}, submitted_by="hr@test.com"))
+        db.commit()
+    try:
+        too_late = client.post(API, json=_body(challan_no="D3", driver_id="EEED/VK/9001", debit_month="2026-10"), headers=headers)
+        fine = client.post(API, json=_body(challan_no="D4", driver_id="EEED/VK/9001", debit_month="2026-11"), headers=headers)
+    finally:
+        with SessionLocal() as db:
+            db.query(EeeTaxiSalaryMonth).delete()
+            db.commit()
+
+    assert nobody.status_code == 400 and "driver" in nobody.json()["detail"]
+    assert bad.status_code == 422
+    assert too_late.status_code == 400 and "already submitted" in too_late.json()["detail"]
+    assert fine.status_code == 201 and fine.json()["debit_month"] == "2026-11"
+
+
+def test_a_challan_debited_from_a_salary_keeps_its_driver_amount_and_month(client):
+    headers = _headers(client)
+    made = client.post(API, json=_body(driver_id="EEED/VK/9001", debit_month="2026-11"), headers=headers).json()
+    with SessionLocal() as db:
+        db.get(EeeTaxiChallan, made["id"]).debited_in, db.get(EeeTaxiChallan, made["id"]).driver_debit = "salary1", True
+        db.commit()
+
+    other_amount = client.put(f"{API}/{made['id']}", json=_body(driver_id="EEED/VK/9001", debit_month="2026-11", amount=1),
+                              headers=headers)
+    other_month = client.put(f"{API}/{made['id']}", json=_body(driver_id="EEED/VK/9001", debit_month="2026-12"), headers=headers)
+    remark = client.put(f"{API}/{made['id']}", json=_body(driver_id="EEED/VK/9001", debit_month="2026-11", remarks="ok"),
+                        headers=headers)
+
+    assert other_amount.status_code == 400 and other_month.status_code == 400
+    assert remark.status_code == 200 and (remark.json()["driver_debit"], remark.json()["debit_locked"]) == (True, True)

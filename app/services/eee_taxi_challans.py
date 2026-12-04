@@ -11,6 +11,10 @@ when the challan number and the offence are both the same.
 Paid is set by hand only, with a proof of payment attached (``mark_paid``). An upload never sets or changes it.
 A challan of an upload that is already in the register is left out unless the user chose to replace it; then
 the file's filled cells overwrite the register and its empty cells keep what the register has.
+
+The debit month is the salary month a challan's penalty is to be taken from. "Debited from the driver" is set
+only when HR submits that month's salary (``mark_debited``), never by hand or by an upload; an admin reopening
+the salary takes it back (``undo_debited``). A challan once debited keeps its driver, amount and debit month.
 """
 from __future__ import annotations
 
@@ -104,8 +108,15 @@ class ChallanIn(BaseModel):
     payment_note: str = Field(default="", max_length=120)
     driver_id: str = Field(default="", max_length=40)
     driver_name: str = Field(default="", max_length=120)
-    driver_debit: bool = False
+    debit_month: str = Field(default="", max_length=7)
     remarks: str = Field(default="", max_length=255)
+
+    @field_validator("debit_month")
+    @classmethod
+    def a_month(cls, value: str) -> str:
+        if value and not re.fullmatch(r"20\d{2}-(0[1-9]|1[0-2])", value):
+            raise ValueError("The debit month is a month, such as 2026-11.")
+        return value
 
     @field_validator("challan_no")
     @classmethod
@@ -204,14 +215,30 @@ def same_challan(db: Session, challan_no: str, offence: str, but_not: str = "") 
     return None
 
 
-def apply(row: EeeTaxiChallan, data: ChallanIn, masters: Masters, editor: str, phone: str = "") -> EeeTaxiChallan:
-    """Put ``data`` on ``row``, the driver as the master knows him. Raises ValueError for a Driver ID not in it."""
+def month_text(month: str) -> str:
+    """"2026-11" -> "Nov 2026"."""
+    return datetime.strptime(month + "-01", "%Y-%m-%d").strftime("%b %Y") if month else ""
+
+
+def apply(row: EeeTaxiChallan, data: ChallanIn, masters: Masters, editor: str, phone: str = "",
+          locked_months: frozenset[str] | set[str] = frozenset()) -> EeeTaxiChallan:
+    """Put ``data`` on ``row``, the driver as the master knows him. Raises ValueError for a Driver ID not in it,
+    for a change to a challan already debited, and for a debit month whose salary is already submitted."""
     driver_id, driver_name = masters.driver(data.driver_id, data.driver_name, phone)
+    if row.debited_in and (id_key(driver_id) != id_key(row.driver_id or "") or data.amount != row.amount
+                           or data.debit_month != (row.debit_month or "")):
+        raise ValueError(f"This challan was debited from the driver's {month_text(row.debit_month or '')} salary: "
+                         "its driver, amount and debit month can no longer change.")
+    if data.debit_month and data.debit_month != (row.debit_month or ""):
+        if not driver_id:
+            raise ValueError("Pick the driver from the driver master first: the debit month takes the penalty from his salary.")
+        if data.debit_month in locked_months:
+            raise ValueError(f"The {month_text(data.debit_month)} salary is already submitted. Pick a later month.")
     row.challan_no, row.vehicle_no = data.challan_no, data.vehicle_no
     row.offence_at = parse_when(data.offence_at) if data.offence_at else None
     row.location, row.offence, row.amount, row.status = data.location, data.offence, data.amount, data.status
-    row.payment_note, row.driver_debit, row.remarks = data.payment_note, data.driver_debit, data.remarks
-    row.paid = bool(row.paid)   # never changed here: see mark_paid
+    row.payment_note, row.remarks, row.debit_month = data.payment_note, data.remarks, data.debit_month or None
+    row.paid, row.driver_debit = bool(row.paid), bool(row.driver_debit)   # never changed here: see mark_paid, mark_debited
     row.driver_id, row.driver_name = driver_id or None, driver_name
     row.updated_by, row.updated_at = editor, datetime.utcnow()
     return row
@@ -227,7 +254,8 @@ def row_response(row: EeeTaxiChallan, masters: Masters) -> dict:
             "paid": bool(row.paid), "paid_at": _iso(row.paid_at), "paid_by": row.paid_by or "",
             "proof": {"name": row.proof_name, "type": row.proof_type} if row.proof_name else None,
             "payment_note": row.payment_note, "driver_id": row.driver_id or "",
-            "driver_name": row.driver_name, "driver_debit": row.driver_debit, "remarks": row.remarks,
+            "driver_name": row.driver_name, "driver_debit": bool(row.driver_debit), "remarks": row.remarks,
+            "debit_month": row.debit_month or "", "debit_locked": bool(row.debited_in),
             "source": row.source, "updated_at": _iso(row.updated_at or row.created_at), "updated_by": row.updated_by or "",
             "issues": masters.issues(row)}
 
@@ -309,7 +337,6 @@ def _from_sheet(raw: dict) -> tuple[dict, str]:
             "offence": (_cell_text(raw.get("offence")) or stray[1])[:255],
             "amount": max(0, min(int(round(amount)), MAX_AMOUNT)), "status": status[:80], "payment_note": note[:120],
             "driver_name": _cell_text(raw.get("driver_name"))[:120],
-            "driver_debit": _cell_text(raw.get("driver_debit")).upper() == "OK",
             "remarks": "; ".join(remarks)[:255]}, _cell_text(raw.get("driver_phone"))
 
 
@@ -339,16 +366,16 @@ def _replace_from_sheet(row: EeeTaxiChallan, data: ChallanIn, masters: Masters, 
     """The file overwrites the register, cell by cell: a filled cell replaces the register's value and an empty
     one keeps it. Paid is never touched. True when anything changed."""
     fields = ("vehicle_no", "offence_at", "location", "offence", "amount", "status", "payment_note", "driver_id",
-              "driver_name", "driver_debit", "remarks")
+              "driver_name", "remarks")
     before = tuple(getattr(row, name) for name in fields)
     when = parse_when(data.offence_at) if data.offence_at else None
+    locked = bool(row.debited_in)   # debited from a salary: its driver and amount stay
     for name, value in (("vehicle_no", data.vehicle_no), ("offence_at", when), ("location", data.location),
-                        ("offence", data.offence), ("amount", data.amount), ("status", data.status),
+                        ("offence", data.offence), ("amount", 0 if locked else data.amount), ("status", data.status),
                         ("payment_note", data.payment_note), ("remarks", data.remarks)):
         if value:
             setattr(row, name, value)
-    row.driver_debit = row.driver_debit or data.driver_debit   # a blank Driver Debit cell is an empty cell
-    if data.driver_name:
+    if data.driver_name and not locked:
         driver_id, driver_name = masters.driver("", data.driver_name, phone)
         row.driver_id, row.driver_name = driver_id or None, driver_name
     changed = before != tuple(getattr(row, name) for name in fields)
@@ -401,6 +428,35 @@ def import_challans(db: Session, found: list[tuple[ChallanIn, str]], masters: Ma
             "vehicles_not_in_master": [{"vehicle_no": plate, "challans": count} for plate, count in no_vehicle.most_common()],
             "drivers_matched": drivers["matched"], "drivers_not_in_master": drivers["not_in_master"],
             "drivers_not_named": drivers["not_named"]}
+
+
+def debits_by_driver(db: Session, month: str) -> dict[str, list[dict]]:
+    """The challans to be taken from each driver's salary of ``month`` ("2026-11"), by ``id_key`` of the driver.
+    Used by the HR salary sheet for the Challan debit column."""
+    rows = db.query(EeeTaxiChallan.id, EeeTaxiChallan.driver_id, EeeTaxiChallan.challan_no, EeeTaxiChallan.offence,
+                    EeeTaxiChallan.amount).filter(EeeTaxiChallan.debit_month == month, EeeTaxiChallan.driver_id.isnot(None))
+    found: dict[str, list[dict]] = defaultdict(list)
+    for challan_id, driver_id, challan_no, offence, amount in rows:
+        found[id_key(driver_id)].append({"id": challan_id, "challan_no": challan_no, "offence": offence, "amount": amount})
+    return dict(found)
+
+
+def mark_debited(db: Session, challan_ids: list[str], submission_id: str, editor: str) -> int:
+    """The challans taken from a submitted salary: debited from the driver, by that submission."""
+    now = datetime.utcnow()
+    rows = db.query(EeeTaxiChallan).filter(EeeTaxiChallan.id.in_(challan_ids)).all() if challan_ids else []
+    for row in rows:
+        row.driver_debit, row.debited_in, row.updated_by, row.updated_at = True, submission_id, editor, now
+    return len(rows)
+
+
+def undo_debited(db: Session, submission_id: str, editor: str) -> int:
+    """A reopened salary gives its challans back: not debited until the month is submitted again."""
+    now = datetime.utcnow()
+    rows = db.query(EeeTaxiChallan).filter(EeeTaxiChallan.debited_in == submission_id).all()
+    for row in rows:
+        row.driver_debit, row.debited_in, row.updated_by, row.updated_at = False, None, editor, now
+    return len(rows)
 
 
 def challans_by_driver(db: Session, start: date, end: date) -> dict[str, list[dict]]:

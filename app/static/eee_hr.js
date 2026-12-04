@@ -38,7 +38,10 @@ function hrInit() {
   hrFilterStart();
 }
 
-function hrSay(text) { $("#hrMessage").textContent = text || ""; }
+function hrSay(text, ok = false) {   // ok: news of something done, not a problem
+  $("#hrMessage").textContent = text || "";
+  $("#hrMessage").classList.toggle("ok", ok);
+}
 
 // Dates picked but not fetched yet: the sheet on screen still belongs to the earlier dates.
 function hrDatesChanged() {
@@ -157,6 +160,8 @@ function hrRow(row) {
     <td>${hrBonusCell(row.top_status, row.top, row.top_note)}</td>
     <td class="num">${share}</td>
     <td class="num"><b>${hrMoney(row.total)}</b>${paid ? "" : `<span class="hr-sub hr-nosalary">${hrEsc(row.no_salary || "")}</span>`}</td>
+    <td class="num">${row.challan_debit ? `<b>${hrMoney(row.challan_debit)}</b><span class="hr-sub hr-nosalary">${hrEsc(row.challan_debit_list)}</span>` : "–"}</td>
+    <td class="num"><b>${hrMoney(row.net_pay)}</b></td>
     <td>${row.notes.map(note => `<span class="hr-note">${hrEsc(note)}</span>`).join("")}${hrMissedCell(row)}</td>
   </tr>`;
 }
@@ -181,7 +186,11 @@ function hrRender() {
     : sheet.challans_without_driver
       ? ` ${sheet.challans_without_driver} ${sheet.challans_without_driver === 1 ? "challan" : "challans"} in these dates name no driver from the master, so they count against nobody: name the driver on the Challans page.`
       : "";
-  $("#hrAbout").textContent = about + rule + missed + challans;
+  $("#hrAbout").textContent = sheet.submission
+    ? `Salary for ${range} as submitted by ${sheet.submission.submitted_by} on ${hrStampText(sheet.submission.submitted_at)}. `
+      + "It is locked: attendance changed in Truein since then does not change it."
+    : about + rule + missed + challans;
+  hrSubmitBar(sheet);
   $("#hrSums").innerHTML = [
     ["", "Drivers", totals.drivers],
     ["", "Pay for hours", hrMoney(totals.attendance_pay)],
@@ -191,13 +200,15 @@ function hrRender() {
     ["", sheet.full_month ? "Quality incentive" : "Quality incentive (whole month only)", hrMoney(totals.quality)],
     ["", sheet.full_month ? "Senior driver incentive" : "Senior driver incentive (whole month only)", hrMoney(totals.senior)],
     ["", sheet.full_month ? "Top revenue incentive" : "Top revenue incentive (whole month only)", hrMoney(totals.top)],
-    ["total", "Total", hrMoney(totals.total)],
+    ["", "Total", hrMoney(totals.total)],
+    [totals.challan_debit ? "check" : "", "Challan debit", hrMoney(totals.challan_debit || 0)],
+    ["total", "Net pay", hrMoney(totals.net_pay)],
     ["check", "Drivers to check", totals.to_check],
     [totals.missed_punches ? "check" : "", sheet.missed_punches_read ? "Missed punch-outs" : "Missed punch-outs (not read)",
       sheet.missed_punches_read ? totals.missed_punches : "–"],
   ].map(([cls, label, value]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b></div>`).join("");
   $("#hrCount").textContent = rows.length === sheet.rows.length ? `${rows.length} people` : `${rows.length} of ${sheet.rows.length} people`;
-  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="15" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
+  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="17" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
   hrFilterMarks();
 }
 
@@ -217,5 +228,95 @@ async function hrDownload(button) {
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 4000);
   } catch (error) { hrSay(error.message); }
+  finally { button.disabled = false; }
+}
+
+// ---- submitting a month's salary: kept as it is, with the proof of payment; an admin can reopen it ----
+
+function hrStampText(iso) {   // a UTC time from the server, in the browser's own time
+  return new Date(iso + "Z").toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function hrMonthText(month) {
+  const [year, number] = month.split("-").map(Number);
+  return new Date(Date.UTC(year, number - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+function hrSubmitBar(sheet) {
+  const bar = $("#hrSubmitBar"), done = sheet.submission, month = sheet.from.slice(0, 7);
+  if (done) {
+    bar.className = "hr-submit hr-submitted";
+    bar.innerHTML = `<b>${hrMonthText(month)} salary submitted</b>
+      <span>by ${hrEsc(done.submitted_by)} on ${hrEsc(hrStampText(done.submitted_at))} · net pay ${hrMoney(done.net_pay)} · challans debited ${hrMoney(done.challan_debit)}</span>
+      <button type="button" class="btn secondary xs" onclick="hrOpenSalaryProof('${hrEsc(done.id)}', this)">Open payment proof</button>
+      ${isAdmin() ? `<button type="button" class="btn secondary xs" onclick="hrReopen('${month}')">Reopen</button>` : ""}`;
+    bar.hidden = false;
+    return;
+  }
+  if (sheet.can_submit) {
+    bar.className = "hr-submit";
+    bar.innerHTML = `<b>${hrMonthText(month)} is over.</b>
+      <span>Once the salary is paid, submit it with the proof of payment: it is then locked, and the challans in the Challan debit column are marked debited from the drivers.</span>
+      <button type="button" class="btn xs" onclick="hrSubmitOpen()">Submit salary</button>`;
+    bar.hidden = false;
+    return;
+  }
+  bar.hidden = true;
+}
+
+function hrSubmitOpen() {
+  const sheet = _hr.sheet;
+  if (!sheet || !sheet.can_submit) return;
+  $("#hrSubmitTitle").textContent = `Submit ${hrMonthText(sheet.from.slice(0, 7))} salary`;
+  $("#hrSubmitWhat").textContent = `Net pay ${hrMoney(sheet.totals.net_pay)} for ${sheet.totals.drivers} drivers, after challans of ${hrMoney(sheet.totals.challan_debit || 0)}.`;
+  $("#hrSubmitFile").value = "";
+  $("#hrSubmitMessage").textContent = "";
+  $("#hrSubmitModal").classList.remove("hidden");
+  $("#hrSubmitFile").focus();
+}
+
+function hrSubmitClose() { $("#hrSubmitModal").classList.add("hidden"); }
+
+async function hrSubmitSave() {
+  const sheet = _hr.sheet, file = $("#hrSubmitFile").files[0], say = text => { $("#hrSubmitMessage").textContent = text || ""; };
+  if (!sheet) return;
+  if (!file) { say("Attach the proof of payment: a PDF or a photo."); return; }
+  if (file.size > 5 * 1024 * 1024) { say("The proof of payment must be 5 MB or smaller."); return; }
+  const form = new FormData();
+  form.append("month", sheet.from.slice(0, 7));
+  form.append("proof", file);
+  $("#hrSubmitSave").disabled = true;
+  try {
+    const saved = await api("/api/eee-taxi/hr/salary/submit", { method: "POST", body: form });
+    hrSubmitClose();
+    _hr.sheet = saved;
+    hrRender();
+    hrSay(`Submitted. ${saved.challans_debited} ${saved.challans_debited === 1 ? "challan is" : "challans are"} now marked debited from the drivers.`, true);
+  } catch (error) { say(error.message); }
+  finally { $("#hrSubmitSave").disabled = false; }
+}
+
+async function hrReopen(month) {
+  const reason = window.prompt(`Reopen the ${hrMonthText(month)} salary? Its challans go back to not debited and HR must submit it again.\n\nWhy is it reopened?`);
+  if (reason === null) return;
+  if (reason.trim().length < 3) { hrSay("Give the reason for reopening."); return; }
+  try {
+    const done = await api("/api/eee-taxi/hr/salary/reopen", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ month, reason: reason.trim() }) });
+    await hrLoad();
+    hrSay(`Reopened. ${done.challans_given_back} ${done.challans_given_back === 1 ? "challan is" : "challans are"} no longer marked debited.`, true);
+  } catch (error) { hrSay(error.message); }
+}
+
+async function hrOpenSalaryProof(id, button) {
+  const tab = window.open("", "_blank");
+  button.disabled = true;
+  try {
+    const response = await fetch(`/api/eee-taxi/hr/salary/submissions/${id}/proof?inline=true`, { headers: authHeaders() });
+    if (!response.ok) throw new Error("Could not open the proof of payment.");
+    const url = URL.createObjectURL(await response.blob());
+    if (tab) tab.location.href = url; else window.location.assign(url);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (error) { if (tab) tab.close(); hrSay(error.message); }
   finally { button.disabled = false; }
 }

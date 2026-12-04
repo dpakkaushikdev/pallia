@@ -1,7 +1,9 @@
 // EEE-Taxi -> Challans: the register of traffic challans on our vehicles (its own tab, not part of HR).
 // A challan's vehicle is picked from the vehicle master and its driver from the driver master; the old Excel
 // list can be uploaded, checked first and added on confirming. Paid is set by hand only, with a proof of
-// payment attached. Uses $, $$, api, authHeaders from index.html and hrEsc, hrMoney from the salary script.
+// payment attached. Debited from the driver is set only when HR submits the salary of the challan's debit
+// month. Each column heading filters and sorts as in Excel (eee_hr_filter.js).
+// Uses $, $$, api, authHeaders from index.html and hrEsc, hrMoney from the salary script.
 
 const CH_API = "/api/eee-taxi/challans";
 const CH_PAGE_SIZE = 50;
@@ -9,14 +11,44 @@ const CH_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep"
 // editing: the row in the form (null for a new challan). paying: the row being marked paid.
 // file: the Excel list checked and waiting to be added. existing: its challans already in the register.
 // choices: register key -> "remove" | "replace" for those. page: the page of the list shown.
+// filters, sort: the Excel-like column filters and sort (none: the last changed first).
 const _ch = { rows: [], lookups: null, started: false, editing: null, paying: null, file: null, existing: [],
-  choices: {}, report: null, page: 1 };
+  choices: {}, report: null, page: 1, filters: {}, sort: null };
+
+const CH_NOT_NAMED = "Not named";
+// values: what a column is filtered by; dates are kept as 2026-12-04 so they sort, and shown by text.
+const CH_COLUMNS = [
+  { key: "updated", name: "Updated", dates: true, values: row => [row.updated_at.slice(0, 10)], text: chDayText, order: row => row.updated_at },
+  { key: "offence_at", name: "Offence date", dates: true, values: row => [row.offence_at.slice(0, 10)], text: chDayText, order: row => row.offence_at },
+  { key: "challan_no", name: "Challan no", values: row => [row.challan_no] },
+  { key: "vehicle", name: "Vehicle", values: row => [row.vehicle_no] },
+  { key: "driver", name: "Driver", values: row => [row.driver_name || row.driver_id || CH_NOT_NAMED] },
+  { key: "offence", name: "Offence", values: row => [row.offence] },
+  { key: "amount", name: "Penalty", number: true, money: true, values: row => [row.amount] },
+  { key: "status", name: "Status", values: row => [row.status] },
+  { key: "payment", name: "Payment", values: row => [row.paid ? (row.proof ? "Paid" : "Paid, no proof") : "Not paid"] },
+  { key: "debit_month", name: "Debit month", head: "Debit<br>month", dates: true, values: row => [row.debit_month], text: chMonthText },
+  { key: "debit", name: "Driver debit", head: "Driver<br>debit", values: row => [row.driver_debit ? "Debited" : "No"] },
+  { key: "fix", name: "To fix", values: row => (row.issues.length ? row.issues : ["Nothing to fix"]) },
+];
 
 function chInit() {
   if (_ch.started) return;
   _ch.started = true;
+  filterTable({ name: "ch", state: _ch, columns: CH_COLUMNS, searched: chSearched, render: chFilterRender, head: "#chHead",
+    clear: "#chClear", search: "#chSearch", ready: () => !!_ch.lookups, tail: '<th><span class="ch-hide">Edit</span></th>' });
+  hrHead(FILTER_TABLES.ch);
+  filterListen();
   chListen();
   chLoad();
+}
+
+function chDayText(iso) { return chWhenText(iso, false); }
+
+function chMonthText(month) {   // "2026-11" -> "Nov 2026"
+  if (!month) return "";
+  const [year, number] = month.split("-").map(Number);
+  return `${CH_MONTHS[number - 1]} ${year}`;
 }
 
 function chSay(text) { $("#chMessage").textContent = text || ""; }
@@ -67,24 +99,18 @@ function chUpdatedText(iso) {
   return when.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-// Year and month are of the offence date; a challan with no offence date is shown only under all years and months.
-function chFiltered() {
-  const year = $("#chYear").value, month = $("#chMonth").value;
-  return _ch.rows.filter(row => (!year || row.offence_at.startsWith(year)) && (!month || row.offence_at.slice(5, 7) === month));
+// Year and month are of the offence date; a challan with no offence date is shown only under all years and
+// months. The rows the year, month and search box let through, before the column filters.
+function chSearched() {
+  const year = $("#chYear").value, month = $("#chMonth").value, q = $("#chSearch").value.trim().toLowerCase();
+  return _ch.rows.filter(row => (!year || row.offence_at.startsWith(year)) && (!month || row.offence_at.slice(5, 7) === month)
+    && (!q || [row.challan_no, row.vehicle_no, row.driver_name, row.driver_id, row.offence, row.location].some(text => text.toLowerCase().includes(q))));
 }
 
-function chShown(rows) {
-  const q = $("#chSearch").value.trim().toLowerCase(), show = $("#chShow").value;
-  const found = rows.filter(row => {
-    if (q && ![row.challan_no, row.vehicle_no, row.driver_name, row.driver_id, row.offence, row.location].some(text => text.toLowerCase().includes(q))) return false;
-    if (show === "unpaid") return !row.paid;
-    if (show === "paid") return row.paid;
-    if (show === "undebited") return !row.driver_debit;
-    if (show === "fix") return row.issues.length > 0;
-    return true;
-  });
-  const key = $("#chSort").value === "offence" ? "offence_at" : "updated_at";
-  return [...found].sort((a, b) => (b[key] || "").localeCompare(a[key] || ""));
+// Every filter on: the cards add these up. With no column sorted, the last changed come first.
+function chShown() {
+  const rows = chSearched().filter(row => hrPassesColumns(row, "", FILTER_TABLES.ch));
+  return _ch.sort ? hrSorted(rows, FILTER_TABLES.ch) : [...rows].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 }
 
 function chTick(on, yes, no) { return on ? `<span class="ch-yes">${yes}</span>` : `<span class="ch-no">${no}</span>`; }
@@ -115,14 +141,15 @@ function chRow(row) {
     <td class="num"><b>${hrMoney(row.amount)}</b></td>
     <td>${hrEsc(row.status)}</td>
     <td>${chPayCell(row)}</td>
-    <td>${chTick(row.driver_debit, "Debited", "No")}<button type="button" class="ch-quick" data-id="${hrEsc(row.id)}" onclick="chToggleDebit(this)">${row.driver_debit ? "Mark not debited" : "Mark debited"}</button></td>
+    <td class="ch-when">${row.debit_month ? `<b>${chMonthText(row.debit_month)}</b>` : '<span class="ch-no">Not set</span>'}</td>
+    <td>${chTick(row.driver_debit, "Debited", "No")}${row.driver_debit && !row.debit_locked ? '<span class="hr-sub">Before salary submission</span>' : ""}</td>
     <td>${row.issues.map(issue => `<span class="hr-note">${hrEsc(issue)}</span>`).join("")}<span class="hr-sub">${hrEsc(row.remarks)}</span></td>
     <td><button type="button" class="btn secondary xs" onclick="chOpen(this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Edit challan ${hrEsc(row.challan_no)}">Edit</button></td>
   </tr>`;
 }
 
 const CH_FIELDS = ["challan_no", "vehicle_no", "offence_at", "location", "offence", "amount", "status", "payment_note",
-  "driver_id", "driver_name", "driver_debit", "remarks"];
+  "driver_id", "driver_name", "debit_month", "remarks"];
 function chBody(row) { return Object.fromEntries(CH_FIELDS.map(field => [field, row[field]])); }   // a row as the server takes it back
 
 function chReplaceRow(saved) {
@@ -130,18 +157,7 @@ function chReplaceRow(saved) {
   chRender();
 }
 
-async function chToggleDebit(button) {
-  const row = _ch.rows.find(found => found.id === button.dataset.id);
-  if (!row) return;
-  button.disabled = true;
-  try {
-    chReplaceRow(await api(`${CH_API}/${row.id}`, { method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...chBody(row), driver_debit: !row.driver_debit }) }));
-    chSay("");
-  } catch (error) { chSay(error.message); button.disabled = false; }
-}
-
-// The cards add up the challans of the year and month chosen, as the MIS cards do.
+// The cards add up the challans every filter lets through, as the MIS cards do.
 function chCards(rows) {
   const sum = list => list.reduce((total, row) => total + row.amount, 0), count = n => n.toLocaleString("en-IN");
   const unpaid = rows.filter(row => !row.paid), paid = rows.filter(row => row.paid), debited = rows.filter(row => row.driver_debit);
@@ -150,36 +166,38 @@ function chCards(rows) {
   const year = $("#chYear").value, month = $("#chMonth").value;
   const period = month ? `${CH_MONTHS[Number(month) - 1]} ${year || "(every year)"}` : year || "All years";
   return [
-    ["lead", "Challans", count(rows.length), "", `${period}, by offence date`],
+    ["lead", "Challans", count(rows.length), "", `${period}, by offence date${Object.keys(_ch.filters).length || $("#chSearch").value.trim() ? ", filtered" : ""}`],
     ["fare", "Penalty", hrMoney(sum(rows)), "", "All the challans together"],
     ["avg", "Not paid", hrMoney(sum(unpaid)), `${count(unpaid.length)} challans`, "Waiting for payment"],
     ["km", "Paid", hrMoney(sum(paid)), `${count(paid.length)} challans`, noProof ? `${count(noProof)} with no proof attached` : "Each with its proof"],
-    ["rate", "Debited from drivers", hrMoney(sum(debited)), `${count(debited.length)} challans`, "Taken from the driver's salary"],
+    ["rate", "Debited from drivers", hrMoney(sum(debited)), `${count(debited.length)} challans`, "Taken from a submitted salary"],
     ["billed", "No driver named", count(noDriver.length), "", notInMaster.length ? `${count(notInMaster.length)} more named but not in the driver master` : "Count against nobody"],
   ].map(([tone, label, value, line, note]) =>
     `<div class="mis-card ${tone}"><span>${label}</span><b>${value}</b>${line ? `<em>${line}</em>` : ""}<small>${hrEsc(note)}</small></div>`).join("");
 }
 
 function chFilter() { _ch.page = 1; chRender(); }
+function chFilterRender() { _ch.page = 1; chRender(); }
 
 function chRender() {
-  const filtered = chFiltered(), rows = chShown(filtered);
-  $("#chCards").innerHTML = chCards(filtered);
+  const rows = chShown();
+  $("#chCards").innerHTML = chCards(rows);
   const pages = Math.max(1, Math.ceil(rows.length / CH_PAGE_SIZE));
   _ch.page = Math.min(Math.max(1, _ch.page), pages);
   const first = (_ch.page - 1) * CH_PAGE_SIZE, shown = rows.slice(first, first + CH_PAGE_SIZE);
   $("#chCount").textContent = rows.length
     ? `${first + 1}–${first + shown.length} of ${rows.length} challans${rows.length === _ch.rows.length ? "" : ` (${_ch.rows.length} in the register)`}`
     : "";
-  $("#chRows").innerHTML = shown.map(chRow).join("") || `<tr><td colspan="12" class="hr-empty">${_ch.rows.length
-    ? "No challan matches." : "No challans yet. Add one, or upload the Excel list."}</td></tr>`;
+  $("#chRows").innerHTML = shown.map(chRow).join("") || `<tr><td colspan="13" class="hr-empty">${_ch.rows.length
+    ? "No challan matches. Press Clear filters to see them all." : "No challans yet. Add one, or upload the Excel list."}</td></tr>`;
   chPager(pages);
+  hrFilterMarks(FILTER_TABLES.ch);
 }
 
 function chPager(pages) {
   const page = _ch.page;
   const go = (to, text, label, off) => `<button type="button" class="btn secondary sm" onclick="chGoPage(${to})" aria-label="${label}"${off ? " disabled" : ""}>${text}</button>`;
-  const html = pages <= 1 ? "" : go(1, "« First", "First page", page <= 1) + go(page - 1, "‹ Previous", "Previous page", page <= 1) +
+  const html = go(1, "« First", "First page", page <= 1) + go(page - 1, "‹ Previous", "Previous page", page <= 1) +
     `<span>Page <b>${page}</b> of <b>${pages}</b></span>` + go(page + 1, "Next ›", "Next page", page >= pages) + go(pages, "Last »", "Last page", page >= pages);
   $$(".ch-pager").forEach(pager => { pager.innerHTML = html; });
 }
@@ -209,7 +227,10 @@ function chOpen(id) {
   $("#chPayNote").value = row ? row.payment_note : "";
   $("#chPaidText").textContent = row && row.paid ? `Paid${row.paid_at ? " on " + chUpdatedText(row.paid_at) : ""}${row.paid_by ? " by " + row.paid_by : ""}.`
     : "Not paid. Mark it paid from the list, with the proof of payment attached.";
-  $("#chDebit").checked = !!row && row.driver_debit;
+  $("#chDebitMonth").value = row ? row.debit_month : "";
+  $("#chDebitMonth").disabled = !!row && row.debit_locked;
+  $("#chDebitText").textContent = row && row.debit_locked ? `Debited from the driver's ${chMonthText(row.debit_month)} salary: driver, penalty and debit month are locked.`
+    : row && row.driver_debit ? "Marked debited before salary submission." : "Marked debited when that month's salary is submitted.";
   $("#chRemarks").value = row ? row.remarks : "";
   $("#chDelete").classList.toggle("hidden", !row);
   $("#chFormMessage").textContent = "";
@@ -243,7 +264,7 @@ async function chSave() {
     body = { challan_no: $("#chNo").value, vehicle_no: $("#chVehicle").value, offence_at: day ? `${day}T${clock || "00:00"}` : "",
       amount: Number($("#chAmount").value || 0), offence: $("#chOffence").value, location: $("#chLocation").value,
       status: $("#chStatus").value, payment_note: $("#chPayNote").value,
-      driver_debit: $("#chDebit").checked, remarks: $("#chRemarks").value, ...chDriverPicked() };
+      debit_month: $("#chDebitMonth").value, remarks: $("#chRemarks").value, ...chDriverPicked() };
     if (!body.challan_no.trim() || !body.vehicle_no.trim()) throw new Error("Enter the challan number and the vehicle number.");
     if (!Number.isInteger(body.amount) || body.amount < 0) throw new Error("The penalty amount is a whole number of rupees.");
   } catch (error) { say(error.message); return; }

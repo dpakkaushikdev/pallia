@@ -89,23 +89,24 @@ def store_document(entry_id: str, data: bytes, content_type: str, suffix: str) -
     return data, None
 
 
-def challan_proof_bytes(challan) -> bytes:
-    return _read(challan.proof_key, lambda: challan.proof_data) or b""
+def proof_bytes(row) -> bytes:
+    """A proof of payment kept on a row with proof_key / proof_data (a challan, a submitted salary month)."""
+    return _read(row.proof_key, lambda: row.proof_data) or b""
 
 
-def store_challan_proof(challan, data: bytes, content_type: str, suffix: str) -> list[str]:
-    """Keep a challan's proof of payment (in storage when it is on, else in the row). Returns the storage key
-    of a proof it replaces, to delete once the change is committed."""
-    stale = [challan.proof_key] if challan.proof_key else []
+def store_proof(row, folder: str, data: bytes, content_type: str, suffix: str) -> list[str]:
+    """Keep a row's proof of payment (in storage when it is on, else in the row). The row needs its id set.
+    Returns the storage key of a proof it replaces, to delete once the change is committed."""
+    stale = [row.proof_key] if row.proof_key else []
     key = None
     if file_store.enabled():
-        candidate = f"challans/{challan.id}/proof-{uuid.uuid4().hex[:8]}{suffix}"
+        candidate = f"{folder}/{row.id}/proof-{uuid.uuid4().hex[:8]}{suffix}"
         try:
             file_store.put(candidate, data, content_type)
             key = candidate
         except FileStoreError as exc:
             logger.error("{} Keeping this proof of payment in the database instead.", exc)
-    challan.proof_key, challan.proof_data = key, None if key else data
+    row.proof_key, row.proof_data = key, None if key else data
     return stale
 
 
