@@ -122,7 +122,32 @@ def _rupees(amount: Decimal) -> int:
     return int(amount.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
-def group_of(truein_id: str) -> str:
+# Tata Play or VK by the driver's department in Truein (the user, 4 Dec 2026): TATA is Tata Play, ETS and ADHOC
+# are VK whatever the code says (Akram Ali has a TP code and does ETS and ADHOC duties). NIPS and UDH stay by the
+# code. False goes back to the code alone, as before.
+GROUP_BY_DEPARTMENT = True
+
+
+def _department_words(department: object) -> set[str]:
+    text = str(department or "").upper().replace("AD HOC", "ADHOC").replace("AD-HOC", "ADHOC")
+    return set(re.findall(r"[A-Z]+", text))
+
+
+def group_of(truein_id: str, department: object = "") -> str:
+    """The driver's group: by the code, except Tata Play and VK, which follow the department (TATA, or ETS and
+    ADHOC) when ``GROUP_BY_DEPARTMENT`` is on."""
+    by_code = group_by_code(truein_id)
+    if not GROUP_BY_DEPARTMENT or by_code in (STAFF, NIPS, "UDH"):
+        return by_code
+    words = _department_words(department)
+    if "TATA" in words:
+        return TATA_PLAY
+    if words & TOP_REVENUE_DEPARTMENTS and by_code == TATA_PLAY:
+        return "VK"
+    return by_code
+
+
+def group_by_code(truein_id: str) -> str:
     """'EEED/VK/NIPS/0506' -> NIPS, 'EEED/TP/0012' -> Tata Play, 'EEED/VK/0456' -> VK; anything not EEED is staff."""
     parts = [part for part in str(truein_id or "").upper().split("/") if part]
     if not parts or not parts[0].startswith("EEED"):
@@ -259,9 +284,8 @@ def _place(rank: int) -> str:
 
 
 def _in_the_ranking(row: dict) -> bool:
-    """A salaried driver of the ETS or ADHOC department. Tata Play drivers (by their ID) are on their own scheme."""
-    words = set(re.findall(r"[A-Z]+", row["department"].upper().replace("AD HOC", "ADHOC").replace("AD-HOC", "ADHOC")))
-    return row["base_salary"] is not None and row["group"] != TATA_PLAY and bool(words & TOP_REVENUE_DEPARTMENTS)
+    """A salaried driver of the ETS or ADHOC department. Tata Play drivers are on their own scheme."""
+    return row["base_salary"] is not None and row["group"] != TATA_PLAY and bool(_department_words(row["department"]) & TOP_REVENUE_DEPARTMENTS)
 
 
 def _top_revenue(fare: float, fares: list[float], full_month: bool) -> tuple[str, int, str]:
@@ -306,9 +330,11 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
          full_month: bool, running_today: bool, missed: list[dict], revenue: dict | None,
          challans: list[dict] | None) -> dict:
     truein_id = str(attendance.get("emp_id") or "").strip()
-    group, notes, hour_notes = group_of(truein_id), [], []
-    shift = driver.shift if driver else ""
     department = str(attendance.get("department") or "").strip() or (driver.department if driver else "")
+    group, notes, hour_notes = group_of(truein_id, department), [], []
+    shift = driver.shift if driver else ""
+    if group != group_by_code(truein_id):
+        notes.append(f"Driver code says {group_by_code(truein_id)}, department {department}: paid as {group}")
     kind = _pay_kind(group, department, driver.department if driver else "", attendance.get("category"))
     earned_in_mis = (revenue or {}).get(id_key(truein_id), {})
     share_known = kind == PART_TIME and revenue is not None

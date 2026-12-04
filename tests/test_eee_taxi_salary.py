@@ -32,7 +32,7 @@ def _attendance(emp_id="EEED/VK/9001", present=26, category="12 hours", hours=No
         minutes = round(present * a_day * 60) if isinstance(present, (int, float)) else 0
         hours = f"{minutes // 60}:{minutes % 60:02d}"
     return {"emp_id": emp_id, "name": "TEST DRIVER", "present_days": present, "absent_days": 0,
-            "worked_hours": hours, "category": category, "department": "ETS", **more}
+            "worked_hours": hours, "category": category, "department": "TATA" if "/TP/" in emp_id else "ETS", **more}
 
 
 def _one(present, driver=None, attendance=None, start=NOV_1, end=NOV_30, today=date(2026, 12, 1)):
@@ -610,3 +610,21 @@ def test_challans_of_the_debit_month_come_off_the_pay_and_a_submitted_month_stay
             db.query(EeeTaxiChallan).delete()
             db.query(EeeTaxiSalaryMonth).delete()
             db.commit()
+
+
+def test_tata_play_or_vk_follows_the_department_and_a_code_that_disagrees_is_noted(monkeypatch):
+    from app.services import eee_taxi_salary
+    tp_code = _driver(truein_id="EEED/TP/9003")
+    on_ets = _one(26, driver=tp_code, attendance=_attendance(emp_id="EEED/TP/9003", present=26, department="ETS"))
+    vk_on_tata = _one(26, attendance=_attendance(present=26, department="TATA"))
+    nips_on_tata = _one(26, driver=_driver(truein_id="EEED/VK/NIPS/9005"),
+                        attendance=_attendance(emp_id="EEED/VK/NIPS/9005", present=26, department="TATA"))
+
+    assert (on_ets["group"], on_ets["incentive"]) == ("VK", 3000)
+    assert "Driver code says Tata Play, department ETS: paid as VK" in on_ets["notes"]
+    assert (vk_on_tata["group"], vk_on_tata["incentive"]) == ("Tata Play", 1000)
+    assert nips_on_tata["group"] == "NIPS"   # NIPS stays by the code
+
+    monkeypatch.setattr(eee_taxi_salary, "GROUP_BY_DEPARTMENT", False)   # the way back: by the code alone
+    by_code = _one(26, driver=tp_code, attendance=_attendance(emp_id="EEED/TP/9003", present=26, department="ETS"))
+    assert (by_code["group"], by_code["incentive"]) == ("Tata Play", 1000)

@@ -115,7 +115,7 @@ def _person(key: str, daily: dict[date, dict[str, dict]], punches: dict[date, di
                   for day, code in zip(days, codes) if code in (PRESENT, HALF))
     return {
         "truein_id": truein_id, "name": driver.name if driver else str(first.get("name") or ""),
-        "group": group_of(truein_id), "category": str(first.get("category") or ""),
+        "group": group_of(truein_id, str(first.get("department") or "").strip() or (driver.department if driver else "")), "category": str(first.get("category") or ""),
         "left": bool(driver and driver.status == "Deactive"), "codes": codes, "info": info,
         "present": int(present) if float(present).is_integer() else present,
         "half_days": codes.count(HALF), "absent": codes.count(ABSENT) + codes.count(MISSED_OUT),

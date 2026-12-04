@@ -237,6 +237,7 @@ The rules below are HR's (note of 25 Nov 2026) and the user's (2 Dec 2026). The 
 **Built:**
 
 - **Base salary:** 20,000 a month; 21,000 for NIPS drivers (Truein ID `EEED/VK/NIPS/...`).
+- **Tata Play or VK is the Truein department** (the user, 4 Dec 2026): department TATA gets the Tata Play rules, ETS and ADHOC the VK rules, whatever the driver code says (Akram Ali and Mohd Shahrukh have TP codes and do ADHOC duties: in Nov 2026 this took them from 33,646 and 20,407 to 16,990 and 10,167, as VK has no 35% share). NIPS and UDH stay by the code; a blank or other department falls back to the code. A row whose code and department disagree is noted. `GROUP_BY_DEPARTMENT = False` in `eee_taxi_salary.py` goes back to the code alone.
 - **Hours:** taken from the driver's **category** in Truein ("11 hours", "12 hours", "15 hours"), not from the shift. The shift is used only when the category names no hours ("Other", "Contract"), and the row says so. The 11-hour category is for female drivers.
 - **Weekly offs:** 15 hours has 8 a month; 11 and 12 hours have 4. Days to work = days in the month less the weekly offs (22 or 23 for 15 hours, 26 or 27 otherwise).
 - **Pay is by the hour.** Hours in the month = days to work x category hours (22 x 15 = 330). Pay per hour = base / those hours (20,000 / 330 = 60.61). A driver is paid for the hours worked, up to the hours owed for the days present (days present x category hours). Present 10 days owes 150 hours: worked 120 is paid 120 x 60.61; worked 160 is paid 150 x 60.61 plus 10 hours of overtime.
