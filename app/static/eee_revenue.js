@@ -74,11 +74,17 @@ function drRender() {
   const q = $("#drSearch").value.trim().toLowerCase();
   const all = byDriver ? drByDriver(report.rows) : report.rows;
   const rows = all.filter(row => !q || [row.driver_name, row.driver_code, row.driver_phone, row.date].some(text => String(text).toLowerCase().includes(q)));
+  // The cards add up the rows the search shows, so a driver searched for has his own totals.
+  const sum = key => rows.reduce((total, row) => total + (row[key] || 0), 0);
+  const shown = { total_revenue: sum("total_revenue"), corporate_revenue: sum("corporate_revenue"), uber_earning: sum("uber_earning"),
+                  rapido_earning: sum("rapido_earning"), total_hours: sum("total_hours") };
+  const eph = shown.total_hours ? shown.total_revenue / shown.total_hours : 0;
+  const of = q ? `<small class="hr-sub">for the search: ${new Set(rows.map(row => row.driver_key)).size} of ${totals.drivers} drivers</small>` : "";
   $("#drSums").innerHTML = [
-    ["Total revenue", hrMoney(Math.round(totals.total_revenue))], ["Corporate (MIS)", hrMoney(Math.round(totals.corporate_revenue))],
-    ["Uber", hrMoney(Math.round(totals.uber_earning))], ["Rapido", hrMoney(Math.round(totals.rapido_earning))],
-    ["Total hours", ueNum(totals.total_hours, 0)], ["Revenue an hour (EPH)", hrMoney(Math.round(totals.eph))],
-  ].map(([label, value]) => `<div class="hr-sum"><span>${label}</span><b>${value}</b></div>`).join("");
+    ["Total revenue", hrMoney(Math.round(shown.total_revenue)), of], ["Corporate (MIS)", hrMoney(Math.round(shown.corporate_revenue))],
+    ["Uber", hrMoney(Math.round(shown.uber_earning))], ["Rapido", hrMoney(Math.round(shown.rapido_earning))],
+    ["Total hours", ueNum(shown.total_hours, 0)], ["Revenue an hour (EPH)", hrMoney(Math.round(eph))],
+  ].map(([label, value, note = ""]) => `<div class="hr-sum"><span>${label}</span><b>${value}</b>${note}</div>`).join("");
   const notes = [`${totals.drivers} drivers. Uber data for ${totals.uber_days} days and Rapido for ${totals.rapido_days} days of ${ueMonthText(_dr.month)}.`];
   if (report.hired_left_out.trips) notes.push(`${report.hired_left_out.trips} hired-cab trips (${hrMoney(Math.round(report.hired_left_out.fare))}) are left out: their driver is not ours.`);
   if (totals.no_code) notes.push(`${totals.no_code} rows have no Driver Code: the driver is not in the driver master.`);
