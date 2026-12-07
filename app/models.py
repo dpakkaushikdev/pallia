@@ -617,6 +617,8 @@ class EeeTaxiDebitCreditType(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     # Yes: a debit under this line costs the driver the month's quality incentive.
     affects_quality: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # A maintenance line (accidents, maintenance): entered in Maintenance -> Maintenance Debit, not in Debit Credit.
+    maintenance: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
@@ -656,6 +658,10 @@ class EeeTaxiDriverEntry(Base):
     # How that salary dealt with it: "salary" (on the driver's pay) or "recover" (the driver had no pay on the
     # sheet, so it is still to be recovered from him).
     settled_as: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    # "maintenance" for a maintenance debit: it is taken from the salary of ``debit_month`` ("2026-12"), as a
+    # challan is, and not from the month of its date. Empty for an entry of Driver Debit Credit.
+    section: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    debit_month: Mapped[str | None] = mapped_column(String(7), nullable=True)
     source: Mapped[str] = mapped_column(String(16), default="manual")       # "manual" | "appsheet"
     source_id: Mapped[str | None] = mapped_column(String(40), nullable=True, unique=True)
     created_by: Mapped[str] = mapped_column(String(255))

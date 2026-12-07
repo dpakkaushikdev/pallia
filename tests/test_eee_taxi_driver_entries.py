@@ -20,6 +20,7 @@ DRIVERS = [DriverRow(driver_id="d1", name="TEST DRIVER", truein_id="EEED/VK/9001
            DriverRow(driver_id="d2", name="NO MAIL", truein_id="EEED/VK/9002", mobile="9000000002", status="Active")]
 TODAY = now_ist().date()
 NO_UNIFORM, MAINTENANCE, SALARY_ADVANCE, ARREAR, OPERATION_ADVANCE = "1010", "1020", "1019", "1023", "1024"
+HALF_DAY = "1022"   # a Not Fixed debit of Driver Debit Credit; Maintenance (1020) is entered on its own page
 
 
 def _photo() -> bytes:
@@ -67,7 +68,7 @@ def test_the_form_is_given_the_drivers_and_the_debit_credit_master(client):
     assert [driver["id"] for driver in body["lookups"]["drivers"]] == ["EEED/VK/9002", "EEED/VK/9001"]   # by name
     assert len(body["lookups"]["types"]) == len(DEFAULT_TYPES)
     assert body["lookups"]["types"][10] == {"code": NO_UNIFORM, "amount_type": "Debit", "sub_type": "Fixed", "name": "No Uniform",
-                                            "amount": 200, "active": True, "affects_quality": False}
+                                            "amount": 200, "active": True, "affects_quality": False, "maintenance": False}
     # Debits of 200 and the salary advance do not cost the quality incentive; the other debits do; no credit does.
     costly = {line["name"] for line in body["lookups"]["types"] if line["affects_quality"]}
     assert {"Duty Declined", "Drinking", "Vehicle Cleanliness", "Maintenance"} <= costly
@@ -96,7 +97,7 @@ def test_an_entry_needs_evidence_a_driver_from_the_master_and_a_line_of_the_mast
     not_a_file = client.post(API, data={"data": json.dumps(_data())}, files={"evidence": ("x.png", b"not a photo")}, headers=headers)
     stranger = _send(client, headers, _data(driver_id="EEED/VK/0000"))
     no_line = _send(client, headers, _data(reason_code="9999"))
-    no_amount = _send(client, headers, _data(reason_code=MAINTENANCE, amount=0))
+    no_amount = _send(client, headers, _data(reason_code=HALF_DAY, amount=0))
     tomorrow = _send(client, headers, _data(entry_date=(TODAY + timedelta(days=1)).isoformat()))
     branch = _send(client, headers, _data(branch="Noida"))
 
@@ -128,15 +129,15 @@ def test_changing_an_entry_keeps_its_evidence_and_only_an_admin_removes_it(clien
     made = _send(client, headers, _data()).json()
     url = f"{API}/{made['id']}"
 
-    changed = _send(client, headers, _data(reason_code=MAINTENANCE, amount=1500, driver_id="EEED/VK/9002", remarks="Red light"),
+    changed = _send(client, headers, _data(reason_code=HALF_DAY, amount=1500, driver_id="EEED/VK/9002", remarks="Red light"),
                     method="put", url=url, photo=False)
-    fixed_changed = _send(client, headers, _data(reason_code=MAINTENANCE, amount=1500, driver_id="EEED/VK/9002"), method="put", url=url, photo=False)
+    fixed_changed = _send(client, headers, _data(reason_code=HALF_DAY, amount=1500, driver_id="EEED/VK/9002"), method="put", url=url, photo=False)
     refused = client.delete(url, headers=headers)
     removed = client.delete(url, headers=admin)
 
     row = changed.json()
     assert changed.status_code == 200 and fixed_changed.status_code == 200
-    assert (row["reason"], row["amount"], row["driver_name"], row["remarks"], row["evidence"]) == ("Maintenance", 1500, "NO MAIL", "Red light", {"name": "proof.png"})
+    assert (row["reason"], row["amount"], row["driver_name"], row["remarks"], row["evidence"]) == ("Half Day Deduction", 1500, "NO MAIL", "Red light", {"name": "proof.png"})
     assert (refused.status_code, removed.status_code) == (403, 204)
     assert client.get(API, headers=headers).json()["rows"] == []
 
@@ -149,7 +150,7 @@ def test_a_minus_amount_is_not_taken_and_an_admin_removes_a_wrong_entry_instead(
                                   reason_code="1008", reason="Duty Declined", amount=-1000, source="appsheet", created_by="AppSheet load"))
         db.commit()
 
-    typed = _send(client, headers, _data(reason_code=MAINTENANCE, amount=-500))
+    typed = _send(client, headers, _data(reason_code=HALF_DAY, amount=-500))
     saved_again = _send(client, headers, _data(reason_code="1008", amount=-1000), method="put", url=f"{API}/minus-entry", photo=False)
     removed = client.delete(f"{API}/minus-entry", headers=admin)
 
@@ -231,4 +232,39 @@ def test_an_entry_of_a_driver_who_has_left_is_marked_recoverable_and_stays_off_t
     assert rows["TEST DRIVER"]["status"] == "open"
     # Only the driver with pay has it on the November salary sheet; the other is to be recovered from him.
     assert [(key, [entry["amount"] for entry in entries]) for key, entries in on_salary.items()] == [("EEEDVK9001", [4000])]
+
+
+def test_a_maintenance_debit_is_entered_on_its_own_page_and_taken_in_its_debit_month(client):
+    headers, maintenance = _headers(client), API + "?section=maintenance"
+    accident = _data(reason_code="1006", debit_month="2027-01", remarks="Front bumper")   # First Accident, Fixed 1,500
+
+    wrong_page = _send(client, headers, accident)                          # not from Driver Debit Credit
+    not_ours = _send(client, headers, _data(debit_month="2027-01"), url=maintenance)   # No Uniform is not a maintenance debit
+    old_month = _send(client, headers, {**accident, "debit_month": "2026-10"}, url=maintenance)
+    saved = _send(client, headers, accident, url=maintenance)
+    waiting = _send(client, headers, _data(reason_code=MAINTENANCE, amount=3000, debit_month=""), url=maintenance)
+
+    assert (wrong_page.status_code, "Maintenance Debit" in wrong_page.json()["detail"]) == (400, True)
+    assert (not_ours.status_code, "Driver Debit Credit" in not_ours.json()["detail"]) == (400, True)
+    assert (old_month.status_code, "November 2026" in old_month.json()["detail"]) == (400, True)
+    assert saved.status_code == 201 and waiting.status_code == 201
+    first = saved.json()
+    assert (first["reason"], first["amount"], first["section"], first["debit_month"], first["salary_month"]) == (
+        "First Accident", 1500, "maintenance", "2027-01", "2027-01")
+    assert (waiting.json()["debit_month"], waiting.json()["salary_month"], waiting.json()["status"]) == ("", "", "open")
+    # Each page lists its own entries, and offers the whole master with each line marked.
+    here = client.get(maintenance, headers=headers).json()
+    assert len(here["rows"]) == 2 and client.get(API, headers=headers).json()["rows"] == []
+    marked = {line["name"] for line in here["lookups"]["types"] if line["maintenance"]}
+    assert marked == {"First Accident", "Second Accident", "Third Accident", "Accident/Incident", "Maintenance"}
+    # It comes off the salary of its debit month, not of the month it is dated in; with no debit month, off none.
+    with SessionLocal() as db:
+        in_january, this_month = entries_by_driver(db, "2027-01"), entries_by_driver(db, TODAY.strftime("%Y-%m"))
+    assert [entry["amount"] for entry in in_january["EEEDVK9001"]] == [1500] and this_month == {}
+    # The debit month can be set later, and the entry does not move to the other page.
+    moved = _send(client, headers, {**accident, "reason_code": MAINTENANCE, "amount": 3000, "debit_month": "2027-02"}, "put",
+                  f"{API}/{waiting.json()['id']}?section=maintenance", photo=False)
+    other_page = _send(client, headers, _data(), "put", f"{API}/{first['id']}", photo=False)
+    assert (moved.status_code, moved.json()["debit_month"]) == (200, "2027-02")
+    assert (other_page.status_code, "Maintenance Debit" in other_page.json()["detail"]) == (400, True)
 

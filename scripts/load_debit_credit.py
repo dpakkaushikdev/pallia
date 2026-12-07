@@ -16,7 +16,7 @@ from datetime import date, datetime, time
 from openpyxl import load_workbook
 
 from app.database import SessionLocal, engine, init_db
-from app.services.eee_taxi_driver_entries import AMOUNT_TYPES, FIRST_OPEN_MONTH, MAX_AMOUNT, import_rows
+from app.services.eee_taxi_driver_entries import AMOUNT_TYPES, DEBIT, FIRST_OPEN_MONTH, MAINTENANCE, MAX_AMOUNT, all_types, import_rows
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_mis import id_key
 
@@ -101,6 +101,12 @@ def main(argv: list[str]) -> int:
         found, problems = read_rows(paths[0], drivers)
         in_master = {id_key(driver.truein_id) for driver in drivers}
         placed = sum(1 for row in found if row["driver_id"] and id_key(row["driver_id"]) in in_master)
+        # A maintenance debit (accident, maintenance) belongs to Maintenance -> Maintenance Debit. AppSheet has no
+        # debit month, so it starts as the month of the entry's date; one changed in the web app is left alone.
+        maintenance = {line.code: line.name for line in all_types(db) if line.maintenance}
+        for row in found:
+            if row["amount_type"] == DEBIT and maintenance.get(row["reason_code"]) == row["reason"]:
+                row["section"], row["debit_month"] = MAINTENANCE, row["entry_at"].strftime("%Y-%m")
         report = import_rows(db, found, LOADER)
         if write:
             db.commit()

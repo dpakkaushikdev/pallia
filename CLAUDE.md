@@ -278,6 +278,17 @@ The rules below are HR's (note of 25 Nov 2026) and the user's (2 Dec 2026). The 
 
 ---
 
+## EEE-Taxi Maintenance: Master, Challan, Maintenance Debit
+
+The sidebar's **Challans** tab is **Maintenance** since 7 Dec 2026 (the user), a group like HR and Operations with three pages (`MAINT_PAGES`, `maintOpen` and `switchTab(tabId, maintPage)` in `app/static/index.html`; addresses `#eee-maintenance/master|challan|debit`, and the old `#eee-challans` opens Challan). No page was rebuilt: each shows a pane that already existed.
+
+- **Master** is the vehicle master of the Masters page, shown alone (`#pane-eee-rates.maint-master` hides the other masters' buttons). It is still under Masters too.
+- **Challan** is the challan register, unchanged.
+- **Maintenance Debit** is the Driver Debit Credit page in its maintenance mode (`_dc.section = "maintenance"` in `app/static/eee_ops.js`; the API takes `?section=maintenance`). Same table, form, evidence, master pop-up and permissions.
+- **Maintenance debits are not part of Driver Debit Credit** (the user, 7 Dec 2026). A line of the debit credit master is a maintenance line when `maintenance` is true: First Accident (1006), Second Accident (1002), Third Accident (1001), Maintenance (1020), and **Accident/Incident (1017), my reading** (the user named the first four, but all 39 accident debits ever entered are under Accident/Incident and none under the three numbered lines). Each page offers and lists only its own lines and entries, and the server refuses a line on the wrong page. A line added from the Maintenance debit master is a maintenance line; a line never changes sides.
+- **Debit month, as for challans:** a maintenance debit (`section` = "maintenance" on the entry) is taken from the salary of its `debit_month`, not of the month it is dated in (`month_of`, `entries_by_driver`). The form offers the current month; with no debit month it is taken from no salary and costs no quality incentive yet. The debit month cannot be before November 2026 or a month whose salary is submitted. On the salary sheet it is still in the **Debit** column with the other debits (my reading: no column of its own), and submitting, Recoverable and reopening work as for any entry.
+- **The old records were moved** by the column check in `app/database.py` (run once, when `section` is added): every Debit named First, Second or Third Accident, Accident/Incident or Maintenance got `section` = "maintenance" and its own month as the debit month, so nothing changed on any salary. On live: 39 Accident/Incident (55,774) and 3 Maintenance (6,200). The AppSheet loader does the same for new rows.
+
 ## EEE-Taxi Operations: Driver Debit Credit
 
 Operations is a sidebar group like HR (EEE-Taxi, Operations, Driver Debit Credit; address `#eee-operations/debit-credit`), open to anyone with the `eee_taxi` permission. It takes over the ops team's AppSheet app one sheet at a time; the reference is the workbook "Appsheet (1).xlsx" (26 sheets). **Only Driver Debit Credit is built** (the user, 7 Dec 2026). A new Operations page is one more line in `OPS_PAGES` in `app/static/index.html`. Code: `app/services/eee_taxi_driver_entries.py`, `app/api/eee_taxi_driver_entries.py` (`/api/eee-taxi/driver-entries`), `app/static/eee_ops.js`, tests in `tests/test_eee_taxi_driver_entries.py`.

@@ -215,6 +215,15 @@ def _migrate_existing_db() -> None:
 
         if "eee_taxi_driver_entries" in inspector.get_table_names():
             existing = {c["name"] for c in inspector.get_columns("eee_taxi_driver_entries")}
+            if "section" not in existing:
+                # Maintenance debits moved to Maintenance -> Maintenance Debit (the user, 7 Dec 2026). The ones already
+                # there keep coming off the salary of the month they are dated in: that month is their debit month.
+                month = "to_char(entry_at, 'YYYY-MM')" if conn.dialect.name == "postgresql" else "strftime('%Y-%m', entry_at)"
+                conn.execute(text("ALTER TABLE eee_taxi_driver_entries ADD COLUMN section VARCHAR(16)"))
+                conn.execute(text("ALTER TABLE eee_taxi_driver_entries ADD COLUMN debit_month VARCHAR(7)"))
+                conn.execute(text(f"UPDATE eee_taxi_driver_entries SET section = 'maintenance', debit_month = {month} "
+                                  "WHERE amount_type = 'Debit' AND reason IN ('First Accident', 'Second Accident', "
+                                  "'Third Accident', 'Accident/Incident', 'Maintenance')"))
             for column, kind in (("settled_in", "VARCHAR(32)"), ("settled_as", "VARCHAR(12)")):
                 if column not in existing:
                     conn.execute(text(f"ALTER TABLE eee_taxi_driver_entries ADD COLUMN {column} {kind}"))
@@ -222,6 +231,10 @@ def _migrate_existing_db() -> None:
 
         if "eee_taxi_debit_credit_types" in inspector.get_table_names():
             existing = {c["name"] for c in inspector.get_columns("eee_taxi_debit_credit_types")}
+            if "maintenance" not in existing:
+                conn.execute(text("ALTER TABLE eee_taxi_debit_credit_types ADD COLUMN maintenance BOOLEAN NOT NULL DEFAULT FALSE"))
+                conn.execute(text("UPDATE eee_taxi_debit_credit_types SET maintenance = TRUE WHERE amount_type = 'Debit' "
+                                  "AND code IN ('1001', '1002', '1006', '1017', '1020')"))
             if "affects_quality" not in existing:
                 conn.execute(text("ALTER TABLE eee_taxi_debit_credit_types ADD COLUMN affects_quality BOOLEAN NOT NULL DEFAULT FALSE"))
                 # The user, 7 Dec 2026: debits of 200 do not cost the quality incentive, the other debits do.

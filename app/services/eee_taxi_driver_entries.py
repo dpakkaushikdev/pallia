@@ -7,11 +7,12 @@ Each new entry needs its evidence (a photo or a PDF). The entries dated in a mon
 """
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiDebitCreditType, EeeTaxiDriverEntry
@@ -32,6 +33,10 @@ IST = timedelta(hours=5, minutes=30)
 # Credited and are closed (the user, 7 Dec 2026).
 FIRST_OPEN_MONTH = "2026-11"
 SMALL_PENALTY = 200   # a debit line of this amount does not cost the quality incentive (the user, 7 Dec 2026)
+# Maintenance debits (accidents, maintenance) are entered in Maintenance -> Maintenance Debit and taken from the
+# salary of their debit month, as challans are (the user, 7 Dec 2026). The master lines that start as such:
+MAINTENANCE = "maintenance"
+MAINTENANCE_CODES = ("1001", "1002", "1006", "1017", "1020")   # Third, Second, First Accident, Accident/Incident, Maintenance
 ON_SALARY, TO_RECOVER = "salary", "recover"   # how a submitted salary dealt with an entry
 SETTLED, RECOVERABLE, OPEN = "settled", "recoverable", "open"
 # The debit credit master as AppSheet had it on 7 Dec 2026: (code, debit or credit, fixed or not, name, amount).
@@ -65,7 +70,18 @@ class EntryIn(BaseModel):
     reason_code: str = Field(min_length=1, max_length=10)
     amount: int = Field(default=0, ge=-MAX_AMOUNT, le=MAX_AMOUNT)
     advance_date: date | None = None
+    debit_month: str | None = Field(default=None, max_length=7)   # a maintenance debit's salary month, "2026-12"
     remarks: str = Field(default="", max_length=500)
+
+    @field_validator("debit_month", mode="before")
+    @classmethod
+    def a_month_or_none(cls, value):
+        value = str(value or "").strip()
+        if not value:
+            return None
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", value):
+            raise ValueError("Pick the debit month from the list.")
+        return value
 
     @field_validator("branch")
     @classmethod
@@ -90,6 +106,7 @@ class TypeIn(BaseModel):
     amount: int | None = Field(default=None, ge=1, le=MAX_AMOUNT)
     active: bool = True
     affects_quality: bool = False
+    maintenance: bool = False   # read only when a line is added: a line does not change sides afterwards
 
     @field_validator("amount_type")
     @classmethod
@@ -126,6 +143,7 @@ def ensure_types(db: Session) -> None:
     for code, amount_type, sub_type, name, amount in DEFAULT_TYPES:
         db.add(EeeTaxiDebitCreditType(code=code, amount_type=amount_type, sub_type=sub_type, name=name, amount=amount,
                                       active=True, affects_quality=quality_default(amount_type, name, amount),
+                                      maintenance=code in MAINTENANCE_CODES,
                                       updated_by="AppSheet list"))
     db.commit()
 
@@ -137,7 +155,8 @@ def all_types(db: Session) -> list[EeeTaxiDebitCreditType]:
 
 def type_response(row: EeeTaxiDebitCreditType) -> dict:
     return {"code": row.code, "amount_type": row.amount_type, "sub_type": row.sub_type, "name": row.name,
-            "amount": row.amount, "active": row.active, "affects_quality": bool(row.affects_quality)}
+            "amount": row.amount, "active": row.active, "affects_quality": bool(row.affects_quality),
+            "maintenance": bool(row.maintenance)}
 
 
 def save_type(db: Session, code: str | None, data: TypeIn, editor: str) -> EeeTaxiDebitCreditType:
@@ -149,7 +168,7 @@ def save_type(db: Session, code: str | None, data: TypeIn, editor: str) -> EeeTa
         raise ValueError(f"{data.name} is already in the master under {data.amount_type}.")
     if code is None:
         number = max([FIRST_CODE - 1, *(int(line.code) for line in lines if line.code.isdigit())]) + 1
-        row = EeeTaxiDebitCreditType(code=str(number))
+        row = EeeTaxiDebitCreditType(code=str(number), maintenance=data.maintenance and data.amount_type == DEBIT)
         db.add(row)
     else:
         row = next((line for line in lines if line.code == code), None)
@@ -185,15 +204,38 @@ def _amount_for(row: EeeTaxiDriverEntry, data: EntryIn, line: EeeTaxiDebitCredit
     return data.amount
 
 
+_WHERE_MAINTENANCE, _WHERE_OTHERS = "Maintenance, Maintenance Debit", "Operations, Driver Debit Credit"
+
+
+def _month_text(month: str) -> str:
+    return date.fromisoformat(month + "-01").strftime("%B %Y")
+
+
+def _check_debit_month(month: str | None, before: str | None, locked_months: set[str]) -> None:
+    """A maintenance debit's debit month, when it is set or changed: an open salary month, as for a challan."""
+    if not month or month == before:
+        return
+    if month < FIRST_OPEN_MONTH:
+        raise ValueError("Salaries up to October 2026 were paid before the web app: pick a debit month from November 2026 on.")
+    if month in locked_months:
+        raise ValueError(f"The salary of {_month_text(month)} has been submitted, so nothing more can be debited in it. "
+                         "Pick a debit month whose salary is still open.")
+
+
 def apply(row: EeeTaxiDriverEntry, data: EntryIn, drivers: dict[str, DriverRow], lines: dict[str, EeeTaxiDebitCreditType],
-          editor: str, locked_months: set[str] = frozenset()) -> None:
+          editor: str, locked_months: set[str] = frozenset(), section: str = "") -> None:
     """Put the form's values on ``row`` (new when it has no id yet). Raises ``ValueError`` with a message.
-    ``locked_months`` are the months whose salary is submitted: an entry can no longer be dated into one."""
-    new = not row.created_at
+    ``locked_months`` are the months whose salary is submitted: an entry can no longer be dated into one.
+    ``section`` is the page saving it: MAINTENANCE for Maintenance Debit, "" for Driver Debit Credit."""
+    new, maintenance = not row.created_at, section == MAINTENANCE
+    if not new and (row.section == MAINTENANCE) != maintenance:
+        raise ValueError("This entry is changed on its own page: " + (_WHERE_MAINTENANCE if row.section == MAINTENANCE else _WHERE_OTHERS) + ".")
     if not new and status_of(row) != OPEN:
         raise ValueError(f"{why_closed(row)}: it can no longer be changed.")
     month = data.entry_date.isoformat()[:7]
-    if new or month_of(row) != month:
+    if maintenance:
+        _check_debit_month(data.debit_month, None if new else row.debit_month, locked_months)
+    elif new or month_of(row) != month:
         if month < FIRST_OPEN_MONTH:
             raise ValueError(f"Salaries up to October 2026 were paid before the web app, so a debit or credit can no longer be "
                              f"entered for {data.entry_date:%B %Y}. Date it in a month whose salary is still open.")
@@ -208,6 +250,9 @@ def apply(row: EeeTaxiDriverEntry, data: EntryIn, drivers: dict[str, DriverRow],
     line = lines.get(data.reason_code)
     if (line is None or not line.active) and not same_reason:
         raise ValueError("Pick what it is for from the list: it comes from the debit credit master.")
+    if line is not None and not same_reason and bool(line.maintenance) != maintenance:
+        raise ValueError(f"{line.name} is " + ("a maintenance debit: enter it in " + _WHERE_MAINTENANCE if line.maintenance
+                                               else "not a maintenance debit: enter it in " + _WHERE_OTHERS) + ".")
     if data.entry_date > now_ist().date():
         raise ValueError("The date cannot be in the future.")
     amount = _amount_for(row, data, line, same_reason)
@@ -221,6 +266,7 @@ def apply(row: EeeTaxiDriverEntry, data: EntryIn, drivers: dict[str, DriverRow],
         row.amount_type, row.sub_type, row.reason = line.amount_type, line.sub_type, line.name
     row.reason_code, row.amount, row.branch, row.remarks = data.reason_code, amount, data.branch, data.remarks
     row.advance_date = (data.advance_date or data.entry_date) if row.reason in ADVANCES else None
+    row.section, row.debit_month = (MAINTENANCE, data.debit_month) if maintenance else (None, None)
     clock = row.entry_at.time() if row.entry_at else now_ist().time()
     row.entry_at = datetime.combine(data.entry_date, clock)
     row.updated_by, row.updated_at = editor, datetime.utcnow()
@@ -239,7 +285,8 @@ def row_response(row: EeeTaxiDriverEntry, drivers: dict[str, DriverRow]) -> dict
         "advance_date": row.advance_date.isoformat() if row.advance_date else "", "remarks": row.remarks,
         "entered_by": row.entered_by_name or row.created_by, "source": row.source,
         "evidence": {"name": row.proof_name} if row.proof_name else None, "in_appsheet": bool(row.source_evidence),
-        "status": status_of(row),
+        "status": status_of(row), "section": row.section or "", "debit_month": row.debit_month or "",
+        "salary_month": month_of(row),
         "issues": [] if in_master else ["Driver not in the driver master"],
         "updated_at": row.updated_at.isoformat(timespec="seconds") if row.updated_at else "", "updated_by": row.updated_by or row.created_by,
     }
@@ -256,7 +303,10 @@ def lookups(db: Session, drivers: dict[str, DriverRow]) -> dict:
 # ---- the month's entries on the salary sheet ----
 
 def month_of(row: EeeTaxiDriverEntry) -> str:
-    """The salary month an entry belongs to ("2026-11"): the month of its date."""
+    """The salary month an entry belongs to ("2026-11"): the month of its date, or for a maintenance debit its
+    debit month ("" while it has none: it is then in no salary yet)."""
+    if row.section == MAINTENANCE:
+        return row.debit_month or ""
     return row.entry_at.strftime("%Y-%m")
 
 
@@ -267,18 +317,20 @@ def status_of(row: EeeTaxiDriverEntry) -> str:
     so by hand for a driver who has left (``settled_as`` with no ``settled_in``). OPEN: not yet either."""
     if row.settled_as == TO_RECOVER:
         return RECOVERABLE
-    return SETTLED if row.settled_in or month_of(row) < FIRST_OPEN_MONTH else OPEN
+    month = month_of(row)
+    return SETTLED if row.settled_in or (month and month < FIRST_OPEN_MONTH) else OPEN
 
 
 def why_closed(row: EeeTaxiDriverEntry) -> str:
     """Why an entry that is not OPEN can no longer be changed or removed, for the message to the user."""
     if row.settled_as == TO_RECOVER and not row.settled_in:
         return "This entry is marked Recoverable, to be recovered from a driver who has left"
-    return f"This entry is in the salary of {row.entry_at:%B %Y}, which is closed"
+    return f"This entry is in the salary of {_month_text(month_of(row))}, which is closed"
 
 
 def entries_by_driver(db: Session, month: str) -> dict[str, list[dict]]:
-    """The debits and credits dated in ``month`` ("2026-11"), by ``id_key`` of the driver ("" for an entry with
+    """The debits and credits of ``month`` ("2026-11": dated in it, or for a maintenance debit with it as the
+    debit month), by ``id_key`` of the driver ("" for an entry with
     no Truein ID). ``quality`` says whether the entry's line of the master costs the quality incentive. Used by
     the HR salary sheet for its Debit and Credit columns and the quality incentive. An entry marked Recoverable by
     hand (the driver has left) is not the salary's to deal with and is left out."""
@@ -287,7 +339,9 @@ def entries_by_driver(db: Session, month: str) -> dict[str, list[dict]]:
     after = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
     rows = db.query(EeeTaxiDriverEntry.id, EeeTaxiDriverEntry.driver_id, EeeTaxiDriverEntry.amount_type, EeeTaxiDriverEntry.reason,
                     EeeTaxiDriverEntry.amount, EeeTaxiDriverEntry.entry_at, EeeTaxiDriverEntry.reason_code).filter(
-        EeeTaxiDriverEntry.entry_at >= datetime.combine(first, time.min), EeeTaxiDriverEntry.entry_at < datetime.combine(after, time.min),
+        or_(and_(EeeTaxiDriverEntry.section == MAINTENANCE, EeeTaxiDriverEntry.debit_month == month),
+            and_(or_(EeeTaxiDriverEntry.section.is_(None), EeeTaxiDriverEntry.section != MAINTENANCE),
+                 EeeTaxiDriverEntry.entry_at >= datetime.combine(first, time.min), EeeTaxiDriverEntry.entry_at < datetime.combine(after, time.min))),
         or_(EeeTaxiDriverEntry.settled_as.is_(None), EeeTaxiDriverEntry.settled_as != TO_RECOVER, EeeTaxiDriverEntry.settled_in.isnot(None)),
     ).order_by(EeeTaxiDriverEntry.entry_at)
     found: dict[str, list[dict]] = defaultdict(list)
