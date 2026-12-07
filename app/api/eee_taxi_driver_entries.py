@@ -1,4 +1,4 @@
-"""EEE-Taxi -> Operations -> Driver Debit Credit: penalties, salary advances and credits against a driver."""
+"""EEE-Taxi -> Operations -> Driver Debit Credit: penalties, advances and credits against a driver."""
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -13,7 +13,7 @@ from app.services import eee_taxi_salary_months as salary_months
 from app.services import file_store
 from app.services.auth import require_admin, require_permission
 from app.services.eee_taxi_driver_entries import (EntryIn, TypeIn, all_types, apply, drivers_by_id, lookups,
-                                                  row_response, save_type, status_of, type_response)
+                                                  row_response, save_type, status_of, type_response, why_closed)
 from app.services.eee_taxi_driver_sync import sync_if_stale
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_files import proof_bytes, shrink_image, store_proof
@@ -113,7 +113,7 @@ def change_entry(entry_id: str, data: str = Form(...), evidence: UploadFile | No
 def remove_entry(entry_id: str, _: User = Depends(require_admin), db: Session = Depends(get_db)):
     row = _row(db, entry_id)
     if status_of(row) != "open":
-        raise HTTPException(400, f"This entry is in the salary of {row.entry_at:%B %Y}, which is closed: it cannot be removed.")
+        raise HTTPException(400, f"{why_closed(row)}: it cannot be removed.")
     stale = [row.proof_key] if row.proof_key else []
     db.delete(row)
     db.commit()

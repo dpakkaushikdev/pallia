@@ -11,7 +11,7 @@ from app.database import SessionLocal
 from app.main import app
 from app.models import EeeTaxiDebitCreditType, EeeTaxiDriverEntry, EeeTaxiDriverMaster, User, UserRole
 from app.services.auth import get_password_hash
-from app.services.eee_taxi_driver_entries import DEFAULT_TYPES, import_rows, now_ist
+from app.services.eee_taxi_driver_entries import DEFAULT_TYPES, TO_RECOVER, entries_by_driver, import_rows, now_ist
 from app.services.eee_taxi_drivers import DriverRow
 
 API = "/api/eee-taxi/driver-entries"
@@ -19,7 +19,7 @@ DRIVERS = [DriverRow(driver_id="d1", name="TEST DRIVER", truein_id="EEED/VK/9001
                      email="driver1@test.com"),
            DriverRow(driver_id="d2", name="NO MAIL", truein_id="EEED/VK/9002", mobile="9000000002", status="Active")]
 TODAY = now_ist().date()
-NO_UNIFORM, MAINTENANCE, SALARY_ADVANCE, ARREAR = "1010", "1020", "1019", "1023"
+NO_UNIFORM, MAINTENANCE, SALARY_ADVANCE, ARREAR, OPERATION_ADVANCE = "1010", "1020", "1019", "1023", "1024"
 
 
 def _photo() -> bytes:
@@ -71,7 +71,7 @@ def test_the_form_is_given_the_drivers_and_the_debit_credit_master(client):
     # Debits of 200 and the salary advance do not cost the quality incentive; the other debits do; no credit does.
     costly = {line["name"] for line in body["lookups"]["types"] if line["affects_quality"]}
     assert {"Duty Declined", "Drinking", "Vehicle Cleanliness", "Maintenance"} <= costly
-    assert not costly & {"No Uniform", "Late Reporting", "Salary Advance", "Arrear", "Challan"}
+    assert not costly & {"No Uniform", "Late Reporting", "Salary Advance", "Operation Advance", "Arrear", "Challan"}
 
 
 def test_a_fixed_debit_takes_the_masters_amount_and_keeps_its_evidence(client):
@@ -115,8 +115,11 @@ def test_a_not_fixed_line_takes_the_typed_amount_and_an_advance_its_date(client)
 
     advance = _send(client, headers, _data(reason_code=SALARY_ADVANCE, amount=2500, advance_date="2026-12-01")).json()
     arrear = _send(client, headers, _data(reason_code=ARREAR, amount=2000, advance_date="2026-12-01")).json()
+    # The advance a dispatcher gives (airport parking and the like) is its own line; HR gives the salary advance.
+    parking = _send(client, headers, _data(reason_code=OPERATION_ADVANCE, amount=270, advance_date="2026-12-02")).json()
 
     assert (advance["reason"], advance["amount"], advance["advance_date"]) == ("Salary Advance", 2500, "2026-12-01")
+    assert (parking["reason"], parking["amount_type"], parking["amount"], parking["advance_date"]) == ("Operation Advance", "Debit", 270, "2026-12-02")
     assert (arrear["amount_type"], arrear["amount"], arrear["advance_date"]) == ("Credit", 2000, "")
 
 
@@ -171,7 +174,7 @@ def test_only_an_admin_changes_the_debit_credit_master_and_a_line_switched_off_i
                  url=f"{API}/{used['id']}", photo=False)
 
     assert (refused.status_code, added.status_code, twice.status_code, no_amount.status_code) == (403, 201, 400, 400)
-    assert code == "1024" and (used["reason"], used["amount"]) == ("Mobile On Duty", 300)
+    assert code == "1025" and (used["reason"], used["amount"]) == ("Mobile On Duty", 300)
     assert off.status_code == 200 and after.status_code == 400
     assert kept.status_code == 200 and (kept.json()["amount"], kept.json()["remarks"]) == (300, "Still the old amount")
 
@@ -205,3 +208,27 @@ def test_appsheet_rows_are_added_once_and_a_row_changed_here_is_left_alone(clien
     assert edited.status_code == 200 and (edited.json()["amount"], edited.json()["remarks"]) == (150, "Checked")
     assert third == {"added": 0, "updated": 0, "same": 0, "left_alone": 1}
     assert date.fromisoformat(old["entry_at"][:10]) == date(2026, 12, 7)
+
+
+def test_an_entry_of_a_driver_who_has_left_is_marked_recoverable_and_stays_off_the_salary(client):
+    headers = _headers(client)
+    left = {"source_id": "adv|2611|EEED/TP/0140|nodate", "entry_at": datetime(2026, 11, 1), "branch": "Vasant Kunj",
+            "driver_id": "EEED/VK/9002", "driver_name": "NO MAIL", "amount_type": "Debit", "sub_type": "Not Fixed",
+            "reason_code": SALARY_ADVANCE, "reason": "Salary Advance", "amount": 3500, "remarks": "Left in October",
+            "settled_as": TO_RECOVER}
+    paid = {**left, "source_id": "adv|2611|EEED/VK/9001|261125", "driver_id": "EEED/VK/9001", "driver_name": "TEST DRIVER", "amount": 4000}
+    del paid["settled_as"]
+
+    with SessionLocal() as db:
+        client.get(API, headers=headers)   # the master is seeded on the first read
+        report = import_rows(db, [left, paid], "HR advance sheet", source="hr-sheet")
+        db.commit()
+        on_salary = entries_by_driver(db, "2026-11")
+    rows = {row["driver_name"]: row for row in client.get(API, headers=headers).json()["rows"]}
+
+    assert report["added"] == 2
+    assert (rows["NO MAIL"]["status"], rows["NO MAIL"]["source"]) == ("recoverable", "hr-sheet")
+    assert rows["TEST DRIVER"]["status"] == "open"
+    # Only the driver with pay has it on the November salary sheet; the other is to be recovered from him.
+    assert [(key, [entry["amount"] for entry in entries]) for key, entries in on_salary.items()] == [("EEEDVK9001", [4000])]
+

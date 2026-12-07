@@ -11,6 +11,7 @@ from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiDebitCreditType, EeeTaxiDriverEntry
@@ -21,7 +22,9 @@ DEBIT, CREDIT = "Debit", "Credit"
 FIXED, NOT_FIXED = "Fixed", "Not Fixed"
 AMOUNT_TYPES, SUB_TYPES = (DEBIT, CREDIT), (FIXED, NOT_FIXED)
 BRANCHES = ("Vasant Kunj", "Carterpuri")
-SALARY_ADVANCE = "Salary Advance"
+SALARY_ADVANCE = "Salary Advance"          # given by HR
+OPERATION_ADVANCE = "Operation Advance"    # given by a dispatcher (the user, 7 Dec 2026); both come off the salary
+ADVANCES = (SALARY_ADVANCE, OPERATION_ADVANCE)
 MAX_AMOUNT = 1_000_000
 FIRST_CODE = 1000
 IST = timedelta(hours=5, minutes=30)
@@ -45,6 +48,7 @@ DEFAULT_TYPES = (
     ("1019", DEBIT, NOT_FIXED, SALARY_ADVANCE, None),   # 1018 was Challan: challans are debited by the challan register
     ("1020", DEBIT, NOT_FIXED, "Maintenance", None), ("1021", CREDIT, NOT_FIXED, "Adjustment Against A Wrong Entry", None),
     ("1022", DEBIT, NOT_FIXED, "Half Day Deduction", None), ("1023", CREDIT, NOT_FIXED, "Arrear", None),
+    ("1024", DEBIT, NOT_FIXED, OPERATION_ADVANCE, None),
 )
 
 
@@ -111,8 +115,8 @@ class TypeIn(BaseModel):
 
 def quality_default(amount_type: str, name: str, amount: int | None) -> bool:
     """Whether a line starts as costing the quality incentive: every debit but those of 200 (the user, 7 Dec
-    2026). A salary advance is not a penalty, so it starts at No (my reading)."""
-    return amount_type == DEBIT and amount != SMALL_PENALTY and name != SALARY_ADVANCE
+    2026). An advance, HR's or a dispatcher's, is not a penalty, so it starts at No (my reading)."""
+    return amount_type == DEBIT and amount != SMALL_PENALTY and name not in ADVANCES
 
 
 def ensure_types(db: Session) -> None:
@@ -187,7 +191,7 @@ def apply(row: EeeTaxiDriverEntry, data: EntryIn, drivers: dict[str, DriverRow],
     ``locked_months`` are the months whose salary is submitted: an entry can no longer be dated into one."""
     new = not row.created_at
     if not new and status_of(row) != OPEN:
-        raise ValueError(f"This entry is in the salary of {row.entry_at:%B %Y}, which is closed: it can no longer be changed.")
+        raise ValueError(f"{why_closed(row)}: it can no longer be changed.")
     month = data.entry_date.isoformat()[:7]
     if new or month_of(row) != month:
         if month < FIRST_OPEN_MONTH:
@@ -216,7 +220,7 @@ def apply(row: EeeTaxiDriverEntry, data: EntryIn, drivers: dict[str, DriverRow],
         # An AppSheet row whose code now means something else in the master keeps what it said.
         row.amount_type, row.sub_type, row.reason = line.amount_type, line.sub_type, line.name
     row.reason_code, row.amount, row.branch, row.remarks = data.reason_code, amount, data.branch, data.remarks
-    row.advance_date = (data.advance_date or data.entry_date) if row.reason == SALARY_ADVANCE else None
+    row.advance_date = (data.advance_date or data.entry_date) if row.reason in ADVANCES else None
     clock = row.entry_at.time() if row.entry_at else now_ist().time()
     row.entry_at = datetime.combine(data.entry_date, clock)
     row.updated_by, row.updated_at = editor, datetime.utcnow()
@@ -258,23 +262,33 @@ def month_of(row: EeeTaxiDriverEntry) -> str:
 
 def status_of(row: EeeTaxiDriverEntry) -> str:
     """Where an entry stands with the salary. SETTLED: Debited or Credited, by a submitted salary or because its
-    month was paid before the web app. RECOVERABLE: its month's salary is submitted and the driver had no pay on
-    it (no salary from us, or not on the sheet), so it is still to be recovered. OPEN: not yet either."""
+    month was paid before the web app. RECOVERABLE: still to be recovered from the driver, because its month's
+    salary is submitted and he had no pay on it (no salary from us, or not on the sheet), or because it was marked
+    so by hand for a driver who has left (``settled_as`` with no ``settled_in``). OPEN: not yet either."""
     if row.settled_as == TO_RECOVER:
         return RECOVERABLE
     return SETTLED if row.settled_in or month_of(row) < FIRST_OPEN_MONTH else OPEN
 
 
+def why_closed(row: EeeTaxiDriverEntry) -> str:
+    """Why an entry that is not OPEN can no longer be changed or removed, for the message to the user."""
+    if row.settled_as == TO_RECOVER and not row.settled_in:
+        return "This entry is marked Recoverable, to be recovered from a driver who has left"
+    return f"This entry is in the salary of {row.entry_at:%B %Y}, which is closed"
+
+
 def entries_by_driver(db: Session, month: str) -> dict[str, list[dict]]:
     """The debits and credits dated in ``month`` ("2026-11"), by ``id_key`` of the driver ("" for an entry with
     no Truein ID). ``quality`` says whether the entry's line of the master costs the quality incentive. Used by
-    the HR salary sheet for its Debit and Credit columns and the quality incentive."""
+    the HR salary sheet for its Debit and Credit columns and the quality incentive. An entry marked Recoverable by
+    hand (the driver has left) is not the salary's to deal with and is left out."""
     costly = {code for (code,) in db.query(EeeTaxiDebitCreditType.code).filter(EeeTaxiDebitCreditType.affects_quality.is_(True))}
     first = date.fromisoformat(month + "-01")
     after = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
     rows = db.query(EeeTaxiDriverEntry.id, EeeTaxiDriverEntry.driver_id, EeeTaxiDriverEntry.amount_type, EeeTaxiDriverEntry.reason,
                     EeeTaxiDriverEntry.amount, EeeTaxiDriverEntry.entry_at, EeeTaxiDriverEntry.reason_code).filter(
         EeeTaxiDriverEntry.entry_at >= datetime.combine(first, time.min), EeeTaxiDriverEntry.entry_at < datetime.combine(after, time.min),
+        or_(EeeTaxiDriverEntry.settled_as.is_(None), EeeTaxiDriverEntry.settled_as != TO_RECOVER, EeeTaxiDriverEntry.settled_in.isnot(None)),
     ).order_by(EeeTaxiDriverEntry.entry_at)
     found: dict[str, list[dict]] = defaultdict(list)
     for entry_id, driver_id, amount_type, reason, amount, entry_at, code in rows:
@@ -305,16 +319,16 @@ def undo_settled(db: Session, submission_id: str, editor: str) -> int:
 
 # ---- the rows AppSheet already has ----
 
-def import_rows(db: Session, found: list[dict], loader: str) -> dict:
-    """Add AppSheet's rows, or bring those added before up to date. A row is known by its AppSheet ID. One a
-    person has since changed here is left alone, and nothing is ever removed. Evidence is not
-    touched. ``found`` rows carry the model's own field names."""
+def import_rows(db: Session, found: list[dict], loader: str, source: str = "appsheet") -> dict:
+    """Add a sheet's rows (AppSheet's, or HR's advance sheet), or bring those added before up to date. A row is
+    known by its ``source_id``. One a person has since changed here is left alone, and nothing is ever removed.
+    Evidence is not touched. ``found`` rows carry the model's own field names."""
     known = {row.source_id: row for row in db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.source_id.isnot(None))}
     added = updated = same = left_alone = 0
     for values in found:
         row = known.get(values["source_id"])
         if row is None:
-            row = EeeTaxiDriverEntry(**values, source="appsheet", created_by=loader, updated_by=loader, updated_at=datetime.utcnow())
+            row = EeeTaxiDriverEntry(**values, source=source, created_by=loader, updated_by=loader, updated_at=datetime.utcnow())
             db.add(row)
             known[row.source_id] = row   # the same ID twice in one workbook: the later row updates the first
             added += 1

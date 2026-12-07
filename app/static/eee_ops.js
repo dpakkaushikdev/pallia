@@ -11,7 +11,9 @@ const DC_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep"
 const DC_MAX_BYTES = 4 * 1024 * 1024;   // the server's limit: Vercel refuses a request over about 4.5 MB
 const DC_PHOTO_SIDE = 1600;        // a phone photo is scaled to this before it is sent
 const DC_PHOTO_QUALITY = 0.82;
-const DC_SALARY_ADVANCE = "Salary Advance";
+// The two advances: HR gives the salary advance, a dispatcher the operation advance. Both come off the salary.
+const DC_SALARY_ADVANCE = "Salary Advance", DC_OPERATION_ADVANCE = "Operation Advance";
+const DC_ADVANCES = [DC_SALARY_ADVANCE, DC_OPERATION_ADVANCE];
 // editing: the row in the form (null for a new entry). file: the evidence chosen in the form.
 // line: the master line in the master's own form (null for a new one).
 const _dc = { rows: [], lookups: null, started: false, editing: null, file: null, line: null, page: 1, filters: {}, sort: null };
@@ -103,7 +105,7 @@ function dcShown() {
 
 // Debited or Credited once the salary of the entry's month is submitted (HR -> Salary), and for the months paid
 // before the web app. Recoverable: that salary is submitted and the driver had no pay on it (no salary from us,
-// or not on the sheet), so it is still to be recovered from him. Until the salary is submitted it is neither.
+// or not on the sheet), or the driver has left, so it is still to be recovered from him. Else it is neither.
 function dcSalaryText(row) {
   const credit = row.amount_type === "Credit";
   if (row.status === "recoverable") return credit ? "Payable" : "Recoverable";
@@ -154,7 +156,8 @@ function dcRow(row) {
 function dcCards(rows) {
   const sum = list => list.reduce((total, row) => total + row.amount, 0), count = n => n.toLocaleString("en-IN");
   const debits = rows.filter(row => row.amount_type === "Debit"), credits = rows.filter(row => row.amount_type === "Credit");
-  const advances = debits.filter(row => row.reason === DC_SALARY_ADVANCE), penalties = debits.filter(row => row.reason !== DC_SALARY_ADVANCE);
+  const advances = debits.filter(row => DC_ADVANCES.includes(row.reason)), penalties = debits.filter(row => !DC_ADVANCES.includes(row.reason));
+  const fromHr = advances.filter(row => row.reason === DC_SALARY_ADVANCE), fromOps = advances.filter(row => row.reason === DC_OPERATION_ADVANCE);
   const recover = rows.filter(row => row.status === "recoverable");
   const year = $("#dcYear").value, month = $("#dcMonth").value;
   const period = month ? `${DC_MONTHS[Number(month) - 1]} ${year || "(every year)"}` : year || "All years";
@@ -162,11 +165,12 @@ function dcCards(rows) {
   return [
     ["lead", "Entries", count(rows.length), "", `${period}${filtered}`],
     ["fare", "Debits", hrMoney(sum(debits)), `${count(debits.length)} entries`, "Penalties and advances together"],
-    ["avg", "Penalties", hrMoney(sum(penalties)), `${count(penalties.length)} entries`, "Debits other than salary advances"],
-    ["rate", "Salary advances", hrMoney(sum(advances)), `${count(advances.length)} entries`, "Paid ahead of the salary"],
+    ["avg", "Penalties", hrMoney(sum(penalties)), `${count(penalties.length)} entries`, "Debits other than advances"],
+    ["rate", "Advances", hrMoney(sum(advances)), `${count(advances.length)} entries`,
+      `Salary (HR) ${hrMoney(sum(fromHr))}, Operation (dispatcher) ${hrMoney(sum(fromOps))}`],
     ["km", "Credits", hrMoney(sum(credits)), `${count(credits.length)} entries`, "Arrears and corrections"],
     ["billed", "Recoverable", hrMoney(sum(recover.filter(row => row.amount_type === "Debit")) - sum(recover.filter(row => row.amount_type === "Credit"))),
-      `${count(recover.length)} entries`, "Salary submitted, driver had no pay on it: to be recovered"],
+      `${count(recover.length)} entries`, "The driver had no pay to take it from, or has left: to be recovered"],
   ].map(([tone, label, value, line, note]) =>
     `<div class="mis-card ${tone}"><span>${label}</span><b>${value}</b>${line ? `<em>${line}</em>` : ""}<small>${hrEsc(note)}</small></div>`).join("");
 }
@@ -234,7 +238,7 @@ function dcReasonPicked() {
   else if ($("#dcAmount").readOnly) $("#dcAmount").value = "";
   $("#dcAmount").readOnly = fixed;
   const name = line ? line.name : asEntered ? row.reason : "";
-  $("#dcAdvanceBox").classList.toggle("hidden", name !== DC_SALARY_ADVANCE);
+  $("#dcAdvanceBox").classList.toggle("hidden", !DC_ADVANCES.includes(name));
 }
 
 function dcDriverFound() {

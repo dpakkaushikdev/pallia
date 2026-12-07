@@ -714,7 +714,7 @@ def test_submitting_the_salary_marks_the_months_entries_debited_and_locks_them(c
 
     def wipe():
         with SessionLocal() as db:
-            db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.id.like("salary-entry-%")).delete(synchronize_session=False)
+            db.query(EeeTaxiDriverEntry).delete()   # the test owns November 2026: no entry of another test may be in it
             db.query(EeeTaxiSalaryMonth).delete()
             db.commit()
 
