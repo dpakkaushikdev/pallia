@@ -321,6 +321,20 @@ def status_of(row: EeeTaxiDriverEntry) -> str:
     return SETTLED if row.settled_in or (month and month < FIRST_OPEN_MONTH) else OPEN
 
 
+# What a debit is, for the salary sheet's breakup of its Debit column (the user, 7 Dec 2026: "if it included salary
+# advance then it should show separately ... even if showing combined show the breakup").
+PENALTY, SALARY_ADVANCE_KIND, OPERATION_ADVANCE_KIND, CREDIT_KIND = "penalty", "salary_advance", "operation_advance", "credit"
+DEBIT_KINDS = (PENALTY, SALARY_ADVANCE_KIND, OPERATION_ADVANCE_KIND, MAINTENANCE)
+
+
+def kind_of(amount_type: str, reason: str, section: str | None) -> str:
+    if amount_type == CREDIT:
+        return CREDIT_KIND
+    if section == MAINTENANCE:
+        return MAINTENANCE
+    return {SALARY_ADVANCE: SALARY_ADVANCE_KIND, OPERATION_ADVANCE: OPERATION_ADVANCE_KIND}.get(reason, PENALTY)
+
+
 def why_closed(row: EeeTaxiDriverEntry) -> str:
     """Why an entry that is not OPEN can no longer be changed or removed, for the message to the user."""
     if row.settled_as == TO_RECOVER and not row.settled_in:
@@ -338,15 +352,16 @@ def entries_by_driver(db: Session, month: str) -> dict[str, list[dict]]:
     first = date.fromisoformat(month + "-01")
     after = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
     rows = db.query(EeeTaxiDriverEntry.id, EeeTaxiDriverEntry.driver_id, EeeTaxiDriverEntry.amount_type, EeeTaxiDriverEntry.reason,
-                    EeeTaxiDriverEntry.amount, EeeTaxiDriverEntry.entry_at, EeeTaxiDriverEntry.reason_code).filter(
+                    EeeTaxiDriverEntry.amount, EeeTaxiDriverEntry.entry_at, EeeTaxiDriverEntry.reason_code, EeeTaxiDriverEntry.section).filter(
         or_(and_(EeeTaxiDriverEntry.section == MAINTENANCE, EeeTaxiDriverEntry.debit_month == month),
             and_(or_(EeeTaxiDriverEntry.section.is_(None), EeeTaxiDriverEntry.section != MAINTENANCE),
                  EeeTaxiDriverEntry.entry_at >= datetime.combine(first, time.min), EeeTaxiDriverEntry.entry_at < datetime.combine(after, time.min))),
         or_(EeeTaxiDriverEntry.settled_as.is_(None), EeeTaxiDriverEntry.settled_as != TO_RECOVER, EeeTaxiDriverEntry.settled_in.isnot(None)),
     ).order_by(EeeTaxiDriverEntry.entry_at)
     found: dict[str, list[dict]] = defaultdict(list)
-    for entry_id, driver_id, amount_type, reason, amount, entry_at, code in rows:
+    for entry_id, driver_id, amount_type, reason, amount, entry_at, code, section in rows:
         found[id_key(driver_id or "")].append({"id": entry_id, "amount_type": amount_type, "reason": reason, "amount": amount,
+                                               "kind": kind_of(amount_type, reason, section),
                                                "date": entry_at.date().isoformat(),
                                                "quality": amount_type == DEBIT and code in costly})
     return dict(found)

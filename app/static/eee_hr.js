@@ -206,6 +206,12 @@ function hrRender() {
     ["", "Total", hrMoney(totals.total)],
     [totals.challan_debit ? "check" : "", "Challan debit", hrMoney(totals.challan_debit || 0)],
     [totals.debit ? "check" : "", "Debit", hrMoney(totals.debit || 0)],
+    // The Debit by what it is. A sheet kept before the breakup has only the one figure.
+    ...(totals.debit_penalty === undefined ? [] : [
+      ["", "of it: penalties", hrMoney(totals.debit_penalty)],
+      ["", "of it: salary advance (HR)", hrMoney(totals.debit_salary_advance)],
+      ["", "of it: operation advance", hrMoney(totals.debit_operation_advance)],
+      ["", "of it: maintenance", hrMoney(totals.debit_maintenance)]]),
     ["", "Credit", hrMoney(totals.credit || 0)],
     [totals.room_charge ? "check" : "", "Driver room charge", hrMoney(totals.room_charge || 0)],
     ["total", "Net pay", hrMoney(totals.net_pay)],

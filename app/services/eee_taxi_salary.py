@@ -102,7 +102,8 @@ EXCEL_COLUMNS = [
     ("senior_status", "Senior driver incentive"), ("senior", "Senior driver incentive amount"),
     ("top_status", "Top revenue incentive"), ("top", "Top revenue incentive amount"), ("top_note", "Place by revenue"),
     ("total", "Total"), ("challan_debit", "Challan debit"), ("challan_debit_list", "Challans debited"),
-    ("debit", "Debit"), ("debit_list", "Debits"), ("credit", "Credit"), ("credit_list", "Credits"),
+    ("debit", "Debit"), ("debit_penalty", "Debit: penalties"), ("debit_salary_advance", "Debit: salary advance (HR)"),
+    ("debit_operation_advance", "Debit: operation advance"), ("debit_maintenance", "Debit: maintenance"), ("debit_list", "Debits"), ("credit", "Credit"), ("credit_list", "Credits"),
     ("room_charge", "Driver room charge"), ("net_pay", "Net pay"),
     ("no_salary", "No salary because"), ("missed_punch_days", "Missed punch-outs"), ("to_check", "To check"),
 ]
@@ -339,6 +340,9 @@ def _entries_listed(entries: list[dict]) -> str:
     return ", ".join(f"{entry['reason']} ({entry['amount']})" for entry in entries)
 
 
+DEBIT_KINDS = ("penalty", "salary_advance", "operation_advance", "maintenance")   # as eee_taxi_driver_entries.kind_of names them
+
+
 def _room_charge(month_charge: int, present: float, target: int) -> int:
     """The rent of a driver living in the driver room (the user, 7 Dec 2026): the master's amount a month (1,500)
     for the days to work of his category (26 or 27 for 12 hours), taken for the days present and never more than
@@ -357,9 +361,11 @@ def _with_debits(row: dict, debits: list[dict], entries: list[dict]) -> dict:
     taken = [entry for entry in entries if entry["amount_type"] == "Debit"]
     given = [entry for entry in entries if entry["amount_type"] == "Credit"]
     debit, credit = sum(entry["amount"] for entry in taken), sum(entry["amount"] for entry in given)
+    # The Debit by what it is: penalties, HR's salary advances, dispatchers' operation advances, maintenance.
+    kinds = {f"debit_{kind}": sum(entry["amount"] for entry in taken if (entry.get("kind") or DEBIT_KINDS[0]) == kind) for kind in DEBIT_KINDS}
     total = row["total"]
     room = 0 if total is None else _room_charge(row["room_charge_month"], row["present_days"], row["target_days"])
-    return {**row, "room_charge": room, "challan_debit": amount, "challan_debits": debits, "challan_debit_list": listed,
+    return {**row, **kinds, "room_charge": room, "challan_debit": amount, "challan_debits": debits, "challan_debit_list": listed,
             "debit": debit, "debit_list": _entries_listed(taken), "credit": credit, "credit_list": _entries_listed(given),
             "driver_entries": entries, "net_pay": None if total is None else total - amount - debit + credit - room}
 
@@ -522,6 +528,7 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
                    "incentive": sum(row["incentive"] for row in paid), "total": sum(row["total"] for row in paid),
                    "challan_debit": sum(row["challan_debit"] for row in paid),
                    "debit": sum(row["debit"] for row in paid), "credit": sum(row["credit"] for row in paid),
+                   **{f"debit_{kind}": sum(row[f"debit_{kind}"] for row in paid) for kind in DEBIT_KINDS},
                    "room_charge": sum(row["room_charge"] for row in paid), "net_pay": sum(row["net_pay"] for row in paid),
                    "to_check": sum(1 for row in rows if row["notes"]),
                    "missed_punches": sum(len(row["missed_punches"]) for row in rows)},
