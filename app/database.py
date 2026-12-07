@@ -215,8 +215,19 @@ def _migrate_existing_db() -> None:
 
         if "eee_taxi_driver_entries" in inspector.get_table_names():
             existing = {c["name"] for c in inspector.get_columns("eee_taxi_driver_entries")}
-            if "settled_in" not in existing:
-                conn.execute(text("ALTER TABLE eee_taxi_driver_entries ADD COLUMN settled_in VARCHAR(32)"))
+            for column, kind in (("settled_in", "VARCHAR(32)"), ("settled_as", "VARCHAR(12)")):
+                if column not in existing:
+                    conn.execute(text(f"ALTER TABLE eee_taxi_driver_entries ADD COLUMN {column} {kind}"))
+            conn.commit()
+
+        if "eee_taxi_debit_credit_types" in inspector.get_table_names():
+            existing = {c["name"] for c in inspector.get_columns("eee_taxi_debit_credit_types")}
+            if "affects_quality" not in existing:
+                conn.execute(text("ALTER TABLE eee_taxi_debit_credit_types ADD COLUMN affects_quality BOOLEAN NOT NULL DEFAULT FALSE"))
+                # The user, 7 Dec 2026: debits of 200 do not cost the quality incentive, the other debits do.
+                # A salary advance is not a penalty, so it starts at No (an admin can change any line).
+                conn.execute(text("UPDATE eee_taxi_debit_credit_types SET affects_quality = TRUE WHERE amount_type = 'Debit' "
+                                  "AND COALESCE(amount, 0) <> 200 AND name <> 'Salary Advance'"))
             conn.commit()
 
         if "eee_taxi_mis_trips" in inspector.get_table_names():

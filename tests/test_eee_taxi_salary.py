@@ -673,7 +673,25 @@ def test_the_months_debits_and_credits_come_off_and_go_on_the_pay():
     assert paid["debit_list"] == "No Uniform (200), Salary Advance (2500), Duty Declined (-1000)" and paid["credit_list"] == "Arrear (600)"
     assert (rental["debit"], rental["net_pay"]) == (200, None)
     assert (sheet["totals"]["debit"], sheet["totals"]["credit"], sheet["totals"]["net_pay"]) == (1700, 600, paid["net_pay"])
-    assert sheet["entries_left"] == {"count": 2, "debit": 200, "credit": 300}
+    assert sheet["entries_left"] == {"count": 2, "ids": ["e5", "e6"], "debit": 200, "credit": 300}
+
+
+def test_a_penalty_marked_in_the_master_costs_the_quality_incentive_unless_it_is_taken_back():
+    def sheet_for(*entries):
+        return salary_sheet([_attendance(present=26)], [_driver()], SHIFTS, NOV_1, NOV_30, date(2026, 12, 1), challans={},
+                            entries={"EEEDVK9001": list(entries)})["rows"][0]
+
+    def entry(number, reason, amount, quality, amount_type="Debit"):
+        return {**_entry(number, amount_type, reason, amount), "quality": quality}
+
+    clean = sheet_for(entry(1, "No Uniform", 200, False), entry(2, "Salary Advance", 2500, False))
+    fined = sheet_for(entry(1, "Duty Declined", 1000, True), entry(2, "No Uniform", 200, False))
+    taken_back = sheet_for(entry(1, "Duty Declined", 1000, True), entry(2, "Duty Declined", -1000, True))
+
+    assert (clean["quality_status"], clean["quality"], clean["penalties"]) == ("Earned", 2000, 0)
+    assert (fined["quality_status"], fined["quality"], fined["penalties"]) == ("Not earned", 0, 1)
+    assert fined["quality_note"] == "1 penalty this month: Duty Declined (1000)" and fined["debit"] == 1200
+    assert (taken_back["quality_status"], taken_back["quality"], taken_back["debit"]) == ("Earned", 2000, 0)
 
 
 def test_submitting_the_salary_marks_the_months_entries_debited_and_locks_them(client):
@@ -682,15 +700,15 @@ def test_submitting_the_salary_marks_the_months_entries_debited_and_locks_them(c
     from app.models import EeeTaxiDriverEntry, EeeTaxiSalaryMonth
     hr = _headers(client, "salary-hr@test.com")
     admin = _headers(client, "salary-admin@test.com", role=UserRole.ADMIN)
-    month, api = {"from": "2026-10-01", "to": "2026-10-31"}, "/api/eee-taxi/driver-entries"
+    month, api = {"from": "2026-11-01", "to": "2026-11-30"}, "/api/eee-taxi/driver-entries"
 
     def entry(number, amount_type, reason, amount, day, driver_id="EEED/VK/9001"):
         return EeeTaxiDriverEntry(id=f"salary-entry-{number}", entry_at=datetime(2026, *day, 10, 0), branch="Vasant Kunj", driver_id=driver_id,
-                                  driver_name="TEST DRIVER", amount_type=amount_type, sub_type="Not Fixed", reason_code="1018" if amount_type == "Debit" else "1023",
+                                  driver_name="TEST DRIVER", amount_type=amount_type, sub_type="Not Fixed", reason_code="1020" if amount_type == "Debit" else "1023",
                                   reason=reason, amount=amount, created_by="t")
 
     def form(day):
-        return {"data": json.dumps({"entry_date": day, "branch": "Vasant Kunj", "driver_id": "EEED/VK/9001", "reason_code": "1018",
+        return {"data": json.dumps({"entry_date": day, "branch": "Vasant Kunj", "driver_id": "EEED/VK/9001", "reason_code": "1020",
                                     "amount": 700, "remarks": ""})}
 
     def wipe():
@@ -701,28 +719,36 @@ def test_submitting_the_salary_marks_the_months_entries_debited_and_locks_them(c
 
     wipe()
     with SessionLocal() as db:
-        db.add_all([entry(1, "Debit", "Challan", 700, (10, 5)), entry(2, "Credit", "Arrear", 300, (10, 31)),
-                    entry(3, "Debit", "Challan", 900, (11, 1)), entry(4, "Debit", "Challan", 400, (10, 9), driver_id="EEED/VK/9999")])
+        db.add_all([entry(1, "Debit", "Maintenance", 700, (11, 5)), entry(2, "Credit", "Arrear", 300, (11, 30)),
+                    entry(3, "Debit", "Maintenance", 900, (12, 1)), entry(4, "Debit", "Maintenance", 400, (11, 9), driver_id="EEED/VK/9999"),
+                    entry(5, "Debit", "Maintenance", 250, (10, 31))])
         db.commit()
     try:
         row = client.get(HR, params=month, headers=hr).json()["rows"][0]
         assert (row["debit"], row["credit"], row["net_pay"]) == (700, 300, row["total"] - 700 + 300)
 
-        done = client.post(f"{HR}/submit", data={"month": "2026-10"}, files={"proof": ("bank.png", _png())}, headers=hr)
-        assert done.status_code == 200 and done.json()["entries_settled"] == 2, done.text
-        listed = {found["id"]: found["settled"] for found in client.get(api, headers=hr).json()["rows"] if found["id"].startswith("salary-entry-")}
-        # October's entries of a paid driver are settled; November's, and one whose driver is not on the sheet, are not.
-        assert listed == {"salary-entry-1": True, "salary-entry-2": True, "salary-entry-3": False, "salary-entry-4": False}
+        def listed():
+            return {found["id"][-1]: found["status"] for found in client.get(api, headers=hr).json()["rows"] if found["id"].startswith("salary-entry-")}
 
-        changed = client.put(f"{api}/salary-entry-1", data=form("2026-10-05"), headers=hr)
+        # October and earlier were paid before the web app: Debited from the start. The rest wait for their salary.
+        assert listed() == {"1": "open", "2": "open", "3": "open", "4": "open", "5": "settled"}
+        done = client.post(f"{HR}/submit", data={"month": "2026-11"}, files={"proof": ("bank.png", _png())}, headers=hr)
+        assert done.status_code == 200 and (done.json()["entries_settled"], done.json()["entries_recoverable"]) == (2, 1), done.text
+        # November's entries of a paid driver are settled; one whose driver is not on the sheet is to be recovered.
+        assert listed() == {"1": "settled", "2": "settled", "3": "open", "4": "recoverable", "5": "settled"}
+
+        changed = client.put(f"{api}/salary-entry-1", data=form("2026-11-05"), headers=hr)
         removed = client.delete(f"{api}/salary-entry-1", headers=admin)
-        moved_in = client.put(f"{api}/salary-entry-3", data=form("2026-10-20"), headers=hr)
-        assert changed.status_code == 400 and "submitted salary of October 2026" in changed.json()["detail"]
-        assert removed.status_code == 400 and moved_in.status_code == 400 and "already submitted" in moved_in.json()["detail"]
+        moved_in = client.put(f"{api}/salary-entry-3", data=form("2026-11-20"), headers=hr)
+        too_old = client.put(f"{api}/salary-entry-3", data=form("2026-10-20"), headers=hr)
+        assert changed.status_code == 400 and "salary of November 2026, which is closed" in changed.json()["detail"]
+        assert removed.status_code == 400 and client.put(f"{api}/salary-entry-4", data=form("2026-11-09"), headers=hr).status_code == 400
+        assert moved_in.status_code == 400 and "has been submitted, so a debit or credit can no longer be entered for November 2026" in moved_in.json()["detail"]
+        assert too_old.status_code == 400 and "paid before the web app" in too_old.json()["detail"]
 
-        reopened = client.post(f"{HR}/reopen", json={"month": "2026-10", "reason": "wrong OT"}, headers=admin)
-        assert reopened.status_code == 200 and reopened.json()["entries_given_back"] == 2
-        assert not any(found["settled"] for found in client.get(api, headers=hr).json()["rows"])
-        assert client.put(f"{api}/salary-entry-1", data=form("2026-10-05"), headers=hr).status_code == 200
+        reopened = client.post(f"{HR}/reopen", json={"month": "2026-11", "reason": "wrong OT"}, headers=admin)
+        assert reopened.status_code == 200 and reopened.json()["entries_given_back"] == 3
+        assert listed() == {"1": "open", "2": "open", "3": "open", "4": "open", "5": "settled"}
+        assert client.put(f"{api}/salary-entry-1", data=form("2026-11-05"), headers=hr).status_code == 200
     finally:
         wipe()

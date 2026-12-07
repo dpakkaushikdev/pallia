@@ -85,7 +85,7 @@ function dcFillLists() {
       DC_MONTHS.map((name, i) => `<option value="${String(i + 1).padStart(2, "0")}">${name}</option>`).join("");
   }
   $("#dcAbout").textContent = "Penalties, salary advances and credits against a driver. The driver comes from the driver master and "
-    + "what it is for from the debit credit master. A new entry needs its evidence: a photo or a PDF. An entry comes off or goes on the salary of the month it is dated in, and is marked Debited or Credited when HR submits that salary.";
+    + "what it is for from the debit credit master. A new entry needs its evidence: a photo or a PDF. An entry comes off or goes on the salary of the month it is dated in, and is marked Debited or Credited when HR submits that salary. If the driver has no pay on that salary (Daily Rental, left, not on the sheet) it becomes Recoverable.";
 }
 
 // The rows the year, month and search box let through, before the column filters.
@@ -101,16 +101,27 @@ function dcShown() {
   return _dc.sort ? hrSorted(rows, FILTER_TABLES.dc) : rows;
 }
 
-// Debited or Credited once the salary of the entry's month is submitted (HR -> Salary); until then it is not.
+// Debited or Credited once the salary of the entry's month is submitted (HR -> Salary), and for the months paid
+// before the web app. Recoverable: that salary is submitted and the driver had no pay on it (no salary from us,
+// or not on the sheet), so it is still to be recovered from him. Until the salary is submitted it is neither.
 function dcSalaryText(row) {
-  const done = row.amount_type === "Credit" ? "Credited" : "Debited";
-  return row.settled ? done : `Not ${done.toLowerCase()}`;
+  const credit = row.amount_type === "Credit";
+  if (row.status === "recoverable") return credit ? "Payable" : "Recoverable";
+  const done = credit ? "Credited" : "Debited";
+  return row.status === "settled" ? done : `Not ${done.toLowerCase()}`;
 }
 
 function dcSalaryCell(row) {
   const month = `${DC_MONTHS[Number(row.entry_at.slice(5, 7)) - 1]} ${row.entry_at.slice(0, 4)} salary`;
-  return row.settled ? `<span class="ch-yes">${dcSalaryText(row)}</span><span class="hr-sub">${hrEsc(month)}</span>`
-    : `<span class="ch-no">${dcSalaryText(row)}</span>`;
+  if (row.status === "settled") return `<span class="ch-yes">${dcSalaryText(row)}</span><span class="hr-sub">${hrEsc(month)}</span>`;
+  if (row.status === "recoverable") return `<span class="dc-recover">${dcSalaryText(row)}</span><span class="hr-sub">Not on the ${hrEsc(month)}</span>`;
+  return `<span class="ch-no">${dcSalaryText(row)}</span>`;
+}
+
+// Whether the entry's line of the master costs the driver the month's quality incentive.
+function dcCostsQuality(row) {
+  const line = dcLine(row.reason_code);
+  return row.amount_type === "Debit" && !!line && line.affects_quality;
 }
 
 function dcEvidenceCell(row) {
@@ -128,13 +139,13 @@ function dcRow(row) {
     <td><b>${hrEsc(row.driver_name || row.driver_id)}</b><span class="hr-sub">${hrEsc(row.driver_id || "not in the driver master")}</span></td>
     <td>${hrEsc(row.branch)}</td>
     <td><span class="dc-type ${row.amount_type === "Credit" ? "dc-credit" : "dc-debit"}">${hrEsc(row.amount_type)}</span><span class="hr-sub">${hrEsc(row.sub_type)}</span></td>
-    <td>${hrEsc(row.reason)}${advance}</td>
+    <td>${hrEsc(row.reason)}${advance}${dcCostsQuality(row) ? '<span class="hr-sub hr-nosalary">Costs the quality incentive</span>' : ""}</td>
     <td class="num"><b>${hrMoney(row.amount)}</b></td>
     <td class="dc-remarks">${hrEsc(row.remarks)}</td>
     <td>${dcEvidenceCell(row)}</td>
     <td>${dcSalaryCell(row)}</td>
     <td>${hrEsc(row.entered_by)}${row.source === "appsheet" ? '<span class="hr-sub">from AppSheet</span>' : ""}</td>
-    <td>${row.settled ? '<span class="hr-sub" title="It is in a submitted salary. An admin can reopen that salary on the HR page.">Locked</span>'
+    <td>${row.status !== "open" ? '<span class="hr-sub" title="The salary of its month is closed. A submitted salary can be reopened by an admin on the HR page.">Locked</span>'
       : `<button type="button" class="btn secondary xs" onclick="dcOpen(this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Edit the entry of ${hrEsc(row.driver_name)}">Edit</button>`}</td>
   </tr>`;
 }
@@ -144,6 +155,7 @@ function dcCards(rows) {
   const sum = list => list.reduce((total, row) => total + row.amount, 0), count = n => n.toLocaleString("en-IN");
   const debits = rows.filter(row => row.amount_type === "Debit"), credits = rows.filter(row => row.amount_type === "Credit");
   const advances = debits.filter(row => row.reason === DC_SALARY_ADVANCE), penalties = debits.filter(row => row.reason !== DC_SALARY_ADVANCE);
+  const recover = rows.filter(row => row.status === "recoverable");
   const year = $("#dcYear").value, month = $("#dcMonth").value;
   const period = month ? `${DC_MONTHS[Number(month) - 1]} ${year || "(every year)"}` : year || "All years";
   const filtered = Object.keys(_dc.filters).length || $("#dcSearch").value.trim() ? ", filtered" : "";
@@ -153,7 +165,8 @@ function dcCards(rows) {
     ["avg", "Penalties", hrMoney(sum(penalties)), `${count(penalties.length)} entries`, "Debits other than salary advances"],
     ["rate", "Salary advances", hrMoney(sum(advances)), `${count(advances.length)} entries`, "Paid ahead of the salary"],
     ["km", "Credits", hrMoney(sum(credits)), `${count(credits.length)} entries`, "Arrears and corrections"],
-    ["billed", "Net debit", hrMoney(sum(debits) - sum(credits)), "", "Debits less credits"],
+    ["billed", "Recoverable", hrMoney(sum(recover.filter(row => row.amount_type === "Debit")) - sum(recover.filter(row => row.amount_type === "Credit"))),
+      `${count(recover.length)} entries`, "Salary submitted, driver had no pay on it: to be recovered"],
   ].map(([tone, label, value, line, note]) =>
     `<div class="mis-card ${tone}"><span>${label}</span><b>${value}</b>${line ? `<em>${line}</em>` : ""}<small>${hrEsc(note)}</small></div>`).join("");
 }
@@ -363,7 +376,7 @@ async function dcEvidence(id, button) {
 
 function dcMasterOpen() {
   if (!_dc.lookups) return;
-  $("#dcMasterSub").textContent = isAdmin() ? "What a driver can be debited or credited for. A Fixed line carries its amount; a Not Fixed one is typed on the entry."
+  $("#dcMasterSub").textContent = isAdmin() ? "What a driver can be debited or credited for. A Fixed line carries its amount; a Not Fixed one is typed on the entry. Quality incentive Yes: a debit under the line costs the driver that month's quality incentive."
     : "What a driver can be debited or credited for. Only an admin can change this list.";
   $("#dcMasterAdd").classList.toggle("hidden", !isAdmin());
   $("#dcMasterMessage").textContent = "";
@@ -376,6 +389,7 @@ function dcMasterRender() {
   $("#dcMasterRows").innerHTML = _dc.lookups.types.map(line => `<tr class="${line.active ? "" : "dc-off"}">
     <td>${hrEsc(line.code)}</td><td>${hrEsc(line.amount_type)}</td><td>${hrEsc(line.sub_type)}</td><td><b>${hrEsc(line.name)}</b></td>
     <td class="num">${line.amount == null ? '<span class="ch-no">Typed</span>' : hrMoney(line.amount)}</td>
+    <td>${line.amount_type !== "Debit" ? "–" : line.affects_quality ? "<b>Yes</b>" : "No"}</td>
     <td>${line.active ? "Yes" : '<span class="ch-no">No</span>'}</td>
     <td>${isAdmin() ? `<button type="button" class="btn secondary xs" onclick="dcMasterEdit(this.dataset.code)" data-code="${hrEsc(line.code)}" aria-label="Edit ${hrEsc(line.name)}">Edit</button>` : ""}</td>
   </tr>`).join("");
@@ -401,6 +415,7 @@ function dcMasterEdit(code) {
   $("#dcmName").value = line ? line.name : "";
   $("#dcmAmount").value = line && line.amount != null ? line.amount : "";
   $("#dcmActive").value = !line || line.active ? "yes" : "no";
+  $("#dcmQuality").value = line ? (line.affects_quality ? "yes" : "no") : "yes";
   dcMasterSubPicked();
   $("#dcMasterMessage").textContent = "";
   dcMasterForm(true);
@@ -413,7 +428,8 @@ async function dcMasterSave() {
   if ($("#dcmName").value.trim().length < 2) { say("Enter the name."); return; }
   if (fixed && (!Number.isInteger(amount) || amount <= 0)) { say("A Fixed line needs its amount: a whole number of rupees."); return; }
   const body = { amount_type: $("#dcmAmountType").value, sub_type: $("#dcmSubType").value, name: $("#dcmName").value,
-    amount: fixed ? amount : null, active: $("#dcmActive").value === "yes" };
+    amount: fixed ? amount : null, active: $("#dcmActive").value === "yes",
+    affects_quality: $("#dcmAmountType").value === "Debit" && $("#dcmQuality").value === "yes" };
   $("#dcMasterSave").disabled = true;
   try {
     const saved = await api(line ? `${DC_API}/types/${encodeURIComponent(line.code)}` : `${DC_API}/types`,

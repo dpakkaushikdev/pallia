@@ -177,9 +177,10 @@ def submit_salary(month: str = Form(...), proof: UploadFile = File(...), user: U
     record = EeeTaxiSalaryMonth(id=uuid.uuid4().hex, month=month, submitted_by=user.email, submitted_at=datetime.utcnow(),
                                 proof_name=(stem or f"salary-payment-{month}")[:200] + suffix, proof_type=content_type)
     store_proof(record, "salary", data, content_type, suffix)
-    debited, settled = salary_months.submit(db, record, sheet)
+    debited, settled, to_recover = salary_months.submit(db, record, sheet)
     db.commit()
-    return {**record.sheet, "submission": salary_months.info(record), "challans_debited": debited, "entries_settled": settled}
+    return {**record.sheet, "submission": salary_months.info(record), "challans_debited": debited, "entries_settled": settled,
+            "entries_recoverable": to_recover}
 
 
 class ReopenIn(BaseModel):

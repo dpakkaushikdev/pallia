@@ -19,7 +19,7 @@ DRIVERS = [DriverRow(driver_id="d1", name="TEST DRIVER", truein_id="EEED/VK/9001
                      email="driver1@test.com"),
            DriverRow(driver_id="d2", name="NO MAIL", truein_id="EEED/VK/9002", mobile="9000000002", status="Active")]
 TODAY = now_ist().date()
-NO_UNIFORM, CHALLAN, SALARY_ADVANCE, ARREAR = "1010", "1018", "1019", "1023"
+NO_UNIFORM, MAINTENANCE, SALARY_ADVANCE, ARREAR = "1010", "1020", "1019", "1023"
 
 
 def _photo() -> bytes:
@@ -67,7 +67,11 @@ def test_the_form_is_given_the_drivers_and_the_debit_credit_master(client):
     assert [driver["id"] for driver in body["lookups"]["drivers"]] == ["EEED/VK/9002", "EEED/VK/9001"]   # by name
     assert len(body["lookups"]["types"]) == len(DEFAULT_TYPES)
     assert body["lookups"]["types"][10] == {"code": NO_UNIFORM, "amount_type": "Debit", "sub_type": "Fixed", "name": "No Uniform",
-                                            "amount": 200, "active": True}
+                                            "amount": 200, "active": True, "affects_quality": False}
+    # Debits of 200 and the salary advance do not cost the quality incentive; the other debits do; no credit does.
+    costly = {line["name"] for line in body["lookups"]["types"] if line["affects_quality"]}
+    assert {"Duty Declined", "Drinking", "Vehicle Cleanliness", "Maintenance"} <= costly
+    assert not costly & {"No Uniform", "Late Reporting", "Salary Advance", "Arrear", "Challan"}
 
 
 def test_a_fixed_debit_takes_the_masters_amount_and_keeps_its_evidence(client):
@@ -92,7 +96,7 @@ def test_an_entry_needs_evidence_a_driver_from_the_master_and_a_line_of_the_mast
     not_a_file = client.post(API, data={"data": json.dumps(_data())}, files={"evidence": ("x.png", b"not a photo")}, headers=headers)
     stranger = _send(client, headers, _data(driver_id="EEED/VK/0000"))
     no_line = _send(client, headers, _data(reason_code="9999"))
-    no_amount = _send(client, headers, _data(reason_code=CHALLAN, amount=0))
+    no_amount = _send(client, headers, _data(reason_code=MAINTENANCE, amount=0))
     tomorrow = _send(client, headers, _data(entry_date=(TODAY + timedelta(days=1)).isoformat()))
     branch = _send(client, headers, _data(branch="Noida"))
 
@@ -121,15 +125,15 @@ def test_changing_an_entry_keeps_its_evidence_and_only_an_admin_removes_it(clien
     made = _send(client, headers, _data()).json()
     url = f"{API}/{made['id']}"
 
-    changed = _send(client, headers, _data(reason_code=CHALLAN, amount=1500, driver_id="EEED/VK/9002", remarks="Red light"),
+    changed = _send(client, headers, _data(reason_code=MAINTENANCE, amount=1500, driver_id="EEED/VK/9002", remarks="Red light"),
                     method="put", url=url, photo=False)
-    fixed_changed = _send(client, headers, _data(reason_code=CHALLAN, amount=1500, driver_id="EEED/VK/9002"), method="put", url=url, photo=False)
+    fixed_changed = _send(client, headers, _data(reason_code=MAINTENANCE, amount=1500, driver_id="EEED/VK/9002"), method="put", url=url, photo=False)
     refused = client.delete(url, headers=headers)
     removed = client.delete(url, headers=admin)
 
     row = changed.json()
     assert changed.status_code == 200 and fixed_changed.status_code == 200
-    assert (row["reason"], row["amount"], row["driver_name"], row["remarks"], row["evidence"]) == ("Challan", 1500, "NO MAIL", "Red light", {"name": "proof.png"})
+    assert (row["reason"], row["amount"], row["driver_name"], row["remarks"], row["evidence"]) == ("Maintenance", 1500, "NO MAIL", "Red light", {"name": "proof.png"})
     assert (refused.status_code, removed.status_code) == (403, 204)
     assert client.get(API, headers=headers).json()["rows"] == []
 

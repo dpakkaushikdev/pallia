@@ -615,6 +615,8 @@ class EeeTaxiDebitCreditType(Base):
     name: Mapped[str] = mapped_column(String(80))
     amount: Mapped[int | None] = mapped_column(Integer, nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Yes: a debit under this line costs the driver the month's quality incentive.
+    affects_quality: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
@@ -651,6 +653,9 @@ class EeeTaxiDriverEntry(Base):
     source_evidence: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # The submitted salary that took this debit from (or paid this credit to) the driver; None until then.
     settled_in: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # How that salary dealt with it: "salary" (on the driver's pay) or "recover" (the driver had no pay on the
+    # sheet, so it is still to be recovered from him).
+    settled_as: Mapped[str | None] = mapped_column(String(12), nullable=True)
     source: Mapped[str] = mapped_column(String(16), default="manual")       # "manual" | "appsheet"
     source_id: Mapped[str | None] = mapped_column(String(40), nullable=True, unique=True)
     created_by: Mapped[str] = mapped_column(String(255))

@@ -740,6 +740,7 @@
     .dc-type {font-weight:600;}
     .dc-debit {color:var(--err);}
     .dc-credit {color:var(--ok);}
+    .dc-recover {font-weight:600;color:var(--err);}
     .dc-evidence {display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
     .dc-preview {display:block;max-width:220px;max-height:160px;margin-top:10px;border:1px solid var(--border);border-radius:8px;object-fit:contain;}
     .dc-master-wrap {max-height:46vh;overflow:auto;margin-bottom:14px;border:1px solid var(--border);border-radius:10px;}
@@ -2381,7 +2382,7 @@
     <p class="modal-sub" id="dcMasterSub"></p>
     <div class="dc-master-wrap">
       <table class="data-table">
-        <thead><tr><th>Code</th><th>Type</th><th>Sub type</th><th>Name</th><th class="num">Amount</th><th>In the form</th><th><span class="ch-hide">Edit</span></th></tr></thead>
+        <thead><tr><th>Code</th><th>Type</th><th>Sub type</th><th>Name</th><th class="num">Amount</th><th>Quality incentive</th><th>In the form</th><th><span class="ch-hide">Edit</span></th></tr></thead>
         <tbody id="dcMasterRows"></tbody>
       </table>
     </div>
@@ -2391,6 +2392,7 @@
       <label class="wide">Name<input type="text" id="dcmName" maxlength="80" autocomplete="off" /></label>
       <label>Amount (Rs)<input type="number" id="dcmAmount" min="1" step="1" inputmode="numeric" /></label>
       <label>Offered in the form<select id="dcmActive"><option value="yes">Yes</option><option value="no">No</option></select></label>
+      <label class="wide">Quality incentive (Yes: a debit under this line costs the driver the month's quality incentive)<select id="dcmQuality"><option value="yes">Yes</option><option value="no">No</option></select></label>
     </div></fieldset>
     <div id="dcMasterMessage" class="ch-error" role="alert"></div>
     <div class="modal-actions">
@@ -2533,11 +2535,11 @@
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_mis.js?v=20261203-4"></script>
 <script src="/static/eee_hr_filter.js?v=20261207-1"></script>
-<script src="/static/eee_hr.js?v=20261207-1"></script>
+<script src="/static/eee_hr.js?v=20261207-2"></script>
 <script src="/static/eee_hr_attendance.js?v=20261204-1"></script>
 <script src="/static/eee_challans.js?v=20261204-2"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
-<script src="/static/eee_ops.js?v=20261207-3"></script>
+<script src="/static/eee_ops.js?v=20261207-4"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
 <script>

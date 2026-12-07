@@ -260,7 +260,7 @@ function hrSubmitBar(sheet) {
   if (sheet.can_submit) {
     bar.className = "hr-submit";
     bar.innerHTML = `<b>${hrMonthText(month)} is over.</b>
-      <span>Once the salary is paid, submit it with the proof of payment: it is then locked, the challans in the Challan debit column are marked debited from the drivers, and the entries in the Debit and Credit columns are marked Debited and Credited in Driver Debit Credit.</span>
+      <span>Once the salary is paid, submit it with the proof of payment: it is then locked, the challans in the Challan debit column are marked debited from the drivers, and the entries in the Debit and Credit columns are marked Debited and Credited in Driver Debit Credit. Entries of drivers with no pay on this sheet become Recoverable there.</span>
       <button type="button" class="btn xs" onclick="hrSubmitOpen()">Submit salary</button>`;
     bar.hidden = false;
     return;
@@ -295,7 +295,7 @@ async function hrSubmitSave() {
     hrSubmitClose();
     _hr.sheet = saved;
     hrRender();
-    hrSay(`Submitted. ${saved.challans_debited} ${saved.challans_debited === 1 ? "challan is" : "challans are"} now marked debited from the drivers, and ${saved.entries_settled} debit credit ${saved.entries_settled === 1 ? "entry" : "entries"} Debited or Credited.`, true);
+    hrSay(`Submitted. ${saved.challans_debited} ${saved.challans_debited === 1 ? "challan is" : "challans are"} now marked debited from the drivers, ${saved.entries_settled} debit credit ${saved.entries_settled === 1 ? "entry" : "entries"} Debited or Credited, and ${saved.entries_recoverable} left Recoverable (the driver had no pay on this sheet).`, true);
   } catch (error) { say(error.message); }
   finally { $("#hrSubmitSave").disabled = false; }
 }

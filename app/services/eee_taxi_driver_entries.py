@@ -25,6 +25,12 @@ SALARY_ADVANCE = "Salary Advance"
 MAX_AMOUNT = 1_000_000
 FIRST_CODE = 1000
 IST = timedelta(hours=5, minutes=30)
+# Salaries up to October 2026 were paid before the web app: entries dated before this month read Debited or
+# Credited and are closed (the user, 7 Dec 2026).
+FIRST_OPEN_MONTH = "2026-11"
+SMALL_PENALTY = 200   # a debit line of this amount does not cost the quality incentive (the user, 7 Dec 2026)
+ON_SALARY, TO_RECOVER = "salary", "recover"   # how a submitted salary dealt with an entry
+SETTLED, RECOVERABLE, OPEN = "settled", "recoverable", "open"
 # The debit credit master as AppSheet had it on 7 Dec 2026: (code, debit or credit, fixed or not, name, amount).
 DEFAULT_TYPES = (
     ("1000", DEBIT, FIXED, "Drinking", 10000), ("1001", DEBIT, FIXED, "Third Accident", 5000),
@@ -36,7 +42,7 @@ DEFAULT_TYPES = (
     ("1012", DEBIT, FIXED, "Grooming", 200), ("1013", DEBIT, FIXED, "Late Reporting", 200),
     ("1014", DEBIT, FIXED, "Chewing tobocco & Smoking", 200), ("1015", DEBIT, FIXED, "Eating In Cab", 200),
     ("1016", DEBIT, FIXED, "Sleeping In Cab", 200), ("1017", DEBIT, NOT_FIXED, "Accident/Incident", None),
-    ("1018", DEBIT, NOT_FIXED, "Challan", None), ("1019", DEBIT, NOT_FIXED, SALARY_ADVANCE, None),
+    ("1019", DEBIT, NOT_FIXED, SALARY_ADVANCE, None),   # 1018 was Challan: challans are debited by the challan register
     ("1020", DEBIT, NOT_FIXED, "Maintenance", None), ("1021", CREDIT, NOT_FIXED, "Adjustment Against A Wrong Entry", None),
     ("1022", DEBIT, NOT_FIXED, "Half Day Deduction", None), ("1023", CREDIT, NOT_FIXED, "Arrear", None),
 )
@@ -79,6 +85,7 @@ class TypeIn(BaseModel):
     name: str = Field(min_length=2, max_length=80)
     amount: int | None = Field(default=None, ge=1, le=MAX_AMOUNT)
     active: bool = True
+    affects_quality: bool = False
 
     @field_validator("amount_type")
     @classmethod
@@ -102,13 +109,20 @@ class TypeIn(BaseModel):
 
 # ---- the debit credit master ----
 
+def quality_default(amount_type: str, name: str, amount: int | None) -> bool:
+    """Whether a line starts as costing the quality incentive: every debit but those of 200 (the user, 7 Dec
+    2026). A salary advance is not a penalty, so it starts at No (my reading)."""
+    return amount_type == DEBIT and amount != SMALL_PENALTY and name != SALARY_ADVANCE
+
+
 def ensure_types(db: Session) -> None:
     """The master starts as AppSheet's list; from then on it is changed on the page."""
     if db.query(EeeTaxiDebitCreditType.code).first() is not None:
         return
     for code, amount_type, sub_type, name, amount in DEFAULT_TYPES:
         db.add(EeeTaxiDebitCreditType(code=code, amount_type=amount_type, sub_type=sub_type, name=name, amount=amount,
-                                      active=True, updated_by="AppSheet list"))
+                                      active=True, affects_quality=quality_default(amount_type, name, amount),
+                                      updated_by="AppSheet list"))
     db.commit()
 
 
@@ -119,7 +133,7 @@ def all_types(db: Session) -> list[EeeTaxiDebitCreditType]:
 
 def type_response(row: EeeTaxiDebitCreditType) -> dict:
     return {"code": row.code, "amount_type": row.amount_type, "sub_type": row.sub_type, "name": row.name,
-            "amount": row.amount, "active": row.active}
+            "amount": row.amount, "active": row.active, "affects_quality": bool(row.affects_quality)}
 
 
 def save_type(db: Session, code: str | None, data: TypeIn, editor: str) -> EeeTaxiDebitCreditType:
@@ -139,6 +153,7 @@ def save_type(db: Session, code: str | None, data: TypeIn, editor: str) -> EeeTa
             raise LookupError("That line is no longer in the master.")
     row.amount_type, row.sub_type, row.name, row.active = data.amount_type, data.sub_type, data.name, data.active
     row.amount = data.amount if data.sub_type == FIXED else None
+    row.affects_quality = data.affects_quality and data.amount_type == DEBIT   # a credit costs nobody an incentive
     row.updated_by, row.updated_at = editor, datetime.utcnow()
     return row
 
@@ -171,11 +186,16 @@ def apply(row: EeeTaxiDriverEntry, data: EntryIn, drivers: dict[str, DriverRow],
     """Put the form's values on ``row`` (new when it has no id yet). Raises ``ValueError`` with a message.
     ``locked_months`` are the months whose salary is submitted: an entry can no longer be dated into one."""
     new = not row.created_at
-    if row.settled_in:
-        raise ValueError(f"This entry is in the submitted salary of {row.entry_at:%B %Y}: it can no longer be changed.")
+    if not new and status_of(row) != OPEN:
+        raise ValueError(f"This entry is in the salary of {row.entry_at:%B %Y}, which is closed: it can no longer be changed.")
     month = data.entry_date.isoformat()[:7]
-    if month in locked_months and (new or month_of(row) != month):
-        raise ValueError(f"The salary of {data.entry_date:%B %Y} is already submitted: date the entry in a month still open.")
+    if new or month_of(row) != month:
+        if month < FIRST_OPEN_MONTH:
+            raise ValueError(f"Salaries up to October 2026 were paid before the web app, so a debit or credit can no longer be "
+                             f"entered for {data.entry_date:%B %Y}. Date it in a month whose salary is still open.")
+        if month in locked_months:
+            raise ValueError(f"The salary of {data.entry_date:%B %Y} has been submitted, so a debit or credit can no longer be "
+                             f"entered for {data.entry_date:%B %Y}. Date it in a month whose salary is still open.")
     same_driver = not new and id_key(data.driver_id) == id_key(row.driver_id or "")
     driver = drivers.get(id_key(data.driver_id)) if data.driver_id else None
     if driver is None and not same_driver:
@@ -212,7 +232,7 @@ def row_response(row: EeeTaxiDriverEntry, drivers: dict[str, DriverRow]) -> dict
         "advance_date": row.advance_date.isoformat() if row.advance_date else "", "remarks": row.remarks,
         "entered_by": row.entered_by_name or row.created_by, "source": row.source,
         "evidence": {"name": row.proof_name} if row.proof_name else None, "in_appsheet": bool(row.source_evidence),
-        "settled": bool(row.settled_in),
+        "status": status_of(row),
         "issues": [] if in_master else ["Driver not in the driver master"],
         "updated_at": row.updated_at.isoformat(timespec="seconds") if row.updated_at else "", "updated_by": row.updated_by or row.created_by,
     }
@@ -233,28 +253,41 @@ def month_of(row: EeeTaxiDriverEntry) -> str:
     return row.entry_at.strftime("%Y-%m")
 
 
+def status_of(row: EeeTaxiDriverEntry) -> str:
+    """Where an entry stands with the salary. SETTLED: Debited or Credited, by a submitted salary or because its
+    month was paid before the web app. RECOVERABLE: its month's salary is submitted and the driver had no pay on
+    it (no salary from us, or not on the sheet), so it is still to be recovered. OPEN: not yet either."""
+    if row.settled_as == TO_RECOVER:
+        return RECOVERABLE
+    return SETTLED if row.settled_in or month_of(row) < FIRST_OPEN_MONTH else OPEN
+
+
 def entries_by_driver(db: Session, month: str) -> dict[str, list[dict]]:
     """The debits and credits dated in ``month`` ("2026-11"), by ``id_key`` of the driver ("" for an entry with
-    no Truein ID). Used by the HR salary sheet for its Debit and Credit columns."""
+    no Truein ID). ``quality`` says whether the entry's line of the master costs the quality incentive. Used by
+    the HR salary sheet for its Debit and Credit columns and the quality incentive."""
+    costly = {code for (code,) in db.query(EeeTaxiDebitCreditType.code).filter(EeeTaxiDebitCreditType.affects_quality.is_(True))}
     first = date.fromisoformat(month + "-01")
     after = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
     rows = db.query(EeeTaxiDriverEntry.id, EeeTaxiDriverEntry.driver_id, EeeTaxiDriverEntry.amount_type, EeeTaxiDriverEntry.reason,
-                    EeeTaxiDriverEntry.amount, EeeTaxiDriverEntry.entry_at).filter(
+                    EeeTaxiDriverEntry.amount, EeeTaxiDriverEntry.entry_at, EeeTaxiDriverEntry.reason_code).filter(
         EeeTaxiDriverEntry.entry_at >= datetime.combine(first, time.min), EeeTaxiDriverEntry.entry_at < datetime.combine(after, time.min),
     ).order_by(EeeTaxiDriverEntry.entry_at)
     found: dict[str, list[dict]] = defaultdict(list)
-    for entry_id, driver_id, amount_type, reason, amount, entry_at in rows:
+    for entry_id, driver_id, amount_type, reason, amount, entry_at, code in rows:
         found[id_key(driver_id or "")].append({"id": entry_id, "amount_type": amount_type, "reason": reason, "amount": amount,
-                                               "date": entry_at.date().isoformat()})
+                                               "date": entry_at.date().isoformat(),
+                                               "quality": amount_type == DEBIT and code in costly})
     return dict(found)
 
 
-def mark_settled(db: Session, entry_ids: list[str], submission_id: str, editor: str) -> int:
-    """The entries a submitted salary took from (or paid to) its drivers: Debited, Credited."""
+def mark_settled(db: Session, entry_ids: list[str], submission_id: str, editor: str, how: str = ON_SALARY) -> int:
+    """The entries a submitted salary dealt with: ON_SALARY, taken from or paid to the driver (Debited, Credited);
+    TO_RECOVER, the driver had no pay on the sheet, so they are still to be recovered from him."""
     now = datetime.utcnow()
     rows = db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.id.in_(entry_ids)).all() if entry_ids else []
     for row in rows:
-        row.settled_in, row.updated_by, row.updated_at = submission_id, editor, now
+        row.settled_in, row.settled_as, row.updated_by, row.updated_at = submission_id, how, editor, now
     return len(rows)
 
 
@@ -263,7 +296,7 @@ def undo_settled(db: Session, submission_id: str, editor: str) -> int:
     now = datetime.utcnow()
     rows = db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.settled_in == submission_id).all()
     for row in rows:
-        row.settled_in, row.updated_by, row.updated_at = None, editor, now
+        row.settled_in, row.settled_as, row.updated_by, row.updated_at = None, None, editor, now
     return len(rows)
 
 

@@ -37,7 +37,8 @@ out on the driver's row (see ``eee_taxi_punches``). Pay stays on Truein's own co
 
 Debit and Credit (the user, 7 Dec 2026): the entries of Operations -> Driver Debit Credit dated in the month
 (penalties, salary advances, credits). Net pay = Total - Challan debit - Debit + Credit. Submitting the
-salary marks them Debited or Credited. They do not count against the quality incentive yet.
+salary marks them Debited or Credited; those of a driver with no pay on the sheet become Recoverable. A debit
+under a line of the debit credit master marked "Quality incentive: Yes" costs the month's quality incentive.
 """
 from __future__ import annotations
 
@@ -93,6 +94,7 @@ EXCEL_COLUMNS = [
     ("mis_trips", "Trips in the MIS"), ("trip_fare", "Trip Fare in the MIS"),
     ("share_percent", "Share %"), ("revenue_share", "Share of Trip Fare"), ("incentive_status", "Attendance incentive"),
     ("incentive", "Attendance incentive amount"), ("challans", "Challans debited in the month"),
+    ("penalties", "Penalties against the quality incentive"),
     ("quality_status", "Quality incentive"), ("quality", "Quality incentive amount"),
     ("senior_status", "Senior driver incentive"), ("senior", "Senior driver incentive amount"),
     ("top_status", "Top revenue incentive"), ("top", "Top revenue incentive amount"), ("top_note", "Place by revenue"),
@@ -242,9 +244,21 @@ def _challan_counts(challan: dict) -> bool:
     return not (parking and _number(challan.get("amount")) <= PARKING_CHALLAN_LET_OFF)
 
 
-def _quality(group: str, attendance: str, challans: list[dict] | None, full_month: bool) -> tuple[str, int, str]:
+def _penalties(entries: list[dict]) -> list[dict]:
+    """The driver's penalties of the month that cost the quality incentive: debits under a line of the debit
+    credit master marked Yes. A minus entry (a penalty taken back) cancels one of the same line: a line counts
+    only when its entries add up to more than nothing."""
+    by_reason: dict[str, int] = {}
+    for entry in entries:
+        if entry.get("quality"):
+            by_reason[entry["reason"]] = by_reason.get(entry["reason"], 0) + entry["amount"]
+    return [{"reason": reason, "amount": amount} for reason, amount in by_reason.items() if amount > 0]
+
+
+def _quality(group: str, attendance: str, challans: list[dict] | None, full_month: bool,
+             penalties: list[dict] | tuple = ()) -> tuple[str, int, str]:
     """(status, amount, why) of the quality incentive. ``challans`` are the driver's in the month, None when the
-    register could not be read."""
+    register could not be read. ``penalties`` are his debits of the month that cost it (``_penalties``)."""
     if not full_month:
         return WHOLE_MONTH
     if attendance != EARNED:
@@ -252,8 +266,12 @@ def _quality(group: str, attendance: str, challans: list[dict] | None, full_mont
     if challans is None:
         return NOT_KNOWN, 0, "The challan register could not be read"
     counted = [challan for challan in challans if _challan_counts(challan)]
-    if counted:
-        return NOT_EARNED, 0, f"{len(counted)} challan{'s' if len(counted) > 1 else ''} debited this month"
+    if counted or penalties:
+        why = [f"{len(counted)} challan{'s' if len(counted) > 1 else ''} debited this month"] if counted else []
+        if penalties:
+            why.append(f"{len(penalties)} penalt{'ies' if len(penalties) > 1 else 'y'} this month: "
+                       + ", ".join(f"{penalty['reason']} ({penalty['amount']})" for penalty in penalties))
+        return NOT_EARNED, 0, "; ".join(why)
     let_off = len(challans)
     amount = TATA_PLAY_QUALITY_INCENTIVE if group == TATA_PLAY else QUALITY_INCENTIVE
     return EARNED, amount, f"{let_off} parking challan{'s' if let_off > 1 else ''} of up to {PARKING_CHALLAN_LET_OFF} let off" if let_off else "No challans"
@@ -339,7 +357,7 @@ def _with_debits(row: dict, debits: list[dict], entries: list[dict]) -> dict:
 
 def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, int], start: date, end: date,
          full_month: bool, running_today: bool, missed: list[dict], revenue: dict | None,
-         challans: list[dict] | None) -> dict:
+         challans: list[dict] | None, penalties: list[dict] | tuple = ()) -> dict:
     truein_id = str(attendance.get("emp_id") or "").strip()
     department = str(attendance.get("department") or "").strip() or (driver.department if driver else "")
     group, notes, hour_notes = group_of(truein_id, department), [], []
@@ -393,7 +411,7 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
         "month_hours": target * hours, "base_salary": None, "hour_rate": None, "hours_due": None, "hours_paid": None,
         "hours_short": None, "attendance_pay": None, "ot_hours": None, "ot_pay": None,
         "incentive_status": "", "incentive_note": "", "incentive": None, "incentive_if_earned": None, "total": None,
-        "challans": len(challans) if challans is not None else None,
+        "challans": len(challans) if challans is not None else None, "penalties": len(penalties),
         "quality_status": "", "quality_note": "", "quality": None, "senior_status": "", "senior_note": "", "senior": None,
         "top_status": "", "top_note": "", "top": None,   # decided in ``_with_top_revenue``, once every row is known
     }
@@ -417,7 +435,7 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
     paid, overtime = min(worked, due), max(Decimal(0), worked - due)
     pay, ot_pay = _rupees(paid * hour_rate), _rupees(overtime * OT_RATE)
     fare = earned_in_mis.get("fare", 0.0) if revenue is not None else None
-    quality_status, quality, quality_note = _quality(group, status, challans, full_month)
+    quality_status, quality, quality_note = _quality(group, status, challans, full_month, penalties)
     senior_status, senior, senior_note = _senior(group, _joined(driver.date_of_joining if driver else ""), end, fare, full_month, present)
     # A Tata Play driver's trips in the MIS earn him 35% of their Trip Fare on top of the salary.
     share = _rupees(Decimal(str(fare)) * TATA_PLAY_SHARE / 100) if group == TATA_PLAY and fare is not None else None
@@ -467,11 +485,12 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
             continue
         best = max(other, attendance, key=lambda found: _number(found.get("present_days")))
         by_person[key] = {**best, "_two_sites": True}
+    entries = entries or {}
     rows = [_row(attendance, by_id.get(key), hours_by_shift, start, end, full_month, running_today,
-                 (missed or {}).get(key, []), revenue, None if challans is None else challans.get(key, []))
+                 (missed or {}).get(key, []), revenue, None if challans is None else challans.get(key, []),
+                 _penalties(entries.get(key, [])))
             for key, attendance in by_person.items()]
     rows = _with_top_revenue(rows, full_month, revenue is not None)
-    entries = entries or {}
     rows = [_with_debits(row, (debits or {}).get(id_key(row["truein_id"]), []), entries.get(id_key(row["truein_id"]), []))
             for row in rows]
     # Entries of the month that reach nobody's pay: the driver is not on the sheet, or has no salary from us.
@@ -483,7 +502,7 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
         "from": start.isoformat(), "to": end.isoformat(), "month_days": month_days, "full_month": full_month,
         "running_today": running_today, "missed_punches_read": missed is not None, "revenue_read": revenue is not None,
         "challans_read": challans is not None, "challans_without_driver": len((challans or {}).get("", [])),
-        "entries_left": {"count": len(left), "debit": sum(e["amount"] for e in left if e["amount_type"] == "Debit"),
+        "entries_left": {"count": len(left), "ids": [entry["id"] for entry in left], "debit": sum(e["amount"] for e in left if e["amount_type"] == "Debit"),
                          "credit": sum(e["amount"] for e in left if e["amount_type"] == "Credit")},
         "rows": rows,
         "totals": {"drivers": len(paid), "attendance_pay": sum(row["attendance_pay"] for row in paid),
@@ -547,7 +566,8 @@ def salary_workbook(sheet: dict) -> bytes:
                  "Challan debit: the challans whose debit month is this month, taken from the pay.",
                  "Debit and Credit: the entries of Operations, Driver Debit Credit dated in this month (penalties, salary "
                  "advances, credits). Net pay = Total - Challan debit - Debit + Credit.",
-                 "Not included yet: penalties do not count against the quality incentive."):
+                 "A debit under a line of the debit credit master marked 'Quality incentive: Yes' costs the month's quality "
+                 "incentive, unless a minus entry of the same line takes it back."):
         about.append([line])
     about.column_dimensions["A"].width = 110
     out = io.BytesIO()

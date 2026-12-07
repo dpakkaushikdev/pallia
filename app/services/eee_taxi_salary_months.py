@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiSalaryMonth
 from app.services.eee_taxi_challans import mark_debited, undo_debited
-from app.services.eee_taxi_driver_entries import mark_settled, undo_settled
+from app.services.eee_taxi_driver_entries import TO_RECOVER, mark_settled, undo_settled
 
 SUBMITTED, REOPENED = "submitted", "reopened"
 
@@ -39,6 +39,12 @@ def settled_entry_ids(sheet: dict) -> list[str]:
     return [entry["id"] for row in sheet["rows"] if row.get("total") is not None for entry in row.get("driver_entries", [])]
 
 
+def recoverable_entry_ids(sheet: dict) -> list[str]:
+    """The month's entries that reached nobody's pay (the driver has no salary from us, or is not on the sheet):
+    they are still to be recovered from the driver."""
+    return list((sheet.get("entries_left") or {}).get("ids", []))
+
+
 def info(record: EeeTaxiSalaryMonth | None) -> dict | None:
     if record is None:
         return None
@@ -47,16 +53,18 @@ def info(record: EeeTaxiSalaryMonth | None) -> dict | None:
             "challan_debit": record.challan_debit, "proof": {"name": record.proof_name, "type": record.proof_type}}
 
 
-def submit(db: Session, record: EeeTaxiSalaryMonth, sheet: dict) -> tuple[int, int]:
+def submit(db: Session, record: EeeTaxiSalaryMonth, sheet: dict) -> tuple[int, int, int]:
     """Keep the sheet on ``record`` (its id and proof already set), debit the month's challans and settle its
-    debit credit entries. The caller commits. Returns how many challans and how many entries."""
+    debit credit entries. The caller commits. Returns how many challans were debited, how many entries went on a
+    pay, and how many are left to recover."""
     record.sheet = {**sheet, "submission": None}
     record.net_pay = int(sheet["totals"].get("net_pay") or 0)
     record.challan_debit = int(sheet["totals"].get("challan_debit") or 0)
     db.add(record)
     db.flush()
     return (mark_debited(db, debited_challan_ids(sheet), record.id, record.submitted_by),
-            mark_settled(db, settled_entry_ids(sheet), record.id, record.submitted_by))
+            mark_settled(db, settled_entry_ids(sheet), record.id, record.submitted_by),
+            mark_settled(db, recoverable_entry_ids(sheet), record.id, record.submitted_by, TO_RECOVER))
 
 
 def reopen(db: Session, record: EeeTaxiSalaryMonth, reason: str, admin: str) -> tuple[int, int]:
