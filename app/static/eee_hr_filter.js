@@ -40,6 +40,7 @@ const HR_COLUMNS = [
   { key: "dcmaint", name: "Maintenance debit", head: "Maintenance<br>debit", number: true, money: true, values: row => [row.maintenance_debit || 0] },
   { key: "dcuniform", name: "Uniform and kit debit", head: "Uniform<br>and kit", number: true, money: true, values: row => [row.uniform_debit || 0] },
   { key: "dccredit", name: "Credit", number: true, money: true, values: row => [row.credit || 0] },
+  { key: "dcarrear", name: "Arrear", number: true, money: true, values: row => [row.arrear || 0] },
   // The rent of a driver living in the driver room, for the days present. A sheet kept before this column has none.
   { key: "room", name: "Room charge", head: "Room<br>charge", number: true, money: true, values: row => [row.room_charge || 0] },
   { key: "net", name: "Net pay", head: "Net<br>pay", number: true, money: true, values: row => [row.net_pay] },

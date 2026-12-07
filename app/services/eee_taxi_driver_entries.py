@@ -343,12 +343,13 @@ def status_of(row: EeeTaxiDriverEntry) -> str:
 # What a debit is, for the salary sheet's breakup of its Debit column (the user, 7 Dec 2026: "if it included salary
 # advance then it should show separately ... even if showing combined show the breakup").
 PENALTY, SALARY_ADVANCE_KIND, OPERATION_ADVANCE_KIND, CREDIT_KIND = "penalty", "salary_advance", "operation_advance", "credit"
+ARREAR_LINE, ARREAR_KIND = "Arrear", "arrear"   # arrears have a column of their own on the salary sheet (the user, 7 Dec 2026)
 DEBIT_KINDS = (PENALTY, SALARY_ADVANCE_KIND, OPERATION_ADVANCE_KIND, MAINTENANCE, UNIFORM)
 
 
 def kind_of(amount_type: str, reason: str, section: str | None) -> str:
     if amount_type == CREDIT:
-        return CREDIT_KIND
+        return ARREAR_KIND if reason == ARREAR_LINE else CREDIT_KIND
     if section in OWN_SECTIONS:
         return section
     return {SALARY_ADVANCE: SALARY_ADVANCE_KIND, OPERATION_ADVANCE: OPERATION_ADVANCE_KIND}.get(reason, PENALTY)
