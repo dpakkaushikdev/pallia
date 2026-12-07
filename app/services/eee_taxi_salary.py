@@ -102,8 +102,9 @@ EXCEL_COLUMNS = [
     ("senior_status", "Senior driver incentive"), ("senior", "Senior driver incentive amount"),
     ("top_status", "Top revenue incentive"), ("top", "Top revenue incentive amount"), ("top_note", "Place by revenue"),
     ("total", "Total"), ("challan_debit", "Challan debit"), ("challan_debit_list", "Challans debited"),
-    ("debit", "Debit"), ("debit_penalty", "Debit: penalties"), ("debit_salary_advance", "Debit: salary advance (HR)"),
-    ("debit_operation_advance", "Debit: operation advance"), ("debit_maintenance", "Debit: maintenance"), ("debit_list", "Debits"), ("credit", "Credit"), ("credit_list", "Credits"),
+    ("debit", "Debit"), ("debit_penalty", "Debit: penalties"), ("debit_operation_advance", "Debit: operation advance"), ("debit_list", "Debits"),
+    ("salary_advance", "Salary advance (HR)"), ("salary_advance_list", "Salary advances"),
+    ("maintenance_debit", "Maintenance debit"), ("maintenance_debit_list", "Maintenance debits"), ("credit", "Credit"), ("credit_list", "Credits"),
     ("room_charge", "Driver room charge"), ("net_pay", "Net pay"),
     ("no_salary", "No salary because"), ("missed_punch_days", "Missed punch-outs"), ("to_check", "To check"),
 ]
@@ -340,7 +341,9 @@ def _entries_listed(entries: list[dict]) -> str:
     return ", ".join(f"{entry['reason']} ({entry['amount']})" for entry in entries)
 
 
-DEBIT_KINDS = ("penalty", "salary_advance", "operation_advance", "maintenance")   # as eee_taxi_driver_entries.kind_of names them
+# What a debit entry is, as eee_taxi_driver_entries.kind_of names it.
+PENALTY, SALARY_ADVANCE, OPERATION_ADVANCE, MAINTENANCE = "penalty", "salary_advance", "operation_advance", "maintenance"
+DEBIT_KINDS = (PENALTY, SALARY_ADVANCE, OPERATION_ADVANCE, MAINTENANCE)
 
 
 def _room_charge(month_charge: int, present: float, target: int) -> int:
@@ -353,21 +356,29 @@ def _room_charge(month_charge: int, present: float, target: int) -> int:
 
 
 def _with_debits(row: dict, debits: list[dict], entries: list[dict]) -> dict:
-    """What comes off and goes on the driver's pay: the challans whose debit month is this month, the debit
-    credit entries dated in it and the driver room charge. Net pay = Total - Challan debit - Debit + Credit -
-    Driver room charge. A driver with no salary from us (Daily Rental, staff) has nothing to take them from."""
+    """What comes off and goes on the driver's pay: the challans whose debit month is this month, the month's
+    entries and the driver room charge. The entries are three columns (the user, 7 Dec 2026): Debit (the debits of
+    Driver Debit Credit: penalties and operation advances), Salary advance (HR's) and Maintenance debit (those of
+    Maintenance -> Maintenance Debit). Net pay = Total - Challan debit - Debit - Salary advance - Maintenance debit
+    + Credit - Driver room charge. A driver with no salary from us (Daily Rental, staff) has nothing to take them from."""
     amount = sum(challan["amount"] for challan in debits)
     listed = ", ".join(f"{challan['challan_no']} ({challan['amount']})" for challan in debits)
     taken = [entry for entry in entries if entry["amount_type"] == "Debit"]
     given = [entry for entry in entries if entry["amount_type"] == "Credit"]
-    debit, credit = sum(entry["amount"] for entry in taken), sum(entry["amount"] for entry in given)
-    # The Debit by what it is: penalties, HR's salary advances, dispatchers' operation advances, maintenance.
-    kinds = {f"debit_{kind}": sum(entry["amount"] for entry in taken if (entry.get("kind") or DEBIT_KINDS[0]) == kind) for kind in DEBIT_KINDS}
+    credit = sum(entry["amount"] for entry in given)
+    by_kind = {kind: [entry for entry in taken if (entry.get("kind") or PENALTY) == kind] for kind in DEBIT_KINDS}
+    amounts = {kind: sum(entry["amount"] for entry in found) for kind, found in by_kind.items()}
+    plain = [entry for entry in taken if (entry.get("kind") or PENALTY) in (PENALTY, OPERATION_ADVANCE)]
+    debit, advance, upkeep = amounts[PENALTY] + amounts[OPERATION_ADVANCE], amounts[SALARY_ADVANCE], amounts[MAINTENANCE]
+    kinds = {"debit_penalty": amounts[PENALTY], "debit_operation_advance": amounts[OPERATION_ADVANCE],
+             "salary_advance": advance, "salary_advance_list": _entries_listed(by_kind[SALARY_ADVANCE]),
+             "maintenance_debit": upkeep, "maintenance_debit_list": _entries_listed(by_kind[MAINTENANCE])}
     total = row["total"]
     room = 0 if total is None else _room_charge(row["room_charge_month"], row["present_days"], row["target_days"])
     return {**row, **kinds, "room_charge": room, "challan_debit": amount, "challan_debits": debits, "challan_debit_list": listed,
-            "debit": debit, "debit_list": _entries_listed(taken), "credit": credit, "credit_list": _entries_listed(given),
-            "driver_entries": entries, "net_pay": None if total is None else total - amount - debit + credit - room}
+            "debit": debit, "debit_list": _entries_listed(plain), "credit": credit, "credit_list": _entries_listed(given),
+            "driver_entries": entries,
+            "net_pay": None if total is None else total - amount - debit - advance - upkeep + credit - room}
 
 
 def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, int], start: date, end: date,
@@ -528,7 +539,7 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
                    "incentive": sum(row["incentive"] for row in paid), "total": sum(row["total"] for row in paid),
                    "challan_debit": sum(row["challan_debit"] for row in paid),
                    "debit": sum(row["debit"] for row in paid), "credit": sum(row["credit"] for row in paid),
-                   **{f"debit_{kind}": sum(row[f"debit_{kind}"] for row in paid) for kind in DEBIT_KINDS},
+                   **{field: sum(row[field] for row in paid) for field in ("debit_penalty", "debit_operation_advance", "salary_advance", "maintenance_debit")},
                    "room_charge": sum(row["room_charge"] for row in paid), "net_pay": sum(row["net_pay"] for row in paid),
                    "to_check": sum(1 for row in rows if row["notes"]),
                    "missed_punches": sum(len(row["missed_punches"]) for row in rows)},

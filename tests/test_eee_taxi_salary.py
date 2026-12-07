@@ -362,8 +362,8 @@ def test_totals_add_up_and_a_range_across_two_months_is_refused():
                          NOV_1, NOV_30, date(2026, 12, 1))
 
     assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "ot_pay": 0, "revenue_share": 0, "quality": 0, "senior": 0, "top": 0,
-                               "incentive": 3000, "total": 33000, "challan_debit": 0, "debit": 0, "credit": 0, "debit_penalty": 0, "debit_salary_advance": 0, "debit_operation_advance": 0,
-                               "debit_maintenance": 0, "room_charge": 0, "net_pay": 33000, "to_check": 0,
+                               "incentive": 3000, "total": 33000, "challan_debit": 0, "debit": 0, "credit": 0, "debit_penalty": 0, "debit_operation_advance": 0, "salary_advance": 0,
+                               "maintenance_debit": 0, "room_charge": 0, "net_pay": 33000, "to_check": 0,
                                "missed_punches": 0}
     with pytest.raises(ValueError, match="one month"):
         salary_sheet([], [], SHIFTS, date(2026, 10, 25), date(2026, 11, 5), date(2026, 12, 1))
@@ -805,7 +805,7 @@ def test_the_days_of_the_month_decide_the_days_to_work_everywhere(first, last, d
         assert (half["attendance_pay"], half["incentive_status"], half["room_charge"]) == (10000, "Not earned", 750)
 
 
-def test_the_debit_is_broken_up_into_penalties_the_two_advances_and_maintenance():
+def test_salary_advance_and_maintenance_debit_are_columns_of_their_own_beside_the_debit():
     entries = {"EEEDVK9001": [{**_entry(1, "Debit", "No Uniform", 200), "kind": "penalty"},
                               {**_entry(2, "Debit", "Salary Advance", 2500), "kind": "salary_advance"},
                               {**_entry(3, "Debit", "Operation Advance", 270), "kind": "operation_advance"},
@@ -816,6 +816,10 @@ def test_the_debit_is_broken_up_into_penalties_the_two_advances_and_maintenance(
     row, totals = sheet["rows"][0], sheet["totals"]
 
     for found in (row, totals):
-        assert (found["debit"], found["debit_penalty"], found["debit_salary_advance"], found["debit_operation_advance"],
-                found["debit_maintenance"], found["credit"]) == (5970, 200, 2500, 270, 3000, 600)
+        # Debit is the debits of Driver Debit Credit: the penalty and the operation advance.
+        assert (found["debit"], found["debit_penalty"], found["debit_operation_advance"]) == (470, 200, 270)
+        assert (found["salary_advance"], found["maintenance_debit"], found["credit"]) == (2500, 3000, 600)
+    assert (row["debit_list"], row["salary_advance_list"], row["maintenance_debit_list"]) == (
+        "No Uniform (200), Operation Advance (270)", "Salary Advance (2500)", "Maintenance (3000)")
+    assert row["net_pay"] == row["total"] - 470 - 2500 - 3000 + 600
 

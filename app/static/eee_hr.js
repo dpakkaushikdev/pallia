@@ -162,6 +162,8 @@ function hrRow(row) {
     <td class="num"><b>${hrMoney(row.total)}</b>${paid ? "" : `<span class="hr-sub hr-nosalary">${hrEsc(row.no_salary || "")}</span>`}</td>
     <td class="num">${row.challan_debit ? `<b>${hrMoney(row.challan_debit)}</b><span class="hr-sub hr-nosalary">${hrEsc(row.challan_debit_list)}</span>` : "–"}</td>
     <td class="num">${row.debit ? `<b>${hrMoney(row.debit)}</b><span class="hr-sub hr-nosalary">${hrEsc(row.debit_list)}</span>` : "–"}</td>
+    <td class="num">${row.salary_advance ? `<b>${hrMoney(row.salary_advance)}</b><span class="hr-sub hr-nosalary">${hrEsc(row.salary_advance_list)}</span>` : "–"}</td>
+    <td class="num">${row.maintenance_debit ? `<b>${hrMoney(row.maintenance_debit)}</b><span class="hr-sub hr-nosalary">${hrEsc(row.maintenance_debit_list)}</span>` : "–"}</td>
     <td class="num">${row.credit ? `<b>${hrMoney(row.credit)}</b><span class="hr-sub">${hrEsc(row.credit_list)}</span>` : "–"}</td>
     <td class="num">${row.room_charge ? `<b>${hrMoney(row.room_charge)}</b><span class="hr-sub hr-nosalary">of ${hrMoney(row.room_charge_month)} a month</span>` : "–"}</td>
     <td class="num"><b>${hrMoney(row.net_pay)}</b></td>
@@ -206,12 +208,13 @@ function hrRender() {
     ["", "Total", hrMoney(totals.total)],
     [totals.challan_debit ? "check" : "", "Challan debit", hrMoney(totals.challan_debit || 0)],
     [totals.debit ? "check" : "", "Debit", hrMoney(totals.debit || 0)],
-    // The Debit by what it is. A sheet kept before the breakup has only the one figure.
-    ...(totals.debit_penalty === undefined ? [] : [
+    // Debit is the debits of Driver Debit Credit (penalties and operation advances). HR's salary advances and the
+    // debits of Maintenance -> Maintenance Debit are cards of their own. A sheet kept before this has only Debit.
+    ...(totals.salary_advance === undefined ? [] : [
       ["", "of it: penalties", hrMoney(totals.debit_penalty)],
-      ["", "of it: salary advance (HR)", hrMoney(totals.debit_salary_advance)],
       ["", "of it: operation advance", hrMoney(totals.debit_operation_advance)],
-      ["", "of it: maintenance", hrMoney(totals.debit_maintenance)]]),
+      [totals.salary_advance ? "check" : "", "Salary advance (HR)", hrMoney(totals.salary_advance)],
+      [totals.maintenance_debit ? "check" : "", "Maintenance debit", hrMoney(totals.maintenance_debit)]]),
     ["", "Credit", hrMoney(totals.credit || 0)],
     [totals.room_charge ? "check" : "", "Driver room charge", hrMoney(totals.room_charge || 0)],
     ["total", "Net pay", hrMoney(totals.net_pay)],
@@ -220,7 +223,7 @@ function hrRender() {
       sheet.missed_punches_read ? totals.missed_punches : "–"],
   ].map(([cls, label, value]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b></div>`).join("");
   $("#hrCount").textContent = rows.length === sheet.rows.length ? `${rows.length} people` : `${rows.length} of ${sheet.rows.length} people`;
-  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="20" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
+  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="22" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
   hrFilterMarks();
 }
 
@@ -259,7 +262,7 @@ function hrSubmitBar(sheet) {
   if (done) {
     bar.className = "hr-submit hr-submitted";
     bar.innerHTML = `<b>${hrMonthText(month)} salary submitted</b>
-      <span>by ${hrEsc(done.submitted_by)} on ${hrEsc(hrStampText(done.submitted_at))} · net pay ${hrMoney(done.net_pay)} · challans debited ${hrMoney(done.challan_debit)} · debits ${hrMoney(sheet.totals.debit || 0)} · credits ${hrMoney(sheet.totals.credit || 0)}</span>
+      <span>by ${hrEsc(done.submitted_by)} on ${hrEsc(hrStampText(done.submitted_at))} · net pay ${hrMoney(done.net_pay)} · challans debited ${hrMoney(done.challan_debit)} · debits ${hrMoney(sheet.totals.debit || 0)} · salary advances ${hrMoney(sheet.totals.salary_advance || 0)} · maintenance debits ${hrMoney(sheet.totals.maintenance_debit || 0)} · credits ${hrMoney(sheet.totals.credit || 0)}</span>
       <button type="button" class="btn secondary xs" onclick="hrOpenSalaryProof('${hrEsc(done.id)}', this)">Open payment proof</button>
       ${isAdmin() ? `<button type="button" class="btn secondary xs" onclick="hrReopen('${month}')">Reopen</button>` : ""}`;
     bar.hidden = false;
@@ -280,7 +283,7 @@ function hrSubmitOpen() {
   const sheet = _hr.sheet;
   if (!sheet || !sheet.can_submit) return;
   $("#hrSubmitTitle").textContent = `Submit ${hrMonthText(sheet.from.slice(0, 7))} salary`;
-  $("#hrSubmitWhat").textContent = `Net pay ${hrMoney(sheet.totals.net_pay)} for ${sheet.totals.drivers} drivers, after challans of ${hrMoney(sheet.totals.challan_debit || 0)}, debits of ${hrMoney(sheet.totals.debit || 0)}, credits of ${hrMoney(sheet.totals.credit || 0)} and room charges of ${hrMoney(sheet.totals.room_charge || 0)}.`;
+  $("#hrSubmitWhat").textContent = `Net pay ${hrMoney(sheet.totals.net_pay)} for ${sheet.totals.drivers} drivers, after challans of ${hrMoney(sheet.totals.challan_debit || 0)}, debits of ${hrMoney(sheet.totals.debit || 0)}, salary advances of ${hrMoney(sheet.totals.salary_advance || 0)}, maintenance debits of ${hrMoney(sheet.totals.maintenance_debit || 0)}, credits of ${hrMoney(sheet.totals.credit || 0)} and room charges of ${hrMoney(sheet.totals.room_charge || 0)}.`;
   $("#hrSubmitFile").value = "";
   $("#hrSubmitMessage").textContent = "";
   $("#hrSubmitModal").classList.remove("hidden");
