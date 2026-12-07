@@ -326,21 +326,24 @@ def test_done_or_paid_in_the_sheet_is_kept_as_a_note_and_never_marks_paid():
     assert (second.status, second.payment_note) == ("Sent to Virtual Court", "Paid Dwarka Court")
 
 
-def test_the_salary_sheet_is_given_each_drivers_challans_of_the_month(client):
+def test_the_quality_incentive_is_given_the_challans_debited_in_the_month_whatever_the_offence_date(client):
     from app.services.eee_taxi_challans import challans_by_driver
     headers = _headers(client)
-    for number, when, driver in (("C1", "2026-11-01T00:00", "EEED/VK/9001"), ("C2", "2026-11-30T23:59", "eeed-vk-9001"),
-                                 ("C3", "2026-12-01T00:00", "EEED/VK/9001"), ("C4", "2026-11-15T10:00", "EEED/VK/9002"),
-                                 ("C5", "2026-11-16T10:00", ""), ("C6", "", "EEED/VK/9001")):
-        assert client.post(API, json=_body(challan_no=number, offence_at=when, driver_id=driver), headers=headers).status_code == 201
+    for number, when, driver, month in (("C1", "2026-10-31T10:00", "EEED/VK/9001", "2026-11"),   # October offence, Nov debit
+                                        ("C2", "2026-11-30T23:59", "eeed-vk-9001", "2026-11"),
+                                        ("C3", "2026-11-20T00:00", "EEED/VK/9001", "2026-12"),   # November offence, Dec debit
+                                        ("C4", "2026-11-15T10:00", "EEED/VK/9002", "2026-11"),
+                                        ("C5", "2026-11-16T10:00", "EEED/VK/9002", None),        # no debit month yet
+                                        ("C6", "2026-11-16T10:00", "", None)):
+        body = _body(challan_no=number, offence_at=when, driver_id=driver, **({"debit_month": month} if month else {}))
+        assert client.post(API, json=body, headers=headers).status_code == 201
 
     with SessionLocal() as db:
-        found = challans_by_driver(db, date(2026, 11, 1), date(2026, 11, 30))
+        found = challans_by_driver(db, "2026-11")
 
-    assert sorted(found) == ["", "EEEDVK9001", "EEEDVK9002"]
-    assert [challan["challan_no"] for challan in sorted(found["EEEDVK9001"], key=lambda c: c["challan_no"])] == ["C1", "C2"]
+    assert sorted(found) == ["EEEDVK9001", "EEEDVK9002"]
+    assert sorted(challan["challan_no"] for challan in found["EEEDVK9001"]) == ["C1", "C2"]
     assert found["EEEDVK9002"] == [{"challan_no": "C4", "offence": "Red Light Jumping", "amount": 2000, "date": "2026-11-15"}]
-    assert len(found[""]) == 1   # no driver named: counts against nobody
 
 
 def test_a_file_that_is_not_a_challan_list_is_refused_plainly(client):

@@ -253,7 +253,7 @@ def test_the_quality_incentive_needs_the_attendance_incentive_and_a_month_withou
 
     assert (clean["quality_status"], clean["quality"], clean["quality_note"], clean["challans"]) == ("Earned", 2000, "No challans", 0)
     assert clean["total"] == 20000 + 3000 + 2000
-    assert (with_challan["quality_status"], with_challan["quality"], with_challan["quality_note"]) == ("Not earned", 0, "1 challan in the month")
+    assert (with_challan["quality_status"], with_challan["quality"], with_challan["quality_note"]) == ("Not earned", 0, "1 challan debited this month")
     assert with_challan["total"] == 23000 and with_challan["challans"] == 1
     assert (absent_too_much["quality"], absent_too_much["quality_note"]) == (0, "Attendance incentive not earned")
     assert tata_play["quality"] == 1000
@@ -267,7 +267,7 @@ def test_a_parking_challan_of_up_to_500_does_not_cost_the_quality_incentive():
 
     assert (let_off["quality"], let_off["quality_note"]) == (2000, "1 parking challan of up to 500 let off")
     assert dear_parking["quality"] == 0 and cheap_but_not_parking["quality"] == 0
-    assert (both["quality"], both["quality_note"]) == (0, "2 challans in the month")
+    assert (both["quality"], both["quality_note"]) == (0, "2 challans debited this month")
 
 
 def test_the_senior_incentive_needs_a_year_of_service_and_for_all_but_tata_play_65000_of_trip_fare():

@@ -21,7 +21,7 @@ Rules, as HR gave them on 25 Nov 2026:
   no base, no overtime, no incentive. Hired cabs' trips are nobody's.
 - Tata Play drivers get 35% of their Trip Fare in the MIS on top of their salary (HR, 3 Dec 2026).
 - Quality incentive (2,000; Tata Play 1,000): the attendance incentive must be earned and the driver must have
-  no challan in the month in the challan register. One kind is let off: a parking challan of up to 500.
+  no challan with this debit month in the challan register. One kind is let off: a parking challan of up to 500.
   Penalties are to count as well once they are kept in the system.
 - Senior driver incentive: 2,000 when the date of joining is a year old and the month's Trip Fare in the MIS is
   65,000 or more; Tata Play 1,000 when the date of joining is a year old and the driver was present at least
@@ -91,7 +91,7 @@ EXCEL_COLUMNS = [
     ("attendance_pay", "Pay for hours"), ("ot_hours", "OT hours"), ("ot_pay", "OT pay"),
     ("mis_trips", "Trips in the MIS"), ("trip_fare", "Trip Fare in the MIS"),
     ("share_percent", "Share %"), ("revenue_share", "Share of Trip Fare"), ("incentive_status", "Attendance incentive"),
-    ("incentive", "Attendance incentive amount"), ("challans", "Challans in the month"),
+    ("incentive", "Attendance incentive amount"), ("challans", "Challans debited in the month"),
     ("quality_status", "Quality incentive"), ("quality", "Quality incentive amount"),
     ("senior_status", "Senior driver incentive"), ("senior", "Senior driver incentive amount"),
     ("top_status", "Top revenue incentive"), ("top", "Top revenue incentive amount"), ("top_note", "Place by revenue"),
@@ -251,7 +251,7 @@ def _quality(group: str, attendance: str, challans: list[dict] | None, full_mont
         return NOT_KNOWN, 0, "The challan register could not be read"
     counted = [challan for challan in challans if _challan_counts(challan)]
     if counted:
-        return NOT_EARNED, 0, f"{len(counted)} challan{'s' if len(counted) > 1 else ''} in the month"
+        return NOT_EARNED, 0, f"{len(counted)} challan{'s' if len(counted) > 1 else ''} debited this month"
     let_off = len(challans)
     amount = TATA_PLAY_QUALITY_INCENTIVE if group == TATA_PLAY else QUALITY_INCENTIVE
     return EARNED, amount, f"{let_off} parking challan{'s' if let_off > 1 else ''} of up to {PARKING_CHALLAN_LET_OFF} let off" if let_off else "No challans"
@@ -509,7 +509,7 @@ def salary_workbook(sheet: dict) -> bytes:
                  "Daily Rental drivers pay us rent and have no salary.",
                  f"Tata Play drivers get {TATA_PLAY_SHARE}% of their Trip Fare in the MIS on top of their salary.",
                  f"Quality incentive (Rs {QUALITY_INCENTIVE}; Tata Play Rs {TATA_PLAY_QUALITY_INCENTIVE}): the attendance incentive is "
-                 f"earned and the driver has no challan in the month. A parking challan of up to Rs {PARKING_CHALLAN_LET_OFF} is let off.",
+                 f"earned and the driver has no challan debited from this month's salary. A parking challan of up to Rs {PARKING_CHALLAN_LET_OFF} is let off.",
                  f"Senior driver incentive: Rs {SENIOR_INCENTIVE} when the date of joining is a year old and the month's Trip Fare "
                  f"is Rs {SENIOR_TRIP_FARE} or more; Tata Play Rs {TATA_PLAY_SENIOR_INCENTIVE} when the date of joining is a year old "
                  f"and the driver was present at least {TATA_PLAY_SENIOR_DAYS} days in the month.",

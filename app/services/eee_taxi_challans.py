@@ -459,15 +459,15 @@ def undo_debited(db: Session, submission_id: str, editor: str) -> int:
     return len(rows)
 
 
-def challans_by_driver(db: Session, start: date, end: date) -> dict[str, list[dict]]:
-    """The challans whose offence fell on ``start`` to ``end``, by ``id_key`` of the driver named on them.
-    Those with no driver from the master are under "": they count against nobody until a driver is named.
-    Used by the HR salary sheet for the quality incentive."""
+def challans_by_driver(db: Session, month: str) -> dict[str, list[dict]]:
+    """The challans whose debit month is ``month`` ("2026-11"), by ``id_key`` of the driver: the same challans as
+    the Challan debit, so a challan taken from a month's salary also costs that month's quality incentive (the
+    user, 7 Dec 2026), whatever its offence date. Used by the HR salary sheet for the quality incentive."""
     rows = db.query(EeeTaxiChallan.driver_id, EeeTaxiChallan.challan_no, EeeTaxiChallan.offence, EeeTaxiChallan.amount,
-                    EeeTaxiChallan.offence_at).filter(EeeTaxiChallan.offence_at >= datetime.combine(start, time.min),
-                                                      EeeTaxiChallan.offence_at <= datetime.combine(end, time.max)).all()
+                    EeeTaxiChallan.offence_at).filter(EeeTaxiChallan.debit_month == month,
+                                                      EeeTaxiChallan.driver_id.isnot(None)).all()
     found: dict[str, list[dict]] = defaultdict(list)
     for driver_id, challan_no, offence, amount, offence_at in rows:
-        found[id_key(driver_id or "")].append({"challan_no": challan_no, "offence": offence, "amount": amount,
-                                              "date": offence_at.date().isoformat()})
+        found[id_key(driver_id)].append({"challan_no": challan_no, "offence": offence, "amount": amount,
+                                         "date": offence_at.date().isoformat() if offence_at else ""})
     return dict(found)

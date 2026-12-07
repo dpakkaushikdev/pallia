@@ -65,9 +65,10 @@ def _revenue(db: Session, start: date, end: date) -> dict[str, dict] | None:
 
 
 def _challans(db: Session, start: date, end: date) -> dict[str, list[dict]] | None:
-    """Each driver's challans of the dates, for the quality incentive; None when the register cannot be read."""
+    """Each driver's challans debited in the month of the dates, for the quality incentive; None when the
+    register cannot be read."""
     try:
-        return challans_by_driver(db, start, end)
+        return challans_by_driver(db, start.isoformat()[:7])
     except SQLAlchemyError as exc:
         db.rollback()
         logger.warning("Challan register not read for {} to {}: {}", start, end, exc)
