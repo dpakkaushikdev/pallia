@@ -1,0 +1,186 @@
+"""EEE-Taxi -> Operations -> Driver Debit Credit: penalties, advances and credits against a driver."""
+import io
+import json
+from datetime import date, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.database import SessionLocal
+from app.main import app
+from app.models import EeeTaxiDebitCreditType, EeeTaxiDriverEntry, EeeTaxiDriverMaster, User, UserRole
+from app.services.auth import get_password_hash
+from app.services.eee_taxi_driver_entries import DEFAULT_TYPES, import_rows, now_ist
+from app.services.eee_taxi_drivers import DriverRow
+
+API = "/api/eee-taxi/driver-entries"
+DRIVERS = [DriverRow(driver_id="d1", name="TEST DRIVER", truein_id="EEED/VK/9001", mobile="9000000001", status="Active",
+                     email="driver1@test.com"),
+           DriverRow(driver_id="d2", name="NO MAIL", truein_id="EEED/VK/9002", mobile="9000000002", status="Active")]
+TODAY = now_ist().date()
+NO_UNIFORM, CHALLAN, SALARY_ADVANCE, ARREAR = "1010", "1018", "1019", "1023"
+
+
+def _photo() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (60, 40), "red").save(out, format="PNG")
+    return out.getvalue()
+
+
+def _data(**more) -> dict:
+    return {"entry_date": TODAY.isoformat(), "branch": "Vasant Kunj", "driver_id": "EEED/VK/9001", "reason_code": NO_UNIFORM,
+            "amount": 0, "remarks": "Cab no 7247", **more}
+
+
+def _send(client, headers, data, method="post", url=API, photo=True):
+    files = {"evidence": ("proof.png", _photo(), "image/png")} if photo else None
+    return getattr(client, method)(url, data={"data": json.dumps(data)}, files=files, headers=headers)
+
+
+@pytest.fixture()
+def client():
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            db.query(EeeTaxiDriverEntry).delete()
+            db.query(EeeTaxiDebitCreditType).delete()
+            db.query(EeeTaxiDriverMaster).delete()
+            db.add(EeeTaxiDriverMaster(id=1, rows=[driver.model_dump() for driver in DRIVERS]))
+            db.commit()
+        yield c
+
+
+def _headers(client, email="ops-user@test.com", role=UserRole.USER):
+    with SessionLocal() as db:
+        db.query(User).filter(User.email == email).delete()
+        db.add(User(email=email, hashed_password=get_password_hash("Password123"), role=role, is_active=True,
+                    permissions=["eee_taxi"]))
+        db.commit()
+    token = client.post("/api/auth/login", json={"email": email, "password": "Password123"}).json()["access_token"]
+    return {"Authorization": "Bearer " + token}
+
+
+def test_the_form_is_given_the_drivers_and_the_debit_credit_master(client):
+    body = client.get(API, headers=_headers(client)).json()
+
+    assert body["rows"] == [] and body["lookups"]["branches"] == ["Vasant Kunj", "Carterpuri"]
+    assert [driver["id"] for driver in body["lookups"]["drivers"]] == ["EEED/VK/9002", "EEED/VK/9001"]   # by name
+    assert len(body["lookups"]["types"]) == len(DEFAULT_TYPES)
+    assert body["lookups"]["types"][10] == {"code": NO_UNIFORM, "amount_type": "Debit", "sub_type": "Fixed", "name": "No Uniform",
+                                            "amount": 200, "active": True}
+
+
+def test_a_fixed_debit_takes_the_masters_amount_and_keeps_its_evidence(client):
+    headers = _headers(client)
+
+    made = _send(client, headers, _data(amount=999))
+    row = made.json()
+    proof = client.get(f"{API}/{row['id']}/evidence", headers=headers)
+
+    assert made.status_code == 201
+    assert (row["amount_type"], row["sub_type"], row["reason"], row["amount"]) == ("Debit", "Fixed", "No Uniform", 200)
+    assert (row["driver_name"], row["driver_id"], row["branch"], row["issues"]) == ("TEST DRIVER", "EEED/VK/9001", "Vasant Kunj", [])
+    assert row["entry_at"].startswith(TODAY.isoformat()) and row["entered_by"] == "ops-user@test.com"
+    assert row["evidence"] == {"name": "proof.png"} and proof.status_code == 200 and proof.content[:4] in (b"\x89PNG", b"\xff\xd8\xff\xe0")
+    assert client.get(API, headers=headers).json()["rows"][0]["id"] == row["id"]
+
+
+def test_an_entry_needs_evidence_a_driver_from_the_master_and_a_line_of_the_master(client):
+    headers = _headers(client)
+
+    no_proof = _send(client, headers, _data(), photo=False)
+    not_a_file = client.post(API, data={"data": json.dumps(_data())}, files={"evidence": ("x.png", b"not a photo")}, headers=headers)
+    stranger = _send(client, headers, _data(driver_id="EEED/VK/0000"))
+    no_line = _send(client, headers, _data(reason_code="9999"))
+    no_amount = _send(client, headers, _data(reason_code=CHALLAN, amount=0))
+    tomorrow = _send(client, headers, _data(entry_date=(TODAY + timedelta(days=1)).isoformat()))
+    branch = _send(client, headers, _data(branch="Noida"))
+
+    assert (no_proof.status_code, "evidence" in no_proof.json()["detail"]) == (400, True)
+    assert not_a_file.status_code == 400
+    assert (stranger.status_code, "driver master" in stranger.json()["detail"]) == (400, True)
+    assert (no_line.status_code, "debit credit master" in no_line.json()["detail"]) == (400, True)
+    assert (no_amount.status_code, "amount" in no_amount.json()["detail"]) == (400, True)
+    assert (tomorrow.status_code, "future" in tomorrow.json()["detail"]) == (400, True)
+    assert (branch.status_code, "branch" in branch.json()["detail"]) == (400, True)
+    assert client.get(API, headers=headers).json()["rows"] == []
+
+
+def test_a_not_fixed_line_takes_the_typed_amount_and_an_advance_its_date(client):
+    headers = _headers(client)
+
+    advance = _send(client, headers, _data(reason_code=SALARY_ADVANCE, amount=2500, advance_date="2026-12-01")).json()
+    arrear = _send(client, headers, _data(reason_code=ARREAR, amount=2000, advance_date="2026-12-01")).json()
+
+    assert (advance["reason"], advance["amount"], advance["advance_date"]) == ("Salary Advance", 2500, "2026-12-01")
+    assert (arrear["amount_type"], arrear["amount"], arrear["advance_date"]) == ("Credit", 2000, "")
+
+
+def test_changing_an_entry_keeps_its_evidence_and_only_an_admin_removes_it(client):
+    headers, admin = _headers(client), _headers(client, "ops-admin@test.com", UserRole.ADMIN)
+    made = _send(client, headers, _data()).json()
+    url = f"{API}/{made['id']}"
+
+    changed = _send(client, headers, _data(reason_code=CHALLAN, amount=1500, driver_id="EEED/VK/9002", remarks="Red light"),
+                    method="put", url=url, photo=False)
+    fixed_changed = _send(client, headers, _data(reason_code=CHALLAN, amount=1500, driver_id="EEED/VK/9002"), method="put", url=url, photo=False)
+    refused = client.delete(url, headers=headers)
+    removed = client.delete(url, headers=admin)
+
+    row = changed.json()
+    assert changed.status_code == 200 and fixed_changed.status_code == 200
+    assert (row["reason"], row["amount"], row["driver_name"], row["remarks"], row["evidence"]) == ("Challan", 1500, "NO MAIL", "Red light", {"name": "proof.png"})
+    assert (refused.status_code, removed.status_code) == (403, 204)
+    assert client.get(API, headers=headers).json()["rows"] == []
+
+
+def test_only_an_admin_changes_the_debit_credit_master_and_a_line_switched_off_is_not_offered(client):
+    headers, admin = _headers(client), _headers(client, "ops-admin@test.com", UserRole.ADMIN)
+    line = {"amount_type": "Debit", "sub_type": "Fixed", "name": "Mobile On Duty", "amount": 300, "active": True}
+
+    refused = client.post(f"{API}/types", json=line, headers=headers)
+    added = client.post(f"{API}/types", json=line, headers=admin)
+    twice = client.post(f"{API}/types", json=line, headers=admin)
+    no_amount = client.post(f"{API}/types", json={**line, "name": "Other Fixed", "amount": None}, headers=admin)
+    code = added.json()["saved"]["code"]
+    used = _send(client, headers, _data(reason_code=code)).json()
+    off = client.put(f"{API}/types/{code}", json={**line, "amount": 500, "active": False}, headers=admin)
+    after = _send(client, headers, _data(reason_code=code))
+    kept = _send(client, headers, _data(reason_code=code, amount=300, remarks="Still the old amount"), method="put",
+                 url=f"{API}/{used['id']}", photo=False)
+
+    assert (refused.status_code, added.status_code, twice.status_code, no_amount.status_code) == (403, 201, 400, 400)
+    assert code == "1024" and (used["reason"], used["amount"]) == ("Mobile On Duty", 300)
+    assert off.status_code == 200 and after.status_code == 400
+    assert kept.status_code == 200 and (kept.json()["amount"], kept.json()["remarks"]) == (300, "Still the old amount")
+
+
+def test_appsheet_rows_are_added_once_and_a_row_changed_here_is_left_alone(client):
+    headers = _headers(client)
+    values = {"source_id": "7b3a0b32", "entry_at": datetime(2026, 12, 7, 10, 12, 8), "branch": "Vasant Kunj",
+              "driver_id": "EEED/VK/9001", "driver_code": "d1", "driver_name": "TEST DRIVER", "amount_type": "Debit",
+              "sub_type": "Fixed", "reason_code": "1014", "reason": "Chewing tobocco & Smoking", "amount": -200,
+              "advance_date": None, "remarks": "Cab no -7247", "entered_by_name": "Munesh Singh",
+              "source_evidence": "Driver Debit_Images/7b3a0b32.Evidence.044303.jpg"}
+    gone = {**values, "source_id": "old00001", "driver_id": None, "driver_code": "x9", "driver_name": "LEFT LONG AGO",
+            "reason_code": "1025", "reason": "Bench", "amount": 500}
+    with SessionLocal() as db:
+        first = import_rows(db, [values, gone], "AppSheet load")
+        db.commit()
+        second = import_rows(db, [{**values, "remarks": "Cab no 7247"}, gone], "AppSheet load")
+        db.commit()
+    rows = {row["reason"]: row for row in client.get(API, headers=headers).json()["rows"]}
+    old = rows["Chewing tobocco & Smoking"]
+    edited = _send(client, headers, _data(reason_code="1014", amount=-200, remarks="Checked"), method="put",
+                   url=f"{API}/{old['id']}", photo=False)
+    with SessionLocal() as db:
+        third = import_rows(db, [{**values, "remarks": "From the sheet again"}], "AppSheet load")
+        db.commit()
+
+    assert first == {"added": 2, "updated": 0, "same": 0, "left_alone": 0}
+    assert second == {"added": 0, "updated": 1, "same": 1, "left_alone": 0}
+    assert (old["amount"], old["remarks"], old["entered_by"], old["evidence"], old["in_appsheet"]) == (-200, "Cab no 7247", "Munesh Singh", None, True)
+    assert rows["Bench"]["issues"] == ["Driver not in the driver master"] and rows["Bench"]["driver_name"] == "LEFT LONG AGO"
+    assert edited.status_code == 200 and (edited.json()["amount"], edited.json()["remarks"]) == (-200, "Checked")
+    assert third == {"added": 0, "updated": 0, "same": 0, "left_alone": 1}
+    assert date.fromisoformat(old["entry_at"][:10]) == date(2026, 12, 7)

@@ -679,13 +679,13 @@
     #misRows .mis-empty {padding:36px 18px;text-align:center;color:var(--muted);font-size:14px;cursor:default;}
     .mis-tablebox {position:relative;}
     /* HR: salary sheet */
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) .hr-bar {display:flex;align-items:end;gap:14px;flex-wrap:wrap;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) .hr-bar label {display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted);}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) .hr-bar input[type="date"] {width:165px;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) .hr-chips {display:flex;gap:6px;flex-wrap:wrap;padding-bottom:3px;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) .hr-grow {flex:1;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) #hrAbout {margin:10px 0 0;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) #hrMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) .hr-bar {display:flex;align-items:end;gap:14px;flex-wrap:wrap;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) .hr-bar label {display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted);}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) .hr-bar input[type="date"] {width:165px;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) .hr-chips {display:flex;gap:6px;flex-wrap:wrap;padding-bottom:3px;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) .hr-grow {flex:1;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) #hrAbout {margin:10px 0 0;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) #hrMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
     .hr-sums {display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0;}
     .hr-sum {background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px 16px 13px;}
     .hr-sum span {display:block;font-size:12px;font-weight:500;color:var(--muted);}
@@ -693,14 +693,14 @@
     .hr-sum.total {border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
     .hr-sum.check b {color:var(--warn);}
     .mis-loading .hr-sum b {opacity:.35;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) .hr-tools {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) .hr-tools input[type="search"] {width:260px;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) .hr-tools select {width:auto;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) .ed-table-wrap {max-height:calc(100vh - 150px);min-height:320px;overflow:auto;border:1px solid var(--border);border-radius:10px;background:var(--panel);}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) thead th {position:sticky;top:0;z-index:2;background:var(--panel);white-space:nowrap;box-shadow:inset 0 -1px 0 var(--border);}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) .num {text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) td {vertical-align:top;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) td b {font-weight:600;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) .hr-tools {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) .hr-tools input[type="search"] {width:260px;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) .hr-tools select {width:auto;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) .ed-table-wrap {max-height:calc(100vh - 150px);min-height:320px;overflow:auto;border:1px solid var(--border);border-radius:10px;background:var(--panel);}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) thead th {position:sticky;top:0;z-index:2;background:var(--panel);white-space:nowrap;box-shadow:inset 0 -1px 0 var(--border);}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) .num {text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) td {vertical-align:top;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) td b {font-weight:600;}
     .hr-sub {display:block;margin-top:2px;font-size:11.5px;color:var(--muted);}
     .hr-sub.hr-short {color:var(--warn);font-weight:600;}
     .hr-sub.hr-nosalary {max-width:170px;margin-left:auto;white-space:normal;text-align:right;}
@@ -712,9 +712,9 @@
     @media(max-width:720px) {.ch-modal .mis-grid {grid-template-columns:repeat(2,minmax(0,1fr));}}
     @media(max-width:440px) {.ch-modal .mis-grid {grid-template-columns:1fr;} .ch-modal .mis-grid label.wide {grid-column:auto;}}
     .ch-error {min-height:18px;margin-top:10px;font-size:13px;font-weight:500;color:var(--err);}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) #chAbout {margin:10px 0 0;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) #chMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) .hr-tools #chSearch {width:320px;max-width:100%;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) #chAbout {margin:10px 0 0;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) #chMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) .hr-tools #chSearch {width:320px;max-width:100%;}
     .ch-table td {font-size:13px;}
     #chPane .ch-table th, #chPane .ch-table td {padding-left:9px;padding-right:9px;}
     #chPane .ch-table td:nth-child(3) {max-width:150px;overflow-wrap:anywhere;}
@@ -728,6 +728,24 @@
     .ch-no {color:var(--muted);}
     .ch-hide {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
     .ch-cards {margin:14px 0;}
+    #dcAbout {margin:10px 0 0;}
+    #dcMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
+    #dcMessage.ok {color:var(--ok);}
+    #dcPane .hr-tools #dcSearch {width:320px;max-width:100%;}
+    #dcPane .ed-list-toolbar {margin:0 0 10px;}
+    #dcPane .dc-table th, #dcPane .dc-table td {padding-left:9px;padding-right:9px;font-size:13px;}
+    #dcPane .dc-remarks {min-width:160px;max-width:300px;overflow-wrap:anywhere;}
+    #dcRows tr.hr-flag td:first-child {box-shadow:inset 3px 0 0 var(--warn-line);}
+    #dcRows .hr-empty {padding:42px 14px;text-align:center;color:var(--muted);}
+    .dc-type {font-weight:600;}
+    .dc-debit {color:var(--err);}
+    .dc-credit {color:var(--ok);}
+    .dc-evidence {display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+    .dc-preview {display:block;max-width:220px;max-height:160px;margin-top:10px;border:1px solid var(--border);border-radius:8px;object-fit:contain;}
+    .dc-master-wrap {max-height:46vh;overflow:auto;margin-bottom:14px;border:1px solid var(--border);border-radius:10px;}
+    .dc-master-wrap thead th {position:sticky;top:0;background:var(--panel);}
+    .dc-master-wrap tr.dc-off td {color:var(--muted);}
+    #dcAmount[readonly] {background:var(--panel-3);color:var(--muted);}
     .hr-submit {display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;border:1px solid var(--warn-line);border-radius:10px;background:var(--panel-3);font-size:13px;}
     .hr-submit[hidden] {display:none;}
     .hr-submit span {flex:1;min-width:240px;color:var(--muted);}
@@ -753,7 +771,7 @@
     .ch-report {margin:0 0 12px;padding:0;list-style:none;font-size:13.5px;}
     .ch-report li {display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--border);}
     .ch-report b {font-variant-numeric:tabular-nums;}
-    :is(#pane-eee-earnings, #pane-eee-revenue) .hr-bar input[type="month"] {width:175px;}
+    :is(#pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) .hr-bar input[type="month"] {width:175px;}
     :is(#ueAbout, #drAbout) {margin:10px 0 0;}
     :is(#ueMessage, #drMessage) {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
     .ue-tag {display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap;}
@@ -779,8 +797,8 @@
     #hrRows tr.hr-flag td:first-child {box-shadow:inset 3px 0 0 var(--warn-line);}
     #hrRows .hr-note {display:block;max-width:250px;font-size:12px;color:var(--warn);}
     #hrRows .hr-empty {padding:42px 14px;text-align:center;color:var(--muted);}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) .hr-th {display:inline-flex;align-items:center;gap:5px;text-align:inherit;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) thead th {padding-left:10px;padding-right:10px;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) .hr-th {display:inline-flex;align-items:center;gap:5px;text-align:inherit;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) thead th {padding-left:10px;padding-right:10px;}
     #hrRows td {padding-left:10px;padding-right:10px;}
     #hrRows td:last-child {min-width:170px;}
     .hr-fbtn {flex:none;display:inline-flex;align-items:center;justify-content:center;gap:2px;height:22px;min-width:22px;padding:0 4px;border:1px solid var(--border-2);border-radius:6px;background:var(--panel);color:var(--muted);font:inherit;font-size:12px;font-weight:700;line-height:1;cursor:pointer;}
@@ -808,9 +826,9 @@
     .sb-group-sub.open .sb-group-arrow {transform:rotate(90deg);}
     .sb-hr-nav {padding-left:26px;}
     .sb-sub-item:focus-visible {outline:2px solid #fff;outline-offset:-2px;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) #atAbout {margin:10px 0 0;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) #atMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) .hr-bar select {width:auto;min-width:180px;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) #atAbout {margin:10px 0 0;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) #atMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) .hr-bar select {width:auto;min-width:180px;}
     #atTruein {display:inline-flex;align-items:center;text-decoration:none;}
     .at-fixcard {padding:0;margin-bottom:14px;}
     .at-fixcard summary {display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 20px;border-radius:inherit;cursor:pointer;list-style:none;}
@@ -839,7 +857,7 @@
     .at-legend {display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 0 6px;font-size:12.5px;color:var(--muted);}
     .at-key {display:inline-flex;align-items:center;gap:6px;}
     .at-key .at-c {display:inline-flex;align-items:center;justify-content:center;width:22px;min-width:22px;height:22px;border-radius:5px;font-style:normal;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue) .at-detail {min-height:18px;margin:0 0 8px;color:var(--text);}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) .at-detail {min-height:18px;margin:0 0 8px;color:var(--text);}
     #hrAttendance .at-grid {width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;}
     #hrAttendance .at-grid th, #hrAttendance .at-grid td {padding:0;border-bottom:1px solid var(--border);vertical-align:middle;}
     #hrAttendance .at-grid thead th {padding:6px 0;font-size:11.5px;font-weight:600;color:var(--muted);text-align:center;}
@@ -1811,13 +1829,159 @@
 
     <!-- ───── EEE-TAXI: OPERATIONS TAB ───── -->
     <div class="tab-pane" id="pane-eee-operations">
-      <div class="page-hd">
-        <h1>EEE-Taxi — Operations</h1>
+      <div id="dcPane">
+        <div class="card" style="padding:18px 20px;">
+          <div class="hr-bar">
+            <button class="btn" onclick="dcOpen()">Add debit or credit</button>
+            <button class="btn secondary" onclick="dcMasterOpen()">Debit credit master</button>
+            <span class="hr-grow"></span>
+            <button class="btn secondary" onclick="dcLoad()">Refresh</button>
+          </div>
+          <p class="meta" id="dcAbout">Penalties, salary advances and credits against a driver.</p>
+          <div id="dcMessage" role="alert"></div>
+        </div>
+        <div class="hr-tools">
+          <select id="dcYear" onchange="dcFilter()" aria-label="Year of the entry"><option value="">All years</option></select>
+          <select id="dcMonth" onchange="dcFilter()" aria-label="Month of the entry"></select>
+          <input type="search" id="dcSearch" placeholder="Search driver, what for, remarks or who entered" oninput="dcFilter()" aria-label="Search driver, what for, remarks or who entered" />
+          <button class="mis-chip" id="dcClear" onclick="hrFilterClear('dc')" hidden>Clear filters</button>
+          <span class="meta">Use the arrow beside a column heading to filter or sort, as in Excel. With no sort, the newest come first.</span>
+        </div>
+        <div class="mis-cards ch-cards" id="dcCards"></div>
+        <div class="ed-list-toolbar"><div class="meta" id="dcCount"></div><div class="mis-pager dc-pager" id="dcPagerTop"></div></div>
+        <div class="mis-tablebox">
+          <div class="ed-table-wrap">
+            <table class="data-table dc-table">
+              <thead><tr id="dcHead"></tr></thead>
+              <tbody id="dcRows"><tr><td colspan="11" class="hr-empty">Getting the debits and credits.</td></tr></tbody>
+            </table>
+          </div>
+          <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="misLoaderText" role="status"></span></div>
       </div>
-      <div class="card placeholder" style="padding:60px 20px;">
-        <div style="font-size:32px;margin-bottom:12px;">🚖</div>
-        <h2 style="color:var(--text);margin-bottom:8px;">EEE-Taxi Operations</h2>
-        Operations module for EEE-Taxi. Coming soon.
+      <div class="mis-pager" id="misPagerBottom"></div>
+      <datalist id="misZones"></datalist><datalist id="misPackages"></datalist><datalist id="misDriverIds"></datalist>
+      <datalist id="misDriverNames"></datalist><datalist id="misCabs"></datalist>
+      <datalist id="misDispatchers"></datalist>
+      <datalist id="misHubs"></datalist><datalist id="misHubIns"></datalist>
+      <datalist id="misRemarks"><option value="No Show"><option value="Guard route"><option value="Waiting"></datalist>
+      <datalist id="misPayments"><option value="Paid online"><option value="Cash received"><option value="Pending"></datalist>
+    </div>
+
+    <div class="tab-pane" id="pane-eee-hr">
+      <div id="hrSalary">
+      <div class="card" style="padding:18px 20px;">
+        <div class="hr-bar">
+          <label>From <input type="date" id="hrFrom" onchange="hrDatesChanged()" /></label>
+          <label>To <input type="date" id="hrTo" onchange="hrDatesChanged()" /></label>
+          <button class="btn" id="hrGet" onclick="hrLoad()">Get data</button>
+          <div class="hr-chips">
+            <button class="mis-chip" onclick="hrQuick('month')">This month so far</button>
+            <button class="mis-chip" onclick="hrQuick('last')">Last month</button>
+          </div>
+          <span class="hr-grow"></span>
+          <button class="btn secondary" id="hrDownload" onclick="hrDownload(this)" disabled>Download Excel</button>
+        </div>
+        <p class="meta" id="hrAbout">Salary for the days each driver was present, read from Truein when you press Get data. Correct a missed punch in Truein, press Get data again, and the salary follows.</p>
+        <div id="hrMessage" role="alert"></div>
+        <div id="hrSubmitBar" class="hr-submit" hidden></div>
+      </div>
+      <div class="hr-sums" id="hrSums"></div>
+      <div class="hr-tools">
+        <input type="search" id="hrSearch" placeholder="Search name or Truein ID" oninput="hrRender()" aria-label="Search name or Truein ID" />
+        <span class="meta" id="hrCount"></span>
+        <button class="mis-chip" id="hrClear" onclick="hrFilterClear()" hidden>Clear filters</button>
+        <span class="meta">Use the arrow beside a column heading to filter or sort, as in Excel. The Excel download always has everyone.</span>
+      </div>
+      <div class="mis-tablebox" id="hrTableBox">
+        <div class="ed-table-wrap">
+          <table class="data-table">
+            <thead><tr id="hrHead"></tr></thead>
+            <tbody id="hrRows"><tr><td colspan="17" class="hr-empty">Pick the dates and press Get data.</td></tr></tbody>
+          </table>
+        </div>
+        <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="hrLoaderText" role="status"></span></div>
+      </div>
+      <div class="hr-filter" id="hrFilter" role="dialog" hidden></div>
+      </div>
+      <div id="hrAttendance" hidden>
+        <div class="card" style="padding:18px 20px;">
+          <div class="hr-bar">
+            <label>Month <select id="atMonth" onchange="atLoad()"></select></label>
+            <button class="btn" id="atRefresh" onclick="atLoad()">Refresh</button>
+            <span class="hr-grow"></span>
+            <a class="btn secondary" id="atTruein" href="https://dashboard.truein.com/account/login" target="_blank" rel="noopener noreferrer">Open Truein to correct &#8599;</a>
+          </div>
+          <p class="meta" id="atAbout">The month's attendance, one box a day for each driver, read from Truein.</p>
+          <div id="atMessage" role="alert"></div>
+        </div>
+        <div class="hr-sums" id="atSums"></div>
+        <details class="card at-fixcard" id="atFix">
+          <summary><span class="at-fixarrow" aria-hidden="true">&#9654;</span><h3>Needs correction</h3><span class="meta" id="atFixCount"></span><span class="at-fixopen"></span></summary>
+          <div class="hr-chips" id="atKinds"></div>
+          <p class="meta">Correct these in Truein, then press Refresh here: this register and the salary sheet both follow. Click a driver to see their month.</p>
+          <div class="at-fixwrap">
+            <table class="data-table">
+              <thead><tr><th>Day</th><th>Driver</th><th>What</th><th>Details</th></tr></thead>
+              <tbody id="atFixRows"><tr><td colspan="4" class="hr-empty">Reading attendance from Truein.</td></tr></tbody>
+            </table>
+          </div>
+        </details>
+        <div class="hr-tools">
+          <input type="search" id="atSearch" placeholder="Search name or Truein ID" oninput="atRender()" aria-label="Search name or Truein ID" />
+          <select id="atGroup" onchange="atRender()" aria-label="Group"><option value="">All groups</option></select>
+          <select id="atShow" onchange="atRender()" aria-label="Which drivers to show">
+            <option value="all">Everyone</option>
+            <option value="fix">With a day to fix</option>
+            <option value="check">With a day to check</option>
+          </select>
+          <span class="meta" id="atCount"></span>
+        </div>
+        <div class="at-legend" id="atLegend"></div>
+        <p class="meta at-detail" id="atDetail" aria-live="polite"></p>
+        <div class="mis-tablebox" id="atGridBox">
+          <div class="ed-table-wrap">
+            <table class="at-grid">
+              <thead id="atHead"></thead>
+              <tbody id="atRows" onclick="atPick(event)"><tr><td class="hr-empty">Reading attendance from Truein.</td></tr></tbody>
+            </table>
+          </div>
+          <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="atLoaderText" role="status"></span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-pane" id="pane-eee-challans">
+      <div id="chPane">
+        <div class="card" style="padding:18px 20px;">
+          <div class="hr-bar">
+            <button class="btn" onclick="chOpen()">Add challan</button>
+            <button class="btn secondary" onclick="document.getElementById('chFile').click()">Upload Excel list</button>
+            <input type="file" id="chFile" accept=".xlsx" hidden onchange="chPicked(this)" />
+            <span class="hr-grow"></span>
+            <button class="btn secondary" onclick="chLoad()">Refresh</button>
+          </div>
+          <p class="meta" id="chAbout">Traffic challans on our vehicles. The vehicle comes from the vehicle master and the driver from the driver master. An uploaded Excel list is checked first; nothing is added until you confirm. Paid is marked by hand, with the proof of payment attached.</p>
+          <div id="chMessage" role="alert"></div>
+        </div>
+        <div class="hr-tools">
+          <select id="chYear" onchange="chFilter()" aria-label="Year of the offence"><option value="">All years</option></select>
+          <select id="chMonth" onchange="chFilter()" aria-label="Month of the offence"></select>
+          <input type="search" id="chSearch" placeholder="Search challan, vehicle, driver or offence" oninput="chFilter()" aria-label="Search challan, vehicle, driver or offence" />
+          <button class="mis-chip" id="chClear" onclick="hrFilterClear('ch')" hidden>Clear filters</button>
+          <span class="meta">Use the arrow beside a column heading to filter or sort, as in Excel. With no sort, the last updated come first.</span>
+        </div>
+        <div class="mis-cards ch-cards" id="chCards"></div>
+        <div class="ed-list-toolbar"><div class="meta" id="chCount"></div><div class="mis-pager ch-pager" id="chPagerTop"></div></div>
+        <div class="mis-tablebox">
+          <div class="ed-table-wrap">
+            <table class="data-table ch-table">
+              <thead><tr id="chHead"></tr></thead>
+              <tbody id="chRows"><tr><td colspan="13" class="hr-empty">Getting the challans.</td></tr></tbody>
+            </table>
+          </div>
+          <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="dcLoaderText" role="status"></span></div>
+        </div>
+        <div class="mis-pager dc-pager" id="dcPagerBottom"></div>
       </div>
     </div>
 
@@ -2294,6 +2458,72 @@
   </div>
 </div>
 
+<div id="dcModal" class="modal-backdrop hidden" onclick="dcClose()">
+  <!-- The standard form: .modal.mis-form, a fieldset a section, fields in .mis-grid. -->
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="dcModalTitle" onclick="event.stopPropagation()">
+    <h3 id="dcModalTitle">New debit or credit</h3>
+    <p class="modal-sub">The driver comes from the driver master, and what it is for from the debit credit master.</p>
+    <fieldset><legend>Driver</legend><div class="mis-grid">
+      <label>Date<input type="date" id="dcDate" /></label>
+      <label>Branch<select id="dcBranch"></select></label>
+      <label class="wide">Driver<input type="text" id="dcDriver" list="dcDrivers" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" /></label>
+    </div></fieldset>
+    <fieldset><legend>Debit or credit</legend><div class="mis-grid">
+      <label>Amount type<select id="dcAmountType" onchange="dcTypePicked()"><option>Debit</option><option>Credit</option></select></label>
+      <label>Sub type<select id="dcSubType" onchange="dcTypePicked()"><option value="">Fixed and Not Fixed</option><option>Fixed</option><option>Not Fixed</option></select></label>
+      <label class="wide">Name<select id="dcReason" onchange="dcReasonPicked()"></select></label>
+      <label>Amount (Rs)<input type="number" id="dcAmount" min="1" step="1" inputmode="numeric" /></label>
+      <label id="dcAdvanceBox" class="hidden">Salary advance given on<input type="date" id="dcAdvance" /></label>
+    </div></fieldset>
+    <fieldset><legend>Evidence</legend>
+      <div class="dc-evidence">
+        <button type="button" class="btn secondary sm" onclick="document.getElementById('dcCamera').click()">Take photo</button>
+        <button type="button" class="btn secondary sm" onclick="document.getElementById('dcUpload').click()">Upload photo or PDF</button>
+        <input type="file" id="dcCamera" accept="image/*" capture="environment" hidden onchange="dcPicked(this)" />
+        <input type="file" id="dcUpload" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp" hidden onchange="dcPicked(this)" />
+        <span class="meta" id="dcEvidenceText" aria-live="polite"></span>
+      </div>
+      <img id="dcPreview" class="dc-preview hidden" alt="The evidence chosen" />
+    </fieldset>
+    <fieldset><legend>Remarks</legend><div class="mis-grid">
+      <label class="ch-remarks">Remarks<input type="text" id="dcRemarks" maxlength="500" autocomplete="off" /></label>
+    </div></fieldset>
+    <datalist id="dcDrivers"></datalist>
+    <div id="dcFormMessage" class="ch-error" role="alert"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="dcClose()">Cancel</button>
+      <button class="btn danger hidden" id="dcDelete" onclick="dcRemove()">Remove</button>
+      <button class="btn" id="dcSaveBtn" onclick="dcSave()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div id="dcMasterModal" class="modal-backdrop hidden" onclick="dcClose()">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="dcMasterTitle" onclick="event.stopPropagation()">
+    <h3 id="dcMasterTitle">Debit credit master</h3>
+    <p class="modal-sub" id="dcMasterSub"></p>
+    <div class="dc-master-wrap">
+      <table class="data-table">
+        <thead><tr><th>Code</th><th>Type</th><th>Sub type</th><th>Name</th><th class="num">Amount</th><th>In the form</th><th><span class="ch-hide">Edit</span></th></tr></thead>
+        <tbody id="dcMasterRows"></tbody>
+      </table>
+    </div>
+    <fieldset id="dcMasterForm" class="hidden"><legend id="dcMasterLegend">New line</legend><div class="mis-grid">
+      <label>Amount type<select id="dcmAmountType"><option>Debit</option><option>Credit</option></select></label>
+      <label>Sub type<select id="dcmSubType" onchange="dcMasterSubPicked()"><option>Fixed</option><option>Not Fixed</option></select></label>
+      <label class="wide">Name<input type="text" id="dcmName" maxlength="80" autocomplete="off" /></label>
+      <label>Amount (Rs)<input type="number" id="dcmAmount" min="1" step="1" inputmode="numeric" /></label>
+      <label>Offered in the form<select id="dcmActive"><option value="yes">Yes</option><option value="no">No</option></select></label>
+    </div></fieldset>
+    <div id="dcMasterMessage" class="ch-error" role="alert"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="dcClose()">Close</button>
+      <button class="btn secondary hidden" id="dcMasterAdd" onclick="dcMasterEdit()">Add a line</button>
+      <button class="btn hidden" id="dcMasterSave" onclick="dcMasterSave()">Save line</button>
+    </div>
+  </div>
+</div>
+
 <div id="chUploadModal" class="modal-backdrop hidden" onclick="chClose()">
   <div class="modal ch-modal" role="dialog" aria-modal="true" aria-labelledby="chUploadTitle" onclick="event.stopPropagation()">
     <h3 id="chUploadTitle">Check before adding</h3>
@@ -2430,6 +2660,7 @@
 <script src="/static/eee_hr_attendance.js?v=20261204-1"></script>
 <script src="/static/eee_challans.js?v=20261204-2"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
+<script src="/static/eee_ops.js?v=20261207-2"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
 <script>
@@ -2806,11 +3037,13 @@ function buildSidebar() {
   ];
   eeeSubs.filter(sub => sub.id === "eee-hr" ? canAccessHr() : canAccessEee()).forEach(sub => {
     // HR opens and closes its own two pages, so it stays a button; they are the links.
-    const subBtn = sub.id === "eee-hr" ? document.createElement("button") : sidebarLink("sb-sub-item", sub.id, () => switchTab(sub.id));
+    const grouped = sub.id === "eee-hr" || sub.id === "eee-operations";
+    const subBtn = grouped ? document.createElement("button") : sidebarLink("sb-sub-item", sub.id, () => switchTab(sub.id));
     subBtn.className = "sb-sub-item";
     subBtn.innerHTML = `<span class="sb-icon">${sub.icon}</span>${sub.label}`;
     eeeSubNav.appendChild(subBtn);
     if (sub.id === "eee-hr") { addHrPages(subBtn, eeeSubNav); return; }
+    if (sub.id === "eee-operations") { addOpsPages(subBtn, eeeSubNav); return; }
     subBtn.dataset.tab = sub.id;
   });
   nav.appendChild(eeeSubNav);
@@ -2844,6 +3077,39 @@ function addHrPages(parent, nav) {
   });
 }
 
+// Operations has pages of its own too, listed under it in the sidebar as HR's are. Each opens the Operations
+// pane; with one page so far, the pane is that page.
+const OPS_PAGES = [["debit-credit", "Driver Debit Credit"]];
+function addOpsPages(parent, nav) {
+  parent.id = "opsGroupParent";
+  parent.classList.add("sb-group-sub");
+  parent.setAttribute("aria-expanded", "false");
+  parent.insertAdjacentHTML("beforeend", '<span class="sb-group-arrow">▶</span>');
+  const pages = document.createElement("div");
+  pages.className = "sb-sub-nav sb-hr-nav";
+  pages.id = "opsSubNav";
+  OPS_PAGES.forEach(([name, label]) => {
+    const page = sidebarLink("sb-sub-item sb-hr-item", `eee-operations/${name}`, () => switchTab("eee-operations"));
+    page.dataset.tab = "eee-operations";
+    page.textContent = label;
+    pages.appendChild(page);
+  });
+  nav.appendChild(pages);
+  parent.addEventListener("click", () => {
+    const open = !pages.classList.contains("open");
+    opsPagesOpen(open);
+    if (open && !$("#pane-eee-operations").classList.contains("active")) switchTab("eee-operations");
+  });
+}
+
+function opsPagesOpen(open) {
+  const parent = $("#opsGroupParent"), pages = $("#opsSubNav");
+  if (!parent || !pages) return;
+  parent.classList.toggle("open", open);
+  parent.setAttribute("aria-expanded", open ? "true" : "false");
+  pages.classList.toggle("open", open);
+}
+
 function hrPagesOpen(open) {
   const parent = $("#hrGroupParent"), pages = $("#hrSubNav");
   if (!parent || !pages) return;
@@ -2855,7 +3121,7 @@ function hrPagesOpen(open) {
 const EEE_SUB_DEFS = [
   { id: "eee-mis",        label: "EEE-Taxi — MIS" },
   { id: "eee-billing",    label: "EEE-Taxi — Billing" },
-  { id: "eee-operations", label: "EEE-Taxi — Operations" },
+  { id: "eee-operations", label: "EEE-Taxi — Operations — Driver Debit Credit" },
   { id: "eee-history",    label: "EEE-Taxi — Invoice History" },
   { id: "eee-tally",      label: "EEE-Taxi — Tally Export" },
   { id: "eee-rates",      label: "EEE-Taxi — Masters" },
@@ -2872,7 +3138,8 @@ function switchTab(tabId) {
   $$(".tab-pane").forEach(p => p.classList.remove("active"));
   const pane = $(`#pane-${tabId}`);
   if (pane) pane.classList.add("active");
-  if (tabId !== "eee-hr") pageAddress(tabId);   // HR's own pages set theirs in hrTab
+  if (tabId === "eee-operations") pageAddress(`eee-operations/${OPS_PAGES[0][0]}`);
+  else if (tabId !== "eee-hr") pageAddress(tabId);   // HR's own pages set theirs in hrTab
 
   const def = TAB_DEFS.find(t => t.id === tabId);
   const eeeDef = EEE_SUB_DEFS.find(t => t.id === tabId);
@@ -2913,6 +3180,7 @@ function switchTab(tabId) {
   if (tabId === "eee-document-history") edHistoryLoad();
   if (tabId === "eee-hr") { hrInit(); hrPagesOpen(true); hrTab(_hr.tab); }
   if (tabId === "eee-challans") chInit();
+  if (tabId === "eee-operations") { opsPagesOpen(true); dcInit(); }
   if (tabId === "eee-revenue") drInit();
 }
 

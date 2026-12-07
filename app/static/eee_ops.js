@@ -1,0 +1,420 @@
+// EEE-Taxi -> Operations -> Driver Debit Credit: penalties, salary advances and credits against a driver.
+// It takes over the AppSheet form: the driver is picked from the driver master and what it is for from the
+// debit credit master (a Fixed line carries its amount). A new entry needs its evidence, a photo taken on the
+// phone or a photo or PDF uploaded. Each column heading filters and sorts
+// as in Excel (eee_hr_filter.js).
+// Uses $, $$, api, authHeaders, isAdmin from index.html and hrEsc, hrMoney from the salary script.
+
+const DC_API = "/api/eee-taxi/driver-entries";
+const DC_PAGE_SIZE = 50;
+const DC_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DC_MAX_BYTES = 4 * 1024 * 1024;   // the server's limit: Vercel refuses a request over about 4.5 MB
+const DC_PHOTO_SIDE = 1600;        // a phone photo is scaled to this before it is sent
+const DC_PHOTO_QUALITY = 0.82;
+const DC_SALARY_ADVANCE = "Salary Advance";
+// editing: the row in the form (null for a new entry). file: the evidence chosen in the form.
+// line: the master line in the master's own form (null for a new one).
+const _dc = { rows: [], lookups: null, started: false, editing: null, file: null, line: null, page: 1, filters: {}, sort: null };
+
+const DC_COLUMNS = [
+  { key: "date", name: "Date", dates: true, values: row => [row.entry_at.slice(0, 10)], text: dcDayText, order: row => row.entry_at },
+  { key: "driver", name: "Driver", values: row => [row.driver_name || row.driver_id] },
+  { key: "branch", name: "Branch", values: row => [row.branch] },
+  { key: "type", name: "Type", values: row => [row.amount_type] },
+  { key: "reason", name: "For", values: row => [row.reason] },
+  { key: "amount", name: "Amount", number: true, money: true, values: row => [row.amount] },
+  { key: "remarks", name: "Remarks", values: row => [row.remarks] },
+  { key: "evidence", name: "Evidence", values: row => [row.evidence ? "Kept here" : row.in_appsheet ? "In AppSheet" : "None"] },
+  { key: "by", name: "Entered by", head: "Entered<br>by", values: row => [row.entered_by] },
+];
+
+function dcInit() {
+  if (_dc.started) return;
+  _dc.started = true;
+  filterTable({ name: "dc", state: _dc, columns: DC_COLUMNS, searched: dcSearched, render: dcFilterRender, head: "#dcHead",
+    clear: "#dcClear", search: "#dcSearch", ready: () => !!_dc.lookups, tail: '<th><span class="ch-hide">Edit</span></th>' });
+  hrHead(FILTER_TABLES.dc);
+  filterListen();
+  dcListen();
+  dcLoad();
+}
+
+function dcSay(text, ok = false) {
+  $("#dcMessage").textContent = text || "";
+  $("#dcMessage").classList.toggle("ok", !!ok);
+}
+
+function dcDayText(iso) {   // "2026-12-07" -> "7 Dec 2026"
+  if (!iso) return "";
+  const [year, month, date] = iso.slice(0, 10).split("-").map(Number);
+  return `${date} ${DC_MONTHS[month - 1]} ${year}`;
+}
+
+function dcToday() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+async function dcLoad() {
+  $("#dcPane").classList.add("mis-loading");
+  $("#dcLoaderText").textContent = "Getting the debits and credits…";
+  try {
+    const body = await api(DC_API);
+    _dc.rows = body.rows;
+    _dc.lookups = body.lookups;
+    dcFillLists();
+    dcRender();
+    dcSay("");
+  } catch (error) { dcSay(error.message); }
+  finally { $("#dcPane").classList.remove("mis-loading"); }
+}
+
+function dcDriverText(driver) { return `${driver.name} (${driver.id})`; }
+
+function dcFillLists() {
+  $("#dcDrivers").innerHTML = _dc.lookups.drivers.map(driver =>
+    `<option value="${hrEsc(dcDriverText(driver))}">${driver.active ? "" : "Deactive"}</option>`).join("");
+  $("#dcBranch").innerHTML = _dc.lookups.branches.map(branch => `<option>${hrEsc(branch)}</option>`).join("");
+  const years = [...new Set(_dc.rows.map(row => row.entry_at.slice(0, 4)))].sort().reverse();
+  const picked = $("#dcYear").value;
+  $("#dcYear").innerHTML = '<option value="">All years</option>' + years.map(year => `<option>${year}</option>`).join("");
+  if (years.includes(picked)) $("#dcYear").value = picked;
+  if (!$("#dcMonth").options.length) {
+    $("#dcMonth").innerHTML = '<option value="">All months</option>' +
+      DC_MONTHS.map((name, i) => `<option value="${String(i + 1).padStart(2, "0")}">${name}</option>`).join("");
+  }
+  $("#dcAbout").textContent = "Penalties, salary advances and credits against a driver. The driver comes from the driver master and "
+    + "what it is for from the debit credit master. A new entry needs its evidence: a photo or a PDF.";
+}
+
+// The rows the year, month and search box let through, before the column filters.
+function dcSearched() {
+  const year = $("#dcYear").value, month = $("#dcMonth").value, q = $("#dcSearch").value.trim().toLowerCase();
+  return _dc.rows.filter(row => (!year || row.entry_at.startsWith(year)) && (!month || row.entry_at.slice(5, 7) === month)
+    && (!q || [row.driver_name, row.driver_id, row.reason, row.remarks, row.entered_by].some(text => text.toLowerCase().includes(q))));
+}
+
+// Every filter on: the cards add these up. With no column sorted, the newest date comes first.
+function dcShown() {
+  const rows = dcSearched().filter(row => hrPassesColumns(row, "", FILTER_TABLES.dc));
+  return _dc.sort ? hrSorted(rows, FILTER_TABLES.dc) : rows;
+}
+
+function dcEvidenceCell(row) {
+  if (row.evidence) {
+    return `<button type="button" class="ch-quick" onclick="dcEvidence(this.dataset.id, this)" data-id="${hrEsc(row.id)}" title="${hrEsc(row.evidence.name)}">Open evidence</button>`;
+  }
+  return `<span class="ch-no">${row.in_appsheet ? "In AppSheet" : "None"}</span>`;
+}
+
+function dcRow(row) {
+  const clock = row.entry_at.slice(11, 16);
+  const advance = row.advance_date ? `<span class="hr-sub">Advance given ${hrEsc(dcDayText(row.advance_date))}</span>` : "";
+  return `<tr class="${row.issues.length ? "hr-flag" : ""}">
+    <td class="ch-when">${hrEsc(dcDayText(row.entry_at))}<span class="hr-sub">${hrEsc(clock)}</span></td>
+    <td><b>${hrEsc(row.driver_name || row.driver_id)}</b><span class="hr-sub">${hrEsc(row.driver_id || "not in the driver master")}</span></td>
+    <td>${hrEsc(row.branch)}</td>
+    <td><span class="dc-type ${row.amount_type === "Credit" ? "dc-credit" : "dc-debit"}">${hrEsc(row.amount_type)}</span><span class="hr-sub">${hrEsc(row.sub_type)}</span></td>
+    <td>${hrEsc(row.reason)}${advance}</td>
+    <td class="num"><b>${hrMoney(row.amount)}</b></td>
+    <td class="dc-remarks">${hrEsc(row.remarks)}</td>
+    <td>${dcEvidenceCell(row)}</td>
+    <td>${hrEsc(row.entered_by)}${row.source === "appsheet" ? '<span class="hr-sub">from AppSheet</span>' : ""}</td>
+    <td><button type="button" class="btn secondary xs" onclick="dcOpen(this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Edit the entry of ${hrEsc(row.driver_name)}">Edit</button></td>
+  </tr>`;
+}
+
+// The cards add up the entries every filter lets through.
+function dcCards(rows) {
+  const sum = list => list.reduce((total, row) => total + row.amount, 0), count = n => n.toLocaleString("en-IN");
+  const debits = rows.filter(row => row.amount_type === "Debit"), credits = rows.filter(row => row.amount_type === "Credit");
+  const advances = debits.filter(row => row.reason === DC_SALARY_ADVANCE), penalties = debits.filter(row => row.reason !== DC_SALARY_ADVANCE);
+  const year = $("#dcYear").value, month = $("#dcMonth").value;
+  const period = month ? `${DC_MONTHS[Number(month) - 1]} ${year || "(every year)"}` : year || "All years";
+  const filtered = Object.keys(_dc.filters).length || $("#dcSearch").value.trim() ? ", filtered" : "";
+  return [
+    ["lead", "Entries", count(rows.length), "", `${period}${filtered}`],
+    ["fare", "Debits", hrMoney(sum(debits)), `${count(debits.length)} entries`, "Penalties and advances together"],
+    ["avg", "Penalties", hrMoney(sum(penalties)), `${count(penalties.length)} entries`, "Debits other than salary advances"],
+    ["rate", "Salary advances", hrMoney(sum(advances)), `${count(advances.length)} entries`, "Paid ahead of the salary"],
+    ["km", "Credits", hrMoney(sum(credits)), `${count(credits.length)} entries`, "Arrears and corrections"],
+    ["billed", "Net debit", hrMoney(sum(debits) - sum(credits)), "", "Debits less credits"],
+  ].map(([tone, label, value, line, note]) =>
+    `<div class="mis-card ${tone}"><span>${label}</span><b>${value}</b>${line ? `<em>${line}</em>` : ""}<small>${hrEsc(note)}</small></div>`).join("");
+}
+
+function dcFilter() { _dc.page = 1; dcRender(); }
+function dcFilterRender() { _dc.page = 1; dcRender(); }
+
+function dcRender() {
+  const rows = dcShown();
+  $("#dcCards").innerHTML = dcCards(rows);
+  const pages = Math.max(1, Math.ceil(rows.length / DC_PAGE_SIZE));
+  _dc.page = Math.min(Math.max(1, _dc.page), pages);
+  const first = (_dc.page - 1) * DC_PAGE_SIZE, shown = rows.slice(first, first + DC_PAGE_SIZE);
+  $("#dcCount").textContent = rows.length
+    ? `${first + 1}–${first + shown.length} of ${rows.length} entries${rows.length === _dc.rows.length ? "" : ` (${_dc.rows.length} in all)`}` : "";
+  $("#dcRows").innerHTML = shown.map(dcRow).join("") || `<tr><td colspan="10" class="hr-empty">${_dc.rows.length
+    ? "No entry matches. Press Clear filters to see them all." : "No debits or credits yet. Press Add debit or credit."}</td></tr>`;
+  dcPager(pages);
+  hrFilterMarks(FILTER_TABLES.dc);
+}
+
+function dcPager(pages) {
+  const page = _dc.page;
+  const go = (to, text, label, off) => `<button type="button" class="btn secondary sm" onclick="dcGoPage(${to})" aria-label="${label}"${off ? " disabled" : ""}>${text}</button>`;
+  const html = go(1, "« First", "First page", page <= 1) + go(page - 1, "‹ Previous", "Previous page", page <= 1) +
+    `<span>Page <b>${page}</b> of <b>${pages}</b></span>` + go(page + 1, "Next ›", "Next page", page >= pages) + go(pages, "Last »", "Last page", page >= pages);
+  $$(".dc-pager").forEach(pager => { pager.innerHTML = html; });
+}
+
+function dcGoPage(page) {
+  _dc.page = page;
+  dcRender();
+  $("#dcPane .ed-table-wrap").scrollTop = 0;
+}
+
+// ---- adding and changing an entry ----
+
+function dcLine(code) { return _dc.lookups.types.find(line => line.code === code) || null; }
+
+// The names on offer: the master's lines of the amount type and sub type picked, and the line an old entry has.
+function dcFillReasons(keep) {
+  const amountType = $("#dcAmountType").value, subType = $("#dcSubType").value, row = _dc.editing;
+  const lines = _dc.lookups.types.filter(line => line.active && line.amount_type === amountType && (!subType || line.sub_type === subType));
+  let options = '<option value="">Pick what it is for</option>' + lines.map(line =>
+    `<option value="${hrEsc(line.code)}">${hrEsc(line.name)}${line.sub_type === "Fixed" ? ` (${hrMoney(line.amount)})` : ""}</option>`).join("");
+  if (row && row.reason_code && row.amount_type === amountType && !lines.some(line => line.code === row.reason_code)) {
+    options += `<option value="${hrEsc(row.reason_code)}">${hrEsc(row.reason)} (as entered)</option>`;
+  }
+  $("#dcReason").innerHTML = options;
+  if (keep && [...$("#dcReason").options].some(option => option.value === keep)) $("#dcReason").value = keep;
+}
+
+function dcTypePicked() {
+  dcFillReasons($("#dcReason").value);
+  dcReasonPicked();
+}
+
+// A Fixed line fills its own amount and locks it; an entry kept as it was keeps the amount it has.
+function dcReasonPicked() {
+  const code = $("#dcReason").value, line = dcLine(code), row = _dc.editing;
+  const asEntered = !!row && code === row.reason_code;
+  const fixed = line ? line.sub_type === "Fixed" : asEntered && row.sub_type === "Fixed";
+  if (asEntered) $("#dcAmount").value = row.amount;
+  else if (line && line.sub_type === "Fixed") $("#dcAmount").value = line.amount;
+  else if ($("#dcAmount").readOnly) $("#dcAmount").value = "";
+  $("#dcAmount").readOnly = fixed;
+  const name = line ? line.name : asEntered ? row.reason : "";
+  $("#dcAdvanceBox").classList.toggle("hidden", name !== DC_SALARY_ADVANCE);
+}
+
+function dcDriverFound() {
+  const typed = $("#dcDriver").value.trim().toLowerCase();
+  return typed ? _dc.lookups.drivers.find(driver => dcDriverText(driver).toLowerCase() === typed || driver.id.toLowerCase() === typed) : null;
+}
+
+function dcEvidenceText() {
+  const row = _dc.editing, file = _dc.file;
+  $("#dcEvidenceText").textContent = file ? `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`
+    : row && row.evidence ? `Kept: ${row.evidence.name}. Choose another to replace it.`
+    : row && row.in_appsheet ? "This entry's photo is still in AppSheet. You can add one here." : "Nothing chosen yet.";
+}
+
+function dcOpen(id) {
+  const row = id ? _dc.rows.find(found => found.id === id) : null;
+  _dc.editing = row || null;
+  _dc.file = null;
+  $("#dcModalTitle").textContent = row ? `${row.amount_type}: ${row.driver_name}` : "New debit or credit";
+  $("#dcDate").value = row ? row.entry_at.slice(0, 10) : dcToday();
+  $("#dcDate").max = dcToday();
+  $("#dcBranch").value = row && _dc.lookups.branches.includes(row.branch) ? row.branch : _dc.lookups.branches[0];
+  const driver = row ? _dc.lookups.drivers.find(found => found.id === row.driver_id) : null;
+  $("#dcDriver").value = driver ? dcDriverText(driver) : row ? row.driver_name : "";
+  $("#dcAmountType").value = row ? row.amount_type : "Debit";
+  $("#dcSubType").value = "";
+  $("#dcAmount").readOnly = false;
+  $("#dcAmount").value = row ? row.amount : "";
+  dcFillReasons(row ? row.reason_code : "");
+  dcReasonPicked();
+  $("#dcAdvance").value = row ? row.advance_date : "";
+  $("#dcRemarks").value = row ? row.remarks : "";
+  ["#dcCamera", "#dcUpload"].forEach(input => { $(input).value = ""; });
+  $("#dcPreview").classList.add("hidden");
+  dcEvidenceText();
+  $("#dcDelete").classList.toggle("hidden", !row || !isAdmin());
+  $("#dcFormMessage").textContent = "";
+  $("#dcModal").classList.remove("hidden");
+  $("#dcDriver").focus();
+}
+
+function dcClose() {
+  ["#dcModal", "#dcMasterModal"].forEach(id => $(id).classList.add("hidden"));
+  _dc.editing = null;
+  _dc.file = null;
+  _dc.line = null;
+}
+
+// A phone photo is several MB: it is scaled down in the browser, so it is quick to send and within the limit.
+async function dcShrink(file) {
+  if (!file.type.startsWith("image/")) return file;
+  try {
+    const image = await createImageBitmap(file);
+    const scale = Math.min(1, DC_PHOTO_SIDE / Math.max(image.width, image.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(image.width * scale);
+    canvas.height = Math.round(image.height * scale);
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(done => canvas.toBlob(done, "image/jpeg", DC_PHOTO_QUALITY));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.[^.]*$/, "") + ".jpg", { type: "image/jpeg" });
+  } catch (error) { return file; }   // a photo the browser cannot draw is sent as it is
+}
+
+async function dcPicked(input) {
+  const picked = input.files[0], say = text => { $("#dcFormMessage").textContent = text || ""; };
+  if (!picked) return;
+  const file = await dcShrink(picked);
+  if (file.size > DC_MAX_BYTES) { say("The evidence must be 4 MB or smaller."); input.value = ""; return; }
+  _dc.file = file;
+  say("");
+  dcEvidenceText();
+  const preview = $("#dcPreview");
+  if (preview.src) URL.revokeObjectURL(preview.src);
+  preview.classList.toggle("hidden", !file.type.startsWith("image/"));
+  if (file.type.startsWith("image/")) preview.src = URL.createObjectURL(file);
+}
+
+function dcFormData() {
+  const row = _dc.editing, driver = dcDriverFound(), code = $("#dcReason").value, line = dcLine(code);
+  if (!$("#dcDate").value) throw new Error("Enter the date.");
+  // An old entry whose driver has left the master keeps the driver it has.
+  const sameDriver = row && !driver && $("#dcDriver").value.trim() === row.driver_name;
+  if (!driver && !sameDriver) throw new Error("Pick the driver from the list: drivers come from the driver master.");
+  if (!code) throw new Error("Pick what it is for.");
+  const amount = Number($("#dcAmount").value || 0);
+  const asEntered = row && code === row.reason_code && amount === row.amount;
+  if (!asEntered && !(line && line.sub_type === "Fixed") && (!Number.isInteger(amount) || amount <= 0)) {
+    throw new Error("Enter the amount: a whole number of rupees, more than 0.");
+  }
+  if (!row && !_dc.file) throw new Error("Attach the evidence: take a photo, or upload a photo or PDF.");
+  return { entry_date: $("#dcDate").value, branch: $("#dcBranch").value, driver_id: driver ? driver.id : row.driver_id,
+    reason_code: code, amount: Number.isInteger(amount) ? amount : 0, advance_date: $("#dcAdvance").value || null, remarks: $("#dcRemarks").value };
+}
+
+async function dcSave() {
+  const say = text => { $("#dcFormMessage").textContent = text || ""; }, row = _dc.editing;
+  const form = new FormData();
+  try { form.append("data", JSON.stringify(dcFormData())); } catch (error) { say(error.message); return; }
+  if (_dc.file) form.append("evidence", _dc.file, _dc.file.name);
+  $("#dcSaveBtn").disabled = true;
+  $("#dcSaveBtn").textContent = "Saving…";
+  try {
+    const saved = await api(row ? `${DC_API}/${row.id}` : DC_API, { method: row ? "PUT" : "POST", body: form });
+    dcClose();
+    await dcLoad();
+    if (!row) dcSay(`Saved: ${saved.amount_type.toLowerCase()} of ${hrMoney(saved.amount)} against ${saved.driver_name}.`, true);
+  } catch (error) { say(error.message); }
+  finally { $("#dcSaveBtn").disabled = false; $("#dcSaveBtn").textContent = "Save"; }
+}
+
+async function dcRemove() {
+  const row = _dc.editing;
+  if (!row || !window.confirm(`Remove this ${row.amount_type.toLowerCase()} of ${hrMoney(row.amount)} against ${row.driver_name}? This cannot be undone.`)) return;
+  try {
+    await api(`${DC_API}/${row.id}`, { method: "DELETE" });
+    dcClose();
+    await dcLoad();
+  } catch (error) { $("#dcFormMessage").textContent = error.message; }
+}
+
+async function dcEvidence(id, button) {
+  const tab = window.open("", "_blank");
+  button.disabled = true;
+  try {
+    const response = await fetch(`${DC_API}/${id}/evidence?inline=true`, { headers: authHeaders() });
+    if (!response.ok) throw new Error("Could not open the evidence. Refresh and try again.");
+    const url = URL.createObjectURL(await response.blob());
+    if (tab) tab.location.href = url; else window.location.assign(url);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (error) { if (tab) tab.close(); dcSay(error.message); }
+  finally { button.disabled = false; }
+}
+
+// ---- the debit credit master: everyone reads it, an admin changes it ----
+
+function dcMasterOpen() {
+  if (!_dc.lookups) return;
+  $("#dcMasterSub").textContent = isAdmin() ? "What a driver can be debited or credited for. A Fixed line carries its amount; a Not Fixed one is typed on the entry."
+    : "What a driver can be debited or credited for. Only an admin can change this list.";
+  $("#dcMasterAdd").classList.toggle("hidden", !isAdmin());
+  $("#dcMasterMessage").textContent = "";
+  dcMasterForm(false);
+  dcMasterRender();
+  $("#dcMasterModal").classList.remove("hidden");
+}
+
+function dcMasterRender() {
+  $("#dcMasterRows").innerHTML = _dc.lookups.types.map(line => `<tr class="${line.active ? "" : "dc-off"}">
+    <td>${hrEsc(line.code)}</td><td>${hrEsc(line.amount_type)}</td><td>${hrEsc(line.sub_type)}</td><td><b>${hrEsc(line.name)}</b></td>
+    <td class="num">${line.amount == null ? '<span class="ch-no">Typed</span>' : hrMoney(line.amount)}</td>
+    <td>${line.active ? "Yes" : '<span class="ch-no">No</span>'}</td>
+    <td>${isAdmin() ? `<button type="button" class="btn secondary xs" onclick="dcMasterEdit(this.dataset.code)" data-code="${hrEsc(line.code)}" aria-label="Edit ${hrEsc(line.name)}">Edit</button>` : ""}</td>
+  </tr>`).join("");
+}
+
+function dcMasterForm(open) {
+  $("#dcMasterForm").classList.toggle("hidden", !open);
+  $("#dcMasterSave").classList.toggle("hidden", !open);
+}
+
+function dcMasterSubPicked() {
+  const fixed = $("#dcmSubType").value === "Fixed";
+  $("#dcmAmount").disabled = !fixed;
+  if (!fixed) $("#dcmAmount").value = "";
+}
+
+function dcMasterEdit(code) {
+  const line = code ? dcLine(code) : null;
+  _dc.line = line;
+  $("#dcMasterLegend").textContent = line ? `Line ${line.code}` : "New line";
+  $("#dcmAmountType").value = line ? line.amount_type : "Debit";
+  $("#dcmSubType").value = line ? line.sub_type : "Fixed";
+  $("#dcmName").value = line ? line.name : "";
+  $("#dcmAmount").value = line && line.amount != null ? line.amount : "";
+  $("#dcmActive").value = !line || line.active ? "yes" : "no";
+  dcMasterSubPicked();
+  $("#dcMasterMessage").textContent = "";
+  dcMasterForm(true);
+  $("#dcmName").focus();
+}
+
+async function dcMasterSave() {
+  const say = text => { $("#dcMasterMessage").textContent = text || ""; }, line = _dc.line;
+  const fixed = $("#dcmSubType").value === "Fixed", amount = Number($("#dcmAmount").value || 0);
+  if ($("#dcmName").value.trim().length < 2) { say("Enter the name."); return; }
+  if (fixed && (!Number.isInteger(amount) || amount <= 0)) { say("A Fixed line needs its amount: a whole number of rupees."); return; }
+  const body = { amount_type: $("#dcmAmountType").value, sub_type: $("#dcmSubType").value, name: $("#dcmName").value,
+    amount: fixed ? amount : null, active: $("#dcmActive").value === "yes" };
+  $("#dcMasterSave").disabled = true;
+  try {
+    const saved = await api(line ? `${DC_API}/types/${encodeURIComponent(line.code)}` : `${DC_API}/types`,
+      { method: line ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    _dc.lookups.types = saved.types;
+    _dc.line = null;
+    dcMasterForm(false);
+    dcMasterRender();
+  } catch (error) { say(error.message); }
+  finally { $("#dcMasterSave").disabled = false; }
+}
+
+function dcListen() {
+  // A message about what was wrong goes as soon as the form is being corrected.
+  $("#dcModal").addEventListener("input", () => { $("#dcFormMessage").textContent = ""; });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && ["#dcModal", "#dcMasterModal"].some(id => !$(id).classList.contains("hidden"))) dcClose();
+  });
+}

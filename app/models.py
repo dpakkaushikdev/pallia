@@ -602,3 +602,56 @@ class EeeTaxiPlatformEarning(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EeeTaxiDebitCreditType(Base):
+    """One line of the debit credit master (EEE-Taxi -> Operations -> Driver Debit Credit): what a driver can be
+    debited or credited for. A Fixed line carries its amount; a Not Fixed one is typed on the entry."""
+    __tablename__ = "eee_taxi_debit_credit_types"
+
+    code: Mapped[str] = mapped_column(String(10), primary_key=True)
+    amount_type: Mapped[str] = mapped_column(String(10))     # "Debit" | "Credit"
+    sub_type: Mapped[str] = mapped_column(String(10))        # "Fixed" | "Not Fixed"
+    name: Mapped[str] = mapped_column(String(80))
+    amount: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EeeTaxiDriverEntry(Base):
+    """One debit or credit against a driver: a penalty, a salary advance, an arrear (EEE-Taxi -> Operations ->
+    Driver Debit Credit; ``app.services.eee_taxi_driver_entries``).
+
+    The driver is a Truein ID from the driver master; ``driver_code`` is the master's own Driver ID, which the
+    AppSheet rows came with. ``reason`` is the master line's name as it was when the entry was made. The
+    evidence is a photo or PDF, kept like a challan's proof (``proof_key`` in file storage, or ``proof_data``
+    when storage is off, deferred); ``source_evidence`` is the AppSheet file name of an imported row.
+    """
+    __tablename__ = "eee_taxi_driver_entries"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    entry_at: Mapped[datetime] = mapped_column(DateTime, index=True)       # the day (and time) it is for, IST
+    branch: Mapped[str] = mapped_column(String(40), default="")
+    driver_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    driver_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    driver_name: Mapped[str] = mapped_column(String(120), default="")
+    amount_type: Mapped[str] = mapped_column(String(10), index=True)
+    sub_type: Mapped[str] = mapped_column(String(10), default="")
+    reason_code: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    reason: Mapped[str] = mapped_column(String(80), default="", index=True)
+    amount: Mapped[int] = mapped_column(Integer, default=0)
+    advance_date: Mapped[date | None] = mapped_column(Date, nullable=True)   # a salary advance: the day it was given
+    remarks: Mapped[str] = mapped_column(String(500), default="")
+    entered_by_name: Mapped[str] = mapped_column(String(120), default="")   # AppSheet's "Select Name"
+    proof_name: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    proof_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    source_evidence: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    source: Mapped[str] = mapped_column(String(16), default="manual")       # "manual" | "appsheet"
+    source_id: Mapped[str | None] = mapped_column(String(40), nullable=True, unique=True)
+    created_by: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)

@@ -1,0 +1,151 @@
+"""EEE-Taxi -> Operations -> Driver Debit Credit: penalties, salary advances and credits against a driver."""
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import Response
+from pydantic import ValidationError
+from sqlalchemy.orm import Session
+
+from app.api.eee_taxi_documents import validate_file
+from app.database import get_db
+from app.models import EeeTaxiDriverEntry, User
+from app.services import file_store
+from app.services.auth import require_admin, require_permission
+from app.services.eee_taxi_driver_entries import (EntryIn, TypeIn, all_types, apply, drivers_by_id, lookups,
+                                                  row_response, save_type, type_response)
+from app.services.eee_taxi_driver_sync import sync_if_stale
+from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
+from app.services.eee_taxi_files import proof_bytes, shrink_image, store_proof
+
+router = APIRouter(prefix="/api/eee-taxi/driver-entries", tags=["eee-taxi"])
+_eee_user = require_permission("eee_taxi")
+MAX_EVIDENCE_BYTES = 4 * 1024 * 1024   # Vercel refuses a request over about 4.5 MB
+MAX_ROWS = 10_000
+
+
+def _drivers(db: Session) -> dict[str, DriverRow]:
+    sync_if_stale(db)
+    return drivers_by_id(get_driver_rows(db))
+
+
+def _row(db: Session, entry_id: str) -> EeeTaxiDriverEntry:
+    row = db.get(EeeTaxiDriverEntry, entry_id)
+    if row is None:
+        raise HTTPException(404, "That entry is no longer in the list.")
+    return row
+
+
+def _entry(data: str) -> EntryIn:
+    try:
+        return EntryIn.model_validate_json(data)
+    except ValidationError as exc:
+        message = str(exc.errors()[0].get("msg", "")).removeprefix("Value error, ")
+        raise HTTPException(400, message or "The entry could not be read.") from exc
+
+
+def _evidence(upload: UploadFile | None) -> tuple[bytes, str, str, str] | None:
+    """The evidence as (bytes, content type, suffix, file name), a photo shrunk to print size; None when none came."""
+    if upload is None:
+        return None
+    data = upload.file.read(MAX_EVIDENCE_BYTES + 1)
+    if not data:
+        return None
+    if len(data) > MAX_EVIDENCE_BYTES:
+        raise HTTPException(413, "The evidence must be 4 MB or smaller.")
+    content_type, suffix = validate_file(data)
+    if content_type != "application/pdf":
+        data, content_type, suffix = shrink_image(data, content_type, suffix)
+    name = "".join(ch for ch in (upload.filename or "").replace("\\", "/").split("/")[-1] if ord(ch) >= 32).strip()
+    stem = name.rsplit(".", 1)[0] if "." in name else name
+    return data, content_type, suffix, (stem or "evidence")[:200] + suffix
+
+
+def _save(db: Session, row: EeeTaxiDriverEntry, data: EntryIn, evidence, drivers: dict[str, DriverRow], user: User) -> list[str]:
+    try:
+        apply(row, data, drivers, {line.code: line for line in all_types(db)}, user.email)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    db.add(row)
+    db.flush()   # the evidence is kept under the row's id
+    if evidence is None:
+        return []
+    content, content_type, suffix, name = evidence
+    stale = store_proof(row, "driver-entries", content, content_type, suffix)
+    row.proof_name, row.proof_type = name, content_type
+    return stale
+
+
+@router.get("")
+def list_entries(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """Every entry, the newest first (the page filters, adds up and pages them)."""
+    drivers = _drivers(db)
+    rows = db.query(EeeTaxiDriverEntry).order_by(EeeTaxiDriverEntry.entry_at.desc(), EeeTaxiDriverEntry.created_at.desc()).limit(MAX_ROWS).all()
+    return {"rows": [row_response(row, drivers) for row in rows], "lookups": lookups(db, drivers)}
+
+
+@router.post("", status_code=201)
+def add_entry(data: str = Form(...), evidence: UploadFile | None = File(None), user: User = Depends(_eee_user),
+              db: Session = Depends(get_db)):
+    """A new debit or credit. It needs its evidence, a photo or a PDF."""
+    entry, file = _entry(data), _evidence(evidence)
+    if file is None:
+        raise HTTPException(400, "Attach the evidence: take a photo or upload a photo or PDF.")
+    drivers = _drivers(db)
+    row = EeeTaxiDriverEntry(source="manual", created_by=user.email)
+    _save(db, row, entry, file, drivers, user)
+    db.commit()
+    return row_response(row, drivers)
+
+
+@router.put("/{entry_id}")
+def change_entry(entry_id: str, data: str = Form(...), evidence: UploadFile | None = File(None),
+                 user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """Change an entry; evidence sent with it replaces the one kept."""
+    row, drivers = _row(db, entry_id), _drivers(db)
+    stale = _save(db, row, _entry(data), _evidence(evidence), drivers, user)
+    db.commit()
+    file_store.delete(stale)
+    return row_response(row, drivers)
+
+
+@router.delete("/{entry_id}", status_code=204)
+def remove_entry(entry_id: str, _: User = Depends(require_admin), db: Session = Depends(get_db)):
+    row = _row(db, entry_id)
+    stale = [row.proof_key] if row.proof_key else []
+    db.delete(row)
+    db.commit()
+    file_store.delete(stale)
+
+
+@router.get("/{entry_id}/evidence")
+def entry_evidence(entry_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    row = _row(db, entry_id)
+    if not row.proof_name:
+        raise HTTPException(404, "This entry has no evidence kept here.")
+    disposition = "inline" if inline else "attachment"
+    return Response(proof_bytes(row), media_type=row.proof_type or "application/octet-stream", headers={
+        "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(row.proof_name, safe='')}",
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+
+# ---- the debit credit master: read by everyone, changed by an admin ----
+
+def _save_type(db: Session, code: str | None, data: TypeIn, admin: User) -> dict:
+    try:
+        row = save_type(db, code, data, admin.email)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return {"saved": type_response(row), "types": [type_response(line) for line in all_types(db)]}
+
+
+@router.post("/types", status_code=201)
+def add_type(data: TypeIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return _save_type(db, None, data, admin)
+
+
+@router.put("/types/{code}")
+def change_type(code: str, data: TypeIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return _save_type(db, code, data, admin)
