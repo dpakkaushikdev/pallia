@@ -7,7 +7,10 @@ Rules, as HR gave them on 25 Nov 2026:
 
 - Base salary 20,000 a month; 21,000 for NIPS drivers (Truein ID EEED/VK/NIPS/...).
 - A 15-hour driver has 8 weekly offs a month, a 12-hour or 11-hour driver has 4.
-  The days to work are the days of the month less those offs (22/23 or 26/27).
+  The days to work are the days of the month less those offs (22/23 or 26/27;
+  20/21 or 24/25 in February). They are worked out in one place, ``_row``, and the
+  month's hours, the pay of an hour, the attendance incentive and the driver room
+  charge all follow from them (the user, 7 Dec 2026).
   The hours are those of the driver's category in Truein ("12 hours",
   "15 hours"), as HR asked on 2 Dec 2026. The shift is used only when the
   category names no hours ("Other", "Contract"), and the row then says so.

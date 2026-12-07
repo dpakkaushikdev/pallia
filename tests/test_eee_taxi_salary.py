@@ -1,7 +1,7 @@
 """HR salary sheet: pay for the hours a driver worked, from Truein's attendance summary."""
 import io
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -780,3 +780,26 @@ def test_the_driver_room_charge_is_a_whole_amount_and_empty_means_none():
     assert DriverRow(name="A", room_charge="Rs 1,500").room_charge == 1500
     with pytest.raises(ValueError):
         DriverRow(name="A", room_charge=-5)
+
+
+@pytest.mark.parametrize("first, last, days_12, days_15", [
+    (date(2026, 11, 1), date(2026, 11, 30), 26, 22),   # 30 days
+    (date(2026, 12, 1), date(2026, 12, 31), 27, 23),   # 31 days
+    (date(2027, 2, 1), date(2027, 2, 28), 24, 20),     # February
+    (date(2028, 2, 1), date(2028, 2, 29), 25, 21),     # February of a leap year
+])
+def test_the_days_of_the_month_decide_the_days_to_work_everywhere(first, last, days_12, days_15):
+    after = last + timedelta(days=1)
+
+    def row(category, days, present):
+        driver = _driver().model_copy(update={"room_charge": 1500})
+        return salary_sheet([_attendance(present=present, category=category)], [driver], SHIFTS, first, last, after)["rows"][0]
+
+    for category, hours, days in (("12 hours", 12, days_12), ("11 hours", 11, days_12), ("15 hours", 15, days_15)):
+        full, half = row(category, days, days), row(category, days, days / 2)
+        # Days to work, the month's hours, the pay of an hour, the attendance incentive and the room charge all follow.
+        assert (full["target_days"], full["month_hours"]) == (days, days * hours)
+        assert full["hour_rate"] == round(20000 / (days * hours), 2)
+        assert (full["attendance_pay"], full["incentive_status"], full["room_charge"]) == (20000, "Earned", 1500)
+        assert (half["attendance_pay"], half["incentive_status"], half["room_charge"]) == (10000, "Not earned", 750)
+
