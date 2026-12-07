@@ -13,7 +13,7 @@ from app.models import EeeTaxiDriverEntry, User
 from app.services import eee_taxi_salary_months as salary_months
 from app.services import file_store
 from app.services.auth import require_admin, require_permission
-from app.services.eee_taxi_driver_entries import (MAINTENANCE, EntryIn, TypeIn, all_types, apply, drivers_by_id, lookups,
+from app.services.eee_taxi_driver_entries import (OWN_SECTIONS, SECTIONS, EntryIn, TypeIn, all_types, apply, drivers_by_id, lookups,
                                                   row_response, save_type, status_of, type_response, why_closed)
 from app.services.eee_taxi_driver_sync import sync_if_stale
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
@@ -63,8 +63,9 @@ def _evidence(upload: UploadFile | None) -> tuple[bytes, str, str, str] | None:
 
 
 def _section(section: str) -> str:
-    """The page asking: "maintenance" for Maintenance -> Maintenance Debit, "" for Operations -> Driver Debit Credit."""
-    if section not in ("", MAINTENANCE):
+    """The page asking: "maintenance" for Maintenance -> Maintenance Debit, "uniform" for Operations -> Uniform & Kit,
+    "" for Operations -> Driver Debit Credit."""
+    if section not in SECTIONS:
         raise HTTPException(400, "That page is not known.")
     return section
 
@@ -89,8 +90,8 @@ def _save(db: Session, row: EeeTaxiDriverEntry, data: EntryIn, evidence, drivers
 def list_entries(section: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db)):
     """Every entry of the page asking, the newest first (the page filters, adds up and pages them)."""
     drivers = _drivers(db)
-    mine = EeeTaxiDriverEntry.section == MAINTENANCE if _section(section) else or_(
-        EeeTaxiDriverEntry.section.is_(None), EeeTaxiDriverEntry.section != MAINTENANCE)
+    mine = EeeTaxiDriverEntry.section == section if _section(section) else or_(
+        EeeTaxiDriverEntry.section.is_(None), EeeTaxiDriverEntry.section.notin_(OWN_SECTIONS))
     rows = db.query(EeeTaxiDriverEntry).filter(mine).order_by(EeeTaxiDriverEntry.entry_at.desc(), EeeTaxiDriverEntry.created_at.desc()).limit(MAX_ROWS).all()
     return {"rows": [row_response(row, drivers) for row in rows], "lookups": lookups(db, drivers)}
 

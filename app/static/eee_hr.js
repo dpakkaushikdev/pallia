@@ -164,6 +164,7 @@ function hrRow(row) {
     <td class="num">${row.debit ? `<b>${hrMoney(row.debit)}</b><span class="hr-sub hr-nosalary">${hrEsc(row.debit_list)}</span>` : "–"}</td>
     <td class="num">${row.salary_advance ? `<b>${hrMoney(row.salary_advance)}</b><span class="hr-sub hr-nosalary">${hrEsc(row.salary_advance_list)}</span>` : "–"}</td>
     <td class="num">${row.maintenance_debit ? `<b>${hrMoney(row.maintenance_debit)}</b><span class="hr-sub hr-nosalary">${hrEsc(row.maintenance_debit_list)}</span>` : "–"}</td>
+    <td class="num">${row.uniform_debit ? `<b>${hrMoney(row.uniform_debit)}</b><span class="hr-sub hr-nosalary">${hrEsc(row.uniform_debit_list)}</span>` : "–"}</td>
     <td class="num">${row.credit ? `<b>${hrMoney(row.credit)}</b><span class="hr-sub">${hrEsc(row.credit_list)}</span>` : "–"}</td>
     <td class="num">${row.room_charge ? `<b>${hrMoney(row.room_charge)}</b><span class="hr-sub hr-nosalary">of ${hrMoney(row.room_charge_month)} a month</span>` : "–"}</td>
     <td class="num"><b>${hrMoney(row.net_pay)}</b></td>
@@ -213,6 +214,7 @@ function hrRender() {
     ["", "Credit", hrMoney(totals.credit || 0)],
     [totals.challan_debit ? "check" : "", "Challan debit", hrMoney(totals.challan_debit || 0)],
     [totals.maintenance_debit ? "check" : "", "Maintenance debit", hrMoney(totals.maintenance_debit || 0)],
+    [totals.uniform_debit ? "check" : "", "Uniform and kit debit", hrMoney(totals.uniform_debit || 0)],
     [totals.salary_advance ? "check" : "", "Salary advance (HR)", hrMoney(totals.salary_advance || 0)],
     [totals.room_charge ? "check" : "", "Driver room charge", hrMoney(totals.room_charge || 0)],
     ["total", "Net pay", hrMoney(totals.net_pay)],
@@ -221,7 +223,7 @@ function hrRender() {
       sheet.missed_punches_read ? totals.missed_punches : "–"],
   ].map(([cls, label, value]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b></div>`).join("");
   $("#hrCount").textContent = rows.length === sheet.rows.length ? `${rows.length} people` : `${rows.length} of ${sheet.rows.length} people`;
-  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="22" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
+  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="23" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
   hrFilterMarks();
 }
 
@@ -281,7 +283,7 @@ function hrSubmitOpen() {
   const sheet = _hr.sheet;
   if (!sheet || !sheet.can_submit) return;
   $("#hrSubmitTitle").textContent = `Submit ${hrMonthText(sheet.from.slice(0, 7))} salary`;
-  $("#hrSubmitWhat").textContent = `Net pay ${hrMoney(sheet.totals.net_pay)} for ${sheet.totals.drivers} drivers, after challans of ${hrMoney(sheet.totals.challan_debit || 0)}, debits of ${hrMoney(sheet.totals.debit || 0)}, salary advances of ${hrMoney(sheet.totals.salary_advance || 0)}, maintenance debits of ${hrMoney(sheet.totals.maintenance_debit || 0)}, credits of ${hrMoney(sheet.totals.credit || 0)} and room charges of ${hrMoney(sheet.totals.room_charge || 0)}.`;
+  $("#hrSubmitWhat").textContent = `Net pay ${hrMoney(sheet.totals.net_pay)} for ${sheet.totals.drivers} drivers, after challans of ${hrMoney(sheet.totals.challan_debit || 0)}, debits of ${hrMoney(sheet.totals.debit || 0)}, salary advances of ${hrMoney(sheet.totals.salary_advance || 0)}, maintenance debits of ${hrMoney(sheet.totals.maintenance_debit || 0)}, uniform and kit debits of ${hrMoney(sheet.totals.uniform_debit || 0)}, credits of ${hrMoney(sheet.totals.credit || 0)} and room charges of ${hrMoney(sheet.totals.room_charge || 0)}.`;
   $("#hrSubmitFile").value = "";
   $("#hrSubmitMessage").textContent = "";
   $("#hrSubmitModal").classList.remove("hidden");

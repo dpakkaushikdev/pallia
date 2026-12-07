@@ -68,7 +68,7 @@ def test_the_form_is_given_the_drivers_and_the_debit_credit_master(client):
     assert [driver["id"] for driver in body["lookups"]["drivers"]] == ["EEED/VK/9002", "EEED/VK/9001"]   # by name
     assert len(body["lookups"]["types"]) == len(DEFAULT_TYPES)
     assert body["lookups"]["types"][10] == {"code": NO_UNIFORM, "amount_type": "Debit", "sub_type": "Fixed", "name": "No Uniform",
-                                            "amount": 200, "active": True, "affects_quality": False, "maintenance": False}
+                                            "amount": 200, "active": True, "affects_quality": False, "maintenance": False, "section": ""}
     # Debits of 200 and the salary advance do not cost the quality incentive; the other debits do; no credit does.
     costly = {line["name"] for line in body["lookups"]["types"] if line["affects_quality"]}
     assert {"Duty Declined", "Drinking", "Vehicle Cleanliness", "Maintenance"} <= costly
@@ -175,7 +175,7 @@ def test_only_an_admin_changes_the_debit_credit_master_and_a_line_switched_off_i
                  url=f"{API}/{used['id']}", photo=False)
 
     assert (refused.status_code, added.status_code, twice.status_code, no_amount.status_code) == (403, 201, 400, 400)
-    assert code == "1025" and (used["reason"], used["amount"]) == ("Mobile On Duty", 300)
+    assert code == "1026" and (used["reason"], used["amount"]) == ("Mobile On Duty", 300)
     assert off.status_code == 200 and after.status_code == 400
     assert kept.status_code == 200 and (kept.json()["amount"], kept.json()["remarks"]) == (300, "Still the old amount")
 
@@ -267,4 +267,27 @@ def test_a_maintenance_debit_is_entered_on_its_own_page_and_taken_in_its_debit_m
     other_page = _send(client, headers, _data(), "put", f"{API}/{first['id']}", photo=False)
     assert (moved.status_code, moved.json()["debit_month"]) == (200, "2027-02")
     assert (other_page.status_code, "Maintenance Debit" in other_page.json()["detail"]) == (400, True)
+
+
+def test_a_uniform_and_kit_debit_has_its_own_page_under_operations(client):
+    headers, uniform = _headers(client), API + "?section=uniform"
+    kit = _data(reason_code="1025", amount=2500, debit_month="2027-01", remarks="2 shirts, 2 pants, medical box 900")
+
+    wrong_page = _send(client, headers, kit)
+    on_maintenance = _send(client, headers, kit, url=API + "?section=maintenance")
+    unknown = _send(client, headers, kit, url=API + "?section=cash")
+    saved = _send(client, headers, kit, url=uniform)
+
+    assert [found.status_code for found in (wrong_page, on_maintenance, unknown, saved)] == [400, 400, 400, 201]
+    assert "Uniform & Kit" in wrong_page.json()["detail"] and "Uniform & Kit" in on_maintenance.json()["detail"]
+    row = saved.json()
+    assert (row["reason"], row["amount"], row["section"], row["debit_month"]) == ("Uniform & Kit", 2500, "uniform", "2027-01")
+    here = client.get(uniform, headers=headers).json()
+    assert len(here["rows"]) == 1 and client.get(API, headers=headers).json()["rows"] == []
+    assert client.get(API + "?section=maintenance", headers=headers).json()["rows"] == []
+    line = next(found for found in here["lookups"]["types"] if found["code"] == "1025")
+    assert (line["section"], line["affects_quality"]) == ("uniform", False)   # a charge for the kit, not a penalty
+    with SessionLocal() as db:
+        month = entries_by_driver(db, "2027-01")
+    assert [(entry["amount"], entry["kind"]) for entry in month["EEEDVK9001"]] == [(2500, "uniform")]
 

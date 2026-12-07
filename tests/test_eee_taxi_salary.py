@@ -363,7 +363,7 @@ def test_totals_add_up_and_a_range_across_two_months_is_refused():
 
     assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "ot_pay": 0, "revenue_share": 0, "quality": 0, "senior": 0, "top": 0,
                                "incentive": 3000, "total": 33000, "challan_debit": 0, "debit": 0, "credit": 0, "debit_penalty": 0, "debit_operation_advance": 0, "salary_advance": 0,
-                               "maintenance_debit": 0, "room_charge": 0, "net_pay": 33000, "to_check": 0,
+                               "maintenance_debit": 0, "uniform_debit": 0, "room_charge": 0, "net_pay": 33000, "to_check": 0,
                                "missed_punches": 0}
     with pytest.raises(ValueError, match="one month"):
         salary_sheet([], [], SHIFTS, date(2026, 10, 25), date(2026, 11, 5), date(2026, 12, 1))
@@ -810,6 +810,7 @@ def test_salary_advance_and_maintenance_debit_are_columns_of_their_own_beside_th
                               {**_entry(2, "Debit", "Salary Advance", 2500), "kind": "salary_advance"},
                               {**_entry(3, "Debit", "Operation Advance", 270), "kind": "operation_advance"},
                               {**_entry(4, "Debit", "Maintenance", 3000), "kind": "maintenance"},
+                              {**_entry(6, "Debit", "Uniform & Kit", 1600), "kind": "uniform"},
                               {**_entry(5, "Credit", "Arrear", 600), "kind": "credit"}]}
 
     sheet = salary_sheet([_attendance(present=26)], [_driver()], SHIFTS, NOV_1, NOV_30, date(2026, 12, 1), entries=entries)
@@ -818,8 +819,9 @@ def test_salary_advance_and_maintenance_debit_are_columns_of_their_own_beside_th
     for found in (row, totals):
         # Debit is the debits of Driver Debit Credit: the penalty and the operation advance.
         assert (found["debit"], found["debit_penalty"], found["debit_operation_advance"]) == (470, 200, 270)
-        assert (found["salary_advance"], found["maintenance_debit"], found["credit"]) == (2500, 3000, 600)
+        assert (found["salary_advance"], found["maintenance_debit"], found["uniform_debit"], found["credit"]) == (2500, 3000, 1600, 600)
     assert (row["debit_list"], row["salary_advance_list"], row["maintenance_debit_list"]) == (
         "No Uniform (200), Operation Advance (270)", "Salary Advance (2500)", "Maintenance (3000)")
-    assert row["net_pay"] == row["total"] - 470 - 2500 - 3000 + 600
+    assert row["uniform_debit_list"] == "Uniform & Kit (1600)"
+    assert row["net_pay"] == row["total"] - 470 - 2500 - 3000 - 1600 + 600
 

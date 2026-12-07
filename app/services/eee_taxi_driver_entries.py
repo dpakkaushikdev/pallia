@@ -37,6 +37,13 @@ SMALL_PENALTY = 200   # a debit line of this amount does not cost the quality in
 # salary of their debit month, as challans are (the user, 7 Dec 2026). The master lines that start as such:
 MAINTENANCE = "maintenance"
 MAINTENANCE_CODES = ("1001", "1002", "1006", "1017", "1020")   # Third, Second, First Accident, Accident/Incident, Maintenance
+# The uniform and kit a driver is charged for (the user, 7 Dec 2026): entered in Operations -> Uniform & Kit, which
+# is to grow into the issue register and the inventory. Taken from the salary of its debit month too.
+UNIFORM, UNIFORM_LINE = "uniform", "Uniform & Kit"
+# The pages with entries of their own, each with a debit month; "" is Driver Debit Credit, dated entries.
+OWN_SECTIONS = (MAINTENANCE, UNIFORM)
+SECTIONS = ("", *OWN_SECTIONS)
+PAGES = {"": "Operations, Driver Debit Credit", MAINTENANCE: "Maintenance, Maintenance Debit", UNIFORM: "Operations, Uniform & Kit"}
 ON_SALARY, TO_RECOVER = "salary", "recover"   # how a submitted salary dealt with an entry
 SETTLED, RECOVERABLE, OPEN = "settled", "recoverable", "open"
 # The debit credit master as AppSheet had it on 7 Dec 2026: (code, debit or credit, fixed or not, name, amount).
@@ -53,7 +60,7 @@ DEFAULT_TYPES = (
     ("1019", DEBIT, NOT_FIXED, SALARY_ADVANCE, None),   # 1018 was Challan: challans are debited by the challan register
     ("1020", DEBIT, NOT_FIXED, "Maintenance", None), ("1021", CREDIT, NOT_FIXED, "Adjustment Against A Wrong Entry", None),
     ("1022", DEBIT, NOT_FIXED, "Half Day Deduction", None), ("1023", CREDIT, NOT_FIXED, "Arrear", None),
-    ("1024", DEBIT, NOT_FIXED, OPERATION_ADVANCE, None),
+    ("1024", DEBIT, NOT_FIXED, OPERATION_ADVANCE, None), ("1025", DEBIT, NOT_FIXED, UNIFORM_LINE, None),
 )
 
 
@@ -106,7 +113,16 @@ class TypeIn(BaseModel):
     amount: int | None = Field(default=None, ge=1, le=MAX_AMOUNT)
     active: bool = True
     affects_quality: bool = False
-    maintenance: bool = False   # read only when a line is added: a line does not change sides afterwards
+    # The page the line belongs to. Read only when a line is added: a line does not change pages afterwards.
+    section: str = Field(default="", max_length=16)
+    maintenance: bool = False   # the older form of section "maintenance", still taken
+
+    @field_validator("section")
+    @classmethod
+    def a_known_page(cls, value: str) -> str:
+        if value not in SECTIONS:
+            raise ValueError("That page is not known.")
+        return value
 
     @field_validator("amount_type")
     @classmethod
@@ -133,7 +149,11 @@ class TypeIn(BaseModel):
 def quality_default(amount_type: str, name: str, amount: int | None) -> bool:
     """Whether a line starts as costing the quality incentive: every debit but those of 200 (the user, 7 Dec
     2026). An advance, HR's or a dispatcher's, is not a penalty, so it starts at No (my reading)."""
-    return amount_type == DEBIT and amount != SMALL_PENALTY and name not in ADVANCES
+    return amount_type == DEBIT and amount != SMALL_PENALTY and name not in ADVANCES and name != UNIFORM_LINE
+
+
+def _seed_section(code: str, name: str) -> str | None:
+    return MAINTENANCE if code in MAINTENANCE_CODES else UNIFORM if name == UNIFORM_LINE else None
 
 
 def ensure_types(db: Session) -> None:
@@ -143,7 +163,7 @@ def ensure_types(db: Session) -> None:
     for code, amount_type, sub_type, name, amount in DEFAULT_TYPES:
         db.add(EeeTaxiDebitCreditType(code=code, amount_type=amount_type, sub_type=sub_type, name=name, amount=amount,
                                       active=True, affects_quality=quality_default(amount_type, name, amount),
-                                      maintenance=code in MAINTENANCE_CODES,
+                                      maintenance=code in MAINTENANCE_CODES, section=_seed_section(code, name),
                                       updated_by="AppSheet list"))
     db.commit()
 
@@ -156,7 +176,7 @@ def all_types(db: Session) -> list[EeeTaxiDebitCreditType]:
 def type_response(row: EeeTaxiDebitCreditType) -> dict:
     return {"code": row.code, "amount_type": row.amount_type, "sub_type": row.sub_type, "name": row.name,
             "amount": row.amount, "active": row.active, "affects_quality": bool(row.affects_quality),
-            "maintenance": bool(row.maintenance)}
+            "maintenance": row.section == MAINTENANCE, "section": row.section or ""}
 
 
 def save_type(db: Session, code: str | None, data: TypeIn, editor: str) -> EeeTaxiDebitCreditType:
@@ -168,7 +188,10 @@ def save_type(db: Session, code: str | None, data: TypeIn, editor: str) -> EeeTa
         raise ValueError(f"{data.name} is already in the master under {data.amount_type}.")
     if code is None:
         number = max([FIRST_CODE - 1, *(int(line.code) for line in lines if line.code.isdigit())]) + 1
-        row = EeeTaxiDebitCreditType(code=str(number), maintenance=data.maintenance and data.amount_type == DEBIT)
+        section = data.section or (MAINTENANCE if data.maintenance else "")
+        if section and data.amount_type != DEBIT:
+            raise ValueError("Only a debit can be added here.")
+        row = EeeTaxiDebitCreditType(code=str(number), section=section or None, maintenance=section == MAINTENANCE)
         db.add(row)
     else:
         row = next((line for line in lines if line.code == code), None)
@@ -204,15 +227,12 @@ def _amount_for(row: EeeTaxiDriverEntry, data: EntryIn, line: EeeTaxiDebitCredit
     return data.amount
 
 
-_WHERE_MAINTENANCE, _WHERE_OTHERS = "Maintenance, Maintenance Debit", "Operations, Driver Debit Credit"
-
-
 def _month_text(month: str) -> str:
     return date.fromisoformat(month + "-01").strftime("%B %Y")
 
 
 def _check_debit_month(month: str | None, before: str | None, locked_months: set[str]) -> None:
-    """A maintenance debit's debit month, when it is set or changed: an open salary month, as for a challan."""
+    """The debit month of a maintenance or uniform debit, when it is set or changed: an open salary month, as for a challan."""
     if not month or month == before:
         return
     if month < FIRST_OPEN_MONTH:
@@ -226,14 +246,14 @@ def apply(row: EeeTaxiDriverEntry, data: EntryIn, drivers: dict[str, DriverRow],
           editor: str, locked_months: set[str] = frozenset(), section: str = "") -> None:
     """Put the form's values on ``row`` (new when it has no id yet). Raises ``ValueError`` with a message.
     ``locked_months`` are the months whose salary is submitted: an entry can no longer be dated into one.
-    ``section`` is the page saving it: MAINTENANCE for Maintenance Debit, "" for Driver Debit Credit."""
-    new, maintenance = not row.created_at, section == MAINTENANCE
-    if not new and (row.section == MAINTENANCE) != maintenance:
-        raise ValueError("This entry is changed on its own page: " + (_WHERE_MAINTENANCE if row.section == MAINTENANCE else _WHERE_OTHERS) + ".")
+    ``section`` is the page saving it (a key of PAGES): "" for Driver Debit Credit."""
+    new, own = not row.created_at, section in OWN_SECTIONS
+    if not new and (row.section or "") != section:
+        raise ValueError(f"This entry is changed on its own page: {PAGES.get(row.section or '', PAGES[''])}.")
     if not new and status_of(row) != OPEN:
         raise ValueError(f"{why_closed(row)}: it can no longer be changed.")
     month = data.entry_date.isoformat()[:7]
-    if maintenance:
+    if own:
         _check_debit_month(data.debit_month, None if new else row.debit_month, locked_months)
     elif new or month_of(row) != month:
         if month < FIRST_OPEN_MONTH:
@@ -250,9 +270,8 @@ def apply(row: EeeTaxiDriverEntry, data: EntryIn, drivers: dict[str, DriverRow],
     line = lines.get(data.reason_code)
     if (line is None or not line.active) and not same_reason:
         raise ValueError("Pick what it is for from the list: it comes from the debit credit master.")
-    if line is not None and not same_reason and bool(line.maintenance) != maintenance:
-        raise ValueError(f"{line.name} is " + ("a maintenance debit: enter it in " + _WHERE_MAINTENANCE if line.maintenance
-                                               else "not a maintenance debit: enter it in " + _WHERE_OTHERS) + ".")
+    if line is not None and not same_reason and (line.section or "") != section:
+        raise ValueError(f"{line.name} is entered in {PAGES.get(line.section or '', PAGES[''])}.")
     if data.entry_date > now_ist().date():
         raise ValueError("The date cannot be in the future.")
     amount = _amount_for(row, data, line, same_reason)
@@ -266,7 +285,7 @@ def apply(row: EeeTaxiDriverEntry, data: EntryIn, drivers: dict[str, DriverRow],
         row.amount_type, row.sub_type, row.reason = line.amount_type, line.sub_type, line.name
     row.reason_code, row.amount, row.branch, row.remarks = data.reason_code, amount, data.branch, data.remarks
     row.advance_date = (data.advance_date or data.entry_date) if row.reason in ADVANCES else None
-    row.section, row.debit_month = (MAINTENANCE, data.debit_month) if maintenance else (None, None)
+    row.section, row.debit_month = (section, data.debit_month) if own else (None, None)
     clock = row.entry_at.time() if row.entry_at else now_ist().time()
     row.entry_at = datetime.combine(data.entry_date, clock)
     row.updated_by, row.updated_at = editor, datetime.utcnow()
@@ -305,7 +324,7 @@ def lookups(db: Session, drivers: dict[str, DriverRow]) -> dict:
 def month_of(row: EeeTaxiDriverEntry) -> str:
     """The salary month an entry belongs to ("2026-11"): the month of its date, or for a maintenance debit its
     debit month ("" while it has none: it is then in no salary yet)."""
-    if row.section == MAINTENANCE:
+    if row.section in OWN_SECTIONS:
         return row.debit_month or ""
     return row.entry_at.strftime("%Y-%m")
 
@@ -324,14 +343,14 @@ def status_of(row: EeeTaxiDriverEntry) -> str:
 # What a debit is, for the salary sheet's breakup of its Debit column (the user, 7 Dec 2026: "if it included salary
 # advance then it should show separately ... even if showing combined show the breakup").
 PENALTY, SALARY_ADVANCE_KIND, OPERATION_ADVANCE_KIND, CREDIT_KIND = "penalty", "salary_advance", "operation_advance", "credit"
-DEBIT_KINDS = (PENALTY, SALARY_ADVANCE_KIND, OPERATION_ADVANCE_KIND, MAINTENANCE)
+DEBIT_KINDS = (PENALTY, SALARY_ADVANCE_KIND, OPERATION_ADVANCE_KIND, MAINTENANCE, UNIFORM)
 
 
 def kind_of(amount_type: str, reason: str, section: str | None) -> str:
     if amount_type == CREDIT:
         return CREDIT_KIND
-    if section == MAINTENANCE:
-        return MAINTENANCE
+    if section in OWN_SECTIONS:
+        return section
     return {SALARY_ADVANCE: SALARY_ADVANCE_KIND, OPERATION_ADVANCE: OPERATION_ADVANCE_KIND}.get(reason, PENALTY)
 
 
@@ -353,8 +372,8 @@ def entries_by_driver(db: Session, month: str) -> dict[str, list[dict]]:
     after = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
     rows = db.query(EeeTaxiDriverEntry.id, EeeTaxiDriverEntry.driver_id, EeeTaxiDriverEntry.amount_type, EeeTaxiDriverEntry.reason,
                     EeeTaxiDriverEntry.amount, EeeTaxiDriverEntry.entry_at, EeeTaxiDriverEntry.reason_code, EeeTaxiDriverEntry.section).filter(
-        or_(and_(EeeTaxiDriverEntry.section == MAINTENANCE, EeeTaxiDriverEntry.debit_month == month),
-            and_(or_(EeeTaxiDriverEntry.section.is_(None), EeeTaxiDriverEntry.section != MAINTENANCE),
+        or_(and_(EeeTaxiDriverEntry.section.in_(OWN_SECTIONS), EeeTaxiDriverEntry.debit_month == month),
+            and_(or_(EeeTaxiDriverEntry.section.is_(None), EeeTaxiDriverEntry.section.notin_(OWN_SECTIONS)),
                  EeeTaxiDriverEntry.entry_at >= datetime.combine(first, time.min), EeeTaxiDriverEntry.entry_at < datetime.combine(after, time.min))),
         or_(EeeTaxiDriverEntry.settled_as.is_(None), EeeTaxiDriverEntry.settled_as != TO_RECOVER, EeeTaxiDriverEntry.settled_in.isnot(None)),
     ).order_by(EeeTaxiDriverEntry.entry_at)

@@ -38,6 +38,7 @@ const HR_COLUMNS = [
   // HR's salary advances and the debits of Maintenance -> Maintenance Debit have columns of their own.
   { key: "dcadvance", name: "Salary advance", head: "Salary<br>advance", number: true, money: true, values: row => [row.salary_advance || 0] },
   { key: "dcmaint", name: "Maintenance debit", head: "Maintenance<br>debit", number: true, money: true, values: row => [row.maintenance_debit || 0] },
+  { key: "dcuniform", name: "Uniform and kit debit", head: "Uniform<br>and kit", number: true, money: true, values: row => [row.uniform_debit || 0] },
   { key: "dccredit", name: "Credit", number: true, money: true, values: row => [row.credit || 0] },
   // The rent of a driver living in the driver room, for the days present. A sheet kept before this column has none.
   { key: "room", name: "Room charge", head: "Room<br>charge", number: true, money: true, values: row => [row.room_charge || 0] },

@@ -235,6 +235,9 @@ def _migrate_existing_db() -> None:
                 conn.execute(text("ALTER TABLE eee_taxi_debit_credit_types ADD COLUMN maintenance BOOLEAN NOT NULL DEFAULT FALSE"))
                 conn.execute(text("UPDATE eee_taxi_debit_credit_types SET maintenance = TRUE WHERE amount_type = 'Debit' "
                                   "AND code IN ('1001', '1002', '1006', '1017', '1020')"))
+            if "section" not in existing:
+                conn.execute(text("ALTER TABLE eee_taxi_debit_credit_types ADD COLUMN section VARCHAR(16)"))
+                conn.execute(text("UPDATE eee_taxi_debit_credit_types SET section = 'maintenance' WHERE maintenance = TRUE"))
             if "affects_quality" not in existing:
                 conn.execute(text("ALTER TABLE eee_taxi_debit_credit_types ADD COLUMN affects_quality BOOLEAN NOT NULL DEFAULT FALSE"))
                 # The user, 7 Dec 2026: debits of 200 do not cost the quality incentive, the other debits do.

@@ -103,7 +103,7 @@ def main(argv: list[str]) -> int:
         placed = sum(1 for row in found if row["driver_id"] and id_key(row["driver_id"]) in in_master)
         # A maintenance debit (accident, maintenance) belongs to Maintenance -> Maintenance Debit. AppSheet has no
         # debit month, so it starts as the month of the entry's date; one changed in the web app is left alone.
-        maintenance = {line.code: line.name for line in all_types(db) if line.maintenance}
+        maintenance = {line.code: line.name for line in all_types(db) if line.section == MAINTENANCE}
         for row in found:
             if row["amount_type"] == DEBIT and maintenance.get(row["reason_code"]) == row["reason"]:
                 row["section"], row["debit_month"] = MAINTENANCE, row["entry_at"].strftime("%Y-%m")

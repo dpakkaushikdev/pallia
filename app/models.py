@@ -619,6 +619,9 @@ class EeeTaxiDebitCreditType(Base):
     affects_quality: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     # A maintenance line (accidents, maintenance): entered in Maintenance -> Maintenance Debit, not in Debit Credit.
     maintenance: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # The page a line belongs to: "maintenance", "uniform", or empty for Driver Debit Credit. ``maintenance``
+    # above is the older form of the same and is kept in step.
+    section: Mapped[str | None] = mapped_column(String(16), nullable=True)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 

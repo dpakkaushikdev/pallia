@@ -34,21 +34,37 @@ const DC_COLUMNS = [
   { key: "by", name: "Entered by", head: "Entered<br>by", values: row => [row.entered_by] },
 ];
 
+// The words of each page. "" is Driver Debit Credit; the others have entries of their own, each with a debit month.
+const DC_TAIL = " A new debit needs its evidence: a photo or a PDF. It is taken from the salary of its debit month, as a challan is, and is marked Debited when HR submits that salary; with no debit month it is taken from no salary yet. If the driver has no pay on that salary, or has left, it is Recoverable.";
+const DC_PAGES = {
+  "": { add: "Add debit or credit", master: "Debit credit master", loading: "Getting the debits and credits…",
+    none: "No debits or credits yet. Press Add debit or credit.", fresh: "New debit or credit" },
+  maintenance: { add: "Add maintenance debit", master: "Maintenance debit master", loading: "Getting the maintenance debits…",
+    none: "No maintenance debits yet. Press Add maintenance debit.", fresh: "New maintenance debit", total: "Maintenance debits",
+    about: "Accident and maintenance debits against a driver. The driver comes from the driver master and what it is for from the maintenance debit master." + DC_TAIL,
+    masterSub: "The accident and maintenance debits. A Fixed line carries its amount; a Not Fixed one is typed on the entry. Quality incentive Yes: a debit under the line costs the driver the quality incentive of its debit month." },
+  uniform: { add: "Add uniform or kit debit", master: "Uniform and kit master", loading: "Getting the uniform and kit debits…",
+    none: "No uniform or kit debits yet. Press Add uniform or kit debit.", fresh: "New uniform or kit debit", total: "Uniform and kit debits",
+    about: "What a driver is charged for the uniform and kit given to him (shirts, pants, medical box, jacket), such as on leaving within six months. Write the items in the remarks. Issuing uniform and keeping its stock will be added to this page later." + DC_TAIL,
+    masterSub: "What a driver can be charged for under uniform and kit. A Fixed line carries its amount; a Not Fixed one is typed on the entry." },
+};
 function dcMaintenance() { return _dc.section === "maintenance"; }
-function dcApi(path = "") { return `${DC_API}${path}${dcMaintenance() ? "?section=maintenance" : ""}`; }
+function dcOwn() { return _dc.section !== ""; }
+function dcWords() { return DC_PAGES[_dc.section] || DC_PAGES[""]; }
+function dcApi(path = "") { return `${DC_API}${path}${_dc.section ? `?section=${_dc.section}` : ""}`; }
 // The master's lines of this page: the maintenance lines on Maintenance Debit, the others on Driver Debit Credit.
-function dcLines() { return _dc.lookups.types.filter(line => !!line.maintenance === dcMaintenance()); }
+function dcLines() { return _dc.lookups.types.filter(line => (line.section || "") === _dc.section); }
 function dcMonthText(month) { return month ? `${DC_MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}` : ""; }
 
 // The words and boxes that differ between the two pages.
 function dcMode() {
-  const maintenance = dcMaintenance();
-  $("#dcAddBtn").textContent = maintenance ? "Add maintenance debit" : "Add debit or credit";
-  $("#dcMasterBtn").textContent = maintenance ? "Maintenance debit master" : "Debit credit master";
-  $("#dcMasterTitle").textContent = maintenance ? "Maintenance debit master" : "Debit credit master";
-  $("#dcTypeBox").classList.toggle("hidden", maintenance);
-  $("#dcDebitMonthBox").classList.toggle("hidden", !maintenance);
-  $("#dcmAmountType").disabled = maintenance;
+  const own = dcOwn(), words = dcWords();
+  $("#dcAddBtn").textContent = words.add;
+  $("#dcMasterBtn").textContent = words.master;
+  $("#dcMasterTitle").textContent = words.master;
+  $("#dcTypeBox").classList.toggle("hidden", own);
+  $("#dcDebitMonthBox").classList.toggle("hidden", !own);
+  $("#dcmAmountType").disabled = own;
 }
 
 function dcInit(section = "") {
@@ -92,7 +108,7 @@ function dcToday() {
 
 async function dcLoad() {
   $("#dcPane").classList.add("mis-loading");
-  $("#dcLoaderText").textContent = dcMaintenance() ? "Getting the maintenance debits…" : "Getting the debits and credits…";
+  $("#dcLoaderText").textContent = dcWords().loading;
   const section = _dc.section;
   try {
     const body = await api(dcApi());
@@ -120,8 +136,7 @@ function dcFillLists() {
     $("#dcMonth").innerHTML = '<option value="">All months</option>' +
       DC_MONTHS.map((name, i) => `<option value="${String(i + 1).padStart(2, "0")}">${name}</option>`).join("");
   }
-  $("#dcAbout").textContent = dcMaintenance() ? "Accident and maintenance debits against a driver. The driver comes from the driver master and "
-    + "what it is for from the maintenance debit master. A new debit needs its evidence: a photo or a PDF. It is taken from the salary of its debit month, as a challan is, and is marked Debited when HR submits that salary; with no debit month it is taken from no salary yet. If the driver has no pay on that salary it becomes Recoverable."
+  $("#dcAbout").textContent = dcOwn() ? dcWords().about
     : "Penalties, salary advances and credits against a driver. The driver comes from the driver master and "
     + "what it is for from the debit credit master. A new entry needs its evidence: a photo or a PDF. An entry comes off or goes on the salary of the month it is dated in, and is marked Debited or Credited when HR submits that salary. If the driver has no pay on that salary (Daily Rental, left, not on the sheet) it becomes Recoverable.";
 }
@@ -151,7 +166,7 @@ function dcSalaryText(row) {
 
 function dcSalaryCell(row) {
   const month = `${dcMonthText(row.salary_month || row.entry_at.slice(0, 7))} salary`;
-  if (row.section === "maintenance" && row.status === "open") {
+  if (row.section && row.status === "open") {
     return `<span class="ch-no">${dcSalaryText(row)}</span>` + (row.debit_month ? `<span class="hr-sub">Debit month ${hrEsc(dcMonthText(row.debit_month))}</span>`
       : '<span class="hr-sub hr-nosalary">No debit month yet</span>');
   }
@@ -197,15 +212,16 @@ function dcCard([tone, label, value, line, note]) {
   return `<div class="mis-card ${tone}"><span>${label}</span><b>${value}</b>${line ? `<em>${line}</em>` : ""}<small>${hrEsc(note)}</small></div>`;
 }
 
-function dcMaintenanceCards(rows, period) {
+function dcOwnCards(rows, period) {
   const sum = list => list.reduce((total, row) => total + row.amount, 0), count = n => `${n.toLocaleString("en-IN")} entries`;
   const upkeep = rows.filter(row => row.reason === "Maintenance"), accidents = rows.filter(row => row.reason !== "Maintenance");
   const debited = rows.filter(row => row.status === "settled"), recover = rows.filter(row => row.status === "recoverable");
   const waiting = rows.filter(row => row.status === "open" && row.debit_month), unset = rows.filter(row => row.status === "open" && !row.debit_month);
   return [
-    ["lead", "Maintenance debits", hrMoney(sum(rows)), count(rows.length), period],
-    ["fare", "Accidents", hrMoney(sum(accidents)), count(accidents.length), "First, second, third accident and accident or incident"],
-    ["avg", "Maintenance", hrMoney(sum(upkeep)), count(upkeep.length), "Damage and repairs charged to the driver"],
+    ["lead", dcWords().total, hrMoney(sum(rows)), count(rows.length), period],
+    ...(dcMaintenance() ? [
+      ["fare", "Accidents", hrMoney(sum(accidents)), count(accidents.length), "First, second, third accident and accident or incident"],
+      ["avg", "Maintenance", hrMoney(sum(upkeep)), count(upkeep.length), "Damage and repairs charged to the driver"]] : []),
     ["km", "Debited", hrMoney(sum(debited)), count(debited.length), "Taken from a submitted salary"],
     ["rate", "Not debited yet", hrMoney(sum(waiting)), count(waiting.length), unset.length ? `And ${unset.length} with no debit month (${hrMoney(sum(unset))})` : "Waiting for the salary of their debit month"],
     ["billed", "Recoverable", hrMoney(sum(recover)), count(recover.length), "The driver had no pay to take it from, or has left: to be recovered"],
@@ -221,7 +237,7 @@ function dcCards(rows) {
   const year = $("#dcYear").value, month = $("#dcMonth").value;
   const period = month ? `${DC_MONTHS[Number(month) - 1]} ${year || "(every year)"}` : year || "All years";
   const filtered = Object.keys(_dc.filters).length || $("#dcSearch").value.trim() ? ", filtered" : "";
-  if (dcMaintenance()) return dcMaintenanceCards(rows, `${period}${filtered}`);
+  if (dcOwn()) return dcOwnCards(rows, `${period}${filtered}`);
   return [
     ["lead", "Entries", count(rows.length), "", `${period}${filtered}`],
     ["fare", "Debits", hrMoney(sum(debits)), `${count(debits.length)} entries`, "Penalties and advances together"],
@@ -246,7 +262,7 @@ function dcRender() {
   $("#dcCount").textContent = rows.length
     ? `${first + 1}–${first + shown.length} of ${rows.length} entries${rows.length === _dc.rows.length ? "" : ` (${_dc.rows.length} in all)`}` : "";
   $("#dcRows").innerHTML = shown.map(dcRow).join("") || `<tr><td colspan="11" class="hr-empty">${_dc.rows.length
-    ? "No entry matches. Press Clear filters to see them all." : dcMaintenance() ? "No maintenance debits yet. Press Add maintenance debit." : "No debits or credits yet. Press Add debit or credit."}</td></tr>`;
+    ? "No entry matches. Press Clear filters to see them all." : dcWords().none}</td></tr>`;
   dcPager(pages);
   hrFilterMarks(FILTER_TABLES.dc);
 }
@@ -316,7 +332,7 @@ function dcOpen(id) {
   const row = id ? _dc.rows.find(found => found.id === id) : null;
   _dc.editing = row || null;
   _dc.file = null;
-  $("#dcModalTitle").textContent = row ? `${dcMaintenance() ? row.reason : row.amount_type}: ${row.driver_name}` : dcMaintenance() ? "New maintenance debit" : "New debit or credit";
+  $("#dcModalTitle").textContent = row ? `${dcOwn() ? row.reason : row.amount_type}: ${row.driver_name}` : dcWords().fresh;
   $("#dcDebitMonth").value = row ? row.debit_month : dcToday().slice(0, 7);
   $("#dcDate").value = row ? row.entry_at.slice(0, 10) : dcToday();
   $("#dcDate").max = dcToday();
@@ -396,7 +412,7 @@ function dcFormData() {
   if (!row && !_dc.file) throw new Error("Attach the evidence: take a photo, or upload a photo or PDF.");
   return { entry_date: $("#dcDate").value, branch: $("#dcBranch").value, driver_id: driver ? driver.id : row.driver_id,
     reason_code: code, amount: Number.isInteger(amount) ? amount : 0, advance_date: $("#dcAdvance").value || null,
-    debit_month: dcMaintenance() ? $("#dcDebitMonth").value || null : null, remarks: $("#dcRemarks").value };
+    debit_month: dcOwn() ? $("#dcDebitMonth").value || null : null, remarks: $("#dcRemarks").value };
 }
 
 async function dcSave() {
@@ -442,7 +458,7 @@ async function dcEvidence(id, button) {
 
 function dcMasterOpen() {
   if (!_dc.lookups) return;
-  $("#dcMasterSub").textContent = dcMaintenance() ? "The accident and maintenance debits. A Fixed line carries its amount; a Not Fixed one is typed on the entry. Quality incentive Yes: a debit under the line costs the driver the quality incentive of its debit month." + (isAdmin() ? "" : " Only an admin can change this list.")
+  $("#dcMasterSub").textContent = dcOwn() ? dcWords().masterSub + (isAdmin() ? "" : " Only an admin can change this list.")
     : isAdmin() ? "What a driver can be debited or credited for. A Fixed line carries its amount; a Not Fixed one is typed on the entry. Quality incentive Yes: a debit under the line costs the driver that month's quality incentive."
     : "What a driver can be debited or credited for. Only an admin can change this list.";
   $("#dcMasterAdd").classList.toggle("hidden", !isAdmin());
@@ -496,7 +512,7 @@ async function dcMasterSave() {
   if (fixed && (!Number.isInteger(amount) || amount <= 0)) { say("A Fixed line needs its amount: a whole number of rupees."); return; }
   const body = { amount_type: $("#dcmAmountType").value, sub_type: $("#dcmSubType").value, name: $("#dcmName").value,
     amount: fixed ? amount : null, active: $("#dcmActive").value === "yes",
-    affects_quality: $("#dcmAmountType").value === "Debit" && $("#dcmQuality").value === "yes", maintenance: dcMaintenance() };
+    affects_quality: $("#dcmAmountType").value === "Debit" && $("#dcmQuality").value === "yes", section: _dc.section };
   $("#dcMasterSave").disabled = true;
   try {
     const saved = await api(line ? `${DC_API}/types/${encodeURIComponent(line.code)}` : `${DC_API}/types`,

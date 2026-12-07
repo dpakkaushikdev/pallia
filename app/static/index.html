@@ -2536,12 +2536,12 @@
 </div>
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_mis.js?v=20261203-4"></script>
-<script src="/static/eee_hr_filter.js?v=20261207-3"></script>
-<script src="/static/eee_hr.js?v=20261207-6"></script>
+<script src="/static/eee_hr_filter.js?v=20261207-4"></script>
+<script src="/static/eee_hr.js?v=20261207-7"></script>
 <script src="/static/eee_hr_attendance.js?v=20261204-1"></script>
 <script src="/static/eee_challans.js?v=20261204-2"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
-<script src="/static/eee_ops.js?v=20261207-7"></script>
+<script src="/static/eee_ops.js?v=20261207-8"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
 <script>
@@ -2759,6 +2759,12 @@ function openPageFromAddress() {
     maintOpen(tabId === "eee-challans" ? "challan" : hrPage);
     return true;
   }
+  if (tabId === "eee-operations") {
+    if (!$("#opsGroupParent")) return false;
+    if (OPS_SECTIONS[hrPage] !== undefined) _opsPage = hrPage;
+    switchTab(tabId);
+    return true;
+  }
   if (tabId === "eee-hr") {
     if (!$("#hrGroupParent")) return false;
     if (hrPage) _hr.tab = hrPage;
@@ -2966,7 +2972,9 @@ function addHrPages(parent, nav) {
 
 // Operations has pages of its own too, listed under it in the sidebar as HR's are. Each opens the Operations
 // pane; with one page so far, the pane is that page.
-const OPS_PAGES = [["debit-credit", "Driver Debit Credit"]];
+const OPS_PAGES = [["debit-credit", "Driver Debit Credit"], ["uniform-kit", "Uniform & Kit"]];
+const OPS_SECTIONS = { "debit-credit": "", "uniform-kit": "uniform" };   // the entries each page shows (eee_ops.js)
+let _opsPage = OPS_PAGES[0][0];
 function addOpsPages(parent, nav) {
   parent.id = "opsGroupParent";
   parent.classList.add("sb-group-sub");
@@ -2976,8 +2984,8 @@ function addOpsPages(parent, nav) {
   pages.className = "sb-sub-nav sb-hr-nav";
   pages.id = "opsSubNav";
   OPS_PAGES.forEach(([name, label]) => {
-    const page = sidebarLink("sb-sub-item sb-hr-item", `eee-operations/${name}`, () => switchTab("eee-operations"));
-    page.dataset.tab = "eee-operations";
+    const page = sidebarLink("sb-sub-item sb-hr-item", `eee-operations/${name}`, () => { _opsPage = name; switchTab("eee-operations"); });
+    page.dataset.ops = name;
     page.textContent = label;
     pages.appendChild(page);
   });
@@ -2985,7 +2993,8 @@ function addOpsPages(parent, nav) {
   parent.addEventListener("click", () => {
     const open = !pages.classList.contains("open");
     opsPagesOpen(open);
-    if (open && !$("#pane-eee-operations").classList.contains("active")) switchTab("eee-operations");
+    // The pane may be showing Maintenance Debit: then it is not Operations that is open.
+    if (open && (_maintPage || !$("#pane-eee-operations").classList.contains("active"))) switchTab("eee-operations");
   });
 }
 
@@ -3064,17 +3073,19 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "eee-challans" && !maintPage) maintPage = "challan";
   _maintPage = maintPage;
   $$(".sb-item").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
-  $$(".sb-sub-item").forEach(b => b.classList.toggle("active", maintPage ? b.dataset.maint === maintPage : !b.dataset.maint && b.dataset.tab === tabId));
+  $$(".sb-sub-item").forEach(b => b.classList.toggle("active", maintPage ? b.dataset.maint === maintPage
+    : b.dataset.ops ? tabId === "eee-operations" && b.dataset.ops === _opsPage : !b.dataset.maint && b.dataset.tab === tabId));
   $$(".tab-pane").forEach(p => p.classList.remove("active"));
   const pane = $(`#pane-${tabId}`);
   if (pane) pane.classList.add("active");
   if (maintPage) pageAddress(`eee-maintenance/${maintPage}`);
-  else if (tabId === "eee-operations") pageAddress(`eee-operations/${OPS_PAGES[0][0]}`);
+  else if (tabId === "eee-operations") pageAddress(`eee-operations/${_opsPage}`);
   else if (tabId !== "eee-hr") pageAddress(tabId);   // HR's own pages set theirs in hrTab
 
   const def = TAB_DEFS.find(t => t.id === tabId);
   const eeeDef = EEE_SUB_DEFS.find(t => t.id === tabId);
   if (maintPage) $("#contentTitle").textContent = `EEE-Taxi — Maintenance — ${MAINT_PAGES.find(([name]) => name === maintPage)[1]}`;
+  else if (tabId === "eee-operations") $("#contentTitle").textContent = `EEE-Taxi — Operations — ${OPS_PAGES.find(([name]) => name === _opsPage)[1]}`;
   else if (def) $("#contentTitle").textContent = def.label;
   else if (eeeDef) $("#contentTitle").textContent = eeeDef.label;
 
@@ -3116,7 +3127,7 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "eee-document-history") edHistoryLoad();
   if (tabId === "eee-hr") { hrInit(); hrPagesOpen(true); hrTab(_hr.tab); }
   if (tabId === "eee-challans") chInit();
-  if (tabId === "eee-operations") { if (!maintPage) opsPagesOpen(true); dcInit(maintPage === "debit" ? "maintenance" : ""); }
+  if (tabId === "eee-operations") { if (!maintPage) opsPagesOpen(true); dcInit(maintPage === "debit" ? "maintenance" : maintPage ? "" : OPS_SECTIONS[_opsPage]); }
   if (tabId === "eee-revenue") drInit();
 }
 
