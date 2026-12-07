@@ -138,6 +138,23 @@ def test_changing_an_entry_keeps_its_evidence_and_only_an_admin_removes_it(clien
     assert client.get(API, headers=headers).json()["rows"] == []
 
 
+def test_a_minus_amount_is_not_taken_and_an_admin_removes_a_wrong_entry_instead(client):
+    headers, admin = _headers(client), _headers(client, "ops-admin@test.com", UserRole.ADMIN)
+    with SessionLocal() as db:   # as AppSheet had them: a minus debit undoing a penalty
+        db.add(EeeTaxiDriverEntry(id="minus-entry", entry_at=datetime.combine(TODAY, datetime.min.time()), branch="Vasant Kunj",
+                                  driver_id="EEED/VK/9001", driver_name="TEST DRIVER", amount_type="Debit", sub_type="Fixed",
+                                  reason_code="1008", reason="Duty Declined", amount=-1000, source="appsheet", created_by="AppSheet load"))
+        db.commit()
+
+    typed = _send(client, headers, _data(reason_code=MAINTENANCE, amount=-500))
+    saved_again = _send(client, headers, _data(reason_code="1008", amount=-1000), method="put", url=f"{API}/minus-entry", photo=False)
+    removed = client.delete(f"{API}/minus-entry", headers=admin)
+
+    assert typed.status_code == 400 and saved_again.status_code == 400
+    assert saved_again.json()["detail"] == "A minus amount is not taken. To undo a wrong entry, an admin removes it."
+    assert removed.status_code == 204
+
+
 def test_only_an_admin_changes_the_debit_credit_master_and_a_line_switched_off_is_not_offered(client):
     headers, admin = _headers(client), _headers(client, "ops-admin@test.com", UserRole.ADMIN)
     line = {"amount_type": "Debit", "sub_type": "Fixed", "name": "Mobile On Duty", "amount": 300, "active": True}
@@ -163,7 +180,7 @@ def test_appsheet_rows_are_added_once_and_a_row_changed_here_is_left_alone(clien
     headers = _headers(client)
     values = {"source_id": "7b3a0b32", "entry_at": datetime(2026, 12, 7, 10, 12, 8), "branch": "Vasant Kunj",
               "driver_id": "EEED/VK/9001", "driver_code": "d1", "driver_name": "TEST DRIVER", "amount_type": "Debit",
-              "sub_type": "Fixed", "reason_code": "1014", "reason": "Chewing tobocco & Smoking", "amount": -200,
+              "sub_type": "Fixed", "reason_code": "1014", "reason": "Chewing tobocco & Smoking", "amount": 150,
               "advance_date": None, "remarks": "Cab no -7247", "entered_by_name": "Munesh Singh",
               "source_evidence": "Driver Debit_Images/7b3a0b32.Evidence.044303.jpg"}
     gone = {**values, "source_id": "old00001", "driver_id": None, "driver_code": "x9", "driver_name": "LEFT LONG AGO",
@@ -175,7 +192,7 @@ def test_appsheet_rows_are_added_once_and_a_row_changed_here_is_left_alone(clien
         db.commit()
     rows = {row["reason"]: row for row in client.get(API, headers=headers).json()["rows"]}
     old = rows["Chewing tobocco & Smoking"]
-    edited = _send(client, headers, _data(reason_code="1014", amount=-200, remarks="Checked"), method="put",
+    edited = _send(client, headers, _data(reason_code="1014", amount=150, remarks="Checked"), method="put",
                    url=f"{API}/{old['id']}", photo=False)
     with SessionLocal() as db:
         third = import_rows(db, [{**values, "remarks": "From the sheet again"}], "AppSheet load")
@@ -183,8 +200,8 @@ def test_appsheet_rows_are_added_once_and_a_row_changed_here_is_left_alone(clien
 
     assert first == {"added": 2, "updated": 0, "same": 0, "left_alone": 0}
     assert second == {"added": 0, "updated": 1, "same": 1, "left_alone": 0}
-    assert (old["amount"], old["remarks"], old["entered_by"], old["evidence"], old["in_appsheet"]) == (-200, "Cab no 7247", "Munesh Singh", None, True)
+    assert (old["amount"], old["remarks"], old["entered_by"], old["evidence"], old["in_appsheet"]) == (150, "Cab no 7247", "Munesh Singh", None, True)
     assert rows["Bench"]["issues"] == ["Driver not in the driver master"] and rows["Bench"]["driver_name"] == "LEFT LONG AGO"
-    assert edited.status_code == 200 and (edited.json()["amount"], edited.json()["remarks"]) == (-200, "Checked")
+    assert edited.status_code == 200 and (edited.json()["amount"], edited.json()["remarks"]) == (150, "Checked")
     assert third == {"added": 0, "updated": 0, "same": 0, "left_alone": 1}
     assert date.fromisoformat(old["entry_at"][:10]) == date(2026, 12, 7)

@@ -246,13 +246,8 @@ def _challan_counts(challan: dict) -> bool:
 
 def _penalties(entries: list[dict]) -> list[dict]:
     """The driver's penalties of the month that cost the quality incentive: debits under a line of the debit
-    credit master marked Yes. A minus entry (a penalty taken back) cancels one of the same line: a line counts
-    only when its entries add up to more than nothing."""
-    by_reason: dict[str, int] = {}
-    for entry in entries:
-        if entry.get("quality"):
-            by_reason[entry["reason"]] = by_reason.get(entry["reason"], 0) + entry["amount"]
-    return [{"reason": reason, "amount": amount} for reason, amount in by_reason.items() if amount > 0]
+    credit master marked Yes. A wrong one is removed by an admin; a minus entry does not take it back."""
+    return [{"reason": entry["reason"], "amount": entry["amount"]} for entry in entries if entry.get("quality") and entry["amount"] > 0]
 
 
 def _quality(group: str, attendance: str, challans: list[dict] | None, full_month: bool,
@@ -567,7 +562,7 @@ def salary_workbook(sheet: dict) -> bytes:
                  "Debit and Credit: the entries of Operations, Driver Debit Credit dated in this month (penalties, salary "
                  "advances, credits). Net pay = Total - Challan debit - Debit + Credit.",
                  "A debit under a line of the debit credit master marked 'Quality incentive: Yes' costs the month's quality "
-                 "incentive, unless a minus entry of the same line takes it back."):
+                 "incentive. A wrong entry is removed by an admin."):
         about.append([line])
     about.column_dimensions["A"].width = 110
     out = io.BytesIO()

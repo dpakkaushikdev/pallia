@@ -207,6 +207,9 @@ def apply(row: EeeTaxiDriverEntry, data: EntryIn, drivers: dict[str, DriverRow],
     if data.entry_date > now_ist().date():
         raise ValueError("The date cannot be in the future.")
     amount = _amount_for(row, data, line, same_reason)
+    if amount < 0:
+        # The user, 7 Dec 2026: a wrong entry is removed by an admin, not undone with a minus one.
+        raise ValueError("A minus amount is not taken. To undo a wrong entry, an admin removes it.")
     if driver is not None:
         row.driver_id, row.driver_name, row.driver_code = driver.truein_id, driver.name, driver.driver_id or row.driver_code
     if line is not None and not (same_reason and row.source != "manual" and row.reason != line.name):

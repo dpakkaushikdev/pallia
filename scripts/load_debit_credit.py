@@ -5,7 +5,7 @@
 
 A row is known by its AppSheet ID, so the script can be run again: it adds the new rows, brings the ones it
 added before up to date, leaves alone a row a person has since changed in the web app, and never removes
-anything. The photos are not in the workbook (only their file names, which are kept on the row).
+anything. A minus amount dated from November 2026 on is left out. The photos are not in the workbook (only their file names, which are kept on the row).
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from datetime import date, datetime, time
 from openpyxl import load_workbook
 
 from app.database import SessionLocal, engine, init_db
-from app.services.eee_taxi_driver_entries import AMOUNT_TYPES, MAX_AMOUNT, import_rows
+from app.services.eee_taxi_driver_entries import AMOUNT_TYPES, FIRST_OPEN_MONTH, MAX_AMOUNT, import_rows
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_mis import id_key
 
@@ -71,6 +71,10 @@ def read_rows(path: str, drivers: list[DriverRow]) -> tuple[list[dict], list[str
             problems.append(f"{source_id}: left out, the amount {amount:,.0f} is not a real one (remarks: {_text(remarks, 60)})")
             continue
         day = day.date() if isinstance(day, datetime) else day
+        if amount < 0 and day.isoformat()[:7] >= FIRST_OPEN_MONTH:
+            # Minus entries are no longer taken (the user, 7 Dec 2026); the older ones stay as history.
+            problems.append(f"{source_id}: left out, a minus amount {amount:,.0f} on {day:%d %b %Y} (a wrong entry is removed, not undone with a minus one)")
+            continue
         code = _text(row.get("Name"), 10)
         truein_id, name = _driver(_text(row.get("Driver"), 40), sheet_drivers, by_code, by_id)
         found.append({

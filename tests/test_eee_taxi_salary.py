@@ -676,7 +676,7 @@ def test_the_months_debits_and_credits_come_off_and_go_on_the_pay():
     assert sheet["entries_left"] == {"count": 2, "ids": ["e5", "e6"], "debit": 200, "credit": 300}
 
 
-def test_a_penalty_marked_in_the_master_costs_the_quality_incentive_unless_it_is_taken_back():
+def test_a_penalty_marked_in_the_master_costs_the_quality_incentive_and_a_minus_entry_does_not_take_it_back():
     def sheet_for(*entries):
         return salary_sheet([_attendance(present=26)], [_driver()], SHIFTS, NOV_1, NOV_30, date(2026, 12, 1), challans={},
                             entries={"EEEDVK9001": list(entries)})["rows"][0]
@@ -691,7 +691,8 @@ def test_a_penalty_marked_in_the_master_costs_the_quality_incentive_unless_it_is
     assert (clean["quality_status"], clean["quality"], clean["penalties"]) == ("Earned", 2000, 0)
     assert (fined["quality_status"], fined["quality"], fined["penalties"]) == ("Not earned", 0, 1)
     assert fined["quality_note"] == "1 penalty this month: Duty Declined (1000)" and fined["debit"] == 1200
-    assert (taken_back["quality_status"], taken_back["quality"], taken_back["debit"]) == ("Earned", 2000, 0)
+    # A wrong penalty is removed by an admin: a minus entry lowers the Debit but does not give the incentive back.
+    assert (taken_back["quality_status"], taken_back["quality"], taken_back["debit"]) == ("Not earned", 0, 0)
 
 
 def test_submitting_the_salary_marks_the_months_entries_debited_and_locks_them(client):

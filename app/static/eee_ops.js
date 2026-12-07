@@ -324,6 +324,7 @@ function dcFormData() {
   if (!driver && !sameDriver) throw new Error("Pick the driver from the list: drivers come from the driver master.");
   if (!code) throw new Error("Pick what it is for.");
   const amount = Number($("#dcAmount").value || 0);
+  if (amount < 0) throw new Error("A minus amount is not taken. To undo a wrong entry, an admin removes it.");
   const asEntered = row && code === row.reason_code && amount === row.amount;
   if (!asEntered && !(line && line.sub_type === "Fixed") && (!Number.isInteger(amount) || amount <= 0)) {
     throw new Error("Enter the amount: a whole number of rupees, more than 0.");
