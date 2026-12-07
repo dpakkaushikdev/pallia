@@ -206,16 +206,14 @@ function hrRender() {
     ["", sheet.full_month ? "Senior driver incentive" : "Senior driver incentive (whole month only)", hrMoney(totals.senior)],
     ["", sheet.full_month ? "Top revenue incentive" : "Top revenue incentive (whole month only)", hrMoney(totals.top)],
     ["", "Total", hrMoney(totals.total)],
-    [totals.challan_debit ? "check" : "", "Challan debit", hrMoney(totals.challan_debit || 0)],
+    // The order the user set on 7 Dec 2026: Debit, Credit, Challan debit, Maintenance debit, Salary advance, Room
+    // charge, Net pay. Debit is the debits of Driver Debit Credit (penalties and operation advances); HR's salary
+    // advances and the debits of Maintenance -> Maintenance Debit are cards of their own.
     [totals.debit ? "check" : "", "Debit", hrMoney(totals.debit || 0)],
-    // Debit is the debits of Driver Debit Credit (penalties and operation advances). HR's salary advances and the
-    // debits of Maintenance -> Maintenance Debit are cards of their own. A sheet kept before this has only Debit.
-    ...(totals.salary_advance === undefined ? [] : [
-      ["", "of it: penalties", hrMoney(totals.debit_penalty)],
-      ["", "of it: operation advance", hrMoney(totals.debit_operation_advance)],
-      [totals.salary_advance ? "check" : "", "Salary advance (HR)", hrMoney(totals.salary_advance)],
-      [totals.maintenance_debit ? "check" : "", "Maintenance debit", hrMoney(totals.maintenance_debit)]]),
     ["", "Credit", hrMoney(totals.credit || 0)],
+    [totals.challan_debit ? "check" : "", "Challan debit", hrMoney(totals.challan_debit || 0)],
+    [totals.maintenance_debit ? "check" : "", "Maintenance debit", hrMoney(totals.maintenance_debit || 0)],
+    [totals.salary_advance ? "check" : "", "Salary advance (HR)", hrMoney(totals.salary_advance || 0)],
     [totals.room_charge ? "check" : "", "Driver room charge", hrMoney(totals.room_charge || 0)],
     ["total", "Net pay", hrMoney(totals.net_pay)],
     ["check", "Drivers to check", totals.to_check],
