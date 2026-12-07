@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.api.eee_taxi_documents import validate_file
 from app.database import get_db
 from app.models import EeeTaxiDriverEntry, User
+from app.services import eee_taxi_salary_months as salary_months
 from app.services import file_store
 from app.services.auth import require_admin, require_permission
 from app.services.eee_taxi_driver_entries import (EntryIn, TypeIn, all_types, apply, drivers_by_id, lookups,
@@ -62,7 +63,7 @@ def _evidence(upload: UploadFile | None) -> tuple[bytes, str, str, str] | None:
 
 def _save(db: Session, row: EeeTaxiDriverEntry, data: EntryIn, evidence, drivers: dict[str, DriverRow], user: User) -> list[str]:
     try:
-        apply(row, data, drivers, {line.code: line for line in all_types(db)}, user.email)
+        apply(row, data, drivers, {line.code: line for line in all_types(db)}, user.email, salary_months.locked_months(db))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     db.add(row)
@@ -111,6 +112,8 @@ def change_entry(entry_id: str, data: str = Form(...), evidence: UploadFile | No
 @router.delete("/{entry_id}", status_code=204)
 def remove_entry(entry_id: str, _: User = Depends(require_admin), db: Session = Depends(get_db)):
     row = _row(db, entry_id)
+    if row.settled_in:
+        raise HTTPException(400, f"This entry is in the submitted salary of {row.entry_at:%B %Y}: it cannot be removed.")
     stale = [row.proof_key] if row.proof_key else []
     db.delete(row)
     db.commit()

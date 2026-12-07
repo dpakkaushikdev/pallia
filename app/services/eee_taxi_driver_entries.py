@@ -2,11 +2,13 @@
 
 It takes over the AppSheet form of the same name. An entry names a driver from the driver master and a line
 of the debit credit master (what it is for). A Fixed line carries its own amount; a Not Fixed one is typed.
-Each new entry needs its evidence (a photo or a PDF). The salary sheet does not read these yet.
+Each new entry needs its evidence (a photo or a PDF). The entries dated in a month come off (debits) or go on
+(credits) that month's salary; submitting the salary settles them: Debited, Credited.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from collections import defaultdict
+from datetime import date, datetime, time, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.orm import Session
@@ -165,9 +167,15 @@ def _amount_for(row: EeeTaxiDriverEntry, data: EntryIn, line: EeeTaxiDebitCredit
 
 
 def apply(row: EeeTaxiDriverEntry, data: EntryIn, drivers: dict[str, DriverRow], lines: dict[str, EeeTaxiDebitCreditType],
-          editor: str) -> None:
-    """Put the form's values on ``row`` (new when it has no id yet). Raises ``ValueError`` with a message."""
+          editor: str, locked_months: set[str] = frozenset()) -> None:
+    """Put the form's values on ``row`` (new when it has no id yet). Raises ``ValueError`` with a message.
+    ``locked_months`` are the months whose salary is submitted: an entry can no longer be dated into one."""
     new = not row.created_at
+    if row.settled_in:
+        raise ValueError(f"This entry is in the submitted salary of {row.entry_at:%B %Y}: it can no longer be changed.")
+    month = data.entry_date.isoformat()[:7]
+    if month in locked_months and (new or month_of(row) != month):
+        raise ValueError(f"The salary of {data.entry_date:%B %Y} is already submitted: date the entry in a month still open.")
     same_driver = not new and id_key(data.driver_id) == id_key(row.driver_id or "")
     driver = drivers.get(id_key(data.driver_id)) if data.driver_id else None
     if driver is None and not same_driver:
@@ -204,6 +212,7 @@ def row_response(row: EeeTaxiDriverEntry, drivers: dict[str, DriverRow]) -> dict
         "advance_date": row.advance_date.isoformat() if row.advance_date else "", "remarks": row.remarks,
         "entered_by": row.entered_by_name or row.created_by, "source": row.source,
         "evidence": {"name": row.proof_name} if row.proof_name else None, "in_appsheet": bool(row.source_evidence),
+        "settled": bool(row.settled_in),
         "issues": [] if in_master else ["Driver not in the driver master"],
         "updated_at": row.updated_at.isoformat(timespec="seconds") if row.updated_at else "", "updated_by": row.updated_by or row.created_by,
     }
@@ -215,6 +224,47 @@ def lookups(db: Session, drivers: dict[str, DriverRow]) -> dict:
     return {"drivers": [{"id": driver.truein_id, "name": driver.name, "active": driver.status != "Deactive"}
                         for driver in people],
             "types": [type_response(line) for line in all_types(db)], "branches": list(BRANCHES)}
+
+
+# ---- the month's entries on the salary sheet ----
+
+def month_of(row: EeeTaxiDriverEntry) -> str:
+    """The salary month an entry belongs to ("2026-11"): the month of its date."""
+    return row.entry_at.strftime("%Y-%m")
+
+
+def entries_by_driver(db: Session, month: str) -> dict[str, list[dict]]:
+    """The debits and credits dated in ``month`` ("2026-11"), by ``id_key`` of the driver ("" for an entry with
+    no Truein ID). Used by the HR salary sheet for its Debit and Credit columns."""
+    first = date.fromisoformat(month + "-01")
+    after = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
+    rows = db.query(EeeTaxiDriverEntry.id, EeeTaxiDriverEntry.driver_id, EeeTaxiDriverEntry.amount_type, EeeTaxiDriverEntry.reason,
+                    EeeTaxiDriverEntry.amount, EeeTaxiDriverEntry.entry_at).filter(
+        EeeTaxiDriverEntry.entry_at >= datetime.combine(first, time.min), EeeTaxiDriverEntry.entry_at < datetime.combine(after, time.min),
+    ).order_by(EeeTaxiDriverEntry.entry_at)
+    found: dict[str, list[dict]] = defaultdict(list)
+    for entry_id, driver_id, amount_type, reason, amount, entry_at in rows:
+        found[id_key(driver_id or "")].append({"id": entry_id, "amount_type": amount_type, "reason": reason, "amount": amount,
+                                               "date": entry_at.date().isoformat()})
+    return dict(found)
+
+
+def mark_settled(db: Session, entry_ids: list[str], submission_id: str, editor: str) -> int:
+    """The entries a submitted salary took from (or paid to) its drivers: Debited, Credited."""
+    now = datetime.utcnow()
+    rows = db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.id.in_(entry_ids)).all() if entry_ids else []
+    for row in rows:
+        row.settled_in, row.updated_by, row.updated_at = submission_id, editor, now
+    return len(rows)
+
+
+def undo_settled(db: Session, submission_id: str, editor: str) -> int:
+    """A reopened salary gives its entries back: not debited, not credited, until the month is submitted again."""
+    now = datetime.utcnow()
+    rows = db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.settled_in == submission_id).all()
+    for row in rows:
+        row.settled_in, row.updated_by, row.updated_at = None, editor, now
+    return len(rows)
 
 
 # ---- the rows AppSheet already has ----

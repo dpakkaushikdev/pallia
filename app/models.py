@@ -649,6 +649,8 @@ class EeeTaxiDriverEntry(Base):
     proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     source_evidence: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # The submitted salary that took this debit from (or paid this credit to) the driver; None until then.
+    settled_in: Mapped[str | None] = mapped_column(String(32), nullable=True)
     source: Mapped[str] = mapped_column(String(16), default="manual")       # "manual" | "appsheet"
     source_id: Mapped[str | None] = mapped_column(String(40), nullable=True, unique=True)
     created_by: Mapped[str] = mapped_column(String(255))

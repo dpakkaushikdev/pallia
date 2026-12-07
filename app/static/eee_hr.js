@@ -161,6 +161,8 @@ function hrRow(row) {
     <td class="num">${share}</td>
     <td class="num"><b>${hrMoney(row.total)}</b>${paid ? "" : `<span class="hr-sub hr-nosalary">${hrEsc(row.no_salary || "")}</span>`}</td>
     <td class="num">${row.challan_debit ? `<b>${hrMoney(row.challan_debit)}</b><span class="hr-sub hr-nosalary">${hrEsc(row.challan_debit_list)}</span>` : "–"}</td>
+    <td class="num">${row.debit ? `<b>${hrMoney(row.debit)}</b><span class="hr-sub hr-nosalary">${hrEsc(row.debit_list)}</span>` : "–"}</td>
+    <td class="num">${row.credit ? `<b>${hrMoney(row.credit)}</b><span class="hr-sub">${hrEsc(row.credit_list)}</span>` : "–"}</td>
     <td class="num"><b>${hrMoney(row.net_pay)}</b></td>
     <td>${row.notes.map(note => `<span class="hr-note">${hrEsc(note)}</span>`).join("")}${hrMissedCell(row)}</td>
   </tr>`;
@@ -202,13 +204,15 @@ function hrRender() {
     ["", sheet.full_month ? "Top revenue incentive" : "Top revenue incentive (whole month only)", hrMoney(totals.top)],
     ["", "Total", hrMoney(totals.total)],
     [totals.challan_debit ? "check" : "", "Challan debit", hrMoney(totals.challan_debit || 0)],
+    [totals.debit ? "check" : "", "Debit", hrMoney(totals.debit || 0)],
+    ["", "Credit", hrMoney(totals.credit || 0)],
     ["total", "Net pay", hrMoney(totals.net_pay)],
     ["check", "Drivers to check", totals.to_check],
     [totals.missed_punches ? "check" : "", sheet.missed_punches_read ? "Missed punch-outs" : "Missed punch-outs (not read)",
       sheet.missed_punches_read ? totals.missed_punches : "–"],
   ].map(([cls, label, value]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b></div>`).join("");
   $("#hrCount").textContent = rows.length === sheet.rows.length ? `${rows.length} people` : `${rows.length} of ${sheet.rows.length} people`;
-  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="17" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
+  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="19" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
   hrFilterMarks();
 }
 
@@ -247,7 +251,7 @@ function hrSubmitBar(sheet) {
   if (done) {
     bar.className = "hr-submit hr-submitted";
     bar.innerHTML = `<b>${hrMonthText(month)} salary submitted</b>
-      <span>by ${hrEsc(done.submitted_by)} on ${hrEsc(hrStampText(done.submitted_at))} · net pay ${hrMoney(done.net_pay)} · challans debited ${hrMoney(done.challan_debit)}</span>
+      <span>by ${hrEsc(done.submitted_by)} on ${hrEsc(hrStampText(done.submitted_at))} · net pay ${hrMoney(done.net_pay)} · challans debited ${hrMoney(done.challan_debit)} · debits ${hrMoney(sheet.totals.debit || 0)} · credits ${hrMoney(sheet.totals.credit || 0)}</span>
       <button type="button" class="btn secondary xs" onclick="hrOpenSalaryProof('${hrEsc(done.id)}', this)">Open payment proof</button>
       ${isAdmin() ? `<button type="button" class="btn secondary xs" onclick="hrReopen('${month}')">Reopen</button>` : ""}`;
     bar.hidden = false;
@@ -256,7 +260,7 @@ function hrSubmitBar(sheet) {
   if (sheet.can_submit) {
     bar.className = "hr-submit";
     bar.innerHTML = `<b>${hrMonthText(month)} is over.</b>
-      <span>Once the salary is paid, submit it with the proof of payment: it is then locked, and the challans in the Challan debit column are marked debited from the drivers.</span>
+      <span>Once the salary is paid, submit it with the proof of payment: it is then locked, the challans in the Challan debit column are marked debited from the drivers, and the entries in the Debit and Credit columns are marked Debited and Credited in Driver Debit Credit.</span>
       <button type="button" class="btn xs" onclick="hrSubmitOpen()">Submit salary</button>`;
     bar.hidden = false;
     return;
@@ -268,7 +272,7 @@ function hrSubmitOpen() {
   const sheet = _hr.sheet;
   if (!sheet || !sheet.can_submit) return;
   $("#hrSubmitTitle").textContent = `Submit ${hrMonthText(sheet.from.slice(0, 7))} salary`;
-  $("#hrSubmitWhat").textContent = `Net pay ${hrMoney(sheet.totals.net_pay)} for ${sheet.totals.drivers} drivers, after challans of ${hrMoney(sheet.totals.challan_debit || 0)}.`;
+  $("#hrSubmitWhat").textContent = `Net pay ${hrMoney(sheet.totals.net_pay)} for ${sheet.totals.drivers} drivers, after challans of ${hrMoney(sheet.totals.challan_debit || 0)}, debits of ${hrMoney(sheet.totals.debit || 0)} and credits of ${hrMoney(sheet.totals.credit || 0)}.`;
   $("#hrSubmitFile").value = "";
   $("#hrSubmitMessage").textContent = "";
   $("#hrSubmitModal").classList.remove("hidden");
@@ -291,7 +295,7 @@ async function hrSubmitSave() {
     hrSubmitClose();
     _hr.sheet = saved;
     hrRender();
-    hrSay(`Submitted. ${saved.challans_debited} ${saved.challans_debited === 1 ? "challan is" : "challans are"} now marked debited from the drivers.`, true);
+    hrSay(`Submitted. ${saved.challans_debited} ${saved.challans_debited === 1 ? "challan is" : "challans are"} now marked debited from the drivers, and ${saved.entries_settled} debit credit ${saved.entries_settled === 1 ? "entry" : "entries"} Debited or Credited.`, true);
   } catch (error) { say(error.message); }
   finally { $("#hrSubmitSave").disabled = false; }
 }
@@ -304,7 +308,7 @@ async function hrReopen(month) {
     const done = await api("/api/eee-taxi/hr/salary/reopen", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ month, reason: reason.trim() }) });
     await hrLoad();
-    hrSay(`Reopened. ${done.challans_given_back} ${done.challans_given_back === 1 ? "challan is" : "challans are"} no longer marked debited.`, true);
+    hrSay(`Reopened. ${done.challans_given_back} ${done.challans_given_back === 1 ? "challan is" : "challans are"} and ${done.entries_given_back} debit credit ${done.entries_given_back === 1 ? "entry is" : "entries are"} no longer marked debited.`, true);
   } catch (error) { hrSay(error.message); }
 }
 

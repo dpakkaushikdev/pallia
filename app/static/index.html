@@ -1578,7 +1578,7 @@
         <div class="ed-table-wrap">
           <table class="data-table">
             <thead><tr id="hrHead"></tr></thead>
-            <tbody id="hrRows"><tr><td colspan="17" class="hr-empty">Pick the dates and press Get data.</td></tr></tbody>
+            <tbody id="hrRows"><tr><td colspan="19" class="hr-empty">Pick the dates and press Get data.</td></tr></tbody>
           </table>
         </div>
         <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="hrLoaderText" role="status"></span></div>
@@ -1854,129 +1854,6 @@
             <table class="data-table dc-table">
               <thead><tr id="dcHead"></tr></thead>
               <tbody id="dcRows"><tr><td colspan="11" class="hr-empty">Getting the debits and credits.</td></tr></tbody>
-            </table>
-          </div>
-          <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="misLoaderText" role="status"></span></div>
-      </div>
-      <div class="mis-pager" id="misPagerBottom"></div>
-      <datalist id="misZones"></datalist><datalist id="misPackages"></datalist><datalist id="misDriverIds"></datalist>
-      <datalist id="misDriverNames"></datalist><datalist id="misCabs"></datalist>
-      <datalist id="misDispatchers"></datalist>
-      <datalist id="misHubs"></datalist><datalist id="misHubIns"></datalist>
-      <datalist id="misRemarks"><option value="No Show"><option value="Guard route"><option value="Waiting"></datalist>
-      <datalist id="misPayments"><option value="Paid online"><option value="Cash received"><option value="Pending"></datalist>
-    </div>
-
-    <div class="tab-pane" id="pane-eee-hr">
-      <div id="hrSalary">
-      <div class="card" style="padding:18px 20px;">
-        <div class="hr-bar">
-          <label>From <input type="date" id="hrFrom" onchange="hrDatesChanged()" /></label>
-          <label>To <input type="date" id="hrTo" onchange="hrDatesChanged()" /></label>
-          <button class="btn" id="hrGet" onclick="hrLoad()">Get data</button>
-          <div class="hr-chips">
-            <button class="mis-chip" onclick="hrQuick('month')">This month so far</button>
-            <button class="mis-chip" onclick="hrQuick('last')">Last month</button>
-          </div>
-          <span class="hr-grow"></span>
-          <button class="btn secondary" id="hrDownload" onclick="hrDownload(this)" disabled>Download Excel</button>
-        </div>
-        <p class="meta" id="hrAbout">Salary for the days each driver was present, read from Truein when you press Get data. Correct a missed punch in Truein, press Get data again, and the salary follows.</p>
-        <div id="hrMessage" role="alert"></div>
-        <div id="hrSubmitBar" class="hr-submit" hidden></div>
-      </div>
-      <div class="hr-sums" id="hrSums"></div>
-      <div class="hr-tools">
-        <input type="search" id="hrSearch" placeholder="Search name or Truein ID" oninput="hrRender()" aria-label="Search name or Truein ID" />
-        <span class="meta" id="hrCount"></span>
-        <button class="mis-chip" id="hrClear" onclick="hrFilterClear()" hidden>Clear filters</button>
-        <span class="meta">Use the arrow beside a column heading to filter or sort, as in Excel. The Excel download always has everyone.</span>
-      </div>
-      <div class="mis-tablebox" id="hrTableBox">
-        <div class="ed-table-wrap">
-          <table class="data-table">
-            <thead><tr id="hrHead"></tr></thead>
-            <tbody id="hrRows"><tr><td colspan="17" class="hr-empty">Pick the dates and press Get data.</td></tr></tbody>
-          </table>
-        </div>
-        <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="hrLoaderText" role="status"></span></div>
-      </div>
-      <div class="hr-filter" id="hrFilter" role="dialog" hidden></div>
-      </div>
-      <div id="hrAttendance" hidden>
-        <div class="card" style="padding:18px 20px;">
-          <div class="hr-bar">
-            <label>Month <select id="atMonth" onchange="atLoad()"></select></label>
-            <button class="btn" id="atRefresh" onclick="atLoad()">Refresh</button>
-            <span class="hr-grow"></span>
-            <a class="btn secondary" id="atTruein" href="https://dashboard.truein.com/account/login" target="_blank" rel="noopener noreferrer">Open Truein to correct &#8599;</a>
-          </div>
-          <p class="meta" id="atAbout">The month's attendance, one box a day for each driver, read from Truein.</p>
-          <div id="atMessage" role="alert"></div>
-        </div>
-        <div class="hr-sums" id="atSums"></div>
-        <details class="card at-fixcard" id="atFix">
-          <summary><span class="at-fixarrow" aria-hidden="true">&#9654;</span><h3>Needs correction</h3><span class="meta" id="atFixCount"></span><span class="at-fixopen"></span></summary>
-          <div class="hr-chips" id="atKinds"></div>
-          <p class="meta">Correct these in Truein, then press Refresh here: this register and the salary sheet both follow. Click a driver to see their month.</p>
-          <div class="at-fixwrap">
-            <table class="data-table">
-              <thead><tr><th>Day</th><th>Driver</th><th>What</th><th>Details</th></tr></thead>
-              <tbody id="atFixRows"><tr><td colspan="4" class="hr-empty">Reading attendance from Truein.</td></tr></tbody>
-            </table>
-          </div>
-        </details>
-        <div class="hr-tools">
-          <input type="search" id="atSearch" placeholder="Search name or Truein ID" oninput="atRender()" aria-label="Search name or Truein ID" />
-          <select id="atGroup" onchange="atRender()" aria-label="Group"><option value="">All groups</option></select>
-          <select id="atShow" onchange="atRender()" aria-label="Which drivers to show">
-            <option value="all">Everyone</option>
-            <option value="fix">With a day to fix</option>
-            <option value="check">With a day to check</option>
-          </select>
-          <span class="meta" id="atCount"></span>
-        </div>
-        <div class="at-legend" id="atLegend"></div>
-        <p class="meta at-detail" id="atDetail" aria-live="polite"></p>
-        <div class="mis-tablebox" id="atGridBox">
-          <div class="ed-table-wrap">
-            <table class="at-grid">
-              <thead id="atHead"></thead>
-              <tbody id="atRows" onclick="atPick(event)"><tr><td class="hr-empty">Reading attendance from Truein.</td></tr></tbody>
-            </table>
-          </div>
-          <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="atLoaderText" role="status"></span></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="tab-pane" id="pane-eee-challans">
-      <div id="chPane">
-        <div class="card" style="padding:18px 20px;">
-          <div class="hr-bar">
-            <button class="btn" onclick="chOpen()">Add challan</button>
-            <button class="btn secondary" onclick="document.getElementById('chFile').click()">Upload Excel list</button>
-            <input type="file" id="chFile" accept=".xlsx" hidden onchange="chPicked(this)" />
-            <span class="hr-grow"></span>
-            <button class="btn secondary" onclick="chLoad()">Refresh</button>
-          </div>
-          <p class="meta" id="chAbout">Traffic challans on our vehicles. The vehicle comes from the vehicle master and the driver from the driver master. An uploaded Excel list is checked first; nothing is added until you confirm. Paid is marked by hand, with the proof of payment attached.</p>
-          <div id="chMessage" role="alert"></div>
-        </div>
-        <div class="hr-tools">
-          <select id="chYear" onchange="chFilter()" aria-label="Year of the offence"><option value="">All years</option></select>
-          <select id="chMonth" onchange="chFilter()" aria-label="Month of the offence"></select>
-          <input type="search" id="chSearch" placeholder="Search challan, vehicle, driver or offence" oninput="chFilter()" aria-label="Search challan, vehicle, driver or offence" />
-          <button class="mis-chip" id="chClear" onclick="hrFilterClear('ch')" hidden>Clear filters</button>
-          <span class="meta">Use the arrow beside a column heading to filter or sort, as in Excel. With no sort, the last updated come first.</span>
-        </div>
-        <div class="mis-cards ch-cards" id="chCards"></div>
-        <div class="ed-list-toolbar"><div class="meta" id="chCount"></div><div class="mis-pager ch-pager" id="chPagerTop"></div></div>
-        <div class="mis-tablebox">
-          <div class="ed-table-wrap">
-            <table class="data-table ch-table">
-              <thead><tr id="chHead"></tr></thead>
-              <tbody id="chRows"><tr><td colspan="13" class="hr-empty">Getting the challans.</td></tr></tbody>
             </table>
           </div>
           <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="dcLoaderText" role="status"></span></div>
@@ -2655,12 +2532,12 @@
 </div>
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_mis.js?v=20261203-4"></script>
-<script src="/static/eee_hr_filter.js?v=20261204-3"></script>
-<script src="/static/eee_hr.js?v=20261204-3"></script>
+<script src="/static/eee_hr_filter.js?v=20261207-1"></script>
+<script src="/static/eee_hr.js?v=20261207-1"></script>
 <script src="/static/eee_hr_attendance.js?v=20261204-1"></script>
 <script src="/static/eee_challans.js?v=20261204-2"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
-<script src="/static/eee_ops.js?v=20261207-2"></script>
+<script src="/static/eee_ops.js?v=20261207-3"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
 <script>

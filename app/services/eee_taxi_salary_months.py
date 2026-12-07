@@ -2,8 +2,9 @@
 
 Until HR submits a month, its salary sheet is worked out live from Truein each time. Submitting keeps the sheet
 as it stands, with the proof of payment, so attendance changed in Truein afterwards no longer moves the salary,
-and takes the month's challans from the drivers (``eee_taxi_challans.mark_debited``). Only an admin can reopen a
-submitted month: it is kept for the record as "reopened" and its challans are given back.
+takes the month's challans from the drivers (``eee_taxi_challans.mark_debited``) and settles the month's debit
+credit entries (``eee_taxi_driver_entries.mark_settled``). Only an admin can reopen a submitted month: it is
+kept for the record as "reopened" and its challans and entries are given back.
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiSalaryMonth
 from app.services.eee_taxi_challans import mark_debited, undo_debited
+from app.services.eee_taxi_driver_entries import mark_settled, undo_settled
 
 SUBMITTED, REOPENED = "submitted", "reopened"
 
@@ -32,6 +34,11 @@ def debited_challan_ids(sheet: dict) -> list[str]:
     return [challan["id"] for row in sheet["rows"] if row.get("total") is not None for challan in row.get("challan_debits", [])]
 
 
+def settled_entry_ids(sheet: dict) -> list[str]:
+    """The debit credit entries the sheet takes from or pays to a driver: those on the row of a driver who is paid."""
+    return [entry["id"] for row in sheet["rows"] if row.get("total") is not None for entry in row.get("driver_entries", [])]
+
+
 def info(record: EeeTaxiSalaryMonth | None) -> dict | None:
     if record is None:
         return None
@@ -40,18 +47,19 @@ def info(record: EeeTaxiSalaryMonth | None) -> dict | None:
             "challan_debit": record.challan_debit, "proof": {"name": record.proof_name, "type": record.proof_type}}
 
 
-def submit(db: Session, record: EeeTaxiSalaryMonth, sheet: dict) -> int:
-    """Keep the sheet on ``record`` (its id and proof already set) and debit the month's challans. The caller
-    commits. Returns how many challans were debited."""
+def submit(db: Session, record: EeeTaxiSalaryMonth, sheet: dict) -> tuple[int, int]:
+    """Keep the sheet on ``record`` (its id and proof already set), debit the month's challans and settle its
+    debit credit entries. The caller commits. Returns how many challans and how many entries."""
     record.sheet = {**sheet, "submission": None}
     record.net_pay = int(sheet["totals"].get("net_pay") or 0)
     record.challan_debit = int(sheet["totals"].get("challan_debit") or 0)
     db.add(record)
     db.flush()
-    return mark_debited(db, debited_challan_ids(sheet), record.id, record.submitted_by)
+    return (mark_debited(db, debited_challan_ids(sheet), record.id, record.submitted_by),
+            mark_settled(db, settled_entry_ids(sheet), record.id, record.submitted_by))
 
 
-def reopen(db: Session, record: EeeTaxiSalaryMonth, reason: str, admin: str) -> int:
-    """Reopen a submitted month (the caller commits). Returns how many challans were given back."""
+def reopen(db: Session, record: EeeTaxiSalaryMonth, reason: str, admin: str) -> tuple[int, int]:
+    """Reopen a submitted month (the caller commits). Returns how many challans and entries were given back."""
     record.status, record.reopened_by, record.reopened_at, record.reopen_reason = REOPENED, admin, datetime.utcnow(), reason
-    return undo_debited(db, record.id, admin)
+    return undo_debited(db, record.id, admin), undo_settled(db, record.id, admin)

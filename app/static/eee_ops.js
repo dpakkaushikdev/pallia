@@ -25,6 +25,7 @@ const DC_COLUMNS = [
   { key: "amount", name: "Amount", number: true, money: true, values: row => [row.amount] },
   { key: "remarks", name: "Remarks", values: row => [row.remarks] },
   { key: "evidence", name: "Evidence", values: row => [row.evidence ? "Kept here" : row.in_appsheet ? "In AppSheet" : "None"] },
+  { key: "salary", name: "In the salary", head: "In the<br>salary", values: row => [dcSalaryText(row)] },
   { key: "by", name: "Entered by", head: "Entered<br>by", values: row => [row.entered_by] },
 ];
 
@@ -84,7 +85,7 @@ function dcFillLists() {
       DC_MONTHS.map((name, i) => `<option value="${String(i + 1).padStart(2, "0")}">${name}</option>`).join("");
   }
   $("#dcAbout").textContent = "Penalties, salary advances and credits against a driver. The driver comes from the driver master and "
-    + "what it is for from the debit credit master. A new entry needs its evidence: a photo or a PDF.";
+    + "what it is for from the debit credit master. A new entry needs its evidence: a photo or a PDF. An entry comes off or goes on the salary of the month it is dated in, and is marked Debited or Credited when HR submits that salary.";
 }
 
 // The rows the year, month and search box let through, before the column filters.
@@ -98,6 +99,18 @@ function dcSearched() {
 function dcShown() {
   const rows = dcSearched().filter(row => hrPassesColumns(row, "", FILTER_TABLES.dc));
   return _dc.sort ? hrSorted(rows, FILTER_TABLES.dc) : rows;
+}
+
+// Debited or Credited once the salary of the entry's month is submitted (HR -> Salary); until then it is not.
+function dcSalaryText(row) {
+  const done = row.amount_type === "Credit" ? "Credited" : "Debited";
+  return row.settled ? done : `Not ${done.toLowerCase()}`;
+}
+
+function dcSalaryCell(row) {
+  const month = `${DC_MONTHS[Number(row.entry_at.slice(5, 7)) - 1]} ${row.entry_at.slice(0, 4)} salary`;
+  return row.settled ? `<span class="ch-yes">${dcSalaryText(row)}</span><span class="hr-sub">${hrEsc(month)}</span>`
+    : `<span class="ch-no">${dcSalaryText(row)}</span>`;
 }
 
 function dcEvidenceCell(row) {
@@ -119,8 +132,10 @@ function dcRow(row) {
     <td class="num"><b>${hrMoney(row.amount)}</b></td>
     <td class="dc-remarks">${hrEsc(row.remarks)}</td>
     <td>${dcEvidenceCell(row)}</td>
+    <td>${dcSalaryCell(row)}</td>
     <td>${hrEsc(row.entered_by)}${row.source === "appsheet" ? '<span class="hr-sub">from AppSheet</span>' : ""}</td>
-    <td><button type="button" class="btn secondary xs" onclick="dcOpen(this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Edit the entry of ${hrEsc(row.driver_name)}">Edit</button></td>
+    <td>${row.settled ? '<span class="hr-sub" title="It is in a submitted salary. An admin can reopen that salary on the HR page.">Locked</span>'
+      : `<button type="button" class="btn secondary xs" onclick="dcOpen(this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Edit the entry of ${hrEsc(row.driver_name)}">Edit</button>`}</td>
   </tr>`;
 }
 
@@ -154,7 +169,7 @@ function dcRender() {
   const first = (_dc.page - 1) * DC_PAGE_SIZE, shown = rows.slice(first, first + DC_PAGE_SIZE);
   $("#dcCount").textContent = rows.length
     ? `${first + 1}–${first + shown.length} of ${rows.length} entries${rows.length === _dc.rows.length ? "" : ` (${_dc.rows.length} in all)`}` : "";
-  $("#dcRows").innerHTML = shown.map(dcRow).join("") || `<tr><td colspan="10" class="hr-empty">${_dc.rows.length
+  $("#dcRows").innerHTML = shown.map(dcRow).join("") || `<tr><td colspan="11" class="hr-empty">${_dc.rows.length
     ? "No entry matches. Press Clear filters to see them all." : "No debits or credits yet. Press Add debit or credit."}</td></tr>`;
   dcPager(pages);
   hrFilterMarks(FILTER_TABLES.dc);

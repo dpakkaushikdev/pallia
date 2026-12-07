@@ -22,6 +22,7 @@ from app.services import truein
 from app.services.auth import require_admin, require_permission
 from app.services.eee_taxi_attendance import attendance_register
 from app.services.eee_taxi_challans import challans_by_driver, debits_by_driver
+from app.services.eee_taxi_driver_entries import entries_by_driver
 from app.services.eee_taxi_files import proof_bytes, shrink_image, store_proof
 from app.services import eee_taxi_salary_months as salary_months
 from app.services.eee_taxi_driver_sync import sync_drivers, sync_if_stale
@@ -86,6 +87,15 @@ def _debits(db: Session, month: str) -> dict[str, list[dict]]:
         raise HTTPException(503, "The challan register could not be read, so the challans to debit are not known. Try again.") from exc
 
 
+def _entries(db: Session, month: str) -> dict[str, list[dict]]:
+    """The month's debit credit entries (Operations), for the sheet's Debit and Credit columns."""
+    try:
+        return entries_by_driver(db, month)
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise HTTPException(503, "The driver debits and credits could not be read, so the pay is not known. Try again.") from exc
+
+
 def _locked(db: Session, start_text: str) -> dict | None:
     """The submitted salary of the month the dates are in: it no longer follows Truein."""
     record = salary_months.submitted(db, _day(start_text, "From").isoformat()[:7])
@@ -117,7 +127,7 @@ def _sheet(db: Session, start_text: str, end_text: str) -> dict:
     except truein.TrueinError as exc:
         raise HTTPException(502, f"Attendance could not be read from Truein. {exc}") from exc
     sheet = salary_sheet(summary, drivers, shifts, start, end, today, _missed(start, end, today), _revenue(db, start, end),
-                         _challans(db, start, end), _debits(db, start.isoformat()[:7]))
+                         _challans(db, start, end), _debits(db, start.isoformat()[:7]), _entries(db, start.isoformat()[:7]))
     # A whole month that is over can be submitted: its salary is then kept as it is now.
     return {**sheet, "submission": None, "can_submit": sheet["full_month"] and end < today}
 
@@ -140,8 +150,8 @@ def salary_export(start: str = Query(alias="from"), end: str = Query(alias="to")
 @router.post("/salary/submit")
 def submit_salary(month: str = Form(...), proof: UploadFile = File(...), user: User = Depends(_hr_user),
                   db: Session = Depends(get_db)):
-    """Submit a month's salary, with the proof of payment. Its sheet is kept as it is now and the month's
-    challans are marked debited from the drivers."""
+    """Submit a month's salary, with the proof of payment. Its sheet is kept as it is now, the month's challans
+    are marked debited from the drivers and its debit credit entries Debited or Credited."""
     try:
         first = date.fromisoformat(month + "-01")
     except ValueError:
@@ -167,9 +177,9 @@ def submit_salary(month: str = Form(...), proof: UploadFile = File(...), user: U
     record = EeeTaxiSalaryMonth(id=uuid.uuid4().hex, month=month, submitted_by=user.email, submitted_at=datetime.utcnow(),
                                 proof_name=(stem or f"salary-payment-{month}")[:200] + suffix, proof_type=content_type)
     store_proof(record, "salary", data, content_type, suffix)
-    debited = salary_months.submit(db, record, sheet)
+    debited, settled = salary_months.submit(db, record, sheet)
     db.commit()
-    return {**record.sheet, "submission": salary_months.info(record), "challans_debited": debited}
+    return {**record.sheet, "submission": salary_months.info(record), "challans_debited": debited, "entries_settled": settled}
 
 
 class ReopenIn(BaseModel):
@@ -179,13 +189,14 @@ class ReopenIn(BaseModel):
 
 @router.post("/salary/reopen")
 def reopen_salary(body: ReopenIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
-    """Admin only: reopen a submitted month. Its challans go back to not debited and HR submits it again."""
+    """Admin only: reopen a submitted month. Its challans and debit credit entries go back to not debited and HR
+    submits it again."""
     record = salary_months.submitted(db, body.month)
     if record is None:
         raise HTTPException(404, "This month's salary is not submitted.")
-    given_back = salary_months.reopen(db, record, " ".join(body.reason.split()), admin.email)
+    given_back, entries_back = salary_months.reopen(db, record, " ".join(body.reason.split()), admin.email)
     db.commit()
-    return {"month": body.month, "challans_given_back": given_back}
+    return {"month": body.month, "challans_given_back": given_back, "entries_given_back": entries_back}
 
 
 @router.get("/salary/submissions/{submission_id}/proof")
