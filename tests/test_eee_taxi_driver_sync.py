@@ -167,3 +167,10 @@ def test_a_sync_from_truein_keeps_the_part_time_share_set_in_the_web_app():
     person = {"empId": "EEED/VK/0950", "name": "PART TIMER", "mobile": "9000000950", "status": "active", "department": "Part Time"}
     assert sync.rows_from_truein([person], [old])[0].part_time_share == 38
     assert sync.rows_from_truein([person], [])[0].part_time_share == 35
+
+
+def test_a_sync_from_truein_keeps_the_driver_room_charge_set_in_the_web_app():
+    old = DriverRow(driver_id="r1", name="ROOM MATE", truein_id="EEED/VK/0950", mobile="9000000950", room_charge=1500)
+    person = {"empId": "EEED/VK/0950", "name": "ROOM MATE", "mobile": "9000000950", "status": "active", "department": "ETS"}
+    assert sync.rows_from_truein([person], [old])[0].room_charge == 1500
+    assert sync.rows_from_truein([person], [])[0].room_charge == 0

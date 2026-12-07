@@ -5,6 +5,7 @@ not stored.
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from uuid import uuid4
 
@@ -44,6 +45,18 @@ class DriverRow(BaseModel):
     emergency_contact_relationship: str = Field(default="", max_length=40)
     # Kept in the web app: the per cent of the MIS Trip Fare a Part Time driver is paid (the user, 4 Dec 2026).
     part_time_share: int = Field(default=PART_TIME_SHARE_DEFAULT, ge=1, le=100)
+
+    # Kept in the web app: the rent a month of a driver living in the driver room, 0 for one who does not (the
+    # user, 7 Dec 2026). The salary sheet takes it for the days present.
+    room_charge: int = Field(default=0, ge=0, le=100_000)
+
+    @field_validator("room_charge", mode="before")
+    @classmethod
+    def charge_or_none(cls, value):
+        if value in (None, ""):
+            return 0
+        text = str(value).replace(",", "").strip()
+        return re.sub(r"^(rs\.?|₹)\s*", "", text, flags=re.IGNORECASE) or 0
 
     @field_validator("part_time_share", mode="before")
     @classmethod

@@ -163,6 +163,7 @@ function hrRow(row) {
     <td class="num">${row.challan_debit ? `<b>${hrMoney(row.challan_debit)}</b><span class="hr-sub hr-nosalary">${hrEsc(row.challan_debit_list)}</span>` : "–"}</td>
     <td class="num">${row.debit ? `<b>${hrMoney(row.debit)}</b><span class="hr-sub hr-nosalary">${hrEsc(row.debit_list)}</span>` : "–"}</td>
     <td class="num">${row.credit ? `<b>${hrMoney(row.credit)}</b><span class="hr-sub">${hrEsc(row.credit_list)}</span>` : "–"}</td>
+    <td class="num">${row.room_charge ? `<b>${hrMoney(row.room_charge)}</b><span class="hr-sub hr-nosalary">of ${hrMoney(row.room_charge_month)} a month</span>` : "–"}</td>
     <td class="num"><b>${hrMoney(row.net_pay)}</b></td>
     <td>${row.notes.map(note => `<span class="hr-note">${hrEsc(note)}</span>`).join("")}${hrMissedCell(row)}</td>
   </tr>`;
@@ -206,13 +207,14 @@ function hrRender() {
     [totals.challan_debit ? "check" : "", "Challan debit", hrMoney(totals.challan_debit || 0)],
     [totals.debit ? "check" : "", "Debit", hrMoney(totals.debit || 0)],
     ["", "Credit", hrMoney(totals.credit || 0)],
+    [totals.room_charge ? "check" : "", "Driver room charge", hrMoney(totals.room_charge || 0)],
     ["total", "Net pay", hrMoney(totals.net_pay)],
     ["check", "Drivers to check", totals.to_check],
     [totals.missed_punches ? "check" : "", sheet.missed_punches_read ? "Missed punch-outs" : "Missed punch-outs (not read)",
       sheet.missed_punches_read ? totals.missed_punches : "–"],
   ].map(([cls, label, value]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b></div>`).join("");
   $("#hrCount").textContent = rows.length === sheet.rows.length ? `${rows.length} people` : `${rows.length} of ${sheet.rows.length} people`;
-  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="19" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
+  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="20" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
   hrFilterMarks();
 }
 
@@ -272,7 +274,7 @@ function hrSubmitOpen() {
   const sheet = _hr.sheet;
   if (!sheet || !sheet.can_submit) return;
   $("#hrSubmitTitle").textContent = `Submit ${hrMonthText(sheet.from.slice(0, 7))} salary`;
-  $("#hrSubmitWhat").textContent = `Net pay ${hrMoney(sheet.totals.net_pay)} for ${sheet.totals.drivers} drivers, after challans of ${hrMoney(sheet.totals.challan_debit || 0)}, debits of ${hrMoney(sheet.totals.debit || 0)} and credits of ${hrMoney(sheet.totals.credit || 0)}.`;
+  $("#hrSubmitWhat").textContent = `Net pay ${hrMoney(sheet.totals.net_pay)} for ${sheet.totals.drivers} drivers, after challans of ${hrMoney(sheet.totals.challan_debit || 0)}, debits of ${hrMoney(sheet.totals.debit || 0)}, credits of ${hrMoney(sheet.totals.credit || 0)} and room charges of ${hrMoney(sheet.totals.room_charge || 0)}.`;
   $("#hrSubmitFile").value = "";
   $("#hrSubmitMessage").textContent = "";
   $("#hrSubmitModal").classList.remove("hidden");

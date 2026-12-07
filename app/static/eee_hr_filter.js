@@ -36,6 +36,8 @@ const HR_COLUMNS = [
   // The month's entries of Operations -> Driver Debit Credit. A sheet kept before these columns has neither.
   { key: "dcdebit", name: "Debit", number: true, money: true, values: row => [row.debit || 0] },
   { key: "dccredit", name: "Credit", number: true, money: true, values: row => [row.credit || 0] },
+  // The rent of a driver living in the driver room, for the days present. A sheet kept before this column has none.
+  { key: "room", name: "Room charge", head: "Room<br>charge", number: true, money: true, values: row => [row.room_charge || 0] },
   { key: "net", name: "Net pay", head: "Net<br>pay", number: true, money: true, values: row => [row.net_pay] },
   { key: "check", name: "To check", values: row => (row.notes.length ? [...new Set(row.notes.map(hrNoteKind))] : [HR_NOTHING]), order: row => row.notes.length },
 ];

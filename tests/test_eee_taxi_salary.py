@@ -362,7 +362,7 @@ def test_totals_add_up_and_a_range_across_two_months_is_refused():
                          NOV_1, NOV_30, date(2026, 12, 1))
 
     assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "ot_pay": 0, "revenue_share": 0, "quality": 0, "senior": 0, "top": 0,
-                               "incentive": 3000, "total": 33000, "challan_debit": 0, "debit": 0, "credit": 0, "net_pay": 33000, "to_check": 0,
+                               "incentive": 3000, "total": 33000, "challan_debit": 0, "debit": 0, "credit": 0, "room_charge": 0, "net_pay": 33000, "to_check": 0,
                                "missed_punches": 0}
     with pytest.raises(ValueError, match="one month"):
         salary_sheet([], [], SHIFTS, date(2026, 10, 25), date(2026, 11, 5), date(2026, 12, 1))
@@ -753,3 +753,30 @@ def test_submitting_the_salary_marks_the_months_entries_debited_and_locks_them(c
         assert client.put(f"{api}/salary-entry-1", data=form("2026-11-05"), headers=hr).status_code == 200
     finally:
         wipe()
+
+
+def test_the_driver_room_charge_is_for_the_days_present_and_comes_off_the_pay():
+    def room(present, category="12 hours", charge=1500, **more):
+        driver = _driver().model_copy(update={"room_charge": charge})
+        sheet = salary_sheet([_attendance(present=present, category=category, **more)], [driver], SHIFTS, NOV_1, NOV_30, date(2026, 12, 1))
+        return sheet["rows"][0], sheet["totals"]
+
+    full, totals = room(26)        # November, 12 hours: 26 days to work
+    half, _ = room(13)
+    more_days, _ = room(28)        # never more than the month's charge
+    fifteen, _ = room(11, "15 hours")   # 15 hours: 22 days to work in November
+    nobody, _ = room(26, charge=0)
+    rental, _ = room(20, department="Daily Rental")
+
+    assert (full["room_charge"], full["net_pay"], totals["room_charge"]) == (1500, full["total"] - 1500, 1500)
+    assert (half["room_charge"], more_days["room_charge"], fifteen["room_charge"]) == (750, 1500, 750)
+    assert (nobody["room_charge"], nobody["net_pay"]) == (0, nobody["total"])
+    assert (rental["room_charge"], rental["net_pay"]) == (0, None)   # no salary from us to take it from
+
+
+def test_the_driver_room_charge_is_a_whole_amount_and_empty_means_none():
+    assert DriverRow(name="A").room_charge == 0
+    assert DriverRow(name="A", room_charge="").room_charge == 0
+    assert DriverRow(name="A", room_charge="Rs 1,500").room_charge == 1500
+    with pytest.raises(ValueError):
+        DriverRow(name="A", room_charge=-5)

@@ -99,7 +99,8 @@ EXCEL_COLUMNS = [
     ("senior_status", "Senior driver incentive"), ("senior", "Senior driver incentive amount"),
     ("top_status", "Top revenue incentive"), ("top", "Top revenue incentive amount"), ("top_note", "Place by revenue"),
     ("total", "Total"), ("challan_debit", "Challan debit"), ("challan_debit_list", "Challans debited"),
-    ("debit", "Debit"), ("debit_list", "Debits"), ("credit", "Credit"), ("credit_list", "Credits"), ("net_pay", "Net pay"),
+    ("debit", "Debit"), ("debit_list", "Debits"), ("credit", "Credit"), ("credit_list", "Credits"),
+    ("room_charge", "Driver room charge"), ("net_pay", "Net pay"),
     ("no_salary", "No salary because"), ("missed_punch_days", "Missed punch-outs"), ("to_check", "To check"),
 ]
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -335,19 +336,29 @@ def _entries_listed(entries: list[dict]) -> str:
     return ", ".join(f"{entry['reason']} ({entry['amount']})" for entry in entries)
 
 
+def _room_charge(month_charge: int, present: float, target: int) -> int:
+    """The rent of a driver living in the driver room (the user, 7 Dec 2026): the master's amount a month (1,500)
+    for the days to work of his category (26 or 27 for 12 hours), taken for the days present and never more than
+    the month's amount."""
+    if not month_charge or target <= 0:
+        return 0
+    return _rupees(Decimal(month_charge) * Decimal(str(min(present, target))) / target)
+
+
 def _with_debits(row: dict, debits: list[dict], entries: list[dict]) -> dict:
-    """What comes off and goes on the driver's pay: the challans whose debit month is this month, and the debit
-    credit entries dated in it. Net pay = Total - Challan debit - Debit + Credit. A driver with no salary from us
-    (Daily Rental, staff) has nothing to take them from."""
+    """What comes off and goes on the driver's pay: the challans whose debit month is this month, the debit
+    credit entries dated in it and the driver room charge. Net pay = Total - Challan debit - Debit + Credit -
+    Driver room charge. A driver with no salary from us (Daily Rental, staff) has nothing to take them from."""
     amount = sum(challan["amount"] for challan in debits)
     listed = ", ".join(f"{challan['challan_no']} ({challan['amount']})" for challan in debits)
     taken = [entry for entry in entries if entry["amount_type"] == "Debit"]
     given = [entry for entry in entries if entry["amount_type"] == "Credit"]
     debit, credit = sum(entry["amount"] for entry in taken), sum(entry["amount"] for entry in given)
     total = row["total"]
-    return {**row, "challan_debit": amount, "challan_debits": debits, "challan_debit_list": listed,
+    room = 0 if total is None else _room_charge(row["room_charge_month"], row["present_days"], row["target_days"])
+    return {**row, "room_charge": room, "challan_debit": amount, "challan_debits": debits, "challan_debit_list": listed,
             "debit": debit, "debit_list": _entries_listed(taken), "credit": credit, "credit_list": _entries_listed(given),
-            "driver_entries": entries, "net_pay": None if total is None else total - amount - debit + credit}
+            "driver_entries": entries, "net_pay": None if total is None else total - amount - debit + credit - room}
 
 
 def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, int], start: date, end: date,
@@ -401,7 +412,7 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
         "date_of_joining": driver.date_of_joining if driver else "", "status": driver.status if driver else "",
         "days_in_range": days_in_range, "present_days": _tidy(present),
         "absent_days": _tidy(_number(attendance.get("absent_days"))), "worked_hours": str(attendance.get("worked_hours") or ""),
-        "weekly_offs": offs, "target_days": target, "notes": notes, "to_check": "; ".join(notes),
+        "weekly_offs": offs, "target_days": target, "room_charge_month": driver.room_charge if driver else 0, "notes": notes, "to_check": "; ".join(notes),
         "missed_punches": missed, "missed_punch_days": missed_days,
         "month_hours": target * hours, "base_salary": None, "hour_rate": None, "hours_due": None, "hours_paid": None,
         "hours_short": None, "attendance_pay": None, "ot_hours": None, "ot_pay": None,
@@ -507,7 +518,8 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
                    "top": sum(row["top"] for row in paid),
                    "incentive": sum(row["incentive"] for row in paid), "total": sum(row["total"] for row in paid),
                    "challan_debit": sum(row["challan_debit"] for row in paid),
-                   "debit": sum(row["debit"] for row in paid), "credit": sum(row["credit"] for row in paid), "net_pay": sum(row["net_pay"] for row in paid),
+                   "debit": sum(row["debit"] for row in paid), "credit": sum(row["credit"] for row in paid),
+                   "room_charge": sum(row["room_charge"] for row in paid), "net_pay": sum(row["net_pay"] for row in paid),
                    "to_check": sum(1 for row in rows if row["notes"]),
                    "missed_punches": sum(len(row["missed_punches"]) for row in rows)},
     }
