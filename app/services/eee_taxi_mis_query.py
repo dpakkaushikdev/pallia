@@ -20,7 +20,9 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from app.models import EeeTaxiMisTrip as Trip
 from app.services.eee_taxi_contracts import contract_totals
-from app.services.eee_taxi_mis import CLOSING_KEYS, PLATFORM_CLOSING_KEYS, Crew, MasterIndex, id_key
+from app.services.eee_taxi_mis import (
+    CLOSING_KEYS, DEAD_RUN_CLIENT, DEAD_RUN_FROM, PLATFORM_CLOSING_KEYS, Crew, MasterIndex, id_key,
+)
 from app.services.eee_taxi_mis_zones import PLATFORMS
 
 VIEWS = ("all", "open", "closed", "fix", "pipeline")
@@ -74,7 +76,10 @@ def _filled(keys: tuple[str, ...]) -> ColumnElement:
 
 
 def _closed() -> ColumnElement:
-    return or_(_filled(CLOSING_KEYS), and_(_is_platform(), _filled(PLATFORM_CLOSING_KEYS)))
+    # Decathlon's duties from DEAD_RUN_FROM on also need Dead Run Kms (``MisTrip.missing`` says the same).
+    dead_run_done = or_(Trip.company_name != DEAD_RUN_CLIENT, Trip.trip_date < date.fromisoformat(DEAD_RUN_FROM),
+                        field("dead_run_kms") != "")
+    return or_(and_(_filled(CLOSING_KEYS), dead_run_done), and_(_is_platform(), _filled(PLATFORM_CLOSING_KEYS)))
 
 
 def _rides() -> ColumnElement:

@@ -921,6 +921,8 @@
     .mis-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px;}
     .mis-grid label {display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:500;min-width:0;}
     .mis-grid label.wide {grid-column:span 2;}
+    .mis-grid label.mis-tick {flex-direction:row;align-items:center;gap:8px;align-self:end;min-height:36px;font-size:13px;cursor:pointer;}
+    .mis-grid label.mis-tick input {width:16px;height:16px;margin:0;accent-color:var(--accent);}
     .mis-grid input, .mis-grid select {width:100%;box-sizing:border-box;}
     .mis-grid input[readonly] {background:var(--panel-2);color:var(--muted);}
     .mis-grid .field-hint {margin-top:0;min-height:15px;}
@@ -1980,6 +1982,7 @@
         <button class="seg-btn active" role="tab" aria-selected="true" data-mst="rates" onclick="mstShow('rates')">PWC rate card</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="ey" onclick="mstShow('ey')">EY rate card</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="mongo" onclick="mstShow('mongo')">MongoDB rate list</button>
+        <button class="seg-btn" role="tab" aria-selected="false" data-mst="capgemini" onclick="mstShow('capgemini')">Capgemini rates</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="clients" onclick="mstShow('clients')">Client entities</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="cc" onclick="mstShow('cc')">Cost centres</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="vehicles" onclick="mstShow('vehicles')">Vehicle master</button>
@@ -2108,6 +2111,28 @@
         <div class="card"><div class="card-title">MongoDB rate list</div>
           <p class="meta">One fare for each Billing Zone of the MongoDB report. A trip whose guests are in two zones is billed at the higher fare. The MongoDB upload on the MIS page fills Package and Trip Fare from this list. To remove a zone, clear its name and save.</p>
           <table class="data-table" style="max-width:560px;"><thead><tr><th>Billing zone</th><th>Fare (Rs)</th></tr></thead><tbody id="mgRows"></tbody></table>
+        </div>
+      </section>
+      <section id="mstCapgemini" class="hidden">
+        <div class="sec-hd">
+          <div class="meta" id="cgMeta">Loading...</div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn sm" id="cgEdit" onclick="cgStartEdit()">Edit Capgemini rates</button>
+            <button class="btn secondary sm hidden" id="cgCancel" onclick="cgCancelEdit()">Cancel</button>
+            <button class="btn secondary sm hidden" id="cgAdd" onclick="cgAddSlab()">Add km slab</button>
+            <button class="btn sm hidden" id="cgSave" onclick="cgSave()">Save</button>
+          </div>
+        </div>
+        <div id="cgMsg" class="hidden" style="margin-bottom:16px;"></div>
+        <div class="card"><div class="card-title">Capgemini rate master</div>
+          <p class="meta">The New trip form fills a Capgemini trip's Trip Fare from these rates. A trip whose Pickup Zone or Drop Zone is one of the ticked zones gets the flat fare, whatever the kms. Otherwise Total kms picks the first slab the trip fits in; above the last slab the fare is typed by hand. A guard route adds the guard fare. To remove a slab, clear both its boxes and save.</p>
+          <div class="mis-grid" style="max-width:720px;margin-bottom:14px;">
+            <label>Flat fare (Rs)<input type="number" id="cgFlatFare" min="1" step="any" disabled></label>
+            <label>Guard route adds (Rs)<input type="number" id="cgGuardFare" min="0" step="any" disabled></label>
+          </div>
+          <div class="meta" style="margin-bottom:6px;">Zones billed the flat fare</div>
+          <div class="mis-grid" id="cgZones" style="max-width:720px;margin-bottom:14px;"></div>
+          <table class="data-table" style="max-width:560px;"><thead><tr><th>Total kms up to</th><th>Fare (Rs)</th></tr></thead><tbody id="cgSlabs"></tbody></table>
         </div>
       </section>
       <section id="mstClients" class="hidden">
@@ -2620,7 +2645,8 @@
   </div>
 </div>
 <script src="/static/eee_documents.js"></script>
-<script src="/static/eee_mis.js?v=20261208-5"></script>
+<script src="/static/eee_mis.js?v=20261208-6"></script>
+<script src="/static/eee_capgemini.js?v=20261208-1"></script>
 <script src="/static/eee_hr_filter.js?v=20261208-1"></script>
 <script src="/static/eee_hr.js?v=20261208-1"></script>
 <script src="/static/eee_hr_attendance.js?v=20261204-1"></script>
@@ -3202,7 +3228,7 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "pallia-verification") pVerifyLoad();
   if (tabId === "pallia-master") pMasterLoad();
   if (tabId === "admin") refreshUsers();
-  if (tabId === "eee-rates") { rcLoad(); ccLoad(); eyLoad(); mgLoad(); cmLoad(); vmLoad(); dmLoad(); }
+  if (tabId === "eee-rates") { rcLoad(); ccLoad(); eyLoad(); mgLoad(); cgLoad(); cmLoad(); vmLoad(); dmLoad(); }
   // Maintenance -> Master is the vehicle master alone, without the other masters' buttons.
   $("#pane-eee-rates").classList.toggle("maint-master", maintPage === "master");
   if (maintPage === "master") mstShow("vehicles");
@@ -5370,6 +5396,7 @@ function mstShow(which) {
   $("#mstCc").classList.toggle("hidden", which !== "cc");
   $("#mstEy").classList.toggle("hidden", which !== "ey");
   $("#mstMongo").classList.toggle("hidden", which !== "mongo");
+  $("#mstCapgemini").classList.toggle("hidden", which !== "capgemini");
   $("#mstClients").classList.toggle("hidden", which !== "clients");
   $("#mstVehicles").classList.toggle("hidden", which !== "vehicles");
   $("#mstDrivers").classList.toggle("hidden", which !== "drivers");

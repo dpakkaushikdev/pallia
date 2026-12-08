@@ -3,7 +3,7 @@ from app.database import SessionLocal
 from app.models import EeeTaxiMisClient
 from app.services.eee_taxi_mis_sheet import full_plate, header_keys, is_trip_row, sheet_row_to_trip, split_driver_cab
 from app.services.eee_taxi_mis_zones import set_added_companies
-from tests.test_eee_taxi_mis import ENDPOINT, client, headers  # noqa: F401  (fixtures)
+from tests.test_eee_taxi_mis import ENDPOINT, _booked, client, headers  # noqa: F401  (fixtures)
 
 ROW = {"date": "03/02/2026", "company_name": "Capgemini", "guest_name": "Guest One", "pickup_time": "4:21 AM",
        "drop_time": "6:14 AM", "trip_end_date": "03/02/2026", "total_kms": "35", "trip_fare": "1,250"}
@@ -59,7 +59,7 @@ def test_row_without_a_readable_date_is_refused():
 
 
 def test_others_keeps_the_typed_name_and_other_clients_drop_it(client, headers):
-    body = {"date": "2026-11-20", "company_name": "Others", "company_other": "Wedding Party", "pickup_time": "10:00"}
+    body = _booked(date="2026-11-20", company_name="Others", company_other="Wedding Party", pickup_time="10:00")
     trip = client.post(ENDPOINT, json=body, headers=headers).json()
     assert (trip["company_name"], trip["company_other"]) == ("Others", "Wedding Party")
     assert client.get(ENDPOINT, headers=headers, params={"q": "wedding"}).json()["summary"]["trips"] == 1
@@ -73,7 +73,7 @@ def test_client_added_on_the_page_can_be_used_and_is_not_added_twice(client, hea
         assert added.status_code == 201 and added.json()["name"] == "Test Client Ltd"
         companies = client.get(f"{ENDPOINT}/lookups", headers=headers).json()["companies"]
         assert companies[-2:] == ["Test Client Ltd", "Others"] and {"Google", "Coforge", "Wipro"} <= set(companies)
-        trip = client.post(ENDPOINT, json={"date": "2026-11-20", "company_name": "test client ltd"}, headers=headers)
+        trip = client.post(ENDPOINT, json=_booked(date="2026-11-20", company_name="test client ltd"), headers=headers)
         assert trip.status_code == 201 and trip.json()["company_name"] == "Test Client Ltd"
         for repeat in ("TEST CLIENT LTD", "mongo db", "Others"):
             assert client.post(f"{ENDPOINT}/clients", json={"name": repeat}, headers=headers).status_code == 409
@@ -96,7 +96,7 @@ def test_pipeline_tab_short_cab_numbers_become_full_plates():
 
 def test_pipeline_lists_trips_from_a_given_day_onward(client, headers):
     for day in ("2026-12-03", "2026-12-01", "2026-12-02"):
-        client.post(ENDPOINT, json={"date": day, "company_name": "B2C", "pickup_time": "09:00"},
+        client.post(ENDPOINT, json=_booked(date=day),
                     params={"pipeline": "true"}, headers=headers)
     listed = client.get(ENDPOINT, headers=headers, params={"view": "pipeline", "pipeline_from": "2026-12-02"}).json()["trips"]
     assert [t["date"] for t in listed] == ["2026-12-02", "2026-12-03"]      # soonest first

@@ -1,0 +1,128 @@
+"""New trip rules of 8 Dec 2026: every booking field to open a trip, Dead Run for Decathlon, Capgemini fares."""
+from datetime import date, datetime
+from decimal import Decimal
+
+import pytest
+
+from app.database import SessionLocal
+from app.models import EeeTaxiMisTrip, EeeTaxiRateCard
+from app.services.auth import get_password_hash
+from app.services.capgemini_rates import CAPGEMINI_RATE_ID, CapgeminiRates
+from app.services.eee_taxi_mis import MisTrip
+from app.services.eee_taxi_rates import get_edit_password_hash, set_edit_password_hash
+from tests.test_eee_taxi_mis import ENDPOINT, _booked, client, headers  # noqa: F401  (fixtures)
+
+
+def _fields(trip: dict) -> dict:
+    return {k: v for k, v in trip.items() if k in MisTrip.model_fields}
+
+
+def test_opening_a_trip_by_hand_needs_every_booking_field(client, headers):
+    bare = client.post(ENDPOINT, json={"date": "2026-12-09", "company_name": "Amazon"}, headers=headers)
+    assert bare.status_code == 422
+    assert bare.json()["detail"] == ("To open a trip fill in DS no/Route No, Dispatcher Name, Guest Name, Driver Name, "
+                                     "Driver ID, Driver Cont No, Cab No, Pickup Address, Pickup Zone, Pick up Time, "
+                                     "Drop Location, Drop Zone.")
+    # The form fills the ID and mobile when a name is picked; the server does not guess a driver from a name alone.
+    no_id = client.post(ENDPOINT, json=_booked(driver_id="", driver_contact=""), headers=headers)
+    assert no_id.status_code == 422 and no_id.json()["detail"] == "To open a trip fill in Driver ID, Driver Cont No."
+    # With the ID, the master's name and mobile are filled in.
+    opened = client.post(ENDPOINT, json=_booked(driver_name="test", driver_contact=""), headers=headers)
+    assert opened.status_code == 201, opened.text
+    assert (opened.json()["driver_name"], opened.json()["driver_contact"]) == ("TEST DRIVER", "9000000001")
+
+
+def test_uber_and_rapido_keep_their_short_form(client, headers):
+    day = {"date": "2026-12-09", "company_name": "Rapido", "driver_id": "EEED/VK/9001", "trip_fare": "900"}
+    assert client.post(ENDPOINT, json=day, headers=headers).status_code == 201
+
+
+def test_older_trips_can_still_be_closed_without_the_booking_fields(client, headers):
+    with SessionLocal() as db:
+        old = EeeTaxiMisTrip(source="manual", created_by="x", company_name="B2C", trip_date=date(2026, 12, 1),
+                             data={"date": "2026-12-01", "company_name": "B2C", "guest_name": "Old Guest"},
+                             created_at=datetime(2026, 12, 1, 5, 0))
+        db.add(old)
+        db.commit()
+        trip_id = old.id
+    body = {"date": "2026-12-01", "company_name": "B2C", "guest_name": "Old Guest", "trip_fare": "500",
+            "drop_time": "10:00", "total_kms": "12"}
+    closed = client.put(f"{ENDPOINT}/{trip_id}", json=body, headers=headers)
+    assert closed.status_code == 200 and closed.json()["status"] == "Closed"
+
+
+def test_hub_out_is_part_of_closing_and_not_copied_to_a_new_booking(client, headers):
+    trip = client.post(ENDPOINT, json=_booked(hub_out="Vasant Kunj"), headers=headers).json()
+    client.post(f"{ENDPOINT}/copy", json={"ids": [trip["id"]], "date": "2026-11-05"}, headers=headers)
+    copy = client.get(ENDPOINT, params={"date_from": "2026-11-05"}, headers=headers).json()["trips"][0]
+    assert copy["hub_out"] == "" and copy["guest_name"] == "Guest A"
+
+
+def test_decathlon_needs_dead_run_to_close_from_8_december(client, headers):
+    done = {"drop_time": "10:00", "total_kms": "20", "trip_fare": "500"}
+    trip = client.post(ENDPOINT, json=_booked(date="2026-12-08", company_name="Decathlon", **done), headers=headers).json()
+    assert trip["status"] == "Open" and trip["missing"] == ["Dead Run Kms"]
+    assert client.get(ENDPOINT, params={"view": "open"}, headers=headers).json()["total"] == 1
+    closed = client.put(f"{ENDPOINT}/{trip['id']}", json=dict(_fields(trip), dead_run_kms="6"), headers=headers).json()
+    assert closed["status"] == "Closed"
+    assert client.get(ENDPOINT, params={"view": "open"}, headers=headers).json()["total"] == 0
+    # Older Decathlon trips and other clients close without it.
+    older = client.post(ENDPOINT, json=_booked(date="2026-12-07", company_name="Decathlon", **done), headers=headers).json()
+    other = client.post(ENDPOINT, json=_booked(date="2026-12-08", company_name="Amazon", **done), headers=headers).json()
+    assert older["status"] == other["status"] == "Closed"
+
+
+@pytest.mark.parametrize("pickup, drop, kms, guard, fare", [
+    ("Noida", "Delhi", "", False, "1200"),        # Noida or Ghaziabad at either end: 1200 whatever the kms
+    ("Delhi", "Ghaziabad", "90", True, "1550"),
+    ("Gurgaon", "Gurgaon", "25", False, "850"),
+    ("Gurgaon", "Gurgaon", "25.5", False, "900"),
+    ("Gurgaon", "Delhi", "60", True, "1250"),
+    ("Gurgaon", "Delhi", "61", False, None),      # above 60 km: typed by hand
+    ("Gurgaon", "Delhi", "", False, None),        # kms not in yet
+    ("Greater Noida", "Delhi", "10", False, "850"),
+])
+def test_capgemini_fare_rules(pickup, drop, kms, guard, fare):
+    got = CapgeminiRates().fare(pickup, drop, kms, guard)
+    assert got == (Decimal(fare) if fare else None)
+
+
+def test_capgemini_trip_gets_the_master_fare_and_guard_route_only_on_capgemini(client, headers):
+    trip = client.post(ENDPOINT, json=_booked(company_name="Capgemini", guard_route="Yes", total_kms="20",
+                                              drop_time="10:00"), headers=headers).json()
+    assert (trip["trip_fare"], trip["total_trip_fare"], trip["status"]) == ("1200", "1200", "Closed")   # 850 + 350
+    typed = client.post(ENDPOINT, json=_booked(company_name="Capgemini", total_kms="20", trip_fare="999"), headers=headers).json()
+    assert typed["trip_fare"] == "999"
+    far = client.post(ENDPOINT, json=_booked(company_name="Capgemini", total_kms="75"), headers=headers).json()
+    assert far["trip_fare"] == ""
+    other = client.post(ENDPOINT, json=_booked(company_name="Amazon", guard_route="Yes"), headers=headers).json()
+    assert other["guard_route"] == "" and other["trip_fare"] == ""
+
+
+def test_capgemini_rates_are_edited_with_the_masters_password(client, headers):
+    url = f"{ENDPOINT}/capgemini-rates"
+    rates = client.get(url, headers=headers).json()["rates"]
+    assert rates == {"flat_zones": ["Noida", "Ghaziabad"], "flat_fare": "1200", "guard_fare": "350",
+                     "slabs": [{"up_to_km": "25", "fare": "850"}, {"up_to_km": "60", "fare": "900"}]}
+    assert client.get(f"{ENDPOINT}/lookups", headers=headers).json()["capgemini_rates"] == rates
+    with SessionLocal() as db:
+        had_rate_card = db.get(EeeTaxiRateCard, 1) is not None
+        password_before = get_edit_password_hash(db)
+        set_edit_password_hash(db, get_password_hash("masters123"))
+    try:
+        changed = dict(rates, flat_fare="1300", flat_zones=["noida", "Greater Noida"])
+        assert client.put(url, json={"edit_password": "wrong", "rates": changed}, headers=headers).status_code == 403
+        saved = client.put(url, json={"edit_password": "masters123", "rates": changed}, headers=headers)
+        assert saved.status_code == 200 and saved.json()["rates"]["flat_zones"] == ["Noida", "Greater Noida"]
+        trip = client.post(ENDPOINT, json=_booked(company_name="Capgemini", pickup_zone="Greater Noida"), headers=headers).json()
+        assert trip["trip_fare"] == "1300"
+        bad_zone = dict(rates, flat_zones=["Mars"])
+        assert client.put(url, json={"edit_password": "masters123", "rates": bad_zone}, headers=headers).status_code == 422
+        falling = dict(rates, slabs=[{"up_to_km": "60", "fare": "900"}, {"up_to_km": "25", "fare": "850"}])
+        assert client.put(url, json={"edit_password": "masters123", "rates": falling}, headers=headers).status_code == 422
+    finally:   # other test files expect the masters password and rate rows as they found them
+        with SessionLocal() as db:
+            db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == CAPGEMINI_RATE_ID).delete()
+            card = db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == 1)
+            card.update({"edit_password_hash": password_before}) if had_rate_card else card.delete()
+            db.commit()

@@ -7,7 +7,7 @@ from app.models import EeeTaxiRateCard
 from app.services.auth import get_password_hash
 from app.services.eee_taxi_rates import get_edit_password_hash, set_edit_password_hash
 from app.services.mongodb_rates import MONGODB_RATE_ID
-from tests.test_eee_taxi_mis import ENDPOINT, client, headers  # noqa: F401  (fixtures)
+from tests.test_eee_taxi_mis import ENDPOINT, _booked, client, headers  # noqa: F401  (fixtures)
 
 COLUMNS = [
     "Office", "Date", "Name", "Trip ID", "Registration", "Direction", "Shift Type/Time", "Employee Status",
@@ -148,14 +148,14 @@ def test_rate_list_has_the_five_zones_and_edits_need_the_masters_password(client
 
 
 def test_pipeline_shows_the_same_trip_and_removing_it_keeps_the_trip(client, headers):
-    body = {"date": "2026-12-20", "company_name": "B2C", "guest_name": "Guest One", "pickup_time": "10:00"}
+    body = _booked(date="2026-12-20", route_no="R20", guest_name="Guest One", pickup_time="10:00")
     booked = client.post(ENDPOINT, json=body, params={"pipeline": "true"}, headers=headers).json()
-    client.post(ENDPOINT, json={**body, "guest_name": "Guest Two"}, headers=headers)
+    client.post(ENDPOINT, json={**body, "guest_name": "Guest Two", "route_no": "R2"}, headers=headers)
     assert booked["in_pipeline"] is True and booked["status"] == "Open"
     assert len(_trips(client, headers, date_from="2026-12-20", date_to="2026-12-20")) == 2   # both are in the MIS
     assert [t["guest_name"] for t in _trips(client, headers, view="pipeline", pipeline_from="2026-12-01")] == ["Guest One"]
 
-    client.put(f"{ENDPOINT}/{booked['id']}", json={**body, "driver_name": "TEST DRIVER", "driver_contact": "9000000001"}, headers=headers)
+    client.put(f"{ENDPOINT}/{booked['id']}", json={**body, "driver_name": "Test", "driver_contact": ""}, headers=headers)
     assert _trips(client, headers, view="pipeline", pipeline_from="2026-12-01")[0]["driver_id"] == "EEED/VK/9001"   # one entry, two places
 
     removed = client.post(f"{ENDPOINT}/pipeline", json={"ids": [booked["id"]], "in_pipeline": False}, headers=headers)
@@ -165,7 +165,7 @@ def test_pipeline_shows_the_same_trip_and_removing_it_keeps_the_trip(client, hea
 
 
 def test_closing_a_trip_takes_it_out_of_the_pipeline(client, headers):
-    body = {"date": "2026-12-21", "company_name": "B2C", "guest_name": "Guest One", "pickup_time": "10:00"}
+    body = _booked(date="2026-12-21", route_no="R21", guest_name="Guest One", pickup_time="10:00")
     booked = client.post(ENDPOINT, json=body, params={"pipeline": "true"}, headers=headers).json()
     closed = client.put(f"{ENDPOINT}/{booked['id']}", headers=headers,
                         json={**body, "drop_time": "11:00", "total_kms": "12", "trip_fare": "500"}).json()

@@ -1,5 +1,6 @@
 """MIS tab: MMT upload mapping, master checks, manual edits and Excel export."""
 import io
+import itertools
 
 import pytest
 from fastapi.testclient import TestClient
@@ -42,6 +43,18 @@ def _mmt_file(rows):
     out = io.BytesIO()
     workbook.save(out)
     return out.getvalue()
+
+
+_ROUTES = itertools.count(1)
+
+
+def _booked(**values):
+    """A trip with every field the New trip form needs to open it; ``values`` override (a fresh route no each time)."""
+    return {"date": "2026-11-02", "company_name": "B2C", "route_no": f"R{next(_ROUTES)}", "dispatcher_name": "Desk One",
+            "guest_name": "Guest A", "driver_id": "EEED/VK/9001", "driver_name": "TEST DRIVER",
+            "driver_contact": "9000000001", "cab_no": "HR55ZZ0001", "pickup_address": "Sector 37, Gurugram",
+            "pickup_zone": "Gurgaon", "pickup_time": "09:00", "drop_location": "Cyber City", "drop_zone": "Gurgaon",
+            **values}
 
 
 def _clear():
@@ -177,9 +190,9 @@ def test_non_mmt_file_is_rejected(client, headers):
 
 
 def test_manual_add_edit_delete(client, headers):
-    created = client.post(ENDPOINT, json={"date": "03/11/2026", "company_name": "ey", "driver_id": "EEED/VK/9001",
-                                          "cab_no": "hr 55 zz 0001", "pickup_time": "23:30", "drop_time": "00:45",
-                                          "start_odometer": "1000", "end_odometer": "1042.5", "trip_fare": "1,200"},
+    created = client.post(ENDPOINT, json=_booked(date="03/11/2026", company_name="ey", driver_name="", driver_contact="",
+                                                 cab_no="hr 55 zz 0001", pickup_time="23:30", drop_time="00:45",
+                                                 start_odometer="1000", end_odometer="1042.5", trip_fare="1,200"),
                           headers=headers)
     assert created.status_code == 201, created.text
     trip = created.json()
@@ -188,6 +201,7 @@ def test_manual_add_edit_delete(client, headers):
     assert trip["total_kms"] == "42.5" and trip["trip_fare"] == "1200" and trip["issues"] == []
     edited = {k: v for k, v in trip.items() if k in MisTrip.model_fields}
     edited["guest_name"] = "Changed Guest"
+    assert client.put(f"{ENDPOINT}/{trip['id']}", json=dict(edited, guest_name=""), headers=headers).status_code == 422
     updated = client.put(f"{ENDPOINT}/{trip['id']}", json=edited, headers=headers)
     assert updated.status_code == 200 and updated.json()["guest_name"] == "Changed Guest"
     assert client.post(f"{ENDPOINT}/delete", json={"ids": [trip["id"]]}, headers=headers).json() == {"deleted": 1}
@@ -195,8 +209,7 @@ def test_manual_add_edit_delete(client, headers):
 
 
 def test_dispatcher_opens_and_closer_closes_a_manual_trip(client, headers):
-    opened = client.post(ENDPOINT, json={"date": "2026-11-03", "company_name": "amazon", "guest_name": "Guest A",
-                                         "dispatcher_name": "Desk One"}, headers=headers).json()
+    opened = client.post(ENDPOINT, json=_booked(date="2026-11-03", company_name="amazon"), headers=headers).json()
     assert opened["company_name"] == "Amazon" and opened["status"] == "Open" and opened["duty_closed_by"] == ""
     assert [t["id"] for t in client.get(ENDPOINT, params={"view": "open"}, headers=headers).json()["trips"]] == [opened["id"]]
     assert client.get(ENDPOINT, params={"view": "closed"}, headers=headers).json()["trips"] == []
@@ -224,12 +237,12 @@ def test_unknown_client_is_refused(client, headers):
 
 def test_mmt_booking_id_is_used_only_once(client, headers):
     _upload(client, headers, [_mmt_row("NC1")])
-    clash = client.post(ENDPOINT, json={"date": "2026-11-09", "company_name": "MMT", "route_no": "NC1"}, headers=headers)
+    clash = client.post(ENDPOINT, json=_booked(date="2026-11-09", company_name="MMT", route_no="NC1"), headers=headers)
     assert clash.status_code == 409 and "NC1" in clash.json()["detail"]
 
 
 def test_other_clients_reuse_a_route_no_on_other_days_and_times(client, headers):
-    trip = {"date": "2026-11-02", "company_name": "Decathlon", "route_no": "9000000009", "pickup_time": "20:30"}
+    trip = _booked(company_name="Decathlon", route_no="9000000009", pickup_time="20:30")
     assert client.post(ENDPOINT, json=trip, headers=headers).status_code == 201
     assert client.post(ENDPOINT, json=dict(trip, date="2026-11-03"), headers=headers).status_code == 201
     assert client.post(ENDPOINT, json=dict(trip, pickup_time="23:00"), headers=headers).status_code == 201
@@ -237,10 +250,8 @@ def test_other_clients_reuse_a_route_no_on_other_days_and_times(client, headers)
 
 
 def test_copy_books_the_same_run_on_another_date_as_open_trips(client, headers):
-    done = {"date": "2026-11-02", "company_name": "Mongo DB", "route_no": "165761", "guest_name": "Guest A",
-            "driver_id": "EEED/VK/9001", "cab_no": "HR55ZZ0001", "pickup_address": "Sector 37, Gurugram",
-            "pickup_time": "07:40", "drop_location": "MongoDB office", "drop_zone": "gurgon", "drop_time": "08:30",
-            "total_kms": "18", "trip_fare": "725"}
+    done = _booked(company_name="Mongo DB", route_no="165761", pickup_zone="", pickup_time="07:40",
+                   drop_location="MongoDB office", drop_zone="gurgon", drop_time="08:30", total_kms="18", trip_fare="725")
     first = client.post(ENDPOINT, json=done, headers=headers).json()
     assert (first["company_name"], first["pickup_zone"], first["drop_zone"]) == ("MongoDB", "Gurgaon", "Gurgaon")
     body = {"ids": [first["id"]], "date": "2026-11-03"}
@@ -315,7 +326,7 @@ def test_invalid_values_are_rejected(field, value):
 
 
 def _book(client, headers, day, **values):
-    body = {"date": day, "company_name": "B2C", "pickup_time": "09:00", **values}
+    body = _booked(date=day, **values)
     return client.post(ENDPOINT, json=body, headers=headers).json()
 
 
@@ -335,7 +346,7 @@ def test_tab_counts_cover_the_dates_and_each_tab_lists_only_its_trips(client, he
     done = {"drop_time": "10:00", "total_kms": "20", "trip_fare": "500", "driver_id": "EEED/VK/9001", "cab_no": "HR55ZZ0001"}
     _book(client, headers, "2026-11-10", guest_name="Closed Guest", **done)
     _book(client, headers, "2026-11-10", guest_name="Open Guest", driver_id="EEED/VK/9001", cab_no="HR55ZZ0001")
-    _book(client, headers, "2026-11-10", guest_name="Stranger Guest", **{**done, "driver_id": "", "driver_name": "Nobody Known", "cab_no": "DL01AA0001"})
+    _book(client, headers, "2026-11-10", guest_name="Stranger Guest", **{**done, "driver_id": "EEED/VK/7777", "driver_name": "Nobody Known", "driver_contact": "9111111112", "cab_no": "DL01AA0001"})
     _book(client, headers, "2026-11-12", guest_name="Other Day", **done)
     day = {"date_from": "2026-11-10", "date_to": "2026-11-10"}
     body = client.get(ENDPOINT, params={**day, "view": "fix"}, headers=headers).json()
@@ -381,7 +392,7 @@ def test_dashboard_totals_follow_the_year_and_month_chosen(client, headers):
 
 def test_dashboard_says_how_many_of_its_trips_are_pipeline_bookings(client, headers):
     _book(client, headers, "2026-11-10")
-    client.post(ENDPOINT, json={"date": "2026-11-28", "company_name": "B2C"}, params={"pipeline": "true"}, headers=headers)
+    client.post(ENDPOINT, json=_booked(date="2026-11-28"), params={"pipeline": "true"}, headers=headers)
     totals = client.get(f"{ENDPOINT}/dashboard", params={"year": 2026, "month": 11}, headers=headers).json()
     assert (totals["trips"], totals["open"], totals["pipeline"]) == (2, 2, 1)
 
@@ -419,17 +430,21 @@ def test_outside_cab_and_driver_are_not_checked_against_the_masters(client, head
                   driver_contact="9111111111", cab_no="DL01AA0001", guest_name="Hired Guest")
     assert hired["hired"] == "Yes" and hired["issues"] == []
     assert (hired["driver_id"], hired["driver_name"]) == ("Innova", "Test Driver")       # not replaced by the fleet driver
-    own = _book(client, headers, "2026-11-10", driver_name="Nobody Known", cab_no="DL01AA0001", guest_name="Own Guest")
+    own = _book(client, headers, "2026-11-10", driver_id="EEED/VK/7777", driver_name="Nobody Known",
+                driver_contact="9111111112", cab_no="DL01AA0001", guest_name="Own Guest")
     assert own["hired"] == "" and len(own["issues"]) == 2                               # the same cab on an own trip is flagged
     body = client.get(ENDPOINT, params={"view": "fix"}, headers=headers).json()
     assert [t["guest_name"] for t in body["trips"]] == ["Own Guest"] and body["summary"]["need_fixing"] == 1
-    empty = _book(client, headers, "2026-11-11", hired="yes", guest_name="Empty Hired")
-    assert empty["issues"] == ["Driver missing", "Cab No missing"]
+    # A hired trip needs its driver and cab too; only the Truein ID is not asked of it.
+    empty = client.post(ENDPOINT, json=_booked(date="2026-11-11", hired="yes", driver_id="", driver_name="",
+                                               driver_contact="", cab_no=""), headers=headers)
+    assert empty.status_code == 422 and empty.json()["detail"] == "To open a trip fill in Driver Name, Driver Cont No, Cab No."
     again = client.post(f"{ENDPOINT}/copy", json={"ids": [hired["id"]], "date": "2026-11-12"}, headers=headers).json()
     copied = client.get(ENDPOINT, params={"date_from": "2026-11-12"}, headers=headers).json()["trips"][0]
     assert again["added"] == 1 and copied["hired"] == "Yes"
     blank_id = client.put(f"{ENDPOINT}/{hired['id']}", headers=headers,
-                          json={"date": "2026-11-10", "company_name": "B2C", "hired": "Yes", "driver_name": "Hired Man", "cab_no": "DL01AA0001"})
+                          json=_booked(date="2026-11-10", hired="Yes", driver_id="", driver_name="Hired Man",
+                                       driver_contact="9111111111", cab_no="DL01AA0001"))
     assert blank_id.json()["issues"] == []
     sheet = load_workbook(io.BytesIO(client.get(f"{ENDPOINT}/export", params={"q": "hired man"}, headers=headers).content)).active
     assert sheet["C2"].value == "Hired"

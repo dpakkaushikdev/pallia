@@ -5,10 +5,10 @@
 
 // [key, label, kind]; kind is date, time, num, wide, company, auto, or list:<datalist id>.
 const MIS_SECTIONS = [
-  ["dispatch", "Booking", [["date", "Date (pick-up date) *", "date"], ["company_name", "Company Name *", "company"], ["company_other", "Client name (for Others)"], ["route_no", "DS no/Route No"], ["dispatcher_name", "Dispatcher Name", "list:misDispatchers"], ["guest_name", "Guest Name", "wide"]]],
-  ["dispatch", "Driver and cab", [["hired", "Cab and driver from", "hired"], ["driver_name", "Driver Name", "list:misDriverNames"], ["driver_id", "Driver ID (Truein)", "list:misDriverIds"], ["driver_contact", "Driver Cont No"], ["cab_no", "Cab No", "list:misCabs"]]],
-  ["dispatch", "Route", [["pickup_address", "Pickup Address", "wide"], ["pickup_zone", "Pickup Zone", "list:misZones"], ["pickup_time", "Pick up Time", "time"], ["drop_location", "Drop Location", "wide"], ["drop_zone", "Drop Zone", "list:misZones"], ["hub_out", "Hub Out", "list:misHubs"]]],
-  ["closing", "Timing and distance", [["drop_time", "Drop Time", "time"], ["trip_end_date", "Trip End Date", "date"], ["trip_duration", "Trip Duration", "auto"], ["driver_hours", "Driver Hours", "num"], ["no_of_trips", "No of Trips (rides in the day)", "num"], ["start_odometer", "Start Odometer", "num"], ["end_odometer", "End Odometer", "num"], ["total_kms", "Total kms", "num"], ["dead_run_kms", "Dead Run Kms", "num"], ["hub_in", "Hub In", "list:misHubIns"]]],
+  ["dispatch", "Booking", [["date", "Date (pick-up date) *", "date"], ["company_name", "Company Name *", "company"], ["company_other", "Client name (for Others) *"], ["route_no", "DS no/Route No *"], ["dispatcher_name", "Dispatcher Name *", "list:misDispatchers"], ["guest_name", "Guest Name *", "wide"], ["guard_route", "Guard route (adds the guard's fare)", "check"]]],
+  ["dispatch", "Driver and cab", [["hired", "Cab and driver from *", "hired"], ["driver_name", "Driver Name *", "list:misDriverNames"], ["driver_id", "Driver ID (Truein) *", "list:misDriverIds"], ["driver_contact", "Driver Cont No *"], ["cab_no", "Cab No *", "list:misCabs"]]],
+  ["dispatch", "Route", [["pickup_address", "Pickup Address *", "wide"], ["pickup_zone", "Pickup Zone *", "list:misZones"], ["pickup_time", "Pick up Time *", "time"], ["drop_location", "Drop Location *", "wide"], ["drop_zone", "Drop Zone *", "list:misZones"]]],
+  ["closing", "Timing and distance", [["hub_out", "Hub Out", "list:misHubs"], ["drop_time", "Drop Time", "time"], ["trip_end_date", "Trip End Date", "date"], ["trip_duration", "Trip Duration", "auto"], ["driver_hours", "Driver Hours", "num"], ["no_of_trips", "No of Trips (rides in the day)", "num"], ["start_odometer", "Start Odometer", "num"], ["end_odometer", "End Odometer", "num"], ["total_kms", "Total kms", "num"], ["dead_run_kms", "Dead Run Kms", "num"], ["hub_in", "Hub In", "list:misHubIns"]]],
   ["closing", "Charges", [["package", "Package (name or base price)", "list:misPackages"], ["extra_km_charges", "Km/Extra/Km Charges", "num"], ["extra_time_charges", "Time Extra/Time Charges", "num"], ["night_charge", "Night Charge 11pm to 5am", "num"], ["trip_fare", "Trip Fare", "num"], ["gst", "GST", "num"], ["mcd", "MCD", "num"], ["parking", "Parking", "num"], ["toll", "Toll", "num"], ["total_trip_fare", "Total Trip Fare", "auto"], ["cash_to_receive", "Cash to be Collected", "num"], ["mmt_base_cost", "MMT Base Cost", "num"], ["mmt_prepaid_amount", "MMT Prepaid Amt", "num"]]],
   ["closing", "Wrap-up", [["remarks", "Remarks", "wide list:misRemarks"], ["duty_closed_by", "Duty closed by"], ["b2c_payment_status", "B2C payment Status", "list:misPayments"]]],
 ];
@@ -25,6 +25,14 @@ const MIS_UPLOADS = { mmt: ["/upload-mmt", "#misUploadBtn", "Upload MMT file", "
 const MIS_GROUPS = [["company_name", "Client"], ["date", "Date"], ["dispatcher_name", "Dispatcher"], ["driver_name", "Driver"], ["cab_no", "Cab"], ["pickup_zone", "Pickup zone"]];
 const MIS_FARE_PARTS = ["package", "extra_km_charges", "extra_time_charges", "night_charge"];
 const MIS_TOTAL_PARTS = ["trip_fare", "gst", "mcd", "parking", "toll"];
+// Every one of these is needed to open a trip from the New trip form (the user, 8 Dec 2026); Uber and Rapido have their own
+// short form, and a hired driver has no Truein ID. The server checks the same (BOOKING_KEYS).
+const MIS_BOOKING = [["date", "Date"], ["company_name", "Company Name"], ["route_no", "DS no/Route No"], ["dispatcher_name", "Dispatcher Name"],
+  ["guest_name", "Guest Name"], ["driver_name", "Driver Name"], ["driver_id", "Driver ID"], ["driver_contact", "Driver Cont No"], ["cab_no", "Cab No"],
+  ["pickup_address", "Pickup Address"], ["pickup_zone", "Pickup Zone"], ["pickup_time", "Pick up Time"], ["drop_location", "Drop Location"], ["drop_zone", "Drop Zone"]];
+// Decathlon's duties close only with Dead Run Kms, from this day on (DEAD_RUN_FROM on the server).
+const MIS_DEAD_RUN = { client: "Decathlon", from: "2026-12-08" };
+const MIS_CAPGEMINI = "Capgemini";
 const MIS_DISPATCH_KEYS = MIS_SECTIONS.filter(s => s[0] === "dispatch").flatMap(s => s[2].map(f => f[0]));
 // Kept for "Save & add another": the next booking is usually the same day and client.
 const MIS_KEEP = ["date", "company_name", "dispatcher_name", "drop_location", "drop_zone"];
@@ -748,11 +756,12 @@ function misField([key, label, kind = ""], value) {
     const choices = value && !companies.includes(value) ? [value, ...companies] : companies;
     return `<label>${rcEsc(label)}<select data-m="${key}"><option value="">Choose client</option>${choices.map(c => `<option${c === value ? " selected" : ""}>${rcEsc(c)}</option>`).join("")}<option value="__new__">+ Add new client…</option></select></label>`;
   }
+  if (kind === "check") return `<label class="mis-tick"><input type="checkbox" data-m="${key}" value="Yes"${value === "Yes" ? " checked" : ""}>${rcEsc(label)}</label>`;
   if (kind === "hired") return `<label>${rcEsc(label)}<select data-m="${key}"><option value="">Own fleet</option><option value="Yes"${value === "Yes" ? " selected" : ""}>Hired</option></select></label>`;
   const type = kind === "date" || kind === "time" ? kind : "text";
   const list = (kind.match(/list:(\w+)/) || [])[1];
   const attrs = (list ? ` list="${list}"` : "") + (kind === "num" ? ' inputmode="decimal"' : "") + (kind === "auto" ? ' readonly tabindex="-1" placeholder="Worked out for you"' : "");
-  const hinted = ["driver_name", "cab_no", "night_charge", "trip_fare", "total_kms", "driver_hours"].includes(key) ? `<span class="field-hint" data-hint="${key}"></span>` : "";
+  const hinted = ["driver_name", "cab_no", "night_charge", "trip_fare", "total_kms", "driver_hours", "dead_run_kms"].includes(key) ? `<span class="field-hint" data-hint="${key}"></span>` : "";
   return `<label class="${wide}">${rcEsc(label)}<input type="${type}" data-m="${key}"${attrs} value="${rcEsc(value || "")}" autocomplete="off">${hinted}</label>`;
 }
 // "+ Add new client…" in the Company Name list: the name joins the list for every dispatcher.
@@ -770,8 +779,28 @@ function misAddClient(select) {
     } });
 }
 function misFormValues(form) {
-  return Object.fromEntries([...form.querySelectorAll("[data-m]")].map(input => [input.dataset.m, input.value.trim()]));
+  return Object.fromEntries([...form.querySelectorAll("[data-m]")].map(input =>
+    [input.dataset.m, input.type === "checkbox" ? (input.checked ? "Yes" : "") : input.value.trim()]));
 }
+// The booking fields still empty, by their sheet names (none for Uber and Rapido).
+function misBookingGaps(v) {
+  if (MIS_PLATFORMS.includes(v.company_name)) return [];
+  return MIS_BOOKING.filter(([key]) => !(key === "driver_id" && v.hired === "Yes")).filter(([key]) => !v[key]).map(([, label]) => label);
+}
+// A Capgemini fare from the rate master (Masters, Capgemini rates); null when it is to be typed by hand.
+function misCapgeminiFare(v) {
+  const rates = _mis.lookups && _mis.lookups.capgemini_rates;
+  if (!rates) return null;
+  const zones = (rates.flat_zones || []).map(z => z.toLowerCase());
+  let base = null;
+  if ([v.pickup_zone, v.drop_zone].some(z => z && zones.includes(z.trim().toLowerCase()))) base = Number(rates.flat_fare);
+  else if (v.total_kms !== "" && Number.isFinite(Number(v.total_kms))) {
+    const slab = rates.slabs.find(s => Number(v.total_kms) <= Number(s.up_to_km));
+    base = slab ? Number(slab.fare) : null;
+  }
+  return base === null ? null : base + (v.guard_route === "Yes" ? Number(rates.guard_fare) : 0);
+}
+function misNeedsDeadRun(v) { return v.company_name === MIS_DEAD_RUN.client && (v.date || "") >= MIS_DEAD_RUN.from; }
 function misHint(form, key, text, ok = true) {
   const hint = form.querySelector(`[data-hint="${key}"]`);
   if (!hint) return;
@@ -806,6 +835,8 @@ function misRecalc(form, base, changed = "") {
   v = { ...base, ...misFormValues(form) };
   const other = input("company_other");
   if (other) other.closest("label").style.display = v.company_name === "Others" ? "" : "none";
+  const guard = input("guard_route");
+  if (guard) { guard.closest("label").style.display = v.company_name === MIS_CAPGEMINI ? "" : "none"; if (v.company_name !== MIS_CAPGEMINI) guard.checked = false; }
   // A hired cab and driver have no Truein ID and are not in the masters, so nothing is checked.
   const hired = v.hired === "Yes";
   if (input("driver_id")) input("driver_id").closest("label").style.display = hired ? "none" : "";
@@ -820,8 +851,13 @@ function misRecalc(form, base, changed = "") {
   if (fareInput) {
     const parts = MIS_FARE_PARTS.map(key => v[key]).filter(x => x !== "" && Number.isFinite(Number(x)));
     const sum = parts.reduce((s, x) => s + Number(x), 0);
-    if (parts.length && sum > 0 && (!fareInput.value || fareInput.dataset.auto === "1")) { fareInput.value = misTrim(sum); fareInput.dataset.auto = "1"; }
-    misHint(form, "trip_fare", platform ? `The day's earnings on ${v.company_name}` : fareInput.dataset.auto === "1" ? "Package + extras + night charge. Type over it to change." : "");
+    const capgemini = v.company_name === MIS_CAPGEMINI ? misCapgeminiFare(v) : null;
+    if (capgemini !== null && (!fareInput.value || fareInput.dataset.auto === "1")) { fareInput.value = misTrim(capgemini); fareInput.dataset.auto = "1"; }
+    else if (capgemini === null && parts.length && sum > 0 && (!fareInput.value || fareInput.dataset.auto === "1")) { fareInput.value = misTrim(sum); fareInput.dataset.auto = "1"; }
+    else if (v.company_name === MIS_CAPGEMINI && fareInput.dataset.auto === "1" && !parts.length) fareInput.value = "";
+    const capHint = v.company_name !== MIS_CAPGEMINI ? "" : capgemini !== null && fareInput.dataset.auto === "1" ? "From the Capgemini rate master. Type over it to change."
+      : capgemini === null && v.total_kms ? "Above the rate master's km slabs: type the fare (add the guard's fare on a guard route)." : "";
+    misHint(form, "trip_fare", platform ? `The day's earnings on ${v.company_name}` : capHint || (fareInput.dataset.auto === "1" && parts.length ? "Package + extras + night charge. Type over it to change." : ""));
     const hour = v.pickup_time ? Number(v.pickup_time.slice(0, 2)) : -1;
     misHint(form, "night_charge", (hour >= 23 || (hour >= 0 && hour < 5)) && !v.night_charge ? "Pick-up is in night hours" : "", false);
   }
@@ -840,7 +876,9 @@ function misRecalc(form, base, changed = "") {
     misHint(form, "cab_no", !plate ? "" : _mis.lookups.cabs.includes(plate) ? "In the vehicle master" : "Not in the vehicle master", _mis.lookups.cabs.includes(plate));
   }
   form.querySelectorAll("fieldset").forEach(set => { set.style.display = [...set.querySelectorAll("label")].some(label => label.style.display !== "none") ? "" : "none"; });
-  const needed = [["trip_fare", "Trip Fare"], ["drop_time", "Drop Time"], ["total_kms", "Total kms"]].slice(0, platform ? 1 : 3);
+  const deadRun = !platform && misNeedsDeadRun(v);
+  misHint(form, "dead_run_kms", deadRun ? "Needed to close a Decathlon duty" : "", !deadRun || !!v.dead_run_kms);
+  const needed = [["trip_fare", "Trip Fare"], ["drop_time", "Drop Time"], ["total_kms", "Total kms"], ...(deadRun ? [["dead_run_kms", "Dead Run Kms"]] : [])].slice(0, platform ? 1 : 4);
   const missing = needed.filter(([key]) => !v[key]).map(([, label]) => label);
   const state = form.querySelector("[data-state]");
   state.className = "mis-state " + (missing.length ? "open" : "closed");
@@ -885,8 +923,8 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
   const dispatch = sections.filter(s => s.part === "dispatch").map(s => s.html).join("");
   const closeHtml = sections.filter(s => s.part === "closing").map(s => s.html).join("");
   const title = isNew ? "New trip" : closing ? "Close duty" : "Edit trip";
-  const sub = isNew ? "Book it now with what you know. Whoever closes the duty adds fare, drop time and kms later."
-    : closing ? "Fill what the duty slip shows. The trip closes once Trip Fare, Drop Time and Total kms are in."
+  const sub = isNew ? "Fields marked * are needed to open the trip. Whoever closes the duty adds hub out, fare, drop time and kms later."
+    : closing ? `Fill what the duty slip shows. The trip closes once Trip Fare, Drop Time and Total kms${misNeedsDeadRun(base) ? " and Dead Run Kms" : ""} are in.`
     : `Last saved by ${base.updated_by || base.created_by}${base.source === "mmt_upload" ? " · uploaded from MMT" : base.source === "copy" ? " · copied from an earlier trip" : ""}`;
   const wrap = document.createElement("div");
   wrap.className = "modal-backdrop";
@@ -914,11 +952,13 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     // Ctrl+Enter reaches here even while a save is running; one save at a time.
     if (form.querySelector('button[type="submit"]').disabled) return;
     // Close mode shows only the closing fields; the booking details ride along unchanged.
-    const kept = Object.fromEntries([...MIS_SHEET.map(([key]) => key), "company_other", "hired"].map(key => [key, base[key] || ""]));
+    const kept = Object.fromEntries([...MIS_SHEET.map(([key]) => key), "company_other", "hired", "guard_route"].map(key => [key, base[key] || ""]));
     const body = { ...(isNew ? {} : kept), ...misFormValues(form) };
     if (form.querySelector(".mis-date-text.bad")) { err.textContent = "Type the date as DD/MM/YYYY, for example 05/11/2026."; return; }
     if (!body.date || !body.company_name) { err.textContent = "Date and Company Name are required."; return; }
     if (body.company_name === "Others" && !body.company_other) { err.textContent = "Type the client's name for Others."; return; }
+    const gaps = isNew ? misBookingGaps(body) : [];
+    if (gaps.length) { err.className = "text-err"; err.textContent = "To open a trip fill in " + gaps.join(", ") + "."; return; }
     err.textContent = "";
     form.querySelectorAll("button").forEach(b => { b.disabled = true; });
     try {
@@ -930,7 +970,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
       await misReload();
       misMessage(toPipeline ? (base.in_pipeline ? "Trip saved and removed from the pipeline." : "Trip saved in the MIS and added to the pipeline.") : isNew ? "Trip booked." : "Trip saved.", true);
       if (after === "again") {
-        form.querySelectorAll("[data-m]").forEach(input => { if (!MIS_KEEP.includes(input.dataset.m)) input.value = ""; });
+        form.querySelectorAll("[data-m]").forEach(input => { if (MIS_KEEP.includes(input.dataset.m)) return; if (input.type === "checkbox") input.checked = false; else input.value = ""; });
         if (fare) fare.dataset.auto = "1";
         misRecalc(form, {});
         err.className = "mis-ok"; err.textContent = "Booked. Enter the next one.";

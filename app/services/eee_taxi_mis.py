@@ -57,14 +57,23 @@ NUMBER_KEYS = (
 )
 # Trip Fare already holds the package and extras; these are added on top for the total.
 TOTAL_KEYS = ("trip_fare", "gst", "mcd", "parking", "toll")
-# What a dispatcher enters when a trip is booked; the rest is filled when the duty closes.
+# What a dispatcher enters when a trip is booked; the rest (Hub Out too, since 8 Dec 2026) when the duty closes.
 DISPATCH_KEYS = (
     "dispatcher_name", "hired", "driver_id", "driver_name", "driver_contact", "cab_no", "company_name", "company_other",
-    "guest_name",
-    "pickup_address", "pickup_zone", "pickup_time", "drop_location", "drop_zone", "hub_out",
+    "guest_name", "guard_route",
+    "pickup_address", "pickup_zone", "pickup_time", "drop_location", "drop_zone",
+)
+# A trip opened from the New trip form needs every one of these (the user, 8 Dec 2026), for every corporate client,
+# hired cabs too. Uber and Rapido keep their short form; the MMT and MongoDB uploaders are not held to it.
+BOOKING_KEYS = (
+    "date", "company_name", "route_no", "dispatcher_name", "guest_name", "driver_name", "driver_id",
+    "driver_contact", "cab_no", "pickup_address", "pickup_zone", "pickup_time", "drop_location", "drop_zone",
 )
 # A trip stays Open until these are filled in.
 CLOSING_KEYS = ("trip_fare", "drop_time", "total_kms")
+# Decathlon's duties also need Dead Run Kms to close; from this day on, so older closed trips stay closed.
+DEAD_RUN_CLIENT = "Decathlon"
+DEAD_RUN_FROM = "2026-12-08"
 # An Uber or Rapido day has no drop time or kms: it is closed once the day's earnings are in.
 PLATFORM_CLOSING_KEYS = ("trip_fare",)
 STATUSES = ("Open", "Closed")
@@ -84,6 +93,8 @@ class MisTrip(BaseModel):
     cab_no: str = Field(default="", max_length=20)
     # "Yes" when the cab and driver were hired from outside for this trip, so neither is in the masters.
     hired: str = Field(default="", max_length=20)   # not a sheet column
+    # "Yes" on a Capgemini guard route: the rate master adds the guard's fare.
+    guard_route: str = Field(default="", max_length=20)   # not a sheet column
     route_no: str = Field(default="", max_length=64)
     company_name: str = Field(min_length=1, max_length=32)
     company_other: Short   # the client's name when Company Name is Others; not a sheet column
@@ -151,7 +162,7 @@ class MisTrip(BaseModel):
     def phone(cls, value: str) -> str:
         return normalize_phone(value)
 
-    @field_validator("hired")
+    @field_validator("hired", "guard_route")
     @classmethod
     def yes_or_blank(cls, value: str) -> str:
         return "Yes" if value.lower() in ("yes", "y", "true", "hired") else ""
@@ -181,9 +192,23 @@ class MisTrip(BaseModel):
         return "Yes" if self.company_name in PLATFORMS else ""
 
     @property
+    def needs_dead_run(self) -> bool:
+        return self.company_name == DEAD_RUN_CLIENT and self.date >= DEAD_RUN_FROM
+
+    @property
     def missing(self) -> list[str]:
         """Sheet names of the closing fields still empty."""
         keys = PLATFORM_CLOSING_KEYS if self.platform else CLOSING_KEYS
+        keys += ("dead_run_kms",) if self.needs_dead_run else ()
+        return [COLUMN_LABELS[key] for key in keys if not getattr(self, key)]
+
+    @property
+    def booking_gaps(self) -> list[str]:
+        """Sheet names of the booking fields a trip opened by hand still lacks (none for Uber and Rapido)."""
+        if self.platform:
+            return []
+        # A hired driver has no Truein ID: the row says Hired instead.
+        keys = [key for key in BOOKING_KEYS if not (self.hired and key == "driver_id")]
         return [COLUMN_LABELS[key] for key in keys if not getattr(self, key)]
 
     @property
@@ -209,6 +234,8 @@ class MisTrip(BaseModel):
     def derived_values(self):
         if self.company_name != OTHERS:
             self.company_other = ""
+        if self.company_name != "Capgemini":
+            self.guard_route = ""
         if not self.platform:
             self.no_of_trips, self.platform_details, self.platform_phone = "", {}, ""
         duration = trip_duration(self.date, self.pickup_time, self.trip_end_date, self.drop_time)

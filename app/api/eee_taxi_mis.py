@@ -1,8 +1,8 @@
-"""EEE-Taxi MIS: list, add, edit, delete and upload corporate trips and Uber's days; MongoDB rate list."""
+"""EEE-Taxi MIS: list, add, edit, delete and upload corporate trips and Uber's days; MongoDB and Capgemini rates."""
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -16,6 +16,9 @@ from app.database import get_db
 from app.models import EeeTaxiMisClient, EeeTaxiMisTrip, User
 from app.api.eee_taxi_rates import check_edit_password
 from app.services.auth import require_permission
+from app.services.capgemini_rates import (
+    CAPGEMINI, CapgeminiRates, capgemini_rate_response, get_capgemini_rates, save_capgemini_rates,
+)
 from app.services.eee_taxi_challans import Masters
 from app.services.eee_taxi_driver_sync import attendance_today, sync_if_stale
 from app.services.eee_taxi_drivers import get_driver_rows
@@ -65,6 +68,16 @@ class MongoRateUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     edit_password: str = Field(min_length=1, max_length=128)
     rates: MongoRateList
+
+
+class CapgeminiRateUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    edit_password: str = Field(min_length=1, max_length=128)
+    rates: CapgeminiRates
+
+
+# Trips opened by hand from this moment (UTC) on must have every booking field; older ones can still be closed as they are.
+BOOKING_RULE_FROM = datetime(2026, 12, 7, 18, 30)   # 8 Dec 2026, 00:00 IST
 
 
 class NewClient(BaseModel):
@@ -170,6 +183,7 @@ def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
                     for d in get_driver_rows(db)],
         "cabs": sorted(row.vehicle_no for row in get_vehicle_rows(db)),
         "companies": list(all_companies()), "statuses": list(STATUSES), "zones": list(ZONES),
+        "capgemini_rates": get_capgemini_rates(db).model_dump(mode="json"),
         "page_version": _page_version(),
     }
 
@@ -216,6 +230,18 @@ def update_mongodb_rates(body: MongoRateUpdate, user: User = Depends(_eee_user),
     return mongodb_rate_response(db)
 
 
+@router.get("/capgemini-rates")
+def read_capgemini_rates(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    return capgemini_rate_response(db)
+
+
+@router.put("/capgemini-rates")
+def update_capgemini_rates(body: CapgeminiRateUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    check_edit_password(db, body.edit_password, user)
+    save_capgemini_rates(db, body.rates, user.email)
+    return capgemini_rate_response(db)
+
+
 def _parse(body: dict) -> MisTrip:
     try:
         return parse_trip(body)
@@ -223,11 +249,31 @@ def _parse(body: dict) -> MisTrip:
         raise HTTPException(422, str(exc)) from exc
 
 
+def _check_booking(trip: MisTrip) -> None:
+    gaps = trip.booking_gaps
+    if gaps:
+        raise HTTPException(422, "To open a trip fill in " + ", ".join(gaps) + ".")
+
+
+def _held_to_booking(row: EeeTaxiMisTrip) -> bool:
+    """A trip opened from the New trip form since the rule began; uploaded and older trips are not held to it."""
+    return row.source == "manual" and row.created_at is not None and row.created_at >= BOOKING_RULE_FROM
+
+
+def _capgemini_fare(db: Session, trip: MisTrip) -> MisTrip:
+    """A Capgemini trip with no Trip Fare gets the rate master's, when the master gives one (not above its last slab)."""
+    if trip.company_name != CAPGEMINI or trip.trip_fare:
+        return trip
+    fare = get_capgemini_rates(db).fare(trip.pickup_zone, trip.drop_zone, trip.total_kms, trip.guard_route == "Yes")
+    return trip if fare is None else _parse({**trip.model_dump(), "trip_fare": str(fare), "total_trip_fare": ""})
+
+
 @router.post("", status_code=201)
 def create(body: dict = Body(...), pipeline: bool = False,
            user: User = Depends(_eee_user), db: Session = Depends(get_db)):
     index = MasterIndex.build(db)
-    trip = stamp_closer(index.fill(_parse(body)), True, _closer(user))
+    trip = stamp_closer(index.fill(_capgemini_fare(db, _parse(body))), True, _closer(user))
+    _check_booking(trip)
     conflict = find_duplicate(db, trip)
     if conflict:
         raise _already_entered(conflict)
@@ -248,7 +294,9 @@ def update(trip_id: str, body: dict = Body(...), user: User = Depends(_eee_user)
     # The form does not show Uber's other figures of the day or the phone in its file, so they ride along from the row.
     kept = {key: (row.data or {})[key] for key in ("platform_details", "platform_phone") if key in (row.data or {})}
     body = {**kept, **body}
-    trip = stamp_closer(index.fill(_parse(body)), was_open, _closer(user))
+    trip = stamp_closer(index.fill(_capgemini_fare(db, _parse(body))), was_open, _closer(user))
+    if _held_to_booking(row):
+        _check_booking(trip)
     conflict = find_duplicate(db, trip, exclude_id=trip_id)
     if conflict:
         raise _already_entered(conflict)
