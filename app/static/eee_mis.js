@@ -8,7 +8,7 @@ const MIS_SECTIONS = [
   ["dispatch", "Booking", [["date", "Date (pick-up date) *", "date"], ["company_name", "Company Name *", "company"], ["company_other", "Client name (for Others) *"], ["route_no", "DS no/Route No *"], ["dispatcher_name", "Dispatcher Name *", "list:misDispatchers"], ["guest_name", "Guest Name *", "wide"], ["guard_route", "Guard route (adds the guard's fare)", "check"]]],
   ["dispatch", "Driver and cab", [["hired", "Cab and driver from *", "hired"], ["driver_name", "Driver Name *", "list:misDriverNames"], ["driver_id", "Driver ID (Truein) *", "list:misDriverIds"], ["driver_contact", "Driver Cont No *"], ["cab_no", "Cab No *", "list:misCabs"]]],
   ["dispatch", "Route", [["pickup_address", "Pickup Address *", "wide"], ["pickup_zone", "Pickup Zone *", "list:misZones"], ["pickup_time", "Pick up Time *", "time"], ["drop_location", "Drop Location *", "wide"], ["drop_zone", "Drop Zone *", "list:misZones"]]],
-  ["closing", "Timing and distance", [["hub_out", "Hub Out", "list:misHubs"], ["drop_time", "Drop Time *", "time"], ["trip_end_date", "Trip End Date *", "date"], ["trip_duration", "Trip Duration", "auto"], ["driver_hours", "Driver Hours", "num"], ["no_of_trips", "No of Trips (rides in the day)", "num"], ["start_odometer", "Start Odometer", "num"], ["end_odometer", "End Odometer", "num"], ["total_kms", "Total kms *", "num"], ["dead_run_kms", "Dead Run Kms (* for Decathlon)", "num"], ["hub_in", "Hub In", "list:misHubIns"]]],
+  ["closing", "Timing and distance", [["hub_out", "Hub Out", "list:misHubs"], ["drop_time", "Drop Time *", "time"], ["trip_end_date", "Trip End Date *", "date"], ["trip_duration", "Trip Duration", "auto"], ["driver_hours", "Driver Hours *", "num"], ["no_of_trips", "No of Trips (rides in the day)", "num"], ["start_odometer", "Start Odometer", "num"], ["end_odometer", "End Odometer", "num"], ["total_kms", "Total kms *", "num"], ["dead_run_kms", "Dead Run Kms (* for Decathlon)", "num"], ["hub_in", "Hub In", "list:misHubIns"]]],
   ["closing", "Charges", [["package", "Package (name or base price)", "list:misPackages"], ["extra_km_charges", "Km/Extra/Km Charges", "num"], ["extra_time_charges", "Time Extra/Time Charges", "num"], ["night_charge", "Night Charge 11pm to 5am", "num"], ["trip_fare", "Trip Fare *", "num"], ["gst", "GST", "num"], ["mcd", "MCD", "num"], ["parking", "Parking", "num"], ["toll", "Toll", "num"], ["total_trip_fare", "Total Trip Fare", "auto"], ["cash_to_receive", "Cash to be Collected", "num"], ["mmt_base_cost", "MMT Base Cost", "num"], ["mmt_prepaid_amount", "MMT Prepaid Amt", "num"]]],
   ["closing", "Wrap-up", [["remarks", "Remarks", "wide list:misRemarks"], ["duty_closed_by", "Duty closed by"], ["b2c_payment_status", "B2C payment Status", "list:misPayments"]]],
 ];
@@ -804,9 +804,9 @@ function misNewRules(v) { return (v.date || "") >= MIS_DEAD_RUN.from; }
 function misNeedsDeadRun(v) { return v.company_name === MIS_DEAD_RUN.client && misNewRules(v); }
 // The closing fields still empty, by their sheet names; the trip stays Open while there are any.
 function misClosingGaps(v) {
-  if (MIS_PLATFORMS.includes(v.company_name)) return v.trip_fare ? [] : ["Trip Fare"];
+  if (MIS_PLATFORMS.includes(v.company_name)) return [["trip_fare", "Trip Fare"], ...(misNewRules(v) ? [["driver_hours", "Driver Hours"]] : [])].filter(([key]) => !v[key]).map(([, label]) => label);
   const needed = [["trip_fare", "Trip Fare"], ["drop_time", "Drop Time"], ["total_kms", "Total kms"],
-    ...(misNewRules(v) ? [["trip_end_date", "Trip End Date"]] : []), ...(misNeedsDeadRun(v) ? [["dead_run_kms", "Dead Run Kms"]] : [])];
+    ...(misNewRules(v) ? [["trip_end_date", "Trip End Date"], ["driver_hours", "Driver Hours"]] : []), ...(misNeedsDeadRun(v) ? [["dead_run_kms", "Dead Run Kms"]] : [])];
   return needed.filter(([key]) => !v[key]).map(([, label]) => label);
 }
 function misHint(form, key, text, ok = true) {
@@ -871,6 +871,14 @@ function misRecalc(form, base, changed = "") {
   }
   v = { ...base, ...misFormValues(form) };
   set("trip_duration", misDuration(v));
+  // Driver Hours: Trip Duration's minutes rounded up to the hour, plus one (35 min is 2); typed hours are kept.
+  const hoursInput = input("driver_hours");
+  if (hoursInput && !platform) {
+    const duration = misDuration(v).match(/^(\d+):(\d{2})$/);
+    const auto = duration ? String(Math.ceil((Number(duration[1]) * 60 + Number(duration[2])) / 60) + 1) : "";
+    if (!hoursInput.value || hoursInput.dataset.auto === "1") { hoursInput.value = auto; hoursInput.dataset.auto = auto ? "1" : ""; }
+    misHint(form, "driver_hours", hoursInput.dataset.auto === "1" ? "Trip Duration rounded up, plus 1 hour. Type over it to change." : "");
+  }
   set("total_trip_fare", v.trip_fare ? misTrim(MIS_TOTAL_PARTS.reduce((s, key) => s + misNum(v[key]), 0)) : "");
   if (hired && input("driver_name")) {
     misHint(form, "driver_name", v.driver_name || v.driver_contact ? "Hired driver: not checked against the master" : "");
@@ -1004,6 +1012,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
   form.addEventListener("submit", e => { e.preventDefault(); save(); });
   form.addEventListener("input", e => {
     if (e.target.dataset.m === "trip_fare") e.target.dataset.auto = e.target.value ? "0" : "1";
+    if (e.target.dataset.m === "driver_hours") e.target.dataset.auto = e.target.value ? "0" : "1";
     misRecalc(form, isNew ? {} : base, e.target.dataset.m);
   });
   form.addEventListener("change", e => {

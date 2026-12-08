@@ -75,6 +75,7 @@ CLOSING_KEYS = ("trip_fare", "drop_time", "total_kms")
 # duty its Dead Run Kms. Older trips keep the old rule, so trips already closed stay closed.
 CLOSING_RULES_FROM = "2026-12-08"
 END_DATE_KEY = "trip_end_date"
+HOURS_KEY = "driver_hours"   # needed from CLOSING_RULES_FROM on, for Uber and Rapido too
 DEAD_RUN_CLIENT = "Decathlon"
 # An Uber or Rapido day has no drop time or kms: it is closed once the day's earnings are in.
 PLATFORM_CLOSING_KEYS = ("trip_fare",)
@@ -196,10 +197,10 @@ class MisTrip(BaseModel):
     @property
     def closing_keys(self) -> tuple[str, ...]:
         if self.platform:
-            return PLATFORM_CLOSING_KEYS
+            return PLATFORM_CLOSING_KEYS + ((HOURS_KEY,) if self.date >= CLOSING_RULES_FROM else ())
         if self.date < CLOSING_RULES_FROM:
             return CLOSING_KEYS
-        return CLOSING_KEYS + (END_DATE_KEY,) + (("dead_run_kms",) if self.company_name == DEAD_RUN_CLIENT else ())
+        return CLOSING_KEYS + (END_DATE_KEY, HOURS_KEY) + (("dead_run_kms",) if self.company_name == DEAD_RUN_CLIENT else ())
 
     @property
     def missing(self) -> list[str]:
@@ -245,6 +246,8 @@ class MisTrip(BaseModel):
         duration = trip_duration(self.date, self.pickup_time, self.trip_end_date, self.drop_time)
         if duration:
             self.trip_duration = duration
+        if not self.platform and not self.driver_hours:
+            self.driver_hours = hours_for_duration(self.trip_duration)
         if self.start_odometer and self.end_odometer:
             kms = Decimal(self.end_odometer) - Decimal(self.start_odometer)
             if kms < 0:
@@ -352,6 +355,16 @@ def id_key(value: str) -> str:
     """A Driver ID / Truein ID without case or punctuation ('eeed/vk-0044' = 'EEED/VK/0044'); 'N/A' is no ID."""
     key = re.sub(r"[^A-Z0-9]", "", (value or "").upper())
     return "" if key == "NA" else key
+
+
+def hours_for_duration(duration: str) -> str:
+    """Driver Hours from Trip Duration ('HH:MM'): the minutes rounded up to the hour, plus one (the user, 8 Dec 2026,
+    as the MMT upload): 35 min is 2, 3 h 5 min is 5, exactly 2 h is 3."""
+    match = re.fullmatch(r"(\d+):(\d{2})", duration or "")
+    if not match:
+        return ""
+    minutes = int(match[1]) * 60 + int(match[2])
+    return str(-(-minutes // 60) + 1)
 
 
 def trip_duration(start_date: str, start_time: str, end_date: str, end_time: str) -> str:

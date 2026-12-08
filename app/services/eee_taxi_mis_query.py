@@ -21,7 +21,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from app.models import EeeTaxiMisTrip as Trip
 from app.services.eee_taxi_contracts import contract_totals
 from app.services.eee_taxi_mis import (
-    CLOSING_KEYS, CLOSING_RULES_FROM, DEAD_RUN_CLIENT, END_DATE_KEY, PLATFORM_CLOSING_KEYS, Crew, MasterIndex, id_key,
+    CLOSING_KEYS, CLOSING_RULES_FROM, DEAD_RUN_CLIENT, END_DATE_KEY, HOURS_KEY, PLATFORM_CLOSING_KEYS, Crew, MasterIndex, id_key,
 )
 from app.services.eee_taxi_mis_zones import PLATFORMS
 
@@ -78,9 +78,11 @@ def _filled(keys: tuple[str, ...]) -> ColumnElement:
 def _closed() -> ColumnElement:
     # From CLOSING_RULES_FROM on a trip also needs its Trip End Date, and a Decathlon duty its Dead Run Kms
     # (``MisTrip.closing_keys`` says the same).
-    newer_done = and_(field(END_DATE_KEY) != "", or_(Trip.company_name != DEAD_RUN_CLIENT, field("dead_run_kms") != ""))
-    rules_done = or_(Trip.trip_date < date.fromisoformat(CLOSING_RULES_FROM), newer_done)
-    return or_(and_(_filled(CLOSING_KEYS), rules_done), and_(_is_platform(), _filled(PLATFORM_CLOSING_KEYS)))
+    before_rules = Trip.trip_date < date.fromisoformat(CLOSING_RULES_FROM)
+    newer_done = and_(field(END_DATE_KEY) != "", field(HOURS_KEY) != "",
+                      or_(Trip.company_name != DEAD_RUN_CLIENT, field("dead_run_kms") != ""))
+    platform_done = and_(_is_platform(), _filled(PLATFORM_CLOSING_KEYS), or_(before_rules, field(HOURS_KEY) != ""))
+    return or_(and_(~_is_platform(), _filled(CLOSING_KEYS), or_(before_rules, newer_done)), platform_done)
 
 
 def _rides() -> ColumnElement:

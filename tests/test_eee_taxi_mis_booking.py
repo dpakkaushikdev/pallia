@@ -143,3 +143,14 @@ def test_a_closed_duty_is_not_reopened_by_emptying_a_closing_field(client, heade
     emptied = client.put(f"{ENDPOINT}/{trip['id']}", json=dict(_fields(trip), trip_end_date=""), headers=headers)
     assert emptied.status_code == 422 and emptied.json()["detail"] == "This duty is closed: Trip End Date cannot be left empty."
     assert client.put(f"{ENDPOINT}/{trip['id']}", json=dict(_fields(trip), toll="50"), headers=headers).status_code == 200
+
+
+def test_driver_hours_come_from_the_duration_and_are_needed_to_close(client, headers):
+    done = {"pickup_time": "09:00", "drop_time": "09:35", "trip_end_date": "2026-12-09", "total_kms": "20", "trip_fare": "500"}
+    trip = client.post(ENDPOINT, json=_booked(date="2026-12-09", **done), headers=headers).json()
+    assert (trip["trip_duration"], trip["driver_hours"], trip["status"]) == ("00:35", "2", "Closed")   # 35 min up to 1, plus 1
+    typed = client.post(ENDPOINT, json=_booked(date="2026-12-09", driver_hours="4", **done), headers=headers).json()
+    assert typed["driver_hours"] == "4"
+    day = {"date": "2026-12-09", "company_name": "Rapido", "driver_id": "EEED/VK/9001", "trip_fare": "900"}
+    rapido = client.post(ENDPOINT, json=day, headers=headers).json()
+    assert rapido["status"] == "Open" and rapido["missing"] == ["Driver Hours"]
