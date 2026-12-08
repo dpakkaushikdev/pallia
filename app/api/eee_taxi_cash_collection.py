@@ -13,7 +13,7 @@ from app.database import get_db
 from app.models import EeeTaxiCashCollection, EeeTaxiCashFile, User
 from app.services import file_store
 from app.services.auth import require_admin, require_permission
-from app.services.eee_taxi_cash_collection import EXPENSE, ONLINE, CollectionIn, apply, lookups, row_response
+from app.services.eee_taxi_cash_collection import EXPENSE, ONLINE, CollectionIn, apply, appsheet_photos, lookups, row_response
 from app.services.eee_taxi_files import proof_bytes, store_proof
 
 router = APIRouter(prefix="/api/eee-taxi/cash-collections", tags=["eee-taxi"])
@@ -59,7 +59,8 @@ def _months(month: str) -> tuple[datetime, datetime] | None:
 def _save(db: Session, row: EeeTaxiCashCollection, data: CollectionIn, uploads: dict, user: User) -> list[str]:
     """Save the collection and the photos sent with it. Returns the storage keys of photos it replaces."""
     kept = {file.kind for file in _files(db, [row.id]).get(row.id, [])} if row.id else set()
-    has = {kind: kind in kept or uploads.get(kind) is not None for kind in (ONLINE, EXPENSE)}
+    in_appsheet = appsheet_photos(row)
+    has = {kind: kind in kept or in_appsheet[kind] or uploads.get(kind) is not None for kind in (ONLINE, EXPENSE)}
     try:
         apply(row, data, _drivers(db), user.email, has)
     except ValueError as exc:

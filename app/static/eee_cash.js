@@ -42,7 +42,7 @@ function cxInit() {
   cxYears(Number(today.slice(0, 4)));
   $("#cxYear").value = today.slice(0, 4);
   $("#cxMonth").value = today.slice(5, 7);
-  $("#cxModal").addEventListener("input", () => { $("#cxFormMessage").textContent = ""; });
+  $("#cxModal").addEventListener("input", () => { $("#cxFormMessage").textContent = ""; cxRequired(); });
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" && !$("#cxModal").classList.contains("hidden")) cxClose();
   });
@@ -219,6 +219,7 @@ function cxPickClient(client) {
   $("#cxOrderLabel").textContent = `Order ID ${client}`;
   $("#cxOnlineEvidenceLegend").textContent = `Evidence ${client}`;
   $("#cxVehicleBox").classList.toggle("hidden", client !== "Daily Rental");
+  if ($("#cxOnline").value !== undefined) cxRequired();
 }
 
 function cxFileText(kind) {
@@ -262,6 +263,7 @@ function cxOpen(id) {
   $$("#cxModal input[type=file]").forEach(input => { input.value = ""; });
   cxFileText("online");
   cxFileText("expense");
+  cxRequired();
   $("#cxDelete").classList.toggle("hidden", !row || !isAdmin());
   $("#cxFormMessage").textContent = "";
   $("#cxModal").classList.remove("hidden");
@@ -277,6 +279,14 @@ function cxClose() {
 function cxStep(id, by) {
   const input = $(id);
   input.value = Math.max(0, Number(input.value || 0) + by * CX_STEP);
+  cxRequired();
+}
+
+// As in AppSheet, a photo is required only when its amount is filled.
+function cxRequired() {
+  const online = Number($("#cxOnline").value || 0) > 0, expense = Number($("#cxParking").value || 0) + Number($("#cxMisc").value || 0) > 0;
+  $("#cxOnlineEvidenceLegend").textContent = `Evidence ${_cx.client}${online ? " (required)" : ""}`;
+  $("#cxExpenseEvidenceLegend").textContent = `Expense Evidence${expense ? " (required)" : ""}`;
 }
 
 function cxWhole(id, label) {
@@ -298,8 +308,10 @@ function cxFormData() {
     remarks: $("#cxRemarks").value };
   if (data.client === "Daily Rental" && !data.vehicle_no.trim()) throw new Error("Enter the vehicle number of the cab rented.");
   if (data.online && !data.order_id.trim()) throw new Error(`Enter the order ID of the ${data.client} online payment.`);
-  const keptOnline = row && row.files.some(file => file.kind === "online");
+  const keptOnline = row && (row.files.some(file => file.kind === "online") || row.appsheet_photos.online);
   if (data.online && !_cx.files.online && !keptOnline) throw new Error(`Attach the photo of the ${data.client} online payment.`);
+  const keptExpense = row && (row.files.some(file => file.kind === "expense") || row.appsheet_photos.expense);
+  if ((data.parking_toll || data.misc_expense) && !_cx.files.expense && !keptExpense) throw new Error("Attach the expense evidence: a photo of the parking, toll or other expense.");
   if (!(data.cash || data.online || data.parking_toll || data.misc_expense)) throw new Error("Enter the cash, the online amount or the expenses: all of them are 0.");
   return data;
 }

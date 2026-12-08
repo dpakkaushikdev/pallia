@@ -29,7 +29,7 @@ def _photo() -> bytes:
 
 def _data(**more) -> dict:
     return {"collected_date": TODAY.isoformat(), "branch": "Vasant Kunj", "driver_id": "EEED/VK/9001", "client": "Uber",
-            "cash": 500, "online": 0, "order_id": "", "vehicle_no": "", "parking_toll": 30, "misc_expense": 0, "remarks": "", **more}
+            "cash": 500, "online": 0, "order_id": "", "vehicle_no": "", "parking_toll": 0, "misc_expense": 0, "remarks": "", **more}
 
 
 def _send(client, headers, data, method="post", url=API, online=False, expense=False):
@@ -65,7 +65,7 @@ def _headers(client, email="cash-user@test.com", role=UserRole.USER):
 def test_a_cash_collection_is_kept_under_its_client_with_its_expenses(client):
     headers = _headers(client)
 
-    made = _send(client, headers, _data(), expense=True)
+    made = _send(client, headers, _data(parking_toll=30), expense=True)
     row = made.json()
 
     assert made.status_code == 201, made.text
@@ -139,3 +139,38 @@ def test_appsheet_rows_load_again_without_change_and_a_several_client_row_is_not
     assert edit.status_code == 400
     assert client.get(f"{API}?month=2026-02", headers=headers).json()["rows"] == []
     assert client.get(f"{API}?month=2026", headers=headers).json()["rows"][0]["id"] == row["id"]
+
+
+def test_a_photo_is_asked_for_only_when_its_amount_is_filled(client):
+    headers = _headers(client)
+
+    cash_only = _send(client, headers, _data())
+    toll_no_photo = _send(client, headers, _data(parking_toll=50))
+    misc_no_photo = _send(client, headers, _data(misc_expense=20))
+    toll_with_photo = _send(client, headers, _data(parking_toll=50), expense=True)
+
+    assert cash_only.status_code == 201 and cash_only.json()["files"] == []
+    assert toll_no_photo.status_code == 400 and "expense evidence" in toll_no_photo.json()["detail"]
+    assert misc_no_photo.status_code == 400
+    assert toll_with_photo.status_code == 201
+
+
+def test_an_appsheet_row_with_its_photos_in_appsheet_can_be_changed_without_them(client):
+    headers = _headers(client)
+    found = [{"source_id": "5b749e3c", "collected_at": datetime(2026, 1, 1, 9, 1), "branch": "Vasant Kunj", "driver_id": "EEED/VK/9001",
+              "driver_code": "c5861bda", "driver_name": "TEST DRIVER", "client": "", "vehicle_no": "", "uber_cash": 500, "uber_online": 1120,
+              "uber_order": "86567", "mmt_cash": 0, "mmt_online": 0, "mmt_order": "", "rapido_cash": 0, "rapido_online": 0, "rapido_order": "",
+              "rental_cash": 0, "rental_online": 0, "rental_order": "", "parking_toll": 30, "misc_expense": 0, "remarks": "",
+              "entered_by_name": "Vinod Binwal",
+              "source_files": "Cash Collection_Images/5b749e3c.Expense Evidence.033251.jpg; Cash Collection_Images/5b749e3c.Evidence Uber.033251.jpg"}]
+    with SessionLocal() as db:
+        import_rows(db, found, "AppSheet load")
+        db.commit()
+    row = client.get(f"{API}?month=2026-01", headers=headers).json()["rows"][0]
+
+    changed = _send(client, headers, _data(collected_date="2026-01-01", cash=600, online=1120, order_id="86567", parking_toll=30),
+                    method="put", url=f"{API}/{row['id']}")
+
+    assert row["appsheet_photos"] == {"online": True, "expense": True} and row["client"] == "Uber"
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["money"]["Uber"]["cash"] == 600

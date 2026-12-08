@@ -2762,7 +2762,7 @@
       <label>Parking/Toll (Rs)<span class="cx-step"><button type="button" class="btn secondary xs" onclick="cxStep('#cxParking', -1)" aria-label="10 less">−</button><input type="number" id="cxParking" min="0" step="1" inputmode="numeric" /><button type="button" class="btn secondary xs" onclick="cxStep('#cxParking', 1)" aria-label="10 more">+</button></span></label>
       <label>Miscellaneous expense (Rs)<span class="cx-step"><button type="button" class="btn secondary xs" onclick="cxStep('#cxMisc', -1)" aria-label="10 less">−</button><input type="number" id="cxMisc" min="0" step="1" inputmode="numeric" /><button type="button" class="btn secondary xs" onclick="cxStep('#cxMisc', 1)" aria-label="10 more">+</button></span></label>
     </div>
-    <div class="dc-evidence"><span class="field">Expense Evidence</span>
+    <div class="dc-evidence"><span class="field" id="cxExpenseEvidenceLegend">Expense Evidence</span>
       <button type="button" class="btn secondary sm" onclick="document.getElementById('cxExpenseCamera').click()">Take photo</button>
       <button type="button" class="btn secondary sm" onclick="document.getElementById('cxExpenseUpload').click()">Upload photo or PDF</button>
       <input type="file" id="cxExpenseCamera" accept="image/*" capture="environment" hidden onchange="cxPicked(this, 'expense')" />
@@ -2946,7 +2946,7 @@
 <script src="/static/eee_challans.js?v=20261204-2"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
 <script src="/static/eee_ops.js?v=20261208-2"></script>
-<script src="/static/eee_cash.js?v=20261208-2"></script>
+<script src="/static/eee_cash.js?v=20261208-3"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
 <script>

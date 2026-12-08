@@ -94,6 +94,13 @@ def can_edit(row: EeeTaxiCashCollection) -> bool:
     return client_of(row) != SEVERAL
 
 
+def appsheet_photos(row: EeeTaxiCashCollection) -> dict[str, bool]:
+    """Which photos an AppSheet row has in AppSheet (by their file names): they count as attached."""
+    names = row.source_files or ""
+    return {ONLINE: any(f"Evidence {word}" in names or f"Evidense {word}" in names for word in ("Uber", "MMT", "Rapido", "Daily Rental")),
+            EXPENSE: "Expense Evidence" in names}
+
+
 def apply(row: EeeTaxiCashCollection, data: CollectionIn, drivers: dict[str, DriverRow], editor: str,
           files: dict[str, bool]) -> None:
     """Put the form's values on ``row`` (new when it has no created_at yet). Raises ``ValueError`` with a message.
@@ -113,8 +120,11 @@ def apply(row: EeeTaxiCashCollection, data: CollectionIn, drivers: dict[str, Dri
         raise ValueError("Enter the cash, the online amount or the expenses: all of them are 0.")
     if data.online and not data.order_id:
         raise ValueError(f"Enter the order ID of the {data.client} online payment.")
+    # As in AppSheet, a photo is asked for only when its amount is filled (the user, 8 Dec 2026).
     if data.online and not files.get(ONLINE):
-        raise ValueError("Attach the photo of the online payment.")
+        raise ValueError(f"Attach the photo of the {data.client} online payment.")
+    if (data.parking_toll or data.misc_expense) and not files.get(EXPENSE):
+        raise ValueError("Attach the expense evidence: a photo of the parking, toll or other expense.")
     if driver is not None:
         row.driver_id, row.driver_name, row.driver_code = driver.truein_id, driver.name, driver.driver_id or row.driver_code
     for key in CLIENTS.values():   # one client a collection: the others are cleared
@@ -149,7 +159,7 @@ def row_response(row: EeeTaxiCashCollection, files: list[EeeTaxiCashFile], drive
         "order_ids": ", ".join(one["order"] for one in money.values() if one["order"]),
         "parking_toll": row.parking_toll, "misc_expense": row.misc_expense, "remarks": row.remarks,
         "files": [{"id": file.id, "kind": file.kind, "name": file.proof_name} for file in files],
-        "in_appsheet": bool(row.source_files), "source": row.source, "editable": can_edit(row),
+        "in_appsheet": bool(row.source_files), "appsheet_photos": appsheet_photos(row), "source": row.source, "editable": can_edit(row),
         "entered_by": row.entered_by_name or row.created_by,
         "issues": [] if in_master else ["Driver not in the driver master"],
     }
