@@ -20,7 +20,7 @@ AIRPORT = "Airport"
 SHEET_HEADERS = {
     "total_kms": "Total \nkms", "dead_run_kms": "Dead  \nRun Kms", "extra_km_charges": "Km/Extra/\nKm Charges",
     "extra_time_charges": "Time Extra/\nTime Charges", "night_charge": "Night Charge \n11pm to 5am",
-    "cash_to_receive": "Cash to \nbe Recieved", "b2c_payment_status": "B2C payment Status ",
+    "cash_to_receive": "Cash to \nbe Collected", "b2c_payment_status": "B2C payment Status ",
 }
 HEADER_FILL = PatternFill("solid", fgColor="FFE600")
 MMT_DURATION = re.compile(r"^\s*(?:(\d+)\s*Hrs?)?\s*(?:(\d+)\s*Min)?\s*$", re.IGNORECASE)

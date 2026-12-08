@@ -18,7 +18,8 @@ from app.services.eee_taxi_earnings import PLATFORM_NAMES, Found, _merged, drive
 from app.services.eee_taxi_mis import MisTrip, id_key, name_key, normalize_phone, parse_trip, store_trip
 from app.services.eee_taxi_mis_zones import PLATFORMS
 
-CASH = "cash_collected"
+CASH = "cash_collected"   # Uber's file and the Driver Revenue report call it so
+MIS_CASH = "cash_to_receive"   # the MIS column it goes in: Cash to be Collected
 DRIVER_CELLS = ("driver_id", "driver_name", "driver_contact")
 
 
@@ -74,7 +75,7 @@ def day_values(item: Found, driver_id: str, name: str, masters: Masters) -> dict
     if item.trips is not None:
         values["no_of_trips"] = str(item.trips)
     if CASH in item.details:
-        values[CASH] = _text(item.details[CASH])
+        values[MIS_CASH] = _text(item.details[CASH])
     if details:
         values["platform_details"] = details
     return values

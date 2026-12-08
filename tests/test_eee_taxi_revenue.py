@@ -91,19 +91,23 @@ def test_the_workbooks_sheets_are_read_by_their_own_month_and_turned_dates_put_r
 
 # ---- the MIS row of a driver's day ----
 
-def test_the_mis_keeps_its_columns_and_has_two_more_at_the_end_for_uber_and_rapido():
-    assert [heading for _, heading in MIS_COLUMNS][-3:] == ["B2C payment Status", "Cash Collected", "No of Trips"]
-    assert len(MIS_COLUMNS) == 42
+def test_the_mis_keeps_its_columns_and_has_one_more_at_the_end_for_uber_and_rapido():
+    # The user, 8 Dec 2026: the platforms' cash goes in Cash to be Collected, so Cash Collected is no MIS column.
+    assert [heading for _, heading in MIS_COLUMNS][-2:] == ["B2C payment Status", "No of Trips"]
+    assert len(MIS_COLUMNS) == 41
 
     day = parse_trip({"date": "2026-11-02", "company_name": "repido", "trip_fare": "937", "driver_hours": "3.27",
                       "no_of_trips": "4", "cash_collected": "120.50"})
-    trip = parse_trip({"date": "2026-11-02", "company_name": "MMT", "trip_fare": "937", "no_of_trips": "4", "cash_collected": "9",
+    trip = parse_trip({"date": "2026-11-02", "company_name": "MMT", "trip_fare": "937", "no_of_trips": "4",
                        "platform_details": {"hours_on_trip": 1.0}})
 
-    assert (day.company_name, day.status, day.missing, day.no_of_trips, day.cash_collected) == ("Rapido", "Closed", [], "4", "120.5")
+    # A Rapido day's earnings are all cash, so they are the cash to be collected (the user, 8 Dec 2026).
+    assert (day.company_name, day.status, day.missing, day.no_of_trips, day.cash_to_receive) == ("Rapido", "Closed", [], "4", "937")
+    uber = parse_trip({"date": "2026-11-02", "company_name": "Uber", "trip_fare": "500", "cash_collected": "120.50"})
+    assert uber.cash_to_receive == "120.5"   # a row saved before 8 Dec 2026 still reads
     assert parse_trip({"date": "2026-11-02", "company_name": "Uber"}).missing == ["Trip Fare"]
     # A corporate trip has neither column, and still needs its drop time and kms.
-    assert (trip.no_of_trips, trip.cash_collected, trip.platform_details, trip.status) == ("", "", {}, "Open")
+    assert (trip.no_of_trips, trip.platform_details, trip.status) == ("", {}, "Open")
     assert hours_number("4.61") == 4.61 and hours_number("4:30") == 4.5 and hours_number("") == 0 and hours_number("soon") == 0
     assert same_driver({"driver_id": "eeed-vk-9001"}, {"driver_id": "EEED/VK/9001", "driver_contact": "1"})
     assert same_driver({"driver_contact": "9111111111"}, {"driver_id": "EEED/VK/9005", "driver_contact": "09111111111"})
@@ -191,10 +195,10 @@ def test_ubers_file_is_checked_first_then_saved_as_mis_rows_and_a_second_upload_
     rows = _days(client, headers)
     mine, other = rows["TEST DRIVER"], rows["SOMEONE"]
     assert (mine["driver_id"], mine["driver_contact"], mine["trip_fare"], mine["total_trip_fare"]) == ("EEED/VK/9001", "9000000001", "800", "800")
-    assert (mine["driver_hours"], mine["no_of_trips"], mine["cash_collected"], mine["status"]) == ("4.61", "5", "0", "Closed")
+    assert (mine["driver_hours"], mine["no_of_trips"], mine["cash_to_receive"], mine["status"]) == ("4.61", "5", "0", "Closed")
     assert (mine["duty_closed_by"], mine["source"], mine["issues"]) == ("revenue-user@test.com", "uber_upload", [])   # no cab is not a problem
     assert mine["platform_details"]["hours_on_trip"] == 1.1 and "cash_collected" not in mine["platform_details"]
-    assert (other["driver_id"], other["driver_contact"], other["no_of_trips"], other["cash_collected"]) == ("", "9111111111", "1", "284.92")
+    assert (other["driver_id"], other["driver_contact"], other["no_of_trips"], other["cash_to_receive"]) == ("", "9111111111", "1", "284.92")
     assert other["issues"] == ["Driver not in driver master"]
 
 
@@ -404,7 +408,7 @@ def test_the_earnings_kept_on_the_old_page_move_into_the_mis_once(client):
         db.commit()
     assert (shared["added"], shared["updated"]) == (2, 0)
     uber, rapido = _days(client, headers)["TEST DRIVER"], _days(client, headers, "Rapido")["Someone"]
-    assert (uber["trip_fare"], uber["driver_hours"], uber["no_of_trips"], uber["cash_collected"]) == ("785.87", "4.61", "5", "120")
+    assert (uber["trip_fare"], uber["driver_hours"], uber["no_of_trips"], uber["cash_to_receive"]) == ("785.87", "4.61", "5", "120")
     assert (rapido["trip_fare"], rapido["driver_hours"], rapido["no_of_trips"], rapido["driver_id"], rapido["status"]) == ("136", "1", "", "", "Closed")
 
 
@@ -424,14 +428,25 @@ def test_the_report_downloads_as_excel_in_the_workbooks_columns(client):
     assert len(rows) == 3
 
 
-def test_the_mis_download_has_the_two_new_columns_last(client):
+def test_the_mis_download_has_no_of_trips_last_and_ubers_cash_as_cash_to_be_collected(client):
     headers = _headers(client)
     _upload(client, headers)
 
     response = client.get(f"{MIS}/export", params={"date_from": "2026-11-02", "date_to": "2026-11-02", "company": "Uber"}, headers=headers)
 
     rows = list(load_workbook(io.BytesIO(response.content)).active.iter_rows(values_only=True))
-    head = next(row for row in rows if "Cash Collected" in row)
+    head = next(row for row in rows if "No of Trips" in row)
     someone = next(row for row in rows if "SOMEONE" in row)
-    assert head[-2:] == ("Cash Collected", "No of Trips") and head[7] == "Company Name"
-    assert (someone[7], someone[-2], someone[-1]) == ("Uber", 284.92, 1)
+    cash = [" ".join(str(text).split()) for text in head].index("Cash to be Collected")
+    assert head[-1] == "No of Trips" and "Cash Collected" not in head and head[7] == "Company Name"
+    assert (someone[7], someone[cash], someone[-1]) == ("Uber", 284.92, 1)
+
+
+def test_platform_cash_is_moved_into_cash_to_be_collected_once():
+    from scripts.move_platform_cash import moved_cash
+
+    uber = moved_cash("Uber", {"trip_fare": "785", "cash_collected": "120"})
+    rapido = moved_cash("Rapido", {"trip_fare": "937", "cash_collected": ""})
+    assert uber == {"trip_fare": "785", "cash_to_receive": "120"}
+    assert rapido == {"trip_fare": "937", "cash_to_receive": "937"}
+    assert moved_cash("Uber", uber) is None and moved_cash("Rapido", rapido) is None

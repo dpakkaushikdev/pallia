@@ -1,7 +1,8 @@
 """EEE-Taxi MIS: one row per corporate trip, entered by hand or uploaded.
 
 Uber and Rapido are in the same sheet with one row for a driver's whole day: Trip Fare is the day's earnings,
-Driver Hours the hours online, and the two last columns (Cash Collected, No of Trips) are filled for them only.
+Driver Hours the hours online, the driver's cash is in Cash to be Collected, and the last column (No of Trips) is
+filled for them only.
 
 Column order and headers follow the team's MMT_MIS.xlsx sheet. Every value is
 kept as text (dates as YYYY-MM-DD, times as HH:MM) so a half-filled trip can
@@ -43,14 +44,16 @@ MIS_COLUMNS = [
     ("mmt_prepaid_amount", "MMT Peripaid Amt"), ("duty_closed_by", "Duty closed by"),
     ("b2c_payment_status", "B2C payment Status"),
     # Added for Uber and Rapido, after the sheet's own columns; empty on a corporate trip.
-    ("cash_collected", "Cash Collected"), ("no_of_trips", "No of Trips"),
+    ("no_of_trips", "No of Trips"),
 ]
 DATE_KEYS = ("date", "trip_end_date")
+OLD_CASH_KEY = "cash_collected"   # the Uber and Rapido column before 8 Dec 2026
+RAPIDO_NAME = "Rapido"
 TIME_KEYS = ("pickup_time", "drop_time")
 NUMBER_KEYS = (
     "start_odometer", "end_odometer", "total_kms", "dead_run_kms", "extra_km_charges",
     "extra_time_charges", "night_charge", "trip_fare", "gst", "mcd", "parking", "toll",
-    "total_trip_fare", "cash_to_receive", "mmt_base_cost", "mmt_prepaid_amount", "cash_collected", "no_of_trips",
+    "total_trip_fare", "cash_to_receive", "mmt_base_cost", "mmt_prepaid_amount", "no_of_trips",
 )
 # Trip Fare already holds the package and extras; these are added on top for the total.
 TOTAL_KEYS = ("trip_fare", "gst", "mcd", "parking", "toll")
@@ -116,7 +119,6 @@ class MisTrip(BaseModel):
     mmt_prepaid_amount: str = ""
     duty_closed_by: Short
     b2c_payment_status: Short
-    cash_collected: str = ""   # Uber and Rapido only
     no_of_trips: str = ""      # Uber and Rapido only: the rides this one row stands for
     # Uber's other figures for the day (hours on trip, confirmation rate, ...), for the Driver Revenue report.
     platform_details: dict[str, float] = Field(default_factory=dict)   # not a sheet column
@@ -193,12 +195,22 @@ class MisTrip(BaseModel):
         """'Yes' while the duty is not closed (text, so a grouped database read can carry the same flag)."""
         return "Yes" if self.missing else ""
 
+    @model_validator(mode="before")
+    @classmethod
+    def platform_cash(cls, values):
+        """Uber and Rapido kept their cash in 'Cash Collected' until 8 Dec 2026; it is the cash to be collected."""
+        if isinstance(values, dict) and OLD_CASH_KEY in values:
+            values = dict(values)
+            cash = values.pop(OLD_CASH_KEY)
+            values["cash_to_receive"] = values.get("cash_to_receive") or cash
+        return values
+
     @model_validator(mode="after")
     def derived_values(self):
         if self.company_name != OTHERS:
             self.company_other = ""
         if not self.platform:
-            self.cash_collected, self.no_of_trips, self.platform_details, self.platform_phone = "", "", {}, ""
+            self.no_of_trips, self.platform_details, self.platform_phone = "", {}, ""
         duration = trip_duration(self.date, self.pickup_time, self.trip_end_date, self.drop_time)
         if duration:
             self.trip_duration = duration
@@ -208,6 +220,8 @@ class MisTrip(BaseModel):
                 raise ValueError("End Odometer is lower than Start Odometer.")
             # A typed Total kms stays: the old sheets add hub and dead-run km on top of the odometers.
             self.total_kms = self.total_kms or format_number(str(kms))
+        if self.company_name == RAPIDO_NAME:
+            self.cash_to_receive = self.trip_fare   # Rapido pays the driver in cash: all of it is to be collected
         if self.trip_fare:
             total = sum(Decimal(getattr(self, key) or "0") for key in TOTAL_KEYS)
             self.total_trip_fare = format_number(str(total))

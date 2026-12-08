@@ -19,7 +19,7 @@ from app.models import EeeTaxiMisTrip as Trip
 from app.services.eee_taxi_challans import Masters, _digits
 from app.services.eee_taxi_earnings import PLATFORM_NAMES, RAPIDO, UBER, UBER_DETAILS, driver_key, number, place
 from app.services.eee_taxi_mis import id_key, trip_duration
-from app.services.eee_taxi_mis_platforms import CASH, hours_number
+from app.services.eee_taxi_mis_platforms import CASH, MIS_CASH, hours_number
 from app.services.eee_taxi_mis_query import field
 from app.services.eee_taxi_mis_zones import PLATFORMS
 
@@ -98,7 +98,7 @@ def _add_platform_days(rows: _Rows, db: Session, start: date, end: date) -> None
             row["uber_earning"] += earned
             row["hours_online"] += hours
             row["trips_taken"] += taken
-            row[CASH] += number(data.get(CASH))
+            row[CASH] += number(data.get(MIS_CASH) or data.get(CASH))
             for key, _ in UBER_DETAILS:
                 if key != CASH:
                     row[key] += number(details.get(key)) or rates.get(key, 0)

@@ -438,7 +438,7 @@ def test_outside_cab_and_driver_are_not_checked_against_the_masters(client, head
 def test_excel_download_has_exactly_the_google_sheets_columns(client, headers):
     """The headings below are copied from row 1 of the team's Nov-2026 Google Sheet tab, line breaks and all.
 
-    The user, 3 Dec 2026: two columns come after them, filled on Uber and Rapido rows only.
+    The user, 3 Dec 2026: two columns came after them (8 Dec 2026: Cash Collected went into Cash to be Collected), filled on Uber and Rapido rows only.
     """
     sheet_headings = [
         "Date", "Dispatcher Name", "Driver ID", "Driver Name", "Driver Cont No", "Cab No", "DS no/Route No",
@@ -446,13 +446,13 @@ def test_excel_download_has_exactly_the_google_sheets_columns(client, headers):
         "Drop Time", "Trip End Date", "Trip Duration", "Hub Out", "Hub In", "Start Odometer", "End Odometer",
         "Total \nkms", "Dead  \nRun Kms", "Package", "Km/Extra/\nKm Charges", "Time Extra/\nTime Charges",
         "Night Charge \n11pm to 5am", "Trip Fare", "GST", "MCD", "Parking", "Toll", "Total Trip Fare", "Driver Hours",
-        "Cash to \nbe Recieved", "Remarks", "MMT Base Cost", "MMT Peripaid Amt", "Duty closed by", "B2C payment Status ",
+        "Cash to \nbe Collected", "Remarks", "MMT Base Cost", "MMT Peripaid Amt", "Duty closed by", "B2C payment Status ",
     ]
     _book(client, headers, "2026-11-10")
     sheet = load_workbook(io.BytesIO(client.get(f"{ENDPOINT}/export", headers=headers).content)).active
     headings = [cell.value for cell in sheet[1]]
     assert headings[:40] == sheet_headings
-    assert headings[40:] == ["Cash Collected", "No of Trips"]   # added after the sheet's own, for Uber and Rapido
+    assert headings[40:] == ["No of Trips"]   # added after the sheet's own, for Uber and Rapido
 
 
 def test_phone_shared_by_two_drivers_does_not_pick_the_wrong_one():
