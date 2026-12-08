@@ -81,6 +81,11 @@ def _match(name: str, mobile: str, drivers: list[DriverRow], mapped: dict[str, s
         return by_id[mapped[mobile].upper()], "map"
     key, words = _name(name), _words(name)
     phone = [d for d in drivers if mobile in (_mobile(d.mobile), _mobile(d.alternate_mobile))]
+    # The phone's own driver, when his name fits too ("Ajay Kumar" on Ajay Kumar Kohli's phone is Kohli, not another
+    # Ajay Kumar; the user, 8 Dec 2026).
+    fits = [d for d in phone if key and (_name(d.name) == key or (words and words <= _words(d.name)))]
+    if len(fits) == 1:
+        return fits[0], "name and phone"
     for test in (lambda d: _name(d.name) == key,                                   # the same name
                  lambda d: bool(words) and words <= _words(d.name),               # all its words in the name
                  lambda d: len(key) >= 5 and _name(d.name).startswith(key)):      # the start of the name

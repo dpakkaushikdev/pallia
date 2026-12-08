@@ -9,6 +9,8 @@ from scripts.load_cash_pending import build, read_sheet
 DRIVERS = [DriverRow(driver_id="a", name="OLD ARSHAD", truein_id="EEED/VK/0023", mobile="9350298721", alternate_mobile="8920325627", status="Deactive"),
            DriverRow(driver_id="f", name="FAISAL KHAN", truein_id="EEED/VK/0030", mobile="8920325627", status="Active"),
            DriverRow(driver_id="h", name="HEERA SINGH RAWAT", truein_id="EEED/VK/UDH/0499", mobile="9650578942", status="Active"),
+           DriverRow(driver_id="k", name="AJAY KUMAR", truein_id="EEED/TP/0282", mobile="7982487719", status="Active"),
+           DriverRow(driver_id="l", name="Ajay Kumar Kohli", truein_id="EEED/VK/0278", mobile="9319746102", status="Active"),
            DriverRow(driver_id="r", name="LEFT DRIVER", truein_id="EEED/TP/0304", mobile="8429662070", status="Deactive")]
 
 
@@ -19,7 +21,7 @@ def _summary(tmp_path) -> str:
     page.append([None, None, None, 999, None, 999, 0, None])   # totals above the table are not rows
     page.append(["Driver name", "Moblie no.", "Dated", "MMT Cash", "Meru Cash", "Driver CollectionTotal", "Received From Driver", "DIFF"])
     for name, mobile, day, diff in (("Faisal", 8920325627, 6, 500), ("Faisal", 8920325627, 7, 300), ("Heera", 9650646286, 6, 700),
-                                    ("Left", 8429662070, 8, 450), ("Over", 9000000009, 9, -60), ("Stranger", 9111111111, 9, 120)):
+                                    ("Left", 8429662070, 8, 450), ("Over", 9000000009, 9, -60), ("Stranger", 9111111111, 9, 120), ("Ajay Kumar", 9319746102, 9, 900)):
         page.append([name, mobile, datetime(2026, 11, day), diff, None, diff, 0, diff])
     path = tmp_path / "mmt.xlsx"
     book.save(path)
@@ -37,4 +39,5 @@ def test_each_driver_owes_his_diff_total_found_by_name_and_an_overpayment_is_a_c
     assert (by["LEFT DRIVER"]["settled_as"], by["LEFT DRIVER"]["debit_month"]) == ("recover", None)   # has left
     assert (by["Stranger"]["settled_as"], by["Stranger"]["driver_id"]) == ("recover", None)   # not in the master
     assert (by["Over"]["amount_type"], by["Over"]["amount"]) == ("Credit", 60)   # handed in more than collected: credited back
+    assert by["Ajay Kumar Kohli"]["amount"] == 900 and "AJAY KUMAR" not in by   # his phone and his name, over another's same name
     assert all(row["section"] == "cash" and row["reason"] == "MMT Cash Pending" for row in rows)
