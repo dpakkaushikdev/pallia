@@ -243,17 +243,17 @@ function cxdShow() {
     CXD.from = CXD.to = today;
   }
   box.classList.remove("hidden");
-  if ($("#cxdGo")) return;   // already built: keep the rows shown
+  if ($("#cxdTable")) return;   // already built: keep the rows shown
   box.innerHTML = `<div class="card-title">Cash by day</div>
-    <p class="meta">To collect is the MIS's Cash to be Collected; Collected is the cash, online and expenses handed in on Cash Collection; Pending = To collect - Collected (- we owe the driver).</p>
-    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:10px;">
-      <label>From <input type="date" id="cxdFrom" value="${hrEsc(CXD.from)}"></label>
-      <label>To <input type="date" id="cxdTo" value="${hrEsc(CXD.to)}"></label>
-      <label>Client <select id="cxdClient">${["", "MMT", "Uber", "Rapido"].map(c => `<option value="${c}" ${c === CXD.client ? "selected" : ""}>${c || "All"}</option>`).join("")}</select></label>
-      <label>Driver <input type="search" id="cxdFind" placeholder="Name, ID or mobile" value="${hrEsc(CXD.find)}"></label>
-      <button class="btn sm" id="cxdGo">Show</button>
-    </div><div id="cxdTable"><p class="meta">Choose the dates and press Show.</p></div>`;
-  $("#cxdGo").onclick = cxdLoad;
+    <p class="meta">By the day the trip ran (MMT: its scheduled start date). To collect is the MIS's Cash to be Collected; Collected is the cash, online and expenses handed in on Cash Collection; Pending = To collect - Collected (- we owe the driver).</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px;">
+      <label style="display:flex;flex-direction:column;gap:2px;font-size:12px;width:auto;">From <input type="date" id="cxdFrom" style="width:150px" value="${hrEsc(CXD.from)}"></label>
+      <label style="display:flex;flex-direction:column;gap:2px;font-size:12px;width:auto;">To <input type="date" id="cxdTo" style="width:150px" value="${hrEsc(CXD.to)}"></label>
+      <label style="display:flex;flex-direction:column;gap:2px;font-size:12px;width:auto;">Client <select id="cxdClient" style="width:110px">${["", "MMT", "Uber", "Rapido"].map(c => `<option value="${c}" ${c === CXD.client ? "selected" : ""}>${c || "All"}</option>`).join("")}</select></label>
+      <label style="display:flex;flex-direction:column;gap:2px;font-size:12px;width:auto;">Driver <input type="search" id="cxdFind" style="width:200px" placeholder="Name, ID or mobile" value="${hrEsc(CXD.find)}"></label>
+    </div><div id="cxdTable"></div>`;
+  ["cxdFrom", "cxdTo", "cxdClient"].forEach(id => { $("#" + id).onchange = cxdLoad; });
+  cxdLoad();
   $("#cxdFind").oninput = () => { CXD.find = $("#cxdFind").value; cxdTable(); };
 }
 async function cxdLoad() {
