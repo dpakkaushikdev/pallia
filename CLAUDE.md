@@ -336,6 +336,13 @@ Operations is a sidebar group like HR (EEE-Taxi, Operations, Driver Debit Credit
 - Two drivers can have the same phone in the workbook on one day (13 such Uber days in 2026): rows with two different Driver IDs are never one driver (`same_driver`).
 - January to 2 December 2026 Uber and Rapido were first loaded from the workbook into the old table `eee_taxi_platform_earnings`, then moved into the MIS with `python -m scripts.move_earnings_to_mis [--write]` (9,117 rows; the old table is kept as it was and nothing reads it now). `python -m scripts.load_revenue_workbook <workbook.xlsx> [--write]` now loads straight into the MIS. In the workbook the 1st to 12th of each month have day and month turned round; the loader puts them right from the sheet's own month. Both can be run again: they update, never remove.
 
+**Decided on 8 Dec 2026, not built yet (New trip form and Capgemini fares):**
+
+- **Opening a trip from the New trip form needs every booking field** (the user): Date, Company Name, DS no/Route No, Dispatcher Name, Guest Name, Cab and driver from, Driver Name, Driver ID (Truein), Driver Cont No, Cab No, Pickup Address, Pickup Zone, Pick up Time, Drop Location, Drop Zone. The same for every corporate client, **hired cabs included** (Driver ID and contact are fetched from the name, and are still required). Uber and Rapido keep their own short form. **The MMT and MongoDB uploaders are not touched** by this rule. Check it on the server too, for a trip a person creates or edits.
+- **Hub Out moves to the closing part** of the form.
+- **Closing needs** Trip Fare, Drop Time and Total kms (as now), and **Dead Run Kms for Decathlon only**.
+- **Capgemini rate master** (a master the user can edit; the fare is filled from it, and Total kms comes from the odometers as now): Pickup Zone or Drop Zone Noida or Ghaziabad = **1200, whatever the kms**; else Total kms up to 25 = **850**; 26 to 60 = **900**; above 60 = typed by hand. A **Guard route tick box** on Capgemini trips adds **350** (the user; the MIS already writes "Guard route" in Remarks for old sheet rows: tick those too, my suggestion).
+
 **Readings of mine the user has not confirmed:** hired cabs are left out of the report; a pick-up to drop of more than 7 days is taken as a mistyped date and counts no hours; the heading is spelled "Rapido" where the workbook has "Repido"; "Updated By" is whoever entered the Uber or Rapido row.
 
 ---
