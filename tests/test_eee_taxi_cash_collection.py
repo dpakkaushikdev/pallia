@@ -1,0 +1,141 @@
+"""EEE-Taxi -> Operations -> Cash Collection: what a driver hands in for a client's rides, with his expenses."""
+import io
+import json
+from datetime import datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.database import SessionLocal
+from app.main import app
+from app.models import EeeTaxiCashCollection, EeeTaxiCashFile, EeeTaxiDriverMaster, User, UserRole
+from app.services.auth import get_password_hash
+from app.services.eee_taxi_cash_collection import import_rows
+from app.services.eee_taxi_driver_entries import now_ist
+from app.services.eee_taxi_drivers import DriverRow
+
+API = "/api/eee-taxi/cash-collections"
+DRIVERS = [DriverRow(driver_id="d1", name="TEST DRIVER", truein_id="EEED/VK/9001", mobile="9000000001", status="Active")]
+TODAY = now_ist().date()
+MONTH = TODAY.isoformat()[:7]
+
+
+def _photo() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (60, 40), "red").save(out, format="PNG")
+    return out.getvalue()
+
+
+def _data(**more) -> dict:
+    return {"collected_date": TODAY.isoformat(), "branch": "Vasant Kunj", "driver_id": "EEED/VK/9001", "client": "Uber",
+            "cash": 500, "online": 0, "order_id": "", "vehicle_no": "", "parking_toll": 30, "misc_expense": 0, "remarks": "", **more}
+
+
+def _send(client, headers, data, method="post", url=API, online=False, expense=False):
+    files = {}
+    if online:
+        files["online_evidence"] = ("pay.png", _photo(), "image/png")
+    if expense:
+        files["expense_evidence"] = ("toll.png", _photo(), "image/png")
+    return getattr(client, method)(url, data={"data": json.dumps(data)}, files=files or None, headers=headers)
+
+
+@pytest.fixture()
+def client():
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            db.query(EeeTaxiCashFile).delete()
+            db.query(EeeTaxiCashCollection).delete()
+            db.query(EeeTaxiDriverMaster).delete()
+            db.add(EeeTaxiDriverMaster(id=1, rows=[driver.model_dump() for driver in DRIVERS]))
+            db.commit()
+        yield c
+
+
+def _headers(client, email="cash-user@test.com", role=UserRole.USER):
+    with SessionLocal() as db:
+        db.query(User).filter(User.email == email).delete()
+        db.add(User(email=email, hashed_password=get_password_hash("Password123"), role=role, is_active=True, permissions=["eee_taxi"]))
+        db.commit()
+    token = client.post("/api/auth/login", json={"email": email, "password": "Password123"}).json()["access_token"]
+    return {"Authorization": "Bearer " + token}
+
+
+def test_a_cash_collection_is_kept_under_its_client_with_its_expenses(client):
+    headers = _headers(client)
+
+    made = _send(client, headers, _data(), expense=True)
+    row = made.json()
+
+    assert made.status_code == 201, made.text
+    assert (row["client"], row["cash"], row["online"], row["parking_toll"], row["driver_name"]) == ("Uber", 500, 0, 30, "TEST DRIVER")
+    assert row["money"]["Uber"] == {"cash": 500, "online": 0, "order": ""} and row["money"]["MMT"]["cash"] == 0
+    assert [file["kind"] for file in row["files"]] == ["expense"]
+    photo = client.get(f"{API}/{row['id']}/files/{row['files'][0]['id']}", headers=headers)
+    assert photo.status_code == 200 and photo.content[:4] in (b"\x89PNG", b"\xff\xd8\xff\xe0")
+    listed = client.get(f"{API}?month={MONTH}", headers=headers).json()
+    assert [one["id"] for one in listed["rows"]] == [row["id"]] and listed["lookups"]["clients"] == ["Uber", "MMT", "Rapido", "Daily Rental"]
+
+
+def test_an_online_payment_needs_its_order_id_and_photo(client):
+    headers = _headers(client)
+
+    no_order = _send(client, headers, _data(online=800), online=True)
+    no_photo = _send(client, headers, _data(online=800, order_id="86567"))
+    good = _send(client, headers, _data(online=800, order_id="86567"), online=True)
+
+    assert no_order.status_code == 400 and "order ID" in no_order.json()["detail"]
+    assert no_photo.status_code == 400 and "photo" in no_photo.json()["detail"]
+    assert good.status_code == 201 and good.json()["order_ids"] == "86567"
+
+
+def test_daily_rental_needs_the_cab_and_nothing_at_all_is_refused(client):
+    headers = _headers(client)
+
+    no_cab = _send(client, headers, _data(client="Daily Rental"))
+    rental = _send(client, headers, _data(client="Daily Rental", vehicle_no="dl 52 gd 3166"))
+    empty = _send(client, headers, _data(cash=0, parking_toll=0))
+    future = _send(client, headers, _data(collected_date=(TODAY + timedelta(days=1)).isoformat()))
+    stranger = _send(client, headers, _data(driver_id="EEED/VK/0000"))
+
+    assert no_cab.status_code == 400 and "vehicle" in no_cab.json()["detail"]
+    assert rental.status_code == 201 and rental.json()["vehicle_no"] == "DL52GD3166"
+    assert rental.json()["money"]["Daily Rental"]["cash"] == 500
+    assert empty.status_code == 400 and future.status_code == 400 and stranger.status_code == 400
+
+
+def test_changing_the_client_moves_the_money_and_only_an_admin_removes(client):
+    headers = _headers(client)
+    row = _send(client, headers, _data()).json()
+
+    changed = _send(client, headers, _data(client="MMT", cash=350), method="put", url=f"{API}/{row['id']}").json()
+    by_user = client.delete(f"{API}/{row['id']}", headers=headers)
+    by_admin = client.delete(f"{API}/{row['id']}", headers=_headers(client, "cash-admin@test.com", UserRole.ADMIN))
+
+    assert (changed["client"], changed["money"]["MMT"]["cash"], changed["money"]["Uber"]["cash"]) == ("MMT", 350, 0)
+    assert by_user.status_code == 403 and by_admin.status_code == 204
+    assert client.get(API, headers=headers).json()["rows"] == []
+
+
+def test_appsheet_rows_load_again_without_change_and_a_several_client_row_is_not_edited(client):
+    headers = _headers(client)
+    found = [{"source_id": "9d74e2a8", "collected_at": datetime(2026, 1, 1, 0, 58), "branch": "Vasant Kunj", "driver_id": "EEED/VK/9001",
+              "driver_code": "eee005", "driver_name": "TEST DRIVER", "client": "", "vehicle_no": "", "uber_cash": 100, "uber_online": 0,
+              "uber_order": "", "mmt_cash": 46, "mmt_online": 0, "mmt_order": "", "rapido_cash": 0, "rapido_online": 0, "rapido_order": "",
+              "rental_cash": 0, "rental_online": 0, "rental_order": "", "parking_toll": 470, "misc_expense": 110, "remarks": "Mmt cash plus exp",
+              "entered_by_name": "Mukul Yadav", "source_files": "Cash Collection_Images/9d74e2a8.Expense Evidence.192923.jpg"}]
+    with SessionLocal() as db:
+        first = import_rows(db, found, "AppSheet load")
+        db.commit()
+        again = import_rows(db, found, "AppSheet load")
+        db.commit()
+
+    row = client.get(f"{API}?month=2026-01", headers=headers).json()["rows"][0]
+    edit = _send(client, headers, _data(), method="put", url=f"{API}/{row['id']}")
+
+    assert (first["added"], again["same"]) == (1, 1)
+    assert (row["client"], row["cash"], row["editable"], row["in_appsheet"], row["entered_by"]) == ("Several", 146, False, True, "Mukul Yadav")
+    assert edit.status_code == 400
+    assert client.get(f"{API}?month=2026-02", headers=headers).json()["rows"] == []
+    assert client.get(f"{API}?month=2026", headers=headers).json()["rows"][0]["id"] == row["id"]

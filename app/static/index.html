@@ -774,6 +774,12 @@
     .ch-report li {display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--border);}
     .ch-report b {font-variant-numeric:tabular-nums;}
     :is(#pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) .hr-bar input[type="month"] {width:175px;}
+    #cxModal .cx-row {grid-column:1 / -1;}
+    #cxModal .cx-seg {display:flex;flex-wrap:wrap;gap:6px;margin:5px 0 0;}
+    #cxModal .cx-seg .seg-btn {flex:1 1 120px;}
+    #cxModal .cx-step {display:flex;align-items:center;gap:6px;}
+    #cxModal .cx-step input {flex:1;min-width:0;}
+    #cxModal fieldset > .dc-evidence {margin-top:10px;}
     :is(#ueAbout, #drAbout) {margin:10px 0 0;}
     :is(#ueMessage, #drMessage) {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
     .ue-tag {display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap;}
@@ -1863,6 +1869,355 @@
         </div>
         <div class="mis-pager dc-pager" id="dcPagerBottom"></div>
       </div>
+      <div id="cxPane" class="hidden">
+        <div class="card" style="padding:18px 20px;">
+          <div class="hr-bar">
+            <button class="btn" onclick="cxOpen()">Add cash collection</button>
+            <label>Year<select id="cxYear" onchange="cxLoad()"></select></label>
+            <label>Month<select id="cxMonth" onchange="cxLoad()"></select></label>
+            <span class="hr-grow"></span>
+            <button class="btn secondary" onclick="cxLoad()">Refresh</button>
+          </div>
+          <p class="meta">What a driver hands in at the branch for a client's rides: the cash, the online payment with its order ID and photo, and the parking, toll and other expenses he paid. It takes over the AppSheet Cash Collection form; the rows from AppSheet keep their photos in AppSheet. A collection does not touch the salary yet: Cash Pending is still loaded from the cash sheet.</p>
+          <div id="cxMessage" role="alert"></div>
+        </div>
+        <div class="hr-tools">
+          <input type="search" id="cxSearch" placeholder="Search driver, client, order ID, cab, remarks or who entered" oninput="cxFilter()" aria-label="Search driver, client, order ID, cab, remarks or who entered" />
+          <button class="mis-chip" id="cxClear" onclick="hrFilterClear('cx')" hidden>Clear filters</button>
+          <span class="meta">Use the arrow beside a column heading to filter or sort, as in Excel. With no sort, the newest come first.</span>
+        </div>
+        <div class="mis-cards ch-cards" id="cxCards"></div>
+        <div class="ed-list-toolbar"><div class="meta" id="cxCount"></div><div class="mis-pager cx-pager"></div></div>
+        <div class="mis-tablebox">
+          <div class="ed-table-wrap">
+            <table class="data-table dc-table">
+              <thead><tr id="cxHead"></tr></thead>
+              <tbody id="cxRows"><tr><td colspan="13" class="hr-empty">Getting the cash collections.</td></tr></tbody>
+            </table>
+          </div>
+          <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="misLoaderText" role="status"></span></div>
+      </div>
+      <div class="mis-pager" id="misPagerBottom"></div>
+      <datalist id="misZones"></datalist><datalist id="misPackages"></datalist><datalist id="misDriverIds"></datalist>
+      <datalist id="misDriverNames"></datalist><datalist id="misCabs"></datalist>
+      <datalist id="misDispatchers"></datalist>
+      <datalist id="misHubs"></datalist><datalist id="misHubIns"></datalist>
+      <datalist id="misRemarks"><option value="No Show"><option value="Guard route"><option value="Waiting"></datalist>
+      <datalist id="misPayments"><option value="Paid online"><option value="Cash received"><option value="Pending"></datalist>
+    </div>
+
+    <div class="tab-pane" id="pane-eee-hr">
+      <div id="hrSalary">
+      <div class="card" style="padding:18px 20px;">
+        <div class="hr-bar">
+          <label>From <input type="date" id="hrFrom" onchange="hrDatesChanged()" /></label>
+          <label>To <input type="date" id="hrTo" onchange="hrDatesChanged()" /></label>
+          <button class="btn" id="hrGet" onclick="hrLoad()">Get data</button>
+          <div class="hr-chips">
+            <button class="mis-chip" onclick="hrQuick('month')">This month so far</button>
+            <button class="mis-chip" onclick="hrQuick('last')">Last month</button>
+          </div>
+          <span class="hr-grow"></span>
+          <button class="btn secondary" id="hrDownload" onclick="hrDownload(this)" disabled>Download Excel</button>
+        </div>
+        <p class="meta" id="hrAbout">Salary for the days each driver was present, read from Truein when you press Get data. Correct a missed punch in Truein, press Get data again, and the salary follows.</p>
+        <div id="hrMessage" role="alert"></div>
+        <div id="hrSubmitBar" class="hr-submit" hidden></div>
+      </div>
+      <div class="hr-sums" id="hrSums"></div>
+      <div class="hr-tools">
+        <input type="search" id="hrSearch" placeholder="Search name or Truein ID" oninput="hrRender()" aria-label="Search name or Truein ID" />
+        <span class="meta" id="hrCount"></span>
+        <button class="mis-chip" id="hrClear" onclick="hrFilterClear()" hidden>Clear filters</button>
+        <span class="meta">Use the arrow beside a column heading to filter or sort, as in Excel. The Excel download always has everyone.</span>
+      </div>
+      <div class="mis-tablebox" id="hrTableBox">
+        <div class="ed-table-wrap">
+          <table class="data-table">
+            <thead><tr id="hrHead"></tr></thead>
+            <tbody id="hrRows"><tr><td colspan="19" class="hr-empty">Pick the dates and press Get data.</td></tr></tbody>
+          </table>
+        </div>
+        <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="hrLoaderText" role="status"></span></div>
+      </div>
+      <div class="hr-filter" id="hrFilter" role="dialog" hidden></div>
+      </div>
+      <div id="hrAttendance" hidden>
+        <div class="card" style="padding:18px 20px;">
+          <div class="hr-bar">
+            <label>Month <select id="atMonth" onchange="atLoad()"></select></label>
+            <button class="btn" id="atRefresh" onclick="atLoad()">Refresh</button>
+            <span class="hr-grow"></span>
+            <a class="btn secondary" id="atTruein" href="https://dashboard.truein.com/account/login" target="_blank" rel="noopener noreferrer">Open Truein to correct &#8599;</a>
+          </div>
+          <p class="meta" id="atAbout">The month's attendance, one box a day for each driver, read from Truein.</p>
+          <div id="atMessage" role="alert"></div>
+        </div>
+        <div class="hr-sums" id="atSums"></div>
+        <details class="card at-fixcard" id="atFix">
+          <summary><span class="at-fixarrow" aria-hidden="true">&#9654;</span><h3>Needs correction</h3><span class="meta" id="atFixCount"></span><span class="at-fixopen"></span></summary>
+          <div class="hr-chips" id="atKinds"></div>
+          <p class="meta">Correct these in Truein, then press Refresh here: this register and the salary sheet both follow. Click a driver to see their month.</p>
+          <div class="at-fixwrap">
+            <table class="data-table">
+              <thead><tr><th>Day</th><th>Driver</th><th>What</th><th>Details</th></tr></thead>
+              <tbody id="atFixRows"><tr><td colspan="4" class="hr-empty">Reading attendance from Truein.</td></tr></tbody>
+            </table>
+          </div>
+        </details>
+        <div class="hr-tools">
+          <input type="search" id="atSearch" placeholder="Search name or Truein ID" oninput="atRender()" aria-label="Search name or Truein ID" />
+          <select id="atGroup" onchange="atRender()" aria-label="Group"><option value="">All groups</option></select>
+          <select id="atShow" onchange="atRender()" aria-label="Which drivers to show">
+            <option value="all">Everyone</option>
+            <option value="fix">With a day to fix</option>
+            <option value="check">With a day to check</option>
+          </select>
+          <span class="meta" id="atCount"></span>
+        </div>
+        <div class="at-legend" id="atLegend"></div>
+        <p class="meta at-detail" id="atDetail" aria-live="polite"></p>
+        <div class="mis-tablebox" id="atGridBox">
+          <div class="ed-table-wrap">
+            <table class="at-grid">
+              <thead id="atHead"></thead>
+              <tbody id="atRows" onclick="atPick(event)"><tr><td class="hr-empty">Reading attendance from Truein.</td></tr></tbody>
+            </table>
+          </div>
+          <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="atLoaderText" role="status"></span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-pane" id="pane-eee-challans">
+      <div id="chPane">
+        <div class="card" style="padding:18px 20px;">
+          <div class="hr-bar">
+            <button class="btn" onclick="chOpen()">Add challan</button>
+            <button class="btn secondary" onclick="document.getElementById('chFile').click()">Upload Excel list</button>
+            <input type="file" id="chFile" accept=".xlsx" hidden onchange="chPicked(this)" />
+            <span class="hr-grow"></span>
+            <button class="btn secondary" onclick="chLoad()">Refresh</button>
+          </div>
+          <p class="meta" id="chAbout">Traffic challans on our vehicles. The vehicle comes from the vehicle master and the driver from the driver master. An uploaded Excel list is checked first; nothing is added until you confirm. Paid is marked by hand, with the proof of payment attached.</p>
+          <div id="chMessage" role="alert"></div>
+        </div>
+        <div class="hr-tools">
+          <select id="chYear" onchange="chFilter()" aria-label="Year of the offence"><option value="">All years</option></select>
+          <select id="chMonth" onchange="chFilter()" aria-label="Month of the offence"></select>
+          <input type="search" id="chSearch" placeholder="Search challan, vehicle, driver or offence" oninput="chFilter()" aria-label="Search challan, vehicle, driver or offence" />
+          <button class="mis-chip" id="chClear" onclick="hrFilterClear('ch')" hidden>Clear filters</button>
+          <span class="meta">Use the arrow beside a column heading to filter or sort, as in Excel. With no sort, the last updated come first.</span>
+        </div>
+        <div class="mis-cards ch-cards" id="chCards"></div>
+        <div class="ed-list-toolbar"><div class="meta" id="chCount"></div><div class="mis-pager ch-pager" id="chPagerTop"></div></div>
+        <div class="mis-tablebox">
+          <div class="ed-table-wrap">
+            <table class="data-table ch-table">
+              <thead><tr id="chHead"></tr></thead>
+              <tbody id="chRows"><tr><td colspan="13" class="hr-empty">Getting the challans.</td></tr></tbody>
+            </table>
+          </div>
+          <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="chLoaderText" role="status"></span></div>
+        </div>
+        <div class="mis-pager ch-pager" id="chPagerBottom"></div>
+      </div>
+    </div>
+
+    <div class="tab-pane" id="pane-eee-revenue">
+      <div id="drPane">
+        <div class="card" style="padding:18px 20px;">
+          <div class="hr-bar">
+            <label>Month<input type="month" id="drMonth" onchange="drLoad()" /></label>
+            <label>Show<select id="drView" onchange="drRender()">
+              <option value="day">Day by day (as the revenue workbook)</option>
+              <option value="driver">Month total for each driver</option>
+            </select></label>
+            <span class="hr-grow"></span>
+            <button class="btn secondary" onclick="drLoad()">Refresh</button>
+            <button class="btn" onclick="drDownload(this)">Download Excel</button>
+          </div>
+          <p class="meta" id="drAbout">Driver revenue for the month, all from the MIS: Uber and Rapido are its Uber and Rapido rows, Corporate every other trip.</p>
+          <div id="drMessage" role="alert"></div>
+        </div>
+        <div class="hr-sums" id="drSums"></div>
+        <div class="hr-tools">
+          <input type="search" id="drSearch" placeholder="Search driver, Driver Code, phone or date" oninput="drRender()" aria-label="Search driver, Driver Code, phone or date" />
+          <span class="meta" id="drCount"></span>
+        </div>
+        <div class="mis-tablebox">
+          <div class="ed-table-wrap">
+            <table class="data-table dr-table">
+              <thead id="drHead"><tr><th>Driver revenue</th></tr></thead>
+              <tbody id="drRows"><tr><td class="hr-empty">Getting the report.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-pane" id="pane-eee-billing">
+      <div class="page-hd">
+        <h1>EEE-Taxi — Invoice Generation</h1>
+      </div>
+
+      <!-- Phase 1: Upload CSV -->
+      <div id="eetPhase1" class="card" style="padding:20px 22px;margin-bottom:16px;">
+        <div class="meta" style="margin-bottom:14px;">Client is identified automatically from the Company Name column (PWC or EY). Excel uploads use the first worksheet and are converted before billing.</div>
+        <div class="card-title" style="margin-bottom:14px;">Step 1 — Upload Trip File</div>
+        <div class="field-group">
+          <label class="field">Trip CSV or Excel workbook</label>
+          <input type="file" id="eetCsvFile" accept=".csv,.xlsx,.xlsm" style="width:100%;"
+                 onchange="document.getElementById('eetPhase1Error').textContent = ''" />
+        </div>
+        <button class="btn" style="width:100%;margin-top:16px;" onclick="eetUploadAndCalculate()">
+          Upload &amp; Calculate
+        </button>
+        <div id="eetPhase1Error" style="margin-top:10px;font-size:12px;color:#ef4444;white-space:pre-line;"></div>
+      </div>
+
+      <!-- Phase 2: Review + Settings (hidden until CSV uploaded) -->
+      <div id="eetPhase2" style="display:none;">
+        <div id="eetFareCheck"></div>
+        <div style="display:flex;gap:16px;align-items:flex-start;">
+
+          <!-- Left: settings -->
+          <div class="card" style="flex:0 0 340px;padding:20px 22px;">
+            <div class="card-title" style="margin-bottom:12px;">Step 2 — Verify &amp; Generate</div>
+
+            <div id="eetCalcSummary" style="padding:10px 12px;background:var(--surface2);
+                 border-radius:8px;font-size:12px;line-height:1.7;margin-bottom:10px;"></div>
+
+            <button class="btn secondary" id="eetDownloadCalcBtn"
+                    style="width:100%;margin-bottom:14px;font-size:12px;"
+                    onclick="eetDownloadCalcCsv()">
+              Download Calculated CSV
+            </button>
+
+            <div class="field-group" style="margin-bottom:14px;">
+              <label class="field" style="display:flex;align-items:center;gap:6px;">
+                Upload Modified Calculated CSV
+                <span style="font-size:10px;font-weight:400;color:var(--text-dim);">(optional)</span>
+              </label>
+              <input type="file" id="eetModifiedCsvFile" accept=".csv"
+                     style="width:100%;margin-top:4px;" onchange="eetLoadPreview()" />
+              <div style="font-size:11px;color:var(--text-dim);margin-top:3px;">
+                Edit Calc_Trip_Fare in downloaded file, re-upload here to override
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label class="field">Invoice Date</label>
+              <input type="date" id="eetInvDate" style="width:100%;" onchange="eetUpdateReviewTotals()" />
+            </div>
+
+            <div class="field-group" style="margin-top:12px;">
+              <label class="field">Starting Invoice Suffix</label>
+              <input type="number" id="eetStartSuffix" min="1" max="9999" step="1" required
+                     style="width:100%;" placeholder="Enter starting invoice suffix" oninput="eetUpdateReviewTotals()" />
+              <div id="eetNumberRange" style="font-size:11px;color:var(--text-dim);margin-top:3px;">
+                First invoice will be DL/HO/YY-YY/XXXX
+              </div>
+            </div>
+
+            <div class="field-group" style="margin-top:12px;">
+              <label class="field">Signing Mode</label>
+              <div style="display:flex;gap:18px;margin-top:4px;">
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;">
+                  <input type="radio" name="eetSignMode" value="usb" id="eetSignModeUsb"
+                         checked onchange="eetTogglePinField()" />
+                  USB DSC
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;">
+                  <input type="radio" name="eetSignMode" value="dummy" id="eetSignModeDummy"
+                         onchange="eetTogglePinField()" />
+                  Dummy (Test)
+                </label>
+              </div>
+            </div>
+
+            <div id="eetPinGroup" class="field-group" style="margin-top:12px;">
+              <label class="field">DSC PIN (mToken)</label>
+              <input type="password" id="eetPin" autocomplete="off" style="width:100%;"
+                     placeholder="Entered once for all invoices" />
+              <div style="font-size:11px;color:var(--text-dim);margin-top:3px;">
+                Signed on this PC by <b>PalliaSignHelper.exe</b> (system tray). The PIN goes only
+                to the helper, never to the server.
+              </div>
+            </div>
+
+            <button class="btn" id="eetProceedBtn" disabled style="width:100%;margin-top:18px;" onclick="eetProceed()">
+              Confirm &amp; Generate Invoices
+            </button>
+            <button class="btn secondary" style="width:100%;margin-top:8px;font-size:12px;"
+                    onclick="eetReset()">
+              &larr; Upload a Different CSV
+            </button>
+
+            <div id="eetBatchMeta" style="display:none;margin-top:14px;font-size:12px;
+                 color:var(--text-dim);line-height:1.6;"></div>
+            <div id="eetSignNote" style="display:none;margin-top:10px;font-size:12px;
+                 line-height:1.5;padding:8px 10px;border-radius:6px;
+                 background:var(--surface2);"></div>
+          </div>
+
+          <!-- Right: live status panel -->
+          <div style="flex:1;min-width:0;">
+            <div style="display:flex;justify-content:space-between;align-items:center;
+                        margin-bottom:10px;">
+              <div id="eetBatchSummary" style="font-size:13px;color:var(--text-dim);">
+                Check each trip below. Remove any that are wrong, then click Confirm &amp; Generate.
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button id="eetDownloadDocumentsBtn" class="btn secondary sm"
+                        style="display:none;" onclick="eetDownloadDocuments()">Invoices with documents ZIP</button>
+                <button id="eetDownloadAllBtn" class="btn secondary sm"
+                        style="display:none;" onclick="eetDownloadAll()">Invoices only ZIP</button>
+                <button id="eetDownloadDocumentsOnlyBtn" class="btn secondary sm"
+                        style="display:none;" onclick="eetDownloadDocumentsOnly()">Documents only ZIP</button>
+              </div>
+            </div>
+            <div id="eetReview"></div>
+            <div id="eetInvoiceList" style="display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───── EEE-TAXI: OPERATIONS TAB ───── -->
+    <div class="tab-pane" id="pane-eee-operations">
+      <div id="dcPane">
+        <div class="card" style="padding:18px 20px;">
+          <div class="hr-bar">
+            <button class="btn" id="dcAddBtn" onclick="dcOpen()">Add debit or credit</button>
+            <button class="btn secondary" id="dcMasterBtn" onclick="dcMasterOpen()">Debit credit master</button>
+            <span class="hr-grow"></span>
+            <button class="btn secondary" onclick="dcLoad()">Refresh</button>
+          </div>
+          <p class="meta" id="dcAbout">Penalties, advances and credits against a driver.</p>
+          <div id="dcMessage" role="alert"></div>
+        </div>
+        <div class="hr-tools">
+          <select id="dcYear" onchange="dcFilter()" aria-label="Year of the entry"><option value="">All years</option></select>
+          <select id="dcMonth" onchange="dcFilter()" aria-label="Month of the entry"></select>
+          <input type="search" id="dcSearch" placeholder="Search driver, what for, remarks or who entered" oninput="dcFilter()" aria-label="Search driver, what for, remarks or who entered" />
+          <button class="mis-chip" id="dcClear" onclick="hrFilterClear('dc')" hidden>Clear filters</button>
+          <span class="meta">Use the arrow beside a column heading to filter or sort, as in Excel. With no sort, the newest come first.</span>
+        </div>
+        <div class="mis-cards ch-cards" id="dcCards"></div>
+        <div class="card hidden" id="dcOutstanding" style="padding:14px 16px;margin-bottom:12px;"></div>
+        <div class="ed-list-toolbar"><div class="meta" id="dcCount"></div><div class="mis-pager dc-pager" id="dcPagerTop"></div></div>
+        <div class="mis-tablebox">
+          <div class="ed-table-wrap">
+            <table class="data-table dc-table">
+              <thead><tr id="dcHead"></tr></thead>
+              <tbody id="dcRows"><tr><td colspan="11" class="hr-empty">Getting the debits and credits.</td></tr></tbody>
+            </table>
+          </div>
+          <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="cxLoaderText" role="status"></span></div>
+        </div>
+        <div class="mis-pager cx-pager"></div>
+      </div>
     </div>
 
     <div class="tab-pane" id="pane-eee-history">
@@ -2379,6 +2734,54 @@
   </div>
 </div>
 
+<div id="cxModal" class="modal-backdrop hidden" onclick="cxClose()">
+  <!-- The standard form: .modal.mis-form, a fieldset a section, fields in .mis-grid. -->
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="cxModalTitle" onclick="event.stopPropagation()">
+    <h3 id="cxModalTitle">New cash collection</h3>
+    <p class="modal-sub">As the AppSheet Cash Collection form: pick the client, and its fields open below.</p>
+    <fieldset><legend>Driver</legend><div class="mis-grid">
+      <label>Date<input type="date" id="cxDate" /></label>
+      <div class="cx-row"><span class="field">Branch</span><div class="seg cx-seg" id="cxBranchBtns" role="group" aria-label="Branch"></div></div>
+      <label class="wide">Driver<input type="text" id="cxDriver" list="cxDrivers" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" /></label>
+      <div class="cx-row"><span class="field">Client Name</span><div class="seg cx-seg" id="cxClientBtns" role="group" aria-label="Client Name"></div></div>
+    </div></fieldset>
+    <fieldset id="cxClientBox" class="hidden"><legend id="cxClientLegend">Client</legend><div class="mis-grid">
+      <label id="cxVehicleBox" class="hidden">Vehicle No.<input type="text" id="cxVehicle" maxlength="20" autocomplete="off" placeholder="DL52GD3166" /></label>
+      <label><span id="cxCashLabel">Cash (Rs)</span><span class="cx-step"><button type="button" class="btn secondary xs" onclick="cxStep('#cxCash', -1)" aria-label="10 less">−</button><input type="number" id="cxCash" min="0" step="1" inputmode="numeric" /><button type="button" class="btn secondary xs" onclick="cxStep('#cxCash', 1)" aria-label="10 more">+</button></span></label>
+      <label><span id="cxOnlineLabel">Online (Rs)</span><span class="cx-step"><button type="button" class="btn secondary xs" onclick="cxStep('#cxOnline', -1)" aria-label="10 less">−</button><input type="number" id="cxOnline" min="0" step="1" inputmode="numeric" /><button type="button" class="btn secondary xs" onclick="cxStep('#cxOnline', 1)" aria-label="10 more">+</button></span></label>
+      <label><span id="cxOrderLabel">Order ID</span><input type="text" id="cxOrder" maxlength="60" autocomplete="off" /></label>
+    </div>
+    <div class="dc-evidence"><span class="field" id="cxOnlineEvidenceLegend">Evidence</span>
+      <button type="button" class="btn secondary sm" onclick="document.getElementById('cxOnlineCamera').click()">Take photo</button>
+      <button type="button" class="btn secondary sm" onclick="document.getElementById('cxOnlineUpload').click()">Upload photo or PDF</button>
+      <input type="file" id="cxOnlineCamera" accept="image/*" capture="environment" hidden onchange="cxPicked(this, 'online')" />
+      <input type="file" id="cxOnlineUpload" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp" hidden onchange="cxPicked(this, 'online')" />
+      <span class="meta" id="cxOnlineText" aria-live="polite"></span>
+    </div></fieldset>
+    <fieldset><legend>Expenses</legend><div class="mis-grid">
+      <label>Parking/Toll (Rs)<span class="cx-step"><button type="button" class="btn secondary xs" onclick="cxStep('#cxParking', -1)" aria-label="10 less">−</button><input type="number" id="cxParking" min="0" step="1" inputmode="numeric" /><button type="button" class="btn secondary xs" onclick="cxStep('#cxParking', 1)" aria-label="10 more">+</button></span></label>
+      <label>Miscellaneous expense (Rs)<span class="cx-step"><button type="button" class="btn secondary xs" onclick="cxStep('#cxMisc', -1)" aria-label="10 less">−</button><input type="number" id="cxMisc" min="0" step="1" inputmode="numeric" /><button type="button" class="btn secondary xs" onclick="cxStep('#cxMisc', 1)" aria-label="10 more">+</button></span></label>
+    </div>
+    <div class="dc-evidence"><span class="field">Expense Evidence</span>
+      <button type="button" class="btn secondary sm" onclick="document.getElementById('cxExpenseCamera').click()">Take photo</button>
+      <button type="button" class="btn secondary sm" onclick="document.getElementById('cxExpenseUpload').click()">Upload photo or PDF</button>
+      <input type="file" id="cxExpenseCamera" accept="image/*" capture="environment" hidden onchange="cxPicked(this, 'expense')" />
+      <input type="file" id="cxExpenseUpload" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp" hidden onchange="cxPicked(this, 'expense')" />
+      <span class="meta" id="cxExpenseText" aria-live="polite"></span>
+    </div></fieldset>
+    <fieldset><legend>Remarks</legend><div class="mis-grid">
+      <label class="ch-remarks">Remarks<input type="text" id="cxRemarks" maxlength="500" autocomplete="off" /></label>
+    </div></fieldset>
+    <datalist id="cxDrivers"></datalist>
+    <div id="cxFormMessage" class="ch-error" role="alert"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="cxClose()">Cancel</button>
+      <button class="btn danger hidden" id="cxDelete" onclick="cxRemove()">Remove</button>
+      <button class="btn" id="cxSaveBtn" onclick="cxSave()">Save</button>
+    </div>
+  </div>
+</div>
+
 <div id="dcMasterModal" class="modal-backdrop hidden" onclick="dcClose()">
   <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="dcMasterTitle" onclick="event.stopPropagation()">
     <h3 id="dcMasterTitle">Debit credit master</h3>
@@ -2543,6 +2946,7 @@
 <script src="/static/eee_challans.js?v=20261204-2"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
 <script src="/static/eee_ops.js?v=20261208-2"></script>
+<script src="/static/eee_cash.js?v=20261208-2"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
 <script>
@@ -2973,8 +3377,9 @@ function addHrPages(parent, nav) {
 
 // Operations has pages of its own too, listed under it in the sidebar as HR's are. Each opens the Operations
 // pane; with one page so far, the pane is that page.
-const OPS_PAGES = [["debit-credit", "Driver Debit Credit"], ["uniform-kit", "Uniform & Kit"], ["cash-pending", "Cash Pending"]];
-const OPS_SECTIONS = { "debit-credit": "", "uniform-kit": "uniform", "cash-pending": "cash" };   // the entries each page shows (eee_ops.js)
+const OPS_PAGES = [["debit-credit", "Driver Debit Credit"], ["uniform-kit", "Uniform & Kit"], ["cash-collection", "Cash Collection"], ["cash-pending", "Cash Pending"]];
+// Cash Collection has a page of its own (eee_cash.js): null, it shows no entries of the debit credit kind.
+const OPS_SECTIONS = { "debit-credit": "", "uniform-kit": "uniform", "cash-collection": null, "cash-pending": "cash" };   // the entries each page shows (eee_ops.js)
 let _opsPage = OPS_PAGES[0][0];
 function addOpsPages(parent, nav) {
   parent.id = "opsGroupParent";
@@ -3128,7 +3533,13 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "eee-document-history") edHistoryLoad();
   if (tabId === "eee-hr") { hrInit(); hrPagesOpen(true); hrTab(_hr.tab); }
   if (tabId === "eee-challans") chInit();
-  if (tabId === "eee-operations") { if (!maintPage) opsPagesOpen(true); dcInit(maintPage === "debit" ? "maintenance" : maintPage ? "" : OPS_SECTIONS[_opsPage]); }
+  if (tabId === "eee-operations") {
+    if (!maintPage) opsPagesOpen(true);
+    const cash = !maintPage && _opsPage === "cash-collection";
+    $("#dcPane").classList.toggle("hidden", cash);
+    $("#cxPane").classList.toggle("hidden", !cash);
+    if (cash) cxInit(); else dcInit(maintPage === "debit" ? "maintenance" : maintPage ? "" : OPS_SECTIONS[_opsPage]);
+  }
   if (tabId === "eee-revenue") drInit();
 }
 

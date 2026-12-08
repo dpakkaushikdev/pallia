@@ -671,3 +671,63 @@ class EeeTaxiDriverEntry(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class EeeTaxiCashCollection(Base):
+    """One cash collection: what a driver handed in at the branch for a client's rides, in cash and online, and
+    the parking, toll and other expenses he paid out of it (EEE-Taxi -> Operations -> Cash Collection;
+    ``app.services.eee_taxi_cash_collection``). It takes over the AppSheet form of the same name.
+
+    A row is for one client (``client``: Uber, MMT, Rapido or Daily Rental). AppSheet's older form had every
+    client's fields at once, so an imported row can carry money on several clients and has ``client`` empty.
+    The driver is a Truein ID from the driver master. The photos are in ``EeeTaxiCashFile``; ``source_files``
+    keeps the file names of an AppSheet row, whose photos are still in AppSheet.
+    """
+    __tablename__ = "eee_taxi_cash_collections"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    collected_at: Mapped[datetime] = mapped_column(DateTime, index=True)   # the day and time, IST
+    branch: Mapped[str] = mapped_column(String(40), default="")
+    driver_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    driver_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    driver_name: Mapped[str] = mapped_column(String(120), default="")
+    client: Mapped[str] = mapped_column(String(20), default="", index=True)
+    vehicle_no: Mapped[str] = mapped_column(String(20), default="")        # Daily Rental: the cab rented
+    uber_cash: Mapped[int] = mapped_column(Integer, default=0)
+    uber_online: Mapped[int] = mapped_column(Integer, default=0)
+    uber_order: Mapped[str] = mapped_column(String(60), default="")
+    mmt_cash: Mapped[int] = mapped_column(Integer, default=0)
+    mmt_online: Mapped[int] = mapped_column(Integer, default=0)
+    mmt_order: Mapped[str] = mapped_column(String(60), default="")
+    rapido_cash: Mapped[int] = mapped_column(Integer, default=0)
+    rapido_online: Mapped[int] = mapped_column(Integer, default=0)
+    rapido_order: Mapped[str] = mapped_column(String(60), default="")
+    rental_cash: Mapped[int] = mapped_column(Integer, default=0)
+    rental_online: Mapped[int] = mapped_column(Integer, default=0)
+    rental_order: Mapped[str] = mapped_column(String(60), default="")
+    parking_toll: Mapped[int] = mapped_column(Integer, default=0)
+    misc_expense: Mapped[int] = mapped_column(Integer, default=0)
+    remarks: Mapped[str] = mapped_column(String(500), default="")
+    entered_by_name: Mapped[str] = mapped_column(String(120), default="")   # AppSheet's "Select Name"
+    source: Mapped[str] = mapped_column(String(16), default="manual")       # "manual" | "appsheet"
+    source_id: Mapped[str | None] = mapped_column(String(40), nullable=True, unique=True)
+    source_files: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class EeeTaxiCashFile(Base):
+    """A photo or PDF of a cash collection: ``kind`` "online" (the online payment) or "expense" (the parking,
+    toll or other expense). Kept like a challan's proof: ``proof_key`` in file storage, or ``proof_data``."""
+    __tablename__ = "eee_taxi_cash_files"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    collection_id: Mapped[str] = mapped_column(String(32), ForeignKey("eee_taxi_cash_collections.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    proof_name: Mapped[str] = mapped_column(String(240), default="")
+    proof_type: Mapped[str] = mapped_column(String(40), default="")
+    proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

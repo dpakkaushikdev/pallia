@@ -1,0 +1,140 @@
+"""EEE-Taxi -> Operations -> Cash Collection: cash and online payments a driver hands in, with his expenses."""
+import re
+from datetime import datetime
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import Response
+from pydantic import ValidationError
+from sqlalchemy.orm import Session
+
+from app.api.eee_taxi_driver_entries import _drivers, _evidence
+from app.database import get_db
+from app.models import EeeTaxiCashCollection, EeeTaxiCashFile, User
+from app.services import file_store
+from app.services.auth import require_admin, require_permission
+from app.services.eee_taxi_cash_collection import EXPENSE, ONLINE, CollectionIn, apply, lookups, row_response
+from app.services.eee_taxi_files import proof_bytes, store_proof
+
+router = APIRouter(prefix="/api/eee-taxi/cash-collections", tags=["eee-taxi"])
+_eee_user = require_permission("eee_taxi")
+MAX_ROWS = 10_000
+
+
+def _row(db: Session, collection_id: str) -> EeeTaxiCashCollection:
+    row = db.get(EeeTaxiCashCollection, collection_id)
+    if row is None:
+        raise HTTPException(404, "That collection is no longer in the list.")
+    return row
+
+
+def _files(db: Session, ids: list[str]) -> dict[str, list[EeeTaxiCashFile]]:
+    found: dict[str, list[EeeTaxiCashFile]] = {}
+    for start in range(0, len(ids), 1000):
+        for file in db.query(EeeTaxiCashFile).filter(EeeTaxiCashFile.collection_id.in_(ids[start:start + 1000])).order_by(EeeTaxiCashFile.created_at):
+            found.setdefault(file.collection_id, []).append(file)
+    return found
+
+
+def _collection(data: str) -> CollectionIn:
+    try:
+        return CollectionIn.model_validate_json(data)
+    except ValidationError as exc:
+        message = str(exc.errors()[0].get("msg", "")).removeprefix("Value error, ")
+        raise HTTPException(400, message or "The collection could not be read.") from exc
+
+
+def _months(month: str) -> tuple[datetime, datetime] | None:
+    """"2026-12" -> that month; "2026" -> that year; "" -> every row."""
+    if not month:
+        return None
+    if re.fullmatch(r"\d{4}", month):
+        return datetime(int(month), 1, 1), datetime(int(month) + 1, 1, 1)
+    if re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
+        year, number = int(month[:4]), int(month[5:])
+        return datetime(year, number, 1), datetime(year + number // 12, number % 12 + 1, 1)
+    raise HTTPException(400, "Pick the month from the list.")
+
+
+def _save(db: Session, row: EeeTaxiCashCollection, data: CollectionIn, uploads: dict, user: User) -> list[str]:
+    """Save the collection and the photos sent with it. Returns the storage keys of photos it replaces."""
+    kept = {file.kind for file in _files(db, [row.id]).get(row.id, [])} if row.id else set()
+    has = {kind: kind in kept or uploads.get(kind) is not None for kind in (ONLINE, EXPENSE)}
+    try:
+        apply(row, data, _drivers(db), user.email, has)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    db.add(row)
+    db.flush()   # the photos are kept under the row's id
+    stale: list[str] = []
+    for kind, upload in uploads.items():
+        if upload is None:
+            continue
+        content, content_type, suffix, name = upload
+        for old in db.query(EeeTaxiCashFile).filter_by(collection_id=row.id, kind=kind):
+            if old.proof_key:
+                stale.append(old.proof_key)
+            db.delete(old)
+        file = EeeTaxiCashFile(collection_id=row.id, kind=kind)
+        db.add(file)
+        db.flush()
+        store_proof(file, "cash-collections", content, content_type, suffix)
+        file.proof_name, file.proof_type = name, content_type
+    return stale
+
+
+@router.get("")
+def list_collections(month: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """The collections of a month ("2026-12"), a year ("2026") or every one, the newest first."""
+    drivers = _drivers(db)
+    query = db.query(EeeTaxiCashCollection)
+    span = _months(month)
+    if span:
+        query = query.filter(EeeTaxiCashCollection.collected_at >= span[0], EeeTaxiCashCollection.collected_at < span[1])
+    rows = query.order_by(EeeTaxiCashCollection.collected_at.desc()).limit(MAX_ROWS).all()
+    files = _files(db, [row.id for row in rows])
+    first = db.query(EeeTaxiCashCollection.collected_at).order_by(EeeTaxiCashCollection.collected_at).first()
+    return {"rows": [row_response(row, files.get(row.id, []), drivers) for row in rows], "lookups": lookups(drivers),
+            "first_year": first[0].year if first else datetime.utcnow().year}
+
+
+@router.post("", status_code=201)
+def add_collection(data: str = Form(...), online_evidence: UploadFile | None = File(None),
+                   expense_evidence: UploadFile | None = File(None), user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    row = EeeTaxiCashCollection(source="manual", created_by=user.email)
+    _save(db, row, _collection(data), {ONLINE: _evidence(online_evidence), EXPENSE: _evidence(expense_evidence)}, user)
+    db.commit()
+    return row_response(row, _files(db, [row.id]).get(row.id, []), _drivers(db))
+
+
+@router.put("/{collection_id}")
+def change_collection(collection_id: str, data: str = Form(...), online_evidence: UploadFile | None = File(None),
+                      expense_evidence: UploadFile | None = File(None), user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    row = _row(db, collection_id)
+    stale = _save(db, row, _collection(data), {ONLINE: _evidence(online_evidence), EXPENSE: _evidence(expense_evidence)}, user)
+    db.commit()
+    file_store.delete(stale)
+    return row_response(row, _files(db, [row.id]).get(row.id, []), _drivers(db))
+
+
+@router.delete("/{collection_id}", status_code=204)
+def remove_collection(collection_id: str, _: User = Depends(require_admin), db: Session = Depends(get_db)):
+    row = _row(db, collection_id)
+    files = _files(db, [row.id]).get(row.id, [])
+    stale = [file.proof_key for file in files if file.proof_key]
+    for file in files:
+        db.delete(file)
+    db.delete(row)
+    db.commit()
+    file_store.delete(stale)
+
+
+@router.get("/{collection_id}/files/{file_id}")
+def collection_file(collection_id: str, file_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    file = db.get(EeeTaxiCashFile, file_id)
+    if file is None or file.collection_id != collection_id:
+        raise HTTPException(404, "That photo is no longer kept.")
+    disposition = "inline" if inline else "attachment"
+    return Response(proof_bytes(file), media_type=file.proof_type or "application/octet-stream", headers={
+        "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(file.proof_name or 'photo', safe='')}",
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
