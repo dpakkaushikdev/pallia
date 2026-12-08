@@ -71,9 +71,11 @@ BOOKING_KEYS = (
 )
 # A trip stays Open until these are filled in.
 CLOSING_KEYS = ("trip_fare", "drop_time", "total_kms")
-# Decathlon's duties also need Dead Run Kms to close; from this day on, so older closed trips stay closed.
+# From this trip date on (the user, 8 Dec 2026) a corporate trip also needs its Trip End Date to close, and a Decathlon
+# duty its Dead Run Kms. Older trips keep the old rule, so trips already closed stay closed.
+CLOSING_RULES_FROM = "2026-12-08"
+END_DATE_KEY = "trip_end_date"
 DEAD_RUN_CLIENT = "Decathlon"
-DEAD_RUN_FROM = "2026-12-08"
 # An Uber or Rapido day has no drop time or kms: it is closed once the day's earnings are in.
 PLATFORM_CLOSING_KEYS = ("trip_fare",)
 STATUSES = ("Open", "Closed")
@@ -192,15 +194,17 @@ class MisTrip(BaseModel):
         return "Yes" if self.company_name in PLATFORMS else ""
 
     @property
-    def needs_dead_run(self) -> bool:
-        return self.company_name == DEAD_RUN_CLIENT and self.date >= DEAD_RUN_FROM
+    def closing_keys(self) -> tuple[str, ...]:
+        if self.platform:
+            return PLATFORM_CLOSING_KEYS
+        if self.date < CLOSING_RULES_FROM:
+            return CLOSING_KEYS
+        return CLOSING_KEYS + (END_DATE_KEY,) + (("dead_run_kms",) if self.company_name == DEAD_RUN_CLIENT else ())
 
     @property
     def missing(self) -> list[str]:
         """Sheet names of the closing fields still empty."""
-        keys = PLATFORM_CLOSING_KEYS if self.platform else CLOSING_KEYS
-        keys += ("dead_run_kms",) if self.needs_dead_run else ()
-        return [COLUMN_LABELS[key] for key in keys if not getattr(self, key)]
+        return [COLUMN_LABELS[key] for key in self.closing_keys if not getattr(self, key)]
 
     @property
     def booking_gaps(self) -> list[str]:

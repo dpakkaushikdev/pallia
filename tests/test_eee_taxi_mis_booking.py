@@ -59,7 +59,7 @@ def test_hub_out_is_part_of_closing_and_not_copied_to_a_new_booking(client, head
 
 
 def test_decathlon_needs_dead_run_to_close_from_8_december(client, headers):
-    done = {"drop_time": "10:00", "total_kms": "20", "trip_fare": "500"}
+    done = {"drop_time": "10:00", "total_kms": "20", "trip_fare": "500", "trip_end_date": "2026-12-08"}
     trip = client.post(ENDPOINT, json=_booked(date="2026-12-08", company_name="Decathlon", **done), headers=headers).json()
     assert trip["status"] == "Open" and trip["missing"] == ["Dead Run Kms"]
     assert client.get(ENDPOINT, params={"view": "open"}, headers=headers).json()["total"] == 1
@@ -126,3 +126,20 @@ def test_capgemini_rates_are_edited_with_the_masters_password(client, headers):
             card = db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == 1)
             card.update({"edit_password_hash": password_before}) if had_rate_card else card.delete()
             db.commit()
+
+
+def test_trip_end_date_is_needed_to_close_from_8_december(client, headers):
+    done = {"drop_time": "10:00", "total_kms": "20", "trip_fare": "500"}
+    trip = client.post(ENDPOINT, json=_booked(date="2026-12-08", **done), headers=headers).json()
+    assert trip["status"] == "Open" and trip["missing"] == ["Trip End Date"]
+    older = client.post(ENDPOINT, json=_booked(date="2026-12-07", **done), headers=headers).json()
+    assert older["status"] == "Closed"     # trips before the rule keep the old one
+
+
+def test_a_closed_duty_is_not_reopened_by_emptying_a_closing_field(client, headers):
+    done = {"drop_time": "10:00", "total_kms": "20", "trip_fare": "500", "trip_end_date": "2026-12-09"}
+    trip = client.post(ENDPOINT, json=_booked(date="2026-12-09", **done), headers=headers).json()
+    assert trip["status"] == "Closed"
+    emptied = client.put(f"{ENDPOINT}/{trip['id']}", json=dict(_fields(trip), trip_end_date=""), headers=headers)
+    assert emptied.status_code == 422 and emptied.json()["detail"] == "This duty is closed: Trip End Date cannot be left empty."
+    assert client.put(f"{ENDPOINT}/{trip['id']}", json=dict(_fields(trip), toll="50"), headers=headers).status_code == 200

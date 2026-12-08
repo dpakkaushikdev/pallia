@@ -168,7 +168,7 @@ def test_closing_a_trip_takes_it_out_of_the_pipeline(client, headers):
     body = _booked(date="2026-12-21", route_no="R21", guest_name="Guest One", pickup_time="10:00")
     booked = client.post(ENDPOINT, json=body, params={"pipeline": "true"}, headers=headers).json()
     closed = client.put(f"{ENDPOINT}/{booked['id']}", headers=headers,
-                        json={**body, "drop_time": "11:00", "total_kms": "12", "trip_fare": "500"}).json()
+                        json={**body, "drop_time": "11:00", "trip_end_date": "2026-12-21", "total_kms": "12", "trip_fare": "500"}).json()
     assert closed["status"] == "Closed" and closed["in_pipeline"] is False
     again = client.post(f"{ENDPOINT}/pipeline", json={"ids": [booked["id"]], "in_pipeline": True}, headers=headers)
     assert again.json() == {"changed": 0} and _trips(client, headers, view="pipeline", pipeline_from="2026-12-01") == []

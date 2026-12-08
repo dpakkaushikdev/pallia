@@ -379,7 +379,7 @@ def test_dashboard_totals_follow_the_year_and_month_chosen(client, headers):
     done = {"drop_time": "10:00", "total_kms": "25", "trip_fare": "1000", "gst": "50"}
     _book(client, headers, "2026-01-05", **done)
     _book(client, headers, "2026-01-20")
-    _book(client, headers, "2026-12-31", **done)
+    _book(client, headers, "2026-12-31", trip_end_date="2026-12-31", **done)
     _book(client, headers, "2025-01-09", **done)
     read = lambda **params: client.get(f"{ENDPOINT}/dashboard", params=params, headers=headers).json()   # noqa: E731
     everything = read()

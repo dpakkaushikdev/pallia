@@ -8,8 +8,8 @@ const MIS_SECTIONS = [
   ["dispatch", "Booking", [["date", "Date (pick-up date) *", "date"], ["company_name", "Company Name *", "company"], ["company_other", "Client name (for Others) *"], ["route_no", "DS no/Route No *"], ["dispatcher_name", "Dispatcher Name *", "list:misDispatchers"], ["guest_name", "Guest Name *", "wide"], ["guard_route", "Guard route (adds the guard's fare)", "check"]]],
   ["dispatch", "Driver and cab", [["hired", "Cab and driver from *", "hired"], ["driver_name", "Driver Name *", "list:misDriverNames"], ["driver_id", "Driver ID (Truein) *", "list:misDriverIds"], ["driver_contact", "Driver Cont No *"], ["cab_no", "Cab No *", "list:misCabs"]]],
   ["dispatch", "Route", [["pickup_address", "Pickup Address *", "wide"], ["pickup_zone", "Pickup Zone *", "list:misZones"], ["pickup_time", "Pick up Time *", "time"], ["drop_location", "Drop Location *", "wide"], ["drop_zone", "Drop Zone *", "list:misZones"]]],
-  ["closing", "Timing and distance", [["hub_out", "Hub Out", "list:misHubs"], ["drop_time", "Drop Time", "time"], ["trip_end_date", "Trip End Date", "date"], ["trip_duration", "Trip Duration", "auto"], ["driver_hours", "Driver Hours", "num"], ["no_of_trips", "No of Trips (rides in the day)", "num"], ["start_odometer", "Start Odometer", "num"], ["end_odometer", "End Odometer", "num"], ["total_kms", "Total kms", "num"], ["dead_run_kms", "Dead Run Kms", "num"], ["hub_in", "Hub In", "list:misHubIns"]]],
-  ["closing", "Charges", [["package", "Package (name or base price)", "list:misPackages"], ["extra_km_charges", "Km/Extra/Km Charges", "num"], ["extra_time_charges", "Time Extra/Time Charges", "num"], ["night_charge", "Night Charge 11pm to 5am", "num"], ["trip_fare", "Trip Fare", "num"], ["gst", "GST", "num"], ["mcd", "MCD", "num"], ["parking", "Parking", "num"], ["toll", "Toll", "num"], ["total_trip_fare", "Total Trip Fare", "auto"], ["cash_to_receive", "Cash to be Collected", "num"], ["mmt_base_cost", "MMT Base Cost", "num"], ["mmt_prepaid_amount", "MMT Prepaid Amt", "num"]]],
+  ["closing", "Timing and distance", [["hub_out", "Hub Out", "list:misHubs"], ["drop_time", "Drop Time *", "time"], ["trip_end_date", "Trip End Date *", "date"], ["trip_duration", "Trip Duration", "auto"], ["driver_hours", "Driver Hours", "num"], ["no_of_trips", "No of Trips (rides in the day)", "num"], ["start_odometer", "Start Odometer", "num"], ["end_odometer", "End Odometer", "num"], ["total_kms", "Total kms *", "num"], ["dead_run_kms", "Dead Run Kms (* for Decathlon)", "num"], ["hub_in", "Hub In", "list:misHubIns"]]],
+  ["closing", "Charges", [["package", "Package (name or base price)", "list:misPackages"], ["extra_km_charges", "Km/Extra/Km Charges", "num"], ["extra_time_charges", "Time Extra/Time Charges", "num"], ["night_charge", "Night Charge 11pm to 5am", "num"], ["trip_fare", "Trip Fare *", "num"], ["gst", "GST", "num"], ["mcd", "MCD", "num"], ["parking", "Parking", "num"], ["toll", "Toll", "num"], ["total_trip_fare", "Total Trip Fare", "auto"], ["cash_to_receive", "Cash to be Collected", "num"], ["mmt_base_cost", "MMT Base Cost", "num"], ["mmt_prepaid_amount", "MMT Prepaid Amt", "num"]]],
   ["closing", "Wrap-up", [["remarks", "Remarks", "wide list:misRemarks"], ["duty_closed_by", "Duty closed by"], ["b2c_payment_status", "B2C payment Status", "list:misPayments"]]],
 ];
 // Every column of the team's month sheet, in the sheet's order (Full sheet layout).
@@ -30,7 +30,7 @@ const MIS_TOTAL_PARTS = ["trip_fare", "gst", "mcd", "parking", "toll"];
 const MIS_BOOKING = [["date", "Date"], ["company_name", "Company Name"], ["route_no", "DS no/Route No"], ["dispatcher_name", "Dispatcher Name"],
   ["guest_name", "Guest Name"], ["driver_name", "Driver Name"], ["driver_id", "Driver ID"], ["driver_contact", "Driver Cont No"], ["cab_no", "Cab No"],
   ["pickup_address", "Pickup Address"], ["pickup_zone", "Pickup Zone"], ["pickup_time", "Pick up Time"], ["drop_location", "Drop Location"], ["drop_zone", "Drop Zone"]];
-// Decathlon's duties close only with Dead Run Kms, from this day on (DEAD_RUN_FROM on the server).
+// From this trip date on a duty also needs Trip End Date to close, and a Decathlon duty Dead Run Kms (CLOSING_RULES_FROM on the server).
 const MIS_DEAD_RUN = { client: "Decathlon", from: "2026-12-08" };
 const MIS_CAPGEMINI = "Capgemini";
 const MIS_DISPATCH_KEYS = MIS_SECTIONS.filter(s => s[0] === "dispatch").flatMap(s => s[2].map(f => f[0]));
@@ -800,7 +800,15 @@ function misCapgeminiFare(v) {
   }
   return base === null ? null : base + (v.guard_route === "Yes" ? Number(rates.guard_fare) : 0);
 }
-function misNeedsDeadRun(v) { return v.company_name === MIS_DEAD_RUN.client && (v.date || "") >= MIS_DEAD_RUN.from; }
+function misNewRules(v) { return (v.date || "") >= MIS_DEAD_RUN.from; }
+function misNeedsDeadRun(v) { return v.company_name === MIS_DEAD_RUN.client && misNewRules(v); }
+// The closing fields still empty, by their sheet names; the trip stays Open while there are any.
+function misClosingGaps(v) {
+  if (MIS_PLATFORMS.includes(v.company_name)) return v.trip_fare ? [] : ["Trip Fare"];
+  const needed = [["trip_fare", "Trip Fare"], ["drop_time", "Drop Time"], ["total_kms", "Total kms"],
+    ...(misNewRules(v) ? [["trip_end_date", "Trip End Date"]] : []), ...(misNeedsDeadRun(v) ? [["dead_run_kms", "Dead Run Kms"]] : [])];
+  return needed.filter(([key]) => !v[key]).map(([, label]) => label);
+}
 function misHint(form, key, text, ok = true) {
   const hint = form.querySelector(`[data-hint="${key}"]`);
   if (!hint) return;
@@ -878,8 +886,7 @@ function misRecalc(form, base, changed = "") {
   form.querySelectorAll("fieldset").forEach(set => { set.style.display = [...set.querySelectorAll("label")].some(label => label.style.display !== "none") ? "" : "none"; });
   const deadRun = !platform && misNeedsDeadRun(v);
   misHint(form, "dead_run_kms", deadRun ? "Needed to close a Decathlon duty" : "", !deadRun || !!v.dead_run_kms);
-  const needed = [["trip_fare", "Trip Fare"], ["drop_time", "Drop Time"], ["total_kms", "Total kms"], ...(deadRun ? [["dead_run_kms", "Dead Run Kms"]] : [])].slice(0, platform ? 1 : 4);
-  const missing = needed.filter(([key]) => !v[key]).map(([, label]) => label);
+  const missing = misClosingGaps(v);
   const state = form.querySelector("[data-state]");
   state.className = "mis-state " + (missing.length ? "open" : "closed");
   state.textContent = missing.length ? `Will stay Open: needs ${missing.join(", ")}` : "Will be saved as Closed";
@@ -924,7 +931,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
   const closeHtml = sections.filter(s => s.part === "closing").map(s => s.html).join("");
   const title = isNew ? "New trip" : closing ? "Close duty" : "Edit trip";
   const sub = isNew ? "Fields marked * are needed to open the trip. Whoever closes the duty adds hub out, fare, drop time and kms later."
-    : closing ? `Fill what the duty slip shows. The trip closes once Trip Fare, Drop Time and Total kms${misNeedsDeadRun(base) ? " and Dead Run Kms" : ""} are in.`
+    : closing ? "Fill what the duty slip shows. Fields marked * are needed to close the duty."
     : `Last saved by ${base.updated_by || base.created_by}${base.source === "mmt_upload" ? " · uploaded from MMT" : base.source === "copy" ? " · copied from an earlier trip" : ""}`;
   const wrap = document.createElement("div");
   wrap.className = "modal-backdrop";
@@ -934,7 +941,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
       ${isNew ? `<details class="mis-later"><summary>Closing details (usually filled after the trip)</summary>${closeHtml}</details>` : closeHtml}
       <div class="mis-foot"><span data-state class="mis-state"></span><span class="text-err" data-err aria-live="assertive"></span></div>
       <div class="modal-actions">
-        ${isNew ? "" : '<button type="button" class="btn danger" data-delete>Delete</button><button type="button" class="btn secondary" data-dup style="margin-right:auto;">Book again</button>'}
+        ${isNew || closing ? "" : '<button type="button" class="btn secondary" data-dup style="margin-right:auto;">Book again</button>'}
         <button type="button" class="btn secondary" data-cancel>Cancel</button>
         ${isNew ? '<button type="button" class="btn secondary" data-again>Save &amp; add another</button>' : ""}
         ${closing ? '<button type="button" class="btn secondary" data-next>Save &amp; next open</button>' : ""}
@@ -959,6 +966,13 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     if (body.company_name === "Others" && !body.company_other) { err.textContent = "Type the client's name for Others."; return; }
     const gaps = isNew ? misBookingGaps(body) : [];
     if (gaps.length) { err.className = "text-err"; err.textContent = "To open a trip fill in " + gaps.join(", ") + "."; return; }
+    // Close duty is for closing: every closing field is needed. A closed duty is not reopened by emptying one.
+    const closingGaps = misClosingGaps(body);
+    if (closingGaps.length && (closing || base.status === "Closed")) {
+      err.className = "text-err";
+      err.textContent = (closing ? "To close the duty fill in " : "This duty is closed: fill in ") + closingGaps.join(", ") + ".";
+      return;
+    }
     err.textContent = "";
     form.querySelectorAll("button").forEach(b => { b.disabled = true; });
     try {
@@ -1006,8 +1020,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
   });
   wrap.querySelector("[data-cancel]").onclick = close;
   if (isNew) wrap.querySelector("[data-again]").onclick = () => save("again");
-  else {
-    wrap.querySelector("[data-delete]").onclick = () => misDeleteTrips([base.id], close);
+  else if (!closing) {
     wrap.querySelector("[data-dup]").onclick = () => { close(); misOpenForm(null, "new", { ...Object.fromEntries(MIS_DISPATCH_KEYS.map(key => [key, base[key]])), date: misIstToday(), route_no: /^\d{10}$/.test(base.route_no) ? base.route_no : "" }); };
   }
   if (closing) wrap.querySelector("[data-next]").onclick = () => save("next");

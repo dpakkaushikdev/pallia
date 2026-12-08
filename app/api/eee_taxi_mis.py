@@ -297,6 +297,9 @@ def update(trip_id: str, body: dict = Body(...), user: User = Depends(_eee_user)
     trip = stamp_closer(index.fill(_capgemini_fare(db, _parse(body))), was_open, _closer(user))
     if _held_to_booking(row):
         _check_booking(trip)
+    # A closed duty is not reopened by emptying one of its closing fields (the user, 8 Dec 2026).
+    if not was_open and trip.status == "Open":
+        raise HTTPException(422, "This duty is closed: " + ", ".join(trip.missing) + " cannot be left empty.")
     conflict = find_duplicate(db, trip, exclude_id=trip_id)
     if conflict:
         raise _already_entered(conflict)
