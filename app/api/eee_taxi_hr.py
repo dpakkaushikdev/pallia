@@ -22,6 +22,7 @@ from app.services import truein
 from app.services.auth import require_admin, require_permission
 from app.services.eee_taxi_attendance import attendance_register
 from app.services.eee_taxi_challans import challans_by_driver, debits_by_driver
+from app.services import eee_taxi_cash_pending as cash_pending
 from app.services.eee_taxi_driver_entries import entries_by_driver
 from app.services.eee_taxi_files import proof_bytes, shrink_image, store_proof
 from app.services import eee_taxi_salary_months as salary_months
@@ -90,6 +91,7 @@ def _debits(db: Session, month: str) -> dict[str, list[dict]]:
 def _entries(db: Session, month: str) -> dict[str, list[dict]]:
     """The month's debit credit entries (Operations), for the sheet's Debit and Credit columns."""
     try:
+        cash_pending.sync(db, month)   # the cash pending worked out from the MIS, from December 2026 on
         return entries_by_driver(db, month)
     except SQLAlchemyError as exc:
         db.rollback()

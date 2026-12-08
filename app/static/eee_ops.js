@@ -49,7 +49,7 @@ const DC_PAGES = {
     masterSub: "What a driver can be charged for under uniform and kit. A Fixed line carries its amount; a Not Fixed one is typed on the entry." },
   cash: { add: "Add cash pending", master: "Cash pending master", loading: "Getting the cash pending…",
     none: "No cash pending yet. Press Add cash pending.", fresh: "New cash pending", total: "Cash pending",
-    about: "Cash a driver collected from customers on MMT, Uber or Rapido and has not handed in (+), or handed in beyond what he collected (-, credited back). One entry a driver a platform for the collection period (the 6th to the 6th: 6 Nov to 6 Dec is the November salary), the total of the cash sheet's Diff. This page is to grow into Cash Collection with its khata book." + DC_TAIL,
+    about: "Cash a driver collected from customers on MMT, Uber or Rapido and has not handed in (+), or handed in beyond what he collected (-, credited back). One entry a driver a platform a salary month. Up to 6 Dec 2026 it is the ops team's cash report. From the December 2026 salary (7 Dec to 6 Jan) on, the app works it out itself, from the 7th to the 6th: Cash to be Collected in the MIS less the cash, online and expenses handed in on the Cash Collection page." + DC_TAIL,
     masterSub: "One line a platform. Each has its own column on the salary sheet; a line added here later goes into the Debit column." },
 };
 function dcMaintenance() { return _dc.section === "maintenance"; }

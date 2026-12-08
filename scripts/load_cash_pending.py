@@ -24,6 +24,7 @@ from openpyxl import load_workbook
 
 from app.database import SessionLocal, engine, init_db
 from app.services import eee_taxi_salary_months as salary_months
+from app.services.eee_taxi_cash_pending import LIVE_FROM
 from app.services.eee_taxi_driver_entries import (BRANCHES, CASH, CASH_LINES, CREDIT, DEBIT, FIRST_OPEN_MONTH, NOT_FIXED, TO_RECOVER, all_types,
                                                   import_rows)
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
@@ -149,6 +150,9 @@ def main(argv: list[str]) -> int:
     write = "--write" in argv
     init_db()
     with SessionLocal() as db:
+        if month >= LIVE_FROM:
+            sys.stdout.write(f"From {LIVE_FROM} cash pending is worked out from the MIS and Cash Collection: nothing to load.\n")
+            return 1
         if month in salary_months.locked_months(db):
             sys.stdout.write(f"The salary of {month} has been submitted: nothing can be added to it.\n")
             return 1

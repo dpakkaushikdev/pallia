@@ -11,9 +11,10 @@ from app.api.eee_taxi_documents import validate_file
 from app.database import get_db
 from app.models import EeeTaxiDriverEntry, User
 from app.services import eee_taxi_salary_months as salary_months
+from app.services import eee_taxi_cash_pending as cash_pending
 from app.services import file_store
 from app.services.auth import require_admin, require_permission
-from app.services.eee_taxi_driver_entries import (OWN_SECTIONS, SECTIONS, EntryIn, TypeIn, all_types, apply, drivers_by_id, lookups,
+from app.services.eee_taxi_driver_entries import (CASH, OWN_SECTIONS, SECTIONS, EntryIn, now_ist, TypeIn, all_types, apply, drivers_by_id, lookups,
                                                   row_response, save_type, status_of, type_response, why_closed)
 from app.services.eee_taxi_driver_sync import sync_if_stale
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
@@ -88,7 +89,11 @@ def _save(db: Session, row: EeeTaxiDriverEntry, data: EntryIn, evidence, drivers
 
 @router.get("")
 def list_entries(section: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db)):
-    """Every entry of the page asking, the newest first (the page filters, adds up and pages them)."""
+    """Every entry of the page asking, the newest first (the page filters, adds up and pages them). The Cash
+    Pending page first brings the cash pending worked out from the MIS up to date."""
+    if section == CASH:
+        for month in cash_pending.open_months(now_ist().date()):
+            cash_pending.sync(db, month)
     drivers = _drivers(db)
     mine = EeeTaxiDriverEntry.section == section if _section(section) else or_(
         EeeTaxiDriverEntry.section.is_(None), EeeTaxiDriverEntry.section.notin_(OWN_SECTIONS))
