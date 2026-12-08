@@ -11,7 +11,7 @@ from app.models import EeeTaxiDriverMaster, EeeTaxiMisTrip, EeeTaxiVehicleMaster
 from app.services.auth import get_password_hash
 from app.services.eee_taxi_drivers import DriverRow
 from app.services.eee_taxi_mis import MasterIndex, MisTrip, trip_duration
-from app.services.eee_taxi_mis_excel import guess_zone
+from app.services.eee_taxi_mis_excel import guess_zone, mmt_driver_hours
 
 ENDPOINT = "/api/eee-taxi/mis"
 DRIVER = {"driver_id": "d1", "name": "TEST DRIVER", "truein_id": "EEED/VK/9001", "mobile": "9000000001"}
@@ -20,7 +20,7 @@ MMT_HEADERS = [
     "Trip Date", "Passenger Name", "Vehicle Registration", "Driver Name", "Driver Phone", "Pickup Address",
     "Scheduled Start Date", "Scheduled Start Time", "Actual Start Date", "Actual Start Time", "Destination",
     "Actual End Date", "Actual End Time", "Package", "Status", "Total Distance", "Remarks", "Base Cost",
-    "Toll", "Parking", "Total Bill Amount", "Prepaid Amount", "External Id",
+    "Toll", "Parking", "Total Bill Amount", "Prepaid Amount", "External Id", "Trip Duration", "Amount To Be Collected",
 ]
 
 
@@ -28,7 +28,7 @@ def _mmt_row(external_id, phone="+919000000001", plate="HR55ZZ0001", package="Ai
              pickup="Terminal 3, IGI Airport", drop="Sector 29, Gurugram 122001"):
     values = ["2026-11-02", "Guest One", plate, "Test Driver", phone, pickup, "2026-11-02", "06:15:00",
               "2026-11-02", "06:04:00", drop, "2026-11-02", "06:36:00", package, "Completed Trip",
-              "24", "-", "590.0", "-", "-", "860.0", "860.0", external_id]
+              "24", "-", "590.0", "-", "-", "860.0", "860.0", external_id, "21 Min", "0.0"]
     return dict(zip(MMT_HEADERS, values))
 
 
@@ -99,6 +99,24 @@ def test_upload_maps_mmt_columns_and_fills_driver_from_master(client, headers):
     assert trip["driver_contact"] == "9000000001" and trip["dispatcher_name"] == "Desk One"
     assert (trip["trip_fare"], trip["mmt_base_cost"], trip["mmt_prepaid_amount"]) == ("860", "590", "860")
     assert trip["toll"] == "" and trip["remarks"] == "" and trip["issues"] == []
+    assert trip["driver_hours"] == "2" and trip["cash_to_receive"] == "0"
+
+
+@pytest.mark.parametrize("duration, hours", [
+    ("15 Min", "2"), ("47 Min", "2"), ("1 Hrs 57 Min", "3"), ("3 Hrs 5 Min", "5"), ("2 Hrs 0 Min", "3"),
+    ("2 Hrs", "3"), ("-", ""), ("", ""),
+])
+def test_mmt_driver_hours_round_the_minutes_up_and_add_an_hour(duration, hours):
+    """The user, 8 Dec 2026: 15 min is marked 2 hours and 3 h 5 min is marked 5 hours."""
+    assert mmt_driver_hours(duration) == hours
+
+
+def test_upload_takes_mmt_amount_to_be_collected_as_cash_to_be_collected(client, headers):
+    row = dict(_mmt_row("NC1"), **{"Prepaid Amount": "168.0", "Amount To Be Collected": "882.0",
+                                   "Trip Duration": "3 Hrs 5 Min"})
+    assert _upload(client, headers, [row]).status_code == 200
+    trip = client.get(ENDPOINT, headers=headers).json()["trips"][0]
+    assert (trip["cash_to_receive"], trip["driver_hours"]) == ("882", "5")
 
 
 def test_reupload_skips_trips_already_in_mis(client, headers):

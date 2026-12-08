@@ -39,7 +39,7 @@ MIS_COLUMNS = [
     ("extra_km_charges", "Km/Extra/Km Charges"), ("extra_time_charges", "Time Extra/Time Charges"),
     ("night_charge", "Night Charge 11pm to 5am"), ("trip_fare", "Trip Fare"), ("gst", "GST"), ("mcd", "MCD"),
     ("parking", "Parking"), ("toll", "Toll"), ("total_trip_fare", "Total Trip Fare"), ("driver_hours", "Driver Hours"),
-    ("cash_to_receive", "Cash to be Recieved"), ("remarks", "Remarks"), ("mmt_base_cost", "MMT Base Cost"),
+    ("cash_to_receive", "Cash to be Collected"), ("remarks", "Remarks"), ("mmt_base_cost", "MMT Base Cost"),
     ("mmt_prepaid_amount", "MMT Peripaid Amt"), ("duty_closed_by", "Duty closed by"),
     ("b2c_payment_status", "B2C payment Status"),
     # Added for Uber and Rapido, after the sheet's own columns; empty on a corporate trip.

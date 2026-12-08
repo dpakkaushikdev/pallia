@@ -23,6 +23,18 @@ SHEET_HEADERS = {
     "cash_to_receive": "Cash to \nbe Recieved", "b2c_payment_status": "B2C payment Status ",
 }
 HEADER_FILL = PatternFill("solid", fgColor="FFE600")
+MMT_DURATION = re.compile(r"^\s*(?:(\d+)\s*Hrs?)?\s*(?:(\d+)\s*Min)?\s*$", re.IGNORECASE)
+MINUTES_PER_HOUR = 60
+MMT_EXTRA_HOURS = 1   # the user, 8 Dec 2026: the minutes are rounded up to the hour, plus one hour
+
+
+def mmt_driver_hours(duration: str) -> str:
+    """MMT's 'Trip Duration' ('1 Hrs 57 Min', '23 Min') as the hours marked to the driver: 15 min is 2, 3 h 5 min is 5."""
+    match = MMT_DURATION.match(duration or "")
+    if not match or not any(match.groups()):
+        return ""
+    minutes = int(match.group(1) or 0) * MINUTES_PER_HOUR + int(match.group(2) or 0)
+    return str(-(-minutes // MINUTES_PER_HOUR) + MMT_EXTRA_HOURS)
 
 
 def _text(value) -> str:
@@ -70,6 +82,8 @@ def mmt_row_to_trip(raw: dict[str, str], dispatcher: str) -> dict[str, str]:
         "remarks": raw.get("Remarks", ""),
         "mmt_base_cost": raw.get("Base Cost", ""),
         "mmt_prepaid_amount": raw.get("Prepaid Amount", ""),
+        "driver_hours": mmt_driver_hours(raw.get("Trip Duration", "")),
+        "cash_to_receive": raw.get("Amount To Be Collected", ""),
     }
 
 

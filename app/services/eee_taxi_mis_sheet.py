@@ -29,6 +29,7 @@ def _key(text: str) -> str:
 HEADER_KEYS = {
     **{_key(label): key for key, label in MIS_COLUMNS},
     "carno": "cab_no", "pickuplocation": "pickup_address", "tollmcd": "mcd",
+    "cashtoberecieved": "cash_to_receive", "cashtobereceived": "cash_to_receive",   # the heading before 8 Dec 2026
 }
 
 

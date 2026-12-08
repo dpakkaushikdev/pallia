@@ -32,7 +32,7 @@ def test_cell_the_mis_cannot_hold_is_blanked_and_kept_in_remarks():
     trip = sheet_row_to_trip({**ROW, "cash_to_receive": "Payment Done", "total_kms": "-58", "drop_time": "1840",
                               "start_odometer": "500", "end_odometer": "400", "remarks": "Guard route"}, (2026, 2))
     assert (trip.cash_to_receive, trip.total_kms, trip.drop_time, trip.start_odometer) == ("", "", "18:40", "")
-    assert trip.remarks.startswith("Guard route | ") and "Cash to be Recieved in sheet: Payment Done" in trip.remarks
+    assert trip.remarks.startswith("Guard route | ") and "Cash to be Collected in sheet: Payment Done" in trip.remarks
     assert "Total kms in sheet: -58" in trip.remarks and "Start Odometer in sheet: 500" in trip.remarks
 
 
