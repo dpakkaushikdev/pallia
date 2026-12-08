@@ -301,9 +301,11 @@ def test_cash_pending_has_a_line_a_platform_and_each_is_its_own_kind_on_the_sala
         saved = _send(client, headers, _data(reason_code=lines[name]["code"], amount=amount, debit_month="2027-01"), url=cash)
         assert (saved.status_code, saved.json()["section"]) == (201, "cash")
     refused = _send(client, headers, _data(reason_code=lines["MMT Cash Pending"]["code"], amount=900))
+    back = _send(client, headers, _data(reason_code=lines["Uber Cash Pending"]["code"], amount=-400, debit_month="2027-01"), url=cash).json()
+    assert (back["amount_type"], back["amount"]) == ("Credit", 400)   # a minus amount on Cash Pending is cash owed to the driver
 
     assert (refused.status_code, "Cash Pending" in refused.json()["detail"]) == (400, True)
     with SessionLocal() as db:
         month = entries_by_driver(db, "2027-01")
-    assert sorted((entry["kind"], entry["amount"]) for entry in month["EEEDVK9001"]) == [("cash_mmt", 900), ("cash_rapido", 300), ("cash_uber", 1200)]
+    assert sorted((entry["kind"], entry["amount"] if entry["amount_type"] == "Debit" else -entry["amount"]) for entry in month["EEEDVK9001"]) == [("cash_mmt", 900), ("cash_rapido", 300), ("cash_uber", -400), ("cash_uber", 1200)]
 

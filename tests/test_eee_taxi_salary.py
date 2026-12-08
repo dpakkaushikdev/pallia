@@ -815,6 +815,7 @@ def test_salary_advance_and_maintenance_debit_are_columns_of_their_own_beside_th
                               {**_entry(8, "Debit", "MMT Cash Pending", 900), "kind": "cash_mmt"},
                               {**_entry(9, "Debit", "Uber Cash Pending", 1200), "kind": "cash_uber"},
                               {**_entry(10, "Debit", "Rapido Cash Pending", 300), "kind": "cash_rapido"},
+                              {**_entry(11, "Credit", "Uber Cash Pending", 500), "kind": "cash_uber"},
                               {**_entry(5, "Credit", "Arrear", 600), "kind": "arrear"},
                               {**_entry(7, "Credit", "Adjustment Against A Wrong Entry", 150), "kind": "credit"}]}
 
@@ -826,9 +827,9 @@ def test_salary_advance_and_maintenance_debit_are_columns_of_their_own_beside_th
         assert (found["debit"], found["debit_penalty"], found["debit_operation_advance"]) == (470, 200, 270)
         assert (found["salary_advance"], found["maintenance_debit"], found["uniform_debit"], found["credit"]) == (2500, 3000, 1600, 150)
         assert found["arrear"] == 600   # an arrear has its own column, apart from the other credits
-        assert (found["cash_mmt"], found["cash_uber"], found["cash_rapido"]) == (900, 1200, 300)   # cash not handed in, a column a platform
+        assert (found["cash_mmt"], found["cash_uber"], found["cash_rapido"]) == (900, 700, 300)   # cash not handed in, less cash handed in beyond, a column a platform
     assert (row["debit_list"], row["salary_advance_list"], row["maintenance_debit_list"]) == (
         "No Uniform (200), Operation Advance (270)", "Salary Advance (2500)", "Maintenance (3000)")
     assert row["uniform_debit_list"] == "Uniform & Kit (1600)"
-    assert row["net_pay"] == row["total"] - 470 - 2500 - 3000 - 1600 - 900 - 1200 - 300 + 600 + 150
+    assert row["net_pay"] == row["total"] - 470 - 2500 - 3000 - 1600 - 900 - 700 - 300 + 600 + 150
 

@@ -49,7 +49,7 @@ const DC_PAGES = {
     masterSub: "What a driver can be charged for under uniform and kit. A Fixed line carries its amount; a Not Fixed one is typed on the entry." },
   cash: { add: "Add cash pending", master: "Cash pending master", loading: "Getting the cash pending…",
     none: "No cash pending yet. Press Add cash pending.", fresh: "New cash pending", total: "Cash pending",
-    about: "Cash a driver collected from customers on MMT, Uber or Rapido and has not handed in. One entry a driver a platform for the collection period, the total of the cash sheet's Diff. This page is to grow into Cash Collection with its khata book." + DC_TAIL,
+    about: "Cash a driver collected from customers on MMT, Uber or Rapido and has not handed in (+), or handed in beyond what he collected (-, credited back). One entry a driver a platform for the collection period (the 6th to the 6th: 6 Nov to 6 Dec is the November salary), the total of the cash sheet's Diff. This page is to grow into Cash Collection with its khata book." + DC_TAIL,
     masterSub: "One line a platform. Each has its own column on the salary sheet; a line added here later goes into the Debit column." },
 };
 function dcMaintenance() { return _dc.section === "maintenance"; }
@@ -69,6 +69,7 @@ function dcMode() {
   $("#dcTypeBox").classList.toggle("hidden", own);
   $("#dcDebitMonthBox").classList.toggle("hidden", !own);
   $("#dcmAmountType").disabled = own;
+  $("#dcAmount").min = _dc.section === "cash" ? "" : "1";   // Cash Pending takes + and -
 }
 
 function dcInit(section = "") {
@@ -201,7 +202,7 @@ function dcRow(row) {
     <td>${hrEsc(row.branch)}</td>
     <td><span class="dc-type ${row.amount_type === "Credit" ? "dc-credit" : "dc-debit"}">${hrEsc(row.amount_type)}</span><span class="hr-sub">${hrEsc(row.sub_type)}</span></td>
     <td>${hrEsc(row.reason)}${advance}${dcCostsQuality(row) ? '<span class="hr-sub hr-nosalary">Costs the quality incentive</span>' : ""}</td>
-    <td class="num"><b>${hrMoney(row.amount)}</b></td>
+    <td class="num"><b>${hrMoney(dcSigned(row))}</b></td>
     <td class="dc-remarks">${hrEsc(row.remarks)}</td>
     <td>${dcEvidenceCell(row)}</td>
     <td>${dcSalaryCell(row)}</td>
@@ -216,8 +217,44 @@ function dcCard([tone, label, value, line, note]) {
   return `<div class="mis-card ${tone}"><span>${label}</span><b>${value}</b>${line ? `<em>${line}</em>` : ""}<small>${hrEsc(note)}</small></div>`;
 }
 
+// On Cash Pending a credit is minus: cash handed in beyond what was collected, owed to the driver.
+function dcSigned(row) { return row.section === "cash" && row.amount_type === "Credit" ? -row.amount : row.amount; }
+
+// Cash Pending: what each driver still owes (+) or is owed (-), by platform. Debited by a submitted salary, it is 0.
+const DC_CASH_PLATFORMS = [["MMT Cash Pending", "MMT"], ["Uber Cash Pending", "Uber"], ["Rapido Cash Pending", "Rapido"]];
+function dcOutstanding(rows) {
+  const box = $("#dcOutstanding");
+  if (_dc.section !== "cash") { box.classList.add("hidden"); return; }
+  const drivers = new Map();
+  rows.forEach(row => {
+    const key = row.driver_id || row.driver_name;
+    const found = drivers.get(key) || { name: row.driver_name, id: row.driver_id, sums: {}, open: 0, recover: false, months: new Set() };
+    const owed = row.status === "settled" ? 0 : dcSigned(row);
+    found.sums[row.reason] = (found.sums[row.reason] || 0) + owed;
+    found.open += owed;
+    if (row.status === "recoverable") found.recover = true;
+    if (row.status === "open" && row.debit_month) found.months.add(dcMonthText(row.debit_month));
+    drivers.set(key, found);
+  });
+  const list = [...drivers.values()].sort((a, b) => b.open - a.open);
+  const total = list.reduce((sum, d) => sum + d.open, 0);
+  const state = d => d.open === 0 ? '<span class="ch-yes">Paid</span>' : d.recover ? '<span class="dc-recover">Recoverable</span>'
+    : `<span class="ch-no">On the ${hrEsc([...d.months].join(", ") || "–")} salary</span>`;
+  box.innerHTML = `<div class="card-title">Outstanding by driver</div>
+    <p class="meta">+ the driver owes us, - we owe the driver. Once taken from a submitted salary it is 0.</p>
+    <div class="ed-table-wrap" style="max-height:340px;min-height:0;"><table class="data-table"><thead><tr><th>Driver</th>
+    ${DC_CASH_PLATFORMS.map(([, label]) => `<th class="num">${label}</th>`).join("")}<th class="num">Outstanding</th><th>Status</th></tr></thead>
+    <tbody>${list.map(d => `<tr><td><b>${hrEsc(d.name)}</b><span class="hr-sub">${hrEsc(d.id || "not in the driver master")}</span></td>
+      ${DC_CASH_PLATFORMS.map(([name]) => `<td class="num">${d.sums[name] ? hrMoney(d.sums[name]) : "–"}</td>`).join("")}
+      <td class="num"><b>${hrMoney(d.open)}</b></td><td>${state(d)}</td></tr>`).join("")
+      || '<tr><td colspan="6" class="hr-empty">No cash pending.</td></tr>'}</tbody>
+    <tfoot><tr><td><b>Total</b></td>${DC_CASH_PLATFORMS.map(([name]) => `<td class="num"><b>${hrMoney(list.reduce((s, d) => s + (d.sums[name] || 0), 0))}</b></td>`).join("")}
+      <td class="num"><b>${hrMoney(total)}</b></td><td></td></tr></tfoot></table></div>`;
+  box.classList.remove("hidden");
+}
+
 function dcOwnCards(rows, period) {
-  const sum = list => list.reduce((total, row) => total + row.amount, 0), count = n => `${n.toLocaleString("en-IN")} entries`;
+  const sum = list => list.reduce((total, row) => total + dcSigned(row), 0), count = n => `${n.toLocaleString("en-IN")} entries`;
   const upkeep = rows.filter(row => row.reason === "Maintenance"), accidents = rows.filter(row => row.reason !== "Maintenance");
   const debited = rows.filter(row => row.status === "settled"), recover = rows.filter(row => row.status === "recoverable");
   const waiting = rows.filter(row => row.status === "open" && row.debit_month), unset = rows.filter(row => row.status === "open" && !row.debit_month);
@@ -260,6 +297,7 @@ function dcFilterRender() { _dc.page = 1; dcRender(); }
 function dcRender() {
   const rows = dcShown();
   $("#dcCards").innerHTML = dcCards(rows);
+  dcOutstanding(rows);
   const pages = Math.max(1, Math.ceil(rows.length / DC_PAGE_SIZE));
   _dc.page = Math.min(Math.max(1, _dc.page), pages);
   const first = (_dc.page - 1) * DC_PAGE_SIZE, shown = rows.slice(first, first + DC_PAGE_SIZE);
@@ -408,9 +446,10 @@ function dcFormData() {
   if (!driver && !sameDriver) throw new Error("Pick the driver from the list: drivers come from the driver master.");
   if (!code) throw new Error("Pick what it is for.");
   const amount = Number($("#dcAmount").value || 0);
-  if (amount < 0) throw new Error("A minus amount is not taken. To undo a wrong entry, an admin removes it.");
-  const asEntered = row && code === row.reason_code && amount === row.amount;
-  if (!asEntered && !(line && line.sub_type === "Fixed") && (!Number.isInteger(amount) || amount <= 0)) {
+  const cash = _dc.section === "cash";   // Cash Pending takes + and -: minus is cash owed to the driver
+  if (amount < 0 && !cash) throw new Error("A minus amount is not taken. To undo a wrong entry, an admin removes it.");
+  const asEntered = row && code === row.reason_code && amount === dcSigned(row);
+  if (!asEntered && !(line && line.sub_type === "Fixed") && (!Number.isInteger(amount) || (cash ? amount === 0 : amount <= 0))) {
     throw new Error("Enter the amount: a whole number of rupees, more than 0.");
   }
   if (!row && !_dc.file) throw new Error("Attach the evidence: take a photo, or upload a photo or PDF.");

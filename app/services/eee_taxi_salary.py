@@ -371,7 +371,10 @@ def _with_debits(row: dict, debits: list[dict], entries: list[dict]) -> dict:
     amount = sum(challan["amount"] for challan in debits)
     listed = ", ".join(f"{challan['challan_no']} ({challan['amount']})" for challan in debits)
     taken = [entry for entry in entries if entry["amount_type"] == "Debit"]
-    given = [entry for entry in entries if entry["amount_type"] == "Credit"]
+    # Cash pending is a column a platform and takes both: a debit is cash owed by the driver, a credit cash owed to him.
+    cash_in = [entry for entry in entries if entry.get("kind") in CASH_KINDS]
+    taken = [entry for entry in taken if entry.get("kind") not in CASH_KINDS]
+    given = [entry for entry in entries if entry["amount_type"] == "Credit" and entry.get("kind") not in CASH_KINDS]
     # Arrears (the credits under the Arrear line) are a column of their own; Credit is the other credits.
     owed = [entry for entry in given if entry.get("kind") == ARREAR]
     given = [entry for entry in given if entry.get("kind") != ARREAR]
@@ -384,8 +387,9 @@ def _with_debits(row: dict, debits: list[dict], entries: list[dict]) -> dict:
              "salary_advance": advance, "salary_advance_list": _entries_listed(by_kind[SALARY_ADVANCE]),
              "maintenance_debit": upkeep, "maintenance_debit_list": _entries_listed(by_kind[MAINTENANCE]),
              "uniform_debit": kit, "uniform_debit_list": _entries_listed(by_kind[UNIFORM]),
-             "arrear": arrear, "arrear_list": _entries_listed(owed), **{kind: amounts[kind] for kind in CASH_KINDS}}
-    cash = sum(amounts[kind] for kind in CASH_KINDS)
+             "arrear": arrear, "arrear_list": _entries_listed(owed),
+             **{kind: sum(e["amount"] if e["amount_type"] == "Debit" else -e["amount"] for e in cash_in if e["kind"] == kind) for kind in CASH_KINDS}}
+    cash = sum(kinds[kind] for kind in CASH_KINDS)
     total = row["total"]
     room = 0 if total is None else _room_charge(row["room_charge_month"], row["present_days"], row["target_days"])
     return {**row, **kinds, "room_charge": room, "challan_debit": amount, "challan_debits": debits, "challan_debit_list": listed,

@@ -222,10 +222,14 @@ def now_ist() -> datetime:
     return (datetime.utcnow() + IST).replace(microsecond=0)
 
 
-def _amount_for(row: EeeTaxiDriverEntry, data: EntryIn, line: EeeTaxiDebitCreditType | None, same_reason: bool) -> int:
-    """A Fixed line's amount is the master's; an entry kept as it was (an old AppSheet row) keeps its own."""
-    if same_reason and data.amount == row.amount:
-        return row.amount
+def _amount_for(row: EeeTaxiDriverEntry, data: EntryIn, line: EeeTaxiDebitCreditType | None, same_reason: bool,
+                signed: bool = False) -> int:
+    """A Fixed line's amount is the master's; an entry kept as it was (an old AppSheet row) keeps its own.
+    ``signed``: on Cash Pending a minus amount is cash handed in beyond what was collected, owed to the driver."""
+    if same_reason and data.amount == _signed(row):
+        return data.amount
+    if signed and data.amount != 0:
+        return data.amount
     if line is not None and line.sub_type == FIXED:
         if same_reason:
             raise ValueError(f"{line.name} is a fixed amount: it cannot be changed here.")
@@ -282,16 +286,20 @@ def apply(row: EeeTaxiDriverEntry, data: EntryIn, drivers: dict[str, DriverRow],
         raise ValueError(f"{line.name} is entered in {PAGES.get(line.section or '', PAGES[''])}.")
     if data.entry_date > now_ist().date():
         raise ValueError("The date cannot be in the future.")
-    amount = _amount_for(row, data, line, same_reason)
-    if amount < 0:
-        # The user, 7 Dec 2026: a wrong entry is removed by an admin, not undone with a minus one.
+    cash = section == CASH
+    amount = _amount_for(row, data, line, same_reason, signed=cash)
+    if amount < 0 and not cash:
+        # The user, 7 Dec 2026: a wrong entry is removed by an admin, not undone with a minus one. Cash Pending takes
+        # + and - (the user, 8 Dec 2026): a minus amount there is kept as a credit.
         raise ValueError("A minus amount is not taken. To undo a wrong entry, an admin removes it.")
     if driver is not None:
         row.driver_id, row.driver_name, row.driver_code = driver.truein_id, driver.name, driver.driver_id or row.driver_code
     if line is not None and not (same_reason and row.source != "manual" and row.reason != line.name):
         # An AppSheet row whose code now means something else in the master keeps what it said.
         row.amount_type, row.sub_type, row.reason = line.amount_type, line.sub_type, line.name
-    row.reason_code, row.amount, row.branch, row.remarks = data.reason_code, amount, data.branch, data.remarks
+    row.reason_code, row.amount, row.branch, row.remarks = data.reason_code, abs(amount), data.branch, data.remarks
+    if cash:
+        row.amount_type = CREDIT if amount < 0 else DEBIT
     row.advance_date = (data.advance_date or data.entry_date) if row.reason in ADVANCES else None
     row.section, row.debit_month = (section, data.debit_month) if own else (None, None)
     clock = row.entry_at.time() if row.entry_at else now_ist().time()
@@ -355,7 +363,14 @@ ARREAR_LINE, ARREAR_KIND = "Arrear", "arrear"   # arrears have a column of their
 DEBIT_KINDS = (PENALTY, SALARY_ADVANCE_KIND, OPERATION_ADVANCE_KIND, MAINTENANCE, UNIFORM, *CASH_KINDS.values())
 
 
+def _signed(row: EeeTaxiDriverEntry) -> int:
+    """The amount as the Cash Pending page shows it: a credit is minus."""
+    return -row.amount if row.section == CASH and row.amount_type == CREDIT else row.amount
+
+
 def kind_of(amount_type: str, reason: str, section: str | None) -> str:
+    if section == CASH and reason in CASH_KINDS:
+        return CASH_KINDS[reason]   # a debit or a credit: the column is a platform's, + owed by the driver, - owed to him
     if amount_type == CREDIT:
         return ARREAR_KIND if reason == ARREAR_LINE else CREDIT_KIND
     if section == CASH:

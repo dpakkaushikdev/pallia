@@ -26,7 +26,7 @@ def _summary(tmp_path) -> str:
     return str(path)
 
 
-def test_each_driver_owes_his_diff_total_and_the_others_are_recoverable_or_left_out(tmp_path):
+def test_each_driver_owes_his_diff_total_found_by_name_and_an_overpayment_is_a_credit(tmp_path):
     found, period = read_sheet(_summary(tmp_path), "mmt")
     rows, notes = build(found, "mmt", period, "2026-11", DRIVERS, "1026", {"9650646286": "EEED/VK/UDH/0499"})
     by = {row["driver_name"]: row for row in rows}
@@ -36,5 +36,5 @@ def test_each_driver_owes_his_diff_total_and_the_others_are_recoverable_or_left_
     assert (by["HEERA SINGH RAWAT"]["amount"], by["HEERA SINGH RAWAT"]["debit_month"]) == (700, "2026-11")   # found through --map
     assert (by["LEFT DRIVER"]["settled_as"], by["LEFT DRIVER"]["debit_month"]) == ("recover", None)   # has left
     assert (by["Stranger"]["settled_as"], by["Stranger"]["driver_id"]) == ("recover", None)   # not in the master
-    assert "Over" not in by and any("handed in 60 more" in note for note in notes)   # handed in more than collected
+    assert (by["Over"]["amount_type"], by["Over"]["amount"]) == ("Credit", 60)   # handed in more than collected: credited back
     assert all(row["section"] == "cash" and row["reason"] == "MMT Cash Pending" for row in rows)
