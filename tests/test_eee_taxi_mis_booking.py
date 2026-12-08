@@ -160,10 +160,12 @@ def test_driver_hours_come_from_the_duration_and_are_needed_to_close(client, hea
     # EY P2P: 45 charged minutes x 1.5 + 20 km x 21 = 487.5 (above the 322 minimum)
     ({"company_name": "EY", "trip_type": "p2p", "drop_time": "10:00", "total_kms": "20"}, "487.5", "", "EY P2P by minutes and km"),
     ({"company_name": "EY", "trip_type": "P2P", "drop_time": "09:20", "total_kms": "2"}, "322", "", "EY P2P by minutes and km (minimum fare)"),
-    # EY rental 4/40 run 5 h 30 min: upgraded to 6/60 (1300), nothing extra
-    ({"company_name": "EY", "trip_type": "Rental", "package": "900", "drop_time": "14:30", "total_kms": "30"}, "1300", "1300", "EY rental 6/60 (upgraded)"),
+    # EY rental run 5 h 30 min: the hours reach 6/60 (1300), nothing extra; a package typed in is not used
+    ({"company_name": "EY", "trip_type": "Rental", "package": "1800", "drop_time": "14:30", "total_kms": "30"}, "1300", "1300", "EY rental 6/60"),
+    # The user's trip: 20:00 to 23:37 and 71 km reach 8/80 (1800), plus the night charge
+    ({"company_name": "EY", "trip_type": "Rental", "pickup_time": "20:00", "drop_time": "23:37", "total_kms": "71"}, "2050", "1800", "EY rental 8/80"),
     # PWC rental 4/40 run 4 h 45 min and 45 km: 950 + 1 extra hour 200 + 5 km x 17
-    ({"company_name": "PWC", "trip_type": "Rental", "package": "950", "drop_time": "13:45", "total_kms": "45"}, "1235", "950", "PWC rental 4 hrs / 40 km"),
+    ({"company_name": "PWC", "trip_type": "Rental", "drop_time": "13:45", "total_kms": "45"}, "1235", "950", "PWC rental 4 hrs / 40 km"),
 ])
 def test_ey_and_pwc_trips_get_the_invoice_fare(client, headers, values, fare, package, note):
     body = _booked(date="2026-12-09", trip_end_date="2026-12-09", **values)
@@ -171,11 +173,14 @@ def test_ey_and_pwc_trips_get_the_invoice_fare(client, headers, values, fare, pa
     assert (quoted["fare"], quoted["package"], quoted["note"]) == (fare, package, note)
     saved = client.post(ENDPOINT, json=body, headers=headers).json()
     assert saved["trip_fare"] == fare and saved["trip_type"] in ("P2P", "Rental") and saved["status"] == "Closed"
+    assert saved["package"] == package     # the package fare, as the invoice uploader reads it
 
 
-def test_rental_needs_a_package_and_other_clients_have_no_trip_type(client, headers):
-    body = _booked(company_name="EY", trip_type="Rental", drop_time="10:00", total_kms="20", trip_end_date="2026-11-02")
-    assert client.post(f"{ENDPOINT}/quote", json=body, headers=headers).json()["note"] == "Choose the package."
+def test_p2p_keeps_no_rental_package_and_other_clients_have_no_trip_type(client, headers):
+    body = _booked(company_name="EY", trip_type="P2P", package="900", drop_time="10:00", total_kms="20", trip_fare="500")
+    assert client.post(ENDPOINT, json=body, headers=headers).json()["package"] == ""   # else the invoice reads a rental
+    kms_missing = _booked(company_name="EY", trip_type="Rental", drop_time="10:00")
+    assert client.post(f"{ENDPOINT}/quote", json=kms_missing, headers=headers).json()["fare"] == ""
     other = client.post(ENDPOINT, json=_booked(company_name="Amazon", trip_type="Rental"), headers=headers).json()
     assert other["trip_type"] == ""
     packages = client.get(f"{ENDPOINT}/lookups", headers=headers).json()["rate_packages"]

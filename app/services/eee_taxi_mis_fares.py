@@ -64,14 +64,13 @@ def package_choices(db: Session) -> dict[str, list[dict]]:
     }
 
 
-def _rental_inputs(trip, packages: frozenset[int]) -> tuple[Decimal, int] | str:
-    package = _number(trip.package)
-    if package is None or int(package) not in packages:
-        return "Choose the package."
+def _rental_inputs(trip, smallest: int) -> tuple[Decimal, int] | str:
+    """A rental starts from the smallest package; the invoice code's upgrade rule picks the one the hours and km
+    reach (the user, 8 Dec 2026: the user chooses Rental only, 71 km is 8/80)."""
     kms = _number(trip.total_kms)
     if kms is None or not trip.trip_duration or not trip.pickup_time or not trip.drop_time:
         return "Needs Pick up Time, Drop Time, Trip End Date and Total kms."
-    return kms, int(package)
+    return kms, smallest
 
 
 def _pwc(trip, rates: RateCard) -> MisQuote:
@@ -80,13 +79,12 @@ def _pwc(trip, rates: RateCard) -> MisQuote:
         if match.fare is None:
             return MisQuote(None, match.problem)
         return MisQuote(match.fare, f"PWC route fare {match.from_area} to {match.to_area}")
-    inputs = _rental_inputs(trip, rates.rental_packages)
+    inputs = _rental_inputs(trip, rates.small_fare)
     if isinstance(inputs, str):
         return MisQuote(None, inputs)
     result = calculate_rental_fare(_row(trip, *inputs, "rental"), rates)
     hours, kms = rates.package_base(result.effective_package)
-    upgraded = " (upgraded)" if result.effective_package != inputs[1] else ""
-    return MisQuote(result.trip_fare, f"PWC rental {hours} hrs / {kms} km{upgraded}", str(result.effective_package),
+    return MisQuote(result.trip_fare, f"PWC rental {hours} hrs / {kms} km", str(result.effective_package),
                     result.extra_km_charge, result.extra_time_charge, result.night_charge)
 
 
@@ -98,13 +96,16 @@ def _ey(trip, rates: EyRateCard) -> MisQuote:
         fare = calculate_ey_fare(_row(trip, kms, 0, "p2p"), rates)
         floor = " (minimum fare)" if fare.fare == rates.p2p_minimum else ""
         return MisQuote(fare.fare, f"EY P2P by minutes and km{floor}", "", fare.km_charge, fare.time_charge, fare.night)
-    inputs = _rental_inputs(trip, rates.rental_packages)
+    inputs = _rental_inputs(trip, rates.packages[0].fare)
     if isinstance(inputs, str):
         return MisQuote(None, inputs)
     fare = calculate_ey_fare(_row(trip, *inputs, "rental"), rates)
-    upgraded = " (upgraded)" if int(fare.base) != inputs[1] else ""
-    return MisQuote(fare.fare, f"EY rental {fare.package_label}{upgraded}", str(int(fare.base)),
+    return MisQuote(fare.fare, f"EY rental {fare.package_label}", str(int(fare.base)),
                     fare.km_charge, fare.time_charge, fare.night)
+
+
+def rental_package_fares(db: Session, company: str) -> frozenset[int]:
+    return get_rate_card(db).rental_packages if company == PWC else get_ey_rates(db).rental_packages
 
 
 def quote(db: Session, trip) -> MisQuote:

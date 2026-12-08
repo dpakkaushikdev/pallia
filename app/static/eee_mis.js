@@ -829,8 +829,11 @@ function misPackageControl(form, v) {
   const next = wantSelect ? document.createElement("select") : document.createElement("input");
   next.dataset.m = "package";
   if (wantSelect) {
+    // Worked out from the hours and km by the rate card (misQuoteSoon sets it); not chosen by hand.
     next.dataset.packages = key;
-    next.innerHTML = '<option value="">Choose package</option>' + choices.map(c => `<option value="${c.fare}"${String(c.fare) === current.value ? " selected" : ""}>${rcEsc(c.label)} (Rs ${c.fare})</option>`).join("");
+    next.disabled = true;
+    next.title = "Worked out from the hours and km";
+    next.innerHTML = '<option value="">From the hours and km</option>' + choices.map(c => `<option value="${c.fare}"${String(c.fare) === current.value ? " selected" : ""}>${rcEsc(c.label)} (Rs ${c.fare})</option>`).join("");
   } else {
     Object.assign(next, { type: "text", autocomplete: "off", value: current.tagName === "SELECT" ? "" : current.value });
     next.setAttribute("list", "misPackages");
@@ -854,6 +857,8 @@ function misQuoteSoon(form, base) {
       const fare = form.querySelector('[data-m="trip_fare"]');
       if (!fare || !form.isConnected) return;
       const fillable = !fare.value || fare.dataset.auto === "1" || fare.dataset.auto === "quote";
+      const pack = form.querySelector('[data-m="package"]');
+      if (pack && pack.tagName === "SELECT") pack.value = got.package || "";
       if (got.fare && fillable) {
         fare.value = got.fare; fare.dataset.auto = "quote";
         MIS_QUOTE_PARTS.forEach(key => { const input = form.querySelector(`[data-m="${key}"]`); if (input) input.value = got[key] === "0" ? "" : got[key]; });

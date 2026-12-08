@@ -27,7 +27,7 @@ from app.services.eee_taxi_mis import (
     STATUSES, FixList, MasterIndex, MisTrip, copy_for_date, id_key, find_duplicate, list_trips, parse_trip, stamp_closer,
     store_trip, trip_response,
 )
-from app.services.eee_taxi_mis_fares import RATE_CLIENTS, package_choices, quote
+from app.services.eee_taxi_mis_fares import P2P, RATE_CLIENTS, RENTAL, package_choices, quote, rental_package_fares
 from app.services.eee_taxi_mis_excel import build_mis_workbook, parse_mmt_export
 from app.services.eee_taxi_mis_mongodb import COMPANY as MONGODB, merge_file_values, parse_mongodb_report
 from app.services.eee_taxi_mis_platforms import find_platform_day, save_days
@@ -252,15 +252,24 @@ def _parse(body: dict) -> MisTrip:
 
 
 def _rate_card_fare(db: Session, trip: MisTrip) -> MisTrip:
-    """A PWC or EY trip with a Trip Type and no Trip Fare gets its rate card's fare, with the charges it is made of."""
-    if trip.company_name not in RATE_CLIENTS or not trip.trip_type or trip.trip_fare:
+    """A PWC or EY trip with a Trip Type gets its rate card's package and, with no Trip Fare, its fare.
+
+    Package holds the package's fare as the old Excel MIS did, which the invoice uploader reads: a Rental keeps the
+    package its hours and km reach; a P2P keeps no rental package fare, or the invoice would take it for a rental."""
+    if trip.company_name not in RATE_CLIENTS or not trip.trip_type:
         return trip
+    values = trip.model_dump()
+    if trip.trip_type == P2P and trip.package.isdigit() and int(trip.package) in rental_package_fares(db, trip.company_name):
+        values["package"] = ""
     found = quote(db, trip)
-    if found.fare is None:
-        return trip
-    parts = found.as_json()
-    return _parse({**trip.model_dump(), "trip_fare": parts["fare"], "total_trip_fare": "",
-                   **{key: parts[key] for key in ("extra_km_charges", "extra_time_charges", "night_charge")}})
+    if found.fare is not None:
+        parts = found.as_json()
+        if trip.trip_type == RENTAL:
+            values["package"] = parts["package"]
+        if not trip.trip_fare:
+            values.update({"trip_fare": parts["fare"], "total_trip_fare": "",
+                           **{key: parts[key] for key in ("extra_km_charges", "extra_time_charges", "night_charge")}})
+    return _parse(values)
 
 
 @router.post("/quote")
