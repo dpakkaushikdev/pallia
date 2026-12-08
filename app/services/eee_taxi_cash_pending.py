@@ -174,3 +174,46 @@ def open_months(today: date) -> list[str]:
         months.append(month)
         month = "%d-%02d" % _next_month(month)
     return months
+
+
+MAX_DAY_ROWS = 5000
+
+
+def by_day(db: Session, start: date, end: date, client: str = "") -> list[dict]:
+    """The Cash by day report: one line a driver a day a client, with the cash to be collected (MIS), what he
+    handed in (Cash Collection: cash, online and the row's expenses) and the difference. A MIS row with no
+    Driver ID is shown under its own name, so it can be found and fixed."""
+    platforms = [client] if client in PLATFORM_OF else list(PLATFORM_OF)
+    lines: dict[tuple, dict] = {}
+    drivers = {id_key(driver.truein_id): driver for driver in get_driver_rows(db) if driver.truein_id}
+
+    def line(day: date, company: str, driver: str, name: str, phone: str) -> dict:
+        known = drivers.get(driver)
+        key = (day, company, driver or f"?{name}{phone}")
+        return lines.setdefault(key, {"date": day.isoformat(), "client": company,
+                                      "driver_id": known.truein_id if known else "",
+                                      "driver_name": known.name if known else name,
+                                      "mobile": (known.mobile if known else phone) or "",
+                                      "to_collect": 0.0, "collected": 0.0})
+
+    trips = db.query(Trip.trip_date, Trip.company_name, Trip.data).filter(
+        Trip.company_name.in_(platforms), Trip.trip_date >= start, Trip.trip_date <= end)
+    for day, company, data in trips:
+        data = data or {}
+        cash = number(data.get("cash_to_receive"))
+        driver = id_key(data.get("driver_id", ""))
+        if cash or driver:
+            line(day, company, driver, data.get("driver_name", ""), data.get("driver_contact", ""))["to_collect"] += cash
+    rows = db.query(Collection).filter(Collection.collected_at >= datetime.combine(start, time.min),
+                                       Collection.collected_at <= datetime.combine(end, time.max))
+    names = {key: name for name, key in PLATFORM_OF.items()}
+    for row in rows:
+        for platform, amount in _handed_in(row).items():
+            if amount and names[platform] in platforms:
+                found = line(row.collected_at.date(), names[platform], id_key(row.driver_id or ""), row.driver_name, "")
+                found["collected"] += amount
+    result = [{**values, "to_collect": round(values["to_collect"]), "collected": round(values["collected"]),
+               "pending": round(values["to_collect"] - values["collected"])}
+              for values in lines.values() if values["to_collect"] or values["collected"]]
+    result.sort(key=lambda r: (r["date"], r["driver_name"].lower(), r["client"]))
+    return result[:MAX_DAY_ROWS]

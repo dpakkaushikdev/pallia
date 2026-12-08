@@ -142,3 +142,41 @@ def test_the_cash_pending_page_brings_the_worked_out_entries_up_to_date(db):
         token = client.post("/api/auth/login", json={"email": "cash-pending@test.com", "password": "Password123"}).json()["access_token"]
         rows = client.get("/api/eee-taxi/driver-entries?section=cash", headers={"Authorization": f"Bearer {token}"}).json()["rows"]
     assert [(row["reason"], row["amount"]) for row in rows] == [("MMT Cash Pending", 1000)]
+
+
+def test_cash_by_day_lists_each_drivers_day_on_a_client_with_what_he_owes_handed_in_and_still_pending(db):
+    from app.services.eee_taxi_cash_pending import by_day
+
+    db.add_all([_trip("2026-12-07", "MMT", ONE, "870"), _trip("2026-12-07", "MMT", ONE, "130"),
+                _trip("2026-12-07", "Uber", ONE, "300"), _trip("2026-12-08", "MMT", TWO, "0"),
+                _trip("2026-12-08", "MMT", "", "50"), _trip("2026-12-09", "MMT", ONE, "999"),
+                _paid("2026-12-07", ONE, "MMT", mmt_cash=600, parking_toll=100),
+                _paid("2026-12-08", TWO, "MMT", mmt_cash=40)])
+    db.commit()
+    rows = by_day(db, date(2026, 12, 7), date(2026, 12, 8), "MMT")
+    assert [(r["date"], r["driver_name"], r["client"], r["to_collect"], r["collected"], r["pending"]) for r in rows] == [
+        ("2026-12-07", "DRIVER ONE", "MMT", 1000, 700, 300),
+        ("2026-12-08", "", "MMT", 50, 0, 50),            # no Driver ID in the MIS: shown, so it can be fixed
+        ("2026-12-08", "DRIVER TWO", "MMT", 0, 40, -40),  # handed in with nothing to collect
+    ]
+    assert len(by_day(db, date(2026, 12, 7), date(2026, 12, 8), "")) == 4   # all clients: Uber's day as well
+
+
+def test_cash_by_day_endpoint_checks_its_dates_and_client(db):
+    from app.models import User, UserRole
+    from app.services.auth import get_password_hash
+
+    db.add(_trip("2026-12-07", "MMT", ONE, "870"))
+    db.query(User).filter(User.email == "cash-day@test.com").delete()
+    db.add(User(email="cash-day@test.com", hashed_password=get_password_hash("Password123"), role=UserRole.USER,
+                is_active=True, permissions=["eee_taxi"]))
+    db.commit()
+    url = "/api/eee-taxi/driver-entries/cash-by-day"
+    with TestClient(app) as client:
+        token = client.post("/api/auth/login", json={"email": "cash-day@test.com", "password": "Password123"}).json()["access_token"]
+        auth = {"Authorization": f"Bearer {token}"}
+        ok = client.get(url, params={"date_from": "2026-12-07", "date_to": "2026-12-08", "client": "MMT"}, headers=auth)
+        assert ok.status_code == 200 and ok.json()["rows"][0]["pending"] == 870
+        assert client.get(url, params={"date_from": "2026-12-08", "date_to": "2026-12-07"}, headers=auth).status_code == 400
+        assert client.get(url, params={"date_from": "2026-12-07", "date_to": "2026-12-08", "client": "Ola"}, headers=auth).status_code == 400
+        assert client.get(url, params={"date_from": "2026-12-07", "date_to": "2026-12-08"}).status_code == 401

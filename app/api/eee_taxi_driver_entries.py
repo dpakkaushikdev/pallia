@@ -1,4 +1,5 @@
 """EEE-Taxi -> Operations -> Driver Debit Credit: penalties, advances and credits against a driver."""
+from datetime import date
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -85,6 +86,22 @@ def _save(db: Session, row: EeeTaxiDriverEntry, data: EntryIn, evidence, drivers
     stale = store_proof(row, "driver-entries", content, content_type, suffix)
     row.proof_name, row.proof_type = name, content_type
     return stale
+
+
+MAX_CASH_DAYS = 93   # three months at a time
+
+
+@router.get("/cash-by-day")
+def cash_by_day(date_from: date, date_to: date, client: str = "", _: User = Depends(_eee_user),
+                db: Session = Depends(get_db)):
+    """Each driver's day on MMT, Uber or Rapido: cash to be collected (MIS), handed in (Cash Collection), pending."""
+    if date_to < date_from:
+        raise HTTPException(400, "The To date is before the From date.")
+    if (date_to - date_from).days >= MAX_CASH_DAYS:
+        raise HTTPException(400, f"Choose at most {MAX_CASH_DAYS} days at a time.")
+    if client and client not in cash_pending.PLATFORM_OF:
+        raise HTTPException(400, "Client must be MMT, Uber or Rapido.")
+    return {"rows": cash_pending.by_day(db, date_from, date_to, client)}
 
 
 @router.get("")

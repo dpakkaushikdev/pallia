@@ -222,8 +222,69 @@ function dcSigned(row) { return row.section === "cash" && row.amount_type === "C
 
 // Cash Pending: what each driver still owes (+) or is owed (-), by platform. Debited by a submitted salary, it is 0.
 const DC_CASH_PLATFORMS = [["MMT Cash Pending", "MMT"], ["Uber Cash Pending", "Uber"], ["Rapido Cash Pending", "Rapido"]];
+// Cash by day (the user, 8 Dec 2026): each driver's day on a client, from the MIS and Cash Collection.
+const CXD = { from: "", to: "", client: "MMT", find: "", rows: [] };
+function cxdBox() {
+  let box = $("#cxdCash");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "cxdCash";
+    box.className = "card";
+    box.style.cssText = "padding:14px 16px;margin-bottom:12px;";
+    $("#dcOutstanding").insertAdjacentElement("beforebegin", box);
+  }
+  return box;
+}
+function cxdShow() {
+  const box = cxdBox();
+  if (_dc.section !== "cash") { box.classList.add("hidden"); return; }
+  if (!CXD.from) {
+    const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+    CXD.from = CXD.to = today;
+  }
+  box.classList.remove("hidden");
+  if ($("#cxdGo")) return;   // already built: keep the rows shown
+  box.innerHTML = `<div class="card-title">Cash by day</div>
+    <p class="meta">To collect is the MIS's Cash to be Collected; Collected is the cash, online and expenses handed in on Cash Collection; Pending = To collect - Collected (- we owe the driver).</p>
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:10px;">
+      <label>From <input type="date" id="cxdFrom" value="${hrEsc(CXD.from)}"></label>
+      <label>To <input type="date" id="cxdTo" value="${hrEsc(CXD.to)}"></label>
+      <label>Client <select id="cxdClient">${["", "MMT", "Uber", "Rapido"].map(c => `<option value="${c}" ${c === CXD.client ? "selected" : ""}>${c || "All"}</option>`).join("")}</select></label>
+      <label>Driver <input type="search" id="cxdFind" placeholder="Name, ID or mobile" value="${hrEsc(CXD.find)}"></label>
+      <button class="btn sm" id="cxdGo">Show</button>
+    </div><div id="cxdTable"><p class="meta">Choose the dates and press Show.</p></div>`;
+  $("#cxdGo").onclick = cxdLoad;
+  $("#cxdFind").oninput = () => { CXD.find = $("#cxdFind").value; cxdTable(); };
+}
+async function cxdLoad() {
+  CXD.from = $("#cxdFrom").value; CXD.to = $("#cxdTo").value; CXD.client = $("#cxdClient").value;
+  $("#cxdTable").innerHTML = '<p class="meta">Loading…</p>';
+  try {
+    const query = new URLSearchParams({ date_from: CXD.from, date_to: CXD.to, client: CXD.client });
+    CXD.rows = (await api(`/api/eee-taxi/driver-entries/cash-by-day?${query}`)).rows;
+    cxdTable();
+  } catch (err) {
+    $("#cxdTable").innerHTML = `<p class="meta" style="color:var(--danger)">${hrEsc(err.message || "Could not load the cash.")}</p>`;
+  }
+}
+function cxdTable() {
+  const find = CXD.find.trim().toLowerCase();
+  const rows = CXD.rows.filter(r => !find || [r.driver_name, r.driver_id, r.mobile].some(v => (v || "").toLowerCase().includes(find)));
+  const sum = key => rows.reduce((total, r) => total + r[key], 0);
+  const day = iso => iso.split("-").reverse().join("-");
+  $("#cxdTable").innerHTML = `<div class="ed-table-wrap" style="max-height:380px;min-height:0;"><table class="data-table"><thead><tr>
+    <th>Date</th><th>Driver</th><th>Mobile</th><th>Client</th><th class="num">To collect</th><th class="num">Collected</th><th class="num">Pending</th></tr></thead>
+    <tbody>${rows.map(r => `<tr><td>${day(r.date)}</td><td><b>${hrEsc(r.driver_name || "–")}</b><span class="hr-sub">${hrEsc(r.driver_id || "No Driver ID in the MIS")}</span></td>
+      <td>${hrEsc(r.mobile || "–")}</td><td>${hrEsc(r.client)}</td><td class="num">${hrMoney(r.to_collect)}</td>
+      <td class="num">${hrMoney(r.collected)}</td><td class="num"><b class="${r.pending > 0 ? "ch-no" : r.pending < 0 ? "dc-recover" : "ch-yes"}">${hrMoney(r.pending)}</b></td></tr>`).join("")
+      || '<tr><td colspan="7" class="hr-empty">No cash to collect or collected on these dates.</td></tr>'}</tbody>
+    <tfoot><tr><td colspan="4"><b>Total</b> (${rows.length} lines)</td><td class="num"><b>${hrMoney(sum("to_collect"))}</b></td>
+      <td class="num"><b>${hrMoney(sum("collected"))}</b></td><td class="num"><b>${hrMoney(sum("pending"))}</b></td></tr></tfoot></table></div>`;
+}
+
 function dcOutstanding(rows) {
   const box = $("#dcOutstanding");
+  cxdShow();
   if (_dc.section !== "cash") { box.classList.add("hidden"); return; }
   const drivers = new Map();
   rows.forEach(row => {
