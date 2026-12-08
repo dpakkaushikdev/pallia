@@ -154,3 +154,29 @@ def test_driver_hours_come_from_the_duration_and_are_needed_to_close(client, hea
     day = {"date": "2026-12-09", "company_name": "Rapido", "driver_id": "EEED/VK/9001", "trip_fare": "900"}
     rapido = client.post(ENDPOINT, json=day, headers=headers).json()
     assert rapido["status"] == "Open" and rapido["missing"] == ["Driver Hours"]
+
+
+@pytest.mark.parametrize("values, fare, package, note", [
+    # EY P2P: 45 charged minutes x 1.5 + 20 km x 21 = 487.5 (above the 322 minimum)
+    ({"company_name": "EY", "trip_type": "p2p", "drop_time": "10:00", "total_kms": "20"}, "487.5", "", "EY P2P by minutes and km"),
+    ({"company_name": "EY", "trip_type": "P2P", "drop_time": "09:20", "total_kms": "2"}, "322", "", "EY P2P by minutes and km (minimum fare)"),
+    # EY rental 4/40 run 5 h 30 min: upgraded to 6/60 (1300), nothing extra
+    ({"company_name": "EY", "trip_type": "Rental", "package": "900", "drop_time": "14:30", "total_kms": "30"}, "1300", "1300", "EY rental 6/60 (upgraded)"),
+    # PWC rental 4/40 run 4 h 45 min and 45 km: 950 + 1 extra hour 200 + 5 km x 17
+    ({"company_name": "PWC", "trip_type": "Rental", "package": "950", "drop_time": "13:45", "total_kms": "45"}, "1235", "950", "PWC rental 4 hrs / 40 km"),
+])
+def test_ey_and_pwc_trips_get_the_invoice_fare(client, headers, values, fare, package, note):
+    body = _booked(date="2026-12-09", trip_end_date="2026-12-09", **values)
+    quoted = client.post(f"{ENDPOINT}/quote", json=body, headers=headers).json()
+    assert (quoted["fare"], quoted["package"], quoted["note"]) == (fare, package, note)
+    saved = client.post(ENDPOINT, json=body, headers=headers).json()
+    assert saved["trip_fare"] == fare and saved["trip_type"] in ("P2P", "Rental") and saved["status"] == "Closed"
+
+
+def test_rental_needs_a_package_and_other_clients_have_no_trip_type(client, headers):
+    body = _booked(company_name="EY", trip_type="Rental", drop_time="10:00", total_kms="20", trip_end_date="2026-11-02")
+    assert client.post(f"{ENDPOINT}/quote", json=body, headers=headers).json()["note"] == "Choose the package."
+    other = client.post(ENDPOINT, json=_booked(company_name="Amazon", trip_type="Rental"), headers=headers).json()
+    assert other["trip_type"] == ""
+    packages = client.get(f"{ENDPOINT}/lookups", headers=headers).json()["rate_packages"]
+    assert [p["fare"] for p in packages["EY"]] == [900, 1300, 1800] and len(packages["PWC"]) == 2

@@ -98,6 +98,8 @@ class MisTrip(BaseModel):
     hired: str = Field(default="", max_length=20)   # not a sheet column
     # "Yes" on a Capgemini guard route: the rate master adds the guard's fare.
     guard_route: str = Field(default="", max_length=20)   # not a sheet column
+    # PWC and EY only: P2P or Rental, which decides how the rate card works out the fare.
+    trip_type: str = Field(default="", max_length=20)   # not a sheet column
     route_no: str = Field(default="", max_length=64)
     company_name: str = Field(min_length=1, max_length=32)
     company_other: Short   # the client's name when Company Name is Others; not a sheet column
@@ -184,6 +186,14 @@ class MisTrip(BaseModel):
     def zone(cls, value: str) -> str:
         return canonical_zone(value)
 
+    @field_validator("trip_type")
+    @classmethod
+    def p2p_or_rental(cls, value: str) -> str:
+        known = {"p2p": "P2P", "rental": "Rental"}
+        if value and value.lower() not in known:
+            raise ValueError(f"'{value}' is not a trip type (P2P or Rental).")
+        return known.get(value.lower(), "")
+
     @field_validator("route_no")
     @classmethod
     def no_dash(cls, value: str) -> str:
@@ -241,6 +251,8 @@ class MisTrip(BaseModel):
             self.company_other = ""
         if self.company_name != "Capgemini":
             self.guard_route = ""
+        if self.company_name not in ("PWC", "EY"):
+            self.trip_type = ""
         if not self.platform:
             self.no_of_trips, self.platform_details, self.platform_phone = "", {}, ""
         duration = trip_duration(self.date, self.pickup_time, self.trip_end_date, self.drop_time)

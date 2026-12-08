@@ -27,6 +27,7 @@ from app.services.eee_taxi_mis import (
     STATUSES, FixList, MasterIndex, MisTrip, copy_for_date, id_key, find_duplicate, list_trips, parse_trip, stamp_closer,
     store_trip, trip_response,
 )
+from app.services.eee_taxi_mis_fares import RATE_CLIENTS, package_choices, quote
 from app.services.eee_taxi_mis_excel import build_mis_workbook, parse_mmt_export
 from app.services.eee_taxi_mis_mongodb import COMPANY as MONGODB, merge_file_values, parse_mongodb_report
 from app.services.eee_taxi_mis_platforms import find_platform_day, save_days
@@ -184,6 +185,7 @@ def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
         "cabs": sorted(row.vehicle_no for row in get_vehicle_rows(db)),
         "companies": list(all_companies()), "statuses": list(STATUSES), "zones": list(ZONES),
         "capgemini_rates": get_capgemini_rates(db).model_dump(mode="json"),
+        "rate_packages": package_choices(db),
         "page_version": _page_version(),
     }
 
@@ -249,6 +251,24 @@ def _parse(body: dict) -> MisTrip:
         raise HTTPException(422, str(exc)) from exc
 
 
+def _rate_card_fare(db: Session, trip: MisTrip) -> MisTrip:
+    """A PWC or EY trip with a Trip Type and no Trip Fare gets its rate card's fare, with the charges it is made of."""
+    if trip.company_name not in RATE_CLIENTS or not trip.trip_type or trip.trip_fare:
+        return trip
+    found = quote(db, trip)
+    if found.fare is None:
+        return trip
+    parts = found.as_json()
+    return _parse({**trip.model_dump(), "trip_fare": parts["fare"], "total_trip_fare": "",
+                   **{key: parts[key] for key in ("extra_km_charges", "extra_time_charges", "night_charge")}})
+
+
+@router.post("/quote")
+def read_quote(body: dict = Body(...), _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """The rate card fare of a PWC or EY trip as typed in the form, worked out by the invoice code."""
+    return quote(db, _parse(body)).as_json()
+
+
 def _check_booking(trip: MisTrip) -> None:
     gaps = trip.booking_gaps
     if gaps:
@@ -272,7 +292,7 @@ def _capgemini_fare(db: Session, trip: MisTrip) -> MisTrip:
 def create(body: dict = Body(...), pipeline: bool = False,
            user: User = Depends(_eee_user), db: Session = Depends(get_db)):
     index = MasterIndex.build(db)
-    trip = stamp_closer(index.fill(_capgemini_fare(db, _parse(body))), True, _closer(user))
+    trip = stamp_closer(index.fill(_rate_card_fare(db, _capgemini_fare(db, _parse(body)))), True, _closer(user))
     _check_booking(trip)
     conflict = find_duplicate(db, trip)
     if conflict:
@@ -294,7 +314,7 @@ def update(trip_id: str, body: dict = Body(...), user: User = Depends(_eee_user)
     # The form does not show Uber's other figures of the day or the phone in its file, so they ride along from the row.
     kept = {key: (row.data or {})[key] for key in ("platform_details", "platform_phone") if key in (row.data or {})}
     body = {**kept, **body}
-    trip = stamp_closer(index.fill(_capgemini_fare(db, _parse(body))), was_open, _closer(user))
+    trip = stamp_closer(index.fill(_rate_card_fare(db, _capgemini_fare(db, _parse(body)))), was_open, _closer(user))
     if _held_to_booking(row):
         _check_booking(trip)
     # A closed duty is not reopened by emptying one of its closing fields (the user, 8 Dec 2026).

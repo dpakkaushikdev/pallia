@@ -9,7 +9,7 @@ const MIS_SECTIONS = [
   ["dispatch", "Driver and cab", [["hired", "Cab and driver from *", "hired"], ["driver_name", "Driver Name *", "list:misDriverNames"], ["driver_id", "Driver ID (Truein) *", "list:misDriverIds"], ["driver_contact", "Driver Cont No *"], ["cab_no", "Cab No *", "list:misCabs"]]],
   ["dispatch", "Route", [["pickup_address", "Pickup Address *", "wide"], ["pickup_zone", "Pickup Zone *", "list:misZones"], ["pickup_time", "Pick up Time *", "time"], ["drop_location", "Drop Location *", "wide"], ["drop_zone", "Drop Zone *", "list:misZones"]]],
   ["closing", "Timing and distance", [["hub_out", "Hub Out", "list:misHubs"], ["drop_time", "Drop Time *", "time"], ["trip_end_date", "Trip End Date *", "date"], ["trip_duration", "Trip Duration", "auto"], ["driver_hours", "Driver Hours *", "num"], ["no_of_trips", "No of Trips (rides in the day)", "num"], ["start_odometer", "Start Odometer", "num"], ["end_odometer", "End Odometer", "num"], ["total_kms", "Total kms *", "num"], ["dead_run_kms", "Dead Run Kms (* for Decathlon)", "num"], ["hub_in", "Hub In", "list:misHubIns"]]],
-  ["closing", "Charges", [["package", "Package (name or base price)", "list:misPackages"], ["extra_km_charges", "Km/Extra/Km Charges", "num"], ["extra_time_charges", "Time Extra/Time Charges", "num"], ["night_charge", "Night Charge 11pm to 5am", "num"], ["trip_fare", "Trip Fare *", "num"], ["gst", "GST", "num"], ["mcd", "MCD", "num"], ["parking", "Parking", "num"], ["toll", "Toll", "num"], ["total_trip_fare", "Total Trip Fare", "auto"], ["cash_to_receive", "Cash to be Collected", "num"], ["mmt_base_cost", "MMT Base Cost", "num"], ["mmt_prepaid_amount", "MMT Prepaid Amt", "num"]]],
+  ["closing", "Charges", [["trip_type", "Trip Type", "triptype"], ["package", "Package (name or base price)", "list:misPackages"], ["extra_km_charges", "Km/Extra/Km Charges", "num"], ["extra_time_charges", "Time Extra/Time Charges", "num"], ["night_charge", "Night Charge 11pm to 5am", "num"], ["trip_fare", "Trip Fare *", "num"], ["gst", "GST", "num"], ["mcd", "MCD", "num"], ["parking", "Parking", "num"], ["toll", "Toll", "num"], ["total_trip_fare", "Total Trip Fare", "auto"], ["cash_to_receive", "Cash to be Collected", "num"], ["mmt_base_cost", "MMT Base Cost", "num"], ["mmt_prepaid_amount", "MMT Prepaid Amt", "num"]]],
   ["closing", "Wrap-up", [["remarks", "Remarks", "wide list:misRemarks"], ["duty_closed_by", "Duty closed by"], ["b2c_payment_status", "B2C payment Status", "list:misPayments"]]],
 ];
 // Every column of the team's month sheet, in the sheet's order (Full sheet layout).
@@ -33,6 +33,9 @@ const MIS_BOOKING = [["date", "Date"], ["company_name", "Company Name"], ["route
 // From this trip date on a duty also needs Trip End Date to close, and a Decathlon duty Dead Run Kms (CLOSING_RULES_FROM on the server).
 const MIS_DEAD_RUN = { client: "Decathlon", from: "2026-12-08" };
 const MIS_CAPGEMINI = "Capgemini";
+// PWC and EY trips are priced from their rate cards (Masters) by the invoice code, through /quote (the user, 8 Dec 2026).
+const MIS_RATE_CLIENTS = ["PWC", "EY"];
+const MIS_QUOTE_PARTS = ["extra_km_charges", "extra_time_charges", "night_charge"];
 const MIS_DISPATCH_KEYS = MIS_SECTIONS.filter(s => s[0] === "dispatch").flatMap(s => s[2].map(f => f[0]));
 // Kept for "Save & add another": the next booking is usually the same day and client.
 const MIS_KEEP = ["date", "company_name", "dispatcher_name", "drop_location", "drop_zone"];
@@ -490,13 +493,24 @@ function misRowClick(event) {
   if (unpipe) { misSetPipeline([unpipe.dataset.unpipe], false); return; }
   const row = event.target.closest("tr[data-id]");
   if (!row) return;
-  const trip = _mis.trips.find(t => t.id === row.dataset.id);
-  misOpenForm(trip, event.target.closest("[data-close]") ? "close" : "edit");
+  // Close duty opens from its own button; a click elsewhere on the row only selects it (the user, 8 Dec 2026):
+  // Edit, like Delete, works on the trip selected.
+  if (event.target.closest("[data-close]")) { misOpenForm(_mis.trips.find(t => t.id === row.dataset.id), "close"); return; }
+  const pick = row.querySelector("[data-pick]");
+  if (!pick) return;
+  pick.checked = !pick.checked;
+  pick.checked ? _mis.selected.add(pick.dataset.pick) : _mis.selected.delete(pick.dataset.pick);
+  misUpdateSelection();
+}
+function misEditSelected() {
+  const trip = _mis.trips.find(t => _mis.selected.has(t.id));
+  if (_mis.selected.size === 1 && trip) misOpenForm(trip, "edit");
 }
 function misUpdateSelection() {
   const boxes = [...$$("#misRows [data-pick]")], n = _mis.selected.size;
   $("#misSelected").textContent = n ? `${n} selected` : "";
   $("#misDelete").disabled = $("#misCopy").disabled = !n;
+  $("#misEdit").disabled = n !== 1;
   if ($("#misAll")) $("#misAll").checked = boxes.length > 0 && boxes.every(b => b.checked);
 }
 function misSelectAll(on) {
@@ -757,6 +771,7 @@ function misField([key, label, kind = ""], value) {
     return `<label>${rcEsc(label)}<select data-m="${key}"><option value="">Choose client</option>${choices.map(c => `<option${c === value ? " selected" : ""}>${rcEsc(c)}</option>`).join("")}<option value="__new__">+ Add new client…</option></select></label>`;
   }
   if (kind === "check") return `<label class="mis-tick"><input type="checkbox" data-m="${key}" value="Yes"${value === "Yes" ? " checked" : ""}>${rcEsc(label)}</label>`;
+  if (kind === "triptype") return `<label>${rcEsc(label)}<select data-m="${key}"><option value="">Choose</option>${["P2P", "Rental"].map(t => `<option${t === value ? " selected" : ""}>${t}</option>`).join("")}</select></label>`;
   if (kind === "hired") return `<label>${rcEsc(label)}<select data-m="${key}"><option value="">Own fleet</option><option value="Yes"${value === "Yes" ? " selected" : ""}>Hired</option></select></label>`;
   const type = kind === "date" || kind === "time" ? kind : "text";
   const list = (kind.match(/list:(\w+)/) || [])[1];
@@ -800,6 +815,54 @@ function misCapgeminiFare(v) {
   }
   return base === null ? null : base + (v.guard_route === "Yes" ? Number(rates.guard_fare) : 0);
 }
+function misRated(v) { return MIS_RATE_CLIENTS.includes(v.company_name) && !!v.trip_type; }
+// Trip Type shows for PWC and EY only; on a Rental, Package is a drop-down of the client's rate card packages.
+function misPackageControl(form, v) {
+  const type = form.querySelector('[data-m="trip_type"]');
+  if (type) { type.closest("label").style.display = MIS_RATE_CLIENTS.includes(v.company_name) ? "" : "none"; if (!MIS_RATE_CLIENTS.includes(v.company_name)) type.value = ""; }
+  const current = form.querySelector('[data-m="package"]');
+  if (!current) return;
+  const choices = (_mis.lookups && _mis.lookups.rate_packages && _mis.lookups.rate_packages[v.company_name]) || [];
+  const wantSelect = MIS_RATE_CLIENTS.includes(v.company_name) && v.trip_type === "Rental" && choices.length;
+  const key = wantSelect ? v.company_name : "";
+  if ((current.dataset.packages || "") === key) return;
+  const next = wantSelect ? document.createElement("select") : document.createElement("input");
+  next.dataset.m = "package";
+  if (wantSelect) {
+    next.dataset.packages = key;
+    next.innerHTML = '<option value="">Choose package</option>' + choices.map(c => `<option value="${c.fare}"${String(c.fare) === current.value ? " selected" : ""}>${rcEsc(c.label)} (Rs ${c.fare})</option>`).join("");
+  } else {
+    Object.assign(next, { type: "text", autocomplete: "off", value: current.tagName === "SELECT" ? "" : current.value });
+    next.setAttribute("list", "misPackages");
+  }
+  current.replaceWith(next);
+}
+// Ask the server for the rate card fare (the invoice code works it out) and put it in, unless the fare was typed over.
+let _misQuoteTimer = null;
+function misQuoteSoon(form, base) {
+  clearTimeout(_misQuoteTimer);
+  const v = { ...base, ...misFormValues(form) };
+  if (!misRated(v) || !v.date) {
+    delete form.dataset.quoteNote;
+    const fare = form.querySelector('[data-m="trip_fare"]');
+    if (fare && fare.dataset.auto === "quote") fare.dataset.auto = "1";   // no longer the rate card's: back to package + extras
+    return;
+  }
+  _misQuoteTimer = setTimeout(async () => {
+    try {
+      const got = await api("/api/eee-taxi/mis/quote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(v) });
+      const fare = form.querySelector('[data-m="trip_fare"]');
+      if (!fare || !form.isConnected) return;
+      const fillable = !fare.value || fare.dataset.auto === "1" || fare.dataset.auto === "quote";
+      if (got.fare && fillable) {
+        fare.value = got.fare; fare.dataset.auto = "quote";
+        MIS_QUOTE_PARTS.forEach(key => { const input = form.querySelector(`[data-m="${key}"]`); if (input) input.value = got[key] === "0" ? "" : got[key]; });
+      }
+      form.dataset.quoteNote = got.fare ? (fare.dataset.auto === "quote" ? `${got.note}. Type over it to change.` : `Rate card says ${got.fare} (${got.note}).`) : got.note;
+      misRecalc(form, base);
+    } catch (error) { form.dataset.quoteNote = "Could not work out the rate card fare: " + error.message; }
+  }, 300);
+}
 function misNewRules(v) { return (v.date || "") >= MIS_DEAD_RUN.from; }
 function misNeedsDeadRun(v) { return v.company_name === MIS_DEAD_RUN.client && misNewRules(v); }
 // The closing fields still empty, by their sheet names; the trip stays Open while there are any.
@@ -841,6 +904,7 @@ function misRecalc(form, base, changed = "") {
   if (platform && form.querySelector(".mis-later")) form.querySelector(".mis-later").open = true;
   misHint(form, "driver_hours", platform ? (v.company_name === "Uber" ? "Hours online" : "Total login time") + ", in hours: 4.5 or 4:30" : "");
   v = { ...base, ...misFormValues(form) };
+  misPackageControl(form, v);
   const other = input("company_other");
   if (other) other.closest("label").style.display = v.company_name === "Others" ? "" : "none";
   const guard = input("guard_route");
@@ -861,11 +925,11 @@ function misRecalc(form, base, changed = "") {
     const sum = parts.reduce((s, x) => s + Number(x), 0);
     const capgemini = v.company_name === MIS_CAPGEMINI ? misCapgeminiFare(v) : null;
     if (capgemini !== null && (!fareInput.value || fareInput.dataset.auto === "1")) { fareInput.value = misTrim(capgemini); fareInput.dataset.auto = "1"; }
-    else if (capgemini === null && parts.length && sum > 0 && (!fareInput.value || fareInput.dataset.auto === "1")) { fareInput.value = misTrim(sum); fareInput.dataset.auto = "1"; }
+    else if (capgemini === null && !misRated(v) && parts.length && sum > 0 && (!fareInput.value || fareInput.dataset.auto === "1")) { fareInput.value = misTrim(sum); fareInput.dataset.auto = "1"; }
     else if (v.company_name === MIS_CAPGEMINI && fareInput.dataset.auto === "1" && !parts.length) fareInput.value = "";
     const capHint = v.company_name !== MIS_CAPGEMINI ? "" : capgemini !== null && fareInput.dataset.auto === "1" ? "From the Capgemini rate master. Type over it to change."
       : capgemini === null && v.total_kms ? "Above the rate master's km slabs: type the fare (add the guard's fare on a guard route)." : "";
-    misHint(form, "trip_fare", platform ? `The day's earnings on ${v.company_name}` : capHint || (fareInput.dataset.auto === "1" && parts.length ? "Package + extras + night charge. Type over it to change." : ""));
+    misHint(form, "trip_fare", platform ? `The day's earnings on ${v.company_name}` : misRated(v) ? (form.dataset.quoteNote || "") : capHint || (fareInput.dataset.auto === "1" && parts.length ? "Package + extras + night charge. Type over it to change." : ""));
     const hour = v.pickup_time ? Number(v.pickup_time.slice(0, 2)) : -1;
     misHint(form, "night_charge", (hour >= 23 || (hour >= 0 && hour < 5)) && !v.night_charge ? "Pick-up is in night hours" : "", false);
   }
@@ -967,7 +1031,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     // Ctrl+Enter reaches here even while a save is running; one save at a time.
     if (form.querySelector('button[type="submit"]').disabled) return;
     // Close mode shows only the closing fields; the booking details ride along unchanged.
-    const kept = Object.fromEntries([...MIS_SHEET.map(([key]) => key), "company_other", "hired", "guard_route"].map(key => [key, base[key] || ""]));
+    const kept = Object.fromEntries([...MIS_SHEET.map(([key]) => key), "company_other", "hired", "guard_route", "trip_type"].map(key => [key, base[key] || ""]));
     const body = { ...(isNew ? {} : kept), ...misFormValues(form) };
     if (form.querySelector(".mis-date-text.bad")) { err.textContent = "Type the date as DD/MM/YYYY, for example 05/11/2026."; return; }
     if (!body.date || !body.company_name) { err.textContent = "Date and Company Name are required."; return; }
@@ -1012,6 +1076,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
   form.addEventListener("submit", e => { e.preventDefault(); save(); });
   form.addEventListener("input", e => {
     if (e.target.dataset.m === "trip_fare") e.target.dataset.auto = e.target.value ? "0" : "1";
+    if (e.target.dataset.m !== "trip_fare") misQuoteSoon(form, isNew ? {} : base);
     if (e.target.dataset.m === "driver_hours") e.target.dataset.auto = e.target.value ? "0" : "1";
     misRecalc(form, isNew ? {} : base, e.target.dataset.m);
   });
@@ -1026,6 +1091,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     if (["driver_id", "driver_name", "driver_contact"].includes(key)) misFillDriver(form, key);
     if (key === "cab_no") e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
     misRecalc(form, isNew ? {} : base);
+    if (key !== "trip_fare") misQuoteSoon(form, isNew ? {} : base);
   });
   wrap.querySelector("[data-cancel]").onclick = close;
   if (isNew) wrap.querySelector("[data-again]").onclick = () => save("again");
@@ -1042,6 +1108,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && e.target.tagName === "INPUT") e.preventDefault();
   });
   misRecalc(form, isNew ? {} : base);
+  misQuoteSoon(form, isNew ? {} : base);
   const firstMissing = ["drop_time", "total_kms", "trip_fare"].find(key => !values[key]);
   const focusKey = MIS_PLATFORMS.includes(values.company_name) ? (values.driver_name ? "trip_fare" : "driver_name") : isNew ? (values.company_name ? "guest_name" : "company_name") : closing ? (firstMissing === "total_kms" ? "start_odometer" : firstMissing || "drop_time") : firstMissing || "guest_name";
   (form.querySelector(`[data-m="${focusKey}"]`) || form.querySelector("[data-m]")).focus();
