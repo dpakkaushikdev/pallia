@@ -168,6 +168,7 @@ function hrRow(row) {
     <td class="num">${row.credit ? `<b>${hrMoney(row.credit)}</b><span class="hr-sub">${hrEsc(row.credit_list)}</span>` : "–"}</td>
     <td class="num">${row.arrear ? `<b>${hrMoney(row.arrear)}</b>` : "–"}</td>
     <td class="num">${row.room_charge ? `<b>${hrMoney(row.room_charge)}</b><span class="hr-sub hr-nosalary">of ${hrMoney(row.room_charge_month)} a month</span>` : "–"}</td>
+    ${["cash_mmt", "cash_uber", "cash_rapido"].map(field => `<td class="num">${row[field] ? `<b>${hrMoney(row[field])}</b>` : "–"}</td>`).join("")}
     <td class="num"><b>${hrMoney(row.net_pay)}</b></td>
     <td>${row.notes.map(note => `<span class="hr-note">${hrEsc(note)}</span>`).join("")}${hrMissedCell(row)}</td>
   </tr>`;
@@ -219,13 +220,16 @@ function hrRender() {
     [totals.uniform_debit ? "check" : "", "Uniform and kit debit", hrMoney(totals.uniform_debit || 0)],
     [totals.salary_advance ? "check" : "", "Salary advance (HR)", hrMoney(totals.salary_advance || 0)],
     [totals.room_charge ? "check" : "", "Driver room charge", hrMoney(totals.room_charge || 0)],
-    ["total", "Net pay", hrMoney(totals.net_pay)],
+    [totals.cash_mmt ? "check" : "", "MMT cash pending", hrMoney(totals.cash_mmt || 0)],
+    [totals.cash_uber ? "check" : "", "Uber cash pending", hrMoney(totals.cash_uber || 0)],
+    [totals.cash_rapido ? "check" : "", "Rapido cash pending", hrMoney(totals.cash_rapido || 0)],
     ["check", "Drivers to check", totals.to_check],
     [totals.missed_punches ? "check" : "", sheet.missed_punches_read ? "Missed punch-outs" : "Missed punch-outs (not read)",
       sheet.missed_punches_read ? totals.missed_punches : "–"],
+    ["total", "Net pay", hrMoney(totals.net_pay)],   // the last card (the user, 8 Dec 2026)
   ].map(([cls, label, value]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b></div>`).join("");
   $("#hrCount").textContent = rows.length === sheet.rows.length ? `${rows.length} people` : `${rows.length} of ${sheet.rows.length} people`;
-  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="24" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
+  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="27" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
   hrFilterMarks();
 }
 
@@ -285,7 +289,7 @@ function hrSubmitOpen() {
   const sheet = _hr.sheet;
   if (!sheet || !sheet.can_submit) return;
   $("#hrSubmitTitle").textContent = `Submit ${hrMonthText(sheet.from.slice(0, 7))} salary`;
-  $("#hrSubmitWhat").textContent = `Net pay ${hrMoney(sheet.totals.net_pay)} for ${sheet.totals.drivers} drivers, after challans of ${hrMoney(sheet.totals.challan_debit || 0)}, debits of ${hrMoney(sheet.totals.debit || 0)}, salary advances of ${hrMoney(sheet.totals.salary_advance || 0)}, maintenance debits of ${hrMoney(sheet.totals.maintenance_debit || 0)}, uniform and kit debits of ${hrMoney(sheet.totals.uniform_debit || 0)}, credits of ${hrMoney(sheet.totals.credit || 0)}, arrears of ${hrMoney(sheet.totals.arrear || 0)} and room charges of ${hrMoney(sheet.totals.room_charge || 0)}.`;
+  $("#hrSubmitWhat").textContent = `Net pay ${hrMoney(sheet.totals.net_pay)} for ${sheet.totals.drivers} drivers, after challans of ${hrMoney(sheet.totals.challan_debit || 0)}, debits of ${hrMoney(sheet.totals.debit || 0)}, salary advances of ${hrMoney(sheet.totals.salary_advance || 0)}, maintenance debits of ${hrMoney(sheet.totals.maintenance_debit || 0)}, uniform and kit debits of ${hrMoney(sheet.totals.uniform_debit || 0)}, credits of ${hrMoney(sheet.totals.credit || 0)}, arrears of ${hrMoney(sheet.totals.arrear || 0)}, cash pending of ${hrMoney((sheet.totals.cash_mmt || 0) + (sheet.totals.cash_uber || 0) + (sheet.totals.cash_rapido || 0))} and room charges of ${hrMoney(sheet.totals.room_charge || 0)}.`;
   $("#hrSubmitFile").value = "";
   $("#hrSubmitMessage").textContent = "";
   $("#hrSubmitModal").classList.remove("hidden");

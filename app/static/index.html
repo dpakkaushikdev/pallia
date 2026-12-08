@@ -2536,12 +2536,12 @@
 </div>
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_mis.js?v=20261203-4"></script>
-<script src="/static/eee_hr_filter.js?v=20261207-5"></script>
-<script src="/static/eee_hr.js?v=20261207-8"></script>
+<script src="/static/eee_hr_filter.js?v=20261208-1"></script>
+<script src="/static/eee_hr.js?v=20261208-1"></script>
 <script src="/static/eee_hr_attendance.js?v=20261204-1"></script>
 <script src="/static/eee_challans.js?v=20261204-2"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
-<script src="/static/eee_ops.js?v=20261207-8"></script>
+<script src="/static/eee_ops.js?v=20261208-1"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
 <script>
@@ -2972,8 +2972,8 @@ function addHrPages(parent, nav) {
 
 // Operations has pages of its own too, listed under it in the sidebar as HR's are. Each opens the Operations
 // pane; with one page so far, the pane is that page.
-const OPS_PAGES = [["debit-credit", "Driver Debit Credit"], ["uniform-kit", "Uniform & Kit"]];
-const OPS_SECTIONS = { "debit-credit": "", "uniform-kit": "uniform" };   // the entries each page shows (eee_ops.js)
+const OPS_PAGES = [["debit-credit", "Driver Debit Credit"], ["uniform-kit", "Uniform & Kit"], ["cash-pending", "Cash Pending"]];
+const OPS_SECTIONS = { "debit-credit": "", "uniform-kit": "uniform", "cash-pending": "cash" };   // the entries each page shows (eee_ops.js)
 let _opsPage = OPS_PAGES[0][0];
 function addOpsPages(parent, nav) {
   parent.id = "opsGroupParent";

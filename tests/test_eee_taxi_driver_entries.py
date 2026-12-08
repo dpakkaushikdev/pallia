@@ -175,7 +175,7 @@ def test_only_an_admin_changes_the_debit_credit_master_and_a_line_switched_off_i
                  url=f"{API}/{used['id']}", photo=False)
 
     assert (refused.status_code, added.status_code, twice.status_code, no_amount.status_code) == (403, 201, 400, 400)
-    assert code == "1026" and (used["reason"], used["amount"]) == ("Mobile On Duty", 300)
+    assert code == "1029" and (used["reason"], used["amount"]) == ("Mobile On Duty", 300)
     assert off.status_code == 200 and after.status_code == 400
     assert kept.status_code == 200 and (kept.json()["amount"], kept.json()["remarks"]) == (300, "Still the old amount")
 
@@ -290,4 +290,20 @@ def test_a_uniform_and_kit_debit_has_its_own_page_under_operations(client):
     with SessionLocal() as db:
         month = entries_by_driver(db, "2027-01")
     assert [(entry["amount"], entry["kind"]) for entry in month["EEEDVK9001"]] == [(2500, "uniform")]
+
+
+def test_cash_pending_has_a_line_a_platform_and_each_is_its_own_kind_on_the_salary(client):
+    headers, cash = _headers(client), API + "?section=cash"
+    lines = {line["name"]: line for line in client.get(cash, headers=headers).json()["lookups"]["types"] if line["section"] == "cash"}
+    assert set(lines) == {"MMT Cash Pending", "Uber Cash Pending", "Rapido Cash Pending"} and not any(line["affects_quality"] for line in lines.values())
+
+    for name, amount in (("MMT Cash Pending", 900), ("Uber Cash Pending", 1200), ("Rapido Cash Pending", 300)):
+        saved = _send(client, headers, _data(reason_code=lines[name]["code"], amount=amount, debit_month="2027-01"), url=cash)
+        assert (saved.status_code, saved.json()["section"]) == (201, "cash")
+    refused = _send(client, headers, _data(reason_code=lines["MMT Cash Pending"]["code"], amount=900))
+
+    assert (refused.status_code, "Cash Pending" in refused.json()["detail"]) == (400, True)
+    with SessionLocal() as db:
+        month = entries_by_driver(db, "2027-01")
+    assert sorted((entry["kind"], entry["amount"]) for entry in month["EEEDVK9001"]) == [("cash_mmt", 900), ("cash_rapido", 300), ("cash_uber", 1200)]
 

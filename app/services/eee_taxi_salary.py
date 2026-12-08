@@ -105,7 +105,8 @@ EXCEL_COLUMNS = [
     ("debit", "Debit"), ("debit_penalty", "Debit: penalties"), ("debit_operation_advance", "Debit: operation advance"), ("debit_list", "Debits"),
     ("salary_advance", "Salary advance (HR)"), ("salary_advance_list", "Salary advances"),
     ("maintenance_debit", "Maintenance debit"), ("maintenance_debit_list", "Maintenance debits"),
-    ("uniform_debit", "Uniform and kit debit"), ("uniform_debit_list", "Uniform and kit debits"), ("arrear", "Arrear"), ("arrear_list", "Arrears"), ("credit", "Credit"), ("credit_list", "Credits"),
+    ("uniform_debit", "Uniform and kit debit"), ("uniform_debit_list", "Uniform and kit debits"), ("arrear", "Arrear"), ("arrear_list", "Arrears"),
+    ("cash_mmt", "MMT cash pending"), ("cash_uber", "Uber cash pending"), ("cash_rapido", "Rapido cash pending"), ("credit", "Credit"), ("credit_list", "Credits"),
     ("room_charge", "Driver room charge"), ("net_pay", "Net pay"),
     ("no_salary", "No salary because"), ("missed_punch_days", "Missed punch-outs"), ("to_check", "To check"),
 ]
@@ -344,7 +345,8 @@ def _entries_listed(entries: list[dict]) -> str:
 
 # What a debit entry is, as eee_taxi_driver_entries.kind_of names it.
 PENALTY, SALARY_ADVANCE, OPERATION_ADVANCE, MAINTENANCE, UNIFORM = "penalty", "salary_advance", "operation_advance", "maintenance", "uniform"
-DEBIT_KINDS = (PENALTY, SALARY_ADVANCE, OPERATION_ADVANCE, MAINTENANCE, UNIFORM)
+CASH_KINDS = ("cash_mmt", "cash_uber", "cash_rapido")   # cash collected on a platform and not handed in
+DEBIT_KINDS = (PENALTY, SALARY_ADVANCE, OPERATION_ADVANCE, MAINTENANCE, UNIFORM, *CASH_KINDS)
 ARREAR = "arrear"   # a credit under the Arrear line
 
 
@@ -364,7 +366,8 @@ def _with_debits(row: dict, debits: list[dict], entries: list[dict]) -> dict:
     Maintenance -> Maintenance Debit), and a fourth, Uniform and kit debit (those of Operations -> Uniform & Kit).
     Arrears, the credits under the Arrear line, are a column apart from Credit.
     Net pay = Total - Challan debit - Debit - Salary advance - Maintenance debit - Uniform and kit debit + Credit +
-    Arrear - Driver room charge. A driver with no salary from us (Daily Rental, staff) has nothing to take them from."""
+    Arrear - Driver room charge - the cash pending of MMT, Uber and Rapido (cash the driver collected on the
+    platform and has not handed in; the entries of Operations -> Cash Pending). A driver with no salary from us (Daily Rental, staff) has nothing to take them from."""
     amount = sum(challan["amount"] for challan in debits)
     listed = ", ".join(f"{challan['challan_no']} ({challan['amount']})" for challan in debits)
     taken = [entry for entry in entries if entry["amount_type"] == "Debit"]
@@ -381,13 +384,14 @@ def _with_debits(row: dict, debits: list[dict], entries: list[dict]) -> dict:
              "salary_advance": advance, "salary_advance_list": _entries_listed(by_kind[SALARY_ADVANCE]),
              "maintenance_debit": upkeep, "maintenance_debit_list": _entries_listed(by_kind[MAINTENANCE]),
              "uniform_debit": kit, "uniform_debit_list": _entries_listed(by_kind[UNIFORM]),
-             "arrear": arrear, "arrear_list": _entries_listed(owed)}
+             "arrear": arrear, "arrear_list": _entries_listed(owed), **{kind: amounts[kind] for kind in CASH_KINDS}}
+    cash = sum(amounts[kind] for kind in CASH_KINDS)
     total = row["total"]
     room = 0 if total is None else _room_charge(row["room_charge_month"], row["present_days"], row["target_days"])
     return {**row, **kinds, "room_charge": room, "challan_debit": amount, "challan_debits": debits, "challan_debit_list": listed,
             "debit": debit, "debit_list": _entries_listed(plain), "credit": credit, "credit_list": _entries_listed(given),
             "driver_entries": entries,
-            "net_pay": None if total is None else total - amount - debit - advance - upkeep - kit + credit + arrear - room}
+            "net_pay": None if total is None else total - amount - debit - advance - upkeep - kit - cash + credit + arrear - room}
 
 
 def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, int], start: date, end: date,
@@ -548,7 +552,7 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
                    "incentive": sum(row["incentive"] for row in paid), "total": sum(row["total"] for row in paid),
                    "challan_debit": sum(row["challan_debit"] for row in paid),
                    "debit": sum(row["debit"] for row in paid), "credit": sum(row["credit"] for row in paid),
-                   **{field: sum(row[field] for row in paid) for field in ("debit_penalty", "debit_operation_advance", "salary_advance", "maintenance_debit", "uniform_debit", "arrear")},
+                   **{field: sum(row[field] for row in paid) for field in ("debit_penalty", "debit_operation_advance", "salary_advance", "maintenance_debit", "uniform_debit", "arrear", *CASH_KINDS)},
                    "room_charge": sum(row["room_charge"] for row in paid), "net_pay": sum(row["net_pay"] for row in paid),
                    "to_check": sum(1 for row in rows if row["notes"]),
                    "missed_punches": sum(len(row["missed_punches"]) for row in rows)},

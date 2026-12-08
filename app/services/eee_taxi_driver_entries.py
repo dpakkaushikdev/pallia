@@ -40,10 +40,16 @@ MAINTENANCE_CODES = ("1001", "1002", "1006", "1017", "1020")   # Third, Second, 
 # The uniform and kit a driver is charged for (the user, 7 Dec 2026): entered in Operations -> Uniform & Kit, which
 # is to grow into the issue register and the inventory. Taken from the salary of its debit month too.
 UNIFORM, UNIFORM_LINE = "uniform", "Uniform & Kit"
+# Cash a driver collected on a platform and has not handed in (the user, 8 Dec 2026): entered in Operations -> Cash
+# Pending, one line a platform, and taken from the salary of its debit month. The kind is the salary sheet's column.
+CASH = "cash"
+CASH_LINES = {"mmt": "MMT Cash Pending", "uber": "Uber Cash Pending", "rapido": "Rapido Cash Pending"}
+CASH_KINDS = {name: f"cash_{platform}" for platform, name in CASH_LINES.items()}
 # The pages with entries of their own, each with a debit month; "" is Driver Debit Credit, dated entries.
-OWN_SECTIONS = (MAINTENANCE, UNIFORM)
+OWN_SECTIONS = (MAINTENANCE, UNIFORM, CASH)
 SECTIONS = ("", *OWN_SECTIONS)
-PAGES = {"": "Operations, Driver Debit Credit", MAINTENANCE: "Maintenance, Maintenance Debit", UNIFORM: "Operations, Uniform & Kit"}
+PAGES = {"": "Operations, Driver Debit Credit", MAINTENANCE: "Maintenance, Maintenance Debit", UNIFORM: "Operations, Uniform & Kit",
+         CASH: "Operations, Cash Pending"}
 ON_SALARY, TO_RECOVER = "salary", "recover"   # how a submitted salary dealt with an entry
 SETTLED, RECOVERABLE, OPEN = "settled", "recoverable", "open"
 # The debit credit master as AppSheet had it on 7 Dec 2026: (code, debit or credit, fixed or not, name, amount).
@@ -61,6 +67,8 @@ DEFAULT_TYPES = (
     ("1020", DEBIT, NOT_FIXED, "Maintenance", None), ("1021", CREDIT, NOT_FIXED, "Adjustment Against A Wrong Entry", None),
     ("1022", DEBIT, NOT_FIXED, "Half Day Deduction", None), ("1023", CREDIT, NOT_FIXED, "Arrear", None),
     ("1024", DEBIT, NOT_FIXED, OPERATION_ADVANCE, None), ("1025", DEBIT, NOT_FIXED, UNIFORM_LINE, None),
+    ("1026", DEBIT, NOT_FIXED, CASH_LINES["mmt"], None), ("1027", DEBIT, NOT_FIXED, CASH_LINES["uber"], None),
+    ("1028", DEBIT, NOT_FIXED, CASH_LINES["rapido"], None),
 )
 
 
@@ -149,11 +157,11 @@ class TypeIn(BaseModel):
 def quality_default(amount_type: str, name: str, amount: int | None) -> bool:
     """Whether a line starts as costing the quality incentive: every debit but those of 200 (the user, 7 Dec
     2026). An advance, HR's or a dispatcher's, is not a penalty, so it starts at No (my reading)."""
-    return amount_type == DEBIT and amount != SMALL_PENALTY and name not in ADVANCES and name != UNIFORM_LINE
+    return amount_type == DEBIT and amount != SMALL_PENALTY and name not in ADVANCES and name != UNIFORM_LINE and name not in CASH_KINDS
 
 
 def _seed_section(code: str, name: str) -> str | None:
-    return MAINTENANCE if code in MAINTENANCE_CODES else UNIFORM if name == UNIFORM_LINE else None
+    return MAINTENANCE if code in MAINTENANCE_CODES else UNIFORM if name == UNIFORM_LINE else CASH if name in CASH_KINDS else None
 
 
 def ensure_types(db: Session) -> None:
@@ -344,12 +352,14 @@ def status_of(row: EeeTaxiDriverEntry) -> str:
 # advance then it should show separately ... even if showing combined show the breakup").
 PENALTY, SALARY_ADVANCE_KIND, OPERATION_ADVANCE_KIND, CREDIT_KIND = "penalty", "salary_advance", "operation_advance", "credit"
 ARREAR_LINE, ARREAR_KIND = "Arrear", "arrear"   # arrears have a column of their own on the salary sheet (the user, 7 Dec 2026)
-DEBIT_KINDS = (PENALTY, SALARY_ADVANCE_KIND, OPERATION_ADVANCE_KIND, MAINTENANCE, UNIFORM)
+DEBIT_KINDS = (PENALTY, SALARY_ADVANCE_KIND, OPERATION_ADVANCE_KIND, MAINTENANCE, UNIFORM, *CASH_KINDS.values())
 
 
 def kind_of(amount_type: str, reason: str, section: str | None) -> str:
     if amount_type == CREDIT:
         return ARREAR_KIND if reason == ARREAR_LINE else CREDIT_KIND
+    if section == CASH:
+        return CASH_KINDS.get(reason, PENALTY)   # a cash line added later has no column of its own: it is in the Debit
     if section in OWN_SECTIONS:
         return section
     return {SALARY_ADVANCE: SALARY_ADVANCE_KIND, OPERATION_ADVANCE: OPERATION_ADVANCE_KIND}.get(reason, PENALTY)
