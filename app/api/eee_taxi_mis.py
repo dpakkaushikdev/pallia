@@ -265,8 +265,10 @@ def _rate_card_fare(db: Session, trip: MisTrip) -> MisTrip:
 
 @router.post("/quote")
 def read_quote(body: dict = Body(...), _: User = Depends(_eee_user), db: Session = Depends(get_db)):
-    """The rate card fare of a PWC or EY trip as typed in the form, worked out by the invoice code."""
-    return quote(db, _parse(body)).as_json()
+    """The rate card fare of a PWC or EY trip as typed in the form, worked out by the invoice code.
+
+    The form sends the trip as the list gave it (id, status, issues, ...); only the trip's own fields are read."""
+    return quote(db, _parse({key: value for key, value in body.items() if key in MisTrip.model_fields})).as_json()
 
 
 def _check_booking(trip: MisTrip) -> None:

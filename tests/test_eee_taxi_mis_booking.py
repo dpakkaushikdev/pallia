@@ -180,3 +180,11 @@ def test_rental_needs_a_package_and_other_clients_have_no_trip_type(client, head
     assert other["trip_type"] == ""
     packages = client.get(f"{ENDPOINT}/lookups", headers=headers).json()["rate_packages"]
     assert [p["fare"] for p in packages["EY"]] == [900, 1300, 1800] and len(packages["PWC"]) == 2
+
+
+def test_quote_reads_a_trip_as_the_list_gives_it(client, headers):
+    """Close duty sends the listed trip back (id, status, issues, ...): the quote still works it out."""
+    trip = client.post(ENDPOINT, json=_booked(date="2026-12-08", company_name="EY", pickup_time="20:00"), headers=headers).json()
+    body = dict(trip, trip_type="P2P", drop_time="21:34", trip_end_date="2026-12-08", total_kms="21")
+    quoted = client.post(f"{ENDPOINT}/quote", json=body, headers=headers)
+    assert quoted.status_code == 200 and quoted.json()["fare"] != "", quoted.text
