@@ -311,7 +311,6 @@ function hrRender() {
     ["", "Overtime (OT)", hrMoney(totals.ot_pay)],
     ["", "Share of Trip Fare", hrMoney(totals.revenue_share)],
     ["", sheet.full_month ? "Attendance incentive" : "Attendance incentive (whole month only)", hrMoney(totals.incentive)],
-    [totals.hr_grant ? "check" : "", `HR grants${totals.hr_grant_drivers ? ` (${totals.hr_grant_drivers} drivers)` : ""}`, hrMoney(totals.hr_grant || 0)],
     ["", sheet.full_month ? "Quality incentive" : "Quality incentive (whole month only)", hrMoney(totals.quality)],
     ["", sheet.full_month ? "Senior driver incentive" : "Senior driver incentive (whole month only)", hrMoney(totals.senior)],
     ["", sheet.full_month ? "Top revenue incentive" : "Top revenue incentive (whole month only)", hrMoney(totals.top)],
@@ -333,6 +332,7 @@ function hrRender() {
     ["check", "Drivers to check", totals.to_check],
     [totals.missed_punches ? "check" : "", sheet.missed_punches_read ? "Missed punch-outs" : "Missed punch-outs (not read)",
       sheet.missed_punches_read ? totals.missed_punches : "–"],
+    [totals.hr_grant ? "check" : "", `HR grants${totals.hr_grant_drivers ? ` (${totals.hr_grant_drivers} drivers)` : ""}`, hrMoney(totals.hr_grant || 0)],   // grant and adjustment: HR's changes after the system's salary (the user, 9 Dec 2026)
     [totals.adjustment ? "check" : "", `Adjustment${totals.adjustment_drivers ? ` (${totals.adjustment_drivers} drivers)` : ""}`, hrMoney(totals.adjustment || 0)],
     ["total", "Net pay", hrMoney(totals.net_pay)],   // the last card (the user, 8 Dec 2026)
   ].map(([cls, label, value]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b></div>`).join("");
