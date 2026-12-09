@@ -280,10 +280,27 @@ def read_quote(body: dict = Body(...), _: User = Depends(_eee_user), db: Session
     return quote(db, _parse({key: value for key, value in body.items() if key in MisTrip.model_fields})).as_json()
 
 
-def _check_booking(trip: MisTrip) -> None:
-    gaps = trip.booking_gaps
-    if gaps:
-        raise HTTPException(422, "To open a trip fill in " + ", ".join(gaps) + ".")
+def _check_booking(trip: MisTrip, in_pipeline: bool = False) -> None:
+    """Every booking field; a pipeline booking still to be run may wait for its cab and driver."""
+    waiting = in_pipeline and trip.status == "Open"
+    gaps = trip.booking_gaps(awaiting_crew=waiting)
+    if not gaps:
+        return
+    start = "Before closing the duty fill in " if in_pipeline and not waiting else "To open a trip fill in "
+    raise HTTPException(422, start + ", ".join(gaps) + ".")
+
+
+def _check_leaving_pipeline(rows: list[EeeTaxiMisTrip]) -> None:
+    """A booking that waited for its cab and driver has them before it leaves the pipeline: nothing is changed otherwise."""
+    for row in rows:
+        if not (row.in_pipeline and _held_to_booking(row)):
+            continue
+        trip = MisTrip(**row.data)
+        gaps = trip.booking_gaps()
+        if gaps:
+            day = date.fromisoformat(trip.date).strftime("%d/%m/%Y")
+            raise HTTPException(422, f"{trip.guest_name or 'The trip'} of {day} still needs {', '.join(gaps)}. Assign the "
+                                     "cab and driver first, or delete the trip if the booking is cancelled.")
 
 
 def _held_to_booking(row: EeeTaxiMisTrip) -> bool:
@@ -304,7 +321,7 @@ def create(body: dict = Body(...), pipeline: bool = False,
            user: User = Depends(_eee_user), db: Session = Depends(get_db)):
     index = MasterIndex.build(db)
     trip = stamp_closer(index.fill(_rate_card_fare(db, _capgemini_fare(db, _parse(body)))), True, _closer(user))
-    _check_booking(trip)
+    _check_booking(trip, in_pipeline=pipeline)
     conflict = find_duplicate(db, trip)
     if conflict:
         raise _already_entered(conflict)
@@ -327,7 +344,7 @@ def update(trip_id: str, body: dict = Body(...), user: User = Depends(_eee_user)
     body = {**kept, **body}
     trip = stamp_closer(index.fill(_rate_card_fare(db, _capgemini_fare(db, _parse(body)))), was_open, _closer(user))
     if _held_to_booking(row):
-        _check_booking(trip)
+        _check_booking(trip, in_pipeline=bool(row.in_pipeline))
     # A closed duty is not reopened by emptying one of its closing fields (the user, 8 Dec 2026).
     if not was_open and trip.status == "Open":
         raise HTTPException(422, "This duty is closed: " + ", ".join(trip.missing) + " cannot be left empty.")
@@ -351,7 +368,10 @@ def delete(body: TripIds, _: User = Depends(_eee_user), db: Session = Depends(ge
 def set_pipeline(body: PipelineChange, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
     """Show or stop showing trips in the Pipeline view; the trips themselves are not changed."""
     changed = 0
-    for row in db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.id.in_(body.ids)):
+    rows = db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.id.in_(body.ids)).all()
+    if not body.in_pipeline:
+        _check_leaving_pipeline(rows)
+    for row in rows:
         # A closed trip has been run, so it has no place among the bookings still to come.
         if body.in_pipeline and MisTrip(**row.data).status == "Closed":
             continue

@@ -69,6 +69,10 @@ BOOKING_KEYS = (
     "date", "company_name", "route_no", "dispatcher_name", "guest_name", "driver_name", "driver_id",
     "driver_contact", "cab_no", "pickup_address", "pickup_zone", "pickup_time", "drop_location", "drop_zone",
 )
+# A booking in the pipeline may wait for these (the dispatchers, 9 Dec 2026: the cab and driver of a later day are not
+# known when it is booked). They are needed before the duty is closed or the trip leaves the pipeline.
+CREW_KEYS = ("driver_name", "driver_id", "driver_contact", "cab_no")
+DRIVER_MISSING, CAB_MISSING = "Driver missing", "Cab No missing"
 # A trip stays Open until these are filled in.
 CLOSING_KEYS = ("trip_fare", "drop_time", "total_kms")
 # From this trip date on (the user, 8 Dec 2026) a corporate trip also needs its Trip End Date to close, and a Decathlon
@@ -217,13 +221,17 @@ class MisTrip(BaseModel):
         """Sheet names of the closing fields still empty."""
         return [COLUMN_LABELS[key] for key in self.closing_keys if not getattr(self, key)]
 
-    @property
-    def booking_gaps(self) -> list[str]:
-        """Sheet names of the booking fields a trip opened by hand still lacks (none for Uber and Rapido)."""
+    def booking_gaps(self, awaiting_crew: bool = False) -> list[str]:
+        """Sheet names of the booking fields a trip opened by hand still lacks (none for Uber and Rapido).
+
+        ``awaiting_crew`` is a pipeline booking still to be run: its cab and driver may come later.
+        """
         if self.platform:
             return []
         # A hired driver has no Truein ID: the row says Hired instead.
         keys = [key for key in BOOKING_KEYS if not (self.hired and key == "driver_id")]
+        if awaiting_crew:
+            keys = [key for key in keys if key not in CREW_KEYS]
         return [COLUMN_LABELS[key] for key in keys if not getattr(self, key)]
 
     @property
@@ -350,6 +358,7 @@ class Crew(NamedTuple):
     hired: str = ""
     still_open: str = "Yes"
     platform: str = ""
+    awaiting: str = ""   # "Yes" for a pipeline booking: its cab and driver may still be to assign
 
 
 def name_key(name: str) -> str:
@@ -475,10 +484,10 @@ class MasterIndex:
     def driver_issue(self, trip: MisTrip | Crew) -> str:
         if trip.hired:
             # Hired with the cab: not in the master by design, so only an empty driver is worth a flag.
-            return "" if trip.driver_name or trip.driver_contact else "Driver missing"
+            return "" if trip.driver_name or trip.driver_contact else DRIVER_MISSING
         typed_id = id_key(trip.driver_id)
         if not (typed_id or trip.driver_name or trip.driver_contact):
-            return "Driver missing"
+            return DRIVER_MISSING
         driver = self.find_driver(trip)
         if driver is None and typed_id:
             # Say who the master thinks this is, so the wrong side (trip or master) can be corrected.
@@ -494,11 +503,19 @@ class MasterIndex:
         if trip.platform:   # Uber and Rapido name no cab
             return ""
         if not trip.cab_no:
-            return "Cab No missing"
+            return CAB_MISSING
         return "" if trip.hired or trip.cab_no in self.plates else f"Cab {trip.cab_no} not in vehicle master"
 
-    def issues(self, trip: MisTrip | Crew) -> list[str]:
-        return [problem for problem in (self.driver_issue(trip), self.cab_issue(trip)) if problem]
+    def crew_issues(self, trip: MisTrip | Crew, awaiting_crew: bool = False) -> tuple[str, str]:
+        """The driver's problem and the cab's. A pipeline booking still waiting for its cab and driver
+        (``awaiting_crew``) is not flagged for lacking them; one it names wrongly still is."""
+        found = self.driver_issue(trip), self.cab_issue(trip)
+        if not awaiting_crew:
+            return found
+        return tuple("" if problem in (DRIVER_MISSING, CAB_MISSING) else problem for problem in found)
+
+    def issues(self, trip: MisTrip | Crew, awaiting_crew: bool = False) -> list[str]:
+        return [problem for problem in self.crew_issues(trip, awaiting_crew) if problem]
 
 
 @dataclass
@@ -512,7 +529,7 @@ class FixList:
     cabs: Counter = field(default_factory=Counter)
 
     def note(self, trip: MisTrip) -> None:
-        driver, cab = self.index.driver_issue(trip), self.index.cab_issue(trip)
+        driver, cab = self.index.crew_issues(trip)
         if driver:
             self.drivers[(trip.driver_name, trip.driver_contact, driver)] += 1
         if cab:
@@ -538,7 +555,7 @@ def trip_response(row: EeeTaxiMisTrip, index: MasterIndex) -> dict:
         **trip.model_dump(), "id": row.id, "source": row.source, "status": trip.status, "missing": trip.missing,
         "in_pipeline": bool(row.in_pipeline),
         "created_by": row.created_by, "updated_by": row.updated_by,
-        "updated_at": row.updated_at.isoformat() + "Z", "issues": index.issues(trip),
+        "updated_at": row.updated_at.isoformat() + "Z", "issues": index.issues(trip, awaiting_crew=bool(row.in_pipeline)),
     }
 
 

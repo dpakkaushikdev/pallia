@@ -30,8 +30,8 @@ GROUP_KEYS = ("company_name", "date", "dispatcher_name", "driver_name", "cab_no"
 SEARCH_KEYS = ("guest_name", "driver_name", "driver_id", "cab_no", "route_no", "pickup_address", "drop_location",
                "dispatcher_name", "pickup_zone", "drop_zone", "company_other")
 # What decides a driver problem and a cab problem; "hired" is in both because a hired cab or driver is never one.
-DRIVER_KEYS = ("driver_id", "driver_name", "driver_contact", "hired", "still_open")
-CAB_KEYS = ("cab_no", "hired", "platform")
+DRIVER_KEYS = ("driver_id", "driver_name", "driver_contact", "hired", "still_open", "awaiting")
+CAB_KEYS = ("cab_no", "hired", "platform", "awaiting")
 MAX_GROUPS = 500
 IST_OFFSET = timedelta(minutes=330)
 
@@ -60,6 +60,8 @@ def _crew_column(key: str) -> ColumnElement:
     """A ``Crew`` field as the database sees it; ``still_open`` and ``platform`` are worked out, the rest are MIS columns."""
     if key == "still_open":
         return case((_closed(), ""), else_="Yes")
+    if key == "awaiting":
+        return case((Trip.in_pipeline.is_(True), "Yes"), else_="")
     return case((_is_platform(), "Yes"), else_="") if key == "platform" else field(key)
 
 
@@ -140,7 +142,7 @@ def _crew_check(db: Session, conditions: list[ColumnElement], index: MasterIndex
     flagged, bad_drivers, bad_cabs = 0, set(), set()
     for *values, count in rows:
         crew = Crew(*values)
-        driver_bad, cab_bad = index.driver_issue(crew), index.cab_issue(crew)
+        driver_bad, cab_bad = index.crew_issues(crew, awaiting_crew=bool(crew.awaiting))
         if driver_bad:
             bad_drivers.add(tuple(getattr(crew, key) for key in DRIVER_KEYS))
         if cab_bad:

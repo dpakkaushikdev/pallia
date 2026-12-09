@@ -193,3 +193,74 @@ def test_quote_reads_a_trip_as_the_list_gives_it(client, headers):
     body = dict(trip, trip_type="P2P", drop_time="21:34", trip_end_date="2026-12-08", total_kms="21")
     quoted = client.post(f"{ENDPOINT}/quote", json=body, headers=headers)
     assert quoted.status_code == 200 and quoted.json()["fare"] != "", quoted.text
+
+
+# ---- A pipeline booking may wait for its cab and driver (the dispatchers, 9 Dec 2026) -------------------------------------
+
+_NO_CREW = {"driver_name": "", "driver_id": "", "driver_contact": "", "cab_no": ""}
+_CLOSING = {"trip_fare": "500", "drop_time": "10:00", "total_kms": "12", "trip_end_date": "2026-12-20", "driver_hours": "2"}
+
+
+def _piped(client, headers, **values):
+    return client.post(ENDPOINT, json=_booked(**{"date": "2026-12-20", **_NO_CREW, **values}),
+                       params={"pipeline": "true"}, headers=headers)
+
+
+def test_a_pipeline_booking_need_not_name_its_cab_and_driver(client, headers):
+    booked = _piped(client, headers)
+    assert booked.status_code == 201, booked.text
+    assert booked.json()["in_pipeline"] is True and booked.json()["driver_name"] == ""
+    # The other booking fields are still needed.
+    bare = _piped(client, headers, guest_name="", pickup_time="")
+    assert bare.status_code == 422 and bare.json()["detail"] == "To open a trip fill in Guest Name, Pick up Time."
+    # Outside the pipeline the cab and driver are needed as before.
+    plain = client.post(ENDPOINT, json=_booked(date="2026-12-20", **_NO_CREW), headers=headers)
+    assert plain.status_code == 422
+    assert plain.json()["detail"] == "To open a trip fill in Driver Name, Driver ID, Driver Cont No, Cab No."
+
+
+def test_a_pipeline_booking_is_saved_again_and_given_its_cab_and_driver_later(client, headers):
+    trip = _piped(client, headers).json()
+    edited = client.put(f"{ENDPOINT}/{trip['id']}", json={**_fields(trip), "pickup_time": "06:30"}, headers=headers)
+    assert edited.status_code == 200 and edited.json()["in_pipeline"] is True
+    assigned = client.put(f"{ENDPOINT}/{trip['id']}", headers=headers,
+                          json={**_fields(trip), "driver_id": "EEED/VK/9001", "cab_no": "HR55ZZ0001"})
+    assert assigned.status_code == 200, assigned.text
+    assert (assigned.json()["driver_name"], assigned.json()["cab_no"]) == ("TEST DRIVER", "HR55ZZ0001")
+
+
+def test_a_pipeline_booking_cannot_close_or_leave_the_pipeline_without_its_cab_and_driver(client, headers):
+    trip = _piped(client, headers).json()
+    closed = client.put(f"{ENDPOINT}/{trip['id']}", json={**_fields(trip), **_CLOSING}, headers=headers)
+    assert closed.status_code == 422
+    assert closed.json()["detail"] == "Before closing the duty fill in Driver Name, Driver ID, Driver Cont No, Cab No."
+    removed = client.post(f"{ENDPOINT}/pipeline", json={"ids": [trip["id"]], "in_pipeline": False}, headers=headers)
+    assert removed.status_code == 422
+    assert removed.json()["detail"] == ("Guest A of 20/12/2026 still needs Driver Name, Driver ID, Driver Cont No, Cab No. "
+                                        "Assign the cab and driver first, or delete the trip if the booking is cancelled.")
+    listed = client.get(ENDPOINT, params={"view": "pipeline", "pipeline_from": "2026-12-01"}, headers=headers).json()
+    assert [t["id"] for t in listed["trips"]] == [trip["id"]]
+    # With the cab and driver in, it can leave the pipeline and be closed.
+    crew = {"driver_id": "EEED/VK/9001", "driver_name": "TEST DRIVER", "driver_contact": "9000000001", "cab_no": "HR55ZZ0001"}
+    client.put(f"{ENDPOINT}/{trip['id']}", json={**_fields(trip), **crew}, headers=headers)
+    removed = client.post(f"{ENDPOINT}/pipeline", json={"ids": [trip["id"]], "in_pipeline": False}, headers=headers)
+    assert removed.status_code == 200 and removed.json() == {"changed": 1}
+    closed = client.put(f"{ENDPOINT}/{trip['id']}", json={**_fields(trip), **crew, **_CLOSING}, headers=headers)
+    assert closed.status_code == 200 and closed.json()["status"] == "Closed"
+
+
+def test_a_trip_out_of_the_pipeline_cannot_have_its_cab_and_driver_emptied(client, headers):
+    trip = client.post(ENDPOINT, json=_booked(date="2026-12-20"), headers=headers).json()
+    emptied = client.put(f"{ENDPOINT}/{trip['id']}", json={**_fields(trip), **_NO_CREW}, headers=headers)
+    assert emptied.status_code == 422
+
+
+def test_a_pipeline_booking_waiting_for_its_cab_and_driver_is_not_under_needs_fixing(client, headers):
+    waiting = _piped(client, headers).json()
+    assert waiting["issues"] == []
+    wrong_cab = _piped(client, headers, cab_no="HR55XX9999").json()   # a cab it names must still be a real one
+    assert wrong_cab["issues"] == ["Cab HR55XX9999 not in vehicle master"]
+    page = client.get(ENDPOINT, params={"date_from": "2026-12-20", "date_to": "2026-12-20", "view": "fix"},
+                      headers=headers).json()
+    assert [t["id"] for t in page["trips"]] == [wrong_cab["id"]]
+    assert page["summary"]["need_fixing"] == 1

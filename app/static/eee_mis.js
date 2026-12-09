@@ -30,6 +30,8 @@ const MIS_TOTAL_PARTS = ["trip_fare", "gst", "mcd", "parking", "toll"];
 const MIS_BOOKING = [["date", "Date"], ["company_name", "Company Name"], ["route_no", "DS no/Route No"], ["dispatcher_name", "Dispatcher Name"],
   ["guest_name", "Guest Name"], ["driver_name", "Driver Name"], ["driver_id", "Driver ID"], ["driver_contact", "Driver Cont No"], ["cab_no", "Cab No"],
   ["pickup_address", "Pickup Address"], ["pickup_zone", "Pickup Zone"], ["pickup_time", "Pick up Time"], ["drop_location", "Drop Location"], ["drop_zone", "Drop Zone"]];
+// The cab and driver: a pipeline booking may be saved without them and given them later (CREW_KEYS on the server).
+const MIS_CREW = ["driver_name", "driver_id", "driver_contact", "cab_no"];
 // From this trip date on a duty also needs Trip End Date to close, and a Decathlon duty Dead Run Kms (CLOSING_RULES_FROM on the server).
 const MIS_DEAD_RUN = { client: "Decathlon", from: "2026-12-08" };
 const MIS_CAPGEMINI = "Capgemini";
@@ -401,13 +403,15 @@ function misCheckCell(t) {
   return `<td>${hired}${t.issues.length ? t.issues.map(i => `<span class="mis-issue">${rcEsc(i)}</span>`).join("") : t.hired ? "" : '<span class="mis-ok">OK</span>'}</td>`;
 }
 function misPick(t) { return `<td class="mis-pickcell"><input type="checkbox" data-pick="${rcEsc(t.id)}" ${_mis.selected.has(t.id) ? "checked" : ""} aria-label="Select trip of ${rcEsc(t.guest_name || t.route_no)}"></td>`; }
+// A pipeline booking still waiting for its cab or driver: said plainly, not flagged as a mistake.
+function misToAssign(what) { return `<span class="mis-zone" title="A pipeline booking can wait for its ${what}. Open Edit to assign it before the duty is closed.">To assign</span>`; }
 function misDeskRow(t, sr) {
   const place = (address, zone) => `<div class="mis-leg"><span class="mis-place" title="${rcEsc(address)}">${rcEsc(address || "–")}</span>${zone ? `<span class="mis-zone">${rcEsc(zone)}</span>` : ""}</div>`;
   const today = _mis.view === "pipeline" && t.date === misIstToday() ? "Today, " : "";
   return `<tr data-id="${rcEsc(t.id)}" class="${t.issues.length ? "mis-flag" : ""}"><td class="num mis-sr">${sr}</td>${misPick(t)}
     <td>${rcEsc(today + misDay(t.date))}</td><td class="mis-time">${rcEsc(t.pickup_time || "–")}</td>
-    <td>${rcEsc(t.driver_name || "–")}<div class="meta">${rcEsc(t.driver_id || (t.hired ? "Hired" : ""))}</div></td>
-    <td>${rcEsc(t.cab_no || "–")}</td><td>${rcEsc(t.route_no || "–")}</td>
+    <td>${t.driver_name || !t.in_pipeline ? rcEsc(t.driver_name || "–") : misToAssign("driver")}<div class="meta">${rcEsc(t.driver_id || (t.hired ? "Hired" : ""))}</div></td>
+    <td>${t.cab_no || !t.in_pipeline ? rcEsc(t.cab_no || "–") : misToAssign("cab")}</td><td>${rcEsc(t.route_no || "–")}</td>
     <td><b>${rcEsc(t.company_name)}</b>${t.company_other ? `<div class="meta">${rcEsc(t.company_other)}</div>` : ""}</td>
     <td><div class="cut" title="${rcEsc(t.guest_name)}">${rcEsc(t.guest_name || (MIS_PLATFORMS.includes(t.company_name) ? (t.no_of_trips ? `${t.no_of_trips} trips in the day` : "The day's total") : "–"))}</div></td>
     <td>${place(t.pickup_address, t.pickup_zone)}</td><td>${place(t.drop_location, t.drop_zone)}</td>
@@ -798,10 +802,13 @@ function misFormValues(form) {
     [input.dataset.m, input.type === "checkbox" ? (input.checked ? "Yes" : "") : input.value.trim()]));
 }
 // The booking fields still empty, by their sheet names (none for Uber and Rapido).
-function misBookingGaps(v) {
+// A pipeline booking may wait for its cab and driver (awaitingCrew): the dispatcher does not know them days ahead.
+function misBookingGaps(v, awaitingCrew) {
   if (MIS_PLATFORMS.includes(v.company_name)) return [];
-  return MIS_BOOKING.filter(([key]) => !(key === "driver_id" && v.hired === "Yes")).filter(([key]) => !v[key]).map(([, label]) => label);
+  return MIS_BOOKING.filter(([key]) => !(key === "driver_id" && v.hired === "Yes") && !(awaitingCrew && MIS_CREW.includes(key)))
+    .filter(([key]) => !v[key]).map(([, label]) => label);
 }
+function misCrewGaps(v) { return misBookingGaps(v).filter(label => MIS_BOOKING.some(([key, name]) => name === label && MIS_CREW.includes(key))); }
 // A Capgemini fare from the rate master (Masters, Capgemini rates); null when it is to be typed by hand.
 function misCapgeminiFare(v) {
   const rates = _mis.lookups && _mis.lookups.capgemini_rates;
@@ -1023,7 +1030,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
         ${isNew ? '<button type="button" class="btn secondary" data-again>Save &amp; add another</button>' : ""}
         ${closing ? '<button type="button" class="btn secondary" data-next>Save &amp; next open</button>' : ""}
         <button type="submit" class="btn">Save <kbd>Ctrl+Enter</kbd></button>
-        ${closing || (base.status === "Closed" && !base.in_pipeline) ? "" : `<button type="button" class="btn secondary" data-pipe title="Saves the trip in the MIS and ${base.in_pipeline ? "stops showing it" : "also shows it"} in the Pipeline view">${base.in_pipeline ? "Save &amp; remove from pipeline" : isNew ? "Add to pipeline" : "Save &amp; add to pipeline"}</button>`}
+        ${closing || (base.status === "Closed" && !base.in_pipeline) ? "" : `<button type="button" class="btn secondary" data-pipe title="Saves the trip in the MIS and ${base.in_pipeline ? "stops showing it" : "also shows it"} in the Pipeline view${base.in_pipeline ? "" : ". The cab and driver can be assigned later"}">${base.in_pipeline ? "Save &amp; remove from pipeline" : isNew ? "Add to pipeline" : "Save &amp; add to pipeline"}</button>`}
       </div>
     </form>`;
   document.body.appendChild(wrap);
@@ -1041,8 +1048,22 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     if (form.querySelector(".mis-date-text.bad")) { err.textContent = "Type the date as DD/MM/YYYY, for example 05/11/2026."; return; }
     if (!body.date || !body.company_name) { err.textContent = "Date and Company Name are required."; return; }
     if (body.company_name === "Others" && !body.company_other) { err.textContent = "Type the client's name for Others."; return; }
-    const gaps = isNew ? misBookingGaps(body) : [];
-    if (gaps.length) { err.className = "text-err"; err.textContent = "To open a trip fill in " + gaps.join(", ") + "."; return; }
+    const toPipeline = after === "pipeline";
+    const gaps = isNew ? misBookingGaps(body, toPipeline) : [];
+    if (gaps.length) {
+      // Only the cab and driver are missing: a booking for a later day can wait for them in the pipeline.
+      const onlyCrew = !toPipeline && !misBookingGaps(body, true).length;
+      err.className = "text-err";
+      err.textContent = "To open a trip fill in " + gaps.join(", ") + "." + (onlyCrew ? " If the cab and driver are not known yet, use Add to pipeline." : "");
+      return;
+    }
+    // A pipeline booking that waited for its cab and driver needs them before it is closed or leaves the pipeline.
+    const crewGaps = !isNew && base.in_pipeline && (closing || toPipeline) ? misCrewGaps(body) : [];
+    if (crewGaps.length) {
+      err.className = "text-err";
+      err.textContent = (closing ? "Before closing the duty" : "Before taking it out of the pipeline") + " assign the cab and driver: open Edit and fill in " + crewGaps.join(", ") + ".";
+      return;
+    }
     // Close duty is for closing: every closing field is needed. A closed duty is not reopened by emptying one.
     const closingGaps = misClosingGaps(body);
     if (closingGaps.length && (closing || base.status === "Closed")) {
@@ -1053,7 +1074,6 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     err.textContent = "";
     form.querySelectorAll("button").forEach(b => { b.disabled = true; });
     try {
-      const toPipeline = after === "pipeline";
       await api("/api/eee-taxi/mis" + (isNew ? (toPipeline ? "?pipeline=true" : "") : "/" + encodeURIComponent(base.id)),
         { method: isNew ? "POST" : "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (toPipeline && !isNew) await misPost("/pipeline", { ids: [base.id], in_pipeline: !base.in_pipeline });
