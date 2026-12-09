@@ -45,7 +45,7 @@ const DC_PAGES = {
     masterSub: "The accident and maintenance debits. A Fixed line carries its amount; a Not Fixed one is typed on the entry. Quality incentive Yes: a debit under the line costs the driver the quality incentive of its debit month." },
   uniform: { add: "Add uniform or kit debit", master: "Uniform and kit master", loading: "Getting the uniform and kit debits…",
     none: "No uniform or kit debits yet. Press Add uniform or kit debit.", fresh: "New uniform or kit debit", total: "Uniform and kit debits",
-    about: "What a driver is charged for the uniform and kit given to him (shirts, pants, medical box, jacket), such as on leaving within six months. Write the items in the remarks. Issuing uniform and keeping its stock will be added to this page later." + DC_TAIL,
+    about: "What a driver is charged for the uniform and kit given to him (shirts, pants, medical box, jacket), such as on leaving within six months. Write the items in the remarks; Debit this kit above fills them in from what he was issued." + DC_TAIL,
     masterSub: "What a driver can be charged for under uniform and kit. A Fixed line carries its amount; a Not Fixed one is typed on the entry." },
   cash: { add: "Add cash pending", master: "Cash pending master", loading: "Getting the cash pending…",
     none: "No cash pending yet. Press Add cash pending.", fresh: "New cash pending", total: "Cash pending",

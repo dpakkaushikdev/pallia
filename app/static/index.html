@@ -571,6 +571,12 @@
     #pane-eee-mis kbd, .mis-form kbd {font:inherit;font-size:11px;padding:1px 5px;margin-left:6px;border-radius:4px;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.3);}
     .mis-bar {display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 14px;}
     .mis-bar .seg {margin-bottom:0;}
+    .ak-tabs {margin-bottom:0;}
+    .ak-lines td, .ak-lines th {padding:4px 6px;}
+    .ak-lines input, .ak-lines select {width:100%;}
+    .ak-low {color:var(--err); font-weight:600;}
+    #akItems tr {cursor:pointer;}
+    #akItems tr.ak-picked {background:var(--panel-3);}
     .mis-bar input, .mis-bar select {height:38px;box-sizing:border-box;font-size:13px;}
     .mis-bar select {width:auto;min-width:170px;flex:0 0 auto;}
     .mis-bar .mis-search {width:auto;}
@@ -1839,6 +1845,71 @@
 
     <!-- ───── EEE-TAXI: OPERATIONS TAB ───── -->
     <div class="tab-pane" id="pane-eee-operations">
+      <div id="akPane" class="hidden">
+        <div class="card" style="padding:18px 20px;">
+          <div class="hr-bar">
+            <div class="seg ak-tabs" role="tablist" aria-label="Uniform and kit">
+              <button type="button" class="seg-btn active" role="tab" data-ak="stock" onclick="akTab('stock')">Stock</button>
+              <button type="button" class="seg-btn" role="tab" data-ak="bills" onclick="akTab('bills')">Bills (stock in)</button>
+              <button type="button" class="seg-btn" role="tab" data-ak="issue" onclick="akTab('issue')">Issue</button>
+              <button type="button" class="seg-btn" role="tab" data-ak="debit" onclick="akTab('debit')">Debit</button>
+            </div>
+            <span class="hr-grow"></span>
+            <button class="btn secondary" onclick="akLoad()">Refresh</button>
+          </div>
+          <p class="meta" id="akAbout"></p>
+          <div id="akMessage" role="alert"></div>
+        </div>
+        <div id="akStock" class="ak-part">
+          <div class="mis-cards ch-cards" id="akCards"></div>
+          <div class="hr-tools">
+            <button class="btn" id="akOpeningBtn" onclick="akOpeningOpen()">Opening count</button>
+            <button class="btn secondary" id="akItemBtn" onclick="akItemOpen()">Add item</button>
+            <span class="meta">Click an item to see its movements. Only an admin sets the opening count and changes the item master.</span>
+          </div>
+          <div class="mis-tablebox"><div class="ed-table-wrap">
+            <table class="data-table dc-table">
+              <thead><tr><th>Item</th><th>Category</th><th class="num">In stock</th><th class="num">Average cost</th><th class="num">Value</th><th class="num">Low-stock level</th><th>Stock</th><th><span class="ch-hide">Edit</span></th></tr></thead>
+              <tbody id="akItems"><tr><td colspan="8" class="hr-empty">Getting the stock.</td></tr></tbody>
+            </table>
+          </div></div>
+          <div class="card hidden" id="akMoves" style="padding:14px 16px;margin-top:12px;"></div>
+        </div>
+        <div id="akBills" class="ak-part hidden">
+          <div class="hr-tools">
+            <button class="btn" onclick="akDocOpen('bill')">Add bill</button>
+            <input type="search" id="akBillSearch" placeholder="Search bill no, vendor or item" oninput="akRender()" aria-label="Search bill no, vendor or item" />
+          </div>
+          <div class="ed-list-toolbar"><div class="meta" id="akBillCount"></div></div>
+          <div class="mis-tablebox"><div class="ed-table-wrap">
+            <table class="data-table dc-table">
+              <thead><tr><th>Date</th><th>Bill no</th><th>Vendor</th><th>Items</th><th class="num">Qty</th><th class="num">Amount</th><th>Bill copy</th><th>Entered by</th><th><span class="ch-hide">Remove</span></th></tr></thead>
+              <tbody id="akBillRows"></tbody>
+            </table>
+          </div></div>
+        </div>
+        <div id="akIssues" class="ak-part hidden">
+          <div class="hr-tools">
+            <button class="btn" onclick="akDocOpen('issue')">Issue kit</button>
+            <input type="search" id="akIssueSearch" placeholder="Search driver, Truein ID, cab, item or remarks" oninput="akRender()" aria-label="Search driver, Truein ID, cab, item or remarks" />
+          </div>
+          <div class="ed-list-toolbar"><div class="meta" id="akIssueCount"></div></div>
+          <div class="mis-tablebox"><div class="ed-table-wrap">
+            <table class="data-table dc-table">
+              <thead><tr><th>Date</th><th>Driver</th><th>Cab</th><th>Items</th><th class="num">Qty</th><th class="num">Cost</th><th>Remarks</th><th>Entered by</th><th><span class="ch-hide">Remove</span></th></tr></thead>
+              <tbody id="akIssueRows"></tbody>
+            </table>
+          </div></div>
+        </div>
+        <div id="akKitBox" class="card ak-part hidden" style="padding:14px 16px;margin-bottom:12px;">
+          <div class="hr-bar">
+            <label class="wide" style="flex:1;min-width:280px;max-width:520px;">Driver's kit<input type="text" id="akKitDriver" list="akKitDrivers" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" oninput="akKitRender()" /></label>
+            <button class="btn hidden" id="akKitDebit" onclick="akKitDebit()">Debit this kit</button>
+          </div>
+          <datalist id="akKitDrivers"></datalist>
+          <div id="akKit"></div>
+        </div>
+      </div>
       <div id="dcPane">
         <div class="card" style="padding:18px 20px;">
           <div class="hr-bar">
@@ -2488,6 +2559,78 @@
   </div>
 </div>
 
+<div id="akDocModal" class="modal-backdrop hidden" onclick="akClose()">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="akDocTitle" onclick="event.stopPropagation()">
+    <h3 id="akDocTitle">New bill</h3>
+    <p class="modal-sub" id="akDocSub"></p>
+    <fieldset><legend id="akDocLegend">Bill</legend><div class="mis-grid">
+      <label>Date<input type="date" id="akDate" /></label>
+      <label class="ak-bill">Bill No.<input type="text" id="akBillNo" maxlength="60" autocomplete="off" /></label>
+      <label class="ak-bill">Vendor Name<input type="text" id="akVendor" maxlength="120" autocomplete="off" /></label>
+      <label class="ak-issue wide">Driver<input type="text" id="akDriver" list="akDrivers" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" /></label>
+      <label class="ak-issue">Vehicle<input type="text" id="akVehicle" maxlength="20" autocomplete="off" placeholder="DL52GD3166" /></label>
+    </div>
+    <div class="dc-evidence ak-bill"><span class="field">Bill Copy (required)</span>
+      <button type="button" class="btn secondary sm" onclick="document.getElementById('akCamera').click()">Take photo</button>
+      <button type="button" class="btn secondary sm" onclick="document.getElementById('akUpload').click()">Upload photo or PDF</button>
+      <input type="file" id="akCamera" accept="image/*" capture="environment" hidden onchange="akPicked(this)" />
+      <input type="file" id="akUpload" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp" hidden onchange="akPicked(this)" />
+      <span class="meta" id="akFileText" aria-live="polite"></span>
+    </div></fieldset>
+    <fieldset><legend>Items</legend>
+      <table class="data-table ak-lines"><thead><tr><th>Item</th><th class="num">Quantity</th><th class="num" id="akAmountHead">Amount (Rs)</th><th><span class="ch-hide">Remove</span></th></tr></thead>
+        <tbody id="akLines"></tbody></table>
+      <button type="button" class="btn secondary sm" onclick="akLineAdd()">Add item</button>
+      <p class="meta" id="akLinesTotal"></p>
+    </fieldset>
+    <fieldset><legend>Remarks</legend><div class="mis-grid">
+      <label class="ch-remarks">Remarks<input type="text" id="akRemarks" maxlength="500" autocomplete="off" /></label>
+    </div></fieldset>
+    <datalist id="akDrivers"></datalist>
+    <div id="akFormMessage" class="ch-error" role="alert"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="akClose()">Cancel</button>
+      <button class="btn" id="akSaveBtn" onclick="akDocSave()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div id="akOpeningModal" class="modal-backdrop hidden" onclick="akClose()">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="akOpeningTitle" onclick="event.stopPropagation()">
+    <h3 id="akOpeningTitle">Opening count</h3>
+    <p class="modal-sub">The physical count stock starts from: each item's quantity and its value on the day counted. No bill or issue is taken before this date. Leave an item at 0 when there is none.</p>
+    <fieldset><legend>Counted on</legend><div class="mis-grid">
+      <label>Date<input type="date" id="akOpeningDate" /></label>
+    </div></fieldset>
+    <fieldset><legend>Items</legend>
+      <table class="data-table ak-lines"><thead><tr><th>Item</th><th class="num">Quantity</th><th class="num">Value (Rs)</th></tr></thead>
+        <tbody id="akOpeningRows"></tbody></table>
+    </fieldset>
+    <div id="akOpeningMessage" class="ch-error" role="alert"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="akClose()">Cancel</button>
+      <button class="btn" id="akOpeningSave" onclick="akOpeningSave()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div id="akItemModal" class="modal-backdrop hidden" onclick="akClose()">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="akItemTitle" onclick="event.stopPropagation()">
+    <h3 id="akItemTitle">New item</h3>
+    <fieldset><legend>Item</legend><div class="mis-grid">
+      <label class="wide">Name<input type="text" id="akItemName" maxlength="80" autocomplete="off" /></label>
+      <label>Category<select id="akItemCategory"></select></label>
+      <label>Low-stock level<input type="number" id="akItemLow" min="0" step="1" inputmode="numeric" /></label>
+      <label>In the forms<select id="akItemActive"><option value="1">Yes</option><option value="0">No (switched off)</option></select></label>
+    </div></fieldset>
+    <div id="akItemMessage" class="ch-error" role="alert"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="akClose()">Cancel</button>
+      <button class="btn" id="akItemSave" onclick="akItemSave()">Save</button>
+    </div>
+  </div>
+</div>
+
 <div id="dcMasterModal" class="modal-backdrop hidden" onclick="dcClose()">
   <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="dcMasterTitle" onclick="event.stopPropagation()">
     <h3 id="dcMasterTitle">Debit credit master</h3>
@@ -2652,8 +2795,9 @@
 <script src="/static/eee_hr_attendance.js?v=20261204-1"></script>
 <script src="/static/eee_challans.js?v=20261204-2"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
-<script src="/static/eee_ops.js?v=20261208-5"></script>
+<script src="/static/eee_ops.js?v=20261209-1"></script>
 <script src="/static/eee_cash.js?v=20261208-3"></script>
+<script src="/static/eee_assets.js?v=20261209-1"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
 <script>
@@ -3242,10 +3386,12 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "eee-challans") chInit();
   if (tabId === "eee-operations") {
     if (!maintPage) opsPagesOpen(true);
-    const cash = !maintPage && _opsPage === "cash-collection";
+    const cash = !maintPage && _opsPage === "cash-collection", kit = !maintPage && _opsPage === "uniform-kit";
     $("#dcPane").classList.toggle("hidden", cash);
     $("#cxPane").classList.toggle("hidden", !cash);
+    $("#akPane").classList.toggle("hidden", !kit);
     if (cash) cxInit(); else dcInit(maintPage === "debit" ? "maintenance" : maintPage ? "" : OPS_SECTIONS[_opsPage]);
+    if (kit) akInit();   // Uniform & Kit: Stock, Bills, Issue; its Debit tab is the entries list above (eee_assets.js)
   }
   if (tabId === "eee-revenue") drInit();
 }

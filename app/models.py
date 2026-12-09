@@ -731,3 +731,66 @@ class EeeTaxiCashFile(Base):
     proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EeeTaxiAssetItem(Base):
+    """An item of the driver asset inventory (Operations -> Uniform & Kit; ``app.services.eee_taxi_assets``):
+    a uniform piece or a car kit item. Switched off, never removed, so old bills and issues keep its name.
+    ``source_code`` is AppSheet's Item Code, by which the history from AppSheet finds it."""
+    __tablename__ = "eee_taxi_asset_items"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    category: Mapped[str] = mapped_column(String(20), default="Car kit")   # "Uniform" | "Car kit"
+    low_stock: Mapped[int] = mapped_column(Integer, default=0)            # flagged at or below this; 0 = no flag
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    source_code: Mapped[str | None] = mapped_column(String(20), nullable=True, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EeeTaxiAssetDoc(Base):
+    """One movement of the driver asset inventory with its item lines (``EeeTaxiAssetLine``):
+    ``kind`` "opening" (the physical count stock starts from; one only), "bill" (a purchase: stock in, with
+    the bill's photo or PDF) or "issue" (kit given to a driver from the driver master: stock out).
+
+    ``history`` marks AppSheet's past bills and issues: shown (each driver's past kit) but not counted in stock,
+    which starts from the opening count.
+    """
+    __tablename__ = "eee_taxi_asset_docs"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    kind: Mapped[str] = mapped_column(String(10), index=True)
+    doc_date: Mapped[date] = mapped_column(Date, index=True)
+    bill_no: Mapped[str] = mapped_column(String(60), default="")
+    vendor: Mapped[str] = mapped_column(String(120), default="")
+    driver_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)   # Truein ID
+    driver_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    driver_name: Mapped[str] = mapped_column(String(120), default="")
+    vehicle_no: Mapped[str] = mapped_column(String(20), default="")
+    remarks: Mapped[str] = mapped_column(String(500), default="")
+    history: Mapped[bool] = mapped_column(Boolean, default=False)
+    proof_name: Mapped[str] = mapped_column(String(240), default="")
+    proof_type: Mapped[str] = mapped_column(String(40), default="")
+    proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    source: Mapped[str] = mapped_column(String(16), default="manual")       # "manual" | "appsheet"
+    source_id: Mapped[str | None] = mapped_column(String(40), nullable=True, unique=True)
+    source_files: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EeeTaxiAssetLine(Base):
+    """An item line of an asset movement: the quantity and its value (``amount`` = the line's total; a bill's
+    as billed, an issue's at the average cost when it was issued, an opening line's as counted)."""
+    __tablename__ = "eee_taxi_asset_lines"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    doc_id: Mapped[str] = mapped_column(String(32), ForeignKey("eee_taxi_asset_docs.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[str] = mapped_column(String(32), ForeignKey("eee_taxi_asset_items.id"), index=True)
+    quantity: Mapped[int] = mapped_column(Integer)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0"))
