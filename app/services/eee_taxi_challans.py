@@ -157,8 +157,11 @@ class Masters:
         self.by_id = {id_key(driver.truein_id): driver for driver in drivers if id_key(driver.truein_id)}
         self.by_name: dict[str, list[DriverRow]] = defaultdict(list)
         self.by_phone: dict[str, list[DriverRow]] = defaultdict(list)
+        self.by_uber_name: dict[str, list[DriverRow]] = defaultdict(list)
         for driver in self.by_id.values():
             self.by_name[_squash(driver.name)].append(driver)
+            if _squash(driver.uber_name):
+                self.by_uber_name[_squash(driver.uber_name)].append(driver)
             for phone in (driver.mobile, driver.alternate_mobile):
                 if len(_digits(phone)) == 10:
                     self.by_phone[_digits(phone)].append(driver)
@@ -192,8 +195,10 @@ class Masters:
                 raise ValueError(f"Driver ID {driver_id} is not in the driver master.")
             return found.truein_id, found.name
         same_phone = self.by_phone.get(_digits(phone), []) if len(_digits(phone)) == 10 else []
+        # The Uber name the master gives a driver comes before his own name: HR set it for that one driver.
+        uber_name = self.by_uber_name.get(_squash(name), []) if _squash(name) else []
         same_name = self.by_name.get(_squash(name), []) if _squash(name) else []
-        for found in (same_phone, same_name, [] if same_name else self._close_names(name)):
+        for found in (same_phone, uber_name, same_name, [] if uber_name or same_name else self._close_names(name)):
             if len(found) == 1:
                 return found[0].truein_id, found[0].name
         return "", name

@@ -50,6 +50,10 @@ class DriverRow(BaseModel):
     # user, 7 Dec 2026). The salary sheet takes it for the days present.
     room_charge: int = Field(default=0, ge=0, le=100_000)
 
+    # Kept in the web app: the name the driver has on Uber when it is not his name here (the user, 9 Dec 2026:
+    # Uber's "Manoj Singh" is Mantu Singh). An Uber line with that name is his.
+    uber_name: str = Field(default="", max_length=120)
+
     @field_validator("room_charge", mode="before")
     @classmethod
     def charge_or_none(cls, value):

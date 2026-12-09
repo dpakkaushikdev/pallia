@@ -122,6 +122,7 @@ def test_master_workbook_keeps_useful_driver_details_only():
         "date_of_joining": "09/03/2026", "gender": "", "shift": "", "dl_number": "", "dl_expiry": "19/02/2038", "emergency_contact_name": "Test Contact",
         "emergency_contact_number": "9000000002", "emergency_contact_relationship": "Parent", "part_time_share": 35,
         "room_charge": 0,
+        "uber_name": "",
     }
 
 

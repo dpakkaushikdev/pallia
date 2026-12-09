@@ -7134,8 +7134,8 @@ function mstConfirmDelete(title, onDelete) {
 }
 
 // Driver master: add, edit or delete one driver at a time, then save with the masters password.
-const DM_FIELDS = { name: "Name", truein_id: "Truein ID", mobile: "Mobile", alternate_mobile: "Alternate mobile", father_name: "Father name", email: "Email", status: "Status", availability: "Availability", branch: "Branch", department: "Department", date_of_joining: "Date of joining (DD/MM/YYYY)", gender: "Gender", shift: "Shift", dl_number: "DL number", dl_expiry: "DL expiry (DD/MM/YYYY)", emergency_contact_name: "Emergency contact name", emergency_contact_number: "Emergency contact number", emergency_contact_relationship: "Emergency contact relationship", part_time_share: "Part time share (% of Trip Fare)", room_charge: "Driver Room Charge (Rs a month, empty if not in the room)" };
-const DM_COLUMNS = ["name", "truein_id", "mobile", "status", "department", "branch", "dl_number", "dl_expiry", "part_time_share", "room_charge"];
+const DM_FIELDS = { name: "Name", truein_id: "Truein ID", mobile: "Mobile", alternate_mobile: "Alternate mobile", father_name: "Father name", email: "Email", status: "Status", availability: "Availability", branch: "Branch", department: "Department", date_of_joining: "Date of joining (DD/MM/YYYY)", gender: "Gender", shift: "Shift", dl_number: "DL number", dl_expiry: "DL expiry (DD/MM/YYYY)", emergency_contact_name: "Emergency contact name", emergency_contact_number: "Emergency contact number", emergency_contact_relationship: "Emergency contact relationship", part_time_share: "Part time share (% of Trip Fare)", room_charge: "Driver Room Charge (Rs a month, empty if not in the room)", uber_name: "Uber name (only when Uber shows another name)" };
+const DM_COLUMNS = ["name", "truein_id", "mobile", "status", "department", "branch", "dl_number", "dl_expiry", "part_time_share", "room_charge", "uber_name"];
 // A Part Time driver is paid this per cent of his Trip Fare in the MIS; 35 unless set otherwise.
 const DM_SHARE_CHOICES = Array.from({ length: 31 }, (_, i) => String(20 + i));
 const DM_CHOICES = { status: ["Active", "Deactive"], part_time_share: DM_SHARE_CHOICES };
@@ -7145,7 +7145,7 @@ let _dm = { saved: [], rows: [], editing: false, password: null, fromTruein: fal
 const DM_TRUEIN_FIELDS = ["name", "truein_id", "mobile", "father_name", "email", "status", "department", "date_of_joining", "gender", "shift", "dl_number"];
 const DM_TRUEIN_SECTIONS = [
   ["From Truein (change these in Truein)", DM_TRUEIN_FIELDS],
-  ["Kept in the web app", ["alternate_mobile", "availability", "branch", "dl_expiry", "part_time_share", "room_charge"]],
+  ["Kept in the web app", ["alternate_mobile", "availability", "branch", "dl_expiry", "part_time_share", "room_charge", "uber_name"]],
   ["Emergency contact", ["emergency_contact_name", "emergency_contact_number", "emergency_contact_relationship"]],
 ];
 function dmToday(row) {
@@ -7225,7 +7225,7 @@ function dmCancel() {
 }
 const DM_SECTIONS = [
   ["Personal details", ["name", "father_name", "mobile", "alternate_mobile", "email"]],
-  ["Work details", ["truein_id", "status", "availability", "branch", "department", "date_of_joining", "gender", "shift", "part_time_share", "room_charge"]],
+  ["Work details", ["truein_id", "status", "availability", "branch", "department", "date_of_joining", "gender", "shift", "part_time_share", "room_charge", "uber_name"]],
   ["Licence", ["dl_number", "dl_expiry"]],
   ["Emergency contact", ["emergency_contact_name", "emergency_contact_number", "emergency_contact_relationship"]],
 ];

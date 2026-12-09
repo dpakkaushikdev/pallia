@@ -174,3 +174,19 @@ def test_a_sync_from_truein_keeps_the_driver_room_charge_set_in_the_web_app():
     person = {"empId": "EEED/VK/0950", "name": "ROOM MATE", "mobile": "9000000950", "status": "active", "department": "ETS"}
     assert sync.rows_from_truein([person], [old])[0].room_charge == 1500
     assert sync.rows_from_truein([person], [])[0].room_charge == 0
+
+
+def test_a_sync_from_truein_keeps_the_uber_name_set_in_the_web_app_and_an_uber_line_with_it_is_that_driver():
+    from app.services.eee_taxi_challans import Masters
+    from app.services.eee_taxi_earnings import place
+
+    old = DriverRow(driver_id="u1", name="Mantu Singh", truein_id="EEED/VK/0034", mobile="9000005163", uber_name="Manoj Singh")
+    person = {"empId": "EEED/VK/0034", "name": "Mantu Singh", "mobile": "9000005163", "status": "active", "department": "ETS"}
+    kept = sync.rows_from_truein([person], [old])
+    other = DriverRow(driver_id="u2", name="Manoj Singh", truein_id="EEED/VK/0999", mobile="9000000999")
+
+    assert kept[0].uber_name == "Manoj Singh"
+    assert place(Masters(kept, []), "", "MANOJ SINGH", "9214507045") == ("EEED/VK/0034", "Mantu Singh")
+    # HR's Uber name wins over another driver of that name; that driver's own phone still finds him
+    assert place(Masters(kept + [other], []), "", "MANOJ SINGH", "9214507045")[0] == "EEED/VK/0034"
+    assert place(Masters(kept + [other], []), "", "MANOJ SINGH", "9000000999")[0] == "EEED/VK/0999"

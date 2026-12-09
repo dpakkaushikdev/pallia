@@ -27,7 +27,8 @@ IST_OFFSET = timedelta(minutes=330)
 EDITOR = "Truein sync"
 LICENCE_ID_TYPES = ("driving license", "driving licence")
 KEPT_FIELDS = ("alternate_mobile", "availability", "branch", "dl_expiry", "emergency_contact_name",
-               "emergency_contact_number", "emergency_contact_relationship", "part_time_share", "room_charge")
+               "emergency_contact_number", "emergency_contact_relationship", "part_time_share", "room_charge",
+               "uber_name")
 
 
 def _text(value: object, limit: int) -> str:
