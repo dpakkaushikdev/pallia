@@ -319,8 +319,8 @@ function hrRender() {
     // charge, Net pay. Debit is the debits of Driver Debit Credit (penalties and operation advances); HR's salary
     // advances and the debits of Maintenance -> Maintenance Debit are cards of their own.
     [totals.debit ? "check" : "", "Debit", hrMoney(totals.debit || 0)],
-    ["", "Credit", hrMoney(totals.credit || 0)],
-    ["", "Arrear", hrMoney(totals.arrear || 0)],
+    // Credit is every credit of Driver Debit Credit; the arrears among them in small type (the user, 9 Dec 2026)
+    ["", "Credit", hrMoney((totals.credit || 0) + (totals.arrear || 0)), `of which Arrear ${hrMoney(totals.arrear || 0)}`],
     [totals.challan_debit ? "check" : "", "Challan debit", hrMoney(totals.challan_debit || 0)],
     [totals.maintenance_debit ? "check" : "", "Maintenance debit", hrMoney(totals.maintenance_debit || 0)],
     [totals.uniform_debit ? "check" : "", "Uniform and kit debit", hrMoney(totals.uniform_debit || 0)],
@@ -335,7 +335,7 @@ function hrRender() {
     [totals.hr_grant ? "check" : "", `HR grants${totals.hr_grant_drivers ? ` (${totals.hr_grant_drivers} drivers)` : ""}`, hrMoney(totals.hr_grant || 0)],   // grant and adjustment: HR's changes after the system's salary (the user, 9 Dec 2026)
     [totals.adjustment ? "check" : "", `Adjustment${totals.adjustment_drivers ? ` (${totals.adjustment_drivers} drivers)` : ""}`, hrMoney(totals.adjustment || 0)],
     ["total", "Net pay", hrMoney(totals.net_pay)],   // the last card (the user, 8 Dec 2026)
-  ].map(([cls, label, value]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b></div>`).join("");
+  ].map(([cls, label, value, sub]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b>${sub ? `<small>${sub}</small>` : ""}</div>`).join("");
   $("#hrCount").textContent = rows.length === sheet.rows.length ? `${rows.length} people` : `${rows.length} of ${sheet.rows.length} people`;
   $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="40" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
   hrFilterMarks();
