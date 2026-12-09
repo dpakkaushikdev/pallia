@@ -728,6 +728,13 @@
     #hrHiring tr.dh-row {cursor:pointer;}
     #hrHiring .dh-missing {max-width:380px;white-space:normal;}
     #hrHiring .dh-who {display:flex;align-items:center;gap:10px;}
+    #hrHiring .dh-pick {cursor:pointer;transition:transform .12s,box-shadow .12s,border-color .12s;}
+    #hrHiring .dh-pick:hover {transform:translateY(-1px);box-shadow:0 6px 16px rgba(15,23,42,.08);}
+    #hrHiring .dh-pick:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+    #hrHiring .dh-pick.on {border-color:var(--tone);box-shadow:0 0 0 2px var(--tone);}
+    #hrHiring .dh-bydoc {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 2px 12px;}
+    #hrHiring .dh-bydoc .mis-chip b {font-weight:700;margin-left:2px;}
+    #hrHiring .dh-bydoc .mis-chip.on {color:#fff;background:var(--accent);border-color:var(--accent);}
     #hrHiring .dh-face {flex:none;width:38px;height:38px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
       background:var(--accent-soft) center/cover no-repeat;color:var(--accent);font-size:12.5px;font-weight:600;box-shadow:0 0 0 1px var(--border);}
     #hrHiring .dh-face.has {color:transparent;}

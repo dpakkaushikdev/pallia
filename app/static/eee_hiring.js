@@ -11,7 +11,7 @@ const DH_TRUEIN = [["mobile", "Mobile"], ["alternate_mobile", "Alternate mobile"
   ["date_of_joining", "Date of joining"], ["branch", "Branch"], ["department", "Department"], ["shift", "Shift"],
   ["dl_number", "Licence number"], ["dl_expiry", "Licence expiry"], ["emergency_contact_name", "Emergency contact"],
   ["emergency_contact_number", "Emergency number"], ["emergency_contact_relationship", "Relationship"]];
-const _dh = { started: false, rows: [], docs: [], status: "Active", only: false, file: null, target: null, busy: false,
+const _dh = { started: false, rows: [], docs: [], status: "Active", show: "all", doc: "", file: null, target: null, busy: false,
   filters: {}, sort: null };
 const DH_COMPLETE = "Complete";
 const _dhFaces = new Map();   // the driver photo's id -> its small picture, for this visit only (never kept by the browser)
@@ -49,21 +49,25 @@ function dhInit() {
       <div class="card" style="padding:18px 20px;">
         <div class="hr-bar">
           <label>Drivers <select id="dhStatus" style="width:130px">${["Active", "Deactive", "All"].map(s => `<option>${s}</option>`).join("")}</select></label>
-          <label class="dh-tick"><input type="checkbox" id="dhOnly"> Only with documents missing</label>
           <span class="hr-grow"></span>
           <label>Search <input type="search" id="dhFind" style="width:230px" placeholder="Name, Truein ID or mobile"></label>
-          <button class="mis-chip" id="dhClear" type="button" onclick="hrFilterClear('dh')" hidden>Clear filters</button>
+          <button class="mis-chip" id="dhClear" type="button" onclick="dhClearAll()" hidden>Clear filters</button>
           <button class="btn secondary" id="dhRefresh" type="button">Refresh</button>
         </div>
-        <p class="meta" style="margin:8px 0 0">The drivers come from Truein. A driver new in Truein shows here with his documents missing until they are added. Use the arrow beside a column heading to filter or sort, as in Excel; a driver's name opens him in the driver master.</p>
+        <p class="meta" style="margin:8px 0 0">The drivers come from Truein. A driver new in Truein shows here with his documents missing until they are added. Use the arrow beside a column heading to filter or sort, as in Excel; a driver's name opens him in the driver master. Click a card, or a document under the cards, to list those drivers.</p>
       </div>
       <div class="mis-cards ch-cards" id="dhCards" style="margin:14px 0 6px;"></div>
-      <p class="meta" id="dhByDoc" style="margin:0 2px 10px"></p>
+      <div class="dh-bydoc" id="dhByDoc"></div>
       <p class="ch-error" id="dhMessage" role="alert"></p>
       <div class="ed-list-toolbar"><div class="meta" id="dhCount"></div></div>
       <div class="ed-table-wrap"><table class="data-table"><thead><tr id="dhHead"></tr></thead><tbody id="dhRows"></tbody></table></div>`;
     $("#dhStatus").onchange = () => { _dh.status = $("#dhStatus").value; dhRender(); };
-    $("#dhOnly").onchange = () => { _dh.only = $("#dhOnly").checked; dhRender(); };
+    $("#dhCards").onclick = event => { const card = event.target.closest("[data-show]"); if (card) dhPick(card.dataset.show, ""); };
+    $("#dhCards").onkeydown = event => {
+      const card = event.target.closest("[data-show]");
+      if (card && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); dhPick(card.dataset.show, ""); }
+    };
+    $("#dhByDoc").onclick = event => { const chip = event.target.closest("[data-doc]"); if (chip) dhPick("missing", chip.dataset.doc); };
     $("#dhFind").oninput = dhRender;
     $("#dhRefresh").onclick = dhLoad;
     $("#dhRows").onclick = event => {
@@ -97,7 +101,8 @@ async function dhLoad() {
 function dhShown() {   // the rows before the column filters
   const find = $("#dhFind").value.trim().toLowerCase();
   return _dh.rows.filter(row => (_dh.status === "All" || (_dh.status === "Active") === row.active)
-    && (!_dh.only || row.missing.length)
+    && (_dh.show === "all" || (_dh.show === "missing") === row.missing.length > 0)
+    && (!_dh.doc || row.missing.includes(_dh.doc))
     && (!find || [row.name, row.truein_id, row.mobile].some(v => (v || "").toLowerCase().includes(find))));
 }
 
@@ -106,13 +111,22 @@ function dhRender() {
   const scope = _dh.rows.filter(row => _dh.status === "All" || (_dh.status === "Active") === row.active);
   const short = scope.filter(row => row.missing.length), none = scope.filter(row => !row.docs.length);
   const label = _dh.status === "All" ? "All drivers" : `${_dh.status} drivers`;
-  $("#dhCards").innerHTML = [
-    ["lead", label, scope.length.toLocaleString("en-IN"), "", "From the driver master (Truein)"],
-    ["rate", "Documents missing", short.length.toLocaleString("en-IN"), `${none.length} with no document at all`, "A required document is not on the file"],
-    ["fare", "Documents complete", (scope.length - short.length).toLocaleString("en-IN"), "", `All ${required.length} required documents are there`],
-  ].map(dcCard).join("");
-  const counts = required.map(doc => [doc.name, scope.filter(row => row.missing.includes(doc.key)).length]).filter(([, n]) => n);
-  $("#dhByDoc").textContent = counts.length ? "Missing: " + counts.map(([name, n]) => `${name} ${n}`).join(" · ") : "";
+  const cards = [
+    ["all", "lead", label, scope.length.toLocaleString("en-IN"), "", "From the driver master (Truein)"],
+    ["missing", "rate", "Documents missing", short.length.toLocaleString("en-IN"), `${none.length} with no document at all`,
+      `One of the ${required.length} required documents is not on the file`],
+    ["complete", "fare", "Documents complete", (scope.length - short.length).toLocaleString("en-IN"), "", `All ${required.length} required documents are there`],
+  ];
+  // Each card is a filter: click it to list those drivers, click it again for everyone.
+  $("#dhCards").innerHTML = cards.map(([show, ...card]) => {
+    const on = _dh.show === show && !_dh.doc && show !== "all";
+    return dcCard(card).replace('<div class="mis-card', `<div role="button" tabindex="0" data-show="${show}" aria-pressed="${on}"
+      title="${show === "all" ? "Show every driver" : "Show only these drivers"}" class="dh-pick${on ? " on" : ""} mis-card`);
+  }).join("");
+  const counts = required.map(doc => [doc, scope.filter(row => row.missing.includes(doc.key)).length]).filter(([, n]) => n);
+  $("#dhByDoc").innerHTML = counts.length ? '<span class="meta">Missing:</span>' + counts.map(([doc, n]) => `<button type="button"
+    class="mis-chip${_dh.doc === doc.key ? " on" : ""}" data-doc="${hrEsc(doc.key)}" aria-pressed="${_dh.doc === doc.key}"
+    title="Show the drivers without ${hrEsc(doc.name)}">${hrEsc(doc.name)} <b>${n}</b></button>`).join("") : "";
   const rows = hrSorted(dhShown().filter(row => hrPassesColumns(row, "", FILTER_TABLES.dh)), FILTER_TABLES.dh);
   $("#dhCount").textContent = `${rows.length} of ${scope.length} drivers`;
   const toMaster = eeeCan("masters.drivers");
@@ -130,7 +144,21 @@ function dhRender() {
       <td><button type="button" class="btn secondary xs">Open</button></td></tr>`;
   }).join("") || '<tr><td colspan="8" class="hr-empty">No driver fits.</td></tr>';
   hrFilterMarks(FILTER_TABLES.dh);
+  if (_dh.show !== "all") $("#dhClear").hidden = false;
   dhFacesWatch();
+}
+
+// A card or a document chip picks the drivers listed; the same one again goes back to everyone.
+function dhPick(show, doc) {
+  const again = _dh.show === show && _dh.doc === doc;
+  _dh.show = again || show === "all" ? "all" : show;
+  _dh.doc = again ? "" : doc;
+  dhRender();
+}
+
+function dhClearAll() {
+  _dh.show = "all"; _dh.doc = "";
+  hrFilterClear("dh");
 }
 
 // The driver's own photo in a circle beside his name, or his initials when his file has none.
