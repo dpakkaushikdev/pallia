@@ -1,7 +1,8 @@
 """Who may see, add, edit or delete on each EEE-Taxi page (the user, 9 Dec 2026).
 
 A user's rights are kept in their ``permissions`` list, one entry a page: ``"r:ops.debit_credit=sae"``
-(s see, a add, e edit, d delete). A user with no such entry has the rights of the two old ticks:
+(s see, a add, e edit, d delete). A user of a type (``"g:<type id>"``, app/services/eee_user_groups.py) has the
+type's rights, and their own entries add to them. A user with neither has the rights of the two old ticks:
 ``eee_taxi`` gives every page but HR, ``eee_hr`` gives HR, and removing stays admin only where it was.
 Admins have every right. Every EEE-Taxi request is checked here (``required``), not only the buttons.
 """
@@ -14,6 +15,7 @@ SEE, ADD, EDIT, DELETE = "s", "a", "e", "d"
 ACTIONS = (SEE, ADD, EDIT, DELETE)
 ACTION_WORDS = {SEE: "see", ADD: "add to", EDIT: "change", DELETE: "delete from"}
 PREFIX = "r:"
+GROUP_PREFIX = "g:"   # the user's type (EeeTaxiUserGroup id)
 
 # (key, group, page) in the order of the Users page.
 PAGES = (
@@ -61,26 +63,51 @@ def clean(actions: str) -> str:
 
 
 def has_own_rights(permissions: Iterable | None) -> bool:
-    return any(isinstance(item, str) and item.startswith(PREFIX) for item in permissions or [])
+    """Rights by page (a type or the user's own ticks), not the two old ticks."""
+    return any(isinstance(item, str) and item.startswith((PREFIX, GROUP_PREFIX)) for item in permissions or [])
+
+
+def group_id_of(permissions: Iterable | None) -> str | None:
+    for item in permissions or []:
+        if isinstance(item, str) and item.startswith(GROUP_PREFIX):
+            return item[len(GROUP_PREFIX):] or None
+    return None
+
+
+def own_ticks(permissions: Iterable | None) -> dict[str, str]:
+    """The user's own entries: all their rights with no type, what they have beyond the type with one."""
+    found = {}
+    for item in permissions or []:
+        if isinstance(item, str) and item.startswith(PREFIX):
+            key, _, acts = item[len(PREFIX):].partition("=")
+            if key in PAGE_KEYS and acts:
+                found[key] = "".join(act for act in ACTIONS if act in acts)
+    return found
+
+
+def clean_rights(rights: dict[str, str] | None) -> dict[str, str]:
+    """Every page with its actions cleaned; an unknown page is an error."""
+    rights = rights or {}
+    unknown = set(rights) - set(PAGE_KEYS)
+    if unknown:
+        raise ValueError(f"Unknown page: {', '.join(sorted(unknown))}.")
+    return {key: clean(rights.get(key, "")) for key in PAGE_KEYS}
 
 
 def _role(user) -> str:
     return getattr(user.role, "value", user.role)
 
 
-def rights_of(user) -> dict[str, str]:
-    """Every page with the user's actions on it ("" for none)."""
+def rights_of(user, group_rights: dict[str, str] | None = None) -> dict[str, str]:
+    """Every page with the user's actions on it ("" for none). ``group_rights`` is the rights of the user's
+    type when they have one: the user's own ticks add to it and never take away."""
     if _role(user) == "admin":
         return {key: "saed" for key in PAGE_KEYS}
     perms = user.permissions or []
     if has_own_rights(perms):
-        found = {key: "" for key in PAGE_KEYS}
-        for item in perms:
-            if isinstance(item, str) and item.startswith(PREFIX):
-                key, _, acts = item[len(PREFIX):].partition("=")
-                if key in found:
-                    found[key] = clean(acts)
-        return found
+        base = (group_rights or {}) if group_id_of(perms) else {}
+        own = own_ticks(perms)
+        return {key: clean(base.get(key, "") + own.get(key, "")) for key in PAGE_KEYS}
     eee, hr = "eee_taxi" in perms, "eee_hr" in perms
     found = {}
     for key in PAGE_KEYS:
@@ -89,17 +116,22 @@ def rights_of(user) -> dict[str, str]:
     return found
 
 
-def to_permissions(rights: dict[str, str]) -> list[str]:
-    """The permissions list kept for an EEE-Taxi user with rights by page."""
-    unknown = set(rights) - set(PAGE_KEYS)
-    if unknown:
-        raise ValueError(f"Unknown page: {', '.join(sorted(unknown))}.")
-    kept = {key: clean(rights.get(key, "")) for key in PAGE_KEYS}
+def to_permissions(rights: dict[str, str], group_id: str | None = None,
+                   group_rights: dict[str, str] | None = None) -> list[str]:
+    """The permissions list kept for an EEE-Taxi user. With a type, ``rights`` are the user's ticks and only
+    what goes beyond the type is kept (a type alone is enough); with none, they are all the user's rights."""
+    kept = clean_rights(rights)
+    if group_id:
+        base = clean_rights(group_rights)
+        extra = {key: "".join(act for act in kept[key] if act not in base[key]) for key in PAGE_KEYS}
+        hr = any(base[key] or extra[key] for key in HR_PAGES)
+        perms = ["eee_taxi", *(["eee_hr"] if hr else []), f"{GROUP_PREFIX}{group_id}"]
+        return perms + [f"{PREFIX}{key}={extra[key]}" for key in PAGE_KEYS if extra[key]]
     if not any(kept.values()):
-        raise ValueError("Tick See on at least one page.")
+        raise ValueError("Choose a user type, or tick See on at least one page.")
     perms = ["eee_taxi"]
     if any(kept[key] for key in HR_PAGES):
-        perms.append("eee_hr")   # the HR pages' own check (require_permission("eee_hr"))
+        perms.append("eee_hr")
     return perms + [f"{PREFIX}{key}={kept[key]}" for key in PAGE_KEYS]
 
 

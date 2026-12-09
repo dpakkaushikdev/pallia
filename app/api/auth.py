@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import User, UserRole
-from app.services import eee_rights
+from app.models import EeeTaxiUserGroup
+from app.services import eee_rights, eee_user_groups
 from app.schemas import TokenOut, UserCreateIn, UserLoginIn, UserOut, UserUpdateIn, ALL_MODULES
 from app.services.auth import (
     authenticate_user,
@@ -35,16 +36,29 @@ def _checked_password(password: str) -> str:
     return password
 
 
-def _out(user: User) -> UserOut:
-    """The user with their EEE-Taxi rights by page worked out, for the sidebar and the Users page."""
+def _out(user: User, db: Session, groups: dict[str, EeeTaxiUserGroup] | None = None) -> UserOut:
+    """The user with their EEE-Taxi type and rights by page worked out, for the sidebar and the Users page."""
     out = UserOut.model_validate(user)
-    eee = user.role == UserRole.ADMIN or user.business == "eee_taxi"
-    return out.model_copy(update={"rights": eee_rights.rights_of(user) if eee else {}})
+    if user.role == UserRole.ADMIN:
+        return out.model_copy(update={"rights": eee_rights.rights_of(user)})
+    if user.business != "eee_taxi":
+        return out
+    group_id = eee_rights.group_id_of(user.permissions)
+    group = (groups.get(group_id) if groups is not None else db.get(EeeTaxiUserGroup, group_id)) if group_id else None
+    return out.model_copy(update={
+        "rights": eee_rights.rights_of(user, dict(group.rights or {}) if group else None),
+        "group_id": group.id if group else None, "group_name": group.name if group else None,
+        "extra": eee_rights.own_ticks(user.permissions) if eee_rights.has_own_rights(user.permissions) else {},
+    })
 
 
-def _eee_permissions(rights: dict[str, str]) -> list[str]:
+def _eee_permissions(db: Session, rights: dict[str, str] | None, group_id: str | None) -> list[str]:
+    """The stored list of an EEE-Taxi user: a type with the ticks beyond it, or the ticks alone."""
+    group = db.get(EeeTaxiUserGroup, group_id) if group_id else None
+    if group_id and group is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This user type is no longer there. Choose another.")
     try:
-        return eee_rights.to_permissions(rights)
+        return eee_rights.to_permissions(rights or {}, group.id if group else None, group.rights if group else None)
     except ValueError as error:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
 
@@ -80,8 +94,8 @@ def register_user(
         if not allowed:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Choose Pallia or EEE-Taxi for a user account.")
         permissions = [m for m in body.permissions if m in allowed]
-        if business == "eee_taxi" and body.rights is not None:
-            permissions = _eee_permissions(body.rights)
+        if business == "eee_taxi" and (body.rights is not None or body.group_id):
+            permissions = _eee_permissions(db, body.rights, body.group_id)
         if not permissions:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Select at least one module for this business.")
 
@@ -102,7 +116,7 @@ def register_user(
     db.add(user)
     db.commit()
     db.refresh(user)
-    return _out(user)
+    return _out(user, db)
 
 
 @router.post("/login", response_model=TokenOut)
@@ -117,8 +131,8 @@ def login_user(body: UserLoginIn, db: Session = Depends(get_db)) -> TokenOut:
 
 
 @router.get("/me", response_model=UserOut)
-def get_me(current_user: User = Depends(get_current_active_user)) -> UserOut:
-    return _out(current_user)
+def get_me(current_user: User = Depends(get_current_active_user), db: Session = Depends(get_db)) -> UserOut:
+    return _out(current_user, db)
 
 
 class PasswordChangeIn(BaseModel):
@@ -142,7 +156,8 @@ def change_my_password(body: PasswordChangeIn, current_user: User = Depends(get_
 @router.get("/users", response_model=list[UserOut])
 def list_users(current_user: User = Depends(require_admin), db: Session = Depends(get_db)) -> list[UserOut]:
     users = db.scalars(select(User).order_by(User.created_at.desc())).all()
-    return [_out(u) for u in users]
+    groups = {group.id: group for group in eee_user_groups.all_groups(db)}
+    return [_out(u, db, groups) for u in users]
 
 
 @router.patch("/users/{user_id}", response_model=UserOut)
@@ -166,8 +181,11 @@ def update_user(
         allowed = PALLIA_MODULES if business == "pallia" else EEE_MODULES if business == "eee_taxi" else set()
         if not allowed:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Choose Pallia or EEE-Taxi for a user account.")
-        if business == "eee_taxi" and body.rights is not None:
-            user.permissions = _eee_permissions(body.rights)
+        if business == "eee_taxi" and (body.rights is not None or body.group_id is not None):
+            # A type not sent keeps the user's own; their ticks not sent keep what they had beyond it.
+            group_id = eee_rights.group_id_of(user.permissions) if body.group_id is None else body.group_id
+            rights = body.rights if body.rights is not None else eee_rights.own_ticks(user.permissions)
+            user.permissions = _eee_permissions(db, rights, group_id)
         elif body.permissions is not None:
             user.permissions = [m for m in body.permissions if m in allowed]
         elif body.business is not None and body.business != user.business:
@@ -179,7 +197,44 @@ def update_user(
     user.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(user)
-    return _out(user)
+    return _out(user, db)
+
+
+# ── User types of EEE-Taxi: a master an admin keeps (app/services/eee_user_groups.py) ──
+@router.get("/groups")
+def list_groups(_: User = Depends(require_admin), db: Session = Depends(get_db)) -> list[dict]:
+    return eee_user_groups.page(db)
+
+
+def _group_saved(db: Session, data: eee_user_groups.GroupIn, admin: User, group_id: str | None = None) -> dict:
+    try:
+        group = eee_user_groups.save(db, data, admin.email, group_id)
+    except LookupError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+    return eee_user_groups.response(db, group)
+
+
+@router.post("/groups", status_code=status.HTTP_201_CREATED)
+def add_group(data: eee_user_groups.GroupIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)) -> dict:
+    return _group_saved(db, data, admin)
+
+
+@router.put("/groups/{group_id}")
+def change_group(group_id: str, data: eee_user_groups.GroupIn, admin: User = Depends(require_admin),
+                 db: Session = Depends(get_db)) -> dict:
+    return _group_saved(db, data, admin, group_id)
+
+
+@router.delete("/groups/{group_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_group(group_id: str, _: User = Depends(require_admin), db: Session = Depends(get_db)) -> None:
+    try:
+        eee_user_groups.remove(db, group_id)
+    except LookupError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
 
 
 @router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)

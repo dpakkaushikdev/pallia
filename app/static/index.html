@@ -535,6 +535,7 @@
     .um-rights thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
     .um-rights tr.um-grp th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding-top: 10px; }
     .um-rights input { width: auto; margin: 0; accent-color: var(--accent); cursor: pointer; }
+    .um-rights input:disabled { opacity: .5; cursor: not-allowed; }
     .um-rights .linkish { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--accent); cursor: pointer; }
     .um-rights-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
     .perm-check { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--input-border); border-radius: var(--radius-sm); padding: 8px 12px; cursor: pointer; transition: border-color .12s; }
@@ -2399,7 +2400,10 @@
     <div class="tab-pane" id="pane-admin">
       <div class="page-hd">
         <h1>User Management</h1>
-        <button class="btn" onclick="openCreateUserModal()">+ Add User</button>
+        <div style="display:flex;gap:8px;">
+          <button class="btn secondary" onclick="utOpen()" title="Dispatcher, HR, Director, Driver ...: the rights each type of EEE-Taxi user has">User types</button>
+          <button class="btn" onclick="openCreateUserModal()">+ Add User</button>
+        </div>
       </div>
       <div id="usersMessage" class="users-msg" role="status" style="display:none;"></div>
 
@@ -2688,6 +2692,39 @@
   </div>
 </div>
 
+<div id="utModal" class="modal-backdrop hidden" onclick="utClose()">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="utTitle" onclick="event.stopPropagation()" style="max-width:640px;">
+    <div id="utList">
+      <h3 id="utTitle">User types</h3>
+      <p class="modal-sub">Each EEE-Taxi user is of one type and has its rights. Change a type and every user of it changes. A single user can be given more on their own row (Edit on the Users page).</p>
+      <div style="max-height:52vh;overflow:auto;border:1px solid var(--border);border-radius:10px;margin-bottom:14px;">
+        <table class="data-table">
+          <thead><tr><th>Type</th><th>Rights</th><th class="num">Users</th><th><span class="ch-hide">Actions</span></th></tr></thead>
+          <tbody id="utRows"></tbody>
+        </table>
+      </div>
+      <div class="modal-actions">
+        <button class="btn secondary" onclick="utClose()">Close</button>
+        <button class="btn" onclick="utEdit(null)">+ New type</button>
+      </div>
+    </div>
+    <div id="utEdit" class="hidden">
+      <h3 id="utEditTitle">New user type</h3>
+      <p class="modal-sub" id="utUsers"></p>
+      <fieldset><legend>Type</legend><div class="mis-grid">
+        <label>Name<input type="text" id="utName" maxlength="60" autocomplete="off" /></label>
+        <label class="wide">What it is for<input type="text" id="utNote" maxlength="300" autocomplete="off" /></label>
+      </div></fieldset>
+      <fieldset><legend>Rights by page</legend><div class="perm-grid um-rights-on" id="utGrid"></div></fieldset>
+      <div id="utMessage" class="ch-error" role="alert"></div>
+      <div class="modal-actions">
+        <button class="btn secondary" onclick="utView(false)">Back</button>
+        <button class="btn" id="utSave" onclick="utSave()">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="pwModal" class="modal-backdrop hidden" onclick="pwClose()">
   <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="pwTitle" onclick="event.stopPropagation()">
     <h3 id="pwTitle">Change my password</h3>
@@ -2839,6 +2876,12 @@
           <option value="admin">Admin</option>
         </select>
       </div>
+    </div>
+
+    <div id="umTypeRow" class="hidden" style="margin-bottom:14px;">
+      <label class="field" for="umGroup">User type</label>
+      <select id="umGroup" onchange="umGroupChange()"></select>
+      <div class="meta" id="umGroupNote" style="margin-top:4px;"></div>
     </div>
 
     <label class="field" style="margin-bottom:8px;">Module Permissions</label>
@@ -3602,12 +3645,14 @@ async function refreshApiDashboard() {
 // ── User Management ──────────────────────────────────────────────────────────
 async function refreshUsers() {
   try {
+    _umGroups = await api("/api/auth/groups");
+    umGroupOptions();
     const users = await api("/api/auth/users");
     const tbody = $("#usersTable tbody");
     tbody.innerHTML = users.map(u => {
       const perms = u.role === "admin"
         ? `<span class="badge admin">All (Admin)</span>`
-        : u.business === "eee_taxi" ? umRightsSummary(u.rights || {})
+        : u.business === "eee_taxi" ? umRightsSummary(u)
         : (u.permissions || []).map(p => `<span class="badge perm">${rcEsc(p)}</span>`).join(" ") || `<span class="meta">None</span>`;
       const lastLogin = u.last_login ? new Date(u.last_login).toLocaleDateString() : "Never";
       return `<tr>
@@ -3634,12 +3679,13 @@ async function refreshUsers() {
 
 function buildPermGrid(containerId, selected, business, disabled = false) {
   const container = $("#" + containerId);
+  $("#umTypeRow").classList.toggle("hidden", business !== "eee_taxi" || disabled);
   if (!business) {
     container.innerHTML = `<div class="meta" style="grid-column:1/-1;padding:8px 0;">Choose a business to see its available permissions.</div>`;
     return;
   }
   container.classList.toggle("um-rights-on", business === "eee_taxi" && !disabled);
-  if (business === "eee_taxi" && !disabled) { umRightsGrid(container); return; }
+  if (business === "eee_taxi" && !disabled) { umGroupChange(); return; }
   const modules = business === "eee_taxi" ? EEE_MODULES : business === "pallia" ? USER_PALLIA_MODULES : ALL_MODULES;
   container.innerHTML = modules.map(m => `
     <label class="perm-check">
@@ -3663,57 +3709,144 @@ const EEE_PAGES = [
   ["masters.drivers", "Masters", "Driver master"],
 ];
 const EEE_ACTIONS = [["s", "See"], ["a", "Add"], ["e", "Edit"], ["d", "Delete"]];
-let _umRights = {};   // the rights of the user in the pop-up
+let _umRights = {};   // the ticks of the user in the pop-up: what they have beyond their type when they have one
+let _umGroups = [];   // the user types (GET /api/auth/groups)
+let _ut = { id: null, rights: {} };   // the user type being edited
 
-function umRightsSummary(rights) {
-  const seen = EEE_PAGES.filter(([key]) => (rights[key] || "").includes("s"));
-  if (!seen.length) return `<span class="meta">None</span>`;
-  const changes = seen.filter(([key]) => /[aed]/.test(rights[key])).length;
-  return `<span class="badge perm" style="text-transform:none;">EEE-Taxi:${seen.length} of ${EEE_PAGES.length} pages</span> <span class="meta">${changes ? `changes on ${changes}` : "see only"}</span>`;
+function umGroupRights() {
+  const group = _umGroups.find(g => g.id === $("#umGroup").value);
+  return group ? group.rights : {};
 }
 
-function umRightsGrid(container) {
+// One grid for both pop-ups: the user's (ticks from their type are locked) and a user type's.
+const RIGHTS_GRIDS = {
+  umPermGrid: { get: () => _umRights, set: value => { _umRights = value; }, locked: umGroupRights },
+  utGrid: { get: () => _ut.rights, set: value => { _ut.rights = value; }, locked: () => ({}) },
+};
+
+function umRightsSummary(u) {
+  const rights = u.rights || {}, pages = EEE_PAGES.filter(([key]) => (rights[key] || "").includes("s")).length;
+  const changes = EEE_PAGES.filter(([key]) => /[aed]/.test(rights[key] || "")).length;
+  const what = !pages ? "no page yet" : `${pages} of ${EEE_PAGES.length} pages, ${changes ? `changes on ${changes}` : "see only"}`;
+  if (u.group_name) {
+    const more = Object.keys(u.extra || {}).length;
+    return `<span class="badge perm" style="text-transform:none;">${rcEsc(u.group_name)}</span>${more ? ` <span class="badge" style="text-transform:none;">+ more on ${more}</span>` : ""} <span class="meta">${what}</span>`;
+  }
+  return pages ? `<span class="badge" style="text-transform:none;">No type</span> <span class="meta">${what}</span>` : `<span class="meta">None</span>`;
+}
+
+function rightsGrid(id) {
+  const grid = RIGHTS_GRIDS[id], have = grid.get(), locked = grid.locked();
+  const typed = Object.values(locked).some(Boolean) || (id === "umPermGrid" && $("#umGroup").value);
   let group = "";
   const rows = EEE_PAGES.map(([key, grp, label]) => {
     const head = grp !== group ? `<tr class="um-grp"><th colspan="5">${rcEsc(grp)}</th></tr>` : "";
     group = grp;
-    const have = _umRights[key] || "";
-    return `${head}<tr><td>${rcEsc(label)}</td>${EEE_ACTIONS.map(([act, word]) =>
-      `<td><input type="checkbox" data-page="${key}" data-act="${act}" aria-label="${rcEsc(`${label}: ${word}`)}" ${have.includes(act) ? "checked" : ""} onchange="umRightTick(this)"></td>`).join("")}</tr>`;
+    return `${head}<tr><td>${rcEsc(label)}</td>${EEE_ACTIONS.map(([act, word]) => {
+      const fromType = (locked[key] || "").includes(act);
+      const state = fromType ? 'checked disabled title="From the user type"' : (have[key] || "").includes(act) ? "checked" : "";
+      return `<td><input type="checkbox" data-page="${key}" data-act="${act}" aria-label="${rcEsc(`${label}: ${word}`)}" ${state} onchange="rightsTick('${id}', this)"></td>`;
+    }).join("")}</tr>`;
   }).join("");
-  container.innerHTML = `<div class="um-rights-tools">Quick set:
-      <button type="button" class="btn secondary xs" onclick="umRightsAll('s')">See all</button>
-      <button type="button" class="btn secondary xs" onclick="umRightsAll('sae')">See, add, edit all</button>
-      <button type="button" class="btn secondary xs" onclick="umRightsAll('saed')">Everything</button>
-      <button type="button" class="btn secondary xs" onclick="umRightsAll('')">Clear</button></div>
+  const quick = [["s", "See all"], ["sae", "See, add, edit all"], ["saed", "Everything"], ["", "Clear"]].map(([acts, word]) =>
+    `<button type="button" class="btn secondary xs" onclick="rightsAll('${id}', '${acts}')">${word}</button>`).join("");
+  $("#" + id).innerHTML = `<div class="um-rights-tools">Quick set: ${quick}</div>
     <table class="um-rights"><thead><tr><th>Page</th>${EEE_ACTIONS.map(([act, word]) =>
-      `<th><button type="button" class="linkish" onclick="umRightsColumn('${act}')" title="Tick or untick the whole column">${word}</button></th>`).join("")}</tr></thead>
+      `<th><button type="button" class="linkish" onclick="rightsColumn('${id}', '${act}')" title="Tick or untick the whole column">${word}</button></th>`).join("")}</tr></thead>
     <tbody>${rows}</tbody></table>
-    <p class="meta">Add, Edit or Delete ticks See too: a page that cannot be seen cannot be changed.</p>`;
+    <p class="meta">${typed ? "Grey ticks come from the user type and are changed there, for everyone of that type. Tick more here to give this one user extra rights. " : ""}Add, Edit or Delete ticks See too: a page that cannot be seen cannot be changed.</p>`;
 }
 
-function umRightsRead() {
+// The ticks that can be changed here (the locked ones belong to the user type).
+function rightsRead(id) {
   const rights = {};
-  $$("#umPermGrid input[data-page]").forEach(box => { if (box.checked) rights[box.dataset.page] = (rights[box.dataset.page] || "") + box.dataset.act; });
+  $$(`#${id} input[data-page]:not(:disabled)`).forEach(box => { if (box.checked) rights[box.dataset.page] = (rights[box.dataset.page] || "") + box.dataset.act; });
   return rights;
 }
 
-function umRightTick(box) {
-  const row = [...$$(`#umPermGrid input[data-page="${box.dataset.page}"]`)];
+function rightsTick(id, box) {
+  const row = [...$$(`#${id} input[data-page="${box.dataset.page}"]`)];
   if (box.checked && box.dataset.act !== "s") row.find(b => b.dataset.act === "s").checked = true;
-  if (!box.checked && box.dataset.act === "s") row.forEach(b => { b.checked = false; });
-  _umRights = umRightsRead();
+  if (!box.checked && box.dataset.act === "s") row.forEach(b => { if (!b.disabled) b.checked = false; });
+  RIGHTS_GRIDS[id].set(rightsRead(id));
 }
 
-function umRightsAll(acts) {
-  _umRights = Object.fromEntries(EEE_PAGES.map(([key]) => [key, acts]));
-  umRightsGrid($("#umPermGrid"));
+function rightsAll(id, acts) {
+  RIGHTS_GRIDS[id].set(Object.fromEntries(EEE_PAGES.map(([key]) => [key, acts])));
+  rightsGrid(id);
 }
 
-function umRightsColumn(act) {
-  const boxes = [...$$(`#umPermGrid input[data-act="${act}"]`)];
+function rightsColumn(id, act) {
+  const boxes = [...$$(`#${id} input[data-act="${act}"]:not(:disabled)`)];
   const on = !boxes.every(b => b.checked);
-  boxes.forEach(b => { b.checked = on; umRightTick(b); });
+  boxes.forEach(b => { b.checked = on; rightsTick(id, b); });
+}
+
+// The user's type: its rights show as locked ticks, and the user's own ticks stay on top of them.
+function umGroupOptions() {
+  const select = $("#umGroup"), was = select.value;
+  select.innerHTML = `<option value="">No type: only the ticks below</option>` +
+    _umGroups.map(g => `<option value="${rcEsc(g.id)}">${rcEsc(g.name)}</option>`).join("");
+  select.value = _umGroups.some(g => g.id === was) ? was : "";
+}
+function umGroupChange() {
+  const group = _umGroups.find(g => g.id === $("#umGroup").value);
+  $("#umGroupNote").textContent = group ? (group.note || "") : "This user has only the pages ticked below.";
+  rightsGrid("umPermGrid");
+}
+
+// ── User types: the master (app/services/eee_user_groups.py) ───────────────
+async function utLoad() {
+  _umGroups = await api("/api/auth/groups");
+  umGroupOptions();
+  $("#utRows").innerHTML = _umGroups.map(g => {
+    const pages = EEE_PAGES.filter(([key]) => g.rights[key]).length, changes = EEE_PAGES.filter(([key]) => /[aed]/.test(g.rights[key] || "")).length;
+    return `<tr><td><b>${rcEsc(g.name)}</b><span class="hr-sub">${rcEsc(g.note || "")}</span></td>
+      <td>${pages ? `${pages} of ${EEE_PAGES.length} pages, ${changes ? `changes on ${changes}` : "see only"}` : "No page yet"}</td>
+      <td class="num">${g.users}</td>
+      <td style="white-space:nowrap;"><button type="button" class="btn secondary xs" onclick="utEdit(this.dataset.id)" data-id="${rcEsc(g.id)}">Edit</button>
+        <button type="button" class="btn secondary xs" onclick="utRemove(this.dataset.id)" data-id="${rcEsc(g.id)}" ${g.users ? 'disabled title="Users are of this type: move them first"' : ""}>Delete</button></td></tr>`;
+  }).join("") || '<tr><td colspan="4" class="hr-empty">No user type yet.</td></tr>';
+}
+function utView(editing) {
+  $("#utList").classList.toggle("hidden", editing);
+  $("#utEdit").classList.toggle("hidden", !editing);
+  $("#utMessage").textContent = "";
+}
+async function utOpen() {
+  $("#utModal").classList.remove("hidden");
+  utView(false);
+  try { await utLoad(); } catch (e) { $("#utRows").innerHTML = `<tr><td colspan="4" class="ch-error">${rcEsc(e.message)}</td></tr>`; }
+}
+function utClose() { $("#utModal").classList.add("hidden"); refreshUsers(); }
+function utEdit(id) {
+  const group = _umGroups.find(g => g.id === id);
+  _ut = { id: group ? group.id : null, rights: { ...(group ? group.rights : {}) } };
+  $("#utEditTitle").textContent = group ? `User type: ${group.name}` : "New user type";
+  $("#utName").value = group ? group.name : "";
+  $("#utNote").value = group ? group.note : "";
+  $("#utUsers").textContent = group && group.users ? `${group.users} user${group.users === 1 ? " is" : "s are"} of this type: a change here reaches ${group.users === 1 ? "them" : "all of them"} at once.` : "";
+  rightsGrid("utGrid");
+  utView(true);
+  $("#utName").focus();
+}
+async function utSave() {
+  const name = $("#utName").value.trim();
+  if (name.length < 2) { $("#utMessage").textContent = "Give the type a name."; return; }
+  $("#utSave").disabled = true;
+  try {
+    await api(_ut.id ? `/api/auth/groups/${_ut.id}` : "/api/auth/groups", { method: _ut.id ? "PUT" : "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, note: $("#utNote").value.trim() || null, rights: rightsRead("utGrid") }) });
+    await utLoad();
+    utView(false);
+  } catch (e) { $("#utMessage").textContent = e.message; }
+  finally { $("#utSave").disabled = false; }
+}
+async function utRemove(id) {
+  const group = _umGroups.find(g => g.id === id);
+  if (!group || !confirm(`Delete the user type ${group.name}?`)) return;
+  try { await api(`/api/auth/groups/${id}`, { method: "DELETE" }); await utLoad(); }
+  catch (e) { alert(e.message); }
 }
 
 // Any user changes their own password (a new user replaces the temporary one an admin gave).
@@ -3782,6 +3915,7 @@ function openCreateUserModal() {
   $("#umRole").value = "user";
   $("#umBusiness").value = ""; $("#umBusiness").disabled = false; $("#umBusinessBoth").hidden = true;
   _umRights = {};
+  $("#umGroup").value = "";
   buildPermGrid("umPermGrid", [], "");
   $("#userModalError").textContent = "";
   $("#userModal").classList.remove("hidden");
@@ -3803,7 +3937,9 @@ function openEditUserModal(u) {
   $("#umBusiness").value = business;
   $("#umBusiness").disabled = u.role === "admin";
   $("#umBusinessBoth").hidden = u.role !== "admin";
-  _umRights = { ...(u.rights || {}) };
+  // Of a type: the ticks beyond it. Of none: all the user's rights (the old ticks too, turned into ticks by page).
+  _umRights = { ...((u.group_id ? u.extra : u.rights) || {}) };
+  $("#umGroup").value = u.group_id || "";
   buildPermGrid("umPermGrid", u.permissions || [], business, u.role === "admin");
   $("#userModalError").textContent = "";
   $("#userModal").classList.remove("hidden");
@@ -3819,21 +3955,22 @@ async function saveUserModal() {
   const password = $("#umPassword").value;
   const role = $("#umRole").value;
   const business = role === "admin" ? "both" : $("#umBusiness").value;
-  const eeeRights = business === "eee_taxi" && role !== "admin" ? umRightsRead() : null;
-  const permissions = eeeRights ? (Object.keys(eeeRights).length ? ["eee_taxi"] : []) : getSelectedPerms("umPermGrid");
+  const eeeRights = business === "eee_taxi" && role !== "admin" ? rightsRead("umPermGrid") : null;
+  const groupId = eeeRights ? $("#umGroup").value : "";
+  const permissions = eeeRights ? (groupId || Object.keys(eeeRights).length ? ["eee_taxi"] : []) : getSelectedPerms("umPermGrid");
   $("#userModalError").textContent = "";
   if (!business) { $("#userModalError").textContent = "Choose Pallia Trans or EEE-Taxi first."; return; }
-  if (role !== "admin" && !permissions.length) { $("#userModalError").textContent = eeeRights ? "Tick See on at least one page." : "Select at least one permission for this business."; return; }
+  if (role !== "admin" && !permissions.length) { $("#userModalError").textContent = eeeRights ? "Choose a user type, or tick See on at least one page." : "Select at least one permission for this business."; return; }
   try {
     if (isEdit) {
       const body = { full_name: fullName || null, permissions, business };
-      if (eeeRights) body.rights = eeeRights;
+      if (eeeRights) { body.rights = eeeRights; body.group_id = groupId; }
       if (password) body.password = password;
       await api(`/api/auth/users/${id}`, { method: "PATCH", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body) });
     } else {
       if (!email) { $("#userModalError").textContent = "Email is required."; return; }
       if (!password) { $("#userModalError").textContent = "Password is required."; return; }
-      await api("/api/auth/register", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ email, full_name: fullName || null, password, role, permissions, business, ...(eeeRights ? { rights: eeeRights } : {}) }) });
+      await api("/api/auth/register", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ email, full_name: fullName || null, password, role, permissions, business, ...(eeeRights ? { rights: eeeRights, group_id: groupId || null } : {}) }) });
     }
     closeUserModal();
     // The password is repeated exactly as it was sent, so the admin can read it or copy it for the user.

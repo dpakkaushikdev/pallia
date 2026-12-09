@@ -103,6 +103,7 @@ class UserCreateIn(BaseModel):
     permissions: list[str] = Field(default_factory=list)
     business: Literal["pallia", "eee_taxi", "both"] = "pallia"
     rights: dict[str, str] | None = None   # EEE-Taxi: page -> "saed" (app/services/eee_rights.py)
+    group_id: str | None = None            # EEE-Taxi user type; with one, rights are the ticks beyond it
 
 
 class UserLoginIn(BaseModel):
@@ -117,6 +118,7 @@ class UserUpdateIn(BaseModel):
     password: str | None = None
     business: Literal["pallia", "eee_taxi", "both"] | None = None
     rights: dict[str, str] | None = None
+    group_id: str | None = None   # "" takes the user out of their type
 
 
 class UserOut(BaseModel):
@@ -129,6 +131,9 @@ class UserOut(BaseModel):
     business: str = "pallia"
     permissions: list[str] = Field(default_factory=list)
     rights: dict[str, str] = Field(default_factory=dict)   # EEE-Taxi page -> actions, worked out (eee_rights.rights_of)
+    group_id: str | None = None      # the user's EEE-Taxi type
+    group_name: str | None = None
+    extra: dict[str, str] = Field(default_factory=dict)   # the user's own ticks (beyond the type when they have one)
     is_active: bool
     last_login: datetime | None = None
     created_at: datetime

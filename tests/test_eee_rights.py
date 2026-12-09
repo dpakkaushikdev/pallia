@@ -137,3 +137,60 @@ def test_admin_sets_rights_and_user_changes_password(client, admin):
     ok = client.post("/api/auth/me/password", headers=user, json={"current_password": "Password123", "new_password": "NewPass123"})
     assert ok.status_code == 204
     _login(client, "rights-change@test.com", "NewPass123")
+
+
+# ── User types: a type's rights, with the user's own ticks on top ──────────
+def test_own_ticks_add_to_the_type_and_never_take_away():
+    group = {"mis.trips": "sae", "ops.debit_credit": "s"}
+    perms = r.to_permissions({"mis.trips": "s", "ops.debit_credit": "sa", "maint.challan": "s"}, "g1", group)
+    assert "g:g1" in perms and "r:ops.debit_credit=a" in perms and "r:maint.challan=s" in perms
+    assert not any(item.startswith("r:mis.trips") for item in perms)      # nothing beyond the type there
+    got = r.rights_of(_user(perms), group)
+    assert got["mis.trips"] == "sae" and got["ops.debit_credit"] == "sa" and got["maint.challan"] == "s"
+    assert r.to_permissions({}, "g1", {}) == ["eee_taxi", "g:g1"]           # a type alone is enough, even an empty one
+
+
+def _group(client, admin, name):
+    return next(g for g in client.get("/api/auth/groups", headers=admin).json() if g["name"] == name)
+
+
+def test_types_master_starts_with_the_users_types(client, admin):
+    names = {g["name"] for g in client.get("/api/auth/groups", headers=admin).json()}
+    assert {"Dispatcher", "Director", "HR", "Guard", "Driver", "Maintenance", "Office staff"} <= names
+    assert _group(client, admin, "Driver")["rights"]["mis.trips"] == ""
+
+
+def test_user_of_a_type_and_one_given_more(client, admin):
+    dispatcher = _group(client, admin, "Dispatcher")
+    made = client.post("/api/auth/register", headers=admin, json={
+        "email": "type-plain@test.com", "password": "Password123", "business": "eee_taxi", "group_id": dispatcher["id"]})
+    assert made.status_code == 201, made.text
+    assert made.json()["group_name"] == "Dispatcher" and made.json()["extra"] == {}
+    more = client.post("/api/auth/register", headers=admin, json={
+        "email": "type-more@test.com", "password": "Password123", "business": "eee_taxi",
+        "group_id": dispatcher["id"], "rights": {"maint.challan": "sa"}}).json()
+    assert more["extra"] == {"maint.challan": "sa"} and more["rights"]["mis.trips"] == "sae"
+    plain, extra = _login(client, "type-plain@test.com"), _login(client, "type-more@test.com")
+    assert client.get("/api/eee-taxi/challans", headers=plain).status_code == 403
+    assert client.get("/api/eee-taxi/challans", headers=extra).status_code == 200
+
+
+def test_changing_a_type_changes_its_users(client, admin):
+    made = client.post("/api/auth/groups", headers=admin, json={"name": "Night desk", "rights": {"mis.trips": "s"}})
+    assert made.status_code == 201, made.text
+    gid = made.json()["id"]
+    assert client.post("/api/auth/groups", headers=admin, json={"name": "night desk"}).status_code == 400   # the name is taken
+    client.post("/api/auth/register", headers=admin, json={
+        "email": "type-night@test.com", "password": "Password123", "business": "eee_taxi", "group_id": gid})
+    user = _login(client, "type-night@test.com")
+    assert client.get("/api/eee-taxi/hr/attendance?date_from=2026-11-01&date_to=2026-11-02", headers=user).status_code == 403
+    changed = client.put(f"/api/auth/groups/{gid}", headers=admin, json={"name": "Night desk", "rights": {"mis.trips": "s", "hr.attendance": "s"}})
+    assert changed.status_code == 200 and changed.json()["users"] == 1
+    assert client.get("/api/auth/me", headers=user).json()["rights"]["hr.attendance"] == "s"
+    assert client.get("/api/eee-taxi/hr/attendance?date_from=2026-11-01&date_to=2026-11-02", headers=user).status_code != 403
+    assert client.delete(f"/api/auth/groups/{gid}", headers=admin).status_code == 400       # a user is of this type
+    uid = client.get("/api/auth/me", headers=user).json()["id"]
+    moved = client.patch(f"/api/auth/users/{uid}", headers=admin, json={"business": "eee_taxi", "group_id": _group(client, admin, "Guard")["id"]})
+    assert moved.json()["group_name"] == "Guard" and moved.json()["rights"]["mis.trips"] == ""
+    assert client.delete(f"/api/auth/groups/{gid}", headers=admin).status_code == 204
+    assert client.get("/api/auth/groups", headers=user).status_code == 403                 # the master is the admin's

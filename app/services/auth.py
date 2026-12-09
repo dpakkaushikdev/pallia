@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db
 from app.models import User, UserRole
+from app.services import eee_rights
 
 pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
@@ -107,6 +108,8 @@ def require_permission(module: str):
         if module in {"billing", "tracking", "accounts", "others"} and current_user.business == "eee_taxi":
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account belongs to EEE-Taxi, not Pallia.")
         perms = current_user.permissions or []
+        if module == "eee_hr" and "eee_taxi" in perms and eee_rights.has_own_rights(perms):
+            return current_user   # rights by page: check_eee_right decides, page by page (a type can gain HR later)
         if module not in perms:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -140,7 +143,7 @@ def check_eee_right(request: Request, current_user: User = Depends(get_current_a
                     db: Session = Depends(get_db)) -> None:
     """Every EEE-Taxi request: the user needs the right on its page (app/services/eee_rights.py)."""
     from app.models import EeeTaxiDriverEntry
-    from app.services import eee_rights
+    from app.services import eee_user_groups
 
     if current_user.role == UserRole.ADMIN:
         return
@@ -156,5 +159,5 @@ def check_eee_right(request: Request, current_user: User = Depends(get_current_a
     if need is None:
         return
     pages, act = need
-    if not eee_rights.allowed(eee_rights.rights_of(current_user), pages, act):
+    if not eee_rights.allowed(eee_user_groups.rights_for(db, current_user), pages, act):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=eee_rights.refusal(pages, act))

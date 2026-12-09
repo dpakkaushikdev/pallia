@@ -825,3 +825,18 @@ class EeeTaxiSalaryAdjustment(Base):
     remark: Mapped[str] = mapped_column(String(500))
     adjusted_by: Mapped[str] = mapped_column(String(255))
     adjusted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EeeTaxiUserGroup(Base):
+    """A user type of EEE-Taxi (the user, 9 Dec 2026): Dispatcher, HR, Director, Driver, ... with its rights by
+    page (page -> "saed"). A user belongs to one type (``g:<id>`` in their permissions) and can be given more
+    on top. ``app.services.eee_user_groups``."""
+    __tablename__ = "eee_taxi_user_groups"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    name: Mapped[str] = mapped_column(String(60), unique=True)
+    note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    rights: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
