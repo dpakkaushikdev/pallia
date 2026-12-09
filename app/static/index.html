@@ -700,6 +700,8 @@
     .hr-sum.total {border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
     .hr-sum.check b {color:var(--warn);}
     .hr-sum small {display:block;margin-top:2px;font-size:11px;color:var(--muted);}
+    .hr-topscroll {overflow-x:auto;overflow-y:hidden;height:16px;margin-bottom:4px;}
+    .hr-topscroll > div {height:1px;}
     .mis-loading .hr-sum b {opacity:.35;}
     :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) .hr-tools {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;}
     :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) .hr-tools input[type="search"] {width:260px;}
@@ -1593,6 +1595,7 @@
         <span class="meta">Use the arrow beside a column heading to filter or sort, as in Excel. The Excel download always has everyone.</span>
       </div>
       <div class="mis-tablebox" id="hrTableBox">
+        <div class="hr-topscroll" id="hrTopScroll" aria-hidden="true"><div></div></div>
         <div class="ed-table-wrap">
           <table class="data-table">
             <thead><tr id="hrHead"></tr></thead>
@@ -2829,7 +2832,7 @@
 <script src="/static/eee_mis.js?v=20261208-10"></script>
 <script src="/static/eee_capgemini.js?v=20261208-1"></script>
 <script src="/static/eee_hr_filter.js?v=20261209-1"></script>
-<script src="/static/eee_hr.js?v=20261209-4"></script>
+<script src="/static/eee_hr.js?v=20261209-5"></script>
 <script src="/static/eee_hr_attendance.js?v=20261204-1"></script>
 <script src="/static/eee_challans.js?v=20261204-2"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>

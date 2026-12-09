@@ -338,6 +338,7 @@ function hrRender() {
   ].map(([cls, label, value, sub]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b>${sub ? `<small>${sub}</small>` : ""}</div>`).join("");
   $("#hrCount").textContent = rows.length === sheet.rows.length ? `${rows.length} people` : `${rows.length} of ${sheet.rows.length} people`;
   $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="40" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
+  hrTopScroll();
   hrFilterMarks();
 }
 
@@ -448,4 +449,22 @@ async function hrOpenSalaryProof(id, button) {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch (error) { if (tab) tab.close(); hrSay(error.message); }
   finally { button.disabled = false; }
+}
+
+// A scrollbar above the salary table, moving with the table's own, so it can be scrolled
+// left and right without going to the bottom of the page (the user, 9 Dec 2026).
+function hrTopScroll() {
+  const top = $("#hrTopScroll"), wrap = $("#hrTableBox .ed-table-wrap");
+  if (!top || !wrap) return;
+  top.firstElementChild.style.width = `${wrap.scrollWidth}px`;
+  top.hidden = wrap.clientWidth > 0 && wrap.scrollWidth <= wrap.clientWidth;
+  if (top.dataset.bound) return;
+  top.dataset.bound = "1";
+  let syncing = false;
+  const follow = (from, to) => () => { if (syncing) { syncing = false; return; } syncing = true; to.scrollLeft = from.scrollLeft; };
+  top.addEventListener("scroll", follow(top, wrap));
+  wrap.addEventListener("scroll", follow(wrap, top));
+  const watch = new ResizeObserver(hrTopScroll);   // also when the page is shown or the columns change
+  watch.observe(wrap);
+  watch.observe(wrap.querySelector("table"));
 }
