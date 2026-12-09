@@ -362,7 +362,7 @@ def test_totals_add_up_and_a_range_across_two_months_is_refused():
                          NOV_1, NOV_30, date(2026, 12, 1))
 
     assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "ot_pay": 0, "revenue_share": 0, "quality": 0, "senior": 0, "top": 0,
-                               "incentive": 3000, "total": 33000, "challan_debit": 0, "debit": 0, "credit": 0, "debit_penalty": 0, "debit_operation_advance": 0, "salary_advance": 0,
+                               "incentive": 3000, "hr_grant": 0, "hr_grant_drivers": 0, "total": 33000, "challan_debit": 0, "debit": 0, "credit": 0, "debit_penalty": 0, "debit_operation_advance": 0, "salary_advance": 0,
                                "maintenance_debit": 0, "uniform_debit": 0, "arrear": 0, "cash_mmt": 0, "cash_uber": 0,
                                "cash_rapido": 0, "room_charge": 0, "net_pay": 33000, "to_check": 0,
                                "missed_punches": 0}
@@ -833,3 +833,61 @@ def test_salary_advance_and_maintenance_debit_are_columns_of_their_own_beside_th
     assert row["uniform_debit_list"] == "Uniform & Kit (1600)"
     assert row["net_pay"] == row["total"] - 470 - 2500 - 3000 - 1600 - 900 - 700 - 300 + 600 + 150
 
+
+
+# ---- HR grants of the attendance incentive (the user, 9 Dec 2026) ----
+
+GRANT = {"remark": "24 of 26 days, revenue done, approved by HR", "by": "hr@test.com", "at": "2026-12-09T10:00"}
+
+
+def test_an_hr_grant_pays_a_missed_attendance_incentive_and_the_quality_incentive_follows():
+    driver = _driver()
+    attendance = _attendance(present=24)
+    plain = salary_sheet([attendance], [driver], SHIFTS, NOV_1, NOV_30, date(2026, 12, 1), challans={})
+    granted = salary_sheet([attendance], [driver], SHIFTS, NOV_1, NOV_30, date(2026, 12, 1), challans={},
+                           grants={"EEEDVK9001": GRANT})
+    [before], [after] = plain["rows"], granted["rows"]
+
+    assert (before["incentive_status"], before["incentive"], before["quality"], before["can_grant"]) == ("Not earned", 0, 0, True)
+    assert (after["incentive_status"], after["incentive"], after["quality"]) == ("Earned", 3000, 2000)
+    assert "Granted by HR" in after["incentive_note"] and GRANT["remark"] in after["incentive_grant_text"]
+    assert after["total"] == before["total"] + 5000
+    assert (granted["totals"]["hr_grant"], granted["totals"]["hr_grant_drivers"]) == (3000, 1)
+
+
+def test_a_grant_does_not_beat_a_challan_and_changes_nothing_for_a_driver_who_earned_it():
+    challan = {"id": "c1", "offence": "Red light", "amount": 1000}
+    [short] = salary_sheet([_attendance(present=24)], [_driver()], SHIFTS, NOV_1, NOV_30, date(2026, 12, 1),
+                           challans={"EEEDVK9001": [challan]}, grants={"EEEDVK9001": GRANT})["rows"]
+    [full] = salary_sheet([_attendance(present=26)], [_driver()], SHIFTS, NOV_1, NOV_30, date(2026, 12, 1),
+                          challans={}, grants={"EEEDVK9001": GRANT})["rows"]
+
+    assert (short["incentive"], short["quality"]) == (3000, 0)
+    assert full["incentive_grant"] is None and full["incentive_note"] == "26 of 26 days"
+
+
+def test_hr_grants_and_withdraws_with_a_remark_and_the_grant_outlives_a_new_read_of_truein(client):
+    from app.models import EeeTaxiSalaryGrant
+    with SessionLocal() as db:
+        db.query(EeeTaxiSalaryGrant).delete()
+        db.commit()
+    hr, billing = _headers(client, "salary-hr@test.com"), _headers(client, "salary-billing@test.com", permissions=("eee_taxi",))
+    body = {"month": "2026-11", "truein_id": "EEED/VK/9001", "remark": "Short by 2 days, revenue target met"}
+    month = {"from": "2026-11-01", "to": "2026-11-30"}
+
+    no_remark = client.post(f"{HR}/grants", json={**body, "remark": ""}, headers=hr)
+    not_hr = client.post(f"{HR}/grants", json=body, headers=billing)
+    this_month = client.post(f"{HR}/grants", json={**body, "month": "2099-01"}, headers=hr)
+    made = client.post(f"{HR}/grants", json=body, headers=hr)
+    first = client.get(HR, params=month, headers=hr).json()
+    again = client.get(HR, params=month, headers=hr).json()   # Truein read again: the grant stays
+    gone = client.post(f"{HR}/grants/withdraw", json=body, headers=hr)
+    after = client.get(HR, params=month, headers=hr).json()
+
+    assert no_remark.status_code == 400 and "remark" in no_remark.json()["detail"]
+    assert not_hr.status_code == 403 and this_month.status_code == 400
+    assert made.status_code == 200, made.text
+    for sheet in (first, again):
+        assert sheet["rows"][0]["incentive"] == 3000 and sheet["totals"]["hr_grant"] == 3000
+        assert "revenue target met" in sheet["rows"][0]["incentive_grant_text"]
+    assert gone.status_code == 200 and after["rows"][0]["incentive"] == 0 and after["totals"]["hr_grant"] == 0

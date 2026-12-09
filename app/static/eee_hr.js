@@ -120,7 +120,55 @@ function hrIncentiveCell(row) {
   const cls = row.incentive_status.toLowerCase().replace(/ /g, "-");
   const amount = row.incentive_status === "Earned" ? ` <b>${hrMoney(row.incentive)}</b>` : "";
   const later = row.incentive_status === "On track" ? ` for ${hrMoney(row.incentive_if_earned)}` : "";
-  return `<span class="hr-pill ${cls}">${hrEsc(row.incentive_status)}${later}</span>${amount}<span class="hr-sub">${hrEsc(row.incentive_note)}</span>`;
+  const granted = row.incentive_grant ? ' <span class="hr-pill hr-granted">Granted by HR</span>' : "";
+  return `<span class="hr-pill ${cls}">${hrEsc(row.incentive_status)}${later}</span>${granted}${amount}<span class="hr-sub">${hrEsc(row.incentive_note)}</span>${hrGrantButton(row)}`;
+}
+
+// HR's grant of a missed attendance incentive (the user, 9 Dec 2026): on HR's judgment, with a remark for all
+// to see. Offered on a whole month that is over and not submitted; kept apart from Truein, so it stays.
+function hrGrantOpenMonth() { const sheet = _hr.sheet; return !!sheet && !sheet.submission && !!sheet.can_submit; }
+
+function hrGrantButton(row) {
+  if (!hrGrantOpenMonth()) return "";
+  const id = hrEsc(row.truein_id), name = hrEsc(row.name);
+  if (row.incentive_grant) {
+    return ` <button type="button" class="btn secondary xs" onclick="hrGrantOpen(this.dataset.id)" data-id="${id}" aria-label="Change or withdraw the grant of ${name}">Change grant</button>`;
+  }
+  return row.can_grant ? ` <button type="button" class="btn secondary xs" onclick="hrGrantOpen(this.dataset.id)" data-id="${id}" aria-label="Grant the attendance incentive to ${name}">Grant</button>` : "";
+}
+
+function hrGrantOpen(trueinId) {
+  const row = _hr.sheet && _hr.sheet.rows.find(found => found.truein_id === trueinId);
+  if (!row) return;
+  _hr.granting = row;
+  $("#hrGrantTitle").textContent = `Grant the attendance incentive: ${row.name}`;
+  $("#hrGrantWhat").textContent = `${hrMonthText(_hr.sheet.from.slice(0, 7))}: ${row.present_days} of ${row.target_days} days present. `
+    + `Granting pays the attendance incentive of ${hrMoney(row.incentive_if_earned)}; the quality incentive then follows its own rules (no challan, no penalty).`;
+  $("#hrGrantRemark").value = row.incentive_grant ? row.incentive_grant.remark : "";
+  $("#hrGrantWithdraw").classList.toggle("hidden", !row.incentive_grant);
+  $("#hrGrantMessage").textContent = "";
+  $("#hrGrantModal").classList.remove("hidden");
+  $("#hrGrantRemark").focus();
+}
+
+function hrGrantClose() { $("#hrGrantModal").classList.add("hidden"); _hr.granting = null; }
+
+async function hrGrantSend(withdraw) {
+  const row = _hr.granting, remark = $("#hrGrantRemark").value.trim(), say = text => { $("#hrGrantMessage").textContent = text || ""; };
+  if (!row) return;
+  if (!withdraw && remark.length < 5) { say("Write why the incentive is granted: everyone sees the remark."); return; }
+  if (withdraw && !window.confirm(`Withdraw the grant of ${row.name}? The attendance incentive goes back to Not earned.`)) return;
+  const buttons = document.querySelectorAll("#hrGrantModal button");
+  buttons.forEach(button => { button.disabled = true; });
+  try {
+    await api(`/api/eee-taxi/hr/salary/grants${withdraw ? "/withdraw" : ""}`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ month: _hr.sheet.from.slice(0, 7), truein_id: row.truein_id, remark }) });
+    const name = row.name;
+    hrGrantClose();
+    await hrLoad();
+    hrSay(withdraw ? `Grant of ${name} withdrawn.` : `Attendance incentive granted to ${name}. It stays for the month, whenever the sheet is read again.`, true);
+  } catch (error) { say(error.message); }
+  finally { buttons.forEach(button => { button.disabled = false; }); }
 }
 
 // The quality and the senior driver incentive: earned or not, the amount, and why in a line.
@@ -205,6 +253,7 @@ function hrRender() {
     ["", "Overtime (OT)", hrMoney(totals.ot_pay)],
     ["", "Share of Trip Fare", hrMoney(totals.revenue_share)],
     ["", sheet.full_month ? "Attendance incentive" : "Attendance incentive (whole month only)", hrMoney(totals.incentive)],
+    [totals.hr_grant ? "check" : "", `HR grants${totals.hr_grant_drivers ? ` (${totals.hr_grant_drivers} drivers)` : ""}`, hrMoney(totals.hr_grant || 0)],
     ["", sheet.full_month ? "Quality incentive" : "Quality incentive (whole month only)", hrMoney(totals.quality)],
     ["", sheet.full_month ? "Senior driver incentive" : "Senior driver incentive (whole month only)", hrMoney(totals.senior)],
     ["", sheet.full_month ? "Top revenue incentive" : "Top revenue incentive (whole month only)", hrMoney(totals.top)],

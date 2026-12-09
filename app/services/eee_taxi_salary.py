@@ -96,7 +96,7 @@ EXCEL_COLUMNS = [
     ("attendance_pay", "Pay for hours"), ("ot_hours", "OT hours"), ("ot_pay", "OT pay"),
     ("mis_trips", "Trips in the MIS"), ("trip_fare", "Trip Fare in the MIS"),
     ("share_percent", "Share %"), ("revenue_share", "Share of Trip Fare"), ("incentive_status", "Attendance incentive"),
-    ("incentive", "Attendance incentive amount"), ("challans", "Challans debited in the month"),
+    ("incentive", "Attendance incentive amount"), ("incentive_grant_text", "HR grant"), ("challans", "Challans debited in the month"),
     ("penalties", "Penalties against the quality incentive"),
     ("quality_status", "Quality incentive"), ("quality", "Quality incentive amount"),
     ("senior_status", "Senior driver incentive"), ("senior", "Senior driver incentive amount"),
@@ -400,7 +400,8 @@ def _with_debits(row: dict, debits: list[dict], entries: list[dict]) -> dict:
 
 def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, int], start: date, end: date,
          full_month: bool, running_today: bool, missed: list[dict], revenue: dict | None,
-         challans: list[dict] | None, penalties: list[dict] | tuple = ()) -> dict:
+         challans: list[dict] | None, penalties: list[dict] | tuple = (), grant: dict | None = None) -> dict:
+    """``grant``: HR's grant of the month's attendance incentive (``eee_taxi_salary_grants``), or None."""
     truein_id = str(attendance.get("emp_id") or "").strip()
     department = str(attendance.get("department") or "").strip() or (driver.department if driver else "")
     group, notes, hour_notes = group_of(truein_id, department), [], []
@@ -454,6 +455,7 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
         "month_hours": target * hours, "base_salary": None, "hour_rate": None, "hours_due": None, "hours_paid": None,
         "hours_short": None, "attendance_pay": None, "ot_hours": None, "ot_pay": None,
         "incentive_status": "", "incentive_note": "", "incentive": None, "incentive_if_earned": None, "total": None,
+        "incentive_grant": None, "incentive_grant_text": "", "can_grant": False,
         "challans": len(challans) if challans is not None else None, "penalties": len(penalties),
         "quality_status": "", "quality_note": "", "quality": None, "senior_status": "", "senior_note": "", "senior": None,
         "top_status": "", "top_note": "", "top": None,   # decided in ``_with_top_revenue``, once every row is known
@@ -471,6 +473,12 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
     amount = TATA_PLAY_ATTENDANCE_INCENTIVE if group == TATA_PLAY else ATTENDANCE_INCENTIVE
     status, earned, note = _incentive(present, days_in_range - (1 if running_today else 0), target, offs, amount,
                                       start, full_month)
+    # HR's grant (the user, 9 Dec 2026): a whole month's missed incentive counts as earned, and the quality
+    # incentive then follows its own rules. A grant on a driver who earned it anyway changes nothing.
+    granted = grant if grant and full_month and status == NOT_EARNED else None
+    if granted:
+        status, earned = EARNED, amount
+        note = f"Granted by HR ({note}): {granted['remark']}"
     # The hours owed are those of the days present, and never more than the month's own hours: whatever is
     # worked past them is overtime, whether it is a long day or a day beyond the days to work.
     worked = _hours_worked(attendance.get("worked_hours"))
@@ -486,6 +494,8 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
             "hours_due": _hours(due), "hours_paid": _hours(paid), "hours_short": _hours(max(Decimal(0), due - worked)),
             "attendance_pay": pay, "ot_hours": _hours(overtime), "ot_pay": ot_pay,
             "incentive_status": status, "incentive_note": note, "incentive": earned, "incentive_if_earned": amount,
+            "incentive_grant": granted, "can_grant": full_month and status == NOT_EARNED,
+            "incentive_grant_text": f"{granted['remark']} (by {granted['by']}, {granted['at'][:10]})" if granted else "",
             "quality_status": quality_status, "quality_note": quality_note, "quality": quality,
             "senior_status": senior_status, "senior_note": senior_note, "senior": senior, "top": 0, "revenue_share": share,
             "total": pay + ot_pay + earned + quality + senior + (share or 0)}
@@ -494,7 +504,7 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
 def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dict], start: date, end: date,
                  today: date, missed: dict[str, list[dict]] | None = None, revenue: dict[str, dict] | None = None,
                  challans: dict[str, list[dict]] | None = None, debits: dict[str, list[dict]] | None = None,
-                 entries: dict[str, list[dict]] | None = None) -> dict:
+                 entries: dict[str, list[dict]] | None = None, grants: dict[str, dict] | None = None) -> dict:
     """The sheet for ``start`` to ``end`` (both included, inside one month, ``end`` not after ``today``).
 
     ``missed`` is each person's missed punch-outs (``eee_taxi_punches.missed_punch_outs``); None when the
@@ -503,7 +513,8 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
     ``challans`` is each driver's challans of the dates (``eee_taxi_challans.challans_by_driver``); None when
     the register could not be read. ``debits`` is the challans to take from each driver's pay this month, by
     their debit month (``eee_taxi_challans.debits_by_driver``). ``entries`` is the debit credit entries dated in
-    the month, by driver (``eee_taxi_driver_entries.entries_by_driver``)."""
+    the month, by driver (``eee_taxi_driver_entries.entries_by_driver``). ``grants`` is HR's grants of the
+    attendance incentive, by driver (``eee_taxi_salary_grants.grants_by_driver``)."""
     if end < start:
         raise ValueError("The From date is after the To date.")
     if (start.year, start.month) != (end.year, end.month):
@@ -531,7 +542,7 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
     entries = entries or {}
     rows = [_row(attendance, by_id.get(key), hours_by_shift, start, end, full_month, running_today,
                  (missed or {}).get(key, []), revenue, None if challans is None else challans.get(key, []),
-                 _penalties(entries.get(key, [])))
+                 _penalties(entries.get(key, [])), (grants or {}).get(key))
             for key, attendance in by_person.items()]
     rows = _with_top_revenue(rows, full_month, revenue is not None)
     rows = [_with_debits(row, (debits or {}).get(id_key(row["truein_id"]), []), entries.get(id_key(row["truein_id"]), []))
@@ -553,7 +564,9 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
                    "revenue_share": sum(row["revenue_share"] or 0 for row in paid),
                    "quality": sum(row["quality"] for row in paid), "senior": sum(row["senior"] for row in paid),
                    "top": sum(row["top"] for row in paid),
-                   "incentive": sum(row["incentive"] for row in paid), "total": sum(row["total"] for row in paid),
+                   "incentive": sum(row["incentive"] for row in paid),
+                   "hr_grant": sum(row["incentive"] for row in paid if row.get("incentive_grant")),
+                   "hr_grant_drivers": sum(1 for row in paid if row.get("incentive_grant")), "total": sum(row["total"] for row in paid),
                    "challan_debit": sum(row["challan_debit"] for row in paid),
                    "debit": sum(row["debit"] for row in paid), "credit": sum(row["credit"] for row in paid),
                    **{field: sum(row[field] for row in paid) for field in ("debit_penalty", "debit_operation_advance", "salary_advance", "maintenance_debit", "uniform_debit", "arrear", *CASH_KINDS)},

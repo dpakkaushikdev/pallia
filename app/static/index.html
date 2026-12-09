@@ -572,6 +572,7 @@
     .mis-bar {display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 14px;}
     .mis-bar .seg {margin-bottom:0;}
     .ak-tabs {margin-bottom:0;}
+    .hr-pill.hr-granted {background:#ede9fe; color:#5b21b6;}
     .ak-lines td, .ak-lines th {padding:4px 6px;}
     .ak-lines input, .ak-lines select {width:100%;}
     .ak-low {color:var(--err); font-weight:600;}
@@ -2438,6 +2439,23 @@
   </div>
 </div>
 
+<div id="hrGrantModal" class="modal-backdrop hidden" onclick="hrGrantClose()">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="hrGrantTitle" onclick="event.stopPropagation()">
+    <h3 id="hrGrantTitle">Grant the attendance incentive</h3>
+    <p class="modal-sub" id="hrGrantWhat"></p>
+    <fieldset><legend>HR's remark</legend><div class="mis-grid">
+      <label class="ch-remarks">Why it is granted (everyone sees this)<input type="text" id="hrGrantRemark" maxlength="500" autocomplete="off" placeholder="24 of 26 days, revenue target met, approved by HR" /></label>
+    </div></fieldset>
+    <p class="meta">The grant is kept for the month: reading attendance again from Truein does not remove it. It is fixed when the salary is submitted.</p>
+    <div id="hrGrantMessage" class="ch-error" role="alert"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="hrGrantClose()">Cancel</button>
+      <button class="btn danger hidden" id="hrGrantWithdraw" onclick="hrGrantSend(true)">Withdraw grant</button>
+      <button class="btn" onclick="hrGrantSend(false)">Grant</button>
+    </div>
+  </div>
+</div>
+
 <div id="hrSubmitModal" class="modal-backdrop hidden" onclick="hrSubmitClose()">
   <div class="modal mis-form ch-modal ch-pay" role="dialog" aria-modal="true" aria-labelledby="hrSubmitTitle" onclick="event.stopPropagation()">
     <h3 id="hrSubmitTitle">Submit salary</h3>
@@ -2791,7 +2809,7 @@
 <script src="/static/eee_mis.js?v=20261208-10"></script>
 <script src="/static/eee_capgemini.js?v=20261208-1"></script>
 <script src="/static/eee_hr_filter.js?v=20261208-1"></script>
-<script src="/static/eee_hr.js?v=20261208-1"></script>
+<script src="/static/eee_hr.js?v=20261209-1"></script>
 <script src="/static/eee_hr_attendance.js?v=20261204-1"></script>
 <script src="/static/eee_challans.js?v=20261204-2"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>

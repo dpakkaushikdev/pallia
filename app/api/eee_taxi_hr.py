@@ -20,6 +20,7 @@ from app.api.eee_taxi_documents import validate_file
 from app.models import EeeTaxiSalaryMonth, User
 from app.services import truein
 from app.services.auth import require_admin, require_permission
+from app.services.eee_taxi_salary_grants import grant, grants_by_driver, withdraw
 from app.services.eee_taxi_attendance import attendance_register
 from app.services.eee_taxi_challans import challans_by_driver, debits_by_driver
 from app.services import eee_taxi_cash_pending as cash_pending
@@ -129,7 +130,8 @@ def _sheet(db: Session, start_text: str, end_text: str) -> dict:
     except truein.TrueinError as exc:
         raise HTTPException(502, f"Attendance could not be read from Truein. {exc}") from exc
     sheet = salary_sheet(summary, drivers, shifts, start, end, today, _missed(start, end, today), _revenue(db, start, end),
-                         _challans(db, start, end), _debits(db, start.isoformat()[:7]), _entries(db, start.isoformat()[:7]))
+                         _challans(db, start, end), _debits(db, start.isoformat()[:7]), _entries(db, start.isoformat()[:7]),
+                         grants_by_driver(db, start.isoformat()[:7]))
     # A whole month that is over can be submitted: its salary is then kept as it is now.
     return {**sheet, "submission": None, "can_submit": sheet["full_month"] and end < today}
 
@@ -183,6 +185,42 @@ def submit_salary(month: str = Form(...), proof: UploadFile = File(...), user: U
     db.commit()
     return {**record.sheet, "submission": salary_months.info(record), "challans_debited": debited, "entries_settled": settled,
             "entries_recoverable": to_recover}
+
+
+class GrantIn(BaseModel):
+    month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    truein_id: str = Field(min_length=1, max_length=40)
+    remark: str = Field(default="", max_length=500)
+
+
+def _open_month(db: Session, month: str) -> None:
+    """A grant is for a whole month that is over and not submitted."""
+    first = date.fromisoformat(month + "-01")
+    if first.replace(day=calendar.monthrange(first.year, first.month)[1]) >= ist_today():
+        raise HTTPException(400, "The attendance incentive is decided on the whole month: grant it once the month is over.")
+    if salary_months.submitted(db, month):
+        raise HTTPException(409, "This month's salary is submitted: an admin reopens it before a grant can change.")
+
+
+@router.post("/salary/grants")
+def grant_incentive(body: GrantIn, user: User = Depends(_hr_user), db: Session = Depends(get_db)):
+    """HR grants a driver the month's attendance incentive he fell short of, with a remark (HR's judgment)."""
+    _open_month(db, body.month)
+    try:
+        grant(db, body.month, body.truein_id, body.remark, user.email)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/salary/grants/withdraw")
+def withdraw_grant(body: GrantIn, _: User = Depends(_hr_user), db: Session = Depends(get_db)):
+    _open_month(db, body.month)
+    if not withdraw(db, body.month, body.truein_id):
+        raise HTTPException(404, "There is no grant for this driver in this month.")
+    db.commit()
+    return {"ok": True}
 
 
 class ReopenIn(BaseModel):

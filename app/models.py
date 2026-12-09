@@ -794,3 +794,18 @@ class EeeTaxiAssetLine(Base):
     item_id: Mapped[str] = mapped_column(String(32), ForeignKey("eee_taxi_asset_items.id"), index=True)
     quantity: Mapped[int] = mapped_column(Integer)
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0"))
+
+
+class EeeTaxiSalaryGrant(Base):
+    """HR's grant of a driver's attendance incentive for a month he fell short of the days to work (the user,
+    9 Dec 2026: HR's judgment, with a remark everyone can see). Kept apart from Truein, so a month read again
+    from Truein keeps it; the quality incentive then follows its own rules. ``app.services.eee_taxi_salary_grants``."""
+    __tablename__ = "eee_taxi_salary_grants"
+    __table_args__ = (UniqueConstraint("month", "truein_id", name="uq_salary_grant_month_driver"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    month: Mapped[str] = mapped_column(String(7), index=True)       # "2026-11"
+    truein_id: Mapped[str] = mapped_column(String(40))
+    remark: Mapped[str] = mapped_column(String(500))
+    granted_by: Mapped[str] = mapped_column(String(255))
+    granted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
