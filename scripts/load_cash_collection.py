@@ -2,6 +2,9 @@
 
     python -m scripts.load_cash_collection "C:\\path\\Appsheet.xlsx"            # check only: nothing is saved
     python -m scripts.load_cash_collection "C:\\path\\Appsheet.xlsx" --write    # save
+    ... --map <AppSheet Driver ID>=<Truein ID>   # place by hand a driver AppSheet's own ID and mobile do not (repeatable)
+
+A driver is found by AppSheet's Truein ID; where that is mistyped, by the same mobile under the same name.
 
 A row is known by its AppSheet ID, so the script can be run again: it adds the new rows, brings the ones it
 added before up to date, leaves alone a row a person has since changed in the web app, and never removes
@@ -19,7 +22,7 @@ from app.database import SessionLocal, engine, init_db
 from app.services.eee_taxi_cash_collection import CLIENTS, MAX_AMOUNT, import_rows
 from app.services.eee_taxi_drivers import get_driver_rows
 from app.services.eee_taxi_mis import id_key
-from scripts.load_debit_credit import DRIVERS, _driver, _table, _text
+from scripts.load_debit_credit import DRIVERS, _driver, _table, _text, phone_index
 
 LOADER = "AppSheet load"
 SHEET = "Cash Collection"
@@ -65,12 +68,14 @@ def _put_right(row: dict, source_id: str, problems: list[str]) -> dict:
     return row
 
 
-def read_rows(path: str, drivers) -> tuple[list[dict], list[str]]:
-    """The sheet's rows as the collections table keeps them, and what could not be read."""
+def read_rows(path: str, drivers, mapped: dict[str, str] | None = None) -> tuple[list[dict], list[str]]:
+    """The sheet's rows as the collections table keeps them, and what could not be read.
+    ``mapped``: drivers placed by hand, AppSheet's Driver ID -> our Truein ID (``--map``)."""
     book = load_workbook(path, read_only=True, data_only=True)
     sheet_drivers = {_text(row.get("Driver ID"), 40): row for row in _table(book, DRIVERS)}
     by_code = {driver.driver_id: driver for driver in drivers if driver.driver_id}
     by_id = {id_key(driver.truein_id): driver for driver in drivers if id_key(driver.truein_id)}
+    by_phone = phone_index(drivers)
     found, problems = [], []
     for row in _table(book, SHEET):
         source_id = _text(row.get("ID"), 40)
@@ -84,7 +89,7 @@ def read_rows(path: str, drivers) -> tuple[list[dict], list[str]]:
         if client and client not in CLIENTS:
             problems.append(f"{source_id}: client {client!r} is not one of the clients; kept with no client")
             client = ""
-        truein_id, name = _driver(_text(row.get("Driver"), 40), sheet_drivers, by_code, by_id)
+        truein_id, name = _driver(_text(row.get("Driver"), 40), sheet_drivers, by_code, by_id, by_phone, mapped)
         values = {
             "source_id": source_id, "collected_at": datetime.combine(day, clock if isinstance(clock, time) else time.min),
             "branch": _text(row.get("Branch"), 40), "driver_id": truein_id, "driver_code": _text(row.get("Driver"), 40) or None,
@@ -106,7 +111,16 @@ def read_rows(path: str, drivers) -> tuple[list[dict], list[str]]:
 
 
 def main(argv: list[str]) -> int:
-    paths = [arg for arg in argv if not arg.startswith("--")]
+    mapped, paths, args = {}, [], iter(argv)
+    for arg in args:
+        if arg == "--map":
+            code, _, truein_id = next(args, "").partition("=")
+            if not (code and truein_id):
+                sys.stdout.write("--map takes <AppSheet Driver ID>=<Truein ID>\n")
+                return 2
+            mapped[code] = truein_id
+        elif not arg.startswith("--"):
+            paths.append(arg)
     if len(paths) != 1:
         sys.stdout.write(__doc__ or "")
         return 2
@@ -114,7 +128,11 @@ def main(argv: list[str]) -> int:
     init_db()
     with SessionLocal() as db:
         drivers = get_driver_rows(db)
-        found, problems = read_rows(paths[0], drivers)
+        unknown = [truein_id for truein_id in mapped.values() if id_key(truein_id) not in {id_key(d.truein_id) for d in drivers}]
+        if unknown:
+            sys.stdout.write(f"--map: {', '.join(unknown)} is not in our driver master.\n")
+            return 2
+        found, problems = read_rows(paths[0], drivers, mapped)
         in_master = {id_key(driver.truein_id) for driver in drivers}
         placed = sum(1 for row in found if row["driver_id"] and id_key(row["driver_id"]) in in_master)
         report = import_rows(db, found, LOADER)

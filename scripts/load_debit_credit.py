@@ -18,7 +18,7 @@ from openpyxl import load_workbook
 from app.database import SessionLocal, engine, init_db
 from app.services.eee_taxi_driver_entries import AMOUNT_TYPES, DEBIT, FIRST_OPEN_MONTH, MAINTENANCE, MAX_AMOUNT, all_types, import_rows
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
-from app.services.eee_taxi_mis import id_key
+from app.services.eee_taxi_mis import id_key, name_fits, normalize_phone
 
 LOADER = "AppSheet load"
 ENTRIES, DRIVERS, MASTER = "Driver Debit Credit", "Driver Master", "Debit Credit Master"
@@ -36,13 +36,33 @@ def _text(value: object, limit: int) -> str:
     return " ".join(str(value if value is not None else "").split())[:limit]
 
 
-def _driver(ref: str, sheet_drivers: dict[str, dict], by_code: dict[str, DriverRow], by_id: dict[str, DriverRow]) -> tuple[str | None, str]:
+def phone_index(drivers: list[DriverRow]) -> dict[str, DriverRow]:
+    """Our drivers by mobile, without the mobiles two of them share (drivers use each other's phones)."""
+    found: dict[str, list[DriverRow]] = {}
+    for driver in drivers:
+        phone = normalize_phone(driver.mobile)
+        if phone:
+            found.setdefault(phone, []).append(driver)
+    return {phone: same[0] for phone, same in found.items() if len(same) == 1}
+
+
+def _driver(ref: str, sheet_drivers: dict[str, dict], by_code: dict[str, DriverRow], by_id: dict[str, DriverRow],
+            by_phone: dict[str, DriverRow] | None = None, mapped: dict[str, str] | None = None) -> tuple[str | None, str]:
     """(Truein ID, name) of the driver an AppSheet row points to: from our driver master when it has him, else
-    as AppSheet's own driver master names him (he has since left Truein)."""
+    as AppSheet's own driver master names him (he has since left Truein).
+
+    AppSheet's Truein ID is typed by hand and is wrong now and then (EEED/VK/606 for 0606, another driver's
+    number): then the same mobile under the same name is the same driver. ``mapped`` places a driver by hand
+    (AppSheet's Driver ID -> our Truein ID) where neither says who he is.
+    """
     theirs = sheet_drivers.get(ref) or {}
     truein_id = _text(theirs.get("Truein ID"), 40)
-    ours = by_id.get(id_key(truein_id)) if truein_id else None
-    ours = ours or by_code.get(ref)
+    ours = by_id.get(id_key((mapped or {}).get(ref, ""))) if (mapped or {}).get(ref) else None
+    ours = ours or (by_id.get(id_key(truein_id)) if truein_id else None) or by_code.get(ref)
+    if ours is None and by_phone:
+        same_phone = by_phone.get(normalize_phone(_text(theirs.get("Mobile"), 20)))
+        if same_phone is not None and name_fits(_text(theirs.get("Name"), 120), same_phone):
+            ours = same_phone
     if ours is not None:
         return ours.truein_id, ours.name
     return truein_id or None, _text(theirs.get("Name"), 120) or f"AppSheet driver {ref}"
