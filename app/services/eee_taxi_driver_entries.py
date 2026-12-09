@@ -16,6 +16,7 @@ from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiDebitCreditType, EeeTaxiDriverEntry
+from app.services.eee_taxi_files import thumb_version
 from app.services.eee_taxi_drivers import DriverRow
 from app.services.eee_taxi_mis import id_key
 
@@ -320,6 +321,8 @@ def row_response(row: EeeTaxiDriverEntry, drivers: dict[str, DriverRow]) -> dict
         "advance_date": row.advance_date.isoformat() if row.advance_date else "", "remarks": row.remarks,
         "entered_by": row.entered_by_name or row.created_by, "source": row.source,
         "evidence": {"name": row.proof_name} if row.proof_name else None, "in_appsheet": bool(row.source_evidence),
+        # The version of the small picture a list shows ("" for a PDF or no photo): see ``thumb_version``.
+        "thumb": thumb_version(row) if row.proof_name else "",
         "status": status_of(row), "section": row.section or "", "debit_month": row.debit_month or "",
         "salary_month": month_of(row),
         "issues": [] if in_master else ["Driver not in the driver master"],

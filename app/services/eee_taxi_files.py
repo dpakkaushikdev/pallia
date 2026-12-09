@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import uuid
+import zlib
 
 from loguru import logger
 
@@ -24,6 +25,13 @@ PDF = "application/pdf"
 # A printed A4 page at about 170 dpi; phone photos and scans are far larger.
 MAX_IMAGE_SIDE = 2000
 JPEG_QUALITY = 80
+# The small picture a list shows beside an entry: a few KB, made once and kept by the phone, so a list of
+# fifty photos costs less than one full photo. The full photo is read only when someone opens it.
+THUMB_SIDE = 160
+THUMB_QUALITY = 70
+THUMB_TYPE = "image/jpeg"
+# The address of a small picture changes when its photo does, so a browser may keep it for good.
+THUMB_HEADERS = {"Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"}
 
 
 def _read(key: str | None, load_column) -> bytes | None:
@@ -94,10 +102,11 @@ def proof_bytes(row) -> bytes:
     return _read(row.proof_key, lambda: row.proof_data) or b""
 
 
-def store_proof(row, folder: str, data: bytes, content_type: str, suffix: str) -> list[str]:
+def store_proof(row, folder: str, data: bytes, content_type: str, suffix: str, thumb: bool = False) -> list[str]:
     """Keep a row's proof of payment (in storage when it is on, else in the row). The row needs its id set.
-    Returns the storage key of a proof it replaces, to delete once the change is committed."""
-    stale = [row.proof_key] if row.proof_key else []
+    ``thumb``: the row is shown in a list with its photo, so a small picture is kept beside the photo.
+    Returns the storage keys of a proof it replaces, to delete once the change is committed."""
+    stale = (proof_keys(row) if thumb else [row.proof_key]) if row.proof_key else []
     key = None
     if file_store.enabled():
         candidate = f"{folder}/{row.id}/proof-{uuid.uuid4().hex[:8]}{suffix}"
@@ -107,7 +116,75 @@ def store_proof(row, folder: str, data: bytes, content_type: str, suffix: str) -
         except FileStoreError as exc:
             logger.error("{} Keeping this proof of payment in the database instead.", exc)
     row.proof_key, row.proof_data = key, None if key else data
+    if key and thumb and content_type.startswith("image/"):
+        _keep_thumb(key, make_thumb(data))
     return stale
+
+
+def thumb_key(key: str) -> str:
+    return f"{key}.thumb.jpg"
+
+
+def proof_keys(row) -> list[str]:
+    """The storage keys of a row's photo and of its small picture, to delete with the row."""
+    return [row.proof_key, thumb_key(row.proof_key)] if row.proof_key else []
+
+
+def make_thumb(data: bytes) -> bytes | None:
+    """A photo as a small JPEG for a list; None when the bytes are not a picture."""
+    from PIL import Image, ImageOps
+
+    try:
+        with Image.open(io.BytesIO(data)) as source:
+            image = ImageOps.exif_transpose(source).convert("RGBA")
+            image.thumbnail((THUMB_SIDE, THUMB_SIDE))
+            page = Image.new("RGBA", image.size, "white")
+            page.alpha_composite(image)
+            output = io.BytesIO()
+            page.convert("RGB").save(output, format="JPEG", quality=THUMB_QUALITY, optimize=True)
+    except (OSError, ValueError) as exc:
+        logger.warning("No small picture could be made: {}", exc)
+        return None
+    return output.getvalue()
+
+
+def _keep_thumb(key: str, small: bytes | None) -> None:
+    """Best effort: without it the small picture is made again on first asking."""
+    if not small:
+        return
+    try:
+        file_store.put(thumb_key(key), small, THUMB_TYPE)
+    except FileStoreError as exc:
+        logger.warning("{} The small picture will be made when it is first asked for.", exc)
+
+
+def thumb_version(row) -> str:
+    """A short word that changes when the row's photo does ("" when it has no photo to show small): part of
+    the small picture's address, so a phone keeps the picture until the photo is replaced."""
+    if not (row.proof_type or "").startswith("image/"):
+        return ""
+    stamp = row.proof_key or f"{row.proof_name}|{getattr(row, 'updated_at', '')}|{getattr(row, 'created_at', '')}"
+    return f"{zlib.crc32(stamp.encode()):08x}"
+
+
+def proof_thumb(row) -> bytes | None:
+    """The small picture of a row's photo; None for a PDF or no photo.
+
+    It is kept in storage beside the photo. A photo saved before small pictures were kept gets its own the
+    first time it is asked for, so the full photo is read from storage once and never again for a list.
+    """
+    if not (row.proof_type or "").startswith("image/"):
+        return None
+    if not (row.proof_key and file_store.enabled()):
+        full = proof_bytes(row)
+        return make_thumb(full) if full else None
+    try:
+        return file_store.get(thumb_key(row.proof_key))
+    except FileStoreError:
+        pass   # not made yet
+    small = make_thumb(proof_bytes(row))
+    _keep_thumb(row.proof_key, small)
+    return small
 
 
 def document_keys(files) -> list[str]:

@@ -19,7 +19,10 @@ from app.services.eee_taxi_driver_entries import (CASH, OWN_SECTIONS, SECTIONS, 
                                                   row_response, save_type, status_of, type_response, why_closed)
 from app.services.eee_taxi_driver_sync import sync_if_stale
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
-from app.services.eee_taxi_files import proof_bytes, shrink_image, store_proof
+from app.services.eee_taxi_files import (
+    THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_keys, proof_thumb, shrink_image, store_proof,
+)
+from app.services.file_store import FileStoreError
 
 router = APIRouter(prefix="/api/eee-taxi/driver-entries", tags=["eee-taxi"])
 _eee_user = require_permission("eee_taxi")
@@ -83,7 +86,7 @@ def _save(db: Session, row: EeeTaxiDriverEntry, data: EntryIn, evidence, drivers
     if evidence is None:
         return []
     content, content_type, suffix, name = evidence
-    stale = store_proof(row, "driver-entries", content, content_type, suffix)
+    stale = store_proof(row, "driver-entries", content, content_type, suffix, thumb=True)
     row.proof_name, row.proof_type = name, content_type
     return stale
 
@@ -148,10 +151,24 @@ def remove_entry(entry_id: str, _: User = Depends(_eee_user), db: Session = Depe
     row = _row(db, entry_id)
     if status_of(row) != "open":
         raise HTTPException(400, f"{why_closed(row)}: it cannot be removed.")
-    stale = [row.proof_key] if row.proof_key else []
+    stale = proof_keys(row)
     db.delete(row)
     db.commit()
     file_store.delete(stale)
+
+
+@router.get("/{entry_id}/thumb")
+def entry_thumb(entry_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """The small picture of an entry's photo for the list. The address carries ``?v=`` (the row's ``thumb``),
+    which changes with the photo, so the phone keeps the picture and does not ask again."""
+    row = _row(db, entry_id)
+    try:
+        small = proof_thumb(row) if row.proof_name else None
+    except FileStoreError as exc:
+        raise HTTPException(503, "The photo could not be read just now. Try again.") from exc
+    if small is None:
+        raise HTTPException(404, "This entry has no photo kept here.")
+    return Response(small, media_type=THUMB_TYPE, headers=THUMB_HEADERS)
 
 
 @router.get("/{entry_id}/evidence")

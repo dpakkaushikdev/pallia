@@ -309,3 +309,46 @@ def test_cash_pending_has_a_line_a_platform_and_each_is_its_own_kind_on_the_sala
         month = entries_by_driver(db, "2027-01")
     assert sorted((entry["kind"], entry["amount"] if entry["amount_type"] == "Debit" else -entry["amount"]) for entry in month["EEEDVK9001"]) == [("cash_mmt", 900), ("cash_rapido", 300), ("cash_uber", -400), ("cash_uber", 1200)]
 
+
+
+# ---- small pictures for the list (9 Dec 2026): made once when the photo is saved, kept by the phone ----
+
+def _big_photo() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (1600, 1200), "navy").save(out, format="JPEG")
+    return out.getvalue()
+
+
+def test_an_entry_gives_a_small_picture_of_its_photo_for_the_list(client):
+    headers = _headers(client)
+    made = client.post(API, data={"data": json.dumps(_data())}, files={"evidence": ("proof.jpg", _big_photo(), "image/jpeg")},
+                       headers=headers).json()
+
+    small = client.get(f"{API}/{made['id']}/thumb", headers=headers)
+
+    assert made["thumb"]   # the list says a small picture is there, and under which version
+    assert small.status_code == 200 and small.headers["content-type"] == "image/jpeg"
+    with Image.open(io.BytesIO(small.content)) as picture:
+        assert max(picture.size) == 160
+    assert len(small.content) < 6000
+    # The phone keeps it: the address changes when the photo does, so it never asks twice.
+    assert small.headers["cache-control"] == "private, max-age=31536000, immutable"
+
+
+def test_an_entry_with_a_pdf_or_no_photo_has_no_small_picture(client):
+    headers = _headers(client)
+    pdf = io.BytesIO()
+    Image.new("RGB", (60, 40), "white").save(pdf, format="PDF")
+    made = client.post(API, data={"data": json.dumps(_data())}, files={"evidence": ("bill.pdf", pdf.getvalue(), "application/pdf")},
+                       headers=headers)
+    assert made.status_code == 201, made.text
+    assert made.json()["thumb"] == ""
+    assert client.get(f"{API}/{made.json()['id']}/thumb", headers=headers).status_code == 404
+
+
+def test_a_new_photo_changes_the_small_pictures_address(client):
+    headers = _headers(client)
+    made = _send(client, headers, _data()).json()
+    changed = client.put(f"{API}/{made['id']}", data={"data": json.dumps(_data(amount=made["amount"]))},
+                         files={"evidence": ("other.jpg", _big_photo(), "image/jpeg")}, headers=headers).json()
+    assert changed["thumb"] and changed["thumb"] != made["thumb"]

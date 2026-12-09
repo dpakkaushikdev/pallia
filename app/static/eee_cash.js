@@ -176,6 +176,7 @@ function cxRender() {
     ? "No collection matches. Press Clear filters to see them all." : `No cash collections in ${cxPeriodText()}. Press Add cash collection.`}</td></tr>`;
   cxPager(pages);
   hrFilterMarks(FILTER_TABLES.cx);
+  mCards("cx", rows);   // on a phone the collections are cards (eee_mobile.js)
 }
 
 function cxGoPage(page) {

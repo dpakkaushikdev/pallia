@@ -14,7 +14,8 @@ from app.models import EeeTaxiCashCollection, EeeTaxiCashFile, User
 from app.services import file_store
 from app.services.auth import require_permission
 from app.services.eee_taxi_cash_collection import EXPENSE, ONLINE, CollectionIn, apply, appsheet_photos, lookups, row_response
-from app.services.eee_taxi_files import proof_bytes, store_proof
+from app.services.eee_taxi_files import THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_keys, proof_thumb, store_proof
+from app.services.file_store import FileStoreError
 
 router = APIRouter(prefix="/api/eee-taxi/cash-collections", tags=["eee-taxi"])
 _eee_user = require_permission("eee_taxi")
@@ -73,13 +74,12 @@ def _save(db: Session, row: EeeTaxiCashCollection, data: CollectionIn, uploads: 
             continue
         content, content_type, suffix, name = upload
         for old in db.query(EeeTaxiCashFile).filter_by(collection_id=row.id, kind=kind):
-            if old.proof_key:
-                stale.append(old.proof_key)
+            stale.extend(proof_keys(old))
             db.delete(old)
         file = EeeTaxiCashFile(collection_id=row.id, kind=kind)
         db.add(file)
         db.flush()
-        store_proof(file, "cash-collections", content, content_type, suffix)
+        store_proof(file, "cash-collections", content, content_type, suffix, thumb=True)
         file.proof_name, file.proof_type = name, content_type
     return stale
 
@@ -122,12 +122,28 @@ def change_collection(collection_id: str, data: str = Form(...), online_evidence
 def remove_collection(collection_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
     row = _row(db, collection_id)
     files = _files(db, [row.id]).get(row.id, [])
-    stale = [file.proof_key for file in files if file.proof_key]
+    stale = [key for file in files for key in proof_keys(file)]
     for file in files:
         db.delete(file)
     db.delete(row)
     db.commit()
     file_store.delete(stale)
+
+
+@router.get("/{collection_id}/files/{file_id}/thumb")
+def collection_thumb(collection_id: str, file_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """The small picture of a photo for the list. A replaced photo is a new file with a new address, so the
+    phone keeps this one and does not ask again."""
+    file = db.get(EeeTaxiCashFile, file_id)
+    if file is None or file.collection_id != collection_id:
+        raise HTTPException(404, "That photo is no longer kept.")
+    try:
+        small = proof_thumb(file)
+    except FileStoreError as exc:
+        raise HTTPException(503, "The photo could not be read just now. Try again.") from exc
+    if small is None:
+        raise HTTPException(404, "That file is not a photo.")
+    return Response(small, media_type=THUMB_TYPE, headers=THUMB_HEADERS)
 
 
 @router.get("/{collection_id}/files/{file_id}")

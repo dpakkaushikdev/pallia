@@ -14,7 +14,7 @@ const DC_PAGE_SIZE = 50;
 const DC_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DC_MAX_BYTES = 4 * 1024 * 1024;   // the server's limit: Vercel refuses a request over about 4.5 MB
 const DC_PHOTO_SIDE = 1600;        // a phone photo is scaled to this before it is sent
-const DC_PHOTO_QUALITY = 0.82;
+const DC_PHOTO_QUALITY = 0.75;   // sharp enough to read a receipt, about a quarter lighter than 0.82
 // The two advances: HR gives the salary advance, a dispatcher the operation advance. Both come off the salary.
 const DC_SALARY_ADVANCE = "Salary Advance", DC_OPERATION_ADVANCE = "Operation Advance";
 const DC_ADVANCES = [DC_SALARY_ADVANCE, DC_OPERATION_ADVANCE];
@@ -448,6 +448,7 @@ function dcRender() {
     ? "No entry matches. Press Clear filters to see them all." : dcWords().none}</td></tr>`;
   dcPager(pages);
   hrFilterMarks(FILTER_TABLES.dc);
+  mCards("dc", rows);   // on a phone the entries are cards (eee_mobile.js)
 }
 
 function dcPager(pages) {

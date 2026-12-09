@@ -174,3 +174,16 @@ def test_an_appsheet_row_with_its_photos_in_appsheet_can_be_changed_without_them
     assert row["appsheet_photos"] == {"online": True, "expense": True} and row["client"] == "Uber"
     assert changed.status_code == 200, changed.text
     assert changed.json()["money"]["Uber"]["cash"] == 600
+
+
+def test_a_collections_photo_gives_a_small_picture_for_the_list(client):
+    headers = _headers(client)
+    row = _send(client, headers, _data(parking_toll=30), expense=True).json()
+    file = row["files"][0]
+
+    small = client.get(f"{API}/{row['id']}/files/{file['id']}/thumb", headers=headers)
+
+    assert file["image"] is True
+    assert small.status_code == 200 and small.headers["content-type"] == "image/jpeg"
+    assert small.headers["cache-control"] == "private, max-age=31536000, immutable"
+    assert client.get(f"{API}/{row['id']}/files/nothing/thumb", headers=headers).status_code == 404
