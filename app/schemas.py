@@ -119,6 +119,7 @@ class UserUpdateIn(BaseModel):
     business: Literal["pallia", "eee_taxi", "both"] | None = None
     rights: dict[str, str] | None = None
     group_id: str | None = None   # "" takes the user out of their type
+    role: Literal["admin", "user"] | None = None   # Admin is offered as a user type on the Users page
 
 
 class UserOut(BaseModel):

@@ -2401,7 +2401,7 @@
       <div class="page-hd">
         <h1>User Management</h1>
         <div style="display:flex;gap:8px;">
-          <button class="btn secondary" onclick="utOpen()" title="Dispatcher, HR, Director, Driver ...: the rights each type of EEE-Taxi user has">User types</button>
+          <button class="btn secondary" onclick="switchTab('user-rights')" title="The user types and what each may see, add, edit and delete">User Rights</button>
           <button class="btn" onclick="openCreateUserModal()">+ Add User</button>
         </div>
       </div>
@@ -2416,6 +2416,33 @@
             </tr>
           </thead>
           <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ───── USER RIGHTS (admin): the user type master and each user's rights ───── -->
+    <div class="tab-pane" id="pane-user-rights">
+      <div class="page-hd">
+        <h1>User Rights</h1>
+        <button class="btn" onclick="utEdit(null)">+ New user type</button>
+      </div>
+      <div id="urMessage" class="users-msg" role="status" style="display:none;"></div>
+
+      <div class="card" style="padding:0;overflow:hidden;margin-bottom:18px;">
+        <div class="card-title" style="padding:14px 16px 0;">User type master</div>
+        <p class="meta" style="padding:2px 16px 10px;">Every EEE-Taxi user is of one type and has its rights. Change a type here and every user of it changes at once. Add a user on the Users page and choose the type there.</p>
+        <table class="data-table">
+          <thead><tr><th>User type</th><th>Rights</th><th class="num">Users</th><th>Actions</th></tr></thead>
+          <tbody id="utRows"></tbody>
+        </table>
+      </div>
+
+      <div class="card" style="padding:0;overflow:hidden;">
+        <div class="card-title" style="padding:14px 16px 0;">Users and their rights</div>
+        <p class="meta" style="padding:2px 16px 10px;">Each user has the rights of their type. Edit gives one user more than the type, for that user alone.</p>
+        <table class="data-table">
+          <thead><tr><th>User</th><th>User type</th><th>More than the type</th><th>Actions</th></tr></thead>
+          <tbody id="urUsers"></tbody>
         </table>
       </div>
     </div>
@@ -2693,34 +2720,18 @@
 </div>
 
 <div id="utModal" class="modal-backdrop hidden" onclick="utClose()">
-  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="utTitle" onclick="event.stopPropagation()" style="max-width:640px;">
-    <div id="utList">
-      <h3 id="utTitle">User types</h3>
-      <p class="modal-sub">Each EEE-Taxi user is of one type and has its rights. Change a type and every user of it changes. A single user can be given more on their own row (Edit on the Users page).</p>
-      <div style="max-height:52vh;overflow:auto;border:1px solid var(--border);border-radius:10px;margin-bottom:14px;">
-        <table class="data-table">
-          <thead><tr><th>Type</th><th>Rights</th><th class="num">Users</th><th><span class="ch-hide">Actions</span></th></tr></thead>
-          <tbody id="utRows"></tbody>
-        </table>
-      </div>
-      <div class="modal-actions">
-        <button class="btn secondary" onclick="utClose()">Close</button>
-        <button class="btn" onclick="utEdit(null)">+ New type</button>
-      </div>
-    </div>
-    <div id="utEdit" class="hidden">
-      <h3 id="utEditTitle">New user type</h3>
-      <p class="modal-sub" id="utUsers"></p>
-      <fieldset><legend>Type</legend><div class="mis-grid">
-        <label>Name<input type="text" id="utName" maxlength="60" autocomplete="off" /></label>
-        <label class="wide">What it is for<input type="text" id="utNote" maxlength="300" autocomplete="off" /></label>
-      </div></fieldset>
-      <fieldset><legend>Rights by page</legend><div class="perm-grid um-rights-on" id="utGrid"></div></fieldset>
-      <div id="utMessage" class="ch-error" role="alert"></div>
-      <div class="modal-actions">
-        <button class="btn secondary" onclick="utView(false)">Back</button>
-        <button class="btn" id="utSave" onclick="utSave()">Save</button>
-      </div>
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="utEditTitle" onclick="event.stopPropagation()" style="max-width:640px;">
+    <h3 id="utEditTitle">New user type</h3>
+    <p class="modal-sub" id="utUsers"></p>
+    <fieldset><legend>User type</legend><div class="mis-grid">
+      <label>Name<input type="text" id="utName" maxlength="60" autocomplete="off" /></label>
+      <label class="wide">What it is for<input type="text" id="utNote" maxlength="300" autocomplete="off" /></label>
+    </div></fieldset>
+    <fieldset><legend>Rights by page</legend><div class="perm-grid um-rights-on" id="utGrid"></div></fieldset>
+    <div id="utMessage" class="ch-error" role="alert"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="utClose()">Cancel</button>
+      <button class="btn" id="utSave" onclick="utSave()">Save</button>
     </div>
   </div>
 </div>
@@ -2869,7 +2880,7 @@
         <input type="text" id="umPassword" placeholder="Type a password" autocomplete="new-password" spellcheck="false" autocapitalize="off" />
         <label class="um-show"><input type="checkbox" id="umShowPwd" checked onchange="umShowPassword(this.checked)" /> Show password</label>
       </div>
-      <div>
+      <div id="umRoleBox">
         <label class="field">Role</label>
         <select id="umRole" onchange="onUserRoleChange()">
           <option value="user">User</option>
@@ -3177,6 +3188,7 @@ const TAB_DEFS = [
   { id: "accounts",      label: "Accounts",      module: "accounts",   icon: _ico('<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>') },
   { id: "others",        label: "Others",        module: "others",     icon: _ico('<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>') },
   { id: "api-dashboard", label: "API Dashboard", module: "__admin__",  icon: _ico('<rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/>') },
+  { id: "user-rights",   label: "User Rights",   module: "__admin__",  icon: _ico('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>') },
   { id: "admin",         label: "Users",         module: "__admin__",  icon: _ico('<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/>') },
 ];
 
@@ -3504,6 +3516,7 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "pallia-verification") pVerifyLoad();
   if (tabId === "pallia-master") pMasterLoad();
   if (tabId === "admin") refreshUsers();
+  if (tabId === "user-rights") urLoad();
   if (tabId === "eee-rates") { rcLoad(); ccLoad(); eyLoad(); mgLoad(); cgLoad(); cmLoad(); vmLoad(); dmLoad(); mstRights(); }
   // Maintenance -> Master is the vehicle master alone, without the other masters' buttons.
   $("#pane-eee-rates").classList.toggle("maint-master", maintPage === "master");
@@ -3680,6 +3693,8 @@ async function refreshUsers() {
 function buildPermGrid(containerId, selected, business, disabled = false) {
   const container = $("#" + containerId);
   $("#umTypeRow").classList.toggle("hidden", business !== "eee_taxi" || disabled);
+  $("#umRoleBox").style.visibility = business === "eee_taxi" && !disabled ? "hidden" : "";   // EEE-Taxi: Admin is one of the user types
+  if (business === "eee_taxi" && !disabled) umGroupOptions();
   if (!business) {
     container.innerHTML = `<div class="meta" style="grid-column:1/-1;padding:8px 0;">Choose a business to see its available permissions.</div>`;
     return;
@@ -3783,70 +3798,99 @@ function rightsColumn(id, act) {
 }
 
 // The user's type: its rights show as locked ticks, and the user's own ticks stay on top of them.
+const UM_ADMIN_TYPE = "__admin__";   // Admin is offered with the user types; it is the user's role underneath
 function umGroupOptions() {
-  const select = $("#umGroup"), was = select.value;
-  select.innerHTML = `<option value="">No type: only the ticks below</option>` +
+  const select = $("#umGroup"), was = select.value, adding = !$("#userModalId").value;
+  select.innerHTML = `<option value="">${adding ? "Choose a user type" : "No type: only the ticks below"}</option>` +
+    `<option value="${UM_ADMIN_TYPE}">Admin</option>` +
     _umGroups.map(g => `<option value="${rcEsc(g.id)}">${rcEsc(g.name)}</option>`).join("");
-  select.value = _umGroups.some(g => g.id === was) ? was : "";
+  select.value = was === UM_ADMIN_TYPE || _umGroups.some(g => g.id === was) ? was : "";
 }
 function umGroupChange() {
-  const group = _umGroups.find(g => g.id === $("#umGroup").value);
-  $("#umGroupNote").textContent = group ? (group.note || "") : "This user has only the pages ticked below.";
+  const value = $("#umGroup").value, group = _umGroups.find(g => g.id === value), adding = !$("#userModalId").value;
+  const grid = $("#umPermGrid"), note = text => { grid.innerHTML = `<p class="meta" style="margin:0;">${text}</p>`; };
+  $("#umGroupNote").textContent = value === UM_ADMIN_TYPE ? "Every right on every page, with the Users and User Rights screens (Pallia's pages too)."
+    : group ? (group.note || "") : adding ? "" : "This user has only the pages ticked below.";
+  if (value === UM_ADMIN_TYPE) return note("An admin needs no ticks.");
+  if (adding) return note(group ? `This user gets the rights of the type ${rcEsc(group.name)}: ${utRightsText(group.rights)}. To give this one user more, save, then press Edit on their row.`
+    : "Choose the user type: the user gets its rights.");
   rightsGrid("umPermGrid");
 }
 
-// ── User types: the master (app/services/eee_user_groups.py) ───────────────
-async function utLoad() {
-  _umGroups = await api("/api/auth/groups");
-  umGroupOptions();
-  $("#utRows").innerHTML = _umGroups.map(g => {
-    const pages = EEE_PAGES.filter(([key]) => g.rights[key]).length, changes = EEE_PAGES.filter(([key]) => /[aed]/.test(g.rights[key] || "")).length;
-    return `<tr><td><b>${rcEsc(g.name)}</b><span class="hr-sub">${rcEsc(g.note || "")}</span></td>
-      <td>${pages ? `${pages} of ${EEE_PAGES.length} pages, ${changes ? `changes on ${changes}` : "see only"}` : "No page yet"}</td>
-      <td class="num">${g.users}</td>
-      <td style="white-space:nowrap;"><button type="button" class="btn secondary xs" onclick="utEdit(this.dataset.id)" data-id="${rcEsc(g.id)}">Edit</button>
-        <button type="button" class="btn secondary xs" onclick="utRemove(this.dataset.id)" data-id="${rcEsc(g.id)}" ${g.users ? 'disabled title="Users are of this type: move them first"' : ""}>Delete</button></td></tr>`;
-  }).join("") || '<tr><td colspan="4" class="hr-empty">No user type yet.</td></tr>';
+// ── User Rights: the user type master and each user's rights (app/services/eee_user_groups.py) ──
+function utRightsText(rights) {
+  const pages = EEE_PAGES.filter(([key]) => rights[key]).length, changes = EEE_PAGES.filter(([key]) => /[aed]/.test(rights[key] || "")).length;
+  return pages ? `${pages} of ${EEE_PAGES.length} pages, ${changes ? `changes on ${changes}` : "see only"}` : "no page yet";
 }
-function utView(editing) {
-  $("#utList").classList.toggle("hidden", editing);
-  $("#utEdit").classList.toggle("hidden", !editing);
-  $("#utMessage").textContent = "";
+function urSay(text) {
+  $("#urMessage").textContent = text;
+  $("#urMessage").style.display = text ? "" : "none";
 }
-async function utOpen() {
-  $("#utModal").classList.remove("hidden");
-  utView(false);
-  try { await utLoad(); } catch (e) { $("#utRows").innerHTML = `<tr><td colspan="4" class="ch-error">${rcEsc(e.message)}</td></tr>`; }
+const UR_ACTS = { s: "See", a: "Add", e: "Edit", d: "Delete" };
+let _urUsers = [];
+async function urLoad() {
+  try {
+    const [groups, users] = await Promise.all([api("/api/auth/groups"), api("/api/auth/users")]);
+    _umGroups = groups;
+    _urUsers = users.filter(u => u.role === "admin" || u.business === "eee_taxi");
+  } catch (e) { urSay(e.message); return; }
+  const admins = _urUsers.filter(u => u.role === "admin").length;
+  $("#utRows").innerHTML = `<tr><td><b>Admin</b><span class="hr-sub">Every right on every page, with the Users and User Rights screens. Fixed: it cannot be changed.</span></td>
+      <td>Everything</td><td class="num">${admins}</td><td><span class="meta">Fixed</span></td></tr>` +
+    _umGroups.map(g => `<tr><td><b>${rcEsc(g.name)}</b><span class="hr-sub">${rcEsc(g.note || "")}</span></td>
+      <td>${utRightsText(g.rights)}</td><td class="num">${g.users}</td>
+      <td style="white-space:nowrap;"><button type="button" class="btn secondary xs" onclick="utEdit(this.dataset.id)" data-id="${rcEsc(g.id)}">Edit rights</button>
+        <button type="button" class="btn secondary xs" onclick="utRemove(this.dataset.id)" data-id="${rcEsc(g.id)}" ${g.users ? 'disabled title="Users are of this type: move them to another type first"' : ""}>Delete</button></td></tr>`).join("");
+  $("#urUsers").innerHTML = _urUsers.map(u => {
+    const more = Object.entries(u.group_id ? (u.extra || {}) : {}).map(([key, acts]) => {
+      const page = EEE_PAGES.find(([k]) => k === key);
+      return page ? `<span class="badge" style="text-transform:none;">${rcEsc(page[2])}: ${[...acts].map(a => UR_ACTS[a]).join(", ")}</span>` : "";
+    }).join(" ");
+    const type = u.role === "admin" ? `<span class="badge admin">Admin</span>` : u.group_name ? `<span class="badge perm" style="text-transform:none;">${rcEsc(u.group_name)}</span>`
+      : `<span class="badge" style="text-transform:none;">No type</span> <span class="meta">${utRightsText(u.rights || {})}</span>`;
+    return `<tr${u.is_active ? "" : ' style="opacity:.55;"'}><td><b>${rcEsc(u.full_name || u.email.split("@")[0])}</b><span class="hr-sub">${rcEsc(u.email)}${u.is_active ? "" : " (switched off)"}</span></td>
+      <td>${type}</td><td>${more || '<span class="meta">–</span>'}</td>
+      <td><button type="button" class="btn secondary xs" onclick="urEditUser(this.dataset.id)" data-id="${rcEsc(u.id)}">Edit</button></td></tr>`;
+  }).join("") || '<tr><td colspan="4" class="hr-empty">No EEE-Taxi user yet. Add one on the Users page.</td></tr>';
 }
-function utClose() { $("#utModal").classList.add("hidden"); refreshUsers(); }
+function urEditUser(id) {
+  const user = _urUsers.find(u => u.id === id);
+  if (user) openEditUserModal(user);
+}
+function urRefresh() { if ($("#pane-user-rights").classList.contains("active")) urLoad(); }
+
+function utClose() { $("#utModal").classList.add("hidden"); }
 function utEdit(id) {
   const group = _umGroups.find(g => g.id === id);
   _ut = { id: group ? group.id : null, rights: { ...(group ? group.rights : {}) } };
   $("#utEditTitle").textContent = group ? `User type: ${group.name}` : "New user type";
   $("#utName").value = group ? group.name : "";
   $("#utNote").value = group ? group.note : "";
-  $("#utUsers").textContent = group && group.users ? `${group.users} user${group.users === 1 ? " is" : "s are"} of this type: a change here reaches ${group.users === 1 ? "them" : "all of them"} at once.` : "";
+  $("#utUsers").textContent = group && group.users ? `${group.users} user${group.users === 1 ? " is" : "s are"} of this type: a change here reaches ${group.users === 1 ? "them" : "all of them"} at once.`
+    : "Tick what a user of this type may see, add, edit and delete.";
+  $("#utMessage").textContent = "";
   rightsGrid("utGrid");
-  utView(true);
+  $("#utModal").classList.remove("hidden");
   $("#utName").focus();
 }
 async function utSave() {
   const name = $("#utName").value.trim();
-  if (name.length < 2) { $("#utMessage").textContent = "Give the type a name."; return; }
+  if (name.length < 2) { $("#utMessage").textContent = "Give the user type a name."; return; }
   $("#utSave").disabled = true;
   try {
     await api(_ut.id ? `/api/auth/groups/${_ut.id}` : "/api/auth/groups", { method: _ut.id ? "PUT" : "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, note: $("#utNote").value.trim() || null, rights: rightsRead("utGrid") }) });
-    await utLoad();
-    utView(false);
+    utClose();
+    urSay(`The user type ${name} is saved.`);
+    await urLoad();
   } catch (e) { $("#utMessage").textContent = e.message; }
   finally { $("#utSave").disabled = false; }
 }
 async function utRemove(id) {
   const group = _umGroups.find(g => g.id === id);
   if (!group || !confirm(`Delete the user type ${group.name}?`)) return;
-  try { await api(`/api/auth/groups/${id}`, { method: "DELETE" }); await utLoad(); }
-  catch (e) { alert(e.message); }
+  try { await api(`/api/auth/groups/${id}`, { method: "DELETE" }); urSay(`The user type ${group.name} is deleted.`); await urLoad(); }
+  catch (e) { urSay(e.message); }
 }
 
 // Any user changes their own password (a new user replaces the temporary one an admin gave).
@@ -3915,6 +3959,7 @@ function openCreateUserModal() {
   $("#umRole").value = "user";
   $("#umBusiness").value = ""; $("#umBusiness").disabled = false; $("#umBusinessBoth").hidden = true;
   _umRights = {};
+  umGroupOptions();
   $("#umGroup").value = "";
   buildPermGrid("umPermGrid", [], "");
   $("#userModalError").textContent = "";
@@ -3938,7 +3983,9 @@ function openEditUserModal(u) {
   $("#umBusiness").disabled = u.role === "admin";
   $("#umBusinessBoth").hidden = u.role !== "admin";
   // Of a type: the ticks beyond it. Of none: all the user's rights (the old ticks too, turned into ticks by page).
-  _umRights = { ...((u.group_id ? u.extra : u.rights) || {}) };
+  // An admin has no ticks of their own: made a user of a type, they start with the type's alone.
+  _umRights = u.role === "admin" ? {} : { ...((u.group_id ? u.extra : u.rights) || {}) };
+  umGroupOptions();
   $("#umGroup").value = u.group_id || "";
   buildPermGrid("umPermGrid", u.permissions || [], business, u.role === "admin");
   $("#userModalError").textContent = "";
@@ -3953,17 +4000,19 @@ async function saveUserModal() {
   const email = $("#umEmail").value.trim();
   const fullName = $("#umFullName").value.trim();
   const password = $("#umPassword").value;
-  const role = $("#umRole").value;
+  const adminType = $("#umBusiness").value === "eee_taxi" && $("#umGroup").value === UM_ADMIN_TYPE;
+  const role = adminType ? "admin" : $("#umRole").value;
   const business = role === "admin" ? "both" : $("#umBusiness").value;
   const eeeRights = business === "eee_taxi" && role !== "admin" ? rightsRead("umPermGrid") : null;
   const groupId = eeeRights ? $("#umGroup").value : "";
+  if (eeeRights && !isEdit && !groupId) { $("#userModalError").textContent = "Choose the user type."; return; }
   const permissions = eeeRights ? (groupId || Object.keys(eeeRights).length ? ["eee_taxi"] : []) : getSelectedPerms("umPermGrid");
   $("#userModalError").textContent = "";
   if (!business) { $("#userModalError").textContent = "Choose Pallia Trans or EEE-Taxi first."; return; }
   if (role !== "admin" && !permissions.length) { $("#userModalError").textContent = eeeRights ? "Choose a user type, or tick See on at least one page." : "Select at least one permission for this business."; return; }
   try {
     if (isEdit) {
-      const body = { full_name: fullName || null, permissions, business };
+      const body = { full_name: fullName || null, permissions, business, role };
       if (eeeRights) { body.rights = eeeRights; body.group_id = groupId; }
       if (password) body.password = password;
       await api(`/api/auth/users/${id}`, { method: "PATCH", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body) });
@@ -3978,6 +4027,7 @@ async function saveUserModal() {
       : password ? `Saved. New password of ${email}: ${password}`
       : `Saved. The password of ${email} was not changed.`);
     refreshUsers();
+    urRefresh();
   } catch(e) { $("#userModalError").textContent = e.message; }
 }
 

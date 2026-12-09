@@ -194,3 +194,17 @@ def test_changing_a_type_changes_its_users(client, admin):
     assert moved.json()["group_name"] == "Guard" and moved.json()["rights"]["mis.trips"] == ""
     assert client.delete(f"/api/auth/groups/{gid}", headers=admin).status_code == 204
     assert client.get("/api/auth/groups", headers=user).status_code == 403                 # the master is the admin's
+
+
+def test_admin_is_given_and_taken_like_a_type(client, admin):
+    made = client.post("/api/auth/register", headers=admin, json={
+        "email": "type-promote@test.com", "password": "Password123", "business": "eee_taxi",
+        "group_id": _group(client, admin, "Guard")["id"]}).json()
+    up = client.patch(f"/api/auth/users/{made['id']}", headers=admin, json={"role": "admin", "business": "both"})
+    assert up.status_code == 200 and up.json()["role"] == "admin" and up.json()["rights"]["hr.salary"] == "saed"
+    down = client.patch(f"/api/auth/users/{made['id']}", headers=admin, json={
+        "role": "user", "business": "eee_taxi", "group_id": _group(client, admin, "Guard")["id"], "rights": {}})
+    assert down.json()["role"] == "user" and down.json()["group_name"] == "Guard" and down.json()["rights"]["hr.salary"] == ""
+    me = client.get("/api/auth/me", headers=admin).json()
+    own = client.patch(f"/api/auth/users/{me['id']}", headers=admin, json={"role": "user", "business": "eee_taxi"})
+    assert own.status_code == 400 and "your own account" in own.json()["detail"]

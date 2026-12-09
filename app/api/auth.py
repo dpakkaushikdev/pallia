@@ -164,7 +164,7 @@ def list_users(current_user: User = Depends(require_admin), db: Session = Depend
 def update_user(
     user_id: str,
     body: UserUpdateIn,
-    _: User = Depends(require_admin),
+    current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> UserOut:
     user = db.get(User, user_id)
@@ -174,6 +174,11 @@ def update_user(
         user.full_name = body.full_name
     if body.is_active is not None:
         user.is_active = body.is_active
+    if body.role is not None and body.role != user.role.value:
+        if user.id == current_user.id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                detail="You cannot take Admin away from your own account. Ask another admin.")
+        user.role = UserRole(body.role)
     if user.role == UserRole.ADMIN:
         user.permissions = ALL_MODULES[:]
     else:
