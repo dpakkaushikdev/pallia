@@ -20,7 +20,7 @@ from decimal import Decimal
 from datetime import date, datetime
 
 from sqlalchemy import false as sql_false
-from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, ForeignKey, Integer, LargeBinary, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -730,6 +730,49 @@ class EeeTaxiCashFile(Base):
     proof_type: Mapped[str] = mapped_column(String(40), default="")
     proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EeeTaxiDriverFile(Base):
+    """What HR keeps on a driver besides Truein's own record (EEE-Taxi -> HR -> Driver Hiring;
+    ``app.services.eee_taxi_hiring``): the typed details AppSheet's Driver Master had. One row a driver, by
+    Truein ID (``driver_key`` is its ``id_key``)."""
+    __tablename__ = "eee_taxi_driver_files"
+
+    driver_key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    truein_id: Mapped[str] = mapped_column(String(40), default="")
+    aadhaar_no: Mapped[str] = mapped_column(String(20), default="")
+    dl_issue_date: Mapped[str] = mapped_column(String(10), default="")     # ISO
+    pan_no: Mapped[str] = mapped_column(String(12), default="")
+    bank_name: Mapped[str] = mapped_column(String(80), default="")
+    bank_branch: Mapped[str] = mapped_column(String(80), default="")
+    account_no: Mapped[str] = mapped_column(String(24), default="")
+    ifsc: Mapped[str] = mapped_column(String(12), default="")
+    account_holder: Mapped[str] = mapped_column(String(120), default="")
+    emergency_aadhaar: Mapped[str] = mapped_column(String(20), default="")
+    source: Mapped[str] = mapped_column(String(20), default="")            # "appsheet" while only the loader wrote it
+    updated_by: Mapped[str] = mapped_column(String(120), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EeeTaxiDriverDoc(Base):
+    """A supporting document of a driver (``kind``: photo, aadhaar_front, dl_front, pan, police, bank, signed, ...).
+    Kept like a challan's proof: ``proof_key`` in file storage, or ``proof_data``. ``source_name`` is the file's
+    name in AppSheet, for a document loaded from there."""
+    __tablename__ = "eee_taxi_driver_docs"
+    # One document a kind on a driver's file, however two requests race; "additional" may be several.
+    __table_args__ = (Index("ux_eee_taxi_driver_docs_one_a_kind", "driver_key", "kind", unique=True,
+                            sqlite_where=text("kind != 'additional'"), postgresql_where=text("kind != 'additional'")),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    driver_key: Mapped[str] = mapped_column(String(40), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    proof_name: Mapped[str] = mapped_column(String(240), default="")
+    proof_type: Mapped[str] = mapped_column(String(40), default="")
+    proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    source_name: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    created_by: Mapped[str] = mapped_column(String(120), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 

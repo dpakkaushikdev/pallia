@@ -55,7 +55,8 @@ const M_TILES = [
     ["mis.revenue", "Driver Revenue", "chart", () => switchTab("eee-revenue")]]],
   ["HR", [
     ["hr.salary", "Salary", "people", () => { _hr.tab = "salary"; switchTab("eee-hr"); }],
-    ["hr.attendance", "Attendance", "clock", () => { _hr.tab = "attendance"; switchTab("eee-hr"); }]]],
+    ["hr.attendance", "Attendance", "clock", () => { _hr.tab = "attendance"; switchTab("eee-hr"); }],
+    ["hr.hiring", "Driver Hiring", "people", () => { _hr.tab = "hiring"; switchTab("eee-hr"); }]]],
   ["Billing", [
     ["billing.invoices", "Invoices", "doc", () => switchTab("eee-billing")],
     ["billing.history", "Invoice History", "history", () => switchTab("eee-history")],

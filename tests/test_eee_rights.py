@@ -7,7 +7,7 @@ import pytest
 from app.services import eee_rights as r
 
 ROUTERS = ("eee_taxi eee_taxi_documents eee_taxi_rates ey_rates eee_taxi_cost_centres eee_taxi_clients eee_taxi_tally "
-           "eee_taxi_vehicles eee_taxi_drivers eee_taxi_hr eee_taxi_challans eee_taxi_driver_entries "
+           "eee_taxi_vehicles eee_taxi_drivers eee_taxi_hr eee_taxi_hiring eee_taxi_challans eee_taxi_driver_entries "
            "eee_taxi_cash_collection eee_taxi_assets eee_taxi_revenue eee_taxi_mis").split()
 
 

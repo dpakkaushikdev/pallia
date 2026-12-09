@@ -35,6 +35,7 @@ PAGES = (
     ("maint.debit", "Maintenance", "Maintenance Debit"),
     ("hr.salary", "HR", "Salary"),
     ("hr.attendance", "HR", "Attendance"),
+    ("hr.hiring", "HR", "Driver Hiring"),
     ("masters.rates", "Masters", "Rate cards"),
     ("masters.clients", "Masters", "Client entities"),
     ("masters.cost_centres", "Masters", "Cost centres"),
@@ -43,7 +44,7 @@ PAGES = (
 )
 PAGE_KEYS = tuple(key for key, _, _ in PAGES)
 PAGE_NAMES = {key: f"{group}, {page}" for key, group, page in PAGES}
-HR_PAGES = ("hr.salary", "hr.attendance")
+HR_PAGES = ("hr.salary", "hr.attendance", "hr.hiring")
 # Removing was admin only on these before rights by page: a user on the old ticks still cannot.
 LEGACY_NO_DELETE = frozenset({"ops.debit_credit", "ops.uniform_kit", "ops.cash_collection",
                               "ops.cash_pending", "maint.debit", "billing.history"})
@@ -175,6 +176,7 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("GET", r"/hr/attendance", ("hr.attendance",), SEE),
     ("GET", r"/hr/salary(/.*)?", ("hr.salary",), SEE),
     ("POST", r"/hr/salary/.+", ("hr.salary",), EDIT),
+    ("*", r"/hr/hiring(/.*)?", ("hr.hiring",), None),   # GET see, POST a new document, PUT change, DELETE remove
     # Maintenance: challans
     ("POST", r"/challans(/upload)?", ("maint.challan",), ADD),
     ("*", rf"/challans/{_ID}/payment", ("maint.challan",), EDIT),

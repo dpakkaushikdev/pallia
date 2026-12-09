@@ -1,0 +1,163 @@
+"""EEE-Taxi -> HR -> Driver Hiring: each driver's supporting documents and the details Truein does not hold.
+
+The driver himself comes from the driver master, which is a copy of Truein (the user, 9 Dec 2026: "a new driver
+comes, HR creates its ID in Truein, we fetch the master, driver hiring shows count of drivers whose supporting
+documents are missing"). This page keeps, by Truein ID, what AppSheet's Driver Master had besides: the photos of
+his documents (``EeeTaxiDriverDoc``) and a few typed details (``EeeTaxiDriverFile``). A driver with a required
+document missing is counted, so a driver new in Truein shows at once. Drivers who left keep their file.
+"""
+from __future__ import annotations
+
+import re
+from datetime import date, datetime
+
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.orm import Session
+
+from app.models import EeeTaxiDriverDoc as Doc
+from app.models import EeeTaxiDriverFile as HiringFile
+from app.services.eee_taxi_mis import id_key
+
+# (key, name on the page, required, AppSheet's column). The required ones are those AppSheet's form asked of
+# every driver; one document a kind, but any number of "additional".
+DOCS = (
+    ("photo", "Driver photo", True, "Driver Image"),
+    ("aadhaar_front", "Aadhaar card, front", True, "Aadhar Card Front Img"),
+    ("aadhaar_back", "Aadhaar card, back", False, "Aadhar Card back Img"),
+    ("dl_front", "Driving licence, front", True, "Driver License Front Img"),
+    ("dl_back", "Driving licence, back", False, "Driver License Back Img"),
+    ("pan", "PAN card", True, "PAN CARD Img"),
+    ("police", "Police verification", True, "Police Verification"),
+    ("bank", "Bank proof", True, "Bank Detail Img"),
+    ("signed", "Signed document", True, "Signed Document"),
+    ("medical", "Medical proof", False, "Medical Proof"),
+    ("address", "Permanent address proof", False, "Permanent Add Proof"),
+    ("additional", "Additional documents", False, "Additional Documents"),
+)
+DOC_KEYS = tuple(key for key, *_ in DOCS)
+DOC_NAMES = {key: name for key, name, *_ in DOCS}
+REQUIRED = tuple(key for key, _, required, _ in DOCS if required)
+SEVERAL = "additional"
+MAX_ADDITIONAL = 10
+# (key, AppSheet's column) of the typed details.
+DETAILS = (("aadhaar_no", "Aadhar Number"), ("dl_issue_date", "Driver Licenese Issue Date"), ("pan_no", ""),
+           ("bank_name", "Bank Name"), ("bank_branch", "Bank Branch"), ("account_no", ""), ("ifsc", "IFSC"),
+           ("account_holder", "Account Holder Name"), ("emergency_aadhaar", "Emergency Contact Aadhar"))
+DETAIL_KEYS = tuple(key for key, _ in DETAILS)
+
+
+def _digits(value: str) -> str:
+    return re.sub(r"\D", "", value or "")
+
+
+class DetailsIn(BaseModel):
+    """What HR types on a driver's file. Every field may be empty; one that is filled must look right."""
+    aadhaar_no: str = Field(default="", max_length=20)
+    dl_issue_date: str = Field(default="", max_length=10)
+    pan_no: str = Field(default="", max_length=12)
+    bank_name: str = Field(default="", max_length=80)
+    bank_branch: str = Field(default="", max_length=80)
+    account_no: str = Field(default="", max_length=24)
+    ifsc: str = Field(default="", max_length=12)
+    account_holder: str = Field(default="", max_length=120)
+    emergency_aadhaar: str = Field(default="", max_length=20)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _trimmed(cls, value):
+        return " ".join(str(value or "").split())
+
+    @field_validator("aadhaar_no", "emergency_aadhaar")
+    @classmethod
+    def _aadhaar(cls, value: str) -> str:
+        digits = _digits(value)
+        if value and (len(digits) != 12 or re.search(r"[^\d\s-]", value)):
+            raise ValueError("An Aadhaar number has 12 digits.")
+        return digits
+
+    @field_validator("pan_no")
+    @classmethod
+    def _pan(cls, value: str) -> str:
+        value = value.upper().replace(" ", "")
+        if value and not re.fullmatch(r"[A-Z]{5}\d{4}[A-Z]", value):
+            raise ValueError("A PAN is 5 letters, 4 digits and a letter, like ABCDE1234F.")
+        return value
+
+    @field_validator("ifsc")
+    @classmethod
+    def _ifsc(cls, value: str) -> str:
+        value = value.upper().replace(" ", "")
+        if value and not re.fullmatch(r"[A-Z]{4}0[A-Z0-9]{6}", value):
+            raise ValueError("An IFSC is 11 characters, like HDFC0001234.")
+        return value
+
+    @field_validator("account_no")
+    @classmethod
+    def _account(cls, value: str) -> str:
+        value = value.replace(" ", "")
+        if value and not re.fullmatch(r"\d{6,20}", value):
+            raise ValueError("An account number is 6 to 20 digits.")
+        return value
+
+    @field_validator("dl_issue_date")
+    @classmethod
+    def _issued(cls, value: str) -> str:
+        if not value:
+            return ""
+        try:
+            day = date.fromisoformat(value)
+        except ValueError as exc:
+            raise ValueError("The licence issue date is not a date.") from exc
+        if day > date.today():
+            raise ValueError("The licence issue date is still to come.")
+        return day.isoformat()
+
+
+def details_of(row: HiringFile | None) -> dict:
+    return {key: (getattr(row, key) or "") if row is not None else "" for key in DETAIL_KEYS}
+
+
+def doc_response(doc: Doc) -> dict:
+    return {"id": doc.id, "kind": doc.kind, "name": doc.proof_name or DOC_NAMES.get(doc.kind, "Document"),
+            "image": (doc.proof_type or "").startswith("image/"), "from_appsheet": bool(doc.source_name),
+            "added": doc.created_at.date().isoformat() if doc.created_at else "", "by": doc.created_by or ""}
+
+
+def missing(kinds: set[str]) -> list[str]:
+    """The required documents a driver's file does not have yet, in the page's order."""
+    return [key for key in REQUIRED if key not in kinds]
+
+
+def save_details(db: Session, truein_id: str, data: DetailsIn, editor: str, source: str = "") -> HiringFile:
+    key = id_key(truein_id)
+    row = db.get(HiringFile, key)
+    if row is None:
+        row = HiringFile(driver_key=key, truein_id=truein_id)
+        db.add(row)
+    for name, value in data.model_dump().items():
+        setattr(row, name, value)
+    row.truein_id, row.updated_by, row.updated_at = truein_id, editor[:120], datetime.utcnow()
+    row.source = source   # "" once HR has saved it here: the AppSheet loader then leaves the file alone
+    return row
+
+
+def overview(db: Session, drivers: list) -> dict:
+    """Every driver of the master with what his file holds: no file is read, only which documents are there."""
+    docs: dict[str, list[Doc]] = {}
+    for doc in db.query(Doc).order_by(Doc.created_at):
+        docs.setdefault(doc.driver_key, []).append(doc)
+    typed = {row.driver_key: row for row in db.query(HiringFile)}
+    rows = []
+    for driver in drivers:
+        key = id_key(driver.truein_id)
+        if not key:
+            continue
+        mine = docs.get(key, [])
+        details = details_of(typed.get(key))
+        rows.append({"truein_id": driver.truein_id, "name": driver.name, "mobile": driver.mobile, "status": driver.status or "",
+                     "active": driver.status == "Active", "department": driver.department, "branch": driver.branch,
+                     "date_of_joining": driver.date_of_joining, "docs": [doc_response(doc) for doc in mine],
+                     "missing": missing({doc.kind for doc in mine}),
+                     "details_filled": sum(1 for value in details.values() if value), "details_total": len(details)})
+    rows.sort(key=lambda row: (not row["active"], -len(row["missing"]), row["name"].lower()))
+    return {"rows": rows, "docs": [{"key": key, "name": name, "required": required} for key, name, required, _ in DOCS]}

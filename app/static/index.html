@@ -722,6 +722,30 @@
     :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) td {vertical-align:top;}
     :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) td b {font-weight:600;}
     .hr-sub {display:block;margin-top:2px;font-size:11.5px;color:var(--muted);}
+    /* HR, Driver Hiring: the list and a driver's file */
+    #hrHiring .hr-bar label.dh-tick {display:flex;flex-direction:row;align-items:center;gap:7px;align-self:flex-end;min-height:38px;cursor:pointer;}
+    #hrHiring .hr-bar label.dh-tick input {width:auto;margin:0;}
+    #hrHiring tr.dh-row {cursor:pointer;}
+    #hrHiring .dh-missing {max-width:380px;white-space:normal;}
+    #dhModal .dh-facts {gap:8px 14px;}
+    #dhModal .dh-fact {display:flex;flex-direction:column;gap:2px;min-width:0;font-size:13.5px;}
+    #dhModal .dh-fact span {font-size:11.5px;color:var(--muted);}
+    #dhModal .dh-fact b {font-weight:600;overflow-wrap:anywhere;}
+    #dhModal .dh-save {display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-top:10px;}
+    #dhModal .dh-docs {display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:10px;}
+    #dhModal .dh-doc {display:flex;gap:10px;padding:9px;border:1px solid var(--border);border-radius:10px;background:var(--panel);min-width:0;}
+    #dhModal .dh-doc.dh-short {border-color:#f1b8b8;background:#fff8f8;}
+    #dhModal .dh-pic {flex:0 0 64px;width:64px;height:64px;border-radius:8px;border:1px solid var(--border);background:var(--panel-2);padding:0;overflow:hidden;
+      display:flex;align-items:center;justify-content:center;font-size:11.5px;color:var(--muted);cursor:pointer;}
+    #dhModal .dh-pic img {width:100%;height:100%;object-fit:cover;}
+    #dhModal .dh-pic.dh-none {cursor:default;border-style:dashed;}
+    #dhModal .dh-doc.dh-short .dh-none {color:var(--danger);border-color:#f1b8b8;}
+    #dhModal .dh-pic.dh-pdf {font-weight:700;color:var(--text);}
+    #dhModal .dh-doc-text {display:flex;flex-direction:column;gap:3px;min-width:0;flex:1;}
+    #dhModal .dh-doc-text b {font-size:13.5px;font-weight:600;}
+    #dhModal .dh-doc-text b i {color:var(--danger);font-style:normal;}
+    #dhModal .dh-acts {display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:4px;}
+    #dhModal .dh-remove {color:var(--danger);}
     /* Cash report, all clients: a heading a client over its to collect, collected and pending */
     #cxdTable thead tr.cxd-groups th {height:34px;box-sizing:border-box;padding-top:7px;padding-bottom:7px;}
     #cxdTable thead tr.cxd-sub th {top:30px;}   /* a little under the heading above, so no row shows between the two */
@@ -1623,6 +1647,7 @@
       </div>
       <div class="hr-filter" id="hrFilter" role="dialog" hidden></div>
       </div>
+      <div id="hrHiring" hidden></div>
       <div id="hrAttendance" hidden>
         <div class="card" style="padding:18px 20px;">
           <div class="hr-bar">
@@ -2926,13 +2951,14 @@
 <script src="/static/eee_capgemini.js?v=20261208-1"></script>
 <script src="/static/eee_hr_filter.js?v=20261209-1"></script>
 <script src="/static/eee_hr.js?v=20261209-5"></script>
-<script src="/static/eee_hr_attendance.js?v=20261204-1"></script>
+<script src="/static/eee_hr_attendance.js?v=20261209-h1"></script>
+<script src="/static/eee_hiring.js?v=20261209-h2"></script>
 <script src="/static/eee_challans.js?v=20261204-2"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
 <script src="/static/eee_ops.js?v=20261209-c3"></script>
 <script src="/static/eee_cash.js?v=20261209-m1"></script>
 <script src="/static/eee_assets.js?v=20261209-r1"></script>
-<script src="/static/eee_mobile.js?v=20261209-m1"></script>
+<script src="/static/eee_mobile.js?v=20261209-h1"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
 <script>
@@ -3362,8 +3388,9 @@ function addHrPages(parent, nav) {
   const pages = document.createElement("div");
   pages.className = "sb-sub-nav sb-hr-nav";
   pages.id = "hrSubNav";
-  if (!eeeCan(`hr.${_hr.tab}`) && eeeCan("hr.attendance")) _hr.tab = "attendance";
-  [["salary", "Salary"], ["attendance", "Attendance"]].filter(([name]) => eeeCan(`hr.${name}`)).forEach(([name, label]) => {
+  const hrPages = [["salary", "Salary"], ["attendance", "Attendance"], ["hiring", "Driver Hiring"]].filter(([name]) => eeeCan(`hr.${name}`));
+  if (!eeeCan(`hr.${_hr.tab}`) && hrPages.length) _hr.tab = hrPages[0][0];
+  hrPages.forEach(([name, label]) => {
     const page = sidebarLink("sb-sub-item sb-hr-item", `eee-hr/${name}`, () => { _hr.tab = name; switchTab("eee-hr"); });
     page.dataset.hr = name;
     page.textContent = label;
@@ -3729,7 +3756,7 @@ const EEE_PAGES = [
   ["ops.cash_collection", "Operations", "Cash Collection"], ["ops.cash_pending", "Operations", "Cash Pending"],
   ["ops.in_out", "Operations", "IN/OUT"],
   ["maint.master", "Maintenance", "Master"], ["maint.challan", "Maintenance", "Challan"], ["maint.debit", "Maintenance", "Maintenance Debit"],
-  ["hr.salary", "HR", "Salary"], ["hr.attendance", "HR", "Attendance"],
+  ["hr.salary", "HR", "Salary"], ["hr.attendance", "HR", "Attendance"], ["hr.hiring", "HR", "Driver Hiring"],
   ["masters.rates", "Masters", "Rate cards"], ["masters.clients", "Masters", "Client entities"],
   ["masters.cost_centres", "Masters", "Cost centres"], ["masters.vehicles", "Masters", "Vehicle master"],
   ["masters.drivers", "Masters", "Driver master"],
