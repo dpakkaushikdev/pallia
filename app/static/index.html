@@ -722,6 +722,11 @@
     :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) td {vertical-align:top;}
     :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) td b {font-weight:600;}
     .hr-sub {display:block;margin-top:2px;font-size:11.5px;color:var(--muted);}
+    /* Cash report, all clients: a heading a client over its to collect, collected and pending */
+    #cxdTable thead tr.cxd-groups th {height:34px;box-sizing:border-box;padding-top:7px;padding-bottom:7px;}
+    #cxdTable thead tr.cxd-sub th {top:30px;}   /* a little under the heading above, so no row shows between the two */
+    #cxdTable th.cxd-name {text-align:center;color:var(--text);font-weight:600;}
+    #cxdTable .cxd-g {border-left:1px solid var(--border);}
     .hr-sub.hr-short {color:var(--warn);font-weight:600;}
     .hr-sub.hr-nosalary {max-width:170px;margin-left:auto;white-space:normal;text-align:right;}
     .ch-modal {max-width:660px;}
@@ -2924,7 +2929,7 @@
 <script src="/static/eee_hr_attendance.js?v=20261204-1"></script>
 <script src="/static/eee_challans.js?v=20261204-2"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
-<script src="/static/eee_ops.js?v=20261209-m1"></script>
+<script src="/static/eee_ops.js?v=20261209-c2"></script>
 <script src="/static/eee_cash.js?v=20261209-m1"></script>
 <script src="/static/eee_assets.js?v=20261209-r1"></script>
 <script src="/static/eee_mobile.js?v=20261209-m1"></script>

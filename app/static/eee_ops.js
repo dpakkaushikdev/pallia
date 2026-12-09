@@ -225,7 +225,7 @@ function dcSigned(row) { return row.section === "cash" && row.amount_type === "C
 // Cash Pending: what each driver still owes (+) or is owed (-), by platform. Debited by a submitted salary, it is 0.
 const DC_CASH_PLATFORMS = [["MMT Cash Pending", "MMT"], ["Uber Cash Pending", "Uber"], ["Rapido Cash Pending", "Rapido"]];
 // Cash report (the user, 8 Dec 2026): for the dates and client chosen, cards a platform and a table a driver (or a
-// day) with the cash to be collected (MIS), collected (Cash Collection) and pending.
+// day) with the cash to be collected (MIS), collected (Cash Collection) and pending. Daily Rental drivers are not in it: they pay rent.
 const CXD = { from: "", to: "", client: "", find: "", view: "driver", rows: [] };
 const CXD_CLIENTS = ["MMT", "Uber", "Rapido"];
 const CXD_PERIOD_END = 6;   // the 6th ends a salary month's cash (7 Dec to 6 Jan is December)
@@ -258,7 +258,7 @@ function cxdShow() {
   const label = 'style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);"';
   box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
       <div><div class="card-title" style="margin:0;">Cash report</div>
-        <div class="meta">To collect: the MIS's Cash to be Collected, by the day the trip ran. Collected: cash, online and expenses handed in on Cash Collection. Pending = To collect - Collected (- we owe the driver).</div></div>
+        <div class="meta">To collect: the MIS's Cash to be Collected, by the day the trip ran. Collected: cash, online and expenses handed in on Cash Collection. Pending = To collect - Collected (- we owe the driver). Daily Rental drivers are left out: they pay us rent.</div></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
         <label ${label}>From <input type="date" id="cxdFrom" style="width:150px" value="${hrEsc(CXD.from)}"></label>
         <label ${label}>To <input type="date" id="cxdTo" style="width:150px" value="${hrEsc(CXD.to)}"></label>
@@ -304,10 +304,13 @@ function cxdTable() {
   const rows = CXD.rows.filter(r => !find || [r.driver_name, r.driver_id, r.mobile].some(v => (v || "").toLowerCase().includes(find)));
   cxdCards(rows);
   const all = cxdSums(rows), split = !CXD.client;
-  const foot = (span, extra = "") => `<tfoot><tr><td colspan="${span}"><b>Total</b></td>${extra}<td class="num"><b>${hrMoney(all.to_collect)}</b></td>
+  const foot = (span, extra = "") => `<tfoot><tr><td colspan="${span}"><b>Total</b></td>${extra}<td class="num ${extra ? "cxd-g" : ""}"><b>${hrMoney(all.to_collect)}</b></td>
     <td class="num"><b>${hrMoney(all.collected)}</b></td><td class="num">${cxdPendingCell(all.pending)}</td></tr></tfoot>`;
   const who = r => `<b>${hrEsc(r.driver_name || "–")}</b><span class="hr-sub">${hrEsc(r.driver_id || "No Driver ID in the MIS")}</span>`;
-  let head, body, footer, count;
+  const trio = (t, cls = "") => `<td class="num ${cls}">${t.to_collect ? hrMoney(t.to_collect) : "–"}</td><td class="num">${t.collected ? hrMoney(t.collected) : "–"}</td>
+    <td class="num">${t.to_collect || t.collected ? cxdPendingCell(t.pending) : "–"}</td>`;
+  const trioHead = cls => `<th class="num ${cls}">To collect</th><th class="num">Collected</th><th class="num">Pending</th>`;
+  let head, body, footer, count, grouped = false;
   if (CXD.view === "day") {
     const day = iso => iso.split("-").reverse().join("-");
     head = "<th>Date</th><th>Driver</th><th>Mobile</th><th>Client</th>";
@@ -321,23 +324,31 @@ function cxdTable() {
       const key = r.driver_id || `${r.driver_name}|${r.mobile}`;
       const d = drivers.get(key) || { ...r, to_collect: 0, collected: 0, pending: 0, by: {}, days: new Set() };
       d.to_collect += r.to_collect; d.collected += r.collected; d.pending += r.pending;
-      d.by[r.client] = (d.by[r.client] || 0) + r.pending;
+      d.by[r.client] = cxdSums([d.by[r.client] || { to_collect: 0, collected: 0, pending: 0 }, r]);
       d.days.add(r.date);
       drivers.set(key, d);
     });
     const list = [...drivers.values()].sort((a, b) => b.pending - a.pending);
-    const parts = d => split ? CXD_CLIENTS.map(c => `<td class="num">${d.by[c] ? hrMoney(d.by[c]) : "–"}</td>`).join("") : "";
-    head = `<th>Driver</th><th>Mobile</th><th class="num">Days</th>${split ? CXD_CLIENTS.map(c => `<th class="num">${c} pending</th>`).join("") : ""}`;
+    // All clients (the user, 9 Dec 2026): each client's to collect, collected and pending, then the three together.
+    grouped = split;
+    const none = { to_collect: 0, collected: 0, pending: 0 };
+    const parts = d => split ? CXD_CLIENTS.map(c => trio(d.by[c] || none, "cxd-g")).join("") : "";
+    const names = "<th>Driver</th><th>Mobile</th><th class=\"num\">Days</th>";
+    head = split
+      ? `<tr class="cxd-groups">${names.replace(/<th/g, '<th rowspan="2"')}${[...CXD_CLIENTS, "All clients"].map(c => `<th colspan="3" class="cxd-g cxd-name">${c}</th>`).join("")}</tr>
+         <tr class="cxd-sub">${[...CXD_CLIENTS, ""].map(() => trioHead("cxd-g")).join("")}</tr>`
+      : names;
     body = list.map(d => `<tr><td>${who(d)}</td><td>${hrEsc(d.mobile || "–")}</td><td class="num">${d.days.size}</td>${parts(d)}
-      <td class="num">${hrMoney(d.to_collect)}</td><td class="num">${hrMoney(d.collected)}</td><td class="num">${cxdPendingCell(d.pending)}</td></tr>`);
-    const byClient = split ? CXD_CLIENTS.map(c => `<td class="num"><b>${hrMoney(cxdSums(rows.filter(r => r.client === c)).pending)}</b></td>`).join("") : "";
+      <td class="num ${split ? "cxd-g" : ""}">${hrMoney(d.to_collect)}</td><td class="num">${hrMoney(d.collected)}</td><td class="num">${cxdPendingCell(d.pending)}</td></tr>`);
+    const byClient = split ? CXD_CLIENTS.map(c => { const t = cxdSums(rows.filter(r => r.client === c));
+      return `<td class="num cxd-g"><b>${hrMoney(t.to_collect)}</b></td><td class="num"><b>${hrMoney(t.collected)}</b></td><td class="num">${cxdPendingCell(t.pending)}</td>`; }).join("") : "";
     footer = foot(3, byClient);
     count = `${list.length} drivers`;
   }
   $("#cxdCount").textContent = count;
-  $("#cxdTable").innerHTML = `<div class="ed-table-wrap" style="max-height:420px;min-height:0;"><table class="data-table"><thead><tr>${head}
-    <th class="num">To collect</th><th class="num">Collected</th><th class="num">Pending</th></tr></thead>
-    <tbody>${body.join("") || '<tr><td colspan="10" class="hr-empty">No cash to collect or collected on these dates.</td></tr>'}</tbody>${footer}</table></div>`;
+  const top = grouped ? head : `<tr>${head}${trioHead("")}</tr>`;
+  $("#cxdTable").innerHTML = `<div class="ed-table-wrap" style="max-height:420px;min-height:0;"><table class="data-table"><thead>${top}</thead>
+    <tbody>${body.join("") || '<tr><td colspan="15" class="hr-empty">No cash to collect or collected on these dates.</td></tr>'}</tbody>${footer}</table></div>`;
 }
 
 // The position of cash pending (the user, 8 Dec 2026): what is on a salary not yet submitted (up to the 6th), and

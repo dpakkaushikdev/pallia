@@ -180,3 +180,40 @@ def test_cash_by_day_endpoint_checks_its_dates_and_client(db):
         assert client.get(url, params={"date_from": "2026-12-08", "date_to": "2026-12-07"}, headers=auth).status_code == 400
         assert client.get(url, params={"date_from": "2026-12-07", "date_to": "2026-12-08", "client": "Ola"}, headers=auth).status_code == 400
         assert client.get(url, params={"date_from": "2026-12-07", "date_to": "2026-12-08"}).status_code == 401
+
+
+def test_a_daily_rental_driver_has_no_cash_pending_and_is_not_in_the_cash_report(db):
+    """The user, 9 Dec 2026: a rental driver pays us a daily rent, the cash of his rides is his own and what he
+    hands in is rent, so he would only make the totals wrong."""
+    from app.services.eee_taxi_cash_pending import by_day
+
+    renter = "EEED/TP/9004"
+    drivers = DRIVERS + [DriverRow(driver_id="d4", name="DRIVER RENT", truein_id=renter, status="Active", department="Daily Rental")]
+    master = db.get(EeeTaxiDriverMaster, 1)
+    master.rows = [driver.model_dump() for driver in drivers]
+    db.add_all([_trip("2026-12-08", "Uber", renter, "900"), _trip("2026-12-08", "Uber", ONE, "400"),
+                _paid("2026-12-08", renter, "Uber", uber_cash=300), _paid("2026-12-08", renter, "Daily Rental", rental_cash=1500),
+                _paid("2026-12-08", ONE, "Uber", uber_cash=100)])
+    db.commit()
+
+    rows = by_day(db, date(2026, 12, 7), date(2026, 12, 8))
+    assert [(r["driver_id"], r["to_collect"], r["collected"], r["pending"]) for r in rows] == [(ONE, 400, 100, 300)]
+
+    sync(db, MONTH)
+    kept = db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.source == "mis").all()
+    assert [(e.driver_id, e.amount) for e in kept] == [(ONE, 300)]
+
+
+def test_an_entry_worked_out_before_for_a_rental_driver_goes_on_the_next_sync(db):
+    renter = "EEED/TP/9004"
+    db.add(_trip("2026-12-08", "Uber", renter, "900"))
+    db.commit()
+    sync(db, MONTH)   # he is not in the master yet: an entry is made
+    assert db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.source == "mis").count() == 1
+
+    master = db.get(EeeTaxiDriverMaster, 1)
+    master.rows = [driver.model_dump() for driver in DRIVERS] + [
+        DriverRow(driver_id="d4", name="DRIVER RENT", truein_id=renter, status="Active", department="Daily Rental").model_dump()]
+    db.commit()
+    assert sync(db, MONTH)["removed"] == 1
+    assert db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.source == "mis").count() == 0
