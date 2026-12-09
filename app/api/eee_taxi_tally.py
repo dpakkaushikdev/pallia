@@ -200,8 +200,8 @@ def export(body: ExportIn, user: User = Depends(_eee_user), db: Session = Depend
 
 
 @router.delete("/invoices/{invoice_id}")
-def delete(invoice_id: str, admin: User = Depends(require_admin), db: Session = Depends(get_db)) -> dict:
-    """Admin only: remove a wrong or duplicate invoice so it never reaches Tally."""
+def delete(invoice_id: str, admin: User = Depends(_eee_user), db: Session = Depends(get_db)) -> dict:
+    """Remove a wrong or duplicate invoice so it never reaches Tally (the Delete right on Invoice History)."""
     try:
         inv = delete_invoice(db, invoice_id)
     except LookupError as exc:

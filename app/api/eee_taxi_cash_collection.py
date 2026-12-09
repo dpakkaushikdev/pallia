@@ -12,7 +12,7 @@ from app.api.eee_taxi_driver_entries import _drivers, _evidence
 from app.database import get_db
 from app.models import EeeTaxiCashCollection, EeeTaxiCashFile, User
 from app.services import file_store
-from app.services.auth import require_admin, require_permission
+from app.services.auth import require_permission
 from app.services.eee_taxi_cash_collection import EXPENSE, ONLINE, CollectionIn, apply, appsheet_photos, lookups, row_response
 from app.services.eee_taxi_files import proof_bytes, store_proof
 
@@ -119,7 +119,7 @@ def change_collection(collection_id: str, data: str = Form(...), online_evidence
 
 
 @router.delete("/{collection_id}", status_code=204)
-def remove_collection(collection_id: str, _: User = Depends(require_admin), db: Session = Depends(get_db)):
+def remove_collection(collection_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
     row = _row(db, collection_id)
     files = _files(db, [row.id]).get(row.id, [])
     stale = [file.proof_key for file in files if file.proof_key]

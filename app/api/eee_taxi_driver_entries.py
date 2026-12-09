@@ -144,7 +144,7 @@ def change_entry(entry_id: str, data: str = Form(...), evidence: UploadFile | No
 
 
 @router.delete("/{entry_id}", status_code=204)
-def remove_entry(entry_id: str, _: User = Depends(require_admin), db: Session = Depends(get_db)):
+def remove_entry(entry_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
     row = _row(db, entry_id)
     if status_of(row) != "open":
         raise HTTPException(400, f"{why_closed(row)}: it cannot be removed.")

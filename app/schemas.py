@@ -102,6 +102,7 @@ class UserCreateIn(BaseModel):
     full_name: str | None = None
     permissions: list[str] = Field(default_factory=list)
     business: Literal["pallia", "eee_taxi", "both"] = "pallia"
+    rights: dict[str, str] | None = None   # EEE-Taxi: page -> "saed" (app/services/eee_rights.py)
 
 
 class UserLoginIn(BaseModel):
@@ -115,6 +116,7 @@ class UserUpdateIn(BaseModel):
     permissions: list[str] | None = None
     password: str | None = None
     business: Literal["pallia", "eee_taxi", "both"] | None = None
+    rights: dict[str, str] | None = None
 
 
 class UserOut(BaseModel):
@@ -126,6 +128,7 @@ class UserOut(BaseModel):
     role: str
     business: str = "pallia"
     permissions: list[str] = Field(default_factory=list)
+    rights: dict[str, str] = Field(default_factory=dict)   # EEE-Taxi page -> actions, worked out (eee_rights.rights_of)
     is_active: bool
     last_login: datetime | None = None
     created_at: datetime

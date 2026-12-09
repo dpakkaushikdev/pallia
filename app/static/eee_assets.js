@@ -145,7 +145,7 @@ function akMoves() {
 function akItemsText(doc) { return doc.lines.map(line => `${line.item} ${akNum(line.quantity)}`).join(", "); }
 
 function akRemoveCell(doc) {
-  return isAdmin() ? `<button type="button" class="btn secondary xs" onclick="akRemove(this.dataset.id)" data-id="${hrEsc(doc.id)}">Remove</button>` : "";
+  return eeeCan("ops.uniform_kit", "d") ? `<button type="button" class="btn secondary xs" onclick="akRemove(this.dataset.id)" data-id="${hrEsc(doc.id)}">Remove</button>` : "";
 }
 
 function akByCell(doc) {

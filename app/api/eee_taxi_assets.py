@@ -113,7 +113,7 @@ def new_issue(data: str = Form(...), user: User = Depends(_eee_user), db: Sessio
 
 
 @router.delete("/docs/{doc_id}")
-def remove(doc_id: str, _: User = Depends(require_admin), db: Session = Depends(get_db)):
+def remove(doc_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
     doc = _doc(db, doc_id)
     stale = [doc.proof_key] if doc.proof_key else []
     try:

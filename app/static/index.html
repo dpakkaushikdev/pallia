@@ -528,6 +528,15 @@
 
     /* ── Permissions checkboxes ── */
     .perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .perm-grid.um-rights-on { display: block; max-height: 52vh; overflow: auto; }
+    .um-rights { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .um-rights th, .um-rights td { padding: 4px 8px; border-bottom: 1px solid var(--border); text-align: center; }
+    .um-rights th:first-child, .um-rights td:first-child { text-align: left; }
+    .um-rights thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
+    .um-rights tr.um-grp th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding-top: 10px; }
+    .um-rights input { width: auto; margin: 0; accent-color: var(--accent); cursor: pointer; }
+    .um-rights .linkish { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--accent); cursor: pointer; }
+    .um-rights-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
     .perm-check { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--input-border); border-radius: var(--radius-sm); padding: 8px 12px; cursor: pointer; transition: border-color .12s; }
     .perm-check:hover { border-color: var(--accent); }
     .perm-check input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--accent); cursor: pointer; }
@@ -1085,6 +1094,7 @@
           <div class="sb-user-name" id="sbUserName">–</div>
           <div class="sb-user-role" id="sbUserRole">–</div>
         </div>
+        <button class="sb-logout" onclick="pwOpen()" title="Change my password" aria-label="Change my password"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/></svg></button>
         <button class="sb-logout" onclick="logout()" title="Sign out">⏏</button>
       </div>
     </div>
@@ -2672,6 +2682,23 @@
   </div>
 </div>
 
+<div id="pwModal" class="modal-backdrop hidden" onclick="pwClose()">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="pwTitle" onclick="event.stopPropagation()">
+    <h3 id="pwTitle">Change my password</h3>
+    <p class="modal-sub">At least 8 characters, no spaces. You stay signed in.</p>
+    <fieldset><legend>Password</legend><div class="mis-grid">
+      <label class="wide">Current password<input type="password" id="pwCurrent" autocomplete="current-password" /></label>
+      <label>New password<input type="password" id="pwNew" autocomplete="new-password" minlength="8" /></label>
+      <label>New password again<input type="password" id="pwAgain" autocomplete="new-password" minlength="8" /></label>
+    </div></fieldset>
+    <div id="pwMessage" class="ch-error" role="alert"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="pwClose()">Cancel</button>
+      <button class="btn" id="pwSave" onclick="pwSave()">Save</button>
+    </div>
+  </div>
+</div>
+
 <div id="dcMasterModal" class="modal-backdrop hidden" onclick="dcClose()">
   <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="dcMasterTitle" onclick="event.stopPropagation()">
     <h3 id="dcMasterTitle">Debit credit master</h3>
@@ -2836,9 +2863,9 @@
 <script src="/static/eee_hr_attendance.js?v=20261204-1"></script>
 <script src="/static/eee_challans.js?v=20261204-2"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
-<script src="/static/eee_ops.js?v=20261209-1"></script>
-<script src="/static/eee_cash.js?v=20261208-3"></script>
-<script src="/static/eee_assets.js?v=20261209-1"></script>
+<script src="/static/eee_ops.js?v=20261209-r1"></script>
+<script src="/static/eee_cash.js?v=20261209-r1"></script>
+<script src="/static/eee_assets.js?v=20261209-r1"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
 <script>
@@ -3121,20 +3148,31 @@ function isPalliaUser() {
   return PALLIA_MODULES.some(module => (currentUser.permissions || []).includes(module));
 }
 
+// Rights by page on EEE-Taxi (app/services/eee_rights.py); the server checks them on every request.
+function eeeCan(page, act = "s") { return !!currentUser && (isAdmin() || ((currentUser.rights || {})[page] || "").includes(act)); }
+function eeeCanAny(prefix) { return EEE_PAGES.some(([key]) => key.startsWith(prefix) && eeeCan(key)); }
+const EEE_TAB_PAGES = { "eee-mis": "mis.trips", "eee-revenue": "mis.revenue", "eee-billing": "billing.invoices",
+  "eee-history": "billing.history", "eee-tally": "billing.tally", "eee-documents": "billing.documents",
+  "eee-document-history": "billing.documents", "eee-operations": "ops.", "eee-challans": "maint.", "eee-hr": "hr.", "eee-rates": "masters." };
+function eeeTabOpen(tabId) { const page = EEE_TAB_PAGES[tabId]; return !page || (page.endsWith(".") ? eeeCanAny(page) : eeeCan(page)); }
+const OPS_RIGHT = name => `ops.${name.replace("-", "_")}`;
+const MST_RIGHT = { rates: "masters.rates", ey: "masters.rates", mongo: "masters.rates", capgemini: "masters.rates",
+  clients: "masters.clients", cc: "masters.cost_centres", vehicles: "masters.vehicles", drivers: "masters.drivers" };
+
 function canAccessEee() {
   if (!currentUser) return false;
-  return isAdmin() || (currentUser.permissions || []).includes("eee_taxi");
+  return isAdmin() || EEE_PAGES.some(([key]) => !key.startsWith("hr.") && eeeCan(key));
 }
 
 // The HR (salary) page has its own tick on the Users page: salaries are not for every EEE-Taxi user.
 function canAccessHr() {
   if (!currentUser) return false;
-  return isAdmin() || (currentUser.permissions || []).includes("eee_hr");
+  return isAdmin() || eeeCanAny("hr.");
 }
 
 function visibleTabs() {
   const tabs = TAB_DEFS.filter(canAccess).map(t => t.id);
-  if (canAccessEee()) tabs.push("eee-billing", "eee-documents", "eee-document-history", "eee-challans", "eee-revenue");
+  if (canAccessEee()) tabs.push(...["eee-billing", "eee-documents", "eee-document-history", "eee-challans", "eee-revenue"].filter(eeeTabOpen));
   if (canAccessHr()) tabs.push("eee-hr");
   return tabs;
 }
@@ -3224,7 +3262,7 @@ function buildSidebar() {
     { id: "eee-hr", label: "HR", icon: _ico('<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M16 11h6"/>') },
     { id: "eee-challans", label: "Maintenance", icon: _ico('<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 12v4M12 18.5v.5"/>') },
   ];
-  eeeSubs.filter(sub => sub.id === "eee-hr" ? canAccessHr() : canAccessEee()).forEach(sub => {
+  eeeSubs.filter(sub => eeeTabOpen(sub.id)).forEach(sub => {
     // HR opens and closes its own two pages, so it stays a button; they are the links.
     const grouped = sub.id === "eee-hr" || sub.id === "eee-operations" || sub.id === "eee-challans";
     const subBtn = grouped ? document.createElement("button") : sidebarLink("sb-sub-item", sub.id, () => switchTab(sub.id));
@@ -3253,7 +3291,8 @@ function addHrPages(parent, nav) {
   const pages = document.createElement("div");
   pages.className = "sb-sub-nav sb-hr-nav";
   pages.id = "hrSubNav";
-  [["salary", "Salary"], ["attendance", "Attendance"]].forEach(([name, label]) => {
+  if (!eeeCan(`hr.${_hr.tab}`) && eeeCan("hr.attendance")) _hr.tab = "attendance";
+  [["salary", "Salary"], ["attendance", "Attendance"]].filter(([name]) => eeeCan(`hr.${name}`)).forEach(([name, label]) => {
     const page = sidebarLink("sb-sub-item sb-hr-item", `eee-hr/${name}`, () => { _hr.tab = name; switchTab("eee-hr"); });
     page.dataset.hr = name;
     page.textContent = label;
@@ -3281,7 +3320,9 @@ function addOpsPages(parent, nav) {
   const pages = document.createElement("div");
   pages.className = "sb-sub-nav sb-hr-nav";
   pages.id = "opsSubNav";
-  OPS_PAGES.forEach(([name, label]) => {
+  const mine = OPS_PAGES.filter(([name]) => eeeCan(OPS_RIGHT(name)));
+  if (mine.length && !mine.some(([name]) => name === _opsPage)) _opsPage = mine[0][0];   // open on a page the user may see
+  mine.forEach(([name, label]) => {
     const page = sidebarLink("sb-sub-item sb-hr-item", `eee-operations/${name}`, () => { _opsPage = name; switchTab("eee-operations"); });
     page.dataset.ops = name;
     page.textContent = label;
@@ -3304,6 +3345,7 @@ const MAINT_TABS = { master: "eee-rates", challan: "eee-challans", debit: "eee-o
 let _maintPage = null;   // the Maintenance page open now, null on any other page
 function maintOpen(name) {
   const page = MAINT_TABS[name] ? name : "challan";
+  if (!eeeCan(`maint.${page}`)) return;
   switchTab(MAINT_TABS[page], page);
 }
 function addMaintPages(parent, nav) {
@@ -3314,7 +3356,7 @@ function addMaintPages(parent, nav) {
   const pages = document.createElement("div");
   pages.className = "sb-sub-nav sb-hr-nav";
   pages.id = "maintSubNav";
-  MAINT_PAGES.forEach(([name, label]) => {
+  MAINT_PAGES.filter(([name]) => eeeCan(`maint.${name}`)).forEach(([name, label]) => {
     const page = sidebarLink("sb-sub-item sb-hr-item", `eee-maintenance/${name}`, () => maintOpen(name));
     page.dataset.maint = name;
     page.textContent = label;
@@ -3324,7 +3366,7 @@ function addMaintPages(parent, nav) {
   parent.addEventListener("click", () => {
     const open = !pages.classList.contains("open");
     maintPagesOpen(open);
-    if (open && !_maintPage) maintOpen("challan");
+    if (open && !_maintPage) maintOpen(eeeCan("maint.challan") ? "challan" : (MAINT_PAGES.find(([name]) => eeeCan(`maint.${name}`)) || ["challan"])[0]);
   });
 }
 
@@ -3413,7 +3455,7 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "pallia-verification") pVerifyLoad();
   if (tabId === "pallia-master") pMasterLoad();
   if (tabId === "admin") refreshUsers();
-  if (tabId === "eee-rates") { rcLoad(); ccLoad(); eyLoad(); mgLoad(); cgLoad(); cmLoad(); vmLoad(); dmLoad(); }
+  if (tabId === "eee-rates") { rcLoad(); ccLoad(); eyLoad(); mgLoad(); cgLoad(); cmLoad(); vmLoad(); dmLoad(); mstRights(); }
   // Maintenance -> Master is the vehicle master alone, without the other masters' buttons.
   $("#pane-eee-rates").classList.toggle("maint-master", maintPage === "master");
   if (maintPage === "master") mstShow("vehicles");
@@ -3557,6 +3599,7 @@ async function refreshUsers() {
     tbody.innerHTML = users.map(u => {
       const perms = u.role === "admin"
         ? `<span class="badge admin">All (Admin)</span>`
+        : u.business === "eee_taxi" ? umRightsSummary(u.rights || {})
         : (u.permissions || []).map(p => `<span class="badge perm">${rcEsc(p)}</span>`).join(" ") || `<span class="meta">None</span>`;
       const lastLogin = u.last_login ? new Date(u.last_login).toLocaleDateString() : "Never";
       return `<tr>
@@ -3587,12 +3630,105 @@ function buildPermGrid(containerId, selected, business, disabled = false) {
     container.innerHTML = `<div class="meta" style="grid-column:1/-1;padding:8px 0;">Choose a business to see its available permissions.</div>`;
     return;
   }
+  container.classList.toggle("um-rights-on", business === "eee_taxi" && !disabled);
+  if (business === "eee_taxi" && !disabled) { umRightsGrid(container); return; }
   const modules = business === "eee_taxi" ? EEE_MODULES : business === "pallia" ? USER_PALLIA_MODULES : ALL_MODULES;
   container.innerHTML = modules.map(m => `
     <label class="perm-check">
       <input type="checkbox" name="perm_${m}" value="${m}" ${selected.includes(m) ? "checked" : ""} ${disabled ? "disabled" : ""} />
       <span>${MODULE_LABELS[m] || m}</span>
     </label>`).join("");
+}
+
+// ── EEE-Taxi rights by page (app/services/eee_rights.py: keep the two lists the same) ─────
+const EEE_PAGES = [
+  ["mis.trips", "MIS", "Trips"], ["mis.revenue", "MIS", "Driver Revenue"],
+  ["billing.invoices", "Billing", "Invoices"], ["billing.history", "Billing", "Invoice History"],
+  ["billing.tally", "Billing", "Tally Export"], ["billing.documents", "Billing", "Documents"],
+  ["ops.debit_credit", "Operations", "Driver Debit Credit"], ["ops.uniform_kit", "Operations", "Uniform & Kit"],
+  ["ops.cash_collection", "Operations", "Cash Collection"], ["ops.cash_pending", "Operations", "Cash Pending"],
+  ["maint.master", "Maintenance", "Master"], ["maint.challan", "Maintenance", "Challan"], ["maint.debit", "Maintenance", "Maintenance Debit"],
+  ["hr.salary", "HR", "Salary"], ["hr.attendance", "HR", "Attendance"],
+  ["masters.rates", "Masters", "Rate cards"], ["masters.clients", "Masters", "Client entities"],
+  ["masters.cost_centres", "Masters", "Cost centres"], ["masters.vehicles", "Masters", "Vehicle master"],
+  ["masters.drivers", "Masters", "Driver master"],
+];
+const EEE_ACTIONS = [["s", "See"], ["a", "Add"], ["e", "Edit"], ["d", "Delete"]];
+let _umRights = {};   // the rights of the user in the pop-up
+
+function umRightsSummary(rights) {
+  const seen = EEE_PAGES.filter(([key]) => (rights[key] || "").includes("s"));
+  if (!seen.length) return `<span class="meta">None</span>`;
+  const changes = seen.filter(([key]) => /[aed]/.test(rights[key])).length;
+  return `<span class="badge perm" style="text-transform:none;">EEE-Taxi:${seen.length} of ${EEE_PAGES.length} pages</span> <span class="meta">${changes ? `changes on ${changes}` : "see only"}</span>`;
+}
+
+function umRightsGrid(container) {
+  let group = "";
+  const rows = EEE_PAGES.map(([key, grp, label]) => {
+    const head = grp !== group ? `<tr class="um-grp"><th colspan="5">${rcEsc(grp)}</th></tr>` : "";
+    group = grp;
+    const have = _umRights[key] || "";
+    return `${head}<tr><td>${rcEsc(label)}</td>${EEE_ACTIONS.map(([act, word]) =>
+      `<td><input type="checkbox" data-page="${key}" data-act="${act}" aria-label="${rcEsc(`${label}: ${word}`)}" ${have.includes(act) ? "checked" : ""} onchange="umRightTick(this)"></td>`).join("")}</tr>`;
+  }).join("");
+  container.innerHTML = `<div class="um-rights-tools">Quick set:
+      <button type="button" class="btn secondary xs" onclick="umRightsAll('s')">See all</button>
+      <button type="button" class="btn secondary xs" onclick="umRightsAll('sae')">See, add, edit all</button>
+      <button type="button" class="btn secondary xs" onclick="umRightsAll('saed')">Everything</button>
+      <button type="button" class="btn secondary xs" onclick="umRightsAll('')">Clear</button></div>
+    <table class="um-rights"><thead><tr><th>Page</th>${EEE_ACTIONS.map(([act, word]) =>
+      `<th><button type="button" class="linkish" onclick="umRightsColumn('${act}')" title="Tick or untick the whole column">${word}</button></th>`).join("")}</tr></thead>
+    <tbody>${rows}</tbody></table>
+    <p class="meta">Add, Edit or Delete ticks See too: a page that cannot be seen cannot be changed.</p>`;
+}
+
+function umRightsRead() {
+  const rights = {};
+  $$("#umPermGrid input[data-page]").forEach(box => { if (box.checked) rights[box.dataset.page] = (rights[box.dataset.page] || "") + box.dataset.act; });
+  return rights;
+}
+
+function umRightTick(box) {
+  const row = [...$$(`#umPermGrid input[data-page="${box.dataset.page}"]`)];
+  if (box.checked && box.dataset.act !== "s") row.find(b => b.dataset.act === "s").checked = true;
+  if (!box.checked && box.dataset.act === "s") row.forEach(b => { b.checked = false; });
+  _umRights = umRightsRead();
+}
+
+function umRightsAll(acts) {
+  _umRights = Object.fromEntries(EEE_PAGES.map(([key]) => [key, acts]));
+  umRightsGrid($("#umPermGrid"));
+}
+
+function umRightsColumn(act) {
+  const boxes = [...$$(`#umPermGrid input[data-act="${act}"]`)];
+  const on = !boxes.every(b => b.checked);
+  boxes.forEach(b => { b.checked = on; umRightTick(b); });
+}
+
+// Any user changes their own password (a new user replaces the temporary one an admin gave).
+function pwOpen() {
+  ["#pwCurrent", "#pwNew", "#pwAgain"].forEach(id => { $(id).value = ""; });
+  $("#pwMessage").textContent = "";
+  $("#pwModal").classList.remove("hidden");
+  $("#pwCurrent").focus();
+}
+function pwClose() { $("#pwModal").classList.add("hidden"); }
+async function pwSave() {
+  const current = $("#pwCurrent").value, next = $("#pwNew").value;
+  const say = text => { $("#pwMessage").textContent = text; };
+  if (!current) return say("Type your current password.");
+  if (next.length < 8) return say("The new password needs at least 8 characters.");
+  if (next !== $("#pwAgain").value) return say("The two new passwords are not the same.");
+  $("#pwSave").disabled = true;
+  try {
+    await api("/api/auth/me/password", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ current_password: current, new_password: next }) });
+    pwClose();
+    alert("Your password is changed. Use the new one next time you sign in.");
+  } catch (e) { say(e.message); }
+  finally { $("#pwSave").disabled = false; }
 }
 
 function onUserBusinessChange() {
@@ -3636,6 +3772,7 @@ function openCreateUserModal() {
   $("#umPwdHint").style.display = "none";
   $("#umRole").value = "user";
   $("#umBusiness").value = ""; $("#umBusiness").disabled = false; $("#umBusinessBoth").hidden = true;
+  _umRights = {};
   buildPermGrid("umPermGrid", [], "");
   $("#userModalError").textContent = "";
   $("#userModal").classList.remove("hidden");
@@ -3657,6 +3794,7 @@ function openEditUserModal(u) {
   $("#umBusiness").value = business;
   $("#umBusiness").disabled = u.role === "admin";
   $("#umBusinessBoth").hidden = u.role !== "admin";
+  _umRights = { ...(u.rights || {}) };
   buildPermGrid("umPermGrid", u.permissions || [], business, u.role === "admin");
   $("#userModalError").textContent = "";
   $("#userModal").classList.remove("hidden");
@@ -3672,19 +3810,21 @@ async function saveUserModal() {
   const password = $("#umPassword").value;
   const role = $("#umRole").value;
   const business = role === "admin" ? "both" : $("#umBusiness").value;
-  const permissions = getSelectedPerms("umPermGrid");
+  const eeeRights = business === "eee_taxi" && role !== "admin" ? umRightsRead() : null;
+  const permissions = eeeRights ? (Object.keys(eeeRights).length ? ["eee_taxi"] : []) : getSelectedPerms("umPermGrid");
   $("#userModalError").textContent = "";
   if (!business) { $("#userModalError").textContent = "Choose Pallia Trans or EEE-Taxi first."; return; }
-  if (role !== "admin" && !permissions.length) { $("#userModalError").textContent = "Select at least one permission for this business."; return; }
+  if (role !== "admin" && !permissions.length) { $("#userModalError").textContent = eeeRights ? "Tick See on at least one page." : "Select at least one permission for this business."; return; }
   try {
     if (isEdit) {
       const body = { full_name: fullName || null, permissions, business };
+      if (eeeRights) body.rights = eeeRights;
       if (password) body.password = password;
       await api(`/api/auth/users/${id}`, { method: "PATCH", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body) });
     } else {
       if (!email) { $("#userModalError").textContent = "Email is required."; return; }
       if (!password) { $("#userModalError").textContent = "Password is required."; return; }
-      await api("/api/auth/register", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ email, full_name: fullName || null, password, role, permissions, business }) });
+      await api("/api/auth/register", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ email, full_name: fullName || null, password, role, permissions, business, ...(eeeRights ? { rights: eeeRights } : {}) }) });
     }
     closeUserModal();
     // The password is repeated exactly as it was sent, so the admin can read it or copy it for the user.
@@ -5573,6 +5713,13 @@ function eetDownloadDocumentsOnly() { if (_eetBatchId) downloadWithAuth("/api/ee
 let _rc = { saved: null, defaults: null, password: null, editing: false };
 let _mstHasPassword = false;   // one edit password guards every section of the Masters page
 
+// The Masters tabs a user may see (rights by page); the page opens on the first of them.
+function mstRights() {
+  $$("#pane-eee-rates .seg-btn[data-mst]").forEach(b => { b.hidden = !eeeCan(MST_RIGHT[b.dataset.mst]); });
+  const active = $("#pane-eee-rates .seg-btn[data-mst].active");
+  if (active && active.hidden) { const first = $("#pane-eee-rates .seg-btn[data-mst]:not([hidden])"); if (first) mstShow(first.dataset.mst); }
+}
+
 function mstShow(which) {
   $$("#pane-eee-rates .seg-btn").forEach(b => {
     const on = b.dataset.mst === which;
@@ -6056,7 +6203,7 @@ function historySelectionUpdate() {
   $("#histSelectAll").checked = count > 0 && count === _historyInvoices.length;
   $("#histSelectAll").indeterminate = count > 0 && count < _historyInvoices.length;
   $("#histDownloadSelected").disabled = _historyBusy || !count || _historyInvoices.some(i => _historySelected.has(i.id) && i.status !== "done");
-  $("#histDeleteSelected").classList.toggle("hidden", !isAdmin());
+  $("#histDeleteSelected").classList.toggle("hidden", !eeeCan("billing.history", "d"));
   $("#histDeleteSelected").disabled = _historyBusy || !count;
 }
 function historySelect(id, checked) {
@@ -6083,7 +6230,7 @@ async function historyDownloadSelected() {
 }
 async function historyDeleteSelected() {
   const ids = [..._historySelected];
-  if (!isAdmin() || !ids.length || _historyBusy) return;
+  if (!eeeCan("billing.history", "d") || !ids.length || _historyBusy) return;
   if (!confirm(`Delete ${ids.length} selected invoice records and saved PDFs? This cannot be undone and does not delete vouchers in Tally.`)) return;
   _historyBusy = true; historySelectionUpdate();
   let deleted = 0;
@@ -6122,9 +6269,9 @@ function historyRender() {
     <td>${rcEsc(i.created_by || "—")}</td>
     <td>${i.exported_at ? `Exported ${rcEsc(new Date(i.exported_at).toLocaleString("en-IN"))}` : "Not exported"}</td>
     <td>${i.status === "done" ? `<button class="btn secondary sm" onclick="downloadWithAuth('/api/eee-taxi/batch/${encodeURIComponent(i.batch_id)}/invoice/${encodeURIComponent(i.id)}/download', '${rcEsc(i.invoice_no || "invoice.pdf")}')">Download</button>` : "—"}</td>
-    ${isAdmin() ? `<td><button class="btn secondary sm" onclick="historyDelete('${rcEsc(i.id)}')">Delete</button></td>` : ""}
+    ${eeeCan("billing.history", "d") ? `<td><button class="btn secondary sm" onclick="historyDelete('${rcEsc(i.id)}')">Delete</button></td>` : ""}
   </tr>`).join("");
-  $("#histAdminHead").classList.toggle("hidden", !isAdmin());
+  $("#histAdminHead").classList.toggle("hidden", !eeeCan("billing.history", "d"));
   $("#histTable tbody").innerHTML = rows;
   $("#histTable").classList.toggle("hidden", !_historyInvoices.length);
   $("#histEmpty").classList.toggle("hidden", _historyInvoices.length > 0);

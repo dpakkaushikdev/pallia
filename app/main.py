@@ -14,13 +14,14 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from jose import JWTError, jwt
 from loguru import logger
 
 from app import __version__
+from app.services.auth import check_eee_right
 from app.api import auth as auth_api
 from app.api import dashboard as dashboard_api
 from app.api import eee_taxi as eee_taxi_api
@@ -63,6 +64,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Every EEE-Taxi request is checked against the user's rights by page (app/services/eee_rights.py).
+_EEE_RIGHTS = [Depends(check_eee_right)]
+
 app.include_router(auth_api.router)
 if settings.billing_module_enabled:
     # Imported only when enabled: it pulls in OCR dependencies at import time.
@@ -70,22 +74,22 @@ if settings.billing_module_enabled:
 
     app.include_router(billing_api.router)
 app.include_router(dashboard_api.router)
-app.include_router(eee_taxi_api.router)
-app.include_router(eee_taxi_documents_api.router)
-app.include_router(eee_taxi_rates_api.router)
-app.include_router(ey_rates_api.router)
-app.include_router(eee_taxi_cost_centres_api.router)
-app.include_router(eee_taxi_clients_api.router)
-app.include_router(eee_taxi_tally_api.router)
-app.include_router(eee_taxi_vehicles_api.router)
-app.include_router(eee_taxi_drivers_api.router)
-app.include_router(eee_taxi_hr_api.router)
-app.include_router(eee_taxi_challans_api.router)
-app.include_router(eee_taxi_driver_entries_api.router)
-app.include_router(eee_taxi_cash_collection_api.router)
-app.include_router(eee_taxi_assets_api.router)
-app.include_router(eee_taxi_revenue_api.router)
-app.include_router(eee_taxi_mis_api.router)
+app.include_router(eee_taxi_api.router, dependencies=_EEE_RIGHTS)
+app.include_router(eee_taxi_documents_api.router, dependencies=_EEE_RIGHTS)
+app.include_router(eee_taxi_rates_api.router, dependencies=_EEE_RIGHTS)
+app.include_router(ey_rates_api.router, dependencies=_EEE_RIGHTS)
+app.include_router(eee_taxi_cost_centres_api.router, dependencies=_EEE_RIGHTS)
+app.include_router(eee_taxi_clients_api.router, dependencies=_EEE_RIGHTS)
+app.include_router(eee_taxi_tally_api.router, dependencies=_EEE_RIGHTS)
+app.include_router(eee_taxi_vehicles_api.router, dependencies=_EEE_RIGHTS)
+app.include_router(eee_taxi_drivers_api.router, dependencies=_EEE_RIGHTS)
+app.include_router(eee_taxi_hr_api.router, dependencies=_EEE_RIGHTS)
+app.include_router(eee_taxi_challans_api.router, dependencies=_EEE_RIGHTS)
+app.include_router(eee_taxi_driver_entries_api.router, dependencies=_EEE_RIGHTS)
+app.include_router(eee_taxi_cash_collection_api.router, dependencies=_EEE_RIGHTS)
+app.include_router(eee_taxi_assets_api.router, dependencies=_EEE_RIGHTS)
+app.include_router(eee_taxi_revenue_api.router, dependencies=_EEE_RIGHTS)
+app.include_router(eee_taxi_mis_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(pallia_verification_api.router)
 
 

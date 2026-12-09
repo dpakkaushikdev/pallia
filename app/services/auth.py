@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from passlib.context import CryptContext
@@ -134,3 +134,27 @@ def require_any_permission(modules: list[str]):
         )
 
     return _check
+
+
+def check_eee_right(request: Request, current_user: User = Depends(get_current_active_user),
+                    db: Session = Depends(get_db)) -> None:
+    """Every EEE-Taxi request: the user needs the right on its page (app/services/eee_rights.py)."""
+    from app.models import EeeTaxiDriverEntry
+    from app.services import eee_rights
+
+    if current_user.role == UserRole.ADMIN:
+        return
+
+    def entry_section(entry_id: str) -> str | None:
+        row = db.get(EeeTaxiDriverEntry, entry_id)
+        return None if row is None else (row.section or "")
+
+    try:
+        need = eee_rights.required(request.method, request.url.path, request.query_params.get("section"), entry_section)
+    except LookupError as error:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error)) from error
+    if need is None:
+        return
+    pages, act = need
+    if not eee_rights.allowed(eee_rights.rights_of(current_user), pages, act):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=eee_rights.refusal(pages, act))

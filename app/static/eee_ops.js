@@ -8,6 +8,8 @@
 // Uses $, $$, api, authHeaders, isAdmin from index.html and hrEsc, hrMoney from the salary script.
 
 const DC_API = "/api/eee-taxi/driver-entries";
+// The page of each kind of entry, for its rights (app/services/eee_rights.py SECTION_PAGES).
+const DC_RIGHTS = { "": "ops.debit_credit", maintenance: "maint.debit", uniform: "ops.uniform_kit", cash: "ops.cash_pending" };
 const DC_PAGE_SIZE = 50;
 const DC_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DC_MAX_BYTES = 4 * 1024 * 1024;   // the server's limit: Vercel refuses a request over about 4.5 MB
@@ -531,7 +533,7 @@ function dcOpen(id) {
   ["#dcCamera", "#dcUpload"].forEach(input => { $(input).value = ""; });
   $("#dcPreview").classList.add("hidden");
   dcEvidenceText();
-  $("#dcDelete").classList.toggle("hidden", !row || !isAdmin());
+  $("#dcDelete").classList.toggle("hidden", !row || !eeeCan(DC_RIGHTS[_dc.section] || "ops.debit_credit", "d"));
   $("#dcFormMessage").textContent = "";
   $("#dcModal").classList.remove("hidden");
   $("#dcDriver").focus();

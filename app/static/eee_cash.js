@@ -264,7 +264,7 @@ function cxOpen(id) {
   cxFileText("online");
   cxFileText("expense");
   cxRequired();
-  $("#cxDelete").classList.toggle("hidden", !row || !isAdmin());
+  $("#cxDelete").classList.toggle("hidden", !row || !eeeCan("ops.cash_collection", "d"));
   $("#cxFormMessage").textContent = "";
   $("#cxModal").classList.remove("hidden");
   $("#cxDriver").focus();

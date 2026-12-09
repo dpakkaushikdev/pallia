@@ -1,0 +1,204 @@
+"""Who may see, add, edit or delete on each EEE-Taxi page (the user, 9 Dec 2026).
+
+A user's rights are kept in their ``permissions`` list, one entry a page: ``"r:ops.debit_credit=sae"``
+(s see, a add, e edit, d delete). A user with no such entry has the rights of the two old ticks:
+``eee_taxi`` gives every page but HR, ``eee_hr`` gives HR, and removing stays admin only where it was.
+Admins have every right. Every EEE-Taxi request is checked here (``required``), not only the buttons.
+"""
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterable
+
+SEE, ADD, EDIT, DELETE = "s", "a", "e", "d"
+ACTIONS = (SEE, ADD, EDIT, DELETE)
+ACTION_WORDS = {SEE: "see", ADD: "add to", EDIT: "change", DELETE: "delete from"}
+PREFIX = "r:"
+
+# (key, group, page) in the order of the Users page.
+PAGES = (
+    ("mis.trips", "MIS", "Trips"),
+    ("mis.revenue", "MIS", "Driver Revenue"),
+    ("billing.invoices", "Billing", "Invoices"),
+    ("billing.history", "Billing", "Invoice History"),
+    ("billing.tally", "Billing", "Tally Export"),
+    ("billing.documents", "Billing", "Documents"),
+    ("ops.debit_credit", "Operations", "Driver Debit Credit"),
+    ("ops.uniform_kit", "Operations", "Uniform & Kit"),
+    ("ops.cash_collection", "Operations", "Cash Collection"),
+    ("ops.cash_pending", "Operations", "Cash Pending"),
+    ("maint.master", "Maintenance", "Master"),
+    ("maint.challan", "Maintenance", "Challan"),
+    ("maint.debit", "Maintenance", "Maintenance Debit"),
+    ("hr.salary", "HR", "Salary"),
+    ("hr.attendance", "HR", "Attendance"),
+    ("masters.rates", "Masters", "Rate cards"),
+    ("masters.clients", "Masters", "Client entities"),
+    ("masters.cost_centres", "Masters", "Cost centres"),
+    ("masters.vehicles", "Masters", "Vehicle master"),
+    ("masters.drivers", "Masters", "Driver master"),
+)
+PAGE_KEYS = tuple(key for key, _, _ in PAGES)
+PAGE_NAMES = {key: f"{group}, {page}" for key, group, page in PAGES}
+HR_PAGES = ("hr.salary", "hr.attendance")
+# Removing was admin only on these before rights by page: a user on the old ticks still cannot.
+LEGACY_NO_DELETE = frozenset({"ops.debit_credit", "ops.uniform_kit", "ops.cash_collection",
+                              "ops.cash_pending", "maint.debit", "billing.history"})
+# The page of each kind of Driver Debit Credit entry (its ``section``).
+SECTION_PAGES = {"": "ops.debit_credit", "maintenance": "maint.debit", "uniform": "ops.uniform_kit",
+                 "cash": "ops.cash_pending"}
+
+OPEN = "open"     # any EEE-Taxi user: lists the forms need (drivers, vehicles, clients, rate cards)
+
+
+def clean(actions: str) -> str:
+    """The actions in s, a, e, d order; any of add, edit or delete brings see with it."""
+    found = {act for act in actions or "" if act in ACTIONS}
+    if found - {SEE}:
+        found.add(SEE)
+    return "".join(act for act in ACTIONS if act in found)
+
+
+def has_own_rights(permissions: Iterable | None) -> bool:
+    return any(isinstance(item, str) and item.startswith(PREFIX) for item in permissions or [])
+
+
+def _role(user) -> str:
+    return getattr(user.role, "value", user.role)
+
+
+def rights_of(user) -> dict[str, str]:
+    """Every page with the user's actions on it ("" for none)."""
+    if _role(user) == "admin":
+        return {key: "saed" for key in PAGE_KEYS}
+    perms = user.permissions or []
+    if has_own_rights(perms):
+        found = {key: "" for key in PAGE_KEYS}
+        for item in perms:
+            if isinstance(item, str) and item.startswith(PREFIX):
+                key, _, acts = item[len(PREFIX):].partition("=")
+                if key in found:
+                    found[key] = clean(acts)
+        return found
+    eee, hr = "eee_taxi" in perms, "eee_hr" in perms
+    found = {}
+    for key in PAGE_KEYS:
+        on = hr if key in HR_PAGES else eee
+        found[key] = "" if not on else "sae" if key in LEGACY_NO_DELETE or key in HR_PAGES else "saed"
+    return found
+
+
+def to_permissions(rights: dict[str, str]) -> list[str]:
+    """The permissions list kept for an EEE-Taxi user with rights by page."""
+    unknown = set(rights) - set(PAGE_KEYS)
+    if unknown:
+        raise ValueError(f"Unknown page: {', '.join(sorted(unknown))}.")
+    kept = {key: clean(rights.get(key, "")) for key in PAGE_KEYS}
+    if not any(kept.values()):
+        raise ValueError("Tick See on at least one page.")
+    perms = ["eee_taxi"]
+    if any(kept[key] for key in HR_PAGES):
+        perms.append("eee_hr")   # the HR pages' own check (require_permission("eee_hr"))
+    return perms + [f"{PREFIX}{key}={kept[key]}" for key in PAGE_KEYS]
+
+
+# ── What each request needs ─────────────────────────────────────────────────
+_ID = r"[^/]+"
+_ACT = {"GET": SEE, "POST": ADD, "PUT": EDIT, "PATCH": EDIT, "DELETE": DELETE}
+
+# (methods or "*", path after /api/eee-taxi, pages (any one will do) or OPEN, action or None for the method's own)
+_RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
+    # Lists every form reads; their own pages check changes below.
+    ("GET", r"/(drivers|vehicles|clients|cost-centres|rates|ey/rates|mis/lookups|mis/mongodb-rates|mis/capgemini-rates)", OPEN, None),
+    # Billing: invoices
+    ("POST", r"/(calculate|fare-check|preview)", ("billing.invoices",), SEE),
+    ("POST", r"/batch", ("billing.invoices",), ADD),
+    ("POST", rf"/batch/{_ID}/generate-next", ("billing.invoices",), ADD),
+    ("POST", rf"/batch/{_ID}/invoice/{_ID}/(signed|sign-failed)", ("billing.invoices",), ADD),
+    ("GET", r"/batch/.+", ("billing.invoices",), SEE),
+    # Billing: documents (Document and Document History)
+    ("POST", r"/documents/bulk-delete", ("billing.documents",), DELETE),
+    ("POST", rf"/documents/{_ID}/delete", ("billing.documents",), DELETE),
+    ("POST", rf"/documents/{_ID}/(cancel|save|files)", ("billing.documents",), EDIT),
+    ("*", r"/documents(/.*)?", ("billing.documents",), None),
+    # Billing: Tally export and invoice history
+    ("GET", r"/tally/preview", ("billing.tally",), SEE),
+    ("POST", r"/tally/export", ("billing.tally",), ADD),
+    ("GET", r"/tally/history", ("billing.history",), SEE),
+    ("POST", r"/tally/history/download", ("billing.history",), SEE),
+    ("DELETE", rf"/tally/invoices/{_ID}", ("billing.history",), DELETE),
+    # Masters
+    ("POST", r"/rates/unlock", ("masters.rates",), SEE),
+    ("POST", r"/rates/password(/reset)?", ("masters.rates",), EDIT),
+    ("PUT", r"/(rates|ey/rates|mis/mongodb-rates|mis/capgemini-rates)", ("masters.rates",), EDIT),
+    ("*", r"/cost-centres(/import-tally)?", ("masters.cost_centres",), EDIT),
+    ("*", r"/clients(/import)?", ("masters.clients",), EDIT),
+    ("POST", r"/mis/clients", ("mis.trips", "masters.clients"), ADD),
+    ("GET", r"/vehicles/export", ("masters.vehicles", "maint.master"), SEE),
+    ("*", r"/vehicles(/import-csv)?", ("masters.vehicles", "maint.master"), EDIT),
+    ("GET", r"/drivers/export", ("masters.drivers",), SEE),
+    ("*", r"/drivers(/sync)?", ("masters.drivers",), EDIT),
+    # HR
+    ("GET", r"/hr/attendance", ("hr.attendance",), SEE),
+    ("GET", r"/hr/salary(/.*)?", ("hr.salary",), SEE),
+    ("POST", r"/hr/salary/.+", ("hr.salary",), EDIT),
+    # Maintenance: challans
+    ("POST", r"/challans(/upload)?", ("maint.challan",), ADD),
+    ("*", rf"/challans/{_ID}/payment", ("maint.challan",), EDIT),
+    ("*", r"/challans(/.*)?", ("maint.challan",), None),
+    # Operations: cash collection, uniform and kit (the asset inventory)
+    ("*", r"/cash-collections(/.*)?", ("ops.cash_collection",), None),
+    ("GET", r"/assets(/.*)?", ("ops.uniform_kit",), SEE),
+    ("*", r"/assets/(items|opening)(/.*)?", ("ops.uniform_kit",), EDIT),   # admin only in the endpoint as well
+    ("POST", r"/assets/(bills|issues)", ("ops.uniform_kit",), ADD),
+    ("DELETE", rf"/assets/docs/{_ID}", ("ops.uniform_kit",), DELETE),
+    # MIS
+    ("GET", r"/revenue/.+", ("mis.revenue",), SEE),
+    ("POST", r"/mis/quote", ("mis.trips",), SEE),
+    ("POST", r"/mis/delete", ("mis.trips",), DELETE),
+    ("POST", r"/mis/pipeline", ("mis.trips",), EDIT),
+    ("POST", r"/mis/(copy|upload-mmt|upload-mongodb|upload-uber)", ("mis.trips",), ADD),
+    ("*", rf"/mis(/dashboard|/summary|/export|/{_ID})?", ("mis.trips",), None),
+]
+_COMPILED = [(methods, re.compile(f"^{pattern}$"), pages, act) for methods, pattern, pages, act in _RULES]
+_ENTRIES = re.compile(r"^/driver-entries(?:/(?P<rest>.+))?$")
+
+
+def required(method: str, path: str, section: str | None,
+             entry_section: Callable[[str], str | None]) -> tuple[tuple[str, ...], str] | None:
+    """The pages (any one will do) and the action a request needs; None when any EEE-Taxi user may.
+
+    ``section`` is the request's ``?section=``; ``entry_section(id)`` reads a Driver Debit Credit entry's own,
+    so an entry is checked against the page it belongs to whatever the request says.
+    """
+    method = method.upper()
+    tail = path.split("/api/eee-taxi", 1)[1] if "/api/eee-taxi" in path else path
+    tail = tail.rstrip("/") or "/"
+    entries = _ENTRIES.match(tail)
+    if entries:
+        rest = entries.group("rest") or ""
+        if rest.startswith("types"):
+            return None   # the debit credit master: admin only in the endpoint
+        if rest == "cash-by-day":
+            return ("ops.cash_pending",), SEE
+        own = entry_section(rest.split("/", 1)[0]) if rest else None
+        page = SECTION_PAGES.get(own if own is not None else (section or ""), "ops.debit_credit")
+        act = SEE if rest.endswith("/evidence") else _ACT.get(method, SEE)
+        return (page,), act
+    for methods, pattern, pages, act in _COMPILED:
+        if methods != "*" and methods != method:
+            continue
+        if pattern.match(tail):
+            if pages == OPEN:
+                return None
+            return pages, act or _ACT.get(method, SEE)
+    raise LookupError(f"No right is set for {method} {tail}.")
+
+
+def allowed(rights: dict[str, str], pages: Iterable[str], act: str) -> bool:
+    return any(act in rights.get(page, "") for page in pages)
+
+
+def refusal(pages: Iterable[str], act: str) -> str:
+    names = " or ".join(PAGE_NAMES[page] for page in pages)
+    return f"You do not have the right to {ACTION_WORDS[act]} {names}. Ask an admin to tick it on the Users page."

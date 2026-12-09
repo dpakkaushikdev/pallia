@@ -230,6 +230,19 @@ curl -s -H "Authorization: Bearer $VT" "https://api.vercel.com/v6/deployments?pr
 
 ---
 
+## EEE-Taxi users: rights by page (built 9 Dec 2026)
+
+The user (9 Dec 2026): each EEE-Taxi user is given, page by page, **See, Add, Edit, Delete**; Pallia users are not touched. Code: `app/services/eee_rights.py` (the page list, what each request needs, how rights are kept), `check_eee_right` in `app/services/auth.py` (added to every EEE-Taxi router in `app/main.py`), the grid on the Users page and `eeeCan` in `app/static/index.html`, tests in `tests/test_eee_rights.py`.
+
+- **20 pages**: MIS (Trips, Driver Revenue), Billing (Invoices, Invoice History, Tally Export, Documents), Operations (Driver Debit Credit, Uniform & Kit, Cash Collection, Cash Pending), Maintenance (Master, Challan, Maintenance Debit), HR (Salary, Attendance), Masters (Rate cards, Client entities, Cost centres, Vehicle master, Driver master). The page list is in `eee_rights.PAGES` and `EEE_PAGES` in `index.html`: change both together.
+- **Kept in `permissions`**, one entry a page: `r:mis.trips=sae` (s see, a add, e edit, d delete), plus `eee_taxi` and, when an HR page is seen, `eee_hr` (the routers' own checks). Add, Edit or Delete brings See with it.
+- **A user with no `r:` entry keeps the old ticks**: `eee_taxi` = See, Add, Edit, Delete on every page but HR, without Delete where removing was admin only (Driver Debit Credit, Uniform & Kit, Cash Collection, Cash Pending, Maintenance Debit, Invoice History); `eee_hr` = See, Add, Edit on HR. So nobody gained or lost anything on the day. Admins have every right.
+- **The server checks every request**, by address and method (GET see, POST add, PUT edit, DELETE delete, with the exceptions listed in `_RULES`); a Driver Debit Credit entry is checked on the page of its own section. The lists the forms need (drivers, vehicles, clients, cost centres, rate cards, MIS lookups) are open to any EEE-Taxi user. **A new EEE-Taxi endpoint needs a line in `_RULES`**: `test_every_eee_route_has_a_right` fails otherwise.
+- **The Delete tick replaced "only an admin removes"** (the user): removing a Driver Debit Credit, Cash Collection, Uniform & Kit bill or issue, or an Invoice History invoice now needs Delete on its page. Still admin only: the debit credit master, the asset item master and opening count, reopening a salary, the rate card password reset.
+- The sidebar shows only the pages a user may see; Delete buttons follow the Delete tick. Other Add and Edit buttons still show, and the server refuses them with "You do not have the right to ...".
+- **Change my password**: the key button beside Sign out (`POST /api/auth/me/password`).
+- **The user's choices for people (9 Dec 2026):** Deepak and Sanjay are admins; Jishnu and Vivaan are directors with See on every page and nothing else; Nitin is HR (hr@); dispatchers create and close trips (MIS Trips See, Add, Edit) and add on Operations (See, Add); AppSheet's Maintenance role gets the Maintenance pages (See, Add, Edit), Driver Hiring the Driver master (See, Add, Edit), AppSheet Admin See, Add, Edit everywhere.
+
 ## EEE-Taxi HR: salary logic
 
 The rules below are HR's (note of 25 Nov 2026) and the user's (2 Dec 2026). The sheet is on the HR page (sidebar: EEE-Taxi, HR, Salary). Code: `app/services/eee_taxi_salary.py`, `app/api/eee_taxi_hr.py`, `app/static/eee_hr.js`, tests in `tests/test_eee_taxi_salary.py`. Attendance is read live from Truein each time; nothing is stored. Change a rule only when the user says so, and update this section in the same commit.
