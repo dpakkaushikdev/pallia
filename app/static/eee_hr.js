@@ -151,6 +151,63 @@ function hrGrantOpen(trueinId) {
   $("#hrGrantRemark").focus();
 }
 
+// HR's adjustment of the final salary (the user, 9 Dec 2026): plus or minus rupees on the Net pay, with a remark
+// everyone sees. One a driver a month, on a month that is over and not submitted; it stays when Truein is read again.
+function hrAdjustCell(row) {
+  const note = row.adjustment_note, open = hrGrantOpenMonth() && row.total != null;
+  const shown = row.adjustment ? `<b>${row.adjustment > 0 ? "+" : ""}${hrMoney(row.adjustment)}</b><span class="hr-sub">${hrEsc(row.adjustment_text)}</span>` : "–";
+  if (!open) return shown;
+  const id = hrEsc(row.truein_id), name = hrEsc(row.name);
+  return `${shown} <button type="button" class="btn secondary xs" onclick="hrAdjustOpen(this.dataset.id)" data-id="${id}"
+    aria-label="${note ? "Change the adjustment of" : "Adjust the salary of"} ${name}">${note ? "Change" : "Adjust"}</button>`;
+}
+
+function hrAdjustOpen(trueinId) {
+  const row = _hr.sheet && _hr.sheet.rows.find(found => found.truein_id === trueinId);
+  if (!row) return;
+  _hr.adjusting = row;
+  const note = row.adjustment_note, before = row.net_pay - (row.adjustment || 0);
+  $("#hrAdjustTitle").textContent = `Adjust the salary: ${row.name}`;
+  $("#hrAdjustWhat").textContent = `${hrMonthText(_hr.sheet.from.slice(0, 7))}: Net pay before the adjustment is ${hrMoney(before)}. `
+    + "Enter a plus amount to pay more or a minus amount to take off. It is added to the Net pay.";
+  $("#hrAdjustAmount").value = note ? note.amount : "";
+  $("#hrAdjustRemark").value = note ? note.remark : "";
+  $("#hrAdjustRemove").classList.toggle("hidden", !note);
+  $("#hrAdjustMessage").textContent = "";
+  hrAdjustPreview();
+  $("#hrAdjustModal").classList.remove("hidden");
+  $("#hrAdjustAmount").focus();
+}
+
+function hrAdjustPreview() {
+  const row = _hr.adjusting;
+  if (!row) return;
+  const amount = Number($("#hrAdjustAmount").value || 0), before = row.net_pay - (row.adjustment || 0);
+  $("#hrAdjustAfter").textContent = Number.isInteger(amount) ? `Net pay after: ${hrMoney(before + amount)}` : "";
+}
+
+function hrAdjustClose() { $("#hrAdjustModal").classList.add("hidden"); _hr.adjusting = null; }
+
+async function hrAdjustSend(remove) {
+  const row = _hr.adjusting, say = text => { $("#hrAdjustMessage").textContent = text || ""; };
+  if (!row) return;
+  const amount = Number($("#hrAdjustAmount").value || 0), remark = $("#hrAdjustRemark").value.trim();
+  if (!remove && (!Number.isInteger(amount) || amount === 0)) { say("Enter the adjustment in whole rupees: plus to pay more, minus to take off."); return; }
+  if (!remove && remark.length < 5) { say("Write why the salary is adjusted: everyone sees the remark."); return; }
+  if (remove && !window.confirm(`Remove the adjustment of ${row.name}?`)) return;
+  const buttons = document.querySelectorAll("#hrAdjustModal button");
+  buttons.forEach(button => { button.disabled = true; });
+  try {
+    await api(`/api/eee-taxi/hr/salary/adjustments${remove ? "/remove" : ""}`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ month: _hr.sheet.from.slice(0, 7), truein_id: row.truein_id, amount: remove ? 0 : amount, remark }) });
+    const name = row.name;
+    hrAdjustClose();
+    await hrLoad();
+    hrSay(remove ? `Adjustment of ${name} removed.` : `Salary of ${name} adjusted. It stays for the month, whenever the sheet is read again.`, true);
+  } catch (error) { say(error.message); }
+  finally { buttons.forEach(button => { button.disabled = false; }); }
+}
+
 function hrGrantClose() { $("#hrGrantModal").classList.add("hidden"); _hr.granting = null; }
 
 async function hrGrantSend(withdraw) {
@@ -217,6 +274,7 @@ function hrRow(row) {
     <td class="num">${row.arrear ? `<b>${hrMoney(row.arrear)}</b>` : "–"}</td>
     <td class="num">${row.room_charge ? `<b>${hrMoney(row.room_charge)}</b><span class="hr-sub hr-nosalary">of ${hrMoney(row.room_charge_month)} a month</span>` : "–"}</td>
     ${["cash_mmt", "cash_uber", "cash_rapido"].map(field => `<td class="num">${row[field] ? `<b>${hrMoney(row[field])}</b>` : "–"}</td>`).join("")}
+    <td class="num">${hrAdjustCell(row)}</td>
     <td class="num"><b>${hrMoney(row.net_pay)}</b></td>
     <td>${row.notes.map(note => `<span class="hr-note">${hrEsc(note)}</span>`).join("")}${hrMissedCell(row)}</td>
   </tr>`;
@@ -275,10 +333,11 @@ function hrRender() {
     ["check", "Drivers to check", totals.to_check],
     [totals.missed_punches ? "check" : "", sheet.missed_punches_read ? "Missed punch-outs" : "Missed punch-outs (not read)",
       sheet.missed_punches_read ? totals.missed_punches : "–"],
+    [totals.adjustment ? "check" : "", `Adjustment${totals.adjustment_drivers ? ` (${totals.adjustment_drivers} drivers)` : ""}`, hrMoney(totals.adjustment || 0)],
     ["total", "Net pay", hrMoney(totals.net_pay)],   // the last card (the user, 8 Dec 2026)
   ].map(([cls, label, value]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b></div>`).join("");
   $("#hrCount").textContent = rows.length === sheet.rows.length ? `${rows.length} people` : `${rows.length} of ${sheet.rows.length} people`;
-  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="27" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
+  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="40" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
   hrFilterMarks();
 }
 

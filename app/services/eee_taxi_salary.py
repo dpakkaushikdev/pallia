@@ -107,7 +107,7 @@ EXCEL_COLUMNS = [
     ("maintenance_debit", "Maintenance debit"), ("maintenance_debit_list", "Maintenance debits"),
     ("uniform_debit", "Uniform and kit debit"), ("uniform_debit_list", "Uniform and kit debits"), ("arrear", "Arrear"), ("arrear_list", "Arrears"),
     ("cash_mmt", "MMT cash pending"), ("cash_uber", "Uber cash pending"), ("cash_rapido", "Rapido cash pending"), ("credit", "Credit"), ("credit_list", "Credits"),
-    ("room_charge", "Driver room charge"), ("net_pay", "Net pay"),
+    ("room_charge", "Driver room charge"), ("adjustment", "Adjustment"), ("adjustment_text", "Adjustment remark"), ("net_pay", "Net pay"),
     ("no_salary", "No salary because"), ("missed_punch_days", "Missed punch-outs"), ("to_check", "To check"),
 ]
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -501,10 +501,21 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
             "total": pay + ot_pay + earned + quality + senior + (share or 0)}
 
 
+def _with_adjustment(row: dict, adjustment: dict | None) -> dict:
+    """HR's adjustment (the user, 9 Dec 2026): plus or minus rupees on the Net pay, the last step of the sheet,
+    with its remark. A driver with no salary from us has no pay to adjust."""
+    if row["total"] is None or not adjustment:
+        return {**row, "adjustment": 0, "adjustment_note": None, "adjustment_text": ""}
+    text = f"{adjustment['remark']} (by {adjustment['by']}, {adjustment['at'][:10]})"
+    return {**row, "adjustment": adjustment["amount"], "adjustment_note": adjustment, "adjustment_text": text,
+            "net_pay": row["net_pay"] + adjustment["amount"]}
+
+
 def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dict], start: date, end: date,
                  today: date, missed: dict[str, list[dict]] | None = None, revenue: dict[str, dict] | None = None,
                  challans: dict[str, list[dict]] | None = None, debits: dict[str, list[dict]] | None = None,
-                 entries: dict[str, list[dict]] | None = None, grants: dict[str, dict] | None = None) -> dict:
+                 entries: dict[str, list[dict]] | None = None, grants: dict[str, dict] | None = None,
+                 adjustments: dict[str, dict] | None = None) -> dict:
     """The sheet for ``start`` to ``end`` (both included, inside one month, ``end`` not after ``today``).
 
     ``missed`` is each person's missed punch-outs (``eee_taxi_punches.missed_punch_outs``); None when the
@@ -514,7 +525,8 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
     the register could not be read. ``debits`` is the challans to take from each driver's pay this month, by
     their debit month (``eee_taxi_challans.debits_by_driver``). ``entries`` is the debit credit entries dated in
     the month, by driver (``eee_taxi_driver_entries.entries_by_driver``). ``grants`` is HR's grants of the
-    attendance incentive, by driver (``eee_taxi_salary_grants.grants_by_driver``)."""
+    attendance incentive, by driver (``eee_taxi_salary_grants.grants_by_driver``). ``adjustments`` is HR's
+    adjustments of the final salary, by driver (``eee_taxi_salary_grants.adjustments_by_driver``)."""
     if end < start:
         raise ValueError("The From date is after the To date.")
     if (start.year, start.month) != (end.year, end.month):
@@ -547,6 +559,7 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
     rows = _with_top_revenue(rows, full_month, revenue is not None)
     rows = [_with_debits(row, (debits or {}).get(id_key(row["truein_id"]), []), entries.get(id_key(row["truein_id"]), []))
             for row in rows]
+    rows = [_with_adjustment(row, (adjustments or {}).get(id_key(row["truein_id"]))) for row in rows]
     # Entries of the month that reach nobody's pay: the driver is not on the sheet, or has no salary from us.
     taken_ids = {entry["id"] for row in rows if row["total"] is not None for entry in row["driver_entries"]}
     left = [entry for found in entries.values() for entry in found if entry["id"] not in taken_ids]
@@ -570,7 +583,9 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
                    "challan_debit": sum(row["challan_debit"] for row in paid),
                    "debit": sum(row["debit"] for row in paid), "credit": sum(row["credit"] for row in paid),
                    **{field: sum(row[field] for row in paid) for field in ("debit_penalty", "debit_operation_advance", "salary_advance", "maintenance_debit", "uniform_debit", "arrear", *CASH_KINDS)},
-                   "room_charge": sum(row["room_charge"] for row in paid), "net_pay": sum(row["net_pay"] for row in paid),
+                   "room_charge": sum(row["room_charge"] for row in paid),
+                   "adjustment": sum(row["adjustment"] for row in paid),
+                   "adjustment_drivers": sum(1 for row in paid if row["adjustment"]), "net_pay": sum(row["net_pay"] for row in paid),
                    "to_check": sum(1 for row in rows if row["notes"]),
                    "missed_punches": sum(len(row["missed_punches"]) for row in rows)},
     }

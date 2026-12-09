@@ -809,3 +809,19 @@ class EeeTaxiSalaryGrant(Base):
     remark: Mapped[str] = mapped_column(String(500))
     granted_by: Mapped[str] = mapped_column(String(255))
     granted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EeeTaxiSalaryAdjustment(Base):
+    """HR's adjustment of a driver's final salary for a month (the user, 9 Dec 2026): plus or minus rupees added to
+    the Net pay, with a remark everyone sees. One a driver a month; kept apart from Truein like a grant.
+    ``app.services.eee_taxi_salary_grants``."""
+    __tablename__ = "eee_taxi_salary_adjustments"
+    __table_args__ = (UniqueConstraint("month", "truein_id", name="uq_salary_adjustment_month_driver"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    month: Mapped[str] = mapped_column(String(7), index=True)
+    truein_id: Mapped[str] = mapped_column(String(40))
+    amount: Mapped[int] = mapped_column(Integer)
+    remark: Mapped[str] = mapped_column(String(500))
+    adjusted_by: Mapped[str] = mapped_column(String(255))
+    adjusted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

@@ -12,7 +12,7 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from app.models import EeeTaxiSalaryGrant
+from app.models import EeeTaxiSalaryAdjustment, EeeTaxiSalaryGrant
 from app.services.eee_taxi_mis import id_key
 
 
@@ -43,6 +43,51 @@ def grant(db: Session, month: str, truein_id: str, remark: str, by: str) -> EeeT
 
 def withdraw(db: Session, month: str, truein_id: str) -> bool:
     row = _find(db, month, truein_id)
+    if row is None:
+        return False
+    db.delete(row)
+    db.flush()
+    return True
+
+
+# ---- HR's adjustment of the final salary (the user, 9 Dec 2026) ----
+# Plus or minus rupees on a driver's Net pay for the month, with a remark everyone sees. One a driver a month,
+# changed or removed until the month is submitted; kept apart from Truein like a grant.
+
+MAX_ADJUSTMENT = 200_000
+
+
+def adjustments_by_driver(db: Session, month: str) -> dict[str, dict]:
+    return {id_key(row.truein_id): {"amount": row.amount, "remark": row.remark, "by": row.adjusted_by,
+                                    "at": row.adjusted_at.isoformat(timespec="minutes")}
+            for row in db.query(EeeTaxiSalaryAdjustment).filter_by(month=month)}
+
+
+def _find_adjustment(db: Session, month: str, truein_id: str) -> EeeTaxiSalaryAdjustment | None:
+    key = id_key(truein_id)
+    return next((row for row in db.query(EeeTaxiSalaryAdjustment).filter_by(month=month) if id_key(row.truein_id) == key), None)
+
+
+def adjust(db: Session, month: str, truein_id: str, amount: int, remark: str, by: str) -> EeeTaxiSalaryAdjustment:
+    """Set the driver's adjustment for the month (the caller checks the month and commits)."""
+    remark = " ".join(remark.split())
+    if amount == 0:
+        raise ValueError("Enter the adjustment: a plus amount to pay more, a minus amount to take off.")
+    if abs(amount) > MAX_ADJUSTMENT:
+        raise ValueError(f"An adjustment cannot be more than {MAX_ADJUSTMENT:,} either way.")
+    if len(remark) < 5:
+        raise ValueError("Write why the salary is adjusted: everyone sees the remark.")
+    row = _find_adjustment(db, month, truein_id)
+    if row is None:
+        row = EeeTaxiSalaryAdjustment(month=month, truein_id=truein_id.strip())
+        db.add(row)
+    row.amount, row.remark, row.adjusted_by, row.adjusted_at = amount, remark[:500], by, datetime.utcnow()
+    db.flush()
+    return row
+
+
+def remove_adjustment(db: Session, month: str, truein_id: str) -> bool:
+    row = _find_adjustment(db, month, truein_id)
     if row is None:
         return False
     db.delete(row)

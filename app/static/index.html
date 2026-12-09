@@ -2439,6 +2439,25 @@
   </div>
 </div>
 
+<div id="hrAdjustModal" class="modal-backdrop hidden" onclick="hrAdjustClose()">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="hrAdjustTitle" onclick="event.stopPropagation()">
+    <h3 id="hrAdjustTitle">Adjust the salary</h3>
+    <p class="modal-sub" id="hrAdjustWhat"></p>
+    <fieldset><legend>Adjustment</legend><div class="mis-grid">
+      <label>Amount (Rs, minus to take off)<input type="number" id="hrAdjustAmount" step="1" inputmode="numeric" oninput="hrAdjustPreview()" placeholder="1200 or -500" /></label>
+      <label class="ch-remarks">Remark (required; everyone sees this)<input type="text" id="hrAdjustRemark" maxlength="500" autocomplete="off" placeholder="Extra airport duty on 14 Nov, approved by HR" /></label>
+    </div>
+    <p class="meta" id="hrAdjustAfter"></p></fieldset>
+    <p class="meta">One adjustment a driver a month: to add another, change the amount and write both in the remark. It stays when attendance is read again from Truein, and is fixed when the salary is submitted.</p>
+    <div id="hrAdjustMessage" class="ch-error" role="alert"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="hrAdjustClose()">Cancel</button>
+      <button class="btn danger hidden" id="hrAdjustRemove" onclick="hrAdjustSend(true)">Remove adjustment</button>
+      <button class="btn" onclick="hrAdjustSend(false)">Save</button>
+    </div>
+  </div>
+</div>
+
 <div id="hrGrantModal" class="modal-backdrop hidden" onclick="hrGrantClose()">
   <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="hrGrantTitle" onclick="event.stopPropagation()">
     <h3 id="hrGrantTitle">Grant the attendance incentive</h3>
@@ -2808,8 +2827,8 @@
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_mis.js?v=20261208-10"></script>
 <script src="/static/eee_capgemini.js?v=20261208-1"></script>
-<script src="/static/eee_hr_filter.js?v=20261208-1"></script>
-<script src="/static/eee_hr.js?v=20261209-1"></script>
+<script src="/static/eee_hr_filter.js?v=20261209-1"></script>
+<script src="/static/eee_hr.js?v=20261209-2"></script>
 <script src="/static/eee_hr_attendance.js?v=20261204-1"></script>
 <script src="/static/eee_challans.js?v=20261204-2"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>

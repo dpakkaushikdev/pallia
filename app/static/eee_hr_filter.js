@@ -47,6 +47,8 @@ const HR_COLUMNS = [
   { key: "cashmmt", name: "MMT cash pending", head: "MMT cash<br>pending", number: true, money: true, values: row => [row.cash_mmt || 0] },
   { key: "cashuber", name: "Uber cash pending", head: "Uber cash<br>pending", number: true, money: true, values: row => [row.cash_uber || 0] },
   { key: "cashrapido", name: "Rapido cash pending", head: "Rapido cash<br>pending", number: true, money: true, values: row => [row.cash_rapido || 0] },
+  // HR's adjustment of the final salary (the user, 9 Dec 2026): plus or minus on the Net pay, with a remark.
+  { key: "adjust", name: "Adjustment", number: true, money: true, values: row => [row.adjustment || 0] },
   { key: "net", name: "Net pay", head: "Net<br>pay", number: true, money: true, values: row => [row.net_pay] },
   { key: "check", name: "To check", values: row => (row.notes.length ? [...new Set(row.notes.map(hrNoteKind))] : [HR_NOTHING]), order: row => row.notes.length },
 ];

@@ -362,7 +362,7 @@ def test_totals_add_up_and_a_range_across_two_months_is_refused():
                          NOV_1, NOV_30, date(2026, 12, 1))
 
     assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "ot_pay": 0, "revenue_share": 0, "quality": 0, "senior": 0, "top": 0,
-                               "incentive": 3000, "hr_grant": 0, "hr_grant_drivers": 0, "total": 33000, "challan_debit": 0, "debit": 0, "credit": 0, "debit_penalty": 0, "debit_operation_advance": 0, "salary_advance": 0,
+                               "incentive": 3000, "hr_grant": 0, "hr_grant_drivers": 0, "adjustment": 0, "adjustment_drivers": 0, "total": 33000, "challan_debit": 0, "debit": 0, "credit": 0, "debit_penalty": 0, "debit_operation_advance": 0, "salary_advance": 0,
                                "maintenance_debit": 0, "uniform_debit": 0, "arrear": 0, "cash_mmt": 0, "cash_uber": 0,
                                "cash_rapido": 0, "room_charge": 0, "net_pay": 33000, "to_check": 0,
                                "missed_punches": 0}
@@ -891,3 +891,46 @@ def test_hr_grants_and_withdraws_with_a_remark_and_the_grant_outlives_a_new_read
         assert sheet["rows"][0]["incentive"] == 3000 and sheet["totals"]["hr_grant"] == 3000
         assert "revenue target met" in sheet["rows"][0]["incentive_grant_text"]
     assert gone.status_code == 200 and after["rows"][0]["incentive"] == 0 and after["totals"]["hr_grant"] == 0
+
+
+# ---- HR's adjustment of the final salary (the user, 9 Dec 2026) ----
+
+def test_an_adjustment_is_the_last_step_of_the_net_pay_with_its_remark():
+    adjustment = {"amount": -750, "remark": "Fuel short, agreed with the driver", "by": "hr@test.com", "at": "2026-12-09T11:00"}
+    plain = salary_sheet([_attendance(present=26)], [_driver()], SHIFTS, NOV_1, NOV_30, date(2026, 12, 1))
+    adjusted = salary_sheet([_attendance(present=26)], [_driver()], SHIFTS, NOV_1, NOV_30, date(2026, 12, 1),
+                            adjustments={"EEEDVK9001": adjustment})
+    [before], [after] = plain["rows"], adjusted["rows"]
+
+    assert (before["adjustment"], after["adjustment"]) == (0, -750)
+    assert after["net_pay"] == before["net_pay"] - 750 and after["total"] == before["total"]
+    assert "Fuel short" in after["adjustment_text"] and "hr@test.com" in after["adjustment_text"]
+    assert (adjusted["totals"]["adjustment"], adjusted["totals"]["adjustment_drivers"]) == (-750, 1)
+
+
+def test_hr_adjusts_with_a_remark_changes_and_removes_and_the_adjustment_outlives_a_new_read(client):
+    from app.models import EeeTaxiSalaryAdjustment
+    with SessionLocal() as db:
+        db.query(EeeTaxiSalaryAdjustment).delete()
+        db.commit()
+    hr, billing = _headers(client, "salary-hr@test.com"), _headers(client, "salary-billing@test.com", permissions=("eee_taxi",))
+    url, month = f"{HR}/adjustments", {"from": "2026-11-01", "to": "2026-11-30"}
+    body = {"month": "2026-11", "truein_id": "EEED/VK/9001", "amount": 1200, "remark": "Extra airport duty on 14 Nov"}
+    plain = client.get(HR, params=month, headers=hr).json()["rows"][0]["net_pay"]
+
+    no_remark = client.post(url, json={**body, "remark": ""}, headers=hr)
+    zero = client.post(url, json={**body, "amount": 0}, headers=hr)
+    not_hr = client.post(url, json=body, headers=billing)
+    made = client.post(url, json=body, headers=hr)
+    first = client.get(HR, params=month, headers=hr).json()
+    changed = client.post(url, json={**body, "amount": -300, "remark": "Corrected: uniform damage"}, headers=hr)
+    again = client.get(HR, params=month, headers=hr).json()
+    removed = client.post(f"{url}/remove", json=body, headers=hr)
+    after = client.get(HR, params=month, headers=hr).json()
+
+    assert no_remark.status_code == 400 and "remark" in no_remark.json()["detail"]
+    assert zero.status_code == 400 and not_hr.status_code == 403
+    assert made.status_code == 200 and first["rows"][0]["net_pay"] == plain + 1200 and first["totals"]["adjustment"] == 1200
+    assert changed.status_code == 200 and again["rows"][0]["net_pay"] == plain - 300
+    assert "uniform damage" in again["rows"][0]["adjustment_text"]
+    assert removed.status_code == 200 and after["rows"][0]["net_pay"] == plain and after["totals"]["adjustment"] == 0
