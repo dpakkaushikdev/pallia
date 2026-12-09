@@ -287,6 +287,8 @@ async function cxdLoad() {
     $("#cxdTable").innerHTML = `<p class="meta" style="color:var(--danger)">${hrEsc(err.message || "Could not load the cash.")}</p>`;
   }
 }
+// Whole rupees on the page; the sums are of the exact figures, so a total agrees with Uber's own.
+function cxdMoney(n) { return hrMoney(Math.round(n)); }
 function cxdSums(rows) {
   return rows.reduce((t, r) => ({ to_collect: t.to_collect + r.to_collect, collected: t.collected + r.collected, pending: t.pending + r.pending }),
     { to_collect: 0, collected: 0, pending: 0 });
@@ -294,20 +296,20 @@ function cxdSums(rows) {
 function cxdCards(rows) {
   const clients = CXD.client ? [CXD.client] : CXD_CLIENTS;
   const days = `${CXD.from.split("-").reverse().join("-")} to ${CXD.to.split("-").reverse().join("-")}`;
-  const card = (cls, title, t, note) => dcCard([cls, title, hrMoney(t.pending), `To collect ${hrMoney(t.to_collect)} · Collected ${hrMoney(t.collected)}`, note]);
+  const card = (cls, title, t, note) => dcCard([cls, title, cxdMoney(t.pending), `To collect ${cxdMoney(t.to_collect)} · Collected ${cxdMoney(t.collected)}`, note]);
   $("#cxdCards").innerHTML = card("lead", `Pending, ${CXD.client || "all clients"}`, cxdSums(rows), days)
     + (clients.length > 1 ? clients.map((c, i) => card(["fare", "avg", "rate"][i], `${c} pending`, cxdSums(rows.filter(r => r.client === c)), "To collect - collected")).join("") : "");
 }
-function cxdPendingCell(n) { return `<b class="${n > 0 ? "ch-no" : n < 0 ? "dc-recover" : "ch-yes"}">${hrMoney(n)}</b>`; }
+function cxdPendingCell(n) { n = Math.round(n); return `<b class="${n > 0 ? "ch-no" : n < 0 ? "dc-recover" : "ch-yes"}">${cxdMoney(n)}</b>`; }
 function cxdTable() {
   const find = CXD.find.trim().toLowerCase();
   const rows = CXD.rows.filter(r => !find || [r.driver_name, r.driver_id, r.mobile].some(v => (v || "").toLowerCase().includes(find)));
   cxdCards(rows);
   const all = cxdSums(rows), split = !CXD.client;
-  const foot = (span, extra = "") => `<tfoot><tr><td colspan="${span}"><b>Total</b></td>${extra}<td class="num ${extra ? "cxd-g" : ""}"><b>${hrMoney(all.to_collect)}</b></td>
-    <td class="num"><b>${hrMoney(all.collected)}</b></td><td class="num">${cxdPendingCell(all.pending)}</td></tr></tfoot>`;
+  const foot = (span, extra = "") => `<tfoot><tr><td colspan="${span}"><b>Total</b></td>${extra}<td class="num ${extra ? "cxd-g" : ""}"><b>${cxdMoney(all.to_collect)}</b></td>
+    <td class="num"><b>${cxdMoney(all.collected)}</b></td><td class="num">${cxdPendingCell(all.pending)}</td></tr></tfoot>`;
   const who = r => `<b>${hrEsc(r.driver_name || "–")}</b><span class="hr-sub">${hrEsc(r.driver_id || "No Driver ID in the MIS")}</span>`;
-  const trio = (t, cls = "") => `<td class="num ${cls}">${t.to_collect ? hrMoney(t.to_collect) : "–"}</td><td class="num">${t.collected ? hrMoney(t.collected) : "–"}</td>
+  const trio = (t, cls = "") => `<td class="num ${cls}">${t.to_collect ? cxdMoney(t.to_collect) : "–"}</td><td class="num">${t.collected ? cxdMoney(t.collected) : "–"}</td>
     <td class="num">${t.to_collect || t.collected ? cxdPendingCell(t.pending) : "–"}</td>`;
   const trioHead = cls => `<th class="num ${cls}">To collect</th><th class="num">Collected</th><th class="num">Pending</th>`;
   let head, body, footer, count, grouped = false;
@@ -315,7 +317,7 @@ function cxdTable() {
     const day = iso => iso.split("-").reverse().join("-");
     head = "<th>Date</th><th>Driver</th><th>Mobile</th><th>Client</th>";
     body = rows.map(r => `<tr><td>${day(r.date)}</td><td>${who(r)}</td><td>${hrEsc(r.mobile || "–")}</td><td>${hrEsc(r.client)}</td>
-      <td class="num">${hrMoney(r.to_collect)}</td><td class="num">${hrMoney(r.collected)}</td><td class="num">${cxdPendingCell(r.pending)}</td></tr>`);
+      <td class="num">${cxdMoney(r.to_collect)}</td><td class="num">${cxdMoney(r.collected)}</td><td class="num">${cxdPendingCell(r.pending)}</td></tr>`);
     footer = foot(4);
     count = `${rows.length} lines`;
   } else {
@@ -339,9 +341,9 @@ function cxdTable() {
          <tr class="cxd-sub">${[...CXD_CLIENTS, ""].map(() => trioHead("cxd-g")).join("")}</tr>`
       : names;
     body = list.map(d => `<tr><td>${who(d)}</td><td>${hrEsc(d.mobile || "–")}</td><td class="num">${d.days.size}</td>${parts(d)}
-      <td class="num ${split ? "cxd-g" : ""}">${hrMoney(d.to_collect)}</td><td class="num">${hrMoney(d.collected)}</td><td class="num">${cxdPendingCell(d.pending)}</td></tr>`);
+      <td class="num ${split ? "cxd-g" : ""}">${cxdMoney(d.to_collect)}</td><td class="num">${cxdMoney(d.collected)}</td><td class="num">${cxdPendingCell(d.pending)}</td></tr>`);
     const byClient = split ? CXD_CLIENTS.map(c => { const t = cxdSums(rows.filter(r => r.client === c));
-      return `<td class="num cxd-g"><b>${hrMoney(t.to_collect)}</b></td><td class="num"><b>${hrMoney(t.collected)}</b></td><td class="num">${cxdPendingCell(t.pending)}</td>`; }).join("") : "";
+      return `<td class="num cxd-g"><b>${cxdMoney(t.to_collect)}</b></td><td class="num"><b>${cxdMoney(t.collected)}</b></td><td class="num">${cxdPendingCell(t.pending)}</td>`; }).join("") : "";
     footer = foot(3, byClient);
     count = `${list.length} drivers`;
   }

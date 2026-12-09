@@ -236,8 +236,9 @@ def by_day(db: Session, start: date, end: date, client: str = "") -> list[dict]:
             if amount and names[platform] in platforms:
                 found = line(row.collected_at.date(), names[platform], id_key(row.driver_id or ""), row.driver_name, "")
                 found["collected"] += amount
-    result = [{**values, "to_collect": round(values["to_collect"]), "collected": round(values["collected"]),
-               "pending": round(values["to_collect"] - values["collected"])}
+    # To the paisa: the page rounds what it shows, so its totals agree with Uber's own (not a rupee a line off).
+    result = [{**values, "to_collect": round(values["to_collect"], 2), "collected": round(values["collected"], 2),
+               "pending": round(values["to_collect"] - values["collected"], 2)}
               for values in lines.values() if values["to_collect"] or values["collected"]]
     result.sort(key=lambda r: (r["date"], r["driver_name"].lower(), r["client"]))
     return result[:MAX_DAY_ROWS]

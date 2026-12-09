@@ -76,8 +76,12 @@ def driver_key(driver_id: str, name: str, phone: str) -> str:
 
 # ---- Uber's file ----
 
-def uber_days(filename: str) -> tuple[date, int] | None:
-    """(the day, how many days the file covers) from a name like '20261202-20261203-driver_performance-...'."""
+def uber_range(filename: str) -> tuple[date, date] | None:
+    """(first day, last day) a file covers, from a name like '20261207-20261207-driver_performance-...'.
+
+    Both days are in the file: '20261207-20261208' holds the 7th and the 8th added together (found 9 Dec 2026,
+    when such a file was read as the 7th alone and the early trips of the 8th were counted on both days).
+    """
     match = re.search(r"(\d{8})-(\d{8})", filename or "")
     if not match:
         return None
@@ -85,7 +89,7 @@ def uber_days(filename: str) -> tuple[date, int] | None:
         start, end = (datetime.strptime(text, "%Y%m%d").date() for text in match.groups())
     except ValueError:
         return None
-    return start, max((end - start).days, 1)
+    return (start, end) if end >= start else None
 
 
 def _file_rows(content: bytes, filename: str) -> list[dict]:

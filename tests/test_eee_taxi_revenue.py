@@ -13,7 +13,7 @@ from app.services.auth import get_password_hash
 from app.services.eee_taxi_challans import Masters
 from app.services.eee_taxi_contracts import CONTRACTS, contract_totals, months_counted
 from app.services.eee_taxi_drivers import DriverRow
-from app.services.eee_taxi_earnings import RAPIDO, UBER, Found, driver_key, month_range, place, read_uber_file, uber_days
+from app.services.eee_taxi_earnings import RAPIDO, UBER, Found, driver_key, month_range, place, read_uber_file, uber_range
 from app.services.eee_taxi_mis import MIS_COLUMNS, parse_trip
 from app.services.eee_taxi_mis_platforms import hours_number, same_driver, save_days
 from app.services.eee_taxi_mis_query import fare_by_driver
@@ -33,13 +33,14 @@ UBER_FILE = "\n".join([
     "SOMEONE,-,two@test.com,9111111111,279.93,103.12,284.92,0.37,2.71,0.73,0.96,1,0.12,0.80",
     "SECOND,DRIVER,three@test.com,9000000002,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0,0.00,0.00",   # never online: nobody
 ]).encode()
-UBER_NAME = "20261102-20261103-driver_performance-Test_Company.csv"
+UBER_NAME = "20261102-20261102-driver_performance-Test_Company.csv"
+UBER_DAY = "2026-11-02"
 
 
 def test_ubers_file_gives_the_day_from_its_name_and_a_row_for_each_driver_who_was_online():
-    assert uber_days(UBER_NAME) == (date(2026, 11, 2), 1)
-    assert uber_days("20261101-20261108-driver_performance.csv") == (date(2026, 11, 1), 7)
-    assert uber_days("performance.csv") is None and uber_days("20269999-20261103-x.csv") is None
+    assert uber_range(UBER_NAME) == (date(2026, 11, 2), date(2026, 11, 2))
+    assert uber_range("20261101-20261108-driver_performance.csv") == (date(2026, 11, 1), date(2026, 11, 8))
+    assert uber_range("performance.csv") is None and uber_range("20269999-20261103-x.csv") is None
 
     found = read_uber_file(UBER_FILE, UBER_NAME, date(2026, 11, 2))
 
@@ -152,7 +153,7 @@ def _headers(client, email="revenue-user@test.com", permissions=("eee_taxi",)):
     return {"Authorization": "Bearer " + token}
 
 
-def _upload(client, headers, dry_run=False, name=UBER_NAME, content=UBER_FILE, day=""):
+def _upload(client, headers, dry_run=False, name=UBER_NAME, content=UBER_FILE, day=UBER_DAY):
     return client.post(f"{MIS}/upload-uber", headers=headers, files={"file": (name, content, "text/csv")},
                        data={"dry_run": "true" if dry_run else "false", "day": day})
 
@@ -183,7 +184,7 @@ def test_ubers_file_is_checked_first_then_saved_as_mis_rows_and_a_second_upload_
 
     check = _upload(client, headers, dry_run=True).json()
 
-    assert (check["dry_run"], check["day"], check["day_from_name"], check["read"], check["added"]) == (True, "2026-11-02", True, 2, 2)
+    assert (check["dry_run"], check["day"], check["read"], check["added"]) == (True, "2026-11-02", 2, 2)
     assert check["amount"] == 1065.8 and check["not_in_master"] == ["SOMEONE (9111111111)"]
     assert _days(client, headers) == {}   # only a check
 
@@ -222,16 +223,16 @@ def test_a_driver_saved_before_the_master_had_him_is_one_row_once_the_master_doe
 def test_a_file_that_is_not_one_day_of_uber_is_refused(client):
     headers = _headers(client)
 
-    week = _upload(client, headers, name="20261101-20261108-driver_performance.csv")
-    no_day = _upload(client, headers, name="performance.csv")
-    picked = _upload(client, headers, name="performance.csv", day="2026-11-05", dry_run=True)
+    week = _upload(client, headers, name="20261101-20261108-driver_performance.csv", day="2026-11-01")
+    no_name = _upload(client, headers, name="performance.csv")
+    no_day = _upload(client, headers, day="")
 
-    assert week.status_code == 400 and "7 days" in week.json()["detail"]
-    assert no_day.status_code == 400 and "Pick the date" in no_day.json()["detail"]
-    assert picked.status_code == 200 and (picked.json()["day"], picked.json()["day_from_name"]) == ("2026-11-05", False)
+    assert week.status_code == 400 and "01 Nov 2026 to 08 Nov 2026" in week.json()["detail"]
+    assert no_name.status_code == 400 and "has no dates" in no_name.json()["detail"]
+    assert no_day.status_code == 400 and "Choose the date" in no_day.json()["detail"]
     assert _upload(client, headers, name="notes.pdf").status_code == 400
     assert _upload(client, headers, content=b"Name,Amount\nA,1\n").status_code == 400
-    assert _upload(client, headers, day="2999-01-01").status_code == 400
+    assert _upload(client, headers, name="29990101-29990101-driver_performance.csv", day="2999-01-01").status_code == 400
     assert _upload(client, headers, content=UBER_HEAD.encode()).status_code == 400   # nobody online
     odd = _upload(client, headers, content=UBER_FILE.replace(b"785.87", b"Rs 785"))
     assert odd.status_code == 400 and "Row 2" in odd.json()["detail"] and "not a number" in odd.json()["detail"]
@@ -450,3 +451,27 @@ def test_platform_cash_is_moved_into_cash_to_be_collected_once():
     assert uber == {"trip_fare": "785", "cash_to_receive": "120"}
     assert rapido == {"trip_fare": "937", "cash_to_receive": "937"}
     assert moved_cash("Uber", uber) is None and moved_cash("Rapido", rapido) is None
+
+
+def test_the_date_is_chosen_by_the_user_and_the_files_name_must_agree_with_it(client):
+    """The user, 9 Dec 2026. A file named 7 Dec to 8 Dec was read as the 7th alone, though it held the 8th's early
+    trips too, and those were counted on both days. The file has no dates inside and no trip ids, so: the user
+    chooses the date, the name must be for that one day, and the day must be over."""
+    from datetime import timedelta
+
+    from app.services.eee_taxi_mis_query import ist_today
+
+    headers = _headers(client)
+    two_days = _upload(client, headers, name="20261102-20261103-driver_performance-Test_Company.csv")
+    other_day = _upload(client, headers, day="2026-11-03")
+    today = ist_today()
+    not_over = _upload(client, headers, name=f"{today:%Y%m%d}-{today:%Y%m%d}-driver_performance.csv", day=today.isoformat())
+    yesterday = today - timedelta(days=1)
+    over = _upload(client, headers, name=f"{yesterday:%Y%m%d}-{yesterday:%Y%m%d}-driver_performance.csv", day=yesterday.isoformat(), dry_run=True)
+
+    assert two_days.status_code == 400 and "02 Nov 2026 to 03 Nov 2026" in two_days.json()["detail"]
+    assert "both the start and the end date" in two_days.json()["detail"]
+    assert other_day.status_code == 400 and "You chose 03 Nov 2026, but the file's name says 02 Nov 2026" in other_day.json()["detail"]
+    assert not_over.status_code == 400 and "is not over yet" in not_over.json()["detail"]
+    assert over.status_code == 200 and over.json()["day"] == yesterday.isoformat()
+    assert _days(client, headers) == {}   # nothing was saved by any of them

@@ -647,28 +647,26 @@ async function misUberPicked(input) {
   const file = input.files[0];
   input.value = "";
   if (!file) return;
-  const button = $("#misUberBtn");
-  button.disabled = true;
-  button.textContent = "Checking…";
-  try { misUberReport(await misUberSend(file, "", true), file); }
-  catch (error) {
-    // A name that does not say the day: the day is asked for in the check window instead.
-    if (/Pick the date/.test(error.message)) misUberAskDay(file); else misMessage("Uber file: " + error.message);
-  }
-  finally { button.disabled = false; button.textContent = "Upload Uber file"; }
+  if (!/\.(csv|xlsx)$/i.test(file.name)) { misMessage("Uber file: upload Uber's driver performance file (.csv or .xlsx)."); return; }
+  misUberAskDay(file);   // the date is always chosen by hand, then checked against the file's name (the user, 9 Dec 2026)
+}
+function misUberLastDay() {   // yesterday, IST: the last day that is over
+  const day = new Date(misIstToday() + "T00:00:00Z");
+  day.setUTCDate(day.getUTCDate() - 1);
+  return day.toISOString().slice(0, 10);
 }
 function misUberAskDay(file) {
   _mis.uberFile = file;
   $("#ueUploadTitle").textContent = "Which day is this file for?";
-  $("#ueUploadBody").innerHTML = '<p class="meta">The file\'s name does not say the day, and Uber\'s file has no dates inside.</p>';
+  $("#ueUploadBody").innerHTML = `<p class="meta">Choose the date of the trips. Uber's file has no dates inside, so the date is checked against the file's name, which must be for that one day: <b>${rcEsc(file.name)}</b></p>`;
   $("#ueUploadDay").value = "";
-  $("#ueUploadDay").max = misIstToday();
+  $("#ueUploadDay").max = misUberLastDay();
   $("#ueUploadDay").disabled = false;
   $("#ueUploadAdd").classList.add("hidden");
   $("#ueUploadModal").classList.remove("hidden");
   $("#ueUploadDay").focus();
 }
-async function misUberDay() {   // the day was corrected: the file is checked again for that day
+async function misUberDay() {   // the day was chosen: the file is checked for that day
   if (!_mis.uberFile || !$("#ueUploadDay").value) return;
   try { misUberReport(await misUberSend(_mis.uberFile, $("#ueUploadDay").value, true), _mis.uberFile); }
   catch (error) { $("#ueUploadBody").innerHTML = `<p class="ch-error" role="alert">${rcEsc(error.message)}</p>`; $("#ueUploadAdd").classList.add("hidden"); }
@@ -686,10 +684,9 @@ function misUberReport(report, file) {
   $("#ueUploadTitle").textContent = report.dry_run ? "Check before adding" : "Uber added to the MIS";
   $("#ueUploadBody").innerHTML = `<p class="meta">One MIS row a driver for the day, with Uber as the client: Trip Fare is the day's earnings, Driver Hours the hours online, No of Trips the rides, and Cash to be Collected the cash Uber says the driver took.</p>
     <ul class="ch-report">${lines.map(([label, value]) => `<li><span>${label}</span><b>${rcEsc(String(value))}</b></li>`).join("")}</ul>`
-    + (report.not_in_master.length ? `<p class="meta">Not in the driver master (matched by phone): ${rcEsc(report.not_in_master.join(", "))}. They are still added, without a Driver ID, and show under Needs fixing.</p>` : "")
-    + (report.dry_run && !report.day_from_name ? '<p class="meta">This day was picked by hand: make sure it is the day the file is for.</p>' : "");
+    + (report.not_in_master.length ? `<p class="meta">Not in the driver master (matched by phone): ${rcEsc(report.not_in_master.join(", "))}. They are still added, without a Driver ID, and show under Needs fixing.</p>` : "");
   $("#ueUploadDay").value = report.day;
-  $("#ueUploadDay").max = misIstToday();
+  $("#ueUploadDay").max = misUberLastDay();
   $("#ueUploadDay").disabled = !report.dry_run;
   $("#ueUploadAdd").classList.toggle("hidden", !report.dry_run || !(report.added + report.updated));
   $("#ueUploadAdd").textContent = `Add for ${misDmy(report.day)}`;
