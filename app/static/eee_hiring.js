@@ -11,7 +11,29 @@ const DH_TRUEIN = [["mobile", "Mobile"], ["alternate_mobile", "Alternate mobile"
   ["date_of_joining", "Date of joining"], ["branch", "Branch"], ["department", "Department"], ["shift", "Shift"],
   ["dl_number", "Licence number"], ["dl_expiry", "Licence expiry"], ["emergency_contact_name", "Emergency contact"],
   ["emergency_contact_number", "Emergency number"], ["emergency_contact_relationship", "Relationship"]];
-const _dh = { started: false, rows: [], docs: [], status: "Active", only: false, find: "", file: null, target: null, busy: false };
+const _dh = { started: false, rows: [], docs: [], status: "Active", only: false, file: null, target: null, busy: false,
+  filters: {}, sort: null };
+const DH_COMPLETE = "Complete";
+const _dhFaces = new Map();   // the driver photo's id -> its small picture, for this visit only (never kept by the browser)
+
+// "28/11/2025" (or "2025-11-28") as 2025-11-28, so the Joined column sorts and filters by date.
+function dhIso(text) {
+  const value = String(text || "").trim(), dmy = value.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  return dmy ? `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}` : value.slice(0, 10);
+}
+function dhDayText(iso) { const [y, m, d] = String(iso).split("-"); return d ? `${d}/${m}/${y}` : iso; }
+
+// Excel-like filter and sort on each heading (eee_hr_filter.js). Documents filters by what is missing.
+const DH_COLUMNS = [
+  { key: "name", name: "Driver", values: row => [row.name] },
+  { key: "mobile", name: "Mobile", values: row => [row.mobile] },
+  { key: "department", name: "Department", values: row => [row.department] },
+  { key: "joined", name: "Joined", dates: true, values: row => [dhIso(row.date_of_joining)], text: dhDayText },
+  { key: "status", name: "Status", values: row => [row.status] },
+  { key: "docs", name: "Documents", values: row => (row.missing.length ? row.missing.map(key => `Missing ${dhNames()[key] || key}`) : [DH_COMPLETE]),
+    order: row => -row.missing.length },
+  { key: "details", name: "Details", values: row => [`${row.details_filled} of ${row.details_total}`], order: row => row.details_filled },
+];
 
 function dhNames() { return Object.fromEntries(_dh.docs.map(doc => [doc.key, doc.name])); }
 function dhSay(text, ok = false) {
@@ -30,21 +52,30 @@ function dhInit() {
           <label class="dh-tick"><input type="checkbox" id="dhOnly"> Only with documents missing</label>
           <span class="hr-grow"></span>
           <label>Search <input type="search" id="dhFind" style="width:230px" placeholder="Name, Truein ID or mobile"></label>
+          <button class="mis-chip" id="dhClear" type="button" onclick="hrFilterClear('dh')" hidden>Clear filters</button>
           <button class="btn secondary" id="dhRefresh" type="button">Refresh</button>
         </div>
-        <p class="meta" style="margin:8px 0 0">The drivers come from Truein. A driver new in Truein shows here with his documents missing until they are added.</p>
+        <p class="meta" style="margin:8px 0 0">The drivers come from Truein. A driver new in Truein shows here with his documents missing until they are added. Use the arrow beside a column heading to filter or sort, as in Excel; a driver's name opens him in the driver master.</p>
       </div>
       <div class="mis-cards ch-cards" id="dhCards" style="margin:14px 0 6px;"></div>
       <p class="meta" id="dhByDoc" style="margin:0 2px 10px"></p>
       <p class="ch-error" id="dhMessage" role="alert"></p>
       <div class="ed-list-toolbar"><div class="meta" id="dhCount"></div></div>
-      <div class="ed-table-wrap"><table class="data-table"><thead><tr><th>Driver</th><th>Mobile</th><th>Department</th><th>Joined</th>
-        <th>Status</th><th>Documents</th><th>Details</th><th></th></tr></thead><tbody id="dhRows"></tbody></table></div>`;
+      <div class="ed-table-wrap"><table class="data-table"><thead><tr id="dhHead"></tr></thead><tbody id="dhRows"></tbody></table></div>`;
     $("#dhStatus").onchange = () => { _dh.status = $("#dhStatus").value; dhRender(); };
     $("#dhOnly").onchange = () => { _dh.only = $("#dhOnly").checked; dhRender(); };
-    $("#dhFind").oninput = () => { _dh.find = $("#dhFind").value; dhRender(); };
+    $("#dhFind").oninput = dhRender;
     $("#dhRefresh").onclick = dhLoad;
-    $("#dhRows").onclick = event => { const row = event.target.closest("tr[data-id]"); if (row) dhOpen(row.dataset.id); };
+    $("#dhRows").onclick = event => {
+      const master = event.target.closest(".dh-master");
+      if (master) { event.preventDefault(); dhToMaster(master.dataset.id); return; }
+      const row = event.target.closest("tr[data-id]");
+      if (row) dhOpen(row.dataset.id);
+    };
+    filterTable({ name: "dh", state: _dh, columns: DH_COLUMNS, searched: dhShown, render: dhRender, head: "#dhHead",
+      clear: "#dhClear", search: "#dhFind", ready: () => _dh.rows.length > 0, tail: "<th></th>" });
+    hrHead(FILTER_TABLES.dh);
+    filterListen();
     dhBuildModal();
   }
   dhLoad();
@@ -63,8 +94,8 @@ async function dhLoad() {
   }
 }
 
-function dhShown() {
-  const find = _dh.find.trim().toLowerCase();
+function dhShown() {   // the rows before the column filters
+  const find = $("#dhFind").value.trim().toLowerCase();
   return _dh.rows.filter(row => (_dh.status === "All" || (_dh.status === "Active") === row.active)
     && (!_dh.only || row.missing.length)
     && (!find || [row.name, row.truein_id, row.mobile].some(v => (v || "").toLowerCase().includes(find))));
@@ -82,18 +113,73 @@ function dhRender() {
   ].map(dcCard).join("");
   const counts = required.map(doc => [doc.name, scope.filter(row => row.missing.includes(doc.key)).length]).filter(([, n]) => n);
   $("#dhByDoc").textContent = counts.length ? "Missing: " + counts.map(([name, n]) => `${name} ${n}`).join(" · ") : "";
-  const rows = dhShown();
+  const rows = hrSorted(dhShown().filter(row => hrPassesColumns(row, "", FILTER_TABLES.dh)), FILTER_TABLES.dh);
   $("#dhCount").textContent = `${rows.length} of ${scope.length} drivers`;
+  const toMaster = eeeCan("masters.drivers");
   $("#dhRows").innerHTML = rows.map(row => {
     const have = required.length - row.missing.length;
     const docs = row.missing.length
       ? `<b class="ch-no">${have} of ${required.length}</b><span class="hr-sub dh-missing">Missing: ${hrEsc(row.missing.map(key => names[key]).join(", "))}</span>`
       : '<b class="ch-yes">Complete</b>';
-    return `<tr data-id="${hrEsc(row.truein_id)}" class="dh-row"><td><b>${hrEsc(row.name)}</b><span class="hr-sub">${hrEsc(row.truein_id)}</span></td>
+    const name = toMaster
+      ? `<a href="#" class="dh-master" data-id="${hrEsc(row.truein_id)}" title="Open in the driver master">${hrEsc(row.name)}</a>` : hrEsc(row.name);
+    return `<tr data-id="${hrEsc(row.truein_id)}" class="dh-row"><td><div class="dh-who">${dhFace(row)}<div><b>${name}</b>
+      <span class="hr-sub">${hrEsc(row.truein_id)}</span></div></div></td>
       <td>${hrEsc(row.mobile || "–")}</td><td>${hrEsc(row.department || "–")}</td><td>${hrEsc(row.date_of_joining || "–")}</td>
       <td>${hrEsc(row.status || "–")}</td><td>${docs}</td><td>${row.details_filled} of ${row.details_total}</td>
       <td><button type="button" class="btn secondary xs">Open</button></td></tr>`;
   }).join("") || '<tr><td colspan="8" class="hr-empty">No driver fits.</td></tr>';
+  hrFilterMarks(FILTER_TABLES.dh);
+  dhFacesWatch();
+}
+
+// The driver's own photo in a circle beside his name, or his initials when his file has none.
+function dhFace(row) {
+  const photo = row.docs.find(doc => doc.kind === "photo" && doc.image);
+  const words = String(row.name || "").split(/\s+/).filter(word => /^[a-z]/i.test(word));
+  const initials = hrEsc(words.slice(0, 2).map(word => word[0].toUpperCase()).join("") || "?");
+  return photo ? `<span class="dh-face" data-photo="${hrEsc(photo.id)}" aria-hidden="true">${initials}</span>`
+    : `<span class="dh-face none" aria-hidden="true">${initials}</span>`;
+}
+
+// A small picture is fetched only when its row comes near the screen, once a visit.
+let _dhFaceWatch = null;
+function dhFacesWatch() {
+  if (!_dhFaceWatch) {
+    _dhFaceWatch = new IntersectionObserver(entries => entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      _dhFaceWatch.unobserve(entry.target);
+      dhFaceShow(entry.target);
+    }), { rootMargin: "300px 0px" });
+  }
+  _dhFaceWatch.disconnect();
+  $$("#dhRows .dh-face[data-photo]").forEach(face => _dhFaceWatch.observe(face));
+}
+
+async function dhFaceShow(face) {
+  const id = face.dataset.photo;
+  if (!_dhFaces.has(id)) {
+    const promise = fetch(`${DH_API}/docs/${encodeURIComponent(id)}/thumb`, { headers: authHeaders() })
+      .then(response => { if (!response.ok) throw new Error("no picture"); return response.blob(); })
+      .then(blob => URL.createObjectURL(blob));
+    _dhFaces.set(id, promise);
+    promise.catch(() => _dhFaces.delete(id));
+  }
+  try {
+    const address = await _dhFaces.get(id);
+    face.style.backgroundImage = `url("${address}")`;
+    face.classList.add("has");
+  } catch (error) { /* the initials stay */ }
+}
+
+// The driver's name opens him in Masters -> Driver master, found by his Truein ID.
+function dhToMaster(trueinId) {
+  if (!eeeCan("masters.drivers")) return;
+  $("#dmSearch").value = trueinId;
+  ["#dmFilterStatus", "#dmFilterDepartment", "#dmFilterBranch"].forEach(id => { if ($(id)) $(id).value = ""; });
+  switchTab("eee-rates");
+  mstShow("drivers");
+  if (_dm && _dm.rows) dmRender();
 }
 
 // ── One driver's file ──

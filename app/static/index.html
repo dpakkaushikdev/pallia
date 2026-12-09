@@ -727,6 +727,13 @@
     #hrHiring .hr-bar label.dh-tick input {width:auto;margin:0;}
     #hrHiring tr.dh-row {cursor:pointer;}
     #hrHiring .dh-missing {max-width:380px;white-space:normal;}
+    #hrHiring .dh-who {display:flex;align-items:center;gap:10px;}
+    #hrHiring .dh-face {flex:none;width:38px;height:38px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
+      background:var(--accent-soft) center/cover no-repeat;color:var(--accent);font-size:12.5px;font-weight:600;box-shadow:0 0 0 1px var(--border);}
+    #hrHiring .dh-face.has {color:transparent;}
+    #hrHiring .dh-face.none {background:var(--panel);color:var(--muted);box-shadow:none;border:1px dashed var(--border);}
+    #hrHiring a.dh-master {color:inherit;text-decoration:none;border-bottom:1px dotted var(--muted);}
+    #hrHiring a.dh-master:hover, #hrHiring a.dh-master:focus-visible {color:var(--accent);border-bottom-color:var(--accent);}
     #dhModal .dh-facts {gap:8px 14px;}
     #dhModal .dh-fact {display:flex;flex-direction:column;gap:2px;min-width:0;font-size:13.5px;}
     #dhModal .dh-fact span {font-size:11.5px;color:var(--muted);}
