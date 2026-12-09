@@ -27,6 +27,7 @@ PAGES = (
     ("ops.uniform_kit", "Operations", "Uniform & Kit"),
     ("ops.cash_collection", "Operations", "Cash Collection"),
     ("ops.cash_pending", "Operations", "Cash Pending"),
+    ("ops.in_out", "Operations", "IN/OUT"),   # the guard's IN/OUT duty (AppSheet), not built yet
     ("maint.master", "Maintenance", "Master"),
     ("maint.challan", "Maintenance", "Challan"),
     ("maint.debit", "Maintenance", "Maintenance Debit"),
