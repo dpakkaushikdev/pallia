@@ -259,6 +259,13 @@ def _migrate_existing_db() -> None:
                 conn.execute(text("CREATE INDEX IF NOT EXISTS ix_eee_taxi_mis_trips_route_no ON eee_taxi_mis_trips (route_no)"))
                 conn.commit()
 
+        if "eee_taxi_driver_docs" in inspector.get_table_names():
+            # One document a kind on a driver's hiring file ("additional" may be several). create_all makes this
+            # index with a new table; a table made before the index was added gets it here.
+            conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ux_eee_taxi_driver_docs_one_a_kind "
+                              "ON eee_taxi_driver_docs (driver_key, kind) WHERE kind != 'additional'"))
+            conn.commit()
+
         _widen_varchar_columns(conn, inspect(conn))
         # external_api_events is created by create_all; no ALTER TABLE needed
 
