@@ -26,6 +26,12 @@ from scripts.load_debit_credit import DRIVERS, _driver, _table, _text, phone_ind
 
 LOADER = "AppSheet load"
 SHEET = "Cash Collection"
+# Drivers the user placed by hand (9 Dec 2026): AppSheet's Driver ID -> our Truein ID. AppSheet has them under
+# another mobile or name, so neither its Truein ID nor the mobile finds them. ``--map`` adds to these.
+KNOWN_DRIVERS = {
+    "750504a4": "EEED/VK/0608",   # MUNESH SINGH, EEED/VK/0000 in AppSheet, another mobile
+    "eee061": "EEED/VK/0492",     # PANKAJ KUMAR, no Truein ID in AppSheet; PANKAJ PANKAJ in the master
+}
 # The sheet's columns of each client: cash, online, order ID, photo.
 COLUMNS = {
     "uber": ("Uber Cash", "Uber Online", "Order ID Uber", "Evidence Uber"),
@@ -111,7 +117,7 @@ def read_rows(path: str, drivers, mapped: dict[str, str] | None = None) -> tuple
 
 
 def main(argv: list[str]) -> int:
-    mapped, paths, args = {}, [], iter(argv)
+    mapped, paths, args = dict(KNOWN_DRIVERS), [], iter(argv)
     for arg in args:
         if arg == "--map":
             code, _, truein_id = next(args, "").partition("=")

@@ -36,3 +36,10 @@ def test_a_shared_phone_or_another_name_places_nobody():
 
 def test_a_driver_can_be_placed_by_hand():
     assert _place("m1", {"m1": "EEED/VK/0608"}) == ("EEED/VK/0608", "Munesh Singh")
+
+
+def test_the_drivers_the_user_placed_are_kept_on_every_load():
+    from scripts.load_cash_collection import KNOWN_DRIVERS
+
+    assert KNOWN_DRIVERS["750504a4"] == "EEED/VK/0608"
+    assert KNOWN_DRIVERS["eee061"] == "EEED/VK/0492"
