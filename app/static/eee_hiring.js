@@ -30,7 +30,9 @@ const DH_COLUMNS = [
   { key: "department", name: "Department", values: row => [row.department] },
   { key: "joined", name: "Joined", dates: true, values: row => [dhIso(row.date_of_joining)], text: dhDayText },
   { key: "status", name: "Status", values: row => [row.status] },
-  { key: "docs", name: "Documents", values: row => (row.missing.length ? row.missing.map(key => `Missing ${dhNames()[key] || key}`) : [DH_COMPLETE]),
+  // Every document on the file, the optional ones and each additional one included.
+  { key: "attached", name: "Documents attached", head: "Documents<br>attached", number: true, values: row => [row.docs.length] },
+  { key: "docs", name: "Required documents", head: "Required documents (7)", values: row => (row.missing.length ? row.missing.map(key => `Missing ${dhNames()[key] || key}`) : [DH_COMPLETE]),
     order: row => -row.missing.length },
   { key: "details", name: "Details", values: row => [`${row.details_filled} of ${row.details_total}`], order: row => row.details_filled },
 ];
@@ -86,7 +88,7 @@ function dhInit() {
 }
 
 async function dhLoad() {
-  $("#dhRows").innerHTML = '<tr><td colspan="8" class="hr-empty">Reading the drivers…</td></tr>';
+  $("#dhRows").innerHTML = '<tr><td colspan="9" class="hr-empty">Reading the drivers…</td></tr>';
   dhSay("");
   try {
     const body = await api(DH_API);
@@ -140,9 +142,9 @@ function dhRender() {
     return `<tr data-id="${hrEsc(row.truein_id)}" class="dh-row"><td><div class="dh-who">${dhFace(row)}<div><b>${name}</b>
       <span class="hr-sub">${hrEsc(row.truein_id)}</span></div></div></td>
       <td>${hrEsc(row.mobile || "–")}</td><td>${hrEsc(row.department || "–")}</td><td>${hrEsc(row.date_of_joining || "–")}</td>
-      <td>${hrEsc(row.status || "–")}</td><td>${docs}</td><td>${row.details_filled} of ${row.details_total}</td>
+      <td>${hrEsc(row.status || "–")}</td><td class="num"><b>${row.docs.length}</b></td><td>${docs}</td><td>${row.details_filled} of ${row.details_total}</td>
       <td><button type="button" class="btn secondary xs">Open</button></td></tr>`;
-  }).join("") || '<tr><td colspan="8" class="hr-empty">No driver fits.</td></tr>';
+  }).join("") || '<tr><td colspan="9" class="hr-empty">No driver fits.</td></tr>';
   hrFilterMarks(FILTER_TABLES.dh);
   if (_dh.show !== "all") $("#dhClear").hidden = false;
   dhFacesWatch();
