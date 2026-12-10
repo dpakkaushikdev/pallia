@@ -66,18 +66,10 @@ def store_name(value: str) -> str:
     return next((store for store in STORES if _key(store) == _key(value)), value)
 
 
-SUV_MAKES = ("INNOVA", "CRYSTA", "ERTIGA", "HECTOR", "MGZS", "ZSEV", "CARENS", "XUV", "SCORPIO", "MARAZZO", "XL6")
-SEDAN_MAKES = ("TIGOR", "CITROEN", "CITREON", "EC3", "DZIRE", "ETIOS", "AURA", "XCENT", "AMAZE", "CIAZ", "VERNA")
-
-
-def vehicle_class(make: str) -> str:
-    """The class of a make in the vehicle master ('TIGOR-EV' -> 'Sedan'); '' when it is not known."""
-    key = re.sub(r"[^A-Z0-9]", "", (make or "").upper())
-    if any(word in key for word in SUV_MAKES):
-        return SUV
-    if any(word in key for word in SEDAN_MAKES):
-        return SEDAN
-    return ""
+def own_cab_class(make: str) -> str:
+    """Every cab of our own fleet is a Sedan, whatever its make (the user, 10 Dec 2026: "SUVs are hired, we don't have
+    any SUV; Tigor and Citroen are sedan"). Only a hired cab is chosen as Sedan or SUV."""
+    return SEDAN
 
 
 class ByClass(BaseModel):

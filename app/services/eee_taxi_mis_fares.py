@@ -197,7 +197,7 @@ def rental_package_fares(db: Session, company: str) -> frozenset[int]:
     return get_rate_card(db).rental_packages if company == PWC else get_ey_rates(db).rental_packages
 
 
-MODEL_OF_MAKE = {DALMIA: vehicle_type, DECATHLON: dec.vehicle_class}
+MODEL_OF_MAKE = {DALMIA: vehicle_type, DECATHLON: dec.own_cab_class}
 
 
 def cab_models(db: Session, company: str = DALMIA) -> dict[str, str]:

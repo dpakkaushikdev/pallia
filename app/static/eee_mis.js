@@ -898,7 +898,7 @@ function misDalmiaControls(form, v) {
   }
   if (place) { place.closest("label").style.display = dalmia ? "" : "none"; if (!dalmia) place.value = ""; }
   if (!priced) return;
-  const kinds = dalmia ? "Dalmia's vehicle types" : "Sedan or SUV";
+  const kinds = dalmia ? "Dalmia's vehicle types" : "Sedan or SUV (our own cabs are all Sedan)";
   if (model) {
     const hired = v.hired === "Yes";
     model.disabled = !hired;
@@ -959,6 +959,9 @@ function misQuoteSoon(form, base) {
       const got = await api("/api/eee-taxi/mis/quote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(v) });
       const fare = form.querySelector('[data-m="trip_fare"]');
       if (!fare || !form.isConnected) return;
+      // A saved fare equal to the card's for the saved trip is the card's, so it follows the kms and times from now on;
+      // one that differs was typed and stays.
+      if (fare.dataset.auto === "saved") fare.dataset.auto = got.fare && Number(got.fare) === Number(fare.value) ? "quote" : "0";
       const fillable = !fare.value || fare.dataset.auto === "1" || fare.dataset.auto === "quote";
       const pack = form.querySelector('[data-m="package"]');
       // The package the trip is billed as (its fare): every rental of PWC, EY, Dalmia and Decathlon, and Decathlon's
@@ -1263,7 +1266,8 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
   form.querySelectorAll('input[type="date"]').forEach(misWrapDate);
   const close = () => wrap.remove();
   const fare = form.querySelector('[data-m="trip_fare"]');
-  if (fare && !fare.value) fare.dataset.auto = "1";
+  // A saved fare may be the rate card's (filled when the trip was saved): the first quote tells (misQuoteSoon).
+  if (fare) fare.dataset.auto = fare.value ? "saved" : "1";
   const save = async after => {
     // Ctrl+Enter reaches here even while a save is running; one save at a time.
     if (form.querySelector('button[type="submit"]').disabled) return;
@@ -1339,9 +1343,9 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
       e.target.value = digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits.length === 11 && digits.startsWith("0") ? digits.slice(1) : digits;
     }
     if (e.target.dataset.m === "trip_fare") e.target.dataset.auto = e.target.value ? "0" : "1";
-    if (e.target.dataset.m !== "trip_fare") misQuoteSoon(form, isNew ? {} : base);
     if (e.target.dataset.m === "driver_hours") e.target.dataset.auto = e.target.value ? "0" : "1";
     misRecalc(form, isNew ? {} : base, e.target.dataset.m);
+    if (e.target.dataset.m !== "trip_fare") misQuoteSoon(form, isNew ? {} : base);
   });
   form.addEventListener("change", e => {
     const key = e.target.dataset.m;

@@ -8,7 +8,7 @@ from app.database import SessionLocal
 from app.models import EeeTaxiRateCard
 from app.services.auth import get_password_hash
 from app.services.decathlon_rates import (
-    DECATHLON_RATE_ID, DecathlonRates, km_to_km, rental, runs_at_night, store_name, vehicle_class,
+    DECATHLON_RATE_ID, DecathlonRates, km_to_km, own_cab_class, rental, runs_at_night, store_name,
 )
 from app.services.eee_taxi_mis import MisTrip
 from app.services.eee_taxi_rates import get_edit_password_hash, set_edit_password_hash
@@ -60,10 +60,10 @@ def test_night_is_11_pm_to_5_am(start, minutes, night):
     assert runs_at_night(start, minutes) is night
 
 
-@pytest.mark.parametrize("make, kind", [("TIGOR-EV", "Sedan"), ("CITREON -EC3", "Sedan"), ("Innova Crysta", "SUV"),
-                                        ("MG ZS EV", "SUV"), ("Ertiga", "SUV"), ("", "")])
-def test_vehicle_class_from_the_make(make, kind):
-    assert vehicle_class(make) == kind
+@pytest.mark.parametrize("make", ["TIGOR-EV", "CITREON -EC3", "MG ZS EV", ""])
+def test_every_own_cab_is_a_sedan(make):
+    """The user, 10 Dec 2026: SUVs are hired; the own fleet (Tigor, Citroen) is all Sedan."""
+    assert own_cab_class(make) == "Sedan"
 
 
 @pytest.mark.parametrize("values, fare, package, note", [
