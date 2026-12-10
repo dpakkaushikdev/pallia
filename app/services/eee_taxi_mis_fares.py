@@ -77,7 +77,7 @@ def package_choices(db: Session) -> dict[str, list[dict]]:
                  for v in dalmia.vehicles if v.has_rental
                  for fare, hours, kms in ((v.rental_small, dalmia.small_hours, dalmia.small_kms),
                                           (v.rental_large, dalmia.large_hours, dalmia.large_kms))],
-        DECATHLON: [{"fare": int(fare), "label": f"{hours} hrs / {kms} km", "vehicle": name}
+        DECATHLON: [{"fare": int(fare), "label": f"{hours} hrs / {kms} km", "vehicle": name, "kms": kms}
                     for name in dec.CLASSES for hours, kms, fare in decathlon.package_fares(name)],
     }
 

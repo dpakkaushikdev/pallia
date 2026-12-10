@@ -790,7 +790,7 @@ function misField([key, label, kind = ""], value) {
   const type = kind === "date" || kind === "time" ? kind : "text";
   const list = (kind.match(/list:(\w+)/) || [])[1];
   const attrs = (list ? ` list="${list}"` : "") + (kind === "num" ? ' inputmode="decimal"' : "") + (kind === "auto" ? ' readonly tabindex="-1" placeholder="Worked out for you"' : "");
-  const hinted = ["driver_name", "cab_no", "drop_time", "night_charge", "trip_fare", "total_kms", "driver_hours", "dead_run_kms"].includes(key) ? `<span class="field-hint" data-hint="${key}"></span>` : "";
+  const hinted = ["driver_name", "cab_no", "drop_time", "night_charge", "trip_fare", "total_kms", "driver_hours", "dead_run_kms", "package"].includes(key) ? `<span class="field-hint" data-hint="${key}"></span>` : "";
   return `<label class="${wide}">${rcEsc(label)}<input type="${type}" data-m="${key}"${attrs} value="${rcEsc(value || "")}" autocomplete="off">${hinted}</label>`;
 }
 // "+ Add new client…" in the Company Name list: the name joins the list for every dispatcher.
@@ -859,12 +859,12 @@ function misPackageControl(form, v) {
     .filter(c => !c.vehicle || c.vehicle === model);
   const wantSelect = MIS_RATE_CLIENTS.includes(v.company_name) && v.trip_type === "Rental" && choices.length;
   const key = wantSelect ? `${v.company_name}:${model}` : "";
-  if ((current.dataset.packages || "") === key) return;
+  if ((current.dataset.packages || "") === key) { misDecathlonPackage(form, v, choices); return; }
   const next = wantSelect ? document.createElement("select") : document.createElement("input");
   next.dataset.m = "package";
   if (wantSelect) {
-    // PWC, EY, Dalmia: worked out from the hours and km by the rate card (misQuoteSoon sets it). Decathlon: the
-    // dispatcher picks it (the user, 10 Dec 2026: 64 km may be 4/40 with 24 extra km or 6/60 with 4).
+    // PWC, EY, Dalmia: worked out from the hours and km by the rate card (misQuoteSoon sets it). Decathlon: picked by
+    // the kms (misDecathlonPackage) and open for the dispatcher to change.
     const picked = v.company_name === MIS_DECATHLON;
     next.dataset.packages = key;
     next.disabled = !picked;
@@ -875,6 +875,28 @@ function misPackageControl(form, v) {
     next.setAttribute("list", "misPackages");
   }
   current.replaceWith(next);
+  misDecathlonPackage(form, v, choices);
+}
+// The Decathlon package of a rental's kms (the user, 10 Dec 2026): under 60 km 4/40, 60 to 79 km 6/60, 80 to 120 km
+// 8/80; above 120 km none ("" = the dispatcher picks). The bands come from the server (decathlon_rates.AUTO_BANDS).
+function misDecathlonAuto(v, choices) {
+  const rule = misModelLists(MIS_DECATHLON).auto_package, kms = Number(v.total_kms);
+  if (!rule || v.total_kms === "" || v.total_kms === undefined || !Number.isFinite(kms) || kms > rule.max_km) return "";
+  const band = rule.bands.filter(([from]) => kms >= from).pop();
+  const pick = band && choices.find(c => c.kms === band[1]);
+  return pick ? String(pick.fare) : "";
+}
+// A Decathlon rental's package follows the kms until the dispatcher picks another (dataset.auto "0"); a saved package
+// that is not the kms' own was picked by hand.
+function misDecathlonPackage(form, v, choices) {
+  const pack = form.querySelector('[data-m="package"]');
+  if (!pack || pack.tagName !== "SELECT" || v.company_name !== MIS_DECATHLON) return;
+  const auto = misDecathlonAuto(v, choices);
+  if (pack.dataset.auto === undefined) pack.dataset.auto = !pack.value || pack.value === auto ? "1" : "0";
+  if (pack.dataset.auto === "1") pack.value = auto;
+  const rule = misModelLists(MIS_DECATHLON).auto_package || { max_km: 120 };
+  misHint(form, "package", pack.dataset.auto === "0" ? "Picked by hand" : auto ? "From the kms. Change it if needed."
+    : v.total_kms ? `Above ${rule.max_km} km: choose the package` : "Picked from the Total kms", !!pack.value);
 }
 // The client's lists for its Model Name: Dalmia's vehicle types, Decathlon's Sedan and SUV.
 function misModelLists(client) {
@@ -968,7 +990,7 @@ function misQuoteSoon(form, base) {
       const pack = form.querySelector('[data-m="package"]');
       // The package the trip is billed as (its fare): every rental of PWC, EY, Dalmia and Decathlon, and Decathlon's
       // Km to Km slab or airport fare.
-      // A package the dispatcher picks (Decathlon) is never changed by the quote.
+      // A package the dispatcher picks or the kms pick (Decathlon) is never changed by the quote.
       if (pack && !(pack.tagName === "SELECT" && !pack.disabled) && (pack.tagName === "SELECT" || got.package)) pack.value = got.package || "";
       if (got.fare && fillable) {
         fare.value = got.fare; fare.dataset.auto = "quote";
@@ -1362,7 +1384,9 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     if (key === "cab_no") e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (key === "dalmia_location") e.target.dataset.auto = e.target.value ? "0" : "1";
     // A Decathlon package is picked for the duty's own Trip Type: a Km to Km slab fare is not a rental package.
-    if (key === "trip_type" && misFormValues(form).company_name === MIS_DECATHLON) { const pack = form.querySelector('[data-m="package"]'); if (pack) pack.value = ""; }
+    if (key === "trip_type" && misFormValues(form).company_name === MIS_DECATHLON) { const pack = form.querySelector('[data-m="package"]'); if (pack) { pack.value = ""; delete pack.dataset.auto; } }
+    // A Decathlon package picked by hand stays; "Choose the package" goes back to the one of the kms.
+    if (key === "package" && e.target.tagName === "SELECT") e.target.dataset.auto = e.target.value ? "0" : "1";
     misRecalc(form, isNew ? {} : base);
     if (key !== "trip_fare") misQuoteSoon(form, isNew ? {} : base);
   });
