@@ -301,3 +301,21 @@ def test_an_own_fleet_driver_keeps_the_master_s_mobile_whatever_is_typed(client,
     made = client.post(ENDPOINT, json=_booked(driver_contact="xcfgsdg"), headers=headers)
 
     assert made.status_code == 201 and made.json()["driver_contact"] == "9000000001"
+
+
+@pytest.mark.parametrize("plate", ["3245", "HR55AM9641INNOVA", "T0526DL92700", "DL1ZC5740"])
+def test_a_cab_number_not_like_xx12xx1234_is_refused_hired_or_not(client, headers, plate):
+    # The user, 10 Dec 2026: "even if cab is Hired there should be data validation ... XX12XX1234 is the format".
+    hired = client.post(ENDPOINT, json=_booked(hired="Yes", driver_id="", driver_name="Outside Driver",
+                                               driver_contact="9810012345", cab_no=plate), headers=headers)
+    own = client.post(ENDPOINT, json=_booked(cab_no=plate), headers=headers)
+
+    assert hired.status_code == 422 and "XX12XX1234" in hired.json()["detail"]
+    assert own.status_code == 422 and "XX12XX1234" in own.json()["detail"]
+
+
+def test_a_cab_number_is_written_without_spaces_in_capitals(client, headers):
+    made = client.post(ENDPOINT, json=_booked(hired="Yes", driver_id="", driver_name="Outside Driver",
+                                              driver_contact="9810012345", cab_no="hr 55 am-9641"), headers=headers)
+
+    assert made.status_code == 201 and made.json()["cab_no"] == "HR55AM9641"

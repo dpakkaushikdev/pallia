@@ -283,12 +283,19 @@ def read_quote(body: dict = Body(...), _: User = Depends(_eee_user), db: Session
     return quote(db, _parse({key: value for key, value in body.items() if key in MisTrip.model_fields})).as_json()
 
 
+# A cab number as the user gave it (10 Dec 2026): "XX12XX1234", the series of one or two letters.
+CAB_NO = re.compile(r"[A-Z]{2}\d{2}[A-Z]{1,2}\d{4}")
+
+
 def _check_booking(trip: MisTrip, in_pipeline: bool = False) -> None:
     """Every booking field; a pipeline booking still to be run may wait for its cab and driver."""
     waiting = in_pipeline and trip.status == "Open"
     # Stored as digits (normalize_phone); a driver of the master has the master's mobile (MasterIndex.fill).
     if trip.driver_contact and len(trip.driver_contact) != 10:
         raise HTTPException(422, "Driver Cont No must be a 10-digit mobile number.")
+    # Stored in capitals without spaces (normalize_vehicle_no); every cab of the vehicle master has this shape.
+    if trip.cab_no and not CAB_NO.fullmatch(trip.cab_no):
+        raise HTTPException(422, f"Cab No {trip.cab_no} is not a cab number: write it like XX12XX1234.")
     gaps = trip.booking_gaps(awaiting_crew=waiting)
     if not gaps:
         return

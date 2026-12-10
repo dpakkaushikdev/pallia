@@ -957,14 +957,15 @@ function misRecalc(form, base, changed = "") {
   misHint(form, "driver_contact", phone && phone.length !== 10 ? "Must be a 10-digit mobile number" : "", false);
   if (hired && input("driver_name")) {
     misHint(form, "driver_name", v.driver_name || v.driver_contact ? "Hired driver: not checked against the master" : "");
-    misHint(form, "cab_no", v.cab_no ? "Hired cab: not checked against the master" : "");
+    const hiredPlate = misPlate(v.cab_no);
+    misHint(form, "cab_no", !hiredPlate ? "" : MIS_CAB_NO.test(hiredPlate) ? "Hired cab: not checked against the master" : MIS_CAB_HINT, MIS_CAB_NO.test(hiredPlate));
   } else if (_mis.lookups && input("driver_name")) {
     const driver = misFindDriver(v);
     if (!v.driver_id && !v.driver_name && !v.driver_contact) misHint(form, "driver_name", "");
     else if (!driver) misHint(form, "driver_name", misIdKey(v.driver_id) ? "This Driver ID is not in the driver master" : "Name and mobile must both match one driver in the master", false);
     else misHint(form, "driver_name", driver.status === "Deactive" ? "Deactive in the driver master" : "In the driver master", driver.status !== "Deactive");
-    const plate = v.cab_no.toUpperCase().replace(/[^A-Z0-9]/g, "");
-    misHint(form, "cab_no", !plate ? "" : _mis.lookups.cabs.includes(plate) ? "In the vehicle master" : "Not in the vehicle master", _mis.lookups.cabs.includes(plate));
+    const plate = misPlate(v.cab_no);
+    misHint(form, "cab_no", !plate ? "" : !MIS_CAB_NO.test(plate) ? MIS_CAB_HINT : _mis.lookups.cabs.includes(plate) ? "In the vehicle master" : "Not in the vehicle master", _mis.lookups.cabs.includes(plate));
   }
   form.querySelectorAll("fieldset").forEach(set => { set.style.display = [...set.querySelectorAll("label")].some(label => label.style.display !== "none") ? "" : "none"; });
   const deadRun = !platform && misNeedsDeadRun(v);
@@ -977,6 +978,10 @@ function misRecalc(form, base, changed = "") {
 // How a driver reads in the Driver Name list: "NAME (EEED/VK/0044)", with " - In" when clocked in today.
 function misOnDuty(driver) { return !!(driver.today && driver.today.in && !driver.today.out); }
 function misDriverLabel(driver) { return (driver.truein_id ? `${driver.name} (${driver.truein_id})` : driver.name) + (misOnDuty(driver) ? " - In" : ""); }
+// A cab number is "XX12XX1234" (the user, 10 Dec 2026), own fleet or hired; the server refuses another shape.
+const MIS_CAB_NO = /^[A-Z]{2}\d{2}[A-Z]{1,2}\d{4}$/;
+const MIS_CAB_HINT = "Write it like XX12XX1234";
+function misPlate(text) { return String(text || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
 // The Driver Name list: the driver master with each driver's photo (a datalist cannot show pictures). The order
 // and the labels are those of the old list: clocked in today first, Deactive left out, "NAME (TRUEIN ID) - In",
 // so picking one fills the Driver ID and mobile (misFillDriver). A hired cab's driver is typed: no list.
