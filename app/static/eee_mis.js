@@ -1214,17 +1214,19 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
       return;
     }
     // A pipeline booking that waited for its cab and driver needs them before it is closed or leaves the pipeline.
-    const crewGaps = !isNew && base.in_pipeline && (closing || toPipeline) ? misCrewGaps(body) : [];
+    const closingGaps = misClosingGaps(body);
+    // (Only when the duty would close: a pipeline trip saved still Open may go on waiting, as the server allows.)
+    const crewGaps = !isNew && base.in_pipeline && ((closing && !closingGaps.length) || toPipeline) ? misCrewGaps(body) : [];
     if (crewGaps.length) {
       err.className = "text-err";
       err.textContent = (closing ? "Before closing the duty" : "Before taking it out of the pipeline") + " assign the cab and driver: open Edit and fill in " + crewGaps.join(", ") + ".";
       return;
     }
-    // Close duty is for closing: every closing field is needed. A closed duty is not reopened by emptying one.
-    const closingGaps = misClosingGaps(body);
-    if (closingGaps.length && (closing || base.status === "Closed")) {
+    // Close duty saves what is filled in and the trip stays Open until every closing field is in (the user, 10 Dec 2026:
+    // drop time and kms typed before the fare is known are not to be lost). A closed duty is not reopened by emptying one.
+    if (closingGaps.length && base.status === "Closed") {
       err.className = "text-err";
-      err.textContent = (closing ? "To close the duty fill in " : "This duty is closed: fill in ") + closingGaps.join(", ") + ".";
+      err.textContent = "This duty is closed: fill in " + closingGaps.join(", ") + ".";
       return;
     }
     err.textContent = "";
@@ -1235,7 +1237,8 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
       if (toPipeline && !isNew) await misPost("/pipeline", { ids: [base.id], in_pipeline: !base.in_pipeline });
       const order = _mis.trips.map(t => t.id), at = order.indexOf(base.id);
       await misReload();
-      misMessage(toPipeline ? (base.in_pipeline ? "Trip saved and removed from the pipeline." : "Trip saved in the MIS and added to the pipeline.") : isNew ? "Trip booked." : "Trip saved.", true);
+      misMessage(toPipeline ? (base.in_pipeline ? "Trip saved and removed from the pipeline." : "Trip saved in the MIS and added to the pipeline.") : isNew ? "Trip booked."
+        : closing && closingGaps.length ? `Saved. The duty stays Open until ${closingGaps.join(", ")} ${closingGaps.length > 1 ? "are" : "is"} filled in.` : "Trip saved.", true);
       if (after === "again") {
         form.querySelectorAll("[data-m]").forEach(input => { if (MIS_KEEP.includes(input.dataset.m)) return; if (input.type === "checkbox") input.checked = false; else input.value = ""; });
         if (fare) fare.dataset.auto = "1";

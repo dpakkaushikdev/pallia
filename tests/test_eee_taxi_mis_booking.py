@@ -319,3 +319,12 @@ def test_a_cab_number_is_written_without_spaces_in_capitals(client, headers):
                                               driver_contact="9810012345", cab_no="hr 55 am-9641"), headers=headers)
 
     assert made.status_code == 201 and made.json()["cab_no"] == "HR55AM9641"
+
+
+def test_a_half_filled_close_is_saved_and_stays_open(client, headers):
+    """The user, 10 Dec 2026: drop time and kms typed before the fare is known are saved; the duty stays Open."""
+    trip = client.post(ENDPOINT, json=_booked(date="2026-12-09"), headers=headers).json()
+    part = dict(_fields(trip), drop_time="10:41", trip_end_date="2026-12-09", start_odometer="150527", end_odometer="150618")
+    saved = client.put(f"{ENDPOINT}/{trip['id']}", json=part, headers=headers)
+    assert saved.status_code == 200, saved.text
+    assert (saved.json()["status"], saved.json()["total_kms"], saved.json()["missing"]) == ("Open", "91", ["Trip Fare"])
