@@ -53,7 +53,25 @@ const MIS_CALENDAR_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill=
 
 // trips is one page of the chosen tab; sum is the counts and totals of the dates on screen.
 let _mis = { trips: [], total: 0, sum: {}, groups: [], lookups: null, selected: new Set(), started: false, from: "", to: "",
-  view: "all", layout: "desk", summary: false, groupBy: "company_name", page: 1, pageSize: MIS_PAGE_SIZES[0], dashYear: "", dashMonth: "" };
+  view: "all", layout: "desk", summary: false, groupBy: "company_name", page: 1, pageSize: MIS_PAGE_SIZES[0], dashYear: "", dashMonth: "",
+  filters: {}, sort: null };
+
+// Excel-like filter and sort on every column (the user, 10 Dec 2026), done by the server since the list comes a
+// page at a time. Desk columns, in the order of the desk table; the sheet's are its own columns.
+// key is the column the server filters by; the location columns filter by their zone.
+const MIS_DESK_COLS = [
+  { key: "date", name: "Date", dates: true, text: misDay }, { key: "pickup_time", name: "Time" },
+  { key: "driver_name", name: "Driver name / ID", head: "Driver name / ID" },
+  { key: "department", name: "Department" }, { key: "cab_no", name: "Cab No" }, { key: "route_no", name: "DS no/Route No" },
+  { key: "company_name", name: "Company" }, { key: "guest_name", name: "Client name" },
+  { key: "pickup_zone", name: "Pickup zone", head: "Pickup location" }, { key: "drop_zone", name: "Drop zone", head: "Drop location" },
+  { key: "status", name: "Status" }, { key: "drop_time", name: "Drop" },
+  { key: "total_kms", name: "Kms", number: true }, { key: "fare", name: "Fare", number: true, money: true }, { key: "check", name: "Check" },
+];
+const MIS_SHEET_COLS = [{ key: "status", name: "Status" },
+  ...MIS_SHEET.map(([key, name, kind]) => ({ key, name, number: kind === "num", dates: kind === "date", text: kind === "date" ? misDmy : undefined })),
+  { key: "check", name: "Check" }];
+const MIS_SEVERAL = "__several";
 
 // ── small helpers ──
 function misMessage(text, ok = false) {
@@ -137,6 +155,9 @@ async function misInit() {
     _mis.started = true;
     try { Object.assign(_mis, JSON.parse(misStore("misPrefs") || "{}")); } catch (_) { /* ignore bad prefs */ }
     if (!MIS_PAGE_SIZES.includes(_mis.pageSize)) _mis.pageSize = MIS_PAGE_SIZES[0];
+    filterTable({ name: "mis", state: _mis, columns: [...MIS_DESK_COLS, ...MIS_SHEET_COLS], searched: () => [], render: misRefilter,
+      head: "#misHead", clear: "#misClearFilters", search: "#misSearch", ready: () => true, loadValues: misColumnValues });
+    filterListen();
     // The dashboard opens on the month we are in.
     const today = misIstToday();
     _mis.dashYear = today.slice(0, 4);
@@ -174,7 +195,8 @@ async function misLoadLookups() {
     misOptions("#misCabs", _mis.lookups.cabs);
     misOptions("#misDecathlonStores", (_mis.lookups.decathlon || {}).stores || []);
     const chosen = $("#misCompany").value;
-    $("#misCompany").innerHTML = '<option value="">All clients</option>' + _mis.lookups.companies.map(c => `<option>${rcEsc(c)}</option>`).join("");
+    $("#misCompany").innerHTML = '<option value="">All clients</option>' + _mis.lookups.companies.map(c => `<option>${rcEsc(c)}</option>`).join("") +
+      `<option value="${MIS_SEVERAL}">Choose several…</option>`;
     $("#misCompany").value = chosen;
   } catch (error) { misMessage("Could not load the driver and vehicle masters: " + error.message); }
 }
@@ -182,9 +204,12 @@ async function misLoadLookups() {
 function misQuery() {
   const params = new URLSearchParams();
   // The dates are the ones last asked for with Get data, not whatever is typed in the boxes.
-  [["date_from", _mis.from], ["date_to", _mis.to], ["company", $("#misCompany").value]].forEach(([key, value]) => { if (value) params.set(key, value); });
+  [["date_from", _mis.from], ["date_to", _mis.to], ["company", misOneClient()]].forEach(([key, value]) => { if (value) params.set(key, value); });
   const search = $("#misSearch").value.trim();
   if (search) params.set("q", search);
+  const filters = Object.fromEntries(Object.entries(_mis.filters).map(([key, values]) => [key, [...values]]));
+  if (Object.keys(filters).length) params.set("filters", JSON.stringify(filters));
+  if (_mis.sort) { params.set("sort", _mis.sort.key); params.set("sort_dir", _mis.sort.dir); }
   return params;
 }
 // Reads one page of the chosen tab. The server does the filtering, so a month is never loaded whole.
@@ -366,15 +391,53 @@ function misRender() {
   const piped = _mis.view === "pipeline", desk = _mis.layout === "desk" || piped;
   const pick = `<th><input type="checkbox" id="misAll" aria-label="Select all trips on this page" onchange="misSelectAll(this.checked)"></th>`;
   // Desk order asked for by the team: Sr no, date, time, driver, cab, DS no/Route No, company, guest, pick-up, then the rest.
-  $("#misHead").innerHTML = `<th class="num">Sr</th>${pick}` +
-    (desk ? "<th>Date</th><th>Time</th><th>Driver name / ID</th><th>Cab No</th><th>DS no/Route No</th><th>Company</th><th>Client name</th><th>Pickup location</th><th>Drop location</th><th>Status</th><th>Drop</th><th class='num'>Kms</th><th class='num'>Fare</th><th>Check</th><th class='mis-act'></th>"
-      : "<th>Status</th>" + MIS_SHEET.map(([, label, kind]) => `<th${kind === "num" ? ' class="num"' : ""}>${rcEsc(label)}</th>`).join("") + "<th>Check</th>");
+  $("#misHead").innerHTML = `<th class="num">Sr</th>${pick}` + (desk ? MIS_DESK_COLS : MIS_SHEET_COLS).map(misHeadCell).join("") +
+    (desk ? "<th class='mis-act'></th>" : "");
+  hrFilterMarks(FILTER_TABLES.mis);
+  misCompanyMark();
   // The serial number runs on across the pages: page 2 of 50-a-page starts at 51.
   const firstSr = (_mis.page - 1) * _mis.pageSize + 1;
   $("#misRows").innerHTML = trips.map((t, i) => desk ? misDeskRow(t, firstSr + i) : misSheetRow(t, firstSr + i)).join("") ||
-    `<tr><td colspan="${desk ? 17 : MIS_SHEET.length + 4}" class="mis-empty">${misEmptyText()}</td></tr>`;
+    `<tr><td colspan="${desk ? 18 : MIS_SHEET.length + 4}" class="mis-empty">${misEmptyText()}</td></tr>`;
   misRenderPager();
   misUpdateSelection();
+}
+function misHeadCell(col) {
+  return `<th${col.number ? ' class="num"' : ""}><span class="hr-th">${rcEsc(col.head || col.name)}
+    <button type="button" class="hr-fbtn" data-col="${col.key}" onclick="hrFilterOpen('mis', '${col.key}', this)" aria-haspopup="dialog" aria-expanded="false" aria-label="Filter or sort ${rcEsc(col.name)}">${HR_FILTER_ICON}</button></span></th>`;
+}
+// The values of a column in the tab, dates, client and search chosen, and the other columns' filters.
+async function misColumnValues(col) {
+  const params = misQuery();
+  params.set("view", _mis.view);
+  params.set("column", col.key);
+  try {
+    const data = await api("/api/eee-taxi/mis/values?" + params);
+    if (data.more) misMessage(`${col.name} has more values than the filter can list; the first ${misCount(data.values.length)} are shown. Narrow the dates or search first.`);
+    return data.values.map(item => ({ value: String(item.value), count: item.count }));
+  } catch (error) { misMessage("Could not read the values of " + col.name + ": " + error.message); return null; }
+}
+function misOneClient() { const value = $("#misCompany").value; return value === MIS_SEVERAL ? "" : value; }
+// Several clients are chosen with the Company column's filter; the Client box then says so.
+function misCompanyMark() {
+  const several = _mis.filters.company_name, select = $("#misCompany");
+  const option = select.querySelector(`option[value="${MIS_SEVERAL}"]`);
+  if (option) option.textContent = several ? `Several (${several.size})…` : "Choose several…";
+  if (several && !select.value) select.value = MIS_SEVERAL;
+  if (!several && select.value === MIS_SEVERAL) select.value = "";
+}
+async function misCompanyChanged() {
+  const select = $("#misCompany");
+  if (select.value !== MIS_SEVERAL) {
+    const { company_name: dropped, ...others } = _mis.filters;
+    _mis.filters = others;   // one client from the box replaces the several from the column
+    return misRefilter();
+  }
+  select.value = "";
+  if (_mis.layout !== "desk" && _mis.view !== "pipeline") misSetLayout("desk");
+  if (!_mis.filters.company_name) await misRefilter();
+  const button = $('#misHead .hr-fbtn[data-col="company_name"]');
+  if (button) hrFilterOpen("mis", "company_name", button);
 }
 function misEmptyText() {
   if (_mis.view === "pipeline") return "Nothing in the pipeline from today onward. For a future booking, open New trip and choose Add to pipeline.";
@@ -417,6 +480,7 @@ function misDeskRow(t, sr) {
   return `<tr data-id="${rcEsc(t.id)}" class="${t.issues.length ? "mis-flag" : ""}"><td class="num mis-sr">${sr}</td>${misPick(t)}
     <td>${rcEsc(today + misDay(t.date))}</td><td class="mis-time">${rcEsc(t.pickup_time || "–")}</td>
     <td>${t.driver_name || !t.in_pipeline ? rcEsc(t.driver_name || "–") : misToAssign("driver")}<div class="meta">${rcEsc(t.driver_id || (t.hired ? "Hired" : ""))}</div></td>
+    <td>${rcEsc(t.department || "–")}</td>
     <td>${t.cab_no || !t.in_pipeline ? rcEsc(t.cab_no || "–") : misToAssign("cab")}</td><td>${rcEsc(t.route_no || "–")}</td>
     <td><b>${rcEsc(t.company_name)}</b>${t.company_other ? `<div class="meta">${rcEsc(t.company_other)}</div>` : ""}</td>
     <td><div class="cut" title="${rcEsc(t.guest_name)}">${rcEsc(t.guest_name || (MIS_PLATFORMS.includes(t.company_name) ? (t.no_of_trips ? `${t.no_of_trips} trips in the day` : "The day's total") : "–"))}</div></td>
@@ -485,7 +549,7 @@ function misSummaryClick(event) {
   const row = event.target.closest("tr[data-group]");
   if (!row || row.dataset.group === "(blank)") return;
   const value = row.dataset.group;
-  if (_mis.groupBy === "company_name") { $("#misCompany").value = value; misRefilter(); }
+  if (_mis.groupBy === "company_name") { $("#misCompany").value = value; misCompanyChanged(); }
   else if (_mis.groupBy === "date") misSetRange(value, value);
   else { $("#misSearch").value = value; misRefilter(); }
 }
@@ -1256,7 +1320,7 @@ function misContext(t) {
 function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
   if (!trip && mode !== "new") return;
   const isNew = mode === "new", closing = mode === "close";
-  const company = $("#misCompany").value, from = _mis.from;
+  const company = misOneClient(), from = _mis.from;
   const base = trip || { date: from && from === _mis.to ? from : misIstToday(), company_name: company, dispatcher_name: misMe(), ...(seed || {}) };
   const values = closing && !base.duty_closed_by ? { ...base, duty_closed_by: misMe() } : base;
   const sections = MIS_SECTIONS.filter(([part, , fields]) => !closing || part === "closing").map(([part, title, fields]) => {

@@ -2,6 +2,7 @@
 Decathlon rates."""
 from __future__ import annotations
 
+import json
 import re
 from datetime import date, datetime, timedelta
 from functools import lru_cache
@@ -41,7 +42,9 @@ from app.services.eee_taxi_mis_fares import (
 from app.services.eee_taxi_mis_excel import build_mis_workbook, parse_mmt_export
 from app.services.eee_taxi_mis_mongodb import COMPANY as MONGODB, merge_file_values, parse_mongodb_report
 from app.services.eee_taxi_mis_platforms import find_platform_day, repeated_rows, save_days
-from app.services.eee_taxi_mis_query import TripFilter, dashboard, grouped, ist_today, list_page, view_total
+from app.services.eee_taxi_mis_query import (
+    FILTER_KEYS, TripFilter, column_values, dashboard, grouped, ist_today, list_page, view_total,
+)
 from app.services.eee_taxi_mis_zones import (
     OTHERS, ZONES, all_companies, canonical_company, new_company_name, set_added_companies,
 )
@@ -152,8 +155,29 @@ def _one_day_each(db: Session, trip: MisTrip, exclude_id: str | None = None) -> 
 
 def _chosen(date_from: date | None = None, date_to: date | None = None,
             company: str = Query("", max_length=32), q: str = Query("", max_length=120),
-            view: View = "all", pipeline_from: date | None = None) -> TripFilter:
-    return TripFilter(date_from, date_to, _client(company), q, view, pipeline_from)
+            view: View = "all", pipeline_from: date | None = None,
+            filters: str = Query("", max_length=20000), sort: str = Query("", max_length=40),
+            sort_dir: int = Query(1, ge=-1, le=1)) -> TripFilter:
+    if sort and sort not in FILTER_KEYS:
+        raise HTTPException(422, f"Cannot sort by {sort}.")
+    return TripFilter(date_from, date_to, _client(company), q, view, pipeline_from, _column_filters(filters),
+                      sort, -1 if sort_dir < 0 else 1)
+
+
+def _column_filters(text: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """The column filters as the page sends them: JSON, each column with the values left ticked."""
+    if not text:
+        return ()
+    try:
+        chosen = json.loads(text)
+    except ValueError:
+        raise HTTPException(422, "The column filters could not be read.") from None
+    if not isinstance(chosen, dict) or not all(isinstance(v, list) for v in chosen.values()):
+        raise HTTPException(422, "The column filters could not be read.")
+    unknown = [key for key in chosen if key not in FILTER_KEYS]
+    if unknown:
+        raise HTTPException(422, f"There is no column {unknown[0]} to filter.")
+    return tuple((key, tuple(str(v) for v in values)) for key, values in chosen.items())
 
 
 @router.get("")
@@ -170,6 +194,15 @@ def read(chosen: TripFilter = Depends(_chosen), page: int = Query(1, ge=1, le=10
     rows, summary = list_page(db, index, chosen, page, page_size)
     return {"trips": [trip_response(row, index) for row in rows], "page": page, "page_size": page_size,
             "total": view_total(summary, chosen.view), "summary": summary}
+
+
+@router.get("/values")
+def read_values(column: str = Query(..., max_length=40), chosen: TripFilter = Depends(_chosen),
+                _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """The values of one column in the chosen tab, for its Excel-like filter."""
+    if column not in FILTER_KEYS:
+        raise HTTPException(422, f"There is no column {column} to filter.")
+    return column_values(db, MasterIndex.build(db), chosen, column)
 
 
 @router.get("/dashboard")

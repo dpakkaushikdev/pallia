@@ -613,8 +613,9 @@ class FixList:
 
 def trip_response(row: EeeTaxiMisTrip, index: MasterIndex) -> dict:
     trip = MisTrip(**row.data)
+    driver = index.by_truein.get(id_key(trip.driver_id))
     return {
-        **trip.model_dump(), "id": row.id, "source": row.source, "status": trip.status, "missing": trip.missing,
+        **trip.model_dump(), "id": row.id, "department": (driver.department.strip() if driver else ""), "source": row.source, "status": trip.status, "missing": trip.missing,
         "in_pipeline": bool(row.in_pipeline),
         "created_by": row.created_by, "updated_by": row.updated_by,
         "updated_at": row.updated_at.isoformat() + "Z", "issues": index.issues(trip, awaiting_crew=bool(row.in_pipeline)),

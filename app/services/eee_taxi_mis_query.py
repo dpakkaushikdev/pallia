@@ -14,14 +14,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import Numeric, and_, case, cast, extract, false, func, not_, or_, tuple_
+from sqlalchemy import Numeric, String, and_, case, cast, extract, false, func, literal, not_, or_, true, tuple_
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.models import EeeTaxiMisTrip as Trip
 from app.services.eee_taxi_contracts import contract_totals
 from app.services.eee_taxi_mis import (
-    CLOSING_KEYS, CLOSING_RULES_FROM, DEAD_RUN_CLIENT, END_DATE_KEY, HOURS_KEY, PLATFORM_CLOSING_KEYS, Crew, MasterIndex, id_key,
+    CLOSING_KEYS, CLOSING_RULES_FROM, COLUMN_LABELS, DEAD_RUN_CLIENT, END_DATE_KEY, HOURS_KEY, PLATFORM_CLOSING_KEYS, Crew,
+    MasterIndex, id_key,
 )
 from app.services.eee_taxi_mis_zones import PLATFORMS
 
@@ -33,6 +34,15 @@ SEARCH_KEYS = ("guest_name", "driver_name", "driver_id", "cab_no", "route_no", "
 DRIVER_KEYS = ("driver_id", "driver_name", "driver_contact", "hired", "still_open", "awaiting")
 CAB_KEYS = ("cab_no", "hired", "platform", "awaiting")
 MAX_GROUPS = 500
+# Excel-like column filters (the user, 10 Dec 2026): every MIS column, and four the page works out.
+BLANK = "(Blank)"
+MAX_VALUES = 2000
+WORKED_OUT = ("status", "fare", "department", "check")
+NUMBER_KEYS = frozenset({"start_odometer", "end_odometer", "total_kms", "dead_run_kms", "extra_km_charges",
+                         "extra_time_charges", "night_charge", "trip_fare", "gst", "mcd", "parking", "toll",
+                         "total_trip_fare", "driver_hours", "cash_to_receive", "mmt_base_cost", "mmt_prepaid_amount",
+                         "no_of_trips", "fare"})
+FILTER_KEYS = frozenset({*COLUMN_LABELS, *WORKED_OUT})
 IST_OFFSET = timedelta(minutes=330)
 
 
@@ -45,6 +55,9 @@ class TripFilter:
     q: str = ""
     view: str = "all"
     pipeline_from: date | None = None   # the Pipeline tab lists pick-ups from this day on (today when not given)
+    columns: tuple[tuple[str, tuple[str, ...]], ...] = ()   # column filters: the values left ticked in each
+    sort: str = ""   # a column to sort by, else the usual order
+    sort_dir: int = 1
 
 
 def ist_today() -> date:
@@ -153,10 +166,76 @@ def _crew_check(db: Session, conditions: list[ColumnElement], index: MasterIndex
     return flagged, or_(by_driver, by_cab)
 
 
-def _view_conditions(db: Session, index: MasterIndex, chosen: TripFilter) -> list[ColumnElement]:
-    if chosen.view == "pipeline":
-        return _pipeline_scope(chosen)
+class Columns:
+    """Each filterable column as a text expression the database can group, filter and sort by.
+
+    Department comes from the driver master by Driver ID and Check from the
+    masters too, so those two are worked out once per request as a CASE.
+    """
+
+    def __init__(self, db: Session, index: MasterIndex, base: list[ColumnElement]):
+        self.db, self.index, self.base = db, index, base
+        self._made: dict[str, ColumnElement] = {}
+
+    def expr(self, key: str) -> ColumnElement:
+        if key not in self._made:
+            self._made[key] = self._make(key)
+        return self._made[key]
+
+    def _make(self, key: str) -> ColumnElement:
+        if key == "date":
+            return cast(Trip.trip_date, String)
+        if key == "company_name":
+            return func.coalesce(Trip.company_name, "")
+        if key == "status":
+            return case((_closed(), "Closed"), else_="Open")
+        if key == "fare":   # what the list shows: Total Trip Fare, else Trip Fare
+            return case((field("total_trip_fare") != "", field("total_trip_fare")), else_=field("trip_fare"))
+        if key == "department":
+            return self._department()
+        if key == "check":
+            _count, fix = _crew_check(self.db, self.base, self.index)
+            return case((field("hired") != "", "Hired"), (fix, "Needs fixing"), else_="OK")
+        return field(key)
+
+    def _department(self) -> ColumnElement:
+        ids = [value for (value,) in self.db.query(field("driver_id")).filter(field("driver_id") != "").distinct()]
+        known = {}
+        for raw in ids:
+            driver = self.index.by_truein.get(id_key(raw))
+            if driver and driver.department:
+                known[raw] = driver.department.strip()
+        return case(known, value=field("driver_id"), else_="") if known else literal("")
+
+    def conditions(self, chosen: TripFilter, skip: str = "") -> list[ColumnElement]:
+        found = []
+        for key, values in chosen.columns:
+            if key == skip:
+                continue
+            wanted = ["" if value == BLANK else value for value in values]
+            found.append(self.expr(key).in_(wanted) if wanted else false())
+        return found
+
+    def order(self, chosen: TripFilter) -> list:
+        expr = self.expr(chosen.sort)
+        value = cast(func.nullif(expr, ""), Numeric(16, 2)) if chosen.sort in NUMBER_KEYS else func.lower(expr)
+        # A blank stays at the bottom whichever way the column is sorted.
+        return [case((expr == "", 1), else_=0), value.desc() if chosen.sort_dir < 0 else value]
+
+
+def _with_columns(db: Session, index: MasterIndex, chosen: TripFilter, skip: str = ""):
+    """The dates' trips and the pipeline's, each narrowed by the column filters; and the columns used."""
     ranged = _scope(chosen.date_from, chosen.date_to, chosen.company, chosen.q)
+    piped = _pipeline_scope(chosen)
+    columns = Columns(db, index, [or_(and_(true(), *ranged), and_(true(), *piped))])
+    extra = columns.conditions(chosen, skip)
+    return [*ranged, *extra], [*piped, *extra], columns
+
+
+def _view_conditions(db: Session, index: MasterIndex, chosen: TripFilter, skip: str = "") -> list[ColumnElement]:
+    ranged, piped, _columns = _with_columns(db, index, chosen, skip)
+    if chosen.view == "pipeline":
+        return piped
     if chosen.view == "open":
         return [*ranged, not_(_closed())]
     if chosen.view == "closed":
@@ -167,20 +246,48 @@ def _view_conditions(db: Session, index: MasterIndex, chosen: TripFilter) -> lis
 
 
 def list_page(db: Session, index: MasterIndex, chosen: TripFilter, page: int, size: int) -> tuple[list[Trip], dict]:
-    """One page of the chosen tab, and the counts and totals of the dates on screen."""
-    ranged = _scope(chosen.date_from, chosen.date_to, chosen.company, chosen.q)
+    """One page of the chosen tab, and the counts and totals of the dates on screen (after the column filters)."""
+    ranged, piped, columns = _with_columns(db, index, chosen)
     summary = _totals(db, ranged)
     need_fixing, fix_filter = _crew_check(db, ranged, index)
-    piped = _pipeline_scope(chosen)
     summary.update(need_fixing=need_fixing, pipeline=db.query(func.count(Trip.id)).filter(*piped).scalar())
     conditions = {"open": [*ranged, not_(_closed())], "closed": [*ranged, _closed()],
                   "fix": [*ranged, fix_filter], "pipeline": piped}.get(chosen.view, ranged)
     # The pipeline reads soonest first; every other tab reads latest first.
     order = ((Trip.trip_date, field("pickup_time")) if chosen.view == "pipeline"
              else (Trip.trip_date.desc(), field("pickup_time").desc()))
+    if chosen.sort:
+        order = (*columns.order(chosen), *order)
     rows = (db.query(Trip).filter(*conditions).order_by(*order, Trip.created_at.desc(), Trip.id)
             .offset((page - 1) * size).limit(size).all())
     return rows, summary
+
+
+def column_values(db: Session, index: MasterIndex, chosen: TripFilter, key: str) -> dict:
+    """The values a column has in the chosen tab, with how many trips have each, as Excel's filter lists them.
+
+    The column's own filter is left out, so values ticked off can be ticked again.
+    """
+    conditions = _view_conditions(db, index, chosen, skip=key)
+    expr = Columns(db, index, conditions).expr(key)
+    rows = db.query(expr.label("value"), func.count(Trip.id)).filter(*conditions).group_by("value").all()
+    values = [{"value": value or BLANK, "count": count} for value, count in rows]
+
+    def sort_key(item: dict):
+        value = item["value"]
+        if value == BLANK:
+            return (2, 0, "")
+        if key in NUMBER_KEYS:
+            try:
+                return (0, float(value), "")
+            except ValueError:
+                return (1, 0, value.lower())
+        return (0, 0, value.lower())
+
+    values.sort(key=sort_key)
+    if key == "date":   # newest first, as a register is read
+        values = [v for v in values if v["value"] != BLANK][::-1] + [v for v in values if v["value"] == BLANK]
+    return {"values": values[:MAX_VALUES], "more": len(values) > MAX_VALUES}
 
 
 def view_total(summary: dict, view: str) -> int:

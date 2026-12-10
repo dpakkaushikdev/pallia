@@ -2,7 +2,8 @@
 // A filter is the set of values left ticked in a column; a row shows when every filtered column has one of
 // its values ticked. A table registers itself with filterTable({ name, state, columns, searched, render, head,
 // clear, search, ready }): state holds its filters and sort, searched() gives the rows before the column
-// filters, render() draws it again. Uses $, $$ from index.html and _hr, hrEsc, hrMoney, hrRender from eee_hr.js.
+// filters, render() draws it again. A table whose rows are on the server (the MIS) gives loadValues(col), which
+// returns the column's values with their counts, and does its own filtering and sorting in render(). Uses $, $$ from index.html and _hr, hrEsc, hrMoney, hrRender from eee_hr.js.
 
 const HR_BLANK = "(Blank)";
 const HR_NOTHING = "Nothing to check";
@@ -141,14 +142,18 @@ function hrFilterValues(table, col) {
       : sign * hrCompare(asSortable(a.value), asSortable(b.value))));
 }
 
-function hrFilterOpen(name, key, button) {
+let _hrfOpening = 0;
+async function hrFilterOpen(name, key, button) {
   const table = FILTER_TABLES[name];
   if (!table || !table.ready()) return;
   const again = _hrf.table === table && _hrf.key === key;
   hrFilterClose();
   if (again) return;
   const col = hrColumn(key, table), box = $("#hrFilter");
-  Object.assign(_hrf, { table, key, button, q: "", values: hrFilterValues(table, col) });
+  const opening = ++_hrfOpening;
+  const values = table.loadValues ? await table.loadValues(col) : hrFilterValues(table, col);
+  if (!values || opening !== _hrfOpening) return;   // the values could not be read, or another heading was clicked
+  Object.assign(_hrf, { table, key, button, q: "", values });
   box.setAttribute("aria-label", `Filter or sort ${col.name}`);
   box.innerHTML = `
     <button type="button" class="hr-fsort" onclick="hrFilterSort(1)">Sort ${col.number ? "smallest to largest" : col.dates ? "oldest to newest" : "A to Z"}</button>

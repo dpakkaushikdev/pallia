@@ -196,7 +196,7 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("POST", r"/mis/delete", ("mis.trips",), DELETE),
     ("POST", r"/mis/pipeline", ("mis.trips",), EDIT),
     ("POST", r"/mis/(copy|upload-mmt|upload-mongodb|upload-uber)", ("mis.trips",), ADD),
-    ("*", rf"/mis(/dashboard|/summary|/export|/{_ID})?", ("mis.trips",), None),
+    ("*", rf"/mis(/dashboard|/summary|/values|/export|/{_ID})?", ("mis.trips",), None),
 ]
 _COMPILED = [(methods, re.compile(f"^{pattern}$"), pages, act) for methods, pattern, pages, act in _RULES]
 _ENTRIES = re.compile(r"^/driver-entries(?:/(?P<rest>.+))?$")

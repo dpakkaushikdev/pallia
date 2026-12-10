@@ -889,7 +889,7 @@
     #hrRows tr.hr-flag td:first-child {box-shadow:inset 3px 0 0 var(--warn-line);}
     #hrRows .hr-note {display:block;max-width:250px;font-size:12px;color:var(--warn);}
     #hrRows .hr-empty {padding:42px 14px;text-align:center;color:var(--muted);}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) .hr-th {display:inline-flex;align-items:center;gap:5px;text-align:inherit;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-mis) .hr-th {display:inline-flex;align-items:center;gap:5px;text-align:inherit;}
     :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations) thead th {padding-left:10px;padding-right:10px;}
     #hrRows td {padding-left:10px;padding-right:10px;}
     #hrRows td:last-child {min-width:170px;}
@@ -1584,7 +1584,7 @@
       <section class="mis-filters" aria-label="Trips to show">
         <span class="mis-eyebrow">Trips to show</span>
         <div class="mis-bar">
-          <label class="mis-pick">Client<select id="misCompany" onchange="misRefilter()"><option value="">All clients</option></select></label>
+          <label class="mis-pick">Client<select id="misCompany" onchange="misCompanyChanged()"><option value="">All clients</option></select></label>
           <div class="mis-dates">
             <button class="btn secondary" onclick="misStep(-1)" aria-label="Earlier dates">&#8249;</button>
             <input type="date" id="misFrom" onchange="misShowDates()" aria-label="Trip date from">
@@ -1620,6 +1620,7 @@
       <div id="misMsg" class="hidden" aria-live="polite"></div>
       <div class="mis-bar">
         <input type="search" id="misSearch" class="mis-search" maxlength="120" placeholder="Search guest, driver, cab, route or place  ( / )" oninput="misOnSearch()" aria-label="Search trips">
+        <button type="button" class="btn secondary sm" id="misClearFilters" hidden onclick="hrFilterClear('mis')">Clear filters</button>
         <span class="mis-spacer"></span>
         <button class="btn secondary sm" id="misSummaryBtn" onclick="misToggleSummary()">Summary</button>
         <div class="seg" id="misLayout" aria-label="Table layout">
@@ -3037,11 +3038,11 @@
 </div>
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_faces.js?v=20261210-1"></script>
-<script src="/static/eee_mis.js?v=20261210-e6"></script>
+<script src="/static/eee_mis.js?v=20261210-f1"></script>
 <script src="/static/eee_capgemini.js?v=20261208-1"></script>
 <script src="/static/eee_dalmia.js?v=20261210-1"></script>
 <script src="/static/eee_decathlon.js?v=20261210-1"></script>
-<script src="/static/eee_hr_filter.js?v=20261209-1"></script>
+<script src="/static/eee_hr_filter.js?v=20261210-1"></script>
 <script src="/static/eee_hr.js?v=20261209-5"></script>
 <script src="/static/eee_hr_attendance.js?v=20261209-h1"></script>
 <script src="/static/eee_hiring.js?v=20261210-p1"></script>
