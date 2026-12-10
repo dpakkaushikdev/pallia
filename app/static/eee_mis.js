@@ -37,8 +37,11 @@ const MIS_DEAD_RUN = { client: "Decathlon", from: "2026-12-08" };
 const MIS_CAPGEMINI = "Capgemini";
 // PWC and EY trips are priced from their rate cards (Masters) by the invoice code, through /quote (the user, 8 Dec 2026);
 // Dalmia from its own card the same way (10 Dec 2026), by the cab's Model Name and, on an airport transfer, its location.
-const MIS_DALMIA = "Dalmia";
-const MIS_RATE_CLIENTS = ["PWC", "EY", MIS_DALMIA];
+// Decathlon from its own card (10 Dec 2026): Km to Km, Airport Transfer and Rental, by Sedan or SUV.
+const MIS_DALMIA = "Dalmia", MIS_DECATHLON = "Decathlon";
+const MIS_RATE_CLIENTS = ["PWC", "EY", MIS_DALMIA, MIS_DECATHLON];
+// The clients whose card is priced by the cab's Model Name: an own cab's comes from the vehicle master's make.
+const MIS_MODEL_CLIENTS = [MIS_DALMIA, MIS_DECATHLON];
 const MIS_QUOTE_PARTS = ["extra_km_charges", "extra_time_charges", "night_charge"];
 const MIS_DISPATCH_KEYS = MIS_SECTIONS.filter(s => s[0] === "dispatch").flatMap(s => s[2].map(f => f[0]));
 // Kept for "Save & add another": the next booking is usually the same day and client.
@@ -169,6 +172,7 @@ async function misLoadLookups() {
     // Zones come from the fixed list only: the old sheets hold mistyped zones such as "8/80".
     misOptions("#misZones", _mis.lookups.zones);
     misOptions("#misCabs", _mis.lookups.cabs);
+    misOptions("#misDecathlonStores", (_mis.lookups.decathlon || {}).stores || []);
     const chosen = $("#misCompany").value;
     $("#misCompany").innerHTML = '<option value="">All clients</option>' + _mis.lookups.companies.map(c => `<option>${rcEsc(c)}</option>`).join("");
     $("#misCompany").value = chosen;
@@ -771,11 +775,14 @@ function misField([key, label, kind = ""], value) {
       role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="misDrvList"><button type="button" class="drv-clear hidden" title="Choose another driver" aria-label="Choose another driver">&times;</button><ul class="drv-list hidden" id="misDrvList" role="listbox" aria-label="Drivers"></ul></div><span class="field-hint" data-hint="${key}"></span></label>`;
   }
   if (kind === "check") return `<label class="mis-tick"><input type="checkbox" data-m="${key}" value="Yes"${value === "Yes" ? " checked" : ""}>${rcEsc(label)}</label>`;
-  if (kind === "triptype") return `<label>${rcEsc(label)}<select data-m="${key}"><option value="">Choose</option>${["P2P", "Rental"].map(t => `<option${t === value ? " selected" : ""}>${t}</option>`).join("")}</select></label>`;
-  // Dalmia only: the vehicle type its card is priced by, and the location of an airport transfer's other end.
-  if (kind === "vehmodel" || kind === "dalmialoc") {
-    const dalmia = (_mis.lookups && _mis.lookups.dalmia) || { vehicles: [], locations: [] };
-    const choices = kind === "vehmodel" ? dalmia.vehicles : dalmia.locations;
+  // Trip Type and Model Name: their choices are the client's (misChoices fills them when the client is known).
+  if (kind === "triptype" || kind === "vehmodel") {
+    const kept = value ? `<option selected>${rcEsc(value)}</option>` : "";
+    return `<label>${rcEsc(label)}<select data-m="${key}" data-choices=""><option value="">Choose</option>${kept}</select><span class="field-hint" data-hint="${key}"></span></label>`;
+  }
+  // Dalmia only: the location of an airport transfer's other end.
+  if (kind === "dalmialoc") {
+    const choices = ((_mis.lookups && _mis.lookups.dalmia) || { locations: [] }).locations;
     const list = value && !choices.includes(value) ? [value, ...choices] : choices;
     return `<label>${rcEsc(label)}<select data-m="${key}"><option value="">Choose</option>${list.map(c => `<option${c === value ? " selected" : ""}>${rcEsc(c)}</option>`).join("")}</select><span class="field-hint" data-hint="${key}"></span></label>`;
   }
@@ -810,7 +817,7 @@ function misBookingGaps(v, awaitingCrew) {
   if (MIS_PLATFORMS.includes(v.company_name)) return [];
   return MIS_BOOKING.filter(([key]) => !(key === "driver_id" && v.hired === "Yes") && !(awaitingCrew && MIS_CREW.includes(key)))
     .filter(([key]) => !v[key]).map(([, label]) => label)
-    .concat(v.company_name === MIS_DALMIA && v.hired === "Yes" && !awaitingCrew && !v.vehicle_model ? ["Model Name"] : []);
+    .concat(MIS_MODEL_CLIENTS.includes(v.company_name) && v.hired === "Yes" && !awaitingCrew && !v.vehicle_model ? ["Model Name"] : []);
 }
 function misCrewGaps(v) { return misBookingGaps(v).filter(label => MIS_BOOKING.some(([key, name]) => name === label && MIS_CREW.includes(key))); }
 // A Capgemini fare from the rate master (Masters, Capgemini rates); null when it is to be typed by hand.
@@ -827,14 +834,27 @@ function misCapgeminiFare(v) {
   return base === null ? null : base + (v.guard_route === "Yes" ? Number(rates.guard_fare) : 0);
 }
 function misRated(v) { return MIS_RATE_CLIENTS.includes(v.company_name) && !!v.trip_type; }
-// Trip Type shows for PWC and EY only; on a Rental, Package is a drop-down of the client's rate card packages.
+// A select whose choices are the client's own (Trip Type, Model Name): refilled when the client changes, keeping the
+// value when the new client has it too.
+function misChoices(select, client, choices) {
+  if (!select || select.dataset.choices === client) return;
+  const value = select.value;
+  select.dataset.choices = client;
+  select.innerHTML = '<option value="">Choose</option>' + choices.map(c => `<option${c === value ? " selected" : ""}>${rcEsc(c)}</option>`).join("");
+}
+// Trip Type shows for the rate card clients only; on a Rental, Package is a drop-down of the client's rate card packages.
 function misPackageControl(form, v) {
   const type = form.querySelector('[data-m="trip_type"]');
-  if (type) { type.closest("label").style.display = MIS_RATE_CLIENTS.includes(v.company_name) ? "" : "none"; if (!MIS_RATE_CLIENTS.includes(v.company_name)) type.value = ""; }
+  if (type) {
+    const rated = MIS_RATE_CLIENTS.includes(v.company_name);
+    type.closest("label").style.display = rated ? "" : "none";
+    misChoices(type, v.company_name, rated ? (((_mis.lookups && _mis.lookups.trip_types) || {})[v.company_name] || ["P2P", "Rental"]) : []);
+    misHint(form, "trip_type", v.company_name === MIS_DECATHLON && !type.value ? "Km to Km, Airport Transfer or Rental package" : "");
+  }
   const current = form.querySelector('[data-m="package"]');
   if (!current) return;
-  // Dalmia's packages are the vehicle's own (Tigor and Citroen are both 900 for 4/40).
-  const model = misDalmiaModel(v);
+  // Dalmia's and Decathlon's packages are the vehicle's own (Tigor and Citroen are both 900 for 4/40).
+  const model = misCabModel(v);
   const choices = ((_mis.lookups && _mis.lookups.rate_packages && _mis.lookups.rate_packages[v.company_name]) || [])
     .filter(c => !c.vehicle || c.vehicle === model);
   const wantSelect = MIS_RATE_CLIENTS.includes(v.company_name) && v.trip_type === "Rental" && choices.length;
@@ -854,19 +874,31 @@ function misPackageControl(form, v) {
   }
   current.replaceWith(next);
 }
-// The Dalmia vehicle type a trip is priced as: an own cab's from the vehicle master (also on a trip booked before
-// Model Name was kept), a hired cab's as chosen.
-function misDalmiaModel(v) {
-  if (v.hired === "Yes") return v.vehicle_model || "";
-  return ((_mis.lookups && _mis.lookups.dalmia && _mis.lookups.dalmia.cab_models) || {})[misPlate(v.cab_no)] || v.vehicle_model || "";
+// The client's lists for its Model Name: Dalmia's vehicle types, Decathlon's Sedan and SUV.
+function misModelLists(client) {
+  const key = client === MIS_DALMIA ? "dalmia" : client === MIS_DECATHLON ? "decathlon" : "";
+  return (key && _mis.lookups && _mis.lookups[key]) || {};
 }
-// Dalmia: an own cab's Model Name is its make in the vehicle master (locked); a hired cab's is chosen and needed.
-// The location of an airport transfer is filled from the other end's zone when that names one, and can be changed.
+// The Model Name a Dalmia or Decathlon trip is priced as: an own cab's from the vehicle master (also on a trip booked
+// before Model Name was kept), a hired cab's as chosen.
+function misCabModel(v) {
+  if (v.hired === "Yes") return v.vehicle_model || "";
+  return (misModelLists(v.company_name).cab_models || {})[misPlate(v.cab_no)] || v.vehicle_model || "";
+}
+// Dalmia and Decathlon: an own cab's Model Name is its make in the vehicle master (locked); a hired cab's is chosen and
+// needed. Dalmia's airport location is filled from the other end's zone when that names one, and can be changed.
 function misDalmiaControls(form, v) {
   const model = form.querySelector('[data-m="vehicle_model"]'), place = form.querySelector('[data-m="dalmia_location"]');
-  const dalmia = v.company_name === MIS_DALMIA, lists = (_mis.lookups && _mis.lookups.dalmia) || {};
-  [model, place].forEach(field => { if (field) { field.closest("label").style.display = dalmia ? "" : "none"; if (!dalmia) field.value = ""; } });
-  if (!dalmia) return;
+  const dalmia = v.company_name === MIS_DALMIA, priced = MIS_MODEL_CLIENTS.includes(v.company_name);
+  const lists = misModelLists(v.company_name);
+  if (model) {
+    model.closest("label").style.display = priced ? "" : "none";
+    misChoices(model, v.company_name, priced ? lists.vehicles || [] : []);
+    if (!priced) model.value = "";
+  }
+  if (place) { place.closest("label").style.display = dalmia ? "" : "none"; if (!dalmia) place.value = ""; }
+  if (!priced) return;
+  const kinds = dalmia ? "Dalmia's vehicle types" : "Sedan or SUV";
   if (model) {
     const hired = v.hired === "Yes";
     model.disabled = !hired;
@@ -874,14 +906,14 @@ function misDalmiaControls(form, v) {
       const own = (lists.cab_models || {})[misPlate(v.cab_no)] || "";
       model.value = own;
       model.dataset.auto = "1";
-      misHint(form, "vehicle_model", !v.cab_no ? "From the cab's make in the vehicle master" : own ? "From the vehicle master" : "This cab's make is not one of Dalmia's vehicle types: type the fare", !!own || !v.cab_no);
+      misHint(form, "vehicle_model", !v.cab_no ? "From the cab's make in the vehicle master" : own ? "From the vehicle master" : `This cab's make is not one of ${kinds}: type the fare`, !!own || !v.cab_no);
     } else {
       // Switched to a hired cab: the own cab's type is not this cab's, so it is chosen again.
       if (model.dataset.auto === "1") { model.value = ""; model.dataset.auto = ""; }
-      misHint(form, "vehicle_model", model.value ? "" : "Needed for a hired cab", !!model.value);
+      misHint(form, "vehicle_model", model.value ? "" : `Needed for a hired cab: ${kinds}`, !!model.value);
     }
   }
-  if (place) {
+  if (place && dalmia) {
     const zones = [v.pickup_zone, v.drop_zone];
     const airport = zones.filter(z => z === "Airport").length === 1;
     const guess = airport ? ((lists.zone_locations || {})[zones.find(z => z !== "Airport")] || "") : "";
@@ -889,6 +921,26 @@ function misDalmiaControls(form, v) {
     if (place.dataset.auto === undefined) place.dataset.auto = !place.value || place.value === guess ? "1" : "0";
     if (!place.value || place.dataset.auto === "1") { place.value = guess; place.dataset.auto = "1"; }
     misHint(form, "dalmia_location", !airport ? "" : place.dataset.auto === "1" && place.value ? "From the zone. Change it if needed." : place.value ? "" : "Choose it for the airport fare", !airport || !!place.value);
+  }
+}
+// The user, 10 Dec 2026: a PWC or Decathlon rental's Hub In is "20km hub to hub" (locked); a PWC trip has no Hub Out;
+// a Decathlon duty's Hub Out is the store it starts from, picked from the list or typed. The server does the same.
+function misHubControls(form, v) {
+  const hubIn = form.querySelector('[data-m="hub_in"]'), hubOut = form.querySelector('[data-m="hub_out"]');
+  const rule = (_mis.lookups && _mis.lookups.hub_to_hub) || { note: "20km hub to hub", clients: ["PWC", MIS_DECATHLON] };
+  if (hubIn) {
+    const fixed = rule.clients.includes(v.company_name) && v.trip_type === "Rental";
+    if (fixed) { hubIn.value = rule.note; hubIn.dataset.auto = "1"; }
+    else if (hubIn.dataset.auto === "1") { hubIn.value = ""; hubIn.dataset.auto = ""; }
+    hubIn.readOnly = fixed;
+    hubIn.title = fixed ? "Every PWC and Decathlon rental" : "";
+  }
+  if (hubOut) {
+    const pwc = v.company_name === "PWC";
+    hubOut.closest("label").style.display = pwc ? "none" : "";
+    if (pwc) hubOut.value = "";
+    hubOut.setAttribute("list", v.company_name === MIS_DECATHLON ? "misDecathlonStores" : "misHubs");
+    hubOut.placeholder = v.company_name === MIS_DECATHLON ? "Store: pick or type" : "";
   }
 }
 // Ask the server for the rate card fare (the invoice code works it out) and put it in, unless the fare was typed over.
@@ -909,8 +961,9 @@ function misQuoteSoon(form, base) {
       if (!fare || !form.isConnected) return;
       const fillable = !fare.value || fare.dataset.auto === "1" || fare.dataset.auto === "quote";
       const pack = form.querySelector('[data-m="package"]');
-      // The package the rental is billed as (its fare), shown for every rental of PWC, EY and Dalmia.
-      if (pack && (pack.tagName === "SELECT" || (v.trip_type === "Rental" && got.package))) pack.value = got.package || "";
+      // The package the trip is billed as (its fare): every rental of PWC, EY, Dalmia and Decathlon, and Decathlon's
+      // Km to Km slab or airport fare.
+      if (pack && (pack.tagName === "SELECT" || got.package)) pack.value = got.package || "";
       if (got.fare && fillable) {
         fare.value = got.fare; fare.dataset.auto = "quote";
         MIS_QUOTE_PARTS.forEach(key => { const input = form.querySelector(`[data-m="${key}"]`); if (input) input.value = got[key] === "0" ? "" : got[key]; });
@@ -965,10 +1018,11 @@ function misRecalc(form, base, changed = "") {
   if (platform && form.querySelector(".mis-later")) form.querySelector(".mis-later").open = true;
   misHint(form, "driver_hours", platform ? (v.company_name === "Uber" ? "Hours online" : "Total login time") + ", in hours: 4.5 or 4:30" : "");
   v = { ...base, ...misFormValues(form) };
-  // Before the Package list, which shows the Dalmia vehicle's packages only.
+  // Before the Package list, which shows the Dalmia or Decathlon vehicle's packages only.
   misDalmiaControls(form, v);
   v = { ...base, ...misFormValues(form) };
   misPackageControl(form, v);
+  misHubControls(form, { ...base, ...misFormValues(form) });
   const other = input("company_other");
   if (other) other.closest("label").style.display = v.company_name === "Others" ? "" : "none";
   const guard = input("guard_route");

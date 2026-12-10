@@ -143,7 +143,7 @@ _ACT = {"GET": SEE, "POST": ADD, "PUT": EDIT, "PATCH": EDIT, "DELETE": DELETE}
 # (methods or "*", path after /api/eee-taxi, pages (any one will do) or OPEN, action or None for the method's own)
 _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     # Lists every form reads; their own pages check changes below.
-    ("GET", r"/(drivers|vehicles|clients|cost-centres|rates|ey/rates|mis/lookups|mis/mongodb-rates|mis/capgemini-rates|mis/dalmia-rates)", OPEN, None),
+    ("GET", r"/(drivers|vehicles|clients|cost-centres|rates|ey/rates|mis/lookups|mis/mongodb-rates|mis/capgemini-rates|mis/dalmia-rates|mis/decathlon-rates)", OPEN, None),
     # Billing: invoices
     ("POST", r"/(calculate|fare-check|preview)", ("billing.invoices",), SEE),
     ("POST", r"/batch", ("billing.invoices",), ADD),
@@ -164,7 +164,7 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     # Masters
     ("POST", r"/rates/unlock", ("masters.rates",), SEE),
     ("POST", r"/rates/password(/reset)?", ("masters.rates",), EDIT),
-    ("PUT", r"/(rates|ey/rates|mis/mongodb-rates|mis/capgemini-rates|mis/dalmia-rates)", ("masters.rates",), EDIT),
+    ("PUT", r"/(rates|ey/rates|mis/mongodb-rates|mis/capgemini-rates|mis/dalmia-rates|mis/decathlon-rates)", ("masters.rates",), EDIT),
     ("*", r"/cost-centres(/import-tally)?", ("masters.cost_centres",), EDIT),
     ("*", r"/clients(/import)?", ("masters.clients",), EDIT),
     ("POST", r"/mis/clients", ("mis.trips", "masters.clients"), ADD),

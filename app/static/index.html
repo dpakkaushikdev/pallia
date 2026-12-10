@@ -1640,7 +1640,7 @@
       <datalist id="misZones"></datalist><datalist id="misPackages"></datalist><datalist id="misDriverIds"></datalist>
       <datalist id="misCabs"></datalist>
       <datalist id="misDispatchers"></datalist>
-      <datalist id="misHubs"></datalist><datalist id="misHubIns"></datalist>
+      <datalist id="misHubs"></datalist><datalist id="misHubIns"></datalist><datalist id="misDecathlonStores"></datalist>
       <datalist id="misRemarks"><option value="No Show"><option value="Guard route"><option value="Waiting"></datalist>
       <datalist id="misPayments"><option value="Paid online"><option value="Cash received"><option value="Pending"></datalist>
     </div>
@@ -2143,6 +2143,7 @@
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="mongo" onclick="mstShow('mongo')">MongoDB rate list</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="capgemini" onclick="mstShow('capgemini')">Capgemini rates</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="dalmia" onclick="mstShow('dalmia')">Dalmia rates</button>
+        <button class="seg-btn" role="tab" aria-selected="false" data-mst="decathlon" onclick="mstShow('decathlon')">Decathlon rates</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="clients" onclick="mstShow('clients')">Client entities</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="cc" onclick="mstShow('cc')">Cost centres</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="vehicles" onclick="mstShow('vehicles')">Vehicle master</button>
@@ -2318,6 +2319,34 @@
         <div class="card"><div class="card-title">Dalmia airport transfer</div>
           <p class="meta">A Dalmia trip with Trip Type P2P and the Airport at one end is billed the fare of its Dalmia location (the other end) and vehicle type. The location is filled from the zone when the zone names one; a Delhi trip is given North, East, South, West or Central Delhi by hand. A blank fare is typed by hand.</p>
           <div style="overflow-x:auto;"><table class="data-table"><thead><tr id="dlAirportHead"></tr></thead><tbody id="dlAirport"></tbody></table></div>
+        </div>
+      </section>
+      <section id="mstDecathlon" class="hidden">
+        <div class="sec-hd">
+          <div class="meta" id="dtMeta">Loading...</div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn sm" id="dtEdit" onclick="dtStartEdit()">Edit Decathlon rates</button>
+            <button class="btn secondary sm hidden" id="dtCancel" onclick="dtCancelEdit()">Cancel</button>
+            <button class="btn sm hidden" id="dtSave" onclick="dtSave()">Save</button>
+          </div>
+        </div>
+        <div id="dtMsg" class="hidden" style="margin-bottom:16px;"></div>
+        <p class="meta" style="margin-bottom:14px;">A Decathlon trip is priced by its Trip Type and by Sedan or SUV: an own cab is a Sedan from the vehicle master's make, a hired cab's Model Name is chosen. The night charge is added to every kind of duty that runs into 11 pm to 5 am. A blank figure is typed by hand.</p>
+        <div class="card"><div class="card-title">Rental packages</div>
+          <p class="meta">A Rental is billed on the package that comes cheapest with its extra km and extra hours (each hour begun counts in full). Hub In is "20km hub to hub".</p>
+          <div style="overflow-x:auto;"><table class="data-table" id="dtRental" style="max-width:640px;"></table></div>
+        </div>
+        <div class="card"><div class="card-title">Km to Km</div>
+          <p class="meta">The fare of the slab the Total kms fall in (10.5 km is the next slab). Beyond the last slab: the last slab's fare plus the extra km rate for each km over.</p>
+          <div style="overflow-x:auto;"><table class="data-table" id="dtKm" style="max-width:560px;"></table></div>
+        </div>
+        <div class="card"><div class="card-title">Airport transfer</div>
+          <p class="meta">A fixed fare by the zone of the end that is not the Airport: Gurgaon and Gr Gurgaon are Gurgaon; Noida, Greater Noida and Ghaziabad are Noida.</p>
+          <div style="overflow-x:auto;"><table class="data-table" id="dtAirport" style="max-width:560px;"></table></div>
+        </div>
+        <div class="card"><div class="card-title">Outstation</div>
+          <p class="meta">Kept here for later: an outstation fare is typed by hand for now.</p>
+          <div style="overflow-x:auto;"><table class="data-table" id="dtOutstation" style="max-width:560px;"></table></div>
         </div>
       </section>
       <section id="mstClients" class="hidden">
@@ -3008,9 +3037,10 @@
 </div>
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_faces.js?v=20261210-1"></script>
-<script src="/static/eee_mis.js?v=20261210-d5"></script>
+<script src="/static/eee_mis.js?v=20261210-e1"></script>
 <script src="/static/eee_capgemini.js?v=20261208-1"></script>
 <script src="/static/eee_dalmia.js?v=20261210-1"></script>
+<script src="/static/eee_decathlon.js?v=20261210-1"></script>
 <script src="/static/eee_hr_filter.js?v=20261209-1"></script>
 <script src="/static/eee_hr.js?v=20261209-5"></script>
 <script src="/static/eee_hr_attendance.js?v=20261209-h1"></script>
@@ -3315,7 +3345,7 @@ const EEE_TAB_PAGES = { "eee-mis": "mis.trips", "eee-revenue": "mis.revenue", "e
   "eee-document-history": "billing.documents", "eee-operations": "ops.", "eee-challans": "maint.", "eee-hr": "hr.", "eee-rates": "masters." };
 function eeeTabOpen(tabId) { const page = EEE_TAB_PAGES[tabId]; return !page || (page.endsWith(".") ? eeeCanAny(page) : eeeCan(page)); }
 const OPS_RIGHT = name => `ops.${name.replace("-", "_")}`;
-const MST_RIGHT = { rates: "masters.rates", ey: "masters.rates", mongo: "masters.rates", capgemini: "masters.rates", dalmia: "masters.rates",
+const MST_RIGHT = { rates: "masters.rates", ey: "masters.rates", mongo: "masters.rates", capgemini: "masters.rates", dalmia: "masters.rates", decathlon: "masters.rates",
   clients: "masters.clients", cc: "masters.cost_centres", vehicles: "masters.vehicles", drivers: "masters.drivers" };
 
 function canAccessEee() {
@@ -3616,7 +3646,7 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "pallia-master") pMasterLoad();
   if (tabId === "admin") refreshUsers();
   if (tabId === "user-rights") urLoad();
-  if (tabId === "eee-rates") { rcLoad(); ccLoad(); eyLoad(); mgLoad(); cgLoad(); dlLoad(); cmLoad(); vmLoad(); dmLoad(); mstRights(); }
+  if (tabId === "eee-rates") { rcLoad(); ccLoad(); eyLoad(); mgLoad(); cgLoad(); dlLoad(); dtLoad(); cmLoad(); vmLoad(); dmLoad(); mstRights(); }
   // Maintenance -> Master is the vehicle master alone, without the other masters' buttons.
   $("#pane-eee-rates").classList.toggle("maint-master", maintPage === "master");
   if (maintPage === "master") mstShow("vehicles");
@@ -6028,6 +6058,7 @@ function mstShow(which) {
   $("#mstMongo").classList.toggle("hidden", which !== "mongo");
   $("#mstCapgemini").classList.toggle("hidden", which !== "capgemini");
   $("#mstDalmia").classList.toggle("hidden", which !== "dalmia");
+  $("#mstDecathlon").classList.toggle("hidden", which !== "decathlon");
   $("#mstClients").classList.toggle("hidden", which !== "clients");
   $("#mstVehicles").classList.toggle("hidden", which !== "vehicles");
   $("#mstDrivers").classList.toggle("hidden", which !== "drivers");

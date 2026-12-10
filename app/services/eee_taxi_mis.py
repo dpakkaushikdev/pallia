@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiMisTrip
 from app.services.dalmia_rates import DALMIA, airport_location, location_name, vehicle_name
+from app.services.decathlon_rates import AIRPORT_TRANSFER, DECATHLON, KM_TO_KM, class_name, store_name
 from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_mis_zones import OTHERS, PLATFORMS, canonical_company, canonical_zone, guess_zone
@@ -76,6 +77,15 @@ CREW_KEYS = ("driver_name", "driver_id", "driver_contact", "cab_no")
 # A hired cab on a Dalmia trip needs its Model Name, the vehicle type Dalmia's card is priced by (the user, 10 Dec 2026);
 # an own cab's comes from the vehicle master. It is part of the cab, so a pipeline booking may wait for it too.
 MODEL_KEY, MODEL_LABEL = "vehicle_model", "Model Name"
+# Decathlon is priced by Sedan or SUV the same way (the user, 10 Dec 2026).
+MODEL_CLIENTS = (DALMIA, DECATHLON)
+# Trip Type by client: how its rate card works out the fare. Decathlon's are its three kinds of duty (10 Dec 2026).
+TRIP_TYPES_BY_CLIENT = {"PWC": ("P2P", "Rental"), "EY": ("P2P", "Rental"), DALMIA: ("P2P", "Rental"),
+                        DECATHLON: (KM_TO_KM, AIRPORT_TRANSFER, "Rental")}
+TRIP_TYPE_NAMES = {re.sub(r"[^a-z0-9]", "", name.lower()): name
+                   for names in TRIP_TYPES_BY_CLIENT.values() for name in names}
+# A PWC or Decathlon rental's Hub In is this note, and a PWC trip has no Hub Out (the user, 10 Dec 2026).
+HUB_TO_HUB, HUB_TO_HUB_CLIENTS = "20km hub to hub", ("PWC", DECATHLON)
 DRIVER_MISSING, CAB_MISSING = "Driver missing", "Cab No missing"
 # A trip stays Open until these are filled in.
 CLOSING_KEYS = ("trip_fare", "drop_time", "total_kms")
@@ -106,10 +116,10 @@ class MisTrip(BaseModel):
     hired: str = Field(default="", max_length=20)   # not a sheet column
     # "Yes" on a Capgemini guard route: the rate master adds the guard's fare.
     guard_route: str = Field(default="", max_length=20)   # not a sheet column
-    # PWC, EY and Dalmia only: P2P or Rental, which decides how the rate card works out the fare.
+    # PWC, EY, Dalmia and Decathlon only (TRIP_TYPES_BY_CLIENT): decides how the rate card works out the fare.
     trip_type: str = Field(default="", max_length=20)   # not a sheet column
-    # Dalmia only: the vehicle type of its rate card (BYD, MGZS, Tigor, Citroen, Non EV) and, for an airport transfer,
-    # the Dalmia location of the other end (dalmia_rates.LOCATIONS).
+    # Dalmia: the vehicle type of its rate card (BYD, MGZS, Tigor, Citroen, Non EV); Decathlon: Sedan or SUV.
+    # Dalmia only: for an airport transfer, the Dalmia location of the other end (dalmia_rates.LOCATIONS).
     vehicle_model: str = Field(default="", max_length=20)     # not a sheet column
     dalmia_location: str = Field(default="", max_length=40)   # not a sheet column
     route_no: str = Field(default="", max_length=64)
@@ -200,16 +210,11 @@ class MisTrip(BaseModel):
 
     @field_validator("trip_type")
     @classmethod
-    def p2p_or_rental(cls, value: str) -> str:
-        known = {"p2p": "P2P", "rental": "Rental"}
-        if value and value.lower() not in known:
-            raise ValueError(f"'{value}' is not a trip type (P2P or Rental).")
-        return known.get(value.lower(), "")
-
-    @field_validator("vehicle_model")
-    @classmethod
-    def dalmia_vehicle(cls, value: str) -> str:
-        return vehicle_name(value)
+    def known_trip_type(cls, value: str) -> str:
+        key = re.sub(r"[^a-z0-9]", "", value.lower())
+        if key and key not in TRIP_TYPE_NAMES:
+            raise ValueError(f"'{value}' is not a trip type ({', '.join(TRIP_TYPE_NAMES.values())}).")
+        return TRIP_TYPE_NAMES.get(key, "")
 
     @field_validator("dalmia_location")
     @classmethod
@@ -251,13 +256,24 @@ class MisTrip(BaseModel):
         if awaiting_crew:
             keys = [key for key in keys if key not in CREW_KEYS]
         gaps = [COLUMN_LABELS[key] for key in keys if not getattr(self, key)]
-        if self.company_name == DALMIA and self.hired and not awaiting_crew and not self.vehicle_model:
+        if self.company_name in MODEL_CLIENTS and self.hired and not awaiting_crew and not self.vehicle_model:
             gaps.append(MODEL_LABEL)
         return gaps
 
     @property
     def status(self) -> str:
         return "Open" if self.missing else "Closed"
+
+    def _model_name(self) -> str:
+        """Model Name as the client's rate card spells it; another client's trip keeps none."""
+        try:
+            if self.company_name == DALMIA:
+                return vehicle_name(self.vehicle_model)
+            if self.company_name == DECATHLON:
+                return class_name(self.vehicle_model)
+        except ValueError as exc:
+            raise ValueError(f"{MODEL_LABEL}: {exc}") from None
+        return ""
 
     @property
     def still_open(self) -> str:
@@ -280,10 +296,20 @@ class MisTrip(BaseModel):
             self.company_other = ""
         if self.company_name != "Capgemini":
             self.guard_route = ""
-        if self.company_name not in ("PWC", "EY", DALMIA):
+        allowed = TRIP_TYPES_BY_CLIENT.get(self.company_name, ())
+        if self.trip_type and allowed and self.trip_type not in allowed:
+            raise ValueError(f"Trip Type: {self.trip_type} is not a {self.company_name} trip type ({', '.join(allowed)}).")
+        if not allowed:
             self.trip_type = ""
+        self.vehicle_model = self._model_name()
         if self.company_name != DALMIA:
-            self.vehicle_model = self.dalmia_location = ""
+            self.dalmia_location = ""
+        if self.company_name == "PWC":
+            self.hub_out = ""
+        if self.company_name in HUB_TO_HUB_CLIENTS and self.trip_type == "Rental":
+            self.hub_in = HUB_TO_HUB
+        if self.company_name == DECATHLON:
+            self.hub_out = store_name(self.hub_out)
         if not self.platform:
             self.no_of_trips, self.platform_details, self.platform_phone = "", {}, ""
         duration = trip_duration(self.date, self.pickup_time, self.trip_end_date, self.drop_time)

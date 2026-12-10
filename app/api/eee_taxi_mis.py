@@ -1,4 +1,5 @@
-"""EEE-Taxi MIS: list, add, edit, delete and upload corporate trips and Uber's days; MongoDB, Capgemini and Dalmia rates."""
+"""EEE-Taxi MIS: list, add, edit, delete and upload corporate trips and Uber's days; MongoDB, Capgemini, Dalmia and
+Decathlon rates."""
 from __future__ import annotations
 
 import re
@@ -22,17 +23,20 @@ from app.services.capgemini_rates import (
 from app.services.dalmia_rates import (
     LOCATIONS as DALMIA_LOCATIONS, VEHICLES as DALMIA_VEHICLES, ZONE_LOCATIONS, DalmiaRates, dalmia_rate_response, save_dalmia_rates,
 )
+from app.services.decathlon_rates import (
+    CLASSES as DECATHLON_CLASSES, STORES as DECATHLON_STORES, DecathlonRates, decathlon_rate_response, save_decathlon_rates,
+)
 from app.services.eee_taxi_challans import Masters
 from app.services.eee_taxi_driver_sync import attendance_today, sync_if_stale
 from app.services.eee_taxi_drivers import get_driver_rows
 from app.services.eee_taxi_hiring import photo_ids
 from app.services.eee_taxi_earnings import read_uber_file, uber_range
 from app.services.eee_taxi_mis import (
-    STATUSES, FixList, MasterIndex, MisTrip, copy_for_date, drop_before_pickup, id_key, find_duplicate, list_trips,
-    parse_trip, stamp_closer, store_trip, trip_response,
+    HUB_TO_HUB, HUB_TO_HUB_CLIENTS, STATUSES, TRIP_TYPES_BY_CLIENT, FixList, MasterIndex, MisTrip, copy_for_date,
+    drop_before_pickup, id_key, find_duplicate, list_trips, parse_trip, stamp_closer, store_trip, trip_response,
 )
 from app.services.eee_taxi_mis_fares import (
-    P2P, RATE_CLIENTS, RENTAL, cab_models, package_choices, quote, rental_package_fares, with_dalmia_model,
+    DECATHLON, P2P, RATE_CLIENTS, cab_models, package_choices, quote, rental_package_fares, with_cab_model,
 )
 from app.services.eee_taxi_mis_excel import build_mis_workbook, parse_mmt_export
 from app.services.eee_taxi_mis_mongodb import COMPANY as MONGODB, merge_file_values, parse_mongodb_report
@@ -87,6 +91,12 @@ class DalmiaRateUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     edit_password: str = Field(min_length=1, max_length=128)
     rates: DalmiaRates
+
+
+class DecathlonRateUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    edit_password: str = Field(min_length=1, max_length=128)
+    rates: DecathlonRates
 
 
 # Trips opened by hand from this moment (UTC) on must have every booking field; older ones can still be closed as they are.
@@ -203,6 +213,10 @@ def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
         # Model Name: a hired cab's is chosen from the card's vehicle types, an own cab's is its make in the master.
         "dalmia": {"vehicles": list(DALMIA_VEHICLES), "locations": list(DALMIA_LOCATIONS), "cab_models": cab_models(db),
                    "zone_locations": ZONE_LOCATIONS},
+        # Decathlon: Sedan or SUV (an own cab's from the master), and the stores a duty starts from (Hub Out).
+        "decathlon": {"vehicles": list(DECATHLON_CLASSES), "cab_models": cab_models(db, DECATHLON),
+                      "stores": list(DECATHLON_STORES)},
+        "trip_types": TRIP_TYPES_BY_CLIENT, "hub_to_hub": {"note": HUB_TO_HUB, "clients": list(HUB_TO_HUB_CLIENTS)},
         "page_version": _page_version(),
     }
 
@@ -273,6 +287,18 @@ def update_dalmia_rates(body: DalmiaRateUpdate, user: User = Depends(_eee_user),
     return dalmia_rate_response(db)
 
 
+@router.get("/decathlon-rates")
+def read_decathlon_rates(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    return decathlon_rate_response(db)
+
+
+@router.put("/decathlon-rates")
+def update_decathlon_rates(body: DecathlonRateUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    check_edit_password(db, body.edit_password, user)
+    save_decathlon_rates(db, body.rates, user.email)
+    return decathlon_rate_response(db)
+
+
 def _parse(body: dict) -> MisTrip:
     try:
         return parse_trip(body)
@@ -281,10 +307,11 @@ def _parse(body: dict) -> MisTrip:
 
 
 def _rate_card_fare(db: Session, trip: MisTrip) -> MisTrip:
-    """A PWC, EY or Dalmia trip with a Trip Type gets its rate card's package and, with no Trip Fare, its fare.
+    """A PWC, EY, Dalmia or Decathlon trip with a Trip Type gets its rate card's package and, with no Trip Fare, its fare.
 
     Package holds the package's fare as the old Excel MIS did, which the invoice uploader reads: a Rental keeps the
-    package its hours and km reach; a P2P keeps no rental package fare, or the invoice would take it for a rental."""
+    package its hours and km reach; a P2P keeps no rental package fare, or the invoice would take it for a rental.
+    A Decathlon Km to Km or airport transfer keeps its slab's or airport's fare, as the team's sheet did."""
     if trip.company_name not in RATE_CLIENTS or not trip.trip_type:
         return trip
     values = trip.model_dump()
@@ -293,7 +320,7 @@ def _rate_card_fare(db: Session, trip: MisTrip) -> MisTrip:
     found = quote(db, trip)
     if found.fare is not None:
         parts = found.as_json()
-        if trip.trip_type == RENTAL:
+        if parts["package"]:
             values["package"] = parts["package"]
         if not trip.trip_fare:
             values.update({"trip_fare": parts["fare"], "total_trip_fare": "",
@@ -303,11 +330,11 @@ def _rate_card_fare(db: Session, trip: MisTrip) -> MisTrip:
 
 @router.post("/quote")
 def read_quote(body: dict = Body(...), _: User = Depends(_eee_user), db: Session = Depends(get_db)):
-    """The rate card fare of a PWC, EY or Dalmia trip as typed in the form, worked out by the invoice code.
+    """The rate card fare of a PWC, EY, Dalmia or Decathlon trip as typed in the form (PWC and EY by the invoice code).
 
     The form sends the trip as the list gave it (id, status, issues, ...); only the trip's own fields are read."""
     trip = _parse({key: value for key, value in body.items() if key in MisTrip.model_fields})
-    return quote(db, with_dalmia_model(db, trip)).as_json()
+    return quote(db, with_cab_model(db, trip)).as_json()
 
 
 # A cab number as the user gave it (10 Dec 2026): "XX12XX1234", the series of one or two letters.
@@ -366,7 +393,7 @@ def _capgemini_fare(db: Session, trip: MisTrip) -> MisTrip:
 def create(body: dict = Body(...), pipeline: bool = False,
            user: User = Depends(_eee_user), db: Session = Depends(get_db)):
     index = MasterIndex.build(db)
-    trip = stamp_closer(index.fill(_rate_card_fare(db, with_dalmia_model(db, _capgemini_fare(db, _parse(body))))), True, _closer(user))
+    trip = stamp_closer(index.fill(_rate_card_fare(db, with_cab_model(db, _capgemini_fare(db, _parse(body))))), True, _closer(user))
     # The user, 10 Dec 2026: the trip is booked in the name of whoever creates it, and that cannot be typed over.
     trip = trip.model_copy(update={"dispatcher_name": _closer(user)[:120]})
     _check_booking(trip, in_pipeline=pipeline)
@@ -391,7 +418,7 @@ def update(trip_id: str, body: dict = Body(...), user: User = Depends(_eee_user)
     # The form does not show Uber's other figures of the day or the phone in its file, so they ride along from the row.
     kept = {key: (row.data or {})[key] for key in ("platform_details", "platform_phone") if key in (row.data or {})}
     body = {**kept, **body}
-    trip = stamp_closer(index.fill(_rate_card_fare(db, with_dalmia_model(db, _capgemini_fare(db, _parse(body))))), was_open, _closer(user))
+    trip = stamp_closer(index.fill(_rate_card_fare(db, with_cab_model(db, _capgemini_fare(db, _parse(body))))), was_open, _closer(user))
     booked_by = (row.data or {}).get("dispatcher_name")
     if booked_by:   # who booked the trip is not changed by an edit (the user, 10 Dec 2026)
         trip = trip.model_copy(update={"dispatcher_name": booked_by})
