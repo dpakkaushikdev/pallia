@@ -3,10 +3,10 @@
 // Uber and Rapido are in it too, with one row for a driver's whole day: Trip Fare is the day's
 // earnings, the driver's cash is in Cash to be Collected, and the last column (No of Trips) is filled for them only.
 
-// [key, label, kind]; kind is date, time, num, wide, company, auto, or list:<datalist id>.
+// [key, label, kind]; kind is date, time, num, wide, company, auto, driverpick (the Driver Name list with photos), or list:<datalist id>.
 const MIS_SECTIONS = [
   ["dispatch", "Booking", [["date", "Date (pick-up date) *", "date"], ["company_name", "Company Name *", "company"], ["company_other", "Client name (for Others) *"], ["route_no", "DS no/Route No *"], ["dispatcher_name", "Dispatcher Name *", "list:misDispatchers"], ["guest_name", "Guest Name *", "wide"], ["guard_route", "Guard route (adds the guard's fare)", "check"]]],
-  ["dispatch", "Driver and cab", [["hired", "Cab and driver from *", "hired"], ["driver_name", "Driver Name *", "list:misDriverNames"], ["driver_id", "Driver ID (Truein) *", "list:misDriverIds"], ["driver_contact", "Driver Cont No *"], ["cab_no", "Cab No *", "list:misCabs"]]],
+  ["dispatch", "Driver and cab", [["hired", "Cab and driver from *", "hired"], ["driver_name", "Driver Name *", "driverpick"], ["driver_id", "Driver ID (Truein) *", "list:misDriverIds"], ["driver_contact", "Driver Cont No *"], ["cab_no", "Cab No *", "list:misCabs"]]],
   ["dispatch", "Route", [["pickup_address", "Pickup Address *", "wide"], ["pickup_zone", "Pickup Zone *", "list:misZones"], ["pickup_time", "Pick up Time *", "time"], ["drop_location", "Drop Location *", "wide"], ["drop_zone", "Drop Zone *", "list:misZones"]]],
   ["closing", "Timing and distance", [["hub_out", "Hub Out", "list:misHubs"], ["drop_time", "Drop Time *", "time"], ["trip_end_date", "Trip End Date *", "date"], ["trip_duration", "Trip Duration", "auto"], ["driver_hours", "Driver Hours *", "num"], ["no_of_trips", "No of Trips (rides in the day)", "num"], ["start_odometer", "Start Odometer", "num"], ["end_odometer", "End Odometer", "num"], ["total_kms", "Total kms *", "num"], ["dead_run_kms", "Dead Run Kms (* for Decathlon)", "num"], ["hub_in", "Hub In", "list:misHubIns"]]],
   ["closing", "Charges", [["trip_type", "Trip Type", "triptype"], ["package", "Package (name or base price)", "list:misPackages"], ["extra_km_charges", "Km/Extra/Km Charges", "num"], ["extra_time_charges", "Time Extra/Time Charges", "num"], ["night_charge", "Night Charge 11pm to 5am", "num"], ["trip_fare", "Trip Fare *", "num"], ["gst", "GST", "num"], ["mcd", "MCD", "num"], ["parking", "Parking", "num"], ["toll", "Toll", "num"], ["total_trip_fare", "Total Trip Fare", "auto"], ["cash_to_receive", "Cash to be Collected", "num"], ["mmt_base_cost", "MMT Base Cost", "num"], ["mmt_prepaid_amount", "MMT Prepaid Amt", "num"]]],
@@ -160,10 +160,7 @@ async function misLoadLookups() {
     const mine = ((document.querySelector('script[src*="eee_mis.js"]') || {}).src || "").match(/v=([\w-]+)/);
     $("#misStale").classList.toggle("hidden", !(mine && _mis.lookups.page_version && mine[1] !== _mis.lookups.page_version));
     $("#misDriverIds").innerHTML = _mis.lookups.drivers.filter(d => d.truein_id).map(d => `<option value="${rcEsc(d.truein_id)}">${rcEsc(d.name)}</option>`).join("");
-    // The name list shows each driver with their ID; picking one fills the Driver ID.
-    // Drivers who have left are not offered; those clocked in today (from Truein) come first.
-    const working = _mis.lookups.drivers.filter(d => d.status !== "Deactive");
-    misOptions("#misDriverNames", [...working.filter(misOnDuty), ...working.filter(d => !misOnDuty(d))].map(misDriverLabel));
+    // The Driver Name list is drawn by misDriverPick from _mis.lookups.drivers, with each driver's photo.
     // Zones come from the fixed list only: the old sheets hold mistyped zones such as "8/80".
     misOptions("#misZones", _mis.lookups.zones);
     misOptions("#misCabs", _mis.lookups.cabs);
@@ -761,6 +758,10 @@ function misField([key, label, kind = ""], value) {
     const choices = value && !companies.includes(value) ? [value, ...companies] : companies;
     return `<label>${rcEsc(label)}<select data-m="${key}"><option value="">Choose client</option>${choices.map(c => `<option${c === value ? " selected" : ""}>${rcEsc(c)}</option>`).join("")}<option value="__new__">+ Add new client…</option></select></label>`;
   }
+  if (kind === "driverpick") {
+    return `<label>${rcEsc(label)}<div class="drv-pick"><input type="text" data-m="${key}" value="${rcEsc(value || "")}" autocomplete="off"
+      role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="misDrvList"><ul class="drv-list hidden" id="misDrvList" role="listbox" aria-label="Drivers"></ul></div><span class="field-hint" data-hint="${key}"></span></label>`;
+  }
   if (kind === "check") return `<label class="mis-tick"><input type="checkbox" data-m="${key}" value="Yes"${value === "Yes" ? " checked" : ""}>${rcEsc(label)}</label>`;
   if (kind === "triptype") return `<label>${rcEsc(label)}<select data-m="${key}"><option value="">Choose</option>${["P2P", "Rental"].map(t => `<option${t === value ? " selected" : ""}>${t}</option>`).join("")}</select></label>`;
   if (kind === "hired") return `<label>${rcEsc(label)}<select data-m="${key}"><option value="">Own fleet</option><option value="Yes"${value === "Yes" ? " selected" : ""}>Hired</option></select></label>`;
@@ -943,6 +944,7 @@ function misRecalc(form, base, changed = "") {
     misHint(form, "driver_hours", hoursInput.dataset.auto === "1" ? "Trip Duration rounded up, plus 1 hour. Type over it to change." : "");
   }
   set("total_trip_fare", v.trip_fare ? misTrim(MIS_TOTAL_PARTS.reduce((s, key) => s + misNum(v[key]), 0)) : "");
+  misDriverFace(form, hired ? null : _mis.lookups && input("driver_name") && misFindDriver(v));
   if (hired && input("driver_name")) {
     misHint(form, "driver_name", v.driver_name || v.driver_contact ? "Hired driver: not checked against the master" : "");
     misHint(form, "cab_no", v.cab_no ? "Hired cab: not checked against the master" : "");
@@ -965,6 +967,97 @@ function misRecalc(form, base, changed = "") {
 // How a driver reads in the Driver Name list: "NAME (EEED/VK/0044)", with " - In" when clocked in today.
 function misOnDuty(driver) { return !!(driver.today && driver.today.in && !driver.today.out); }
 function misDriverLabel(driver) { return (driver.truein_id ? `${driver.name} (${driver.truein_id})` : driver.name) + (misOnDuty(driver) ? " - In" : ""); }
+// The Driver Name list: the driver master with each driver's photo (a datalist cannot show pictures). The order
+// and the labels are those of the old list: clocked in today first, Deactive left out, "NAME (TRUEIN ID) - In",
+// so picking one fills the Driver ID and mobile (misFillDriver). A hired cab's driver is typed: no list.
+const MIS_DRIVERS_SHOWN = 80;
+function misDriverChoices(typed) {
+  const working = ((_mis.lookups && _mis.lookups.drivers) || []).filter(d => d.status !== "Deactive");
+  const ordered = [...working.filter(misOnDuty), ...working.filter(d => !misOnDuty(d))];
+  const text = String(typed || "").trim().toLowerCase();
+  // A field already holding a driver (picked, or an old trip) opens on the whole list.
+  if (!text || ordered.some(d => (d.name || "").toLowerCase() === text || misDriverLabel(d).toLowerCase() === text)) return ordered;
+  const words = text.replace(/\s+-\s+in$/, "").split(/[\s()]+/).filter(Boolean);
+  return ordered.filter(d => { const label = misDriverLabel(d).toLowerCase(); return words.every(word => label.includes(word)); });
+}
+function misDriverPick(form) {
+  const input = form.querySelector('[data-m="driver_name"]');
+  const list = input && input.closest(".drv-pick") && input.closest(".drv-pick").querySelector(".drv-list");
+  if (!list) return;
+  let shown = [], active = -1;
+  const hired = () => (form.querySelector('[data-m="hired"]') || {}).value === "Yes";
+  const isOpen = () => !list.classList.contains("hidden");
+  const close = () => {
+    list.classList.add("hidden");
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+    active = -1;
+  };
+  const mark = index => {
+    active = index;
+    list.querySelectorAll("li[data-i]").forEach(li => li.setAttribute("aria-selected", String(Number(li.dataset.i) === index)));
+    const item = list.querySelector(`li[data-i="${index}"]`);
+    if (item) { input.setAttribute("aria-activedescendant", item.id); item.scrollIntoView({ block: "nearest" }); }
+  };
+  const open = () => {
+    if (hired() || !_mis.lookups) { close(); return; }
+    const found = misDriverChoices(input.value);
+    shown = found.slice(0, MIS_DRIVERS_SHOWN);
+    list.innerHTML = shown.map((d, i) => `<li role="option" id="misDrv${i}" data-i="${i}" aria-selected="false">${driverFace(d.name, d.photo, "sm")}
+        <span>${rcEsc(d.name)}<br><span class="meta">${rcEsc(d.truein_id || "No Truein ID")}</span></span>${misOnDuty(d) ? '<span class="drv-in">In</span>' : ""}</li>`).join("")
+      + (found.length > shown.length ? `<li class="drv-empty">${found.length - shown.length} more: type more of the name</li>` : "")
+      || '<li class="drv-empty">No driver of the master has that name</li>';
+    list.classList.remove("hidden");
+    input.setAttribute("aria-expanded", "true");
+    active = -1;
+    list.scrollTop = 0;
+    facesWatch(list);
+  };
+  const pick = index => {
+    const driver = shown[index];
+    if (!driver) return;
+    input.value = misDriverLabel(driver);
+    close();
+    input.dispatchEvent(new Event("change", { bubbles: true }));   // misFillDriver fills the ID and mobile
+    input.dataset.picked = input.value;
+  };
+  input.addEventListener("input", () => { delete input.dataset.picked; open(); });
+  input.addEventListener("click", () => { if (!isOpen()) open(); });
+  // The browser's own change when the field is left after a pick would find the driver again by name alone.
+  input.addEventListener("change", event => { if (input.dataset.picked && input.value === input.dataset.picked) event.stopImmediatePropagation(); });
+  input.addEventListener("blur", () => setTimeout(close, 150));
+  input.addEventListener("keydown", event => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!isOpen()) { open(); return; }
+      if (shown.length) mark(event.key === "ArrowDown" ? (active + 1) % shown.length : (active <= 0 ? shown.length : active) - 1);
+    } else if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && isOpen() && active >= 0) {
+      event.preventDefault(); event.stopPropagation(); pick(active);
+    } else if (event.key === "Escape" && isOpen()) {
+      event.stopPropagation(); close();   // the list closes, not the trip form
+    } else if (event.key === "Tab") close();
+  });
+  list.addEventListener("mousedown", event => event.preventDefault());   // keeps the field in focus
+  list.addEventListener("click", event => {
+    event.preventDefault();   // a click inside the label would otherwise be passed on to the field
+    const item = event.target.closest("li[data-i]");
+    if (item) pick(Number(item.dataset.i));
+  });
+}
+// The chosen driver's photo inside the Driver Name field once he is known to the master.
+function misDriverFace(form, driver) {
+  const box = form.querySelector(".drv-pick");
+  if (!box) return;
+  const photo = driver ? driver.photo || "" : null;
+  const face = box.querySelector(":scope > .drv-face");
+  if (face && face.dataset.for === `${driver && driver.truein_id}|${photo}`) return;
+  if (face) face.remove();
+  box.classList.toggle("with-face", !!driver);
+  if (!driver) return;
+  box.insertAdjacentHTML("afterbegin", driverFace(driver.name, photo, "xs"));
+  box.firstElementChild.dataset.for = `${driver.truein_id}|${photo}`;
+  facesWatch(box);
+}
 function misFillDriver(form, changedKey) {
   const values = misFormValues(form);
   if (values.hired === "Yes") return;
@@ -1085,6 +1178,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     } catch (error) { err.className = "text-err"; err.textContent = error.message; }
     finally { form.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
   };
+  misDriverPick(form);
   form.addEventListener("submit", e => { e.preventDefault(); save(); });
   form.addEventListener("input", e => {
     if (e.target.dataset.m === "trip_fare") e.target.dataset.auto = e.target.value ? "0" : "1";

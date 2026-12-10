@@ -215,3 +215,54 @@ def test_a_document_s_small_picture_is_never_kept_by_the_browser_and_a_kind_cann
         db.add(EeeTaxiDriverDoc(driver_key=id_key(ONE), kind="pan"))
         with pytest.raises(IntegrityError):
             db.flush()
+
+
+# ── The driver's photo outside HR: Driver master and the trip form's Driver Name list (10 Dec 2026) ──
+PHOTO_API = "/api/eee-taxi/drivers/photos"
+
+
+def test_the_driver_master_and_the_trip_form_carry_only_the_photo_s_id(client):
+    headers = _headers(client)
+    photo = _add(client, headers, "photo").json()["docs"][0]["id"]
+    _add(client, headers, "aadhaar_front")
+
+    master = client.get("/api/eee-taxi/drivers", headers=headers).json()
+    lookups = client.get("/api/eee-taxi/mis/lookups", headers=headers).json()
+
+    assert master["photos"] == {ONE: photo}   # no picture inside the master, and no other document
+    by_id = {driver["truein_id"]: driver for driver in lookups["drivers"]}
+    assert by_id[ONE]["photo"] == photo and by_id[LEFT]["photo"] is None
+
+
+def test_a_photo_kept_as_a_pdf_is_not_offered(client):
+    headers = _headers(client)
+    client.post(f"{API}/docs", headers=headers, data={"driver": ONE, "kind": "photo"},
+                files={"file": ("photo.pdf", b"%PDF-1.4\n%%EOF\n", "application/pdf")})
+
+    assert client.get("/api/eee-taxi/drivers", headers=headers).json()["photos"] == {}
+
+
+def test_the_photo_route_gives_out_the_driver_photo_only_and_lets_the_browser_keep_it(client):
+    headers = _headers(client)
+    photo = _add(client, headers, "photo").json()["docs"][0]["id"]
+    aadhaar = [doc["id"] for doc in _add(client, headers, "aadhaar_front").json()["docs"] if doc["kind"] == "aadhaar_front"][0]
+
+    small = client.get(f"{PHOTO_API}/{photo}", headers=headers)
+    other = client.get(f"{PHOTO_API}/{aadhaar}", headers=headers)
+
+    assert small.status_code == 200 and small.headers["content-type"] == "image/jpeg"
+    assert small.headers["cache-control"] == "private, max-age=31536000, immutable"   # Change gives a new id
+    assert other.status_code == 404 and other.content != small.content
+    assert client.get(f"{PHOTO_API}/no-such-doc", headers=headers).status_code == 404
+
+
+def test_a_dispatcher_without_hr_sees_the_photo_and_nothing_else_of_the_file(client):
+    from app.services.eee_rights import to_permissions
+    hr = _headers(client)
+    photo = _add(client, hr, "photo").json()["docs"][0]["id"]
+    dispatcher = _headers(client, "photo-dispatcher@test.com", to_permissions({"mis.trips": "sae"}))
+    stranger = _headers(client, "photo-stranger@test.com", to_permissions({"ops.cash_collection": "s"}))
+
+    assert client.get(f"{PHOTO_API}/{photo}", headers=dispatcher).status_code == 200
+    assert client.get(f"{API}/docs/{photo}/thumb", headers=dispatcher).status_code == 403   # the HR route stays HR's
+    assert client.get(f"{PHOTO_API}/{photo}", headers=stranger).status_code == 403

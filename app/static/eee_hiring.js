@@ -14,7 +14,6 @@ const DH_TRUEIN = [["mobile", "Mobile"], ["alternate_mobile", "Alternate mobile"
 const _dh = { started: false, rows: [], docs: [], status: "Active", show: "all", doc: "", file: null, target: null, busy: false,
   filters: {}, sort: null };
 const DH_COMPLETE = "Complete";
-const _dhFaces = new Map();   // the driver photo's id -> its small picture, for this visit only (never kept by the browser)
 
 // "28/11/2025" (or "2025-11-28") as 2025-11-28, so the Joined column sorts and filters by date.
 function dhIso(text) {
@@ -147,7 +146,7 @@ function dhRender() {
   }).join("") || '<tr><td colspan="9" class="hr-empty">No driver fits.</td></tr>';
   hrFilterMarks(FILTER_TABLES.dh);
   if (_dh.show !== "all") $("#dhClear").hidden = false;
-  dhFacesWatch();
+  facesWatch($("#dhRows"));
 }
 
 // A card or a document chip picks the drivers listed; the same one again goes back to everyone.
@@ -163,43 +162,10 @@ function dhClearAll() {
   hrFilterClear("dh");
 }
 
-// The driver's own photo in a circle beside his name, or his initials when his file has none.
+// The driver's own photo in a circle beside his name, or his initials when his file has none (eee_faces.js).
 function dhFace(row) {
   const photo = row.docs.find(doc => doc.kind === "photo" && doc.image);
-  const words = String(row.name || "").split(/\s+/).filter(word => /^[a-z]/i.test(word));
-  const initials = hrEsc(words.slice(0, 2).map(word => word[0].toUpperCase()).join("") || "?");
-  return photo ? `<span class="dh-face" data-photo="${hrEsc(photo.id)}" aria-hidden="true">${initials}</span>`
-    : `<span class="dh-face none" aria-hidden="true">${initials}</span>`;
-}
-
-// A small picture is fetched only when its row comes near the screen, once a visit.
-let _dhFaceWatch = null;
-function dhFacesWatch() {
-  if (!_dhFaceWatch) {
-    _dhFaceWatch = new IntersectionObserver(entries => entries.forEach(entry => {
-      if (!entry.isIntersecting) return;
-      _dhFaceWatch.unobserve(entry.target);
-      dhFaceShow(entry.target);
-    }), { rootMargin: "300px 0px" });
-  }
-  _dhFaceWatch.disconnect();
-  $$("#dhRows .dh-face[data-photo]").forEach(face => _dhFaceWatch.observe(face));
-}
-
-async function dhFaceShow(face) {
-  const id = face.dataset.photo;
-  if (!_dhFaces.has(id)) {
-    const promise = fetch(`${DH_API}/docs/${encodeURIComponent(id)}/thumb`, { headers: authHeaders() })
-      .then(response => { if (!response.ok) throw new Error("no picture"); return response.blob(); })
-      .then(blob => URL.createObjectURL(blob));
-    _dhFaces.set(id, promise);
-    promise.catch(() => _dhFaces.delete(id));
-  }
-  try {
-    const address = await _dhFaces.get(id);
-    face.style.backgroundImage = `url("${address}")`;
-    face.classList.add("has");
-  } catch (error) { /* the initials stay */ }
+  return driverFace(row.name, photo && photo.id);
 }
 
 // The driver's name opens him in Masters -> Driver master, found by his Truein ID.

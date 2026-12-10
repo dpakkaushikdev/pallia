@@ -123,6 +123,14 @@ def doc_response(doc: Doc) -> dict:
             "added": doc.created_at.date().isoformat() if doc.created_at else "", "by": doc.created_by or ""}
 
 
+def photo_ids(db: Session) -> dict[str, str]:
+    """Each driver's photo, by the key of his Truein ID: the id of the photo document of his file, for the driver
+    master and the trip form to show (``/api/eee-taxi/drivers/photos/{id}``). Only the ids are read, never a
+    file, and a photo kept as a PDF has no small picture, so it is left out."""
+    found = db.query(Doc.driver_key, Doc.id).filter(Doc.kind == "photo", Doc.proof_type.like("image/%")).all()
+    return {key: doc_id for key, doc_id in found}
+
+
 def missing(kinds: set[str]) -> list[str]:
     """The required documents a driver's file does not have yet, in the page's order."""
     return [key for key in REQUIRED if key not in kinds]

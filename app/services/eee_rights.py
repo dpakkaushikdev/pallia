@@ -171,6 +171,9 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("GET", r"/vehicles/export", ("masters.vehicles", "maint.master"), SEE),
     ("*", r"/vehicles(/import-csv)?", ("masters.vehicles", "maint.master"), EDIT),
     ("GET", r"/drivers/export", ("masters.drivers",), SEE),
+    # A driver's photo (never another document of his file): beside his name in the trip form, the driver master
+    # and the Driver Hiring list.
+    ("GET", rf"/drivers/photos/{_ID}", ("mis.trips", "masters.drivers", "hr.hiring"), SEE),
     ("*", r"/drivers(/sync)?", ("masters.drivers",), EDIT),
     # HR
     ("GET", r"/hr/attendance", ("hr.attendance",), SEE),

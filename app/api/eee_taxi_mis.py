@@ -22,6 +22,7 @@ from app.services.capgemini_rates import (
 from app.services.eee_taxi_challans import Masters
 from app.services.eee_taxi_driver_sync import attendance_today, sync_if_stale
 from app.services.eee_taxi_drivers import get_driver_rows
+from app.services.eee_taxi_hiring import photo_ids
 from app.services.eee_taxi_earnings import read_uber_file, uber_range
 from app.services.eee_taxi_mis import (
     STATUSES, FixList, MasterIndex, MisTrip, copy_for_date, id_key, find_duplicate, list_trips, parse_trip, stamp_closer,
@@ -177,10 +178,12 @@ def _page_version() -> str:
 def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
     """Choices for the trip form: drivers (with today's clock-in from Truein), cabs and companies."""
     sync_if_stale(db)
-    today = attendance_today(db)
+    today, photos = attendance_today(db), photo_ids(db)
     return {
+        # photo: the id of the driver's photo in HR -> Driver Hiring, shown beside his name in the Driver Name list.
         "drivers": [{"name": d.name, "truein_id": d.truein_id, "mobile": d.mobile,
-                     "alternate_mobile": d.alternate_mobile, "status": d.status, "today": today.get(id_key(d.truein_id))}
+                     "alternate_mobile": d.alternate_mobile, "status": d.status, "today": today.get(id_key(d.truein_id)),
+                     "photo": photos.get(id_key(d.truein_id)) if d.truein_id else None}
                     for d in get_driver_rows(db)],
         "cabs": sorted(row.vehicle_no for row in get_vehicle_rows(db)),
         "companies": list(all_companies()), "statuses": list(STATUSES), "zones": list(ZONES),

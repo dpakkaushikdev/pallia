@@ -735,10 +735,27 @@
     #hrHiring .dh-bydoc {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 2px 12px;}
     #hrHiring .dh-bydoc .mis-chip b {font-weight:700;margin-left:2px;}
     #hrHiring .dh-bydoc .mis-chip.on {color:#fff;background:var(--accent);border-color:var(--accent);}
-    #hrHiring .dh-face {flex:none;width:38px;height:38px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
+    /* A driver's photo in a circle, or his initials (eee_faces.js): Driver Hiring, Driver master, the trip form */
+    .drv-face {flex:none;width:38px;height:38px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
       background:var(--accent-soft) center/cover no-repeat;color:var(--accent);font-size:12.5px;font-weight:600;box-shadow:0 0 0 1px var(--border);}
-    #hrHiring .dh-face.has {color:transparent;}
-    #hrHiring .dh-face.none {background:var(--panel);color:var(--muted);box-shadow:none;border:1px dashed var(--border);}
+    .drv-face.sm {width:28px;height:28px;font-size:10.5px;}
+    .drv-face.xs {width:24px;height:24px;font-size:9.5px;}
+    .drv-face.has {color:transparent;}
+    .drv-face.none {background:var(--panel);color:var(--muted);box-shadow:none;border:1px dashed var(--border);}
+    .dm-who {display:flex;align-items:center;gap:8px;white-space:nowrap;}
+    /* The trip form's Driver Name list: the driver master with each driver's photo (eee_mis.js, misDrv*) */
+    .drv-pick {position:relative;}
+    .drv-pick > input {width:100%;}
+    .drv-pick.with-face > input {padding-left:36px;}
+    .drv-pick > .drv-face {position:absolute;left:6px;top:50%;transform:translateY(-50%);pointer-events:none;}
+    .drv-list {position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);max-height:280px;overflow-y:auto;margin:0;padding:4px;list-style:none;
+      background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 28px rgba(15,23,42,.16);}
+    .drv-list li {display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:7px;cursor:pointer;font-size:13.5px;font-weight:500;color:var(--text);}
+    .drv-list li .meta {font-size:12px;font-weight:400;}
+    .drv-list li .drv-in {margin-left:auto;font-size:11px;font-weight:600;color:var(--ok);}
+    .drv-list li[aria-selected="true"], .drv-list li:hover {background:var(--accent-soft);}
+    .drv-list li.drv-empty {cursor:default;color:var(--muted);font-weight:400;}
+    .drv-list li.drv-empty:hover {background:none;}
     #hrHiring a.dh-master {color:inherit;text-decoration:none;border-bottom:1px dotted var(--muted);}
     #hrHiring a.dh-master:hover, #hrHiring a.dh-master:focus-visible {color:var(--accent);border-bottom-color:var(--accent);}
     #dhModal .dh-facts {gap:8px 14px;}
@@ -1617,7 +1634,7 @@
       </div>
       <div class="mis-pager" id="misPagerBottom"></div>
       <datalist id="misZones"></datalist><datalist id="misPackages"></datalist><datalist id="misDriverIds"></datalist>
-      <datalist id="misDriverNames"></datalist><datalist id="misCabs"></datalist>
+      <datalist id="misCabs"></datalist>
       <datalist id="misDispatchers"></datalist>
       <datalist id="misHubs"></datalist><datalist id="misHubIns"></datalist>
       <datalist id="misRemarks"><option value="No Show"><option value="Guard route"><option value="Waiting"></datalist>
@@ -2960,12 +2977,13 @@
   </div>
 </div>
 <script src="/static/eee_documents.js"></script>
-<script src="/static/eee_mis.js?v=20261209-u1"></script>
+<script src="/static/eee_faces.js?v=20261210-1"></script>
+<script src="/static/eee_mis.js?v=20261210-p1"></script>
 <script src="/static/eee_capgemini.js?v=20261208-1"></script>
 <script src="/static/eee_hr_filter.js?v=20261209-1"></script>
 <script src="/static/eee_hr.js?v=20261209-5"></script>
 <script src="/static/eee_hr_attendance.js?v=20261209-h1"></script>
-<script src="/static/eee_hiring.js?v=20261209-h2"></script>
+<script src="/static/eee_hiring.js?v=20261210-p1"></script>
 <script src="/static/eee_challans.js?v=20261204-2"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
 <script src="/static/eee_ops.js?v=20261209-c3"></script>
@@ -7154,7 +7172,8 @@ const DM_SHARE_CHOICES = Array.from({ length: 31 }, (_, i) => String(20 + i));
 const DM_CHOICES = { status: ["Active", "Deactive"], part_time_share: DM_SHARE_CHOICES };
 // With Truein connected the list is a copy of Truein's staff: nobody is added or deleted here, and only
 // the details Truein does not hold can be edited. attendance is today's clock-in per Truein ID.
-let _dm = { saved: [], rows: [], editing: false, password: null, fromTruein: false, attendance: {} };
+// photos: the id of each driver's photo in HR -> Driver Hiring, by Truein ID (the picture is fetched when shown).
+let _dm = { saved: [], rows: [], editing: false, password: null, fromTruein: false, attendance: {}, photos: {} };
 const DM_TRUEIN_FIELDS = ["name", "truein_id", "mobile", "father_name", "email", "status", "department", "date_of_joining", "gender", "shift", "dl_number"];
 const DM_TRUEIN_SECTIONS = [
   ["From Truein (change these in Truein)", DM_TRUEIN_FIELDS],
@@ -7186,7 +7205,7 @@ function dmRender() {
   const query = $("#dmSearch").value.trim().toLowerCase();
   const filters = { status: mstFillFilter("#dmFilterStatus", _dm.rows, "status"), department: mstFillFilter("#dmFilterDepartment", _dm.rows, "department"), branch: mstFillFilter("#dmFilterBranch", _dm.rows, "branch") };
   const heading = key => `<th>${rcEsc(DM_FIELDS[key].replace(/ \(.*\)$/, ""))}</th>` + (key === "status" && _dm.fromTruein ? "<th>Today</th>" : "");
-  const cell = (row, key) => key === "part_time_share" ? `<td>${dmShareCell(row)}</td>` : key === "room_charge" ? `<td>${row.room_charge ? rcEsc(String(row.room_charge)) : ""}</td>` : `<td>${rcEsc(row[key] || "")}</td>` + (key === "status" && _dm.fromTruein ? `<td>${dmToday(row)}</td>` : "");
+  const cell = (row, key) => key === "name" ? `<td><div class="dm-who">${driverFace(row.name, _dm.photos[row.truein_id], "sm")}<span>${rcEsc(row.name || "")}</span></div></td>` : key === "part_time_share" ? `<td>${dmShareCell(row)}</td>` : key === "room_charge" ? `<td>${row.room_charge ? rcEsc(String(row.room_charge)) : ""}</td>` : `<td>${rcEsc(row[key] || "")}</td>` + (key === "status" && _dm.fromTruein ? `<td>${dmToday(row)}</td>` : "");
   // A list copied from Truein has no Delete: the next sync would bring the driver back.
   const actions = index => _dm.fromTruein ? `<td><button class="btn secondary sm" onclick="dmEditRow(${index})">Edit</button></td>` : mstRowActions("dm", index);
   $("#dmTable thead tr").innerHTML = DM_COLUMNS.map(heading).join("") + (_dm.editing ? "<th>Actions</th>" : "");
@@ -7195,6 +7214,7 @@ function dmRender() {
     if (Object.entries(filters).some(([key, value]) => value && (row[key] || "").trim() !== value)) return "";
     return `<tr>${DM_COLUMNS.map(key => cell(row, key)).join("")}${_dm.editing ? actions(index) : ""}</tr>`;
   }).join("") || `<tr><td colspan="${DM_COLUMNS.length + 2}" class="meta">${_dm.rows.length ? "No matching drivers." : "No drivers."}</td></tr>`;
+  facesWatch($("#dmTable tbody"));
   const active = _dm.rows.filter(d => d.status !== "Deactive"), licence = mstExpiry(active, "dl_expiry");
   const free = active.filter(d => d.availability === "Available").length;
   const punches = _dm.rows.map(d => _dm.attendance[d.truein_id]).filter(p => p && p.in), onDuty = punches.filter(p => !p.out).length;
@@ -7217,7 +7237,7 @@ function dmRender() {
 async function dmLoad() {
   try {
     const data = await api("/api/eee-taxi/drivers");
-    _dm = { saved: data.rows, rows: structuredClone(data.rows), editing: false, password: null, fromTruein: !!data.from_truein, attendance: data.attendance || {} };
+    _dm = { saved: data.rows, rows: structuredClone(data.rows), editing: false, password: null, fromTruein: !!data.from_truein, attendance: data.attendance || {}, photos: data.photos || {} };
     _mstHasPassword = data.has_edit_password;
     const checked = data.synced_at ? new Date(data.synced_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "not yet";
     $("#dmMeta").textContent = `${data.rows.length} drivers` + (data.from_truein ? `; copied from Truein, last checked ${checked}` : data.updated_by ? `; last saved by ${data.updated_by}` : "");
