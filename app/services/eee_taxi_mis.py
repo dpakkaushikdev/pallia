@@ -250,7 +250,8 @@ class MisTrip(BaseModel):
         ``awaiting_crew`` is a pipeline booking still to be run: its cab and driver may come later.
         """
         if self.platform:
-            return []
+            # A Rapido day is typed in by hand and needs its cab (the user, 10 Dec 2026); Uber's come from its file.
+            return [COLUMN_LABELS["cab_no"]] if self.company_name == RAPIDO_NAME and not self.cab_no else []
         # A hired driver has no Truein ID: the row says Hired instead.
         keys = [key for key in BOOKING_KEYS if not (self.hired and key == "driver_id")]
         if awaiting_crew:

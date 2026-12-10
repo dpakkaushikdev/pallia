@@ -161,7 +161,7 @@ def _upload(client, headers, dry_run=False, name=UBER_NAME, content=UBER_FILE, d
 def _rapido(**more):
     """A driver's Rapido day, as typed in the MIS's New trip form."""
     return {"date": "2026-11-02", "company_name": "Rapido", "driver_id": "EEED/VK/9001", "trip_fare": "937", "driver_hours": "3.27",
-            "no_of_trips": "4", **more}
+            "no_of_trips": "4", "cab_no": "HR55ZZ0001", **more}
 
 
 def _days(client, headers, company="Uber"):

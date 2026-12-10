@@ -814,7 +814,8 @@ function misFormValues(form) {
 // The booking fields still empty, by their sheet names (none for Uber and Rapido).
 // A pipeline booking may wait for its cab and driver (awaitingCrew): the dispatcher does not know them days ahead.
 function misBookingGaps(v, awaitingCrew) {
-  if (MIS_PLATFORMS.includes(v.company_name)) return [];
+  // A Rapido day needs its cab (the server checks it too); Uber's rows come from its file.
+  if (MIS_PLATFORMS.includes(v.company_name)) return v.company_name === "Rapido" && !v.cab_no ? ["Cab No"] : [];
   return MIS_BOOKING.filter(([key]) => !(key === "driver_id" && v.hired === "Yes") && !(awaitingCrew && MIS_CREW.includes(key)))
     .filter(([key]) => !v[key]).map(([, label]) => label)
     .concat(MIS_MODEL_CLIENTS.includes(v.company_name) && v.hired === "Yes" && !awaitingCrew && !v.vehicle_model ? ["Model Name"] : []);

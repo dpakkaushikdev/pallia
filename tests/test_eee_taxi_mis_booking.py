@@ -33,8 +33,18 @@ def test_opening_a_trip_by_hand_needs_every_booking_field(client, headers):
 
 
 def test_uber_and_rapido_keep_their_short_form(client, headers):
-    day = {"date": "2026-12-09", "company_name": "Rapido", "driver_id": "EEED/VK/9001", "trip_fare": "900"}
+    day = {"date": "2026-12-09", "company_name": "Rapido", "driver_id": "EEED/VK/9001", "trip_fare": "900", "cab_no": "HR55ZZ0001"}
     assert client.post(ENDPOINT, json=day, headers=headers).status_code == 201
+
+
+def test_a_rapido_day_needs_its_cab(client, headers):
+    """The user, 10 Dec 2026: Cab No is compulsory on a Rapido day."""
+    day = {"date": "2026-12-09", "company_name": "Rapido", "driver_id": "EEED/VK/9001", "trip_fare": "900"}
+    missing = client.post(ENDPOINT, json=day, headers=headers)
+    assert missing.status_code == 422 and missing.json()["detail"] == "To open a trip fill in Cab No."
+    assert client.post(ENDPOINT, json=dict(day, cab_no="HR55ZZ0001"), headers=headers).status_code == 201
+    again = client.post(ENDPOINT, json=dict(day, cab_no="HR55ZZ0001"), headers=headers)
+    assert again.status_code == 409 and "already has a Rapido row" in again.json()["detail"]   # one a driver a day
 
 
 def test_older_trips_can_still_be_closed_without_the_booking_fields(client, headers):
@@ -151,7 +161,7 @@ def test_driver_hours_come_from_the_duration_and_are_needed_to_close(client, hea
     assert (trip["trip_duration"], trip["driver_hours"], trip["status"]) == ("00:35", "2", "Closed")   # 35 min up to 1, plus 1
     typed = client.post(ENDPOINT, json=_booked(date="2026-12-09", driver_hours="4", **done), headers=headers).json()
     assert typed["driver_hours"] == "4"
-    day = {"date": "2026-12-09", "company_name": "Rapido", "driver_id": "EEED/VK/9001", "trip_fare": "900"}
+    day = {"date": "2026-12-09", "company_name": "Rapido", "driver_id": "EEED/VK/9001", "trip_fare": "900", "cab_no": "HR55ZZ0001"}
     rapido = client.post(ENDPOINT, json=day, headers=headers).json()
     assert rapido["status"] == "Open" and rapido["missing"] == ["Driver Hours"]
 
