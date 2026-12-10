@@ -286,6 +286,9 @@ def read_quote(body: dict = Body(...), _: User = Depends(_eee_user), db: Session
 def _check_booking(trip: MisTrip, in_pipeline: bool = False) -> None:
     """Every booking field; a pipeline booking still to be run may wait for its cab and driver."""
     waiting = in_pipeline and trip.status == "Open"
+    # Stored as digits (normalize_phone); a driver of the master has the master's mobile (MasterIndex.fill).
+    if trip.driver_contact and len(trip.driver_contact) != 10:
+        raise HTTPException(422, "Driver Cont No must be a 10-digit mobile number.")
     gaps = trip.booking_gaps(awaiting_crew=waiting)
     if not gaps:
         return
@@ -324,8 +327,8 @@ def create(body: dict = Body(...), pipeline: bool = False,
            user: User = Depends(_eee_user), db: Session = Depends(get_db)):
     index = MasterIndex.build(db)
     trip = stamp_closer(index.fill(_rate_card_fare(db, _capgemini_fare(db, _parse(body)))), True, _closer(user))
-    if not trip.dispatcher_name:   # the user, 10 Dec 2026: the trip is booked in the name of whoever creates it
-        trip = trip.model_copy(update={"dispatcher_name": _closer(user)[:120]})
+    # The user, 10 Dec 2026: the trip is booked in the name of whoever creates it, and that cannot be typed over.
+    trip = trip.model_copy(update={"dispatcher_name": _closer(user)[:120]})
     _check_booking(trip, in_pipeline=pipeline)
     conflict = find_duplicate(db, trip)
     if conflict:
@@ -348,6 +351,9 @@ def update(trip_id: str, body: dict = Body(...), user: User = Depends(_eee_user)
     kept = {key: (row.data or {})[key] for key in ("platform_details", "platform_phone") if key in (row.data or {})}
     body = {**kept, **body}
     trip = stamp_closer(index.fill(_rate_card_fare(db, _capgemini_fare(db, _parse(body)))), was_open, _closer(user))
+    booked_by = (row.data or {}).get("dispatcher_name")
+    if booked_by:   # who booked the trip is not changed by an edit (the user, 10 Dec 2026)
+        trip = trip.model_copy(update={"dispatcher_name": booked_by})
     if _held_to_booking(row):
         _check_booking(trip, in_pipeline=bool(row.in_pipeline))
     # A closed duty is not reopened by emptying one of its closing fields (the user, 8 Dec 2026).

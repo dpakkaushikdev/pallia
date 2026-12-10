@@ -266,19 +266,38 @@ def test_a_pipeline_booking_waiting_for_its_cab_and_driver_is_not_under_needs_fi
     assert page["summary"]["need_fixing"] == 1
 
 
-def test_a_new_trip_with_no_dispatcher_is_booked_in_the_name_of_whoever_creates_it(client, headers):
-    # The user, 10 Dec 2026: "Dispatcher name should be auto filled the user who creating the trip".
+def test_the_dispatcher_is_whoever_creates_the_trip_and_cannot_be_changed(client, headers):
+    # The user, 10 Dec 2026: "Dispatcher name should be auto filled the user who creating the trip ... it should
+    # be uneditable".
     with SessionLocal() as db:
         db.query(User).filter(User.email == "mis@test.com").one().full_name = "Sanjay Kumar"
         db.commit()
-
     try:
-        made = client.post(ENDPOINT, json=_booked(dispatcher_name=""), headers=headers)
-        typed = client.post(ENDPOINT, json=_booked(dispatcher_name="Desk Two"), headers=headers)
+        empty = client.post(ENDPOINT, json=_booked(dispatcher_name=""), headers=headers)
+        booking = _booked(dispatcher_name="Desk Two")
+        typed = client.post(ENDPOINT, json=booking, headers=headers)
+        edited = client.put(f"{ENDPOINT}/{typed.json()['id']}", json={**booking, "dispatcher_name": "Someone Else"}, headers=headers)
     finally:
         with SessionLocal() as db:
             db.query(User).filter(User.email == "mis@test.com").one().full_name = None
             db.commit()
 
-    assert made.status_code == 201 and made.json()["dispatcher_name"] == "Sanjay Kumar"
-    assert typed.status_code == 201 and typed.json()["dispatcher_name"] == "Desk Two"   # a name typed is kept
+    assert empty.status_code == 201 and empty.json()["dispatcher_name"] == "Sanjay Kumar"
+    assert typed.status_code == 201 and typed.json()["dispatcher_name"] == "Sanjay Kumar"   # a typed name is not taken
+    assert edited.status_code == 200 and edited.json()["dispatcher_name"] == "Sanjay Kumar"  # nor changed on an edit
+
+
+def test_a_hired_driver_s_contact_is_a_ten_digit_mobile(client, headers):
+    hired = {"hired": "Yes", "driver_id": "", "driver_name": "Outside Driver"}
+
+    short = client.post(ENDPOINT, json=_booked(**hired, driver_contact="12345"), headers=headers)
+    good = client.post(ENDPOINT, json=_booked(**hired, driver_contact="+91 98100 12345"), headers=headers)
+
+    assert short.status_code == 422 and "10-digit" in short.json()["detail"]
+    assert good.status_code == 201 and good.json()["driver_contact"] == "9810012345"
+
+
+def test_an_own_fleet_driver_keeps_the_master_s_mobile_whatever_is_typed(client, headers):
+    made = client.post(ENDPOINT, json=_booked(driver_contact="xcfgsdg"), headers=headers)
+
+    assert made.status_code == 201 and made.json()["driver_contact"] == "9000000001"
