@@ -850,8 +850,8 @@
     .ue-tag.ue-rapido {background:#fff4cc;color:#7a5600;}
     #uePane tr.hr-flag td:first-child {box-shadow:inset 3px 0 0 var(--warn-line);}
     #uePane .ch-table td {vertical-align:middle;}
-    .ue-day {display:flex;align-items:center;gap:10px;margin:0 0 12px;font-size:13px;font-weight:600;color:var(--muted);}
-    .ue-day input {width:170px;}
+    .ue-day {margin:0 0 10px;font-size:14px;}
+    .ue-day b {font-size:16px;color:var(--text);}
     .dr-table th, .dr-table td {padding:7px 9px;font-size:12.5px;white-space:nowrap;}
     .dr-table thead th {white-space:normal;min-width:64px;line-height:1.25;vertical-align:bottom;}
     .dr-table thead th:nth-child(2) {min-width:150px;}
@@ -2839,7 +2839,6 @@
 <div id="ueUploadModal" class="modal-backdrop hidden" onclick="misUberClose()">
   <div class="modal ch-modal" role="dialog" aria-modal="true" aria-labelledby="ueUploadTitle" onclick="event.stopPropagation()">
     <h3 id="ueUploadTitle">Check before adding</h3>
-    <label class="ue-day">Date of the trips<input type="date" id="ueUploadDay" onchange="misUberDay()" required /></label>
     <div id="ueUploadBody"></div>
     <div class="modal-actions">
       <button class="btn secondary" id="ueUploadClose" onclick="misUberClose()">Close</button>

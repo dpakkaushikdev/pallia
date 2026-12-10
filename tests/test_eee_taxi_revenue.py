@@ -223,16 +223,16 @@ def test_a_driver_saved_before_the_master_had_him_is_one_row_once_the_master_doe
 def test_a_file_that_is_not_one_day_of_uber_is_refused(client):
     headers = _headers(client)
 
-    week = _upload(client, headers, name="20261101-20261108-driver_performance.csv", day="2026-11-01")
+    week = _upload(client, headers, name="20261101-20261108-driver_performance.csv")
+    three = _upload(client, headers, name="20261101-20261103-driver_performance.csv")
     no_name = _upload(client, headers, name="performance.csv")
-    no_day = _upload(client, headers, day="")
 
     assert week.status_code == 400 and "01 Nov 2026 to 08 Nov 2026" in week.json()["detail"]
+    assert three.status_code == 400 and "several days" in three.json()["detail"]
     assert no_name.status_code == 400 and "has no dates" in no_name.json()["detail"]
-    assert no_day.status_code == 400 and "Choose the date" in no_day.json()["detail"]
     assert _upload(client, headers, name="notes.pdf").status_code == 400
     assert _upload(client, headers, content=b"Name,Amount\nA,1\n").status_code == 400
-    assert _upload(client, headers, name="29990101-29990101-driver_performance.csv", day="2999-01-01").status_code == 400
+    assert _upload(client, headers, name="29990101-29990102-driver_performance.csv").status_code == 400
     assert _upload(client, headers, content=UBER_HEAD.encode()).status_code == 400   # nobody online
     odd = _upload(client, headers, content=UBER_FILE.replace(b"785.87", b"Rs 785"))
     assert odd.status_code == 400 and "Row 2" in odd.json()["detail"] and "not a number" in odd.json()["detail"]
@@ -453,25 +453,46 @@ def test_platform_cash_is_moved_into_cash_to_be_collected_once():
     assert moved_cash("Uber", uber) is None and moved_cash("Rapido", rapido) is None
 
 
-def test_the_date_is_chosen_by_the_user_and_the_files_name_must_agree_with_it(client):
-    """The user, 9 Dec 2026. A file named 7 Dec to 8 Dec was read as the 7th alone, though it held the 8th's early
-    trips too, and those were counted on both days. The file has no dates inside and no trip ids, so: the user
-    chooses the date, the name must be for that one day, and the day must be over."""
+def test_the_day_of_the_files_name_must_be_over(client):
+    """The user, 10 Dec 2026: the first date of the name is the day of the trips (a day's file ends at 4 am the next
+    morning, so it is named that day to the next). The day must be over; nothing is saved by a refused file."""
     from datetime import timedelta
 
     from app.services.eee_taxi_mis_query import ist_today
 
     headers = _headers(client)
-    two_days = _upload(client, headers, name="20261102-20261103-driver_performance-Test_Company.csv")
-    other_day = _upload(client, headers, day="2026-11-03")
     today = ist_today()
-    not_over = _upload(client, headers, name=f"{today:%Y%m%d}-{today:%Y%m%d}-driver_performance.csv", day=today.isoformat())
-    yesterday = today - timedelta(days=1)
-    over = _upload(client, headers, name=f"{yesterday:%Y%m%d}-{yesterday:%Y%m%d}-driver_performance.csv", day=yesterday.isoformat(), dry_run=True)
+    tomorrow, yesterday = today + timedelta(days=1), today - timedelta(days=1)
+    not_over = _upload(client, headers, name=f"{today:%Y%m%d}-{tomorrow:%Y%m%d}-driver_performance.csv")
+    over = _upload(client, headers, name=f"{yesterday:%Y%m%d}-{today:%Y%m%d}-driver_performance.csv", dry_run=True)
 
-    assert two_days.status_code == 400 and "02 Nov 2026 to 03 Nov 2026" in two_days.json()["detail"]
-    assert "both the start and the end date" in two_days.json()["detail"]
-    assert other_day.status_code == 400 and "You chose 03 Nov 2026, but the file's name says 02 Nov 2026" in other_day.json()["detail"]
     assert not_over.status_code == 400 and "is not over yet" in not_over.json()["detail"]
     assert over.status_code == 200 and over.json()["day"] == yesterday.isoformat()
-    assert _days(client, headers) == {}   # nothing was saved by any of them
+    assert _days(client, headers) == {}
+
+
+def test_ubers_day_is_the_first_date_of_the_files_name_and_no_date_is_asked(client):
+    headers = _headers(client)
+
+    check = _upload(client, headers, dry_run=True, name="20261102-20261103-driver_performance-Test_Company.csv", day="").json()
+
+    assert (check["day"], check["added"]) == ("2026-11-02", 2)   # the 2nd's trips, those up to 4 am on the 3rd included
+
+
+def test_a_file_with_the_same_figures_as_one_of_the_two_days_before_is_refused(client):
+    headers = _headers(client)
+    _upload(client, headers)   # the 2nd
+
+    next_day = _upload(client, headers, dry_run=True, name="20261103-20261104-driver_performance.csv")
+    two_on = _upload(client, headers, dry_run=True, name="20261104-20261105-driver_performance.csv")
+    three_on = _upload(client, headers, dry_run=True, name="20261105-20261106-driver_performance.csv")
+    changed = _upload(client, headers, dry_run=True, name="20261103-20261104-driver_performance.csv",
+                      content=UBER_FILE.replace(b"785.87", b"800.00"))
+    same_day = _upload(client, headers)
+
+    assert next_day.status_code == 409 and "02 Nov 2026" in next_day.json()["detail"]
+    assert "TEST DRIVER" in next_day.json()["detail"] and "2 of the file's drivers" in next_day.json()["detail"]
+    assert two_on.status_code == 409
+    assert three_on.status_code == 200   # only the two days before are checked
+    assert changed.status_code == 409 and "1 of the file's drivers" in changed.json()["detail"]   # SOMEONE is still the same
+    assert same_day.status_code == 200 and same_day.json()["same"] == 2   # the day itself again is an update, as before

@@ -8,7 +8,7 @@ the client. A driver has one row a day on each platform.
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -79,6 +79,37 @@ def day_values(item: Found, driver_id: str, name: str, masters: Masters) -> dict
     if details:
         values["platform_details"] = details
     return values
+
+
+REPEAT_DAYS = 2   # an upload is checked against the rows of this many days before its own (the user, 10 Dec 2026)
+FIGURES = ("trip_fare", "driver_hours", "no_of_trips", MIS_CASH, "platform_details")
+
+
+def repeated_rows(db: Session, items: list[Found], masters: Masters) -> list[str]:
+    """The file's drivers whose every figure (earnings, hours, rides, cash and Uber's other columns) is exactly
+    that of their row on one of the two days before: the sign of an earlier day's file uploaded again."""
+    days = {item.day for item in items}
+    if not days:
+        return []
+    earliest, latest = min(days) - timedelta(days=REPEAT_DAYS), max(days) - timedelta(days=1)
+    before: dict[tuple, list[Trip]] = defaultdict(list)
+    for row in db.query(Trip).filter(Trip.company_name.in_(PLATFORMS), Trip.trip_date >= earliest, Trip.trip_date <= latest):
+        before[(row.company_name, row.trip_date)].append(row)
+    found = []
+    for item in items:
+        driver_id, name = place(masters, item.driver_id, item.name, item.phone)
+        new = parse_trip(day_values(item, driver_id, name, masters)).model_dump()
+        for back in range(1, REPEAT_DAYS + 1):
+            day = item.day - timedelta(days=back)
+            for row in before[(PLATFORM_NAMES[item.platform], day)]:
+                old = MisTrip(**row.data).model_dump()
+                if same_driver(row.data or {}, new) and all(new.get(key) == old.get(key) for key in FIGURES):
+                    found.append(f"{name or item.phone} (as on {day:%d %b %Y})")
+                    break
+            else:
+                continue
+            break
+    return found
 
 
 def save_days(db: Session, items: list[Found], masters: Masters, editor: str, source: str) -> dict:

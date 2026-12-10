@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -30,7 +30,7 @@ from app.services.eee_taxi_mis import (
 from app.services.eee_taxi_mis_fares import P2P, RATE_CLIENTS, RENTAL, package_choices, quote, rental_package_fares
 from app.services.eee_taxi_mis_excel import build_mis_workbook, parse_mmt_export
 from app.services.eee_taxi_mis_mongodb import COMPANY as MONGODB, merge_file_values, parse_mongodb_report
-from app.services.eee_taxi_mis_platforms import find_platform_day, save_days
+from app.services.eee_taxi_mis_platforms import find_platform_day, repeated_rows, save_days
 from app.services.eee_taxi_mis_query import TripFilter, dashboard, grouped, ist_today, list_page, view_total
 from app.services.eee_taxi_mis_zones import (
     OTHERS, ZONES, all_companies, canonical_company, new_company_name, set_added_companies,
@@ -484,31 +484,25 @@ def upload_mongodb(file: UploadFile = File(...), dispatcher_name: str = Form("",
             "first_date": min(dates, default=None), "last_date": max(dates, default=None)}
 
 
-def _uber_day(day: str, filename: str) -> date:
-    """The day an Uber file is for: the one the user chose, which the file's name must agree with."""
-    if not day:
-        raise HTTPException(400, "Choose the date this file is for.")
-    try:
-        the_day = date.fromisoformat(day)
-    except ValueError as exc:
-        raise HTTPException(400, "The date is not a date.") from exc
-    said = f"{the_day:%d %b %Y}"
+def _uber_day(filename: str) -> date:
+    """The day an Uber file is for: the first date of its name (the user, 10 Dec 2026).
+
+    Uber's day runs into the small hours of the next one, so '20261209-20261210-driver_performance-...' is the trips
+    of 9 Dec (those up to 4 am on the 10th included). A name that spans more than that holds several days added
+    together and is refused.
+    """
     named = uber_range(filename)
     if named is None:
-        raise HTTPException(400, "This file's name has no dates, so the date cannot be checked against it. Upload the file "
-                                 "as Uber named it, for example 20261207-20261207-driver_performance-....csv.")
+        raise HTTPException(400, "This file's name has no dates, so the day of its trips is not known. Upload the file "
+                                 "as Uber named it, for example 20261209-20261210-driver_performance-....csv.")
     first, last = named
-    if first != last:
-        raise HTTPException(400, f"This file's name says {first:%d %b %Y} to {last:%d %b %Y}: it holds the trips of those days "
-                                 f"added together, so {said} alone cannot be taken from it. In Uber's portal choose "
-                                 f"{said} as both the start and the end date, and upload that file.")
-    if first != the_day:
-        raise HTTPException(400, f"You chose {said}, but the file's name says {first:%d %b %Y}. Check the date and the file.")
-    if the_day > ist_today():
-        raise HTTPException(400, "That date is still to come.")
-    if the_day == ist_today():
-        raise HTTPException(400, f"{said} is not over yet. Uber's file is complete only once the day has ended: upload it tomorrow.")
-    return the_day
+    if (last - first).days > 1:
+        raise HTTPException(400, f"This file's name says {first:%d %b %Y} to {last:%d %b %Y}: it holds the trips of several "
+                                 f"days added together. Download one day from Uber's portal, for example "
+                                 f"{first:%Y%m%d}-{first + timedelta(days=1):%Y%m%d}, and upload that file.")
+    if first >= ist_today():
+        raise HTTPException(400, f"{first:%d %b %Y} is not over yet. Uber's file is complete only once the day has ended.")
+    return first
 
 
 @router.post("/upload-uber")
@@ -516,9 +510,10 @@ def upload_uber(file: UploadFile = File(...), day: str = Form(""), dry_run: bool
                 user: User = Depends(_eee_user), db: Session = Depends(get_db)):
     """Puts one day of Uber's driver performance file in the MIS: one row a driver, with Uber as the client.
 
-    The file has no dates inside, so the day is chosen by the user and checked against the file's name, which
-    must be for that one day (the user, 9 Dec 2026): both must agree. The same day again updates the rows
-    already there and removes nothing. ``dry_run`` reads the file and reports what would happen.
+    The file has no dates inside: the day is the first date of its name (``_uber_day``; ``day`` is no longer
+    asked and is ignored). A file whose rows repeat those of the two days before is refused as the same file
+    uploaded again (``repeated_rows``). The same day again updates the rows already there and removes nothing.
+    ``dry_run`` reads the file and reports what would happen.
     """
     name = file.filename or ""
     if not name.lower().endswith((".csv", ".xlsx")):
@@ -526,7 +521,7 @@ def upload_uber(file: UploadFile = File(...), day: str = Form(""), dry_run: bool
     content = file.file.read(MAX_UBER_BYTES + 1)
     if len(content) > MAX_UBER_BYTES:
         raise HTTPException(413, "That file is larger than 2 MB.")
-    the_day = _uber_day(day, name)
+    the_day = _uber_day(name)
     try:
         found = read_uber_file(content, name, the_day)
     except ValueError as exc:
@@ -536,6 +531,13 @@ def upload_uber(file: UploadFile = File(...), day: str = Form(""), dry_run: bool
     if not found:
         raise HTTPException(400, "No driver in this file was online.")
     sync_if_stale(db)
-    report = save_days(db, found, Masters.build(db), user.email, "uber_upload")
+    masters = Masters.build(db)
+    repeated = repeated_rows(db, found, masters)
+    if repeated:
+        shown = "; ".join(repeated[:8]) + (f"; and {len(repeated) - 8} more" if len(repeated) > 8 else "")
+        raise HTTPException(409, f"{len(repeated)} of the file's drivers have exactly the same figures as on a day before, "
+                                 f"so this looks like an earlier day's file uploaded again: {shown}. Check that it is the "
+                                 f"file of {the_day:%d %b %Y}.")
+    report = save_days(db, found, masters, user.email, "uber_upload")
     db.rollback() if dry_run else db.commit()
     return {**report, "dry_run": dry_run, "day": the_day.isoformat()}

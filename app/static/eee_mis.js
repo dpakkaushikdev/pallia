@@ -636,40 +636,31 @@ async function misUpload(input, kind = "mmt") {
   finally { button.disabled = false; button.textContent = buttonText; }
 }
 // ── Uber's "driver performance" file: one day, one MIS row a driver. Checked first, added on confirming. ──
-function misUberSend(file, day, dryRun) {
+function misUberSend(file, dryRun) {
   const form = new FormData();
   form.append("file", file);
-  form.append("day", day || "");
   form.append("dry_run", dryRun ? "true" : "false");
   return api("/api/eee-taxi/mis/upload-uber", { method: "POST", body: form });
 }
+// The day is the first date of the file's name (the user, 10 Dec 2026): 20261209-20261210 is the trips of 9 Dec,
+// those up to 4 am on the 10th included. The file is checked at once; nothing is added until Add is clicked.
 async function misUberPicked(input) {
   const file = input.files[0];
   input.value = "";
   if (!file) return;
   if (!/\.(csv|xlsx)$/i.test(file.name)) { misMessage("Uber file: upload Uber's driver performance file (.csv or .xlsx)."); return; }
-  misUberAskDay(file);   // the date is always chosen by hand, then checked against the file's name (the user, 9 Dec 2026)
-}
-function misUberLastDay() {   // yesterday, IST: the last day that is over
-  const day = new Date(misIstToday() + "T00:00:00Z");
-  day.setUTCDate(day.getUTCDate() - 1);
-  return day.toISOString().slice(0, 10);
-}
-function misUberAskDay(file) {
   _mis.uberFile = file;
-  $("#ueUploadTitle").textContent = "Which day is this file for?";
-  $("#ueUploadBody").innerHTML = `<p class="meta">Choose the date of the trips. Uber's file has no dates inside, so the date is checked against the file's name, which must be for that one day: <b>${rcEsc(file.name)}</b></p>`;
-  $("#ueUploadDay").value = "";
-  $("#ueUploadDay").max = misUberLastDay();
-  $("#ueUploadDay").disabled = false;
+  _mis.uberDay = "";
+  $("#ueUploadTitle").textContent = "Checking the file";
+  $("#ueUploadBody").innerHTML = `<p class="meta">Reading <b>${rcEsc(file.name)}</b>…</p>`;
   $("#ueUploadAdd").classList.add("hidden");
   $("#ueUploadModal").classList.remove("hidden");
-  $("#ueUploadDay").focus();
-}
-async function misUberDay() {   // the day was chosen: the file is checked for that day
-  if (!_mis.uberFile || !$("#ueUploadDay").value) return;
-  try { misUberReport(await misUberSend(_mis.uberFile, $("#ueUploadDay").value, true), _mis.uberFile); }
-  catch (error) { $("#ueUploadBody").innerHTML = `<p class="ch-error" role="alert">${rcEsc(error.message)}</p>`; $("#ueUploadAdd").classList.add("hidden"); }
+  try { misUberReport(await misUberSend(file, true), file); }
+  catch (error) {
+    $("#ueUploadTitle").textContent = "This file cannot be added";
+    $("#ueUploadBody").innerHTML = `<p class="meta">${rcEsc(file.name)}</p><p class="ch-error" role="alert">${rcEsc(error.message)}</p>`;
+    _mis.uberFile = null;
+  }
 }
 function misUberReport(report, file) {
   _mis.uberFile = report.dry_run ? file : null;
@@ -682,12 +673,11 @@ function misUberReport(report, file) {
     ["Driver not found in the driver master", report.not_in_master.length],
   ];
   $("#ueUploadTitle").textContent = report.dry_run ? "Check before adding" : "Uber added to the MIS";
-  $("#ueUploadBody").innerHTML = `<p class="meta">One MIS row a driver for the day, with Uber as the client: Trip Fare is the day's earnings, Driver Hours the hours online, No of Trips the rides, and Cash to be Collected the cash Uber says the driver took.</p>
+  _mis.uberDay = report.day;
+  $("#ueUploadBody").innerHTML = `<p class="ue-day">Trips of <b>${misDmy(report.day)}</b> <span class="meta">(the first date of the file's name; trips up to 4 am the next morning count on this day)</span></p>
+    <p class="meta">One MIS row a driver for the day, with Uber as the client: Trip Fare is the day's earnings, Driver Hours the hours online, No of Trips the rides, and Cash to be Collected the cash Uber says the driver took.</p>
     <ul class="ch-report">${lines.map(([label, value]) => `<li><span>${label}</span><b>${rcEsc(String(value))}</b></li>`).join("")}</ul>`
     + (report.not_in_master.length ? `<p class="meta">Not in the driver master (matched by phone): ${rcEsc(report.not_in_master.join(", "))}. They are still added, without a Driver ID, and show under Needs fixing.</p>` : "");
-  $("#ueUploadDay").value = report.day;
-  $("#ueUploadDay").max = misUberLastDay();
-  $("#ueUploadDay").disabled = !report.dry_run;
   $("#ueUploadAdd").classList.toggle("hidden", !report.dry_run || !(report.added + report.updated));
   $("#ueUploadAdd").textContent = `Add for ${misDmy(report.day)}`;
   $("#ueUploadModal").classList.remove("hidden");
@@ -697,7 +687,7 @@ async function misUberAdd() {
   if (!_mis.uberFile) return;
   $("#ueUploadAdd").disabled = true;
   try {
-    const report = await misUberSend(_mis.uberFile, $("#ueUploadDay").value, false);
+    const report = await misUberSend(_mis.uberFile, false);
     // Move the filters so the day's Uber rows are on screen.
     misUseDates(!_mis.from || report.day < _mis.from ? report.day : _mis.from, _mis.to && report.day > _mis.to ? report.day : _mis.to);
     if (!["", "Uber"].includes($("#misCompany").value)) $("#misCompany").value = "";
