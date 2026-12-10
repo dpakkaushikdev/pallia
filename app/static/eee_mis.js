@@ -877,11 +877,11 @@ function misPackageControl(form, v) {
   current.replaceWith(next);
   misDecathlonPackage(form, v, choices);
 }
-// The Decathlon package of a rental's kms (the user, 10 Dec 2026): under 60 km 4/40, 60 to 79 km 6/60, 80 to 120 km
-// 8/80; above 120 km none ("" = the dispatcher picks). The bands come from the server (decathlon_rates.AUTO_BANDS).
+// The Decathlon package of a rental's kms (the user, 10 Dec 2026): under 60 km 4/40, 60 to 79 6/60, 80 to 99 8/80,
+// 100 to 119 10/100, 120 and over 12/120. The bands come from the server (decathlon_rates.AUTO_BANDS).
 function misDecathlonAuto(v, choices) {
   const rule = misModelLists(MIS_DECATHLON).auto_package, kms = Number(v.total_kms);
-  if (!rule || v.total_kms === "" || v.total_kms === undefined || !Number.isFinite(kms) || kms > rule.max_km) return "";
+  if (!rule || v.total_kms === "" || v.total_kms === undefined || !Number.isFinite(kms) || kms < 0) return "";
   const band = rule.bands.filter(([from]) => kms >= from).pop();
   const pick = band && choices.find(c => c.kms === band[1]);
   return pick ? String(pick.fare) : "";
@@ -894,9 +894,8 @@ function misDecathlonPackage(form, v, choices) {
   const auto = misDecathlonAuto(v, choices);
   if (pack.dataset.auto === undefined) pack.dataset.auto = !pack.value || pack.value === auto ? "1" : "0";
   if (pack.dataset.auto === "1") pack.value = auto;
-  const rule = misModelLists(MIS_DECATHLON).auto_package || { max_km: 120 };
   misHint(form, "package", pack.dataset.auto === "0" ? "Picked by hand" : auto ? "From the kms. Change it if needed."
-    : v.total_kms ? `Above ${rule.max_km} km: choose the package` : "Picked from the Total kms", !!pack.value);
+    : "Picked from the Total kms", !!pack.value || !v.total_kms);
 }
 // The client's lists for its Model Name: Dalmia's vehicle types, Decathlon's Sedan and SUV.
 function misModelLists(client) {

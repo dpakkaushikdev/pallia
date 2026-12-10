@@ -53,17 +53,18 @@ def test_a_rental_is_billed_on_the_package_picked(package, kms, minutes, fare):
     assert (got.fare, got.base) == (fare, package)
 
 
-@pytest.mark.parametrize("kms, package_kms", [("0", 40), ("59.9", 40), ("60", 60), ("79", 60), ("80", 80), ("120", 80),
-                                               ("120.5", None)])
+@pytest.mark.parametrize("kms, package_kms", [("0", 40), ("59.9", 40), ("60", 60), ("79", 60), ("80", 80), ("99.5", 80),
+                                               ("100", 100), ("119", 100), ("120", 120), ("200", 120)])
 def test_the_package_is_picked_by_the_kms(kms, package_kms):
-    """The user, 10 Dec 2026: under 60 km 4/40, 60 to 79 km 6/60, 80 to 120 km 8/80."""
+    """The user, 10 Dec 2026: under 60 km 4/40, 60 to 79 6/60, 80 to 99 8/80, 100 to 119 10/100, 120 and over 12/120."""
     assert auto_package_kms(Decimal(kms)) == package_kms
 
 
 def test_a_rental_with_no_package_picked_takes_the_one_of_its_kms():
     assert rental(DecathlonRates(), "Sedan", None, Decimal(64), 200, False).base == 1300
     assert rental(DecathlonRates(), "Sedan", Decimal(600), Decimal(45), 200, False).base == 900   # 600 is no package
-    assert rental(DecathlonRates(), "Sedan", None, Decimal(130), 200, False) == "Above 120 km: choose the Sedan rental package."
+    over = rental(DecathlonRates(), "Sedan", None, Decimal(130), 200, False)
+    assert (over.base, over.extra_km, over.fare) == (2750, 150, 2900)     # 12/120 and 10 extra km x 15
 
 
 @pytest.mark.parametrize("start, minutes, night", [(22 * 60 + 30, 40, True), (22 * 60, 59, False), (23 * 60, 0, True),
@@ -108,7 +109,6 @@ def test_decathlon_trips_get_the_card_fare(client, headers, values, fare, packag
     ({"trip_type": "Airport Transfer", "pickup_zone": "Gurgaon", "drop_zone": "Delhi"}, "Airport at one end"),
     ({"trip_type": "Airport Transfer", "pickup_zone": "Bahadurgarh", "drop_zone": "Airport"}, "no airport fare for Bahadurgarh"),
     ({"trip_type": "Rental", "drop_time": ""}, "Needs Pick up Time"),
-    ({"trip_type": "Rental", "drop_time": "15:00", "total_kms": "130"}, "Above 120 km: choose the Sedan rental package"),
 ])
 def test_no_fare_when_the_card_has_none(client, headers, values, says):
     body = _decathlon(**{"drop_time": "11:00", "total_kms": "30", **values})

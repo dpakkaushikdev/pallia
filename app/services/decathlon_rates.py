@@ -6,8 +6,8 @@ Three kinds of duty (Trip Type):
   the last slab's fare plus the extra km rate for each km over (the team billed 62 km as 900 + 7 x 15).
 * Airport Transfer: a fixed fare by the location of the end that is not the Airport (Gurgaon, Noida, Faridabad, Delhi).
 * Rental: 4/40 to 12/120 packages. The package is picked by the kms (the user, 10 Dec 2026): under 60 km 4/40, 60 to
-  79 km 6/60, 80 to 120 km 8/80; the dispatcher may pick another, and above 120 km picks it. It is billed with its extra
-  km and extra hours (each hour begun counts in full).
+  79 km 6/60, 80 to 99 km 8/80, 100 to 119 km 10/100, 120 km and over 12/120 (extra km beyond); the dispatcher may
+  pick another. It is billed with its extra km and extra hours (each hour begun counts in full).
 The night charge is added once to any of the three when the trip runs into 11 pm to 5 am.
 Outstation (minimum km a day, per km, night, outstation charge) is kept on the card for later: it is typed by hand.
 
@@ -42,8 +42,8 @@ ZONE_LOCATIONS = {"Gurgaon": "Gurgaon", "Gr Gurgaon": "Gurgaon", "Noida": "Noida
 STORES = ("Vasant Kunj", "Huda City Center", "Mall Of India", "Select City", "Dwarka City",
           "Decathlon Greater Noida", "Decathlon Warehouse")
 NIGHT_FROM, NIGHT_TO = 23 * 60, 5 * 60
-# A rental's package by its Total kms: from this many km on, the package of this many km (AUTO_MAX_KM included).
-AUTO_BANDS, AUTO_MAX_KM = ((0, 40), (60, 60), (80, 80)), 120   # the MIS column "Night Charge 11pm to 5am"
+# A rental's package by its Total kms: from this many km on, the package of this many km.
+AUTO_BANDS = ((0, 40), (60, 60), (80, 80), (100, 100), (120, 120))   # the MIS column "Night Charge 11pm to 5am"
 
 Fare = Optional[Annotated[Decimal, Field(gt=0, le=100000, decimal_places=2)]]
 Rate = Optional[Annotated[Decimal, Field(ge=0, le=10000, decimal_places=2)]]
@@ -228,10 +228,8 @@ def airport_transfer(rates: DecathlonRates, name: str, pickup_zone: str, drop_zo
     return DecathlonFare(base + charge, base, f"Decathlon {name} airport transfer, {location}", night=charge)
 
 
-def auto_package_kms(kms: Decimal) -> int | None:
-    """The kms of the package a rental of ``kms`` is put on; None above AUTO_MAX_KM (the dispatcher picks it)."""
-    if kms > AUTO_MAX_KM:
-        return None
+def auto_package_kms(kms: Decimal) -> int:
+    """The kms of the package a rental of ``kms`` is put on."""
     return [package_kms for from_km, package_kms in AUTO_BANDS if kms >= from_km][-1]
 
 
@@ -247,7 +245,7 @@ def rental(rates: DecathlonRates, name: str, package_fare: Decimal | None, kms: 
     chosen = (next((p for p in packages if p[2] == package_fare), None)
               or next((p for p in packages if p[1] == by_kms), None))
     if chosen is None:
-        return f"Above {AUTO_MAX_KM} km: choose the {name} rental package."
+        return f"Choose the {name} rental package."
     hours, package_kms, fare = chosen
     extra_km = _money(max(Decimal(0), kms - package_kms) * km_rate)
     extra_hours = -(-max(0, minutes - hours * 60) // 60)      # each hour begun counts in full

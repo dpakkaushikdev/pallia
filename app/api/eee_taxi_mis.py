@@ -24,7 +24,7 @@ from app.services.dalmia_rates import (
     LOCATIONS as DALMIA_LOCATIONS, VEHICLES as DALMIA_VEHICLES, ZONE_LOCATIONS, DalmiaRates, dalmia_rate_response, save_dalmia_rates,
 )
 from app.services.decathlon_rates import (
-    AUTO_BANDS, AUTO_MAX_KM, CLASSES as DECATHLON_CLASSES, STORES as DECATHLON_STORES, DecathlonRates, decathlon_rate_response, save_decathlon_rates,
+    AUTO_BANDS, CLASSES as DECATHLON_CLASSES, STORES as DECATHLON_STORES, DecathlonRates, decathlon_rate_response, save_decathlon_rates,
 )
 from app.services.eee_taxi_challans import Masters
 from app.services.eee_taxi_driver_sync import attendance_today, sync_if_stale
@@ -215,7 +215,7 @@ def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
                    "zone_locations": ZONE_LOCATIONS},
         # Decathlon: Sedan or SUV (an own cab's from the master), and the stores a duty starts from (Hub Out).
         "decathlon": {"vehicles": list(DECATHLON_CLASSES), "cab_models": cab_models(db, DECATHLON),
-                      "stores": list(DECATHLON_STORES), "auto_package": {"bands": AUTO_BANDS, "max_km": AUTO_MAX_KM}},
+                      "stores": list(DECATHLON_STORES), "auto_package": {"bands": AUTO_BANDS}},
         "trip_types": TRIP_TYPES_BY_CLIENT, "hub_to_hub": {"note": HUB_TO_HUB, "clients": list(HUB_TO_HUB_CLIENTS)},
         "page_version": _page_version(),
     }
