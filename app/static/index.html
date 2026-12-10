@@ -738,6 +738,7 @@
     /* A driver's photo in a circle, or his initials (eee_faces.js): Driver Hiring, Driver master, the trip form */
     .drv-face {flex:none;width:38px;height:38px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
       background:var(--accent-soft) center/cover no-repeat;color:var(--accent);font-size:12.5px;font-weight:600;box-shadow:0 0 0 1px var(--border);}
+    .drv-face.lg {width:56px;height:56px;font-size:16px;}
     .drv-face.sm {width:28px;height:28px;font-size:10.5px;}
     .drv-face.xs {width:24px;height:24px;font-size:9.5px;}
     .drv-face.has {color:transparent;}
@@ -748,7 +749,7 @@
     .drv-pick > input {width:100%;}
     .drv-pick.with-face > input {padding-left:36px;}
     .drv-pick > .drv-face {position:absolute;left:6px;top:50%;transform:translateY(-50%);pointer-events:none;}
-    .drv-list {position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);max-height:280px;overflow-y:auto;margin:0;padding:4px;list-style:none;
+    .drv-list {position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);max-height:360px;overflow-y:auto;margin:0;padding:4px;list-style:none;
       background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 28px rgba(15,23,42,.16);}
     .drv-list li {display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:7px;cursor:pointer;font-size:13.5px;font-weight:500;color:var(--text);}
     .drv-list li .meta {font-size:12px;font-weight:400;}
@@ -2978,7 +2979,7 @@
 </div>
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_faces.js?v=20261210-1"></script>
-<script src="/static/eee_mis.js?v=20261210-p1"></script>
+<script src="/static/eee_mis.js?v=20261210-p2"></script>
 <script src="/static/eee_capgemini.js?v=20261208-1"></script>
 <script src="/static/eee_hr_filter.js?v=20261209-1"></script>
 <script src="/static/eee_hr.js?v=20261209-5"></script>

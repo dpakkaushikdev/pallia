@@ -1003,7 +1003,7 @@ function misDriverPick(form) {
     if (hired() || !_mis.lookups) { close(); return; }
     const found = misDriverChoices(input.value);
     shown = found.slice(0, MIS_DRIVERS_SHOWN);
-    list.innerHTML = shown.map((d, i) => `<li role="option" id="misDrv${i}" data-i="${i}" aria-selected="false">${driverFace(d.name, d.photo, "sm")}
+    list.innerHTML = shown.map((d, i) => `<li role="option" id="misDrv${i}" data-i="${i}" aria-selected="false">${driverFace(d.name, d.photo, "lg")}
         <span>${rcEsc(d.name)}<br><span class="meta">${rcEsc(d.truein_id || "No Truein ID")}</span></span>${misOnDuty(d) ? '<span class="drv-in">In</span>' : ""}</li>`).join("")
       + (found.length > shown.length ? `<li class="drv-empty">${found.length - shown.length} more: type more of the name</li>` : "")
       || '<li class="drv-empty">No driver of the master has that name</li>';

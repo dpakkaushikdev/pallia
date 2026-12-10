@@ -16,7 +16,7 @@ function faceInitials(name) {
   return words.slice(0, 2).map(word => word[0].toUpperCase()).join("") || "?";
 }
 
-// size: "" (38px, the Driver Hiring list), "sm" (28px) or "xs" (24px).
+// size: "" (38px, the Driver Hiring list), "lg" (56px, the trip form's Driver Name list), "sm" (28px) or "xs" (24px).
 function driverFace(name, photoId, size = "") {
   const sized = size ? ` ${size}` : "";
   const initials = faceEsc(faceInitials(name));
