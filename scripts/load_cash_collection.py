@@ -3,6 +3,7 @@
     python -m scripts.load_cash_collection "C:\\path\\Appsheet.xlsx"            # check only: nothing is saved
     python -m scripts.load_cash_collection "C:\\path\\Appsheet.xlsx" --write    # save
     ... --map <AppSheet Driver ID>=<Truein ID>   # place by hand a driver AppSheet's own ID and mobile do not (repeatable)
+    ... --from 2026-12-06 --to 2026-12-10         # only the rows of these dates (both included)
 
 A driver is found by AppSheet's Truein ID; where that is mistyped, by the same mobile under the same name.
 
@@ -118,8 +119,16 @@ def read_rows(path: str, drivers, mapped: dict[str, str] | None = None) -> tuple
 
 def main(argv: list[str]) -> int:
     mapped, paths, args = dict(KNOWN_DRIVERS), [], iter(argv)
+    first = last = None
     for arg in args:
-        if arg == "--map":
+        if arg in ("--from", "--to"):
+            try:
+                day = date.fromisoformat(next(args, ""))
+            except ValueError:
+                sys.stdout.write(f"{arg} takes a date like 2026-12-06\n")
+                return 2
+            first, last = (day, last) if arg == "--from" else (first, day)
+        elif arg == "--map":
             code, _, truein_id = next(args, "").partition("=")
             if not (code and truein_id):
                 sys.stdout.write("--map takes <AppSheet Driver ID>=<Truein ID>\n")
@@ -139,6 +148,11 @@ def main(argv: list[str]) -> int:
             sys.stdout.write(f"--map: {', '.join(unknown)} is not in our driver master.\n")
             return 2
         found, problems = read_rows(paths[0], drivers, mapped)
+        found = [row for row in found if (first is None or row["collected_at"].date() >= first)
+                 and (last is None or row["collected_at"].date() <= last)]
+        if not found:
+            sys.stdout.write("No rows in those dates.\n")
+            return 0
         in_master = {id_key(driver.truein_id) for driver in drivers}
         placed = sum(1 for row in found if row["driver_id"] and id_key(row["driver_id"]) in in_master)
         report = import_rows(db, found, LOADER)
