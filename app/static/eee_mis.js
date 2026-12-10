@@ -121,7 +121,10 @@ function misSyncDates(root, all = false) {
     text.classList.remove("bad");
   });
 }
-function misMe() { return $("#misDispatcher").value.trim() || (currentUser && currentUser.full_name) || ""; }
+// Whoever is signed in (the user, 10 Dec 2026: the dispatcher is the user who creates the trip); the name typed
+// in the page's Dispatcher box only for an account with no full name on the Users page.
+function misAccountName() { return ((currentUser && currentUser.full_name) || "").trim(); }
+function misMe() { return misAccountName() || $("#misDispatcher").value.trim(); }
 
 // ── loading ──
 async function misInit() {
@@ -138,7 +141,7 @@ async function misInit() {
     [$("#misFrom"), $("#misTo")].forEach(misWrapDate);
     // Enter in a date box is the same as pressing Get data (keyup: the box has taken the typed date by then).
     $("#misFrom").closest(".mis-dates").addEventListener("keyup", event => { if (event.key === "Enter" && event.target.classList.contains("mis-date-text")) misApplyDates(); });
-    $("#misDispatcher").value = misStore("misDispatcher") || (currentUser && currentUser.full_name) || "";
+    $("#misDispatcher").value = misAccountName() || misStore("misDispatcher") || "";
     $("#misDispatcher").addEventListener("change", e => misStore("misDispatcher", e.target.value.trim()));
     $("#misRows").addEventListener("click", misRowClick);
     $("#misSummaryBody").addEventListener("click", misSummaryClick);
@@ -1202,7 +1205,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
   wrap.querySelector("[data-cancel]").onclick = close;
   if (isNew) wrap.querySelector("[data-again]").onclick = () => save("again");
   else if (!closing) {
-    wrap.querySelector("[data-dup]").onclick = () => { close(); misOpenForm(null, "new", { ...Object.fromEntries(MIS_DISPATCH_KEYS.map(key => [key, base[key]])), date: misIstToday(), route_no: /^\d{10}$/.test(base.route_no) ? base.route_no : "" }); };
+    wrap.querySelector("[data-dup]").onclick = () => { close(); misOpenForm(null, "new", { ...Object.fromEntries(MIS_DISPATCH_KEYS.map(key => [key, base[key]])), dispatcher_name: misMe(), date: misIstToday(), route_no: /^\d{10}$/.test(base.route_no) ? base.route_no : "" }); };
   }
   if (closing) wrap.querySelector("[data-next]").onclick = () => save("next");
   const pipe = wrap.querySelector("[data-pipe]");

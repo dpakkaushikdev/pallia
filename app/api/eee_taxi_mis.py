@@ -324,6 +324,8 @@ def create(body: dict = Body(...), pipeline: bool = False,
            user: User = Depends(_eee_user), db: Session = Depends(get_db)):
     index = MasterIndex.build(db)
     trip = stamp_closer(index.fill(_rate_card_fare(db, _capgemini_fare(db, _parse(body)))), True, _closer(user))
+    if not trip.dispatcher_name:   # the user, 10 Dec 2026: the trip is booked in the name of whoever creates it
+        trip = trip.model_copy(update={"dispatcher_name": _closer(user)[:120]})
     _check_booking(trip, in_pipeline=pipeline)
     conflict = find_duplicate(db, trip)
     if conflict:
