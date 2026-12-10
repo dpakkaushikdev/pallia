@@ -3,14 +3,14 @@
 Nothing here changes how a fare is worked out: a trip's fields are handed to the invoice code as one row would be.
 PWC: Rental -> ``eee_taxi_rental_calc.calculate_rental_fare``, P2P -> ``RateCard.card_fare`` (route fare by zone).
 EY: both -> ``ey_fares.calculate_ey_fare`` (P2P by minutes and km, Rental by package 4/40, 6/60, 8/80).
-Dalmia (the user, 10 Dec 2026): Rental -> ``calculate_rental_fare`` with PWC's card and rules (upgrade minutes and kms,
-the partial hour) but the vehicle's own 4/40 and 8/80 fares and extra rates, and no night charge (Dalmia's sheet has
-none); P2P -> the airport transfer fare of the trip's Dalmia location and vehicle type (``dalmia_rates``).
+Dalmia (the user, 10 Dec 2026): Rental -> ``calculate_rental_fare`` with PWC's card and upgrade rule (upgrade minutes
+and kms) but the vehicle's own 4/40 and 8/80 fares and extra km rate, extra time by the minute (hour rate / 60), and no
+night charge (Dalmia's sheet has none); P2P -> the airport transfer fare of the trip's Dalmia location and vehicle type (``dalmia_rates``).
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from types import SimpleNamespace
 
 from sqlalchemy.orm import Session
@@ -145,8 +145,12 @@ def _dalmia(trip, pwc: RateCard, rates: DalmiaRates) -> MisQuote:
         return MisQuote(None, inputs)
     result = calculate_rental_fare(_row(trip, *inputs, "rental"), card)
     hours, kms = card.package_base(result.effective_package)
-    return MisQuote(result.trip_fare, f"Dalmia {name} rental {hours} hrs / {kms} km", str(result.effective_package),
-                    result.extra_km_charge, result.extra_time_charge, result.night_charge)
+    # Dalmia's extra time is by the minute at the hour rate / 60 (the user, 10 Dec 2026: 1 h 10 min on a Tigor is
+    # 150 + 10 x 2.50 = 175), not PWC's rounding to whole hours. The package and extra km are PWC's working.
+    extra_time = (Decimal(result.excess_minutes) * vehicle.extra_hour_rate / 60).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    fare = Decimal(result.effective_package) + result.extra_km_charge + extra_time
+    return MisQuote(fare, f"Dalmia {name} rental {hours} hrs / {kms} km", str(result.effective_package),
+                    result.extra_km_charge, extra_time, ZERO)
 
 
 def rental_package_fares(db: Session, company: str) -> frozenset[int]:

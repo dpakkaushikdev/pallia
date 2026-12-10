@@ -41,8 +41,10 @@ def test_vehicle_type_from_the_make(make, kind):
 
 
 @pytest.mark.parametrize("values, fare, package, note", [
-    # Own fleet Tigor (TIGOR-EV in the vehicle master): 4 h 45 min and 45 km = 900 + 1 hour 150 + 5 km x 15
-    ({"trip_type": "Rental", "drop_time": "13:45", "total_kms": "45"}, "1125", "900", "Dalmia Tigor rental 4 hrs / 40 km"),
+    # Own fleet Tigor (TIGOR-EV in the vehicle master): 4 h 45 min and 45 km = 900 + 45 min x 2.50 + 5 km x 15
+    ({"trip_type": "Rental", "drop_time": "13:45", "total_kms": "45"}, "1087.5", "900", "Dalmia Tigor rental 4 hrs / 40 km"),
+    # The user's example: 1 h 10 min beyond 4 hrs on a Tigor is 150 + 10 x 2.50 = 175 (by the minute, not a rounded hour)
+    ({"trip_type": "Rental", "drop_time": "14:10", "total_kms": "30"}, "1075", "900", "Dalmia Tigor rental 4 hrs / 40 km"),
     # 71 km reaches 8/80 as on PWC (upgrade at 61 km)
     ({"trip_type": "Rental", "drop_time": "14:00", "total_kms": "71"}, "1600", "1600", "Dalmia Tigor rental 8 hrs / 80 km"),
     # No night charge on Dalmia's sheet
@@ -163,3 +165,11 @@ def test_a_rental_booked_before_model_name_was_kept_still_gets_its_package(clien
     quoted = client.post(f"{ENDPOINT}/quote", json=body, headers=headers).json()
     assert (quoted["fare"], quoted["package"], quoted["extra_km_charges"]) == ("1140", "900", "240")
     assert client.post(ENDPOINT, json=body, headers=headers).json()["package"] == "900"
+
+
+def test_dalmia_extra_time_is_by_the_minute(client, headers):
+    """The user, 10 Dec 2026: 1 h 10 min extra on a Tigor = 150 + 10 x (150 / 60) = 175; on a BYD 260 + 43.33."""
+    tigor = client.post(f"{ENDPOINT}/quote", json=_dalmia(trip_type="Rental", drop_time="14:10", total_kms="30"), headers=headers).json()
+    assert (tigor["extra_time_charges"], tigor["fare"]) == ("175", "1075")
+    byd = _dalmia(**HIRED, vehicle_model="BYD", trip_type="Rental", drop_time="14:10", total_kms="30")
+    assert client.post(f"{ENDPOINT}/quote", json=byd, headers=headers).json()["extra_time_charges"] == "303.33"
