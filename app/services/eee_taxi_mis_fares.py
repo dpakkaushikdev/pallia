@@ -175,7 +175,7 @@ def _decathlon(trip, rates: DecathlonRates) -> MisQuote:
             return MisQuote(None, "Needs Pick up Time, Drop Time, Trip End Date and Total kms.")
         if kms is None:
             return MisQuote(None, "Needs Total kms.")
-        got = (dec.rental(rates, name, kms, minutes, night) if trip.trip_type == RENTAL
+        got = (dec.rental(rates, name, _number(trip.package), kms, minutes, night) if trip.trip_type == RENTAL
                else dec.km_to_km(rates, name, kms, night))
     if isinstance(got, str):
         return MisQuote(None, got)

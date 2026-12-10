@@ -863,11 +863,13 @@ function misPackageControl(form, v) {
   const next = wantSelect ? document.createElement("select") : document.createElement("input");
   next.dataset.m = "package";
   if (wantSelect) {
-    // Worked out from the hours and km by the rate card (misQuoteSoon sets it); not chosen by hand.
+    // PWC, EY, Dalmia: worked out from the hours and km by the rate card (misQuoteSoon sets it). Decathlon: the
+    // dispatcher picks it (the user, 10 Dec 2026: 64 km may be 4/40 with 24 extra km or 6/60 with 4).
+    const picked = v.company_name === MIS_DECATHLON;
     next.dataset.packages = key;
-    next.disabled = true;
-    next.title = "Worked out from the hours and km";
-    next.innerHTML = '<option value="">From the hours and km</option>' + choices.map(c => `<option value="${c.fare}"${String(c.fare) === current.value ? " selected" : ""}>${rcEsc(c.label)} (Rs ${c.fare})</option>`).join("");
+    next.disabled = !picked;
+    next.title = picked ? "Choose the package the duty is billed on" : "Worked out from the hours and km";
+    next.innerHTML = `<option value="">${picked ? "Choose the package" : "From the hours and km"}</option>` + choices.map(c => `<option value="${c.fare}"${String(c.fare) === current.value ? " selected" : ""}>${rcEsc(c.label)} (Rs ${c.fare})</option>`).join("");
   } else {
     Object.assign(next, { type: "text", autocomplete: "off", value: current.tagName === "SELECT" ? "" : current.value });
     next.setAttribute("list", "misPackages");
@@ -966,7 +968,8 @@ function misQuoteSoon(form, base) {
       const pack = form.querySelector('[data-m="package"]');
       // The package the trip is billed as (its fare): every rental of PWC, EY, Dalmia and Decathlon, and Decathlon's
       // Km to Km slab or airport fare.
-      if (pack && (pack.tagName === "SELECT" || got.package)) pack.value = got.package || "";
+      // A package the dispatcher picks (Decathlon) is never changed by the quote.
+      if (pack && !(pack.tagName === "SELECT" && !pack.disabled) && (pack.tagName === "SELECT" || got.package)) pack.value = got.package || "";
       if (got.fare && fillable) {
         fare.value = got.fare; fare.dataset.auto = "quote";
         MIS_QUOTE_PARTS.forEach(key => { const input = form.querySelector(`[data-m="${key}"]`); if (input) input.value = got[key] === "0" ? "" : got[key]; });
@@ -1358,6 +1361,8 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     if (["driver_id", "driver_name", "driver_contact"].includes(key)) misFillDriver(form, key);
     if (key === "cab_no") e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (key === "dalmia_location") e.target.dataset.auto = e.target.value ? "0" : "1";
+    // A Decathlon package is picked for the duty's own Trip Type: a Km to Km slab fare is not a rental package.
+    if (key === "trip_type" && misFormValues(form).company_name === MIS_DECATHLON) { const pack = form.querySelector('[data-m="package"]'); if (pack) pack.value = ""; }
     misRecalc(form, isNew ? {} : base);
     if (key !== "trip_fare") misQuoteSoon(form, isNew ? {} : base);
   });

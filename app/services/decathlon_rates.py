@@ -5,8 +5,8 @@ Three kinds of duty (Trip Type):
 * Km to Km: the fare of the km slab the trip's Total kms fall in (0-10, 11-15, ... 46-55 km); beyond the last slab,
   the last slab's fare plus the extra km rate for each km over (the team billed 62 km as 900 + 7 x 15).
 * Airport Transfer: a fixed fare by the location of the end that is not the Airport (Gurgaon, Noida, Faridabad, Delhi).
-* Rental: 4/40 to 12/120 packages; the trip is billed on the package that comes cheapest with its extra km and extra
-  hours (each hour begun counts in full), as the team billed them (72 km in 2 hours stayed 4/40 with 32 extra km).
+* Rental: 4/40 to 12/120 packages. The dispatcher picks the package (the user, 10 Dec 2026: 64 km can be 4/40 with 24
+  extra km or 6/60 with 4); it is billed with its extra km and extra hours (each hour begun counts in full).
 The night charge is added once to any of the three when the trip runs into 11 pm to 5 am.
 Outstation (minimum km a day, per km, night, outstation charge) is kept on the card for later: it is typed by hand.
 
@@ -225,22 +225,22 @@ def airport_transfer(rates: DecathlonRates, name: str, pickup_zone: str, drop_zo
     return DecathlonFare(base + charge, base, f"Decathlon {name} airport transfer, {location}", night=charge)
 
 
-def rental(rates: DecathlonRates, name: str, kms: Decimal, minutes: int, night: bool) -> DecathlonFare | str:
+def rental(rates: DecathlonRates, name: str, package_fare: Decimal | None, kms: Decimal, minutes: int,
+           night: bool) -> DecathlonFare | str:
+    """The package the dispatcher picked (by its fare, as Package holds it) with its extra km, hours and night."""
     km_rate, hour_rate = rates.extra_km.of(name), rates.extra_hour.of(name)
     packages = rates.package_fares(name)
     if not packages or km_rate is None or hour_rate is None:
         return f"No Decathlon rental rates for a {name}: type the fare."
-    best = None
-    for hours, package_kms, fare in packages:
-        extra_km = _money(max(Decimal(0), kms - package_kms) * km_rate)
-        extra_hours = -(-max(0, minutes - hours * 60) // 60)      # each hour begun counts in full
-        extra_time = _money(extra_hours * hour_rate)
-        total = fare + extra_km + extra_time
-        if best is None or total < best[0]:                       # a tie stays on the smaller package
-            best = (total, hours, package_kms, fare, extra_km, extra_time)
-    total, hours, package_kms, fare, extra_km, extra_time = best
+    chosen = next((p for p in packages if p[2] == package_fare), None)
+    if chosen is None:
+        return f"Choose the {name} rental package."
+    hours, package_kms, fare = chosen
+    extra_km = _money(max(Decimal(0), kms - package_kms) * km_rate)
+    extra_hours = -(-max(0, minutes - hours * 60) // 60)      # each hour begun counts in full
+    extra_time = _money(extra_hours * hour_rate)
     charge = _night(rates, name, night)
-    return DecathlonFare(total + charge, fare, f"Decathlon {name} rental {hours} hrs / {package_kms} km",
+    return DecathlonFare(fare + extra_km + extra_time + charge, fare, f"Decathlon {name} rental {hours} hrs / {package_kms} km",
                          extra_km, extra_time, charge)
 
 

@@ -42,15 +42,20 @@ def test_km_to_km_slabs_and_beyond_the_last(kms, fare, extra):
     assert (got.fare, got.extra_km) == (Decimal(fare), Decimal(extra))
 
 
-@pytest.mark.parametrize("kms, minutes, fare, base", [
-    (Decimal(72), 122, Decimal(1380), 900),     # past trip: 72 km in 2 h stayed 4/40 with 32 extra km
-    (Decimal(56), 400, Decimal(1465), 1300),    # past trip: 56 km in 6 h 40 min, 6/60 and one hour begun = 165
-    (Decimal(159), 675, Decimal(3335), 2750),   # past trip: 12/120 and 39 km x 15
-    (Decimal(30), 240, Decimal(900), 900),
+@pytest.mark.parametrize("package, kms, minutes, fare", [
+    (900, Decimal(64), 200, Decimal(1260)),     # the user's example: 64 km on 4/40 is 24 extra km
+    (1300, Decimal(64), 200, Decimal(1360)),    # ... or on 6/60, 4 extra km
+    (1300, Decimal(56), 400, Decimal(1465)),    # past trip: 6/60, 6 h 40 min, one hour begun = 165
+    (2750, Decimal(159), 675, Decimal(3335)),   # past trip: 12/120 and 39 km x 15
 ])
-def test_a_rental_is_billed_on_the_cheapest_package(kms, minutes, fare, base):
-    got = rental(DecathlonRates(), "Sedan", kms, minutes, False)
-    assert (got.fare, got.base) == (fare, base)
+def test_a_rental_is_billed_on_the_package_picked(package, kms, minutes, fare):
+    got = rental(DecathlonRates(), "Sedan", Decimal(package), kms, minutes, False)
+    assert (got.fare, got.base) == (fare, package)
+
+
+def test_a_rental_with_no_package_picked_has_no_fare():
+    assert rental(DecathlonRates(), "Sedan", None, Decimal(64), 200, False) == "Choose the Sedan rental package."
+    assert rental(DecathlonRates(), "Sedan", Decimal(600), Decimal(64), 200, False) == "Choose the Sedan rental package."
 
 
 @pytest.mark.parametrize("start, minutes, night", [(22 * 60 + 30, 40, True), (22 * 60, 59, False), (23 * 60, 0, True),
@@ -77,8 +82,8 @@ def test_every_own_cab_is_a_sedan(make):
      "1400", "1400", "Decathlon Sedan airport transfer, Noida"),
     ({**HIRED, "vehicle_model": "SUV", "trip_type": "Airport Transfer", "pickup_zone": "Airport", "drop_zone": "Delhi",
       "drop_time": "10:00", "total_kms": "18"}, "1500", "1500", "Decathlon SUV airport transfer, Delhi"),
-    # Rental: 8 h 30 min and 95 km on an SUV = 8/80 2600 + 15 km x 20 + 1 h x 250 = 3150 vs 10/100 3200
-    ({**HIRED, "vehicle_model": "suv", "trip_type": "Rental", "drop_time": "17:30", "total_kms": "95"}, "3150", "2600",
+    # Rental, 8/80 picked: 8 h 30 min and 95 km on an SUV = 2600 + 15 km x 20 + 1 h x 250
+    ({**HIRED, "vehicle_model": "suv", "trip_type": "Rental", "package": "2600", "drop_time": "17:30", "total_kms": "95"}, "3150", "2600",
      "Decathlon SUV rental 8 hrs / 80 km"),
 ])
 def test_decathlon_trips_get_the_card_fare(client, headers, values, fare, package, note):
@@ -95,6 +100,7 @@ def test_decathlon_trips_get_the_card_fare(client, headers, values, fare, packag
     ({"trip_type": "Airport Transfer", "pickup_zone": "Gurgaon", "drop_zone": "Delhi"}, "Airport at one end"),
     ({"trip_type": "Airport Transfer", "pickup_zone": "Bahadurgarh", "drop_zone": "Airport"}, "no airport fare for Bahadurgarh"),
     ({"trip_type": "Rental", "drop_time": ""}, "Needs Pick up Time"),
+    ({"trip_type": "Rental", "drop_time": "15:00", "total_kms": "64"}, "Choose the Sedan rental package"),
 ])
 def test_no_fare_when_the_card_has_none(client, headers, values, says):
     body = _decathlon(**{"drop_time": "11:00", "total_kms": "30", **values})
