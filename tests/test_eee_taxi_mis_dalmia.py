@@ -154,3 +154,12 @@ def test_dalmia_rates_are_edited_with_the_masters_password(client, headers):
 def test_vehicle_model_and_location_are_spelled_as_on_the_card():
     trip = MisTrip(date="2026-12-10", company_name="Dalmia", vehicle_model="mgzs", dalmia_location="south delhi")
     assert (trip.vehicle_model, trip.dalmia_location) == ("MGZS", "South Delhi")
+
+
+def test_a_rental_booked_before_model_name_was_kept_still_gets_its_package(client, headers):
+    """The user, 10 Dec 2026: Package shows the rental's package fare (an own Tigor, 56 km in 3 h 07 min)."""
+    body = _dalmia(trip_type="Rental", pickup_time="18:00", drop_time="21:07", total_kms="56")
+    body.pop("vehicle_model", None)
+    quoted = client.post(f"{ENDPOINT}/quote", json=body, headers=headers).json()
+    assert (quoted["fare"], quoted["package"], quoted["extra_km_charges"]) == ("1140", "900", "240")
+    assert client.post(ENDPOINT, json=body, headers=headers).json()["package"] == "900"

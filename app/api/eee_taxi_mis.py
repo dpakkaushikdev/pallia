@@ -28,8 +28,8 @@ from app.services.eee_taxi_drivers import get_driver_rows
 from app.services.eee_taxi_hiring import photo_ids
 from app.services.eee_taxi_earnings import read_uber_file, uber_range
 from app.services.eee_taxi_mis import (
-    STATUSES, FixList, MasterIndex, MisTrip, copy_for_date, id_key, find_duplicate, list_trips, parse_trip, stamp_closer,
-    store_trip, trip_response,
+    STATUSES, FixList, MasterIndex, MisTrip, copy_for_date, drop_before_pickup, id_key, find_duplicate, list_trips,
+    parse_trip, stamp_closer, store_trip, trip_response,
 )
 from app.services.eee_taxi_mis_fares import (
     P2P, RATE_CLIENTS, RENTAL, cab_models, package_choices, quote, rental_package_fares, with_dalmia_model,
@@ -330,6 +330,12 @@ def _check_booking(trip: MisTrip, in_pipeline: bool = False) -> None:
     raise HTTPException(422, start + ", ".join(gaps) + ".")
 
 
+def _check_drop_time(trip: MisTrip) -> None:
+    if drop_before_pickup(trip):
+        raise HTTPException(422, f"Drop Time {trip.drop_time} on {trip.trip_end_date} is before the Pick up Time "
+                                 f"{trip.pickup_time} on {trip.date}: check the Drop Time and Trip End Date.")
+
+
 def _check_leaving_pipeline(rows: list[EeeTaxiMisTrip]) -> None:
     """A booking that waited for its cab and driver has them before it leaves the pipeline: nothing is changed otherwise."""
     for row in rows:
@@ -364,6 +370,7 @@ def create(body: dict = Body(...), pipeline: bool = False,
     # The user, 10 Dec 2026: the trip is booked in the name of whoever creates it, and that cannot be typed over.
     trip = trip.model_copy(update={"dispatcher_name": _closer(user)[:120]})
     _check_booking(trip, in_pipeline=pipeline)
+    _check_drop_time(trip)
     conflict = find_duplicate(db, trip)
     if conflict:
         raise _already_entered(conflict)
@@ -390,6 +397,7 @@ def update(trip_id: str, body: dict = Body(...), user: User = Depends(_eee_user)
         trip = trip.model_copy(update={"dispatcher_name": booked_by})
     if _held_to_booking(row):
         _check_booking(trip, in_pipeline=bool(row.in_pipeline))
+    _check_drop_time(trip)
     # A closed duty is not reopened by emptying one of its closing fields (the user, 8 Dec 2026).
     if not was_open and trip.status == "Open":
         raise HTTPException(422, "This duty is closed: " + ", ".join(trip.missing) + " cannot be left empty.")

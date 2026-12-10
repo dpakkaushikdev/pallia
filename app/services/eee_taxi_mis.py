@@ -429,6 +429,14 @@ def trip_duration(start_date: str, start_time: str, end_date: str, end_time: str
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
+def drop_before_pickup(trip: MisTrip) -> bool:
+    """A drop dated (Trip End Date) and timed before the pick-up: a typing mistake (the user, 10 Dec 2026)."""
+    if not (trip.date and trip.pickup_time and trip.drop_time and trip.trip_end_date):
+        return False
+    start = datetime.fromisoformat(f"{trip.date}T{trip.pickup_time}")
+    return datetime.fromisoformat(f"{trip.trip_end_date}T{trip.drop_time}") < start
+
+
 @dataclass
 class MasterIndex:
     """Driver and cab lookups used to fill and check trips."""

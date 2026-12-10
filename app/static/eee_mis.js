@@ -783,7 +783,7 @@ function misField([key, label, kind = ""], value) {
   const type = kind === "date" || kind === "time" ? kind : "text";
   const list = (kind.match(/list:(\w+)/) || [])[1];
   const attrs = (list ? ` list="${list}"` : "") + (kind === "num" ? ' inputmode="decimal"' : "") + (kind === "auto" ? ' readonly tabindex="-1" placeholder="Worked out for you"' : "");
-  const hinted = ["driver_name", "cab_no", "night_charge", "trip_fare", "total_kms", "driver_hours", "dead_run_kms"].includes(key) ? `<span class="field-hint" data-hint="${key}"></span>` : "";
+  const hinted = ["driver_name", "cab_no", "drop_time", "night_charge", "trip_fare", "total_kms", "driver_hours", "dead_run_kms"].includes(key) ? `<span class="field-hint" data-hint="${key}"></span>` : "";
   return `<label class="${wide}">${rcEsc(label)}<input type="${type}" data-m="${key}"${attrs} value="${rcEsc(value || "")}" autocomplete="off">${hinted}</label>`;
 }
 // "+ Add new client…" in the Company Name list: the name joins the list for every dispatcher.
@@ -834,10 +834,11 @@ function misPackageControl(form, v) {
   const current = form.querySelector('[data-m="package"]');
   if (!current) return;
   // Dalmia's packages are the vehicle's own (Tigor and Citroen are both 900 for 4/40).
+  const model = misDalmiaModel(v);
   const choices = ((_mis.lookups && _mis.lookups.rate_packages && _mis.lookups.rate_packages[v.company_name]) || [])
-    .filter(c => !c.vehicle || c.vehicle === v.vehicle_model);
+    .filter(c => !c.vehicle || c.vehicle === model);
   const wantSelect = MIS_RATE_CLIENTS.includes(v.company_name) && v.trip_type === "Rental" && choices.length;
-  const key = wantSelect ? `${v.company_name}:${v.vehicle_model || ""}` : "";
+  const key = wantSelect ? `${v.company_name}:${model}` : "";
   if ((current.dataset.packages || "") === key) return;
   const next = wantSelect ? document.createElement("select") : document.createElement("input");
   next.dataset.m = "package";
@@ -852,6 +853,12 @@ function misPackageControl(form, v) {
     next.setAttribute("list", "misPackages");
   }
   current.replaceWith(next);
+}
+// The Dalmia vehicle type a trip is priced as: an own cab's from the vehicle master (also on a trip booked before
+// Model Name was kept), a hired cab's as chosen.
+function misDalmiaModel(v) {
+  if (v.hired === "Yes") return v.vehicle_model || "";
+  return ((_mis.lookups && _mis.lookups.dalmia && _mis.lookups.dalmia.cab_models) || {})[misPlate(v.cab_no)] || v.vehicle_model || "";
 }
 // Dalmia: an own cab's Model Name is its make in the vehicle master (locked); a hired cab's is chosen and needed.
 // The location of an airport transfer is filled from the other end's zone when that names one, and can be changed.
@@ -902,7 +909,8 @@ function misQuoteSoon(form, base) {
       if (!fare || !form.isConnected) return;
       const fillable = !fare.value || fare.dataset.auto === "1" || fare.dataset.auto === "quote";
       const pack = form.querySelector('[data-m="package"]');
-      if (pack && pack.tagName === "SELECT") pack.value = got.package || "";
+      // The package the rental is billed as (its fare), shown for every rental of PWC, EY and Dalmia.
+      if (pack && (pack.tagName === "SELECT" || (v.trip_type === "Rental" && got.package))) pack.value = got.package || "";
       if (got.fare && fillable) {
         fare.value = got.fare; fare.dataset.auto = "quote";
         MIS_QUOTE_PARTS.forEach(key => { const input = form.querySelector(`[data-m="${key}"]`); if (input) input.value = got[key] === "0" ? "" : got[key]; });
@@ -911,6 +919,10 @@ function misQuoteSoon(form, base) {
       misRecalc(form, base);
     } catch (error) { form.dataset.quoteNote = "Could not work out the rate card fare: " + error.message; }
   }, 300);
+}
+// A drop dated and timed before the pick-up is a typing mistake; the server refuses it too (drop_before_pickup).
+function misDropBeforePickup(v) {
+  return !!(v.date && v.pickup_time && v.drop_time && v.trip_end_date) && `${v.trip_end_date}T${v.drop_time}` < `${v.date}T${v.pickup_time}`;
 }
 function misNewRules(v) { return (v.date || "") >= MIS_DEAD_RUN.from; }
 function misNeedsDeadRun(v) { return v.company_name === MIS_DEAD_RUN.client && misNewRules(v); }
@@ -987,6 +999,7 @@ function misRecalc(form, base, changed = "") {
   }
   v = { ...base, ...misFormValues(form) };
   set("trip_duration", misDuration(v));
+  if (input("drop_time")) misHint(form, "drop_time", misDropBeforePickup(v) ? `Before the pick-up (${v.pickup_time} on ${misDay(v.date)}): check Drop Time and Trip End Date` : "", false);
   // Driver Hours: Trip Duration's minutes rounded up to the hour, plus one (35 min is 2); typed hours are kept.
   const hoursInput = input("driver_hours");
   if (hoursInput && !platform) {
@@ -1153,7 +1166,9 @@ function misFillDriver(form, changedKey) {
 }
 function misContext(t) {
   return `<div class="mis-context"><div><b>${rcEsc(t.company_name)}</b> · ${rcEsc(t.guest_name || "No guest name")}${t.route_no ? ` · ${rcEsc(t.route_no)}` : ""}</div>
-    <div>${rcEsc(misDay(t.date))} at <b>${rcEsc(t.pickup_time || "–")}</b> · ${rcEsc(t.pickup_address || "–")} <span class="mis-arrow">to</span> ${rcEsc(t.drop_location || "–")}</div>
+    <div>${rcEsc(misDay(t.date))} at <b>${rcEsc(t.pickup_time || "–")}</b></div>
+    <div><span class="meta">Pickup:</span> <b>${rcEsc(t.pickup_address || "–")}</b>${t.pickup_zone ? ` <span class="meta">(${rcEsc(t.pickup_zone)})</span>` : ""}</div>
+    <div><span class="meta">Drop:</span> <b>${rcEsc(t.drop_location || "–")}</b>${t.drop_zone ? ` <span class="meta">(${rcEsc(t.drop_zone)})</span>` : ""}</div>
     <div class="meta">${rcEsc([t.driver_name, t.cab_no, t.dispatcher_name && "booked by " + t.dispatcher_name].filter(Boolean).join(" · "))}</div></div>`;
 }
 function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
@@ -1224,6 +1239,11 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     }
     // Close duty saves what is filled in and the trip stays Open until every closing field is in (the user, 10 Dec 2026:
     // drop time and kms typed before the fare is known are not to be lost). A closed duty is not reopened by emptying one.
+    if (misDropBeforePickup(body)) {
+      err.className = "text-err";
+      err.textContent = "Drop Time is before the Pick up Time: check the Drop Time and Trip End Date.";
+      return;
+    }
     if (closingGaps.length && base.status === "Closed") {
       err.className = "text-err";
       err.textContent = "This duty is closed: fill in " + closingGaps.join(", ") + ".";

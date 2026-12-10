@@ -328,3 +328,14 @@ def test_a_half_filled_close_is_saved_and_stays_open(client, headers):
     saved = client.put(f"{ENDPOINT}/{trip['id']}", json=part, headers=headers)
     assert saved.status_code == 200, saved.text
     assert (saved.json()["status"], saved.json()["total_kms"], saved.json()["missing"]) == ("Open", "91", ["Trip Fare"])
+
+
+def test_a_drop_before_the_pickup_is_refused(client, headers):
+    """The user, 10 Dec 2026: a drop time before the pick-up is a typing mistake."""
+    def early(end_date):
+        return _booked(date="2026-12-09", pickup_time="18:00", drop_time="09:07", trip_end_date=end_date, total_kms="56")
+    refused = client.post(ENDPOINT, json=early("2026-12-09"), headers=headers)
+    assert refused.status_code == 422 and "before the Pick up Time" in refused.json()["detail"]
+    # Over midnight with the next day as the end date is fine, as is a drop time with no end date yet (next day).
+    assert client.post(ENDPOINT, json=early("2026-12-10"), headers=headers).status_code == 201
+    assert client.post(ENDPOINT, json=early(""), headers=headers).status_code == 201
