@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiMisTrip
+from app.services.dalmia_rates import DALMIA, airport_location, location_name, vehicle_name
 from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_mis_zones import OTHERS, PLATFORMS, canonical_company, canonical_zone, guess_zone
@@ -60,8 +61,8 @@ TOTAL_KEYS = ("trip_fare", "gst", "mcd", "parking", "toll")
 # What a dispatcher enters when a trip is booked; the rest (Hub Out too, since 8 Dec 2026) when the duty closes.
 DISPATCH_KEYS = (
     "dispatcher_name", "hired", "driver_id", "driver_name", "driver_contact", "cab_no", "company_name", "company_other",
-    "guest_name", "guard_route",
-    "pickup_address", "pickup_zone", "pickup_time", "drop_location", "drop_zone",
+    "guest_name", "guard_route", "vehicle_model",
+    "pickup_address", "pickup_zone", "pickup_time", "drop_location", "drop_zone", "dalmia_location",
 )
 # A trip opened from the New trip form needs every one of these (the user, 8 Dec 2026), for every corporate client,
 # hired cabs too. Uber and Rapido keep their short form; the MMT and MongoDB uploaders are not held to it.
@@ -72,6 +73,9 @@ BOOKING_KEYS = (
 # A booking in the pipeline may wait for these (the dispatchers, 9 Dec 2026: the cab and driver of a later day are not
 # known when it is booked). They are needed before the duty is closed or the trip leaves the pipeline.
 CREW_KEYS = ("driver_name", "driver_id", "driver_contact", "cab_no")
+# A hired cab on a Dalmia trip needs its Model Name, the vehicle type Dalmia's card is priced by (the user, 10 Dec 2026);
+# an own cab's comes from the vehicle master. It is part of the cab, so a pipeline booking may wait for it too.
+MODEL_KEY, MODEL_LABEL = "vehicle_model", "Model Name"
 DRIVER_MISSING, CAB_MISSING = "Driver missing", "Cab No missing"
 # A trip stays Open until these are filled in.
 CLOSING_KEYS = ("trip_fare", "drop_time", "total_kms")
@@ -102,8 +106,12 @@ class MisTrip(BaseModel):
     hired: str = Field(default="", max_length=20)   # not a sheet column
     # "Yes" on a Capgemini guard route: the rate master adds the guard's fare.
     guard_route: str = Field(default="", max_length=20)   # not a sheet column
-    # PWC and EY only: P2P or Rental, which decides how the rate card works out the fare.
+    # PWC, EY and Dalmia only: P2P or Rental, which decides how the rate card works out the fare.
     trip_type: str = Field(default="", max_length=20)   # not a sheet column
+    # Dalmia only: the vehicle type of its rate card (BYD, MGZS, Tigor, Citroen, Non EV) and, for an airport transfer,
+    # the Dalmia location of the other end (dalmia_rates.LOCATIONS).
+    vehicle_model: str = Field(default="", max_length=20)     # not a sheet column
+    dalmia_location: str = Field(default="", max_length=40)   # not a sheet column
     route_no: str = Field(default="", max_length=64)
     company_name: str = Field(min_length=1, max_length=32)
     company_other: Short   # the client's name when Company Name is Others; not a sheet column
@@ -198,6 +206,16 @@ class MisTrip(BaseModel):
             raise ValueError(f"'{value}' is not a trip type (P2P or Rental).")
         return known.get(value.lower(), "")
 
+    @field_validator("vehicle_model")
+    @classmethod
+    def dalmia_vehicle(cls, value: str) -> str:
+        return vehicle_name(value)
+
+    @field_validator("dalmia_location")
+    @classmethod
+    def dalmia_place(cls, value: str) -> str:
+        return location_name(value)
+
     @field_validator("route_no")
     @classmethod
     def no_dash(cls, value: str) -> str:
@@ -232,7 +250,10 @@ class MisTrip(BaseModel):
         keys = [key for key in BOOKING_KEYS if not (self.hired and key == "driver_id")]
         if awaiting_crew:
             keys = [key for key in keys if key not in CREW_KEYS]
-        return [COLUMN_LABELS[key] for key in keys if not getattr(self, key)]
+        gaps = [COLUMN_LABELS[key] for key in keys if not getattr(self, key)]
+        if self.company_name == DALMIA and self.hired and not awaiting_crew and not self.vehicle_model:
+            gaps.append(MODEL_LABEL)
+        return gaps
 
     @property
     def status(self) -> str:
@@ -259,8 +280,10 @@ class MisTrip(BaseModel):
             self.company_other = ""
         if self.company_name != "Capgemini":
             self.guard_route = ""
-        if self.company_name not in ("PWC", "EY"):
+        if self.company_name not in ("PWC", "EY", DALMIA):
             self.trip_type = ""
+        if self.company_name != DALMIA:
+            self.vehicle_model = self.dalmia_location = ""
         if not self.platform:
             self.no_of_trips, self.platform_details, self.platform_phone = "", {}, ""
         duration = trip_duration(self.date, self.pickup_time, self.trip_end_date, self.drop_time)
@@ -281,10 +304,14 @@ class MisTrip(BaseModel):
             self.total_trip_fare = format_number(str(total))
         self.pickup_zone = self.pickup_zone or guess_zone(self.pickup_address)
         self.drop_zone = self.drop_zone or guess_zone(self.drop_location)
+        if self.company_name == DALMIA and not self.dalmia_location:
+            self.dalmia_location = airport_location(self.pickup_zone, self.drop_zone)
         return self
 
 
 COLUMN_LABELS = dict(MIS_COLUMNS)
+# The sheet's names, and the form's for the fields that are not sheet columns.
+FIELD_LABELS = {**COLUMN_LABELS, "trip_type": "Trip Type", MODEL_KEY: MODEL_LABEL, "dalmia_location": "Dalmia location"}
 
 
 def parse_trip(data: dict) -> MisTrip:
@@ -294,7 +321,7 @@ def parse_trip(data: dict) -> MisTrip:
     except ValidationError as exc:
         messages = []
         for error in exc.errors():
-            column = COLUMN_LABELS.get(error["loc"][0] if error["loc"] else "")
+            column = FIELD_LABELS.get(error["loc"][0] if error["loc"] else "")
             text = error["msg"].removeprefix("Value error, ")
             messages.append(f"{column}: {text}" if column else text)
         raise ValueError("; ".join(messages)) from None

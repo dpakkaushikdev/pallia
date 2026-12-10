@@ -2142,6 +2142,7 @@
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="ey" onclick="mstShow('ey')">EY rate card</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="mongo" onclick="mstShow('mongo')">MongoDB rate list</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="capgemini" onclick="mstShow('capgemini')">Capgemini rates</button>
+        <button class="seg-btn" role="tab" aria-selected="false" data-mst="dalmia" onclick="mstShow('dalmia')">Dalmia rates</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="clients" onclick="mstShow('clients')">Client entities</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="cc" onclick="mstShow('cc')">Cost centres</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="vehicles" onclick="mstShow('vehicles')">Vehicle master</button>
@@ -2292,6 +2293,31 @@
           <div class="meta" style="margin-bottom:6px;">Zones billed the flat fare</div>
           <div class="mis-grid" id="cgZones" style="max-width:720px;margin-bottom:14px;"></div>
           <table class="data-table" style="max-width:560px;"><thead><tr><th>Total kms up to</th><th>Fare (Rs)</th></tr></thead><tbody id="cgSlabs"></tbody></table>
+        </div>
+      </section>
+      <section id="mstDalmia" class="hidden">
+        <div class="sec-hd">
+          <div class="meta" id="dlMeta">Loading...</div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn sm" id="dlEdit" onclick="dlStartEdit()">Edit Dalmia rates</button>
+            <button class="btn secondary sm hidden" id="dlCancel" onclick="dlCancelEdit()">Cancel</button>
+            <button class="btn sm hidden" id="dlSave" onclick="dlSave()">Save</button>
+          </div>
+        </div>
+        <div id="dlMsg" class="hidden" style="margin-bottom:16px;"></div>
+        <div class="card"><div class="card-title">Dalmia spot rental</div>
+          <p class="meta">A Dalmia trip with Trip Type Rental starts on the smaller package and moves to the larger one as a PWC rental does (the PWC rate card's upgrade time and kms and its rounding of the extra hour). There is no night charge. The vehicle type is the cab's make in the vehicle master, or the Model Name chosen for a hired cab. A vehicle with no fares (Non EV) is typed by hand. Outstation figures are kept here for later: an outstation fare is typed by hand for now.</p>
+          <div class="mis-grid" style="max-width:720px;margin-bottom:14px;">
+            <label>Smaller package hours<input type="number" id="dl_small_hours" min="1" step="1" disabled></label>
+            <label>Smaller package kms<input type="number" id="dl_small_kms" min="1" step="1" disabled></label>
+            <label>Larger package hours<input type="number" id="dl_large_hours" min="1" step="1" disabled></label>
+            <label>Larger package kms<input type="number" id="dl_large_kms" min="1" step="1" disabled></label>
+          </div>
+          <div style="overflow-x:auto;"><table class="data-table"><thead><tr id="dlRentalHead"></tr></thead><tbody id="dlRental"></tbody></table></div>
+        </div>
+        <div class="card"><div class="card-title">Dalmia airport transfer</div>
+          <p class="meta">A Dalmia trip with Trip Type P2P and the Airport at one end is billed the fare of its Dalmia location (the other end) and vehicle type. The location is filled from the zone when the zone names one; a Delhi trip is given North, East, South, West or Central Delhi by hand. A blank fare is typed by hand.</p>
+          <div style="overflow-x:auto;"><table class="data-table"><thead><tr id="dlAirportHead"></tr></thead><tbody id="dlAirport"></tbody></table></div>
         </div>
       </section>
       <section id="mstClients" class="hidden">
@@ -2982,8 +3008,9 @@
 </div>
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_faces.js?v=20261210-1"></script>
-<script src="/static/eee_mis.js?v=20261210-c1"></script>
+<script src="/static/eee_mis.js?v=20261210-d3"></script>
 <script src="/static/eee_capgemini.js?v=20261208-1"></script>
+<script src="/static/eee_dalmia.js?v=20261210-1"></script>
 <script src="/static/eee_hr_filter.js?v=20261209-1"></script>
 <script src="/static/eee_hr.js?v=20261209-5"></script>
 <script src="/static/eee_hr_attendance.js?v=20261209-h1"></script>
@@ -3288,7 +3315,7 @@ const EEE_TAB_PAGES = { "eee-mis": "mis.trips", "eee-revenue": "mis.revenue", "e
   "eee-document-history": "billing.documents", "eee-operations": "ops.", "eee-challans": "maint.", "eee-hr": "hr.", "eee-rates": "masters." };
 function eeeTabOpen(tabId) { const page = EEE_TAB_PAGES[tabId]; return !page || (page.endsWith(".") ? eeeCanAny(page) : eeeCan(page)); }
 const OPS_RIGHT = name => `ops.${name.replace("-", "_")}`;
-const MST_RIGHT = { rates: "masters.rates", ey: "masters.rates", mongo: "masters.rates", capgemini: "masters.rates",
+const MST_RIGHT = { rates: "masters.rates", ey: "masters.rates", mongo: "masters.rates", capgemini: "masters.rates", dalmia: "masters.rates",
   clients: "masters.clients", cc: "masters.cost_centres", vehicles: "masters.vehicles", drivers: "masters.drivers" };
 
 function canAccessEee() {
@@ -3589,7 +3616,7 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "pallia-master") pMasterLoad();
   if (tabId === "admin") refreshUsers();
   if (tabId === "user-rights") urLoad();
-  if (tabId === "eee-rates") { rcLoad(); ccLoad(); eyLoad(); mgLoad(); cgLoad(); cmLoad(); vmLoad(); dmLoad(); mstRights(); }
+  if (tabId === "eee-rates") { rcLoad(); ccLoad(); eyLoad(); mgLoad(); cgLoad(); dlLoad(); cmLoad(); vmLoad(); dmLoad(); mstRights(); }
   // Maintenance -> Master is the vehicle master alone, without the other masters' buttons.
   $("#pane-eee-rates").classList.toggle("maint-master", maintPage === "master");
   if (maintPage === "master") mstShow("vehicles");
@@ -6000,6 +6027,7 @@ function mstShow(which) {
   $("#mstEy").classList.toggle("hidden", which !== "ey");
   $("#mstMongo").classList.toggle("hidden", which !== "mongo");
   $("#mstCapgemini").classList.toggle("hidden", which !== "capgemini");
+  $("#mstDalmia").classList.toggle("hidden", which !== "dalmia");
   $("#mstClients").classList.toggle("hidden", which !== "clients");
   $("#mstVehicles").classList.toggle("hidden", which !== "vehicles");
   $("#mstDrivers").classList.toggle("hidden", which !== "drivers");

@@ -6,8 +6,8 @@
 // [key, label, kind]; kind is date, time, num, wide, company, auto, driverpick (the Driver Name list with photos), or list:<datalist id>.
 const MIS_SECTIONS = [
   ["dispatch", "Booking", [["date", "Date (pick-up date) *", "date"], ["company_name", "Company Name *", "company"], ["company_other", "Client name (for Others) *"], ["route_no", "DS no/Route No *"], ["dispatcher_name", "Dispatcher Name *", "locked"], ["guest_name", "Guest Name *", "wide"], ["guard_route", "Guard route (adds the guard's fare)", "check"]]],
-  ["dispatch", "Driver and cab", [["hired", "Cab and driver from *", "hired"], ["driver_name", "Driver Name *", "driverpick"], ["driver_id", "Driver ID (Truein) *", "list:misDriverIds"], ["driver_contact", "Driver Cont No *", "phone"], ["cab_no", "Cab No *", "list:misCabs"]]],
-  ["dispatch", "Route", [["pickup_address", "Pickup Address *", "wide"], ["pickup_zone", "Pickup Zone *", "list:misZones"], ["pickup_time", "Pick up Time *", "time"], ["drop_location", "Drop Location *", "wide"], ["drop_zone", "Drop Zone *", "list:misZones"]]],
+  ["dispatch", "Driver and cab", [["hired", "Cab and driver from *", "hired"], ["driver_name", "Driver Name *", "driverpick"], ["driver_id", "Driver ID (Truein) *", "list:misDriverIds"], ["driver_contact", "Driver Cont No *", "phone"], ["cab_no", "Cab No *", "list:misCabs"], ["vehicle_model", "Model Name *", "vehmodel"]]],
+  ["dispatch", "Route", [["pickup_address", "Pickup Address *", "wide"], ["pickup_zone", "Pickup Zone *", "list:misZones"], ["pickup_time", "Pick up Time *", "time"], ["drop_location", "Drop Location *", "wide"], ["drop_zone", "Drop Zone *", "list:misZones"], ["dalmia_location", "Dalmia location (the end that is not the Airport)", "dalmialoc"]]],
   ["closing", "Timing and distance", [["hub_out", "Hub Out", "list:misHubs"], ["drop_time", "Drop Time *", "time"], ["trip_end_date", "Trip End Date *", "date"], ["trip_duration", "Trip Duration", "auto"], ["driver_hours", "Driver Hours *", "num"], ["no_of_trips", "No of Trips (rides in the day)", "num"], ["start_odometer", "Start Odometer", "num"], ["end_odometer", "End Odometer", "num"], ["total_kms", "Total kms *", "num"], ["dead_run_kms", "Dead Run Kms (* for Decathlon)", "num"], ["hub_in", "Hub In", "list:misHubIns"]]],
   ["closing", "Charges", [["trip_type", "Trip Type", "triptype"], ["package", "Package (name or base price)", "list:misPackages"], ["extra_km_charges", "Km/Extra/Km Charges", "num"], ["extra_time_charges", "Time Extra/Time Charges", "num"], ["night_charge", "Night Charge 11pm to 5am", "num"], ["trip_fare", "Trip Fare *", "num"], ["gst", "GST", "num"], ["mcd", "MCD", "num"], ["parking", "Parking", "num"], ["toll", "Toll", "num"], ["total_trip_fare", "Total Trip Fare", "auto"], ["cash_to_receive", "Cash to be Collected", "num"], ["mmt_base_cost", "MMT Base Cost", "num"], ["mmt_prepaid_amount", "MMT Prepaid Amt", "num"]]],
   ["closing", "Wrap-up", [["remarks", "Remarks", "wide list:misRemarks"], ["duty_closed_by", "Duty closed by"], ["b2c_payment_status", "B2C payment Status", "list:misPayments"]]],
@@ -35,8 +35,10 @@ const MIS_CREW = ["driver_name", "driver_id", "driver_contact", "cab_no"];
 // From this trip date on a duty also needs Trip End Date to close, and a Decathlon duty Dead Run Kms (CLOSING_RULES_FROM on the server).
 const MIS_DEAD_RUN = { client: "Decathlon", from: "2026-12-08" };
 const MIS_CAPGEMINI = "Capgemini";
-// PWC and EY trips are priced from their rate cards (Masters) by the invoice code, through /quote (the user, 8 Dec 2026).
-const MIS_RATE_CLIENTS = ["PWC", "EY"];
+// PWC and EY trips are priced from their rate cards (Masters) by the invoice code, through /quote (the user, 8 Dec 2026);
+// Dalmia from its own card the same way (10 Dec 2026), by the cab's Model Name and, on an airport transfer, its location.
+const MIS_DALMIA = "Dalmia";
+const MIS_RATE_CLIENTS = ["PWC", "EY", MIS_DALMIA];
 const MIS_QUOTE_PARTS = ["extra_km_charges", "extra_time_charges", "night_charge"];
 const MIS_DISPATCH_KEYS = MIS_SECTIONS.filter(s => s[0] === "dispatch").flatMap(s => s[2].map(f => f[0]));
 // Kept for "Save & add another": the next booking is usually the same day and client.
@@ -770,6 +772,13 @@ function misField([key, label, kind = ""], value) {
   }
   if (kind === "check") return `<label class="mis-tick"><input type="checkbox" data-m="${key}" value="Yes"${value === "Yes" ? " checked" : ""}>${rcEsc(label)}</label>`;
   if (kind === "triptype") return `<label>${rcEsc(label)}<select data-m="${key}"><option value="">Choose</option>${["P2P", "Rental"].map(t => `<option${t === value ? " selected" : ""}>${t}</option>`).join("")}</select></label>`;
+  // Dalmia only: the vehicle type its card is priced by, and the location of an airport transfer's other end.
+  if (kind === "vehmodel" || kind === "dalmialoc") {
+    const dalmia = (_mis.lookups && _mis.lookups.dalmia) || { vehicles: [], locations: [] };
+    const choices = kind === "vehmodel" ? dalmia.vehicles : dalmia.locations;
+    const list = value && !choices.includes(value) ? [value, ...choices] : choices;
+    return `<label>${rcEsc(label)}<select data-m="${key}"><option value="">Choose</option>${list.map(c => `<option${c === value ? " selected" : ""}>${rcEsc(c)}</option>`).join("")}</select><span class="field-hint" data-hint="${key}"></span></label>`;
+  }
   if (kind === "hired") return `<label>${rcEsc(label)}<select data-m="${key}"><option value="">Own fleet</option><option value="Yes"${value === "Yes" ? " selected" : ""}>Hired</option></select></label>`;
   const type = kind === "date" || kind === "time" ? kind : "text";
   const list = (kind.match(/list:(\w+)/) || [])[1];
@@ -800,7 +809,8 @@ function misFormValues(form) {
 function misBookingGaps(v, awaitingCrew) {
   if (MIS_PLATFORMS.includes(v.company_name)) return [];
   return MIS_BOOKING.filter(([key]) => !(key === "driver_id" && v.hired === "Yes") && !(awaitingCrew && MIS_CREW.includes(key)))
-    .filter(([key]) => !v[key]).map(([, label]) => label);
+    .filter(([key]) => !v[key]).map(([, label]) => label)
+    .concat(v.company_name === MIS_DALMIA && v.hired === "Yes" && !awaitingCrew && !v.vehicle_model ? ["Model Name"] : []);
 }
 function misCrewGaps(v) { return misBookingGaps(v).filter(label => MIS_BOOKING.some(([key, name]) => name === label && MIS_CREW.includes(key))); }
 // A Capgemini fare from the rate master (Masters, Capgemini rates); null when it is to be typed by hand.
@@ -823,9 +833,11 @@ function misPackageControl(form, v) {
   if (type) { type.closest("label").style.display = MIS_RATE_CLIENTS.includes(v.company_name) ? "" : "none"; if (!MIS_RATE_CLIENTS.includes(v.company_name)) type.value = ""; }
   const current = form.querySelector('[data-m="package"]');
   if (!current) return;
-  const choices = (_mis.lookups && _mis.lookups.rate_packages && _mis.lookups.rate_packages[v.company_name]) || [];
+  // Dalmia's packages are the vehicle's own (Tigor and Citroen are both 900 for 4/40).
+  const choices = ((_mis.lookups && _mis.lookups.rate_packages && _mis.lookups.rate_packages[v.company_name]) || [])
+    .filter(c => !c.vehicle || c.vehicle === v.vehicle_model);
   const wantSelect = MIS_RATE_CLIENTS.includes(v.company_name) && v.trip_type === "Rental" && choices.length;
-  const key = wantSelect ? v.company_name : "";
+  const key = wantSelect ? `${v.company_name}:${v.vehicle_model || ""}` : "";
   if ((current.dataset.packages || "") === key) return;
   const next = wantSelect ? document.createElement("select") : document.createElement("input");
   next.dataset.m = "package";
@@ -840,6 +852,37 @@ function misPackageControl(form, v) {
     next.setAttribute("list", "misPackages");
   }
   current.replaceWith(next);
+}
+// Dalmia: an own cab's Model Name is its make in the vehicle master (locked); a hired cab's is chosen and needed.
+// The location of an airport transfer is filled from the other end's zone when that names one, and can be changed.
+function misDalmiaControls(form, v) {
+  const model = form.querySelector('[data-m="vehicle_model"]'), place = form.querySelector('[data-m="dalmia_location"]');
+  const dalmia = v.company_name === MIS_DALMIA, lists = (_mis.lookups && _mis.lookups.dalmia) || {};
+  [model, place].forEach(field => { if (field) { field.closest("label").style.display = dalmia ? "" : "none"; if (!dalmia) field.value = ""; } });
+  if (!dalmia) return;
+  if (model) {
+    const hired = v.hired === "Yes";
+    model.disabled = !hired;
+    if (!hired) {
+      const own = (lists.cab_models || {})[misPlate(v.cab_no)] || "";
+      model.value = own;
+      model.dataset.auto = "1";
+      misHint(form, "vehicle_model", !v.cab_no ? "From the cab's make in the vehicle master" : own ? "From the vehicle master" : "This cab's make is not one of Dalmia's vehicle types: type the fare", !!own || !v.cab_no);
+    } else {
+      // Switched to a hired cab: the own cab's type is not this cab's, so it is chosen again.
+      if (model.dataset.auto === "1") { model.value = ""; model.dataset.auto = ""; }
+      misHint(form, "vehicle_model", model.value ? "" : "Needed for a hired cab", !!model.value);
+    }
+  }
+  if (place) {
+    const zones = [v.pickup_zone, v.drop_zone];
+    const airport = zones.filter(z => z === "Airport").length === 1;
+    const guess = airport ? ((lists.zone_locations || {})[zones.find(z => z !== "Airport")] || "") : "";
+    // A saved trip's location is the zone's own unless it was picked by hand, so it follows the zone when that is changed.
+    if (place.dataset.auto === undefined) place.dataset.auto = !place.value || place.value === guess ? "1" : "0";
+    if (!place.value || place.dataset.auto === "1") { place.value = guess; place.dataset.auto = "1"; }
+    misHint(form, "dalmia_location", !airport ? "" : place.dataset.auto === "1" && place.value ? "From the zone. Change it if needed." : place.value ? "" : "Choose it for the airport fare", !airport || !!place.value);
+  }
 }
 // Ask the server for the rate card fare (the invoice code works it out) and put it in, unless the fare was typed over.
 let _misQuoteTimer = null;
@@ -909,6 +952,9 @@ function misRecalc(form, base, changed = "") {
   if (platform && input("hired")) input("hired").value = "";
   if (platform && form.querySelector(".mis-later")) form.querySelector(".mis-later").open = true;
   misHint(form, "driver_hours", platform ? (v.company_name === "Uber" ? "Hours online" : "Total login time") + ", in hours: 4.5 or 4:30" : "");
+  v = { ...base, ...misFormValues(form) };
+  // Before the Package list, which shows the Dalmia vehicle's packages only.
+  misDalmiaControls(form, v);
   v = { ...base, ...misFormValues(form) };
   misPackageControl(form, v);
   const other = input("company_other");
@@ -1153,7 +1199,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     // Ctrl+Enter reaches here even while a save is running; one save at a time.
     if (form.querySelector('button[type="submit"]').disabled) return;
     // Close mode shows only the closing fields; the booking details ride along unchanged.
-    const kept = Object.fromEntries([...MIS_SHEET.map(([key]) => key), "company_other", "hired", "guard_route", "trip_type"].map(key => [key, base[key] || ""]));
+    const kept = Object.fromEntries([...MIS_SHEET.map(([key]) => key), "company_other", "hired", "guard_route", "trip_type", "vehicle_model", "dalmia_location"].map(key => [key, base[key] || ""]));
     const body = { ...(isNew ? {} : kept), ...misFormValues(form) };
     if (form.querySelector(".mis-date-text.bad")) { err.textContent = "Type the date as DD/MM/YYYY, for example 05/11/2026."; return; }
     if (!body.date || !body.company_name) { err.textContent = "Date and Company Name are required."; return; }
@@ -1230,6 +1276,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     }
     if (["driver_id", "driver_name", "driver_contact"].includes(key)) misFillDriver(form, key);
     if (key === "cab_no") e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (key === "dalmia_location") e.target.dataset.auto = e.target.value ? "0" : "1";
     misRecalc(form, isNew ? {} : base);
     if (key !== "trip_fare") misQuoteSoon(form, isNew ? {} : base);
   });
