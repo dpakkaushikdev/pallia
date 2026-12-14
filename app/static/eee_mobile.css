@@ -1,14 +1,16 @@
-/* EEE-Taxi on a phone (eee_mobile.js): a home screen of tiles, entries as cards, a + button for a new entry.
+/* The app on a phone (eee_mobile.js): a bar with Back, the shell's home screen of tiles laid out for a phone,
+   every page's bars stacked and tables scrolling sideways, entries as cards, a + button for a new entry.
    Everything here is under body.m-on, which the script sets on a phone-width screen only: the desktop is untouched. */
 
-#mBar, #mHome, #mFab, #mScrim, #mSheet, #mViewer, #mToast, .m-list { display: none; }
+#mBar, #mFab, #mSheet, #mViewer, #mToast, .m-list { display: none; }
 
 body.m-on { --m-bar: 54px; background: var(--bg); }
 body.m-on .content-header { display: none; }
-body.m-on #contentArea { padding-top: var(--m-bar); min-width: 0; width: 100%; }
-body.m-on .tab-pane { padding: 12px 12px 96px; }
+body.m-on :is(#rail, #railFly, #railMenu) { display: none !important; }
+body.m-on #contentArea { margin-left: 0; padding-top: var(--m-bar); min-width: 0; width: 100%; }
+body.m-on .tab-pane { padding: 12px 12px 96px; overflow-x: hidden; }
 
-/* ── the bar: menu or back, the page's name, search, filter, refresh ── */
+/* ── the bar: back, the page's name, search, filter, refresh ── */
 body.m-on #mBar { display: flex; align-items: center; gap: 2px; position: fixed; inset: 0 0 auto 0; height: var(--m-bar); z-index: 120;
   padding: 0 6px; background: var(--accent); color: #fff; box-shadow: 0 2px 10px rgba(15,23,42,.18); }
 #mBar h1 { flex: 1; min-width: 0; margin: 0 4px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -23,30 +25,84 @@ body.m-on.m-searching #mSearchBox { display: block; }
 #mSearchBox input { width: 100%; height: 44px; font-size: 16px; padding: 0 14px; border: 1px solid var(--input-border); border-radius: 22px; background: var(--panel-2); }
 body.m-on.m-searching .tab-pane { padding-top: 72px; }
 body.m-on:not(.m-listpage) #mBar .m-listonly { display: none; }
+body.m-on.m-home #mNav { visibility: hidden; }
 
-/* ── the sidebar becomes a drawer ── */
-body.m-on #appShell.visible { flex-direction: row; }
-body.m-on #sidebar { position: fixed; inset: 0 auto 0 0; width: min(300px, 84vw); min-height: 0; height: 100dvh; overflow-y: auto; z-index: 140;
-  transform: translateX(-102%); transition: transform .22s cubic-bezier(.2,.8,.2,1); }
-body.m-on.m-drawer #sidebar { transform: none; box-shadow: 0 0 40px rgba(15,23,42,.35); }
-body.m-on.m-drawer #mScrim { display: block; position: fixed; inset: 0; z-index: 130; background: rgba(15,23,42,.45); }
-
-/* ── home: one tile a page the user may see ── */
-body.m-on.m-home #mHome { display: block; padding: 18px 14px 40px; }
+/* ── home (shell.js): the account card, then two tiles a row ── */
+body.m-on #homePane { padding: 14px 12px 40px; max-width: none; }
 body.m-on.m-home .tab-pane { display: none !important; }
-.m-hello { margin: 2px 4px 18px; }
-.m-hello b { display: block; font-size: 22px; font-weight: 700; letter-spacing: -.02em; color: var(--text); }
-.m-hello span { font-size: 13px; color: var(--muted); }
-.m-group { margin: 0 0 14px; padding: 14px 8px 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; }
-.m-group h2 { margin: 0 8px 10px; font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--faint); }
-.m-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 2px; }
-.m-tile { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 8px 2px 10px; border: 0; border-radius: 12px; background: transparent; font: inherit; color: var(--text); cursor: pointer; }
-.m-tile:active { background: var(--panel-3); }
-.m-tile i { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; box-shadow: 0 4px 10px var(--accent-glow); }
-.m-tile.soft i { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
-.m-tile svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.m-tile span { font-size: 10.5px; font-weight: 600; line-height: 1.2; text-align: center; text-transform: uppercase; letter-spacing: .02em; }
-@media (max-width: 340px) { .m-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+body.m-on .home-hero { gap: 12px; padding: 16px; margin-bottom: 18px; border-radius: 16px; }
+body.m-on .home-avatar { width: 48px; height: 48px; font-size: 16px; }
+body.m-on .home-who b { font-size: 18px; }
+body.m-on .home-who span { font-size: 12.5px; }
+body.m-on .home-biz { margin: 4px 2px 10px; }
+body.m-on .home-group { margin-bottom: 16px; }
+body.m-on .home-group h3 { font-size: 14px; }
+body.m-on .home-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+body.m-on .home-tile { min-height: 104px; padding: 14px 12px 12px; gap: 10px; }
+body.m-on .home-tile:active { transform: scale(.98); }
+@media (min-width: 540px) { body.m-on .home-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ── every page: bars stack, controls are big enough for a thumb, tables scroll sideways ── */
+body.m-on .card { padding: 14px; margin-bottom: 12px; border-radius: 12px; }
+body.m-on :is(.page-hd, .mis-top, .sec-hd, .mis-dash-head, .ed-list-toolbar, .welcome-strip) { flex-direction: column; align-items: stretch; gap: 10px; }
+body.m-on :is(.page-hd h1, .mis-top h1) { font-size: 19px; }
+body.m-on .mis-dash-head h2 { font-size: 20px; }
+body.m-on :is(.mis-dash, .mis-filters) { padding: 14px; }
+body.m-on :is(.hr-bar, .hr-tools, .mis-bar, .ed-filters, .tx-filters, .cc-tools, .row-actions, .ed-bulk-tools) { gap: 8px 10px; }
+body.m-on :is(.hr-bar, .mis-bar, .ed-filters, .tx-filters) > :is(label, .mis-pick, .mis-dates, .btn, input, select) { flex: 1 1 140px; min-width: 0; }
+body.m-on :is(.hr-bar, .mis-bar, .ed-filters, .tx-filters) > :is(.hr-chips, .mis-chip) { flex: 0 1 auto; }
+body.m-on :is(.hr-bar, .mis-bar, .hr-tools, .ed-filters, .tx-filters, .cc-tools) :is(input, select) { width: 100% !important; max-width: none; }
+body.m-on .hr-tools { flex-direction: column; align-items: stretch; }
+body.m-on .hr-tools .meta { font-size: 12px; }
+body.m-on :is(.hr-grow, .mis-spacer) { display: none; }
+body.m-on .mis-dates { flex-wrap: wrap; }
+body.m-on .mis-dates input { flex: 1 1 110px; width: auto !important; }
+body.m-on .mis-range { min-width: 0; }
+body.m-on .seg { display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+body.m-on .seg::-webkit-scrollbar { display: none; }
+body.m-on .seg-btn { flex: 0 0 auto; min-height: 38px; }
+body.m-on .tab-pane :is(.btn, .mis-chip) { min-height: 40px; }
+body.m-on .tab-pane :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea) { min-height: 42px; font-size: 16px; }
+body.m-on .tab-pane table :is(input, select) { min-height: 36px; font-size: 14px; }
+body.m-on .tab-pane table .btn { min-height: 32px; }
+body.m-on .tab-pane table.data-table:not(:is(.ed-table-wrap, .mis-tablebox, .at-fixwrap, .dc-master-wrap, .ch-existing, .mis-check, #misSummary) *) { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+body.m-on .ed-table-wrap { max-height: none !important; min-height: 0 !important; }
+body.m-on :is(.hr-sums, .stat-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+body.m-on .hr-sum { padding: 10px 12px; }
+body.m-on .hr-sum b { font-size: 18px; }
+body.m-on .stat-value { font-size: 22px; }
+body.m-on .mis-cards, body.m-on .mis-cards.mis-nine { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+body.m-on .mis-nine .mis-card.lead { grid-column: 1 / -1; }
+body.m-on .mis-card { padding: 12px 12px 12px 16px; }
+body.m-on .mis-card b { font-size: 20px; }
+body.m-on .mis-card small { font-size: 11.5px; }
+body.m-on .mis-bar > .mis-dates { flex: 1 1 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto; align-items: center; gap: 4px; }
+body.m-on .mis-bar > .mis-dates .btn { width: 32px; min-width: 0; padding: 0; }
+body.m-on .mis-dates .mis-date-text { padding: 8px 30px 8px 8px; font-size: 13.5px; }
+body.m-on .mis-dates input { width: 100% !important; min-width: 0; }
+body.m-on .mis-dates .mis-date { display: flex; width: 100%; min-width: 0; }
+body.m-on .mis-dates .mis-date-text { flex: 1 1 auto; }
+body.m-on .mis-tabs { flex: 1 1 auto; }
+body.m-on .mis-tab { flex: 1 1 42%; max-width: none; padding: 10px 12px; }
+body.m-on .mis-money { margin-left: 0; width: 100%; }
+body.m-on .mis-sum { flex: 1 1 42%; min-width: 0; padding: 10px 12px; }
+body.m-on :is(.mis-sum b, .mis-tab b) { font-size: 20px; }
+body.m-on .mis-do .btn { flex: 1 1 45%; justify-content: center; }
+body.m-on .drop-zone { padding: 22px 14px; }
+body.m-on .preview-img-wrap { height: 320px; }
+body.m-on .hr-filter { max-width: calc(100vw - 16px); }
+
+/* ── a pop-up fills the screen, with its buttons always in reach ── */
+body.m-on .modal-backdrop { padding: 0; align-items: stretch; }
+body.m-on .modal { max-width: none; width: 100%; max-height: none; height: 100dvh; border: 0; border-radius: 0; padding: 16px 16px 0; box-shadow: none; }
+body.m-on .modal .mis-grid { grid-template-columns: minmax(0, 1fr); }
+body.m-on .modal .mis-grid label.wide { grid-column: auto; }
+body.m-on .modal :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea) { min-height: 46px; font-size: 16px; }
+body.m-on .modal .mis-check-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body.m-on .modal :is(.mis-check, .ch-existing, .dc-master-wrap) { max-height: 40vh; overflow: auto; }
+body.m-on .modal :is(.mis-check, .ch-existing, .dc-master-wrap) table { min-width: 100%; }
+body.m-on .modal .modal-actions { position: sticky; bottom: 0; z-index: 2; margin: 16px -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--border); flex-wrap: wrap; }
+body.m-on .modal .modal-actions .btn { flex: 1 1 40%; min-height: 48px; justify-content: center; }
 
 /* ── a list page: the table gives way to cards ── */
 body.m-on :is(#cxPane, #dcPane) :is(.mis-tablebox, .mis-pager, .ed-list-toolbar, .hr-tools, .hr-bar, .card > p.meta) { display: none; }
@@ -130,18 +186,11 @@ body.m-on #mSheet.open { display: block; position: fixed; inset: 0; z-index: 150
   background: #111827; color: #fff; font-size: 13.5px; box-shadow: 0 10px 26px rgba(15,23,42,.35); }
 #mToast.show.err { background: #991b1b; }
 
-/* ── the two entry forms fill the screen, with Save always in reach ── */
-body.m-on :is(#cxModal, #dcModal) { padding: 0; align-items: stretch; }
-body.m-on :is(#cxModal, #dcModal) > .modal { max-width: none; width: 100%; max-height: none; height: 100dvh; border: 0; border-radius: 0; padding: 16px 16px 0; box-shadow: none; }
-body.m-on :is(#cxModal, #dcModal) .mis-grid { grid-template-columns: minmax(0, 1fr); }
-body.m-on :is(#cxModal, #dcModal) .mis-grid label.wide { grid-column: auto; }
-body.m-on :is(#cxModal, #dcModal) :is(input:not([type="file"]), select) { min-height: 46px; font-size: 16px; }
-body.m-on :is(#cxModal, #dcModal) .dc-evidence .btn { min-height: 44px; flex: 1 1 140px; justify-content: center; }
-body.m-on :is(#cxModal, #dcModal) .dc-preview { max-width: 100%; }
+/* ── the entry forms: the photo buttons and the +/- steps are thumb-sized ── */
+body.m-on .modal .dc-evidence .btn { min-height: 44px; flex: 1 1 140px; justify-content: center; }
+body.m-on .modal .dc-preview { max-width: 100%; }
 body.m-on #cxModal .cx-step .btn { min-width: 46px; min-height: 46px; font-size: 18px; }
-body.m-on :is(#cxModal, #dcModal) .modal-actions { position: sticky; bottom: 0; margin: 16px -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--border); }
-body.m-on :is(#cxModal, #dcModal) .modal-actions .btn { flex: 1; min-height: 48px; justify-content: center; }
 
 @media (prefers-reduced-motion: reduce) {
-  body.m-on #sidebar, .m-pic img, #mFab { transition: none; }
+  .m-pic img, #mFab { transition: none; }
 }

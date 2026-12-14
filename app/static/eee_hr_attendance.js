@@ -41,6 +41,7 @@ function hrTab(name) {
   hrFilterClose();
   if (_hr.tab === "attendance") atInit();
   if (_hr.tab === "hiring") dhInit();
+  railSync();   // the rail and the phone's bar follow the page (shell.js)
 }
 
 function atMonthText(month) {   // "2026-11" -> "November 2026"

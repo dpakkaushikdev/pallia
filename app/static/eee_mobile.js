@@ -1,13 +1,16 @@
-// EEE-Taxi on a phone: a home screen of tiles (one a page the user may see), entries as cards, a + button for
-// a new entry and a pencil and a bin on each card, each shown only with its right (See, Add, Edit, Delete: eeeCan).
-// It is switched on for a phone-width screen only (body.m-on, styled by eee_mobile.css); a computer is untouched.
-// Cash Collection and the Driver Debit Credit pages are rebuilt as cards; the other pages open as they are.
+// The app on a phone: a bar with Back on every page, entries as cards, a + button for a new entry and a pencil
+// and a bin on each card, each shown only with its right (See, Add, Edit, Delete: eeeCan). The home screen of
+// tiles is the shell's (shell.js), shared with the computer. It is switched on for a phone-width screen only
+// (body.m-on, styled by eee_mobile.css); a computer is untouched. Cash Collection and the Driver Debit Credit
+// pages are rebuilt as cards; every other page keeps its own layout, with the bars stacked and the tables
+// scrolling sideways (eee_mobile.css).
 //
 // Photos, kept cheap: a list shows a small picture (a few KB, made once on the server) only for the cards on
 // screen, and the phone keeps it (Cache Storage), so it is fetched once ever. The full photo is fetched only
 // when it is opened, once a visit.
-// Uses $, $$, api, authHeaders, currentUser, eeeCan, eeeCanAny, switchTab, maintOpen, canAccessEee, canAccessHr
-// from index.html, hrEsc, hrMoney from the salary script, and the cx and dc functions of eee_cash.js and eee_ops.js.
+// Uses $, $$, api, authHeaders, currentUser, eeeCan, canAccessEee, canAccessHr from index.html, shellSvg, _shell,
+// homeOpen from shell.js, hrEsc, hrMoney from the salary script, and the cx and dc functions of eee_cash.js and
+// eee_ops.js.
 
 const M_PHONE = "(max-width: 760px)";
 const M_STEP = 30;                 // cards shown at a time
@@ -18,56 +21,11 @@ const _m = { on: false, home: false, kind: "", shown: { cx: M_STEP, dc: M_STEP }
 const _mPictures = new Map();      // address -> promise of an object URL
 const _mFull = [];                 // addresses of the full photos kept, oldest first
 
-const M_ICON = {
-  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
-  search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>', filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
-  refresh: '<path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/>', plus: '<path d="M12 5v14M5 12h14"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>',
-  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>', bin: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
-  cash: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 10v4M18 10v4"/>',
-  debit: '<path d="M12 3v18M17 7H9.5a2.5 2.5 0 000 5h5a2.5 2.5 0 010 5H6"/>', kit: '<path d="M8 4l4 3 4-3 5 4-3 3v9H6v-9L3 8z"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', gate: '<path d="M4 21V5l8-2v18M12 7l8 2v12M4 21h16"/><path d="M9 12v1"/>',
-  car: '<path d="M5 17H3v-5l2-5h14l2 5v5h-2M5 12h14"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/>',
-  challan: '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M12 12v4M12 18.5v.5"/>',
-  tool: '<path d="M14.7 6.3a4 4 0 00-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 005.4-5.4l-2.7 2.7-2-2z"/>',
-  trips: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>', chart: '<path d="M3 3v18h18"/><path d="M7 15l4-5 4 3 5-7"/>',
-  people: '<circle cx="9" cy="7" r="4"/><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M19 8v6M16 11h6"/>',
-  doc: '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/>',
-  history: '<path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 105 6.3L3 8"/><path d="M12 7v5l4 2"/>', export: '<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
-  master: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
-};
-function mSvg(name) { return `<svg viewBox="0 0 24 24" aria-hidden="true">${M_ICON[name]}</svg>`; }
-
-// Home: the pages by group, the ones built for the phone first. A tile shows only with See on its page.
-const mOps = name => () => { _opsPage = name; switchTab("eee-operations"); };
-const M_TILES = [
-  ["Operations", [
-    ["ops.cash_collection", "Cash Collection", "cash", mOps("cash-collection"), true],
-    ["ops.debit_credit", "Driver Debit Credit", "debit", mOps("debit-credit"), true],
-    ["ops.uniform_kit", "Uniform & Kit", "kit", mOps("uniform-kit")],
-    ["ops.cash_pending", "Cash Pending", "clock", mOps("cash-pending")],
-    ["ops.in_out", "IN/OUT", "gate", mOps("in-out")]]],
-  ["Maintenance", [
-    ["maint.debit", "Maintenance Debit", "tool", () => maintOpen("debit"), true],
-    ["maint.challan", "Challan", "challan", () => maintOpen("challan")],
-    ["maint.master", "Vehicle Master", "car", () => maintOpen("master")]]],
-  ["MIS", [
-    ["mis.trips", "Trips", "trips", () => switchTab("eee-mis")],
-    ["mis.revenue", "Driver Revenue", "chart", () => switchTab("eee-revenue")]]],
-  ["HR", [
-    ["hr.salary", "Salary", "people", () => { _hr.tab = "salary"; switchTab("eee-hr"); }],
-    ["hr.attendance", "Attendance", "clock", () => { _hr.tab = "attendance"; switchTab("eee-hr"); }],
-    ["hr.hiring", "Driver Hiring", "people", () => { _hr.tab = "hiring"; switchTab("eee-hr"); }]]],
-  ["Billing", [
-    ["billing.invoices", "Invoices", "doc", () => switchTab("eee-billing")],
-    ["billing.history", "Invoice History", "history", () => switchTab("eee-history")],
-    ["billing.tally", "Tally Export", "export", () => switchTab("eee-tally")],
-    ["billing.documents", "Documents", "doc", () => switchTab("eee-documents")]]],
-  ["Masters", [["masters.", "Masters", "master", () => switchTab("eee-rates")]]],
-];
+function mSvg(name) { return shellSvg(name); }
 
 // ---- switching the phone view on and off ----
 
-function mWanted() { return window.matchMedia(M_PHONE).matches && !!currentUser && (canAccessEee() || canAccessHr()); }
+function mWanted() { return window.matchMedia(M_PHONE).matches && !!currentUser; }
 
 // Called when the app opens after sign-in. True when the phone view is on.
 function mStart() {
@@ -79,7 +37,7 @@ function mStart() {
   }
   _m.on = mWanted();
   document.body.classList.toggle("m-on", _m.on);
-  if (!_m.on) document.body.classList.remove("m-home", "m-drawer", "m-searching", "m-listpage", "m-canadd");
+  if (!_m.on) document.body.classList.remove("m-home", "m-searching", "m-listpage", "m-canadd");
   return _m.on;
 }
 
@@ -87,15 +45,12 @@ function mResized() {
   if (!currentUser) return;
   const was = _m.on;
   mStart();
-  if (_m.on && !was) { if (!$(".tab-pane.active")) mHome(); else mSync(); }
-  if (!_m.on && was) {
-    if (!$(".tab-pane.active")) { const first = visibleTabs()[0]; if (first) switchTab(first); }
-    else { if ($("#cxRows") && _cx.lookups) cxRender(); if ($("#dcRows") && _dc.lookups) dcRender(); }
-  }
+  if (_m.on && !was) { if (_shell.home) mHomeOpened(); else mSync(); }
+  if (!_m.on && was && !_shell.home) { if ($("#cxRows") && _cx.lookups) cxRender(); if ($("#dcRows") && _dc.lookups) dcRender(); }
 }
 
 function mSignedOut() {
-  document.body.classList.remove("m-on", "m-home", "m-drawer", "m-searching", "m-listpage", "m-canadd");
+  document.body.classList.remove("m-on", "m-home", "m-searching", "m-listpage", "m-canadd");
   _m.on = false;
   _mPictures.forEach(promise => promise.then(url => URL.revokeObjectURL(url)).catch(() => {}));
   _mPictures.clear();
@@ -103,43 +58,34 @@ function mSignedOut() {
   if (window.caches) caches.delete(M_THUMBS).catch(() => {});   // the next person on this phone starts clean
 }
 
-// The bar, the home screen, the + button, the filter sheet and the photo viewer: built once.
+// The bar, the + button, the filter sheet and the photo viewer: built once.
 function mBuild() {
   if ($("#mBar")) return;
   const bar = document.createElement("header");
   bar.id = "mBar";
-  bar.innerHTML = `<button type="button" class="m-ic" id="mNav" onclick="mNav()" aria-label="Menu">${mSvg("menu")}</button>
-    <h1 id="mTitle">EEE-Taxi</h1>
+  bar.innerHTML = `<button type="button" class="m-ic" id="mNav" onclick="homeOpen()" aria-label="Back to the home screen">${mSvg("back")}</button>
+    <h1 id="mTitle">Home</h1>
     <button type="button" class="m-ic m-listonly" id="mSearchBtn" onclick="mSearchToggle()" aria-label="Search">${mSvg("search")}</button>
     <button type="button" class="m-ic m-listonly m-dot" id="mFilterBtn" onclick="mSheetOpen()" aria-label="Filter">${mSvg("filter")}</button>
     <button type="button" class="m-ic m-listonly" onclick="mRefresh()" aria-label="Refresh">${mSvg("refresh")}</button>`;
   document.body.appendChild(bar);
   document.body.insertAdjacentHTML("beforeend", `
     <div id="mSearchBox"><input type="search" id="mSearch" placeholder="Search" aria-label="Search the list" oninput="mSearchTyped()" /></div>
-    <div id="mScrim" onclick="mDrawer(false)"></div>
     <button type="button" id="mFab" onclick="mAdd()" aria-label="New entry">${mSvg("plus")}</button>
     <div id="mSheet" onclick="mSheetClose()"><div class="m-sheet" role="dialog" aria-modal="true" aria-label="Filter" onclick="event.stopPropagation()"></div></div>
     <div id="mViewer" role="dialog" aria-modal="true" aria-label="Photo">
       <div class="m-vbar"><button type="button" class="m-ic" onclick="mViewerClose()" aria-label="Close the photo">${mSvg("close")}</button><span id="mViewerName"></span></div>
       <div class="m-vbody" id="mViewerBody"></div><div class="m-vtabs" id="mViewerTabs"></div></div>
     <div id="mToast" role="status" aria-live="polite"></div>`);
-  const home = document.createElement("section");
-  home.id = "mHome";
-  $("#contentArea").insertBefore(home, $("#contentArea .tab-pane"));
   [["#cxPane", "cxMobile"], ["#dcPane", "dcMobile"]].forEach(([pane, id]) => {
     const list = document.createElement("div");
     list.id = id;
     list.className = "m-list";
     $(pane).insertBefore(list, $(`${pane} .mis-tablebox`));
   });
-  // A page picked in the drawer closes it.
-  $("#sbNav").addEventListener("click", event => { if (event.target.closest("a")) mDrawer(false); });
 }
 
 // ---- the bar ----
-
-function mDrawer(open) { document.body.classList.toggle("m-drawer", !!open); }
-function mNav() { if (_m.home) mDrawer(true); else mHome(); }
 
 function mToast(text, ok = true) {
   const toast = $("#mToast");
@@ -165,10 +111,8 @@ function mAddRight() {
 function mSync() {
   if (!_m.on) return;
   _m.kind = mKindNow();
-  const title = _m.home ? "EEE-Taxi" : ($("#contentTitle").textContent.split(" — ").pop() || "EEE-Taxi");
-  $("#mTitle").textContent = title;
-  $("#mNav").innerHTML = mSvg(_m.home ? "menu" : "back");
-  $("#mNav").setAttribute("aria-label", _m.home ? "Menu" : "Back to the home screen");
+  const business = canAccessEee() || canAccessHr() ? "EEE-Taxi" : "Pallia Trans";
+  $("#mTitle").textContent = _m.home ? business : ($("#contentTitle").textContent.split(" — ").pop() || business);
   document.body.classList.toggle("m-home", _m.home);
   document.body.classList.toggle("m-listpage", !!_m.kind);
   document.body.classList.toggle("m-canadd", !!_m.kind && mAddRight());
@@ -181,41 +125,19 @@ function mSync() {
   }
 }
 
-// switchTab ends here: a page was opened (from a tile, the drawer or the address).
+// switchTab ends here: a page was opened (from a tile, the rail or the address).
 function mPageOpened() {
   if (!_m.on) return;
   _m.home = false;
-  mDrawer(false);
   mSync();
   window.scrollTo(0, 0);
 }
 
-function mHome() {
+// homeOpen (shell.js) ends here: the home screen of tiles is on the screen.
+function mHomeOpened() {
+  if (!_m.on) return;
   _m.home = true;
-  $$(".tab-pane").forEach(pane => pane.classList.remove("active"));
-  history.replaceState(null, "", location.pathname + location.search);
-  const name = (currentUser.full_name || currentUser.email.split("@")[0]).split(" ")[0];
-  const role = currentUser.role === "admin" ? "Admin" : (currentUser.group_name || "EEE-Taxi");
-  const groups = M_TILES.map(([group, tiles]) => {
-    const mine = tiles.filter(([page]) => page.endsWith(".") ? eeeCanAny(page) : eeeCan(page));
-    return mine.length ? `<div class="m-group"><h2>${group}</h2><div class="m-tiles">${mine.map(([page, label, icon, , phone]) =>
-      `<button type="button" class="m-tile${phone ? "" : " soft"}" onclick="mOpenTile('${page}')"><i>${mSvg(icon)}</i><span>${hrEsc(label)}</span></button>`).join("")}</div></div>` : "";
-  }).join("");
-  $("#mHome").innerHTML = `<div class="m-hello"><b>Hello, ${hrEsc(name)}</b><span>${hrEsc(role)} · ${hrEsc(mToday())}</span></div>` +
-    (groups || '<div class="m-empty">No page has been given to you yet. Ask an admin to set your rights.</div>');
   mSync();
-  window.scrollTo(0, 0);
-}
-
-function mToday() {
-  return new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
-}
-
-function mOpenTile(page) {
-  const tile = M_TILES.flatMap(([, tiles]) => tiles).find(([key]) => key === page);
-  if (!tile) return;
-  history.pushState({ m: "page" }, "", location.href);   // the phone's Back button comes home
-  tile[3]();
 }
 
 // The phone's Back button: closes what is open on top, else goes home.
@@ -226,8 +148,9 @@ function mBackPressed() {
   if ($("#mSheet").classList.contains("open")) { mSheetClose(); stay(); return; }
   if (!$("#cxModal").classList.contains("hidden")) { cxClose(); stay(); return; }
   if (!$("#dcModal").classList.contains("hidden")) { dcClose(); stay(); return; }
-  if (document.body.classList.contains("m-drawer")) { mDrawer(false); stay(); return; }
-  if (!_m.home) mHome();
+  const open = $$(".modal-backdrop:not(.hidden)");   // any other pop-up: closed as its backdrop closes it
+  if (open.length) { open.forEach(modal => modal.classList.add("hidden")); stay(); return; }
+  if (!_shell.home) homeOpen();
 }
 
 function mSearchToggle() {

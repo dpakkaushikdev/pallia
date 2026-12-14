@@ -1,0 +1,314 @@
+// The shell: one list of every page, the home screen of icon tiles, and the icon rail of the computer.
+//
+// The same list drives three things: the home screen (a tile a page, by group, shown only with the right to see
+// it) on a computer and a phone alike; the rail down the left of a computer screen (an icon a group, a flyout
+// with the group's pages); and which page is marked as open. The phone's bar, cards and + button are in
+// eee_mobile.js. The old sidebar (#sidebar, buildSidebar in index.html) is still built but not shown: the pages
+// mark themselves open in it, and openPageFromAddress reads it.
+// Uses $, $$, currentUser, isAdmin, canAccess, TAB_DEFS, eeeCan, OPS_RIGHT, MST_RIGHT, switchTab,
+// maintOpen, mstShow, pageAddress, getInitials, pwOpen, logout, _opsPage, _maintPage from index.html, _hr from
+// eee_hr.js, and _m from eee_mobile.js.
+
+const SHELL_ICON = {
+  home: '<path d="M3 11l9-8 9 8v9a2 2 0 01-2 2h-4v-7H9v7H5a2 2 0 01-2-2z"/>',
+  truck: '<path d="M1 4h14v12H1z"/><path d="M15 9h4l3 3v4h-7z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
+  rupee: '<path d="M6 4h12M6 9h12M7 4c6 0 8 2 8 5s-2 5-8 5l8 6"/>',
+  verify: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="m8 11 2 2 4-4"/>',
+  list: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/>',
+  doc: '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/>',
+  history: '<path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 105 6.3L3 8"/><path d="M12 7v5l4 2"/>',
+  export: '<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+  folder: '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
+  trips: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>',
+  chart: '<path d="M3 3v18h18"/><path d="M7 15l4-5 4 3 5-7"/>',
+  cash: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 10v4M18 10v4"/>',
+  debit: '<path d="M12 3v18M17 7H9.5a2.5 2.5 0 000 5h5a2.5 2.5 0 010 5H6"/>',
+  kit: '<path d="M8 4l4 3 4-3 5 4-3 3v9H6v-9L3 8z"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  gate: '<path d="M4 21V5l8-2v18M12 7l8 2v12M4 21h16"/><path d="M9 12v1"/>',
+  car: '<path d="M5 17H3v-5l2-5h14l2 5v5h-2M5 12h14"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/>',
+  challan: '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M12 12v4M12 18.5v.5"/>',
+  tool: '<path d="M14.7 6.3a4 4 0 00-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 005.4-5.4l-2.7 2.7-2-2z"/>',
+  wallet: '<path d="M3 7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M16 12h5v4h-5a2 2 0 010-4z"/><path d="M3 9h18"/>',
+  calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  people: '<circle cx="9" cy="7" r="4"/><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M19 8v6M16 11h6"/>',
+  master: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  tag: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  building: '<rect x="4" y="2" width="16" height="20" rx="1"/><path d="M9 22v-4h6v4M8 6h2M14 6h2M8 10h2M14 10h2M8 14h2M14 14h2"/>',
+  pie: '<path d="M21.2 15.9A10 10 0 118 2.8"/><path d="M22 12A10 10 0 0012 2v10z"/>',
+  person: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>',
+  server: '<rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/>',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>',
+  users: '<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/>',
+  logout: '<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>',
+  // the phone's bar and cards (eee_mobile.js)
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>', filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
+  refresh: '<path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/>', plus: '<path d="M12 5v14M5 12h14"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>', bin: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+};
+function shellSvg(name) {
+  return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${SHELL_ICON[name] || ""}</svg>`;
+}
+function shellEsc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+const _shell = { home: false, fly: "" };   // fly: the group whose flyout is open on the rail
+
+// ---- the pages ----
+// Each page: can (the user may see it), open, tab (its pane), address (its #address), and for the panes several
+// pages share, active (is it this page that the pane shows).
+const shellPallia = id => ({ can: () => canAccess(TAB_DEFS.find(tab => tab.id === id)), open: () => switchTab(id), tab: id, address: id });
+const shellEee = (right, tab) => ({ can: () => eeeCan(right), open: () => switchTab(tab), tab, address: tab });
+const shellOps = name => ({ can: () => eeeCan(OPS_RIGHT(name)), open: () => { _opsPage = name; switchTab("eee-operations"); },
+  tab: "eee-operations", address: `eee-operations/${name}`, active: () => !_maintPage && _opsPage === name });
+// The panes of Maintenance are MAINT_TABS in index.html, which is declared after this script runs.
+const shellMaint = name => ({ can: () => eeeCan(`maint.${name}`), open: () => maintOpen(name),
+  tab: { master: "eee-rates", challan: "eee-challans", debit: "eee-operations" }[name], address: `eee-maintenance/${name}`, active: () => _maintPage === name });
+const shellHr = name => ({ can: () => eeeCan(`hr.${name}`), open: () => { _hr.tab = name; switchTab("eee-hr"); },
+  tab: "eee-hr", address: `eee-hr/${name}`, active: () => _hr.tab === name });
+const shellMaster = seg => ({ can: () => eeeCan(MST_RIGHT[seg]), open: () => { switchTab("eee-rates"); mstShow(seg); },
+  tab: "eee-rates", address: "eee-rates",
+  active: () => { const on = $("#pane-eee-rates .seg-btn[data-mst].active"); return !_maintPage && !!on && MST_RIGHT[on.dataset.mst] === MST_RIGHT[seg]; } });
+
+const SHELL_GROUPS = [
+  { id: "pallia", label: "Pallia", title: "Pallia Trans", business: "Pallia Trans", icon: "truck", tone: "#4f46e5", soft: "#eef2ff", pages: [
+    { id: "billing", label: "Billing", icon: "doc", ...shellPallia("billing") },
+    { id: "tracking", label: "Tracking", icon: "truck", ...shellPallia("tracking") },
+    { id: "accounts", label: "Accounts", icon: "rupee", ...shellPallia("accounts") },
+    { id: "pallia-verification", label: "Verification API", icon: "verify", ...shellPallia("pallia-verification") },
+    { id: "pallia-master", label: "Pallia Master", icon: "list", ...shellPallia("pallia-master") },
+  ] },
+  { id: "mis", label: "MIS", title: "MIS", business: "EEE-Taxi", icon: "trips", tone: "#2563eb", soft: "#eff4ff", pages: [
+    { id: "mis.trips", label: "Trips", icon: "trips", ...shellEee("mis.trips", "eee-mis") },
+    { id: "mis.revenue", label: "Driver Revenue", icon: "chart", ...shellEee("mis.revenue", "eee-revenue") },
+  ] },
+  { id: "ebilling", label: "Billing", title: "Billing", business: "EEE-Taxi", icon: "doc", tone: "#0d9488", soft: "#f0fdfa", pages: [
+    { id: "billing.invoices", label: "Invoices", icon: "doc", ...shellEee("billing.invoices", "eee-billing") },
+    { id: "billing.history", label: "Invoice History", icon: "history", ...shellEee("billing.history", "eee-history") },
+    { id: "billing.tally", label: "Tally Export", icon: "export", ...shellEee("billing.tally", "eee-tally") },
+    { id: "billing.documents", label: "Documents", icon: "folder", ...shellEee("billing.documents", "eee-documents") },
+    { id: "billing.document_history", label: "Document History", icon: "history", ...shellEee("billing.documents", "eee-document-history") },
+  ] },
+  { id: "ops", label: "Ops", title: "Operations", business: "EEE-Taxi", icon: "cash", tone: "#d97706", soft: "#fffbeb", pages: [
+    { id: "ops.debit_credit", label: "Driver Debit Credit", icon: "debit", ...shellOps("debit-credit") },
+    { id: "ops.uniform_kit", label: "Uniform & Kit", icon: "kit", ...shellOps("uniform-kit") },
+    { id: "ops.cash_collection", label: "Cash Collection", icon: "cash", ...shellOps("cash-collection") },
+    { id: "ops.cash_pending", label: "Cash Pending", icon: "clock", ...shellOps("cash-pending") },
+    { id: "ops.in_out", label: "IN/OUT", icon: "gate", ...shellOps("in-out") },
+  ] },
+  { id: "maint", label: "Maint.", title: "Maintenance", business: "EEE-Taxi", icon: "tool", tone: "#e11d48", soft: "#fff1f2", pages: [
+    { id: "maint.master", label: "Vehicle Master", icon: "car", ...shellMaint("master") },
+    { id: "maint.challan", label: "Challan", icon: "challan", ...shellMaint("challan") },
+    { id: "maint.debit", label: "Maintenance Debit", icon: "tool", ...shellMaint("debit") },
+  ] },
+  { id: "hr", label: "HR", title: "HR", business: "EEE-Taxi", icon: "people", tone: "#7c3aed", soft: "#f5f3ff", pages: [
+    { id: "hr.salary", label: "Salary", icon: "wallet", ...shellHr("salary") },
+    { id: "hr.attendance", label: "Attendance", icon: "calendar", ...shellHr("attendance") },
+    { id: "hr.hiring", label: "Driver Hiring", icon: "people", ...shellHr("hiring") },
+  ] },
+  { id: "masters", label: "Masters", title: "Masters", business: "EEE-Taxi", icon: "master", tone: "#475569", soft: "#f1f5f9", pages: [
+    { id: "masters.rates", label: "Rate cards", icon: "tag", ...shellMaster("rates") },
+    { id: "masters.clients", label: "Client entities", icon: "building", ...shellMaster("clients") },
+    { id: "masters.cost_centres", label: "Cost centres", icon: "pie", ...shellMaster("cc") },
+    { id: "masters.vehicles", label: "Vehicle master", icon: "car", ...shellMaster("vehicles") },
+    { id: "masters.drivers", label: "Driver master", icon: "person", ...shellMaster("drivers") },
+  ] },
+  { id: "admin", label: "Admin", title: "Administration", business: "Administration", icon: "shield", tone: "#0369a1", soft: "#f0f9ff", pages: [
+    { id: "api-dashboard", label: "API Dashboard", icon: "server", ...shellPallia("api-dashboard") },
+    { id: "user-rights", label: "User Rights", icon: "lock", ...shellPallia("user-rights") },
+    { id: "admin", label: "Users", icon: "users", ...shellPallia("admin") },
+  ] },
+];
+
+// The groups and pages this user may see.
+function shellGroups() {
+  return SHELL_GROUPS.map(group => ({ ...group, pages: group.pages.filter(page => page.can()) })).filter(group => group.pages.length);
+}
+function shellPage(id) { return SHELL_GROUPS.flatMap(group => group.pages).find(page => page.id === id); }
+
+// Opens a page from a tile or the rail. On a phone the phone's Back button then comes back home.
+function shellOpen(id) {
+  const page = shellPage(id);
+  if (!page || !page.can()) return;
+  railClose();
+  if (typeof _m !== "undefined" && _m.on) history.pushState({ m: "page" }, "", location.href);
+  page.open();
+}
+
+// A link to a page: a plain click opens it here; a right-click, Ctrl+click or middle click is the browser's.
+function shellLinkClicked(event) {
+  const link = event.target.closest("a[data-page]");
+  if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+  event.preventDefault();
+  shellOpen(link.dataset.page);
+}
+
+// ---- built once ----
+
+function shellStart() {
+  if (!$("#rail")) shellBuild();
+  railRender();
+  $("#railUser").textContent = getInitials(currentUser);
+  $("#railUser").title = currentUser.email;
+}
+
+function shellBuild() {
+  const logo = $("#sidebar .sb-logo").innerHTML;
+  document.body.insertAdjacentHTML("beforeend", `
+    <nav id="rail" aria-label="Pages">
+      <a class="rail-brand" href="#home" data-page="home" title="Home" onclick="event.preventDefault(); homeOpen()">${logo}</a>
+      <div class="rail-nav" id="railNav"></div>
+      <div class="rail-foot"><button type="button" class="rail-user" id="railUser" onclick="railUserToggle()" aria-label="My account" aria-haspopup="true"></button></div>
+    </nav>
+    <div id="railFly" hidden></div>
+    <div id="railMenu" hidden></div>`);
+  const home = document.createElement("section");
+  home.id = "homePane";
+  home.hidden = true;
+  $("#contentArea").insertBefore(home, $("#contentArea .tab-pane"));
+  home.addEventListener("click", shellLinkClicked);
+  $("#railFly").addEventListener("click", shellLinkClicked);
+  document.addEventListener("mousedown", event => {
+    if (!event.target.closest("#railFly, #railNav .rail-btn")) railClose();
+    if (!event.target.closest("#railMenu, #railUser")) $("#railMenu").hidden = true;
+  });
+  document.addEventListener("keydown", event => { if (event.key === "Escape") { railClose(); $("#railMenu").hidden = true; } });
+  window.addEventListener("resize", railClose);
+}
+
+function shellSignedOut() {
+  railClose();
+  $("#railMenu").hidden = true;
+  _shell.home = false;
+  $("#homePane").hidden = true;
+}
+
+// Where the app opens after sign-in with no page in the address: home, or the one page a user has.
+function shellLanding() {
+  const pages = shellGroups().flatMap(group => group.pages);
+  if (pages.length === 1) shellOpen(pages[0].id); else homeOpen();
+}
+
+// ---- home ----
+
+function homeOpen() {
+  _shell.home = true;
+  railClose();
+  $$(".tab-pane").forEach(pane => pane.classList.remove("active"));
+  $$(".sb-item, .sb-sub-item").forEach(item => item.classList.remove("active"));
+  homeRender();
+  $("#homePane").hidden = false;
+  $("#contentTitle").textContent = "Home";
+  pageAddress("home");
+  railSync();
+  if (typeof mHomeOpened === "function") mHomeOpened();   // the phone's bar (eee_mobile.js)
+  window.scrollTo(0, 0);
+}
+
+// switchTab starts here: a page is opening, so the home screen goes.
+function homeLeave() {
+  _shell.home = false;
+  const home = $("#homePane");
+  if (home) home.hidden = true;
+}
+
+function shellToday() {
+  return new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
+}
+
+function homeRender() {
+  const user = currentUser;
+  const name = user.full_name || user.email.split("@")[0];
+  const role = isAdmin() ? "Admin" : (user.group_name || "User");
+  const groups = shellGroups();
+  const businesses = [...new Set(groups.map(group => group.business))].filter(business => business !== "Administration");
+  const hero = `<div class="home-hero">
+      <div class="home-avatar" aria-hidden="true">${shellEsc(getInitials(user))}</div>
+      <div class="home-who"><b>${shellEsc(name)}</b><span>${shellEsc([role, ...businesses].join(" · "))}</span><small>${shellEsc(shellToday())}</small></div>
+      <div class="home-acts">
+        <button type="button" class="home-act" onclick="pwOpen()" title="Change my password" aria-label="Change my password">${shellSvg("key")}</button>
+        <button type="button" class="home-act" onclick="logout()" title="Sign out" aria-label="Sign out">${shellSvg("logout")}</button>
+      </div></div>`;
+  let business = "", html = "";
+  groups.forEach(group => {
+    if (group.business !== business) { business = group.business; html += `<h2 class="home-biz">${shellEsc(business)}</h2>`; }
+    const heading = group.title === group.business ? "" : `<h3>${shellEsc(group.title)}</h3>`;   // not "Pallia Trans" twice over
+    html += `<section class="home-group" style="--tone:${group.tone};--tone-soft:${group.soft}">${heading}<div class="home-tiles">${
+      group.pages.map(page => `<a class="home-tile" href="#${page.address}" data-page="${page.id}"><i>${shellSvg(page.icon)}</i><span>${shellEsc(page.label)}</span></a>`).join("")}</div></section>`;
+  });
+  $("#homePane").innerHTML = hero + (html || '<div class="home-empty">No page has been given to you yet. Ask an admin to set your rights.</div>');
+}
+
+// ---- the rail (a computer) ----
+
+function railRender() {
+  $("#railNav").innerHTML = `<button type="button" class="rail-btn" data-group="home" onclick="homeOpen()" title="Home">${shellSvg("home")}<span>Home</span></button>` +
+    shellGroups().map(group => `<button type="button" class="rail-btn" data-group="${group.id}" onclick="railPick('${group.id}', this)" title="${shellEsc(group.business === group.title ? group.title : `${group.business} · ${group.title}`)}" aria-haspopup="${group.pages.length > 1}">${shellSvg(group.icon)}<span>${shellEsc(group.label)}</span></button>`).join("");
+}
+
+// A group with one page opens it; with several, its pages fly out beside the rail.
+function railPick(id, button) {
+  const group = shellGroups().find(found => found.id === id);
+  if (!group) return;
+  if (group.pages.length === 1) { shellOpen(group.pages[0].id); return; }
+  if (_shell.fly === id) { railClose(); return; }
+  const open = shellActivePage();
+  const fly = $("#railFly");
+  fly.innerHTML = `<h4>${shellEsc(group.business === group.title ? group.title : `${group.business} · ${group.title}`)}</h4>` +
+    group.pages.map(page => `<a href="#${page.address}" data-page="${page.id}" class="${open && open.id === page.id ? "active" : ""}">${shellSvg(page.icon)}<span>${shellEsc(page.label)}</span></a>`).join("");
+  fly.hidden = false;
+  const top = button.getBoundingClientRect().top;
+  fly.style.top = `${Math.max(8, Math.min(top, window.innerHeight - fly.offsetHeight - 8))}px`;
+  _shell.fly = id;
+  $$("#railNav .rail-btn").forEach(one => one.classList.toggle("open", one.dataset.group === id));
+  const first = fly.querySelector("a.active") || fly.querySelector("a");
+  if (first) first.focus();
+}
+
+function railClose() {
+  if (!_shell.fly) return;
+  _shell.fly = "";
+  const fly = $("#railFly");
+  if (fly) fly.hidden = true;
+  $$("#railNav .rail-btn.open").forEach(one => one.classList.remove("open"));
+}
+
+// The page the screen shows now, from the pane that is open and the page it is set to.
+function shellActivePage() {
+  if (_shell.home) return null;
+  const pane = $(".tab-pane.active");
+  if (!pane) return null;
+  const tab = pane.id.replace(/^pane-/, "");
+  for (const group of SHELL_GROUPS) {
+    for (const page of group.pages) if (page.tab === tab && (!page.active || page.active())) return page;
+  }
+  return null;
+}
+
+// switchTab ends here (and hrTab, mstShow): the rail marks the group of the page open.
+function railSync() {
+  if (!$("#railNav")) return;
+  const page = shellActivePage();
+  const group = page ? SHELL_GROUPS.find(found => found.pages.includes(page)).id : (_shell.home ? "home" : "");
+  $$("#railNav .rail-btn").forEach(button => {
+    const on = button.dataset.group === group;
+    button.classList.toggle("active", on);
+    if (on) button.setAttribute("aria-current", "page"); else button.removeAttribute("aria-current");
+  });
+  $$("#railFly a").forEach(link => link.classList.toggle("active", !!page && link.dataset.page === page.id));
+}
+
+function railUserToggle() {
+  const menu = $("#railMenu");
+  if (!menu.hidden) { menu.hidden = true; return; }
+  const user = currentUser;
+  menu.innerHTML = `<div class="rail-menu-who"><b>${shellEsc(user.full_name || user.email.split("@")[0])}</b><span>${shellEsc(user.email)}</span><span>${shellEsc(isAdmin() ? "Admin" : (user.group_name || "User"))}</span></div>
+    <button type="button" onclick="$('#railMenu').hidden = true; pwOpen()">${shellSvg("key")}<span>Change my password</span></button>
+    <button type="button" onclick="logout()">${shellSvg("logout")}<span>Sign out</span></button>`;
+  menu.hidden = false;
+  menu.querySelector("button").focus();
+}

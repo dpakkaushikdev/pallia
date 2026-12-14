@@ -47,7 +47,7 @@
       --radius-sm: 6px;
       --shadow: 0 1px 2px rgba(16,24,40,0.04);
       --shadow-md: 0 4px 12px rgba(16,24,40,0.08);
-      --sidebar-w: 236px;
+      --sidebar-w: 68px;   /* the icon rail (shell.js); the old wide sidebar is built but not shown */
       --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -555,10 +555,7 @@
     }
 
     /* ── Small screens ── */
-    @media (max-width: 800px) {
-      :root { --sidebar-w: 0px; }
-      #sidebar { position: static; width: 100%; min-height: auto; }
-      #appShell.visible { flex-direction: column; }
+    @media (max-width: 760px) {
       .content-header, .tab-pane { padding-left: 16px; padding-right: 16px; }
     }
 
@@ -1070,7 +1067,8 @@
     #edPreviewBody img {max-width:100%;max-height:70vh;object-fit:contain;}
     #edPreviewBody iframe {width:100%;height:70vh;border:0;}
   </style>
-  <link rel="stylesheet" href="/static/eee_mobile.css?v=20261209-m1" />
+  <link rel="stylesheet" href="/static/shell.css?v=20261214-1" />
+  <link rel="stylesheet" href="/static/eee_mobile.css?v=20261214-1" />
 </head>
 <body>
 
@@ -3051,7 +3049,8 @@
 <script src="/static/eee_ops.js?v=20261209-c3"></script>
 <script src="/static/eee_cash.js?v=20261209-m1"></script>
 <script src="/static/eee_assets.js?v=20261209-r1"></script>
-<script src="/static/eee_mobile.js?v=20261209-h1"></script>
+<script src="/static/shell.js?v=20261214-1"></script>
+<script src="/static/eee_mobile.js?v=20261214-1"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>
 
 <script>
@@ -3226,6 +3225,7 @@ function logout() {
   currentUser = null;
   localStorage.removeItem("authToken");
   mSignedOut();   // the phone view, and the small pictures it kept on this phone
+  shellSignedOut();   // the rail's flyouts and the home screen
   $("#appShell").classList.remove("visible");
   $("#loginPage").style.display = "";
   $("#loginPassword").value = "";
@@ -3254,12 +3254,11 @@ function showLoginPage() {
 function showApp() {
   $("#loginPage").style.display = "none";
   $("#appShell").classList.add("visible");
-  buildSidebar();
-  const phone = mStart();   // a phone-width screen gets the home screen of tiles (eee_mobile.js)
+  buildSidebar();   // not shown: the page registry behind the rail and the home screen (shell.js)
+  shellStart();     // the rail and the home screen of tiles
+  mStart();         // a phone-width screen gets the phone's bar and cards (eee_mobile.js)
   if (openPageFromAddress()) return;
-  if (phone) { mHome(); return; }
-  const firstTab = visibleTabs()[0];
-  if (firstTab) switchTab(firstTab);
+  shellLanding();   // home, or the one page the user has
 }
 
 // Each page has its own address (#eee-mis, #eee-hr/salary), so a sidebar entry can be opened in a new tab or
@@ -3267,6 +3266,7 @@ function showApp() {
 function openPageFromAddress() {
   const [tabId, hrPage] = decodeURIComponent(location.hash.slice(1)).split("/");
   if (!tabId) return false;
+  if (tabId === "home") { homeOpen(); return true; }
   if (tabId === "eee-maintenance" || tabId === "eee-challans") {   // #eee-challans is the page's old address
     if (!$("#maintGroupParent")) return false;
     maintOpen(tabId === "eee-challans" ? "challan" : hrPage);
@@ -3603,6 +3603,7 @@ function switchTab(tabId, maintPage = null) {
   // A page of Maintenance shows a pane another page has too: maintPage says it was opened from there.
   if (tabId === "eee-challans" && !maintPage) maintPage = "challan";
   _maintPage = maintPage;
+  homeLeave();   // the home screen of tiles gives way to the page (shell.js)
   $$(".sb-item").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
   $$(".sb-sub-item").forEach(b => b.classList.toggle("active", maintPage ? b.dataset.maint === maintPage
     : b.dataset.ops ? tabId === "eee-operations" && b.dataset.ops === _opsPage : !b.dataset.maint && b.dataset.tab === tabId));
@@ -3672,6 +3673,7 @@ function switchTab(tabId, maintPage = null) {
   }
   if (tabId === "eee-revenue") drInit();
   mPageOpened();   // the phone view's bar follows the page (eee_mobile.js)
+  railSync();      // the rail marks the page's group (shell.js)
 }
 
 // ── Dashboard ─────────────────────────────────────────────────────────────────
@@ -6063,6 +6065,7 @@ function mstShow(which) {
   $("#mstClients").classList.toggle("hidden", which !== "clients");
   $("#mstVehicles").classList.toggle("hidden", which !== "vehicles");
   $("#mstDrivers").classList.toggle("hidden", which !== "drivers");
+  railSync();   // each master is a page of its own on the rail and the home screen (shell.js)
 }
 
 const RC_LABELS = {
