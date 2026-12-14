@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>No connection</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; font-family: -apple-system, 'Segoe UI', Roboto, sans-serif; background: #f3f5f8; color: #1f2937; }
+    main { text-align: center; padding: 32px 24px; }
+    .logo { width: 56px; height: 56px; margin: 0 auto 18px; border-radius: 14px; background: #2563eb; display: grid; place-items: center; }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    p { margin: 0 0 20px; color: #6b7280; font-size: 14px; line-height: 1.5; }
+    button { font: inherit; font-weight: 600; padding: 12px 22px; border: 0; border-radius: 10px; background: #2563eb; color: #fff; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="logo"><img src="/static/icons/icon-192.png" alt="" width="40" height="40" style="border-radius:10px" /></div>
+    <h1>No connection</h1>
+    <p>The app needs the network. Check the signal or Wi-Fi and try again.</p>
+    <button onclick="location.reload()">Try again</button>
+  </main>
+</body>
+</html>

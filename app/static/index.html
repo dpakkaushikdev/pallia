@@ -4,6 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Pallia Trans – Billing Automation</title>
+  <!-- Installable as an app on a phone (manifest, icons, the service worker at /sw.js) -->
+  <link rel="manifest" href="/static/manifest.webmanifest" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Pallia" />
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png" />
   <style>
 [hidden] { display: none !important; }
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
@@ -3049,6 +3058,10 @@
 <script src="/static/eee_ops.js?v=20261209-c3"></script>
 <script src="/static/eee_cash.js?v=20261209-m1"></script>
 <script src="/static/eee_assets.js?v=20261209-r1"></script>
+<script>
+// The service worker makes the site installable (Add to home screen); it keeps only the offline page.
+if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+</script>
 <script src="/static/shell.js?v=20261214-1"></script>
 <script src="/static/eee_mobile.js?v=20261214-1"></script>
 <script src="/static/pallia_verification.js?v=20261013-2"></script>

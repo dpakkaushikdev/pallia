@@ -10,6 +10,7 @@ button. We'll re-enable it when we wire that path.
 """
 from __future__ import annotations
 
+import mimetypes
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -155,6 +156,7 @@ async def capture_api_usage(request: Request, call_next):
 
 # --- Static UI ---
 STATIC_DIR = Path(__file__).parent / "static"
+mimetypes.add_type("application/manifest+json", ".webmanifest")   # the app's manifest, else served as octet-stream
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -166,6 +168,13 @@ def index():
     # size/timestamp ETag then stays unchanged after a same-length UI edit.
     return Response((STATIC_DIR / "index.html").read_bytes(), media_type="text/html",
                     headers={"Cache-Control": "no-store"})
+
+
+@app.get("/sw.js")
+def service_worker():
+    """The service worker at the root, so its scope is the whole site (a file under /static would only cover /static)."""
+    return Response((STATIC_DIR / "sw.js").read_bytes(), media_type="application/javascript",
+                    headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/healthz")
