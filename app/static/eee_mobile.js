@@ -111,7 +111,7 @@ function mAddRight() {
 function mSync() {
   if (!_m.on) return;
   _m.kind = mKindNow();
-  const business = canAccessEee() || canAccessHr() ? "EEE-Taxi" : "Pallia Trans";
+  const business = canAccessEee() || canAccessHr() || isDriverUser() ? "EEE-Taxi" : "Pallia Trans";
   $("#mTitle").textContent = _m.home ? business : ($("#contentTitle").textContent.split(" — ").pop() || business);
   document.body.classList.toggle("m-home", _m.home);
   document.body.classList.toggle("m-listpage", !!_m.kind);
