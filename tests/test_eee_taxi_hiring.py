@@ -261,7 +261,10 @@ def test_a_dispatcher_without_hr_sees_the_photo_and_nothing_else_of_the_file(cli
     hr = _headers(client)
     photo = _add(client, hr, "photo").json()["docs"][0]["id"]
     dispatcher = _headers(client, "photo-dispatcher@test.com", to_permissions({"mis.trips": "sae"}))
-    stranger = _headers(client, "photo-stranger@test.com", to_permissions({"ops.cash_collection": "s"}))
+    # Cash Collection picks drivers from the shared list with photos (15 Dec 2026), so its users see the photo too;
+    # a user with a page that never picks a driver does not.
+    stranger = _headers(client, "photo-stranger@test.com", to_permissions({"billing.invoices": "s"}))
+    assert client.get(f"{PHOTO_API}/{photo}", headers=_headers(client, "photo-cashier@test.com", to_permissions({"ops.cash_collection": "s"}))).status_code == 200
 
     assert client.get(f"{PHOTO_API}/{photo}", headers=dispatcher).status_code == 200
     assert client.get(f"{API}/docs/{photo}/thumb", headers=dispatcher).status_code == 403   # the HR route stays HR's

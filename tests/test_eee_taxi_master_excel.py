@@ -60,7 +60,9 @@ def test_driver_master_downloads_every_driver_with_every_detail(client, headers)
     assert response.status_code == 200, response.text
     assert response.headers["content-disposition"].startswith('attachment; filename="Driver_Master_')
     header, first, second = _rows(response.content)
-    assert header[:3] == ("Name", "Truein ID", "Mobile") and "DL expiry" in header and "Shift" in header and len(header) == 18
+    assert header[:3] == ("Name", "Truein ID", "Mobile") and "DL expiry" in header and "Shift" in header and len(header) == 30
+    assert header[-12:] == ("Designation", "Date of birth", "Blood group", "Marital status", "Qualification", "Hours category", "Staff type",
+                            "Contractor", "Deactive reason", "Last working day", "ID type", "ID number")   # copied from Truein since 15 Dec 2026
     assert first[:3] == ("TEST DRIVER", "EEED/VK/9999", "09000000001")    # a mobile keeps its leading zero
     assert first[header.index("DL expiry")] == "05/11/2027"
     assert first[header.index("DL number")] == "DL0420110000001"
