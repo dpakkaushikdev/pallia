@@ -75,12 +75,12 @@ const shellMaster = seg => ({ can: () => eeeCan(MST_RIGHT[seg]), open: () => { s
   active: () => { const on = $("#pane-eee-rates .seg-btn[data-mst].active"); return !_maintPage && !!on && MST_RIGHT[on.dataset.mst] === MST_RIGHT[seg]; } });
 
 const SHELL_GROUPS = [
-  { id: "pallia", label: "Pallia", title: "Pallia Trans", business: "Pallia Trans", icon: "truck", tone: "#4f46e5", soft: "#eef2ff", pages: [
-    { id: "billing", label: "Billing", icon: "doc", ...shellPallia("billing") },
-    { id: "tracking", label: "Tracking", icon: "truck", ...shellPallia("tracking") },
-    { id: "accounts", label: "Accounts", icon: "rupee", ...shellPallia("accounts") },
-    { id: "pallia-verification", label: "Verification API", icon: "verify", ...shellPallia("pallia-verification") },
-    { id: "pallia-master", label: "Pallia Master", icon: "list", ...shellPallia("pallia-master") },
+  { id: "ops", label: "Ops", title: "Operations", business: "EEE-Taxi", icon: "cash", tone: "#d97706", soft: "#fffbeb", pages: [
+    { id: "ops.debit_credit", label: "Driver Debit Credit", icon: "debit", ...shellOps("debit-credit") },
+    { id: "ops.uniform_kit", label: "Uniform & Kit", icon: "kit", ...shellOps("uniform-kit") },
+    { id: "ops.cash_collection", label: "Cash Collection", icon: "cash", ...shellOps("cash-collection") },
+    { id: "ops.cash_pending", label: "Cash Pending", icon: "clock", ...shellOps("cash-pending") },
+    { id: "ops.in_out", label: "IN/OUT", icon: "gate", ...shellOps("in-out") },
   ] },
   { id: "mis", label: "MIS", title: "MIS", business: "EEE-Taxi", icon: "trips", tone: "#2563eb", soft: "#eff4ff", pages: [
     { id: "mis.trips", label: "Trips", icon: "trips", ...shellEee("mis.trips", "eee-mis") },
@@ -92,13 +92,6 @@ const SHELL_GROUPS = [
     { id: "billing.tally", label: "Tally Export", icon: "export", ...shellEee("billing.tally", "eee-tally") },
     { id: "billing.documents", label: "Documents", icon: "folder", ...shellEee("billing.documents", "eee-documents") },
     { id: "billing.document_history", label: "Document History", icon: "history", ...shellEee("billing.documents", "eee-document-history") },
-  ] },
-  { id: "ops", label: "Ops", title: "Operations", business: "EEE-Taxi", icon: "cash", tone: "#d97706", soft: "#fffbeb", pages: [
-    { id: "ops.debit_credit", label: "Driver Debit Credit", icon: "debit", ...shellOps("debit-credit") },
-    { id: "ops.uniform_kit", label: "Uniform & Kit", icon: "kit", ...shellOps("uniform-kit") },
-    { id: "ops.cash_collection", label: "Cash Collection", icon: "cash", ...shellOps("cash-collection") },
-    { id: "ops.cash_pending", label: "Cash Pending", icon: "clock", ...shellOps("cash-pending") },
-    { id: "ops.in_out", label: "IN/OUT", icon: "gate", ...shellOps("in-out") },
   ] },
   { id: "maint", label: "Maint.", title: "Maintenance", business: "EEE-Taxi", icon: "tool", tone: "#e11d48", soft: "#fff1f2", pages: [
     { id: "maint.master", label: "Vehicle Master", icon: "car", ...shellMaint("master") },
@@ -121,6 +114,13 @@ const SHELL_GROUPS = [
     { id: "api-dashboard", label: "API Dashboard", icon: "server", ...shellPallia("api-dashboard") },
     { id: "user-rights", label: "User Rights", icon: "lock", ...shellPallia("user-rights") },
     { id: "admin", label: "Users", icon: "users", ...shellPallia("admin") },
+  ] },
+  { id: "pallia", label: "Pallia", title: "Pallia Trans", business: "Pallia Trans", icon: "truck", tone: "#4f46e5", soft: "#eef2ff", pages: [
+    { id: "billing", label: "Billing", icon: "doc", ...shellPallia("billing") },
+    { id: "tracking", label: "Tracking", icon: "truck", ...shellPallia("tracking") },
+    { id: "accounts", label: "Accounts", icon: "rupee", ...shellPallia("accounts") },
+    { id: "pallia-verification", label: "Verification API", icon: "verify", ...shellPallia("pallia-verification") },
+    { id: "pallia-master", label: "Pallia Master", icon: "list", ...shellPallia("pallia-master") },
   ] },
 ];
 
