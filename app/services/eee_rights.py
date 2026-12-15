@@ -41,6 +41,7 @@ PAGES = (
     ("masters.cost_centres", "Masters", "Cost centres"),
     ("masters.vehicles", "Masters", "Vehicle master"),
     ("masters.drivers", "Masters", "Driver master"),
+    ("accounts.khata", "Accounts", "Khata book"),   # the cash in hand (the user, 15 Dec 2026)
 )
 PAGE_KEYS = tuple(key for key, _, _ in PAGES)
 PAGE_NAMES = {key: f"{group}, {page}" for key, group, page in PAGES}
@@ -194,6 +195,8 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("*", r"/assets/(items|opening)(/.*)?", ("ops.uniform_kit",), EDIT),   # admin only in the endpoint as well
     ("POST", r"/assets/(bills|issues)", ("ops.uniform_kit",), ADD),
     ("DELETE", rf"/assets/docs/{_ID}", ("ops.uniform_kit",), DELETE),
+    # Accounts: the khata book (the opening balance is admin only in the endpoint as well)
+    ("*", r"/khata(/.*)?", ("accounts.khata",), None),
     # MIS
     ("GET", r"/revenue/.+", ("mis.revenue",), SEE),
     ("POST", r"/mis/quote", ("mis.trips",), SEE),

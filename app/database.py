@@ -266,6 +266,17 @@ def _migrate_existing_db() -> None:
                               "ON eee_taxi_driver_docs (driver_key, kind) WHERE kind != 'additional'"))
             conn.commit()
 
+        if "eee_taxi_rental_drivers" in inspector.get_table_names():
+            # The deposit's refund (15 Dec 2026), added after the table first went live.
+            existing = {c["name"] for c in inspector.get_columns("eee_taxi_rental_drivers")}
+            if "refund_amount" not in existing:
+                conn.execute(text("ALTER TABLE eee_taxi_rental_drivers ADD COLUMN refund_amount INTEGER NOT NULL DEFAULT 0"))
+            if "refunded_on" not in existing:
+                conn.execute(text("ALTER TABLE eee_taxi_rental_drivers ADD COLUMN refunded_on DATE"))
+            if "refund_note" not in existing:
+                conn.execute(text("ALTER TABLE eee_taxi_rental_drivers ADD COLUMN refund_note VARCHAR(200) NOT NULL DEFAULT ''"))
+            conn.commit()
+
         _widen_varchar_columns(conn, inspect(conn))
         # external_api_events is created by create_all; no ALTER TABLE needed
 

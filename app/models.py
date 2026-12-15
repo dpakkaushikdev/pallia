@@ -569,6 +569,38 @@ class EeeTaxiRentalDriver(Base):
     proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     vehicle_no: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)
     assigned_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # The deposit given back when the driver leaves (the user, 15 Dec 2026); posted to the khata as cash out.
+    refund_amount: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    refunded_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    refund_note: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    created_by: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EeeTaxiKhataEntry(Base):
+    """One line of the khata book, the cash in hand (EEE-Taxi -> Accounts -> Khata book; the user, 15 Dec 2026).
+    ``kind`` is "in" or "out"; ``ref_type`` names a line the app posted itself ("opening", "deposit", "refund", with
+    ``ref_id`` the rental record) and such a line is changed where it came from (``app.services.eee_taxi_khata``)."""
+    __tablename__ = "eee_taxi_khata"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    entry_date: Mapped[date] = mapped_column(Date, index=True)
+    kind: Mapped[str] = mapped_column(String(4))
+    category: Mapped[str] = mapped_column(String(60))
+    amount: Mapped[int] = mapped_column(Integer)
+    branch: Mapped[str] = mapped_column(String(40), default="")
+    driver_id: Mapped[str] = mapped_column(String(40), default="", index=True)
+    driver_name: Mapped[str] = mapped_column(String(120), default="")
+    vehicle_no: Mapped[str] = mapped_column(String(20), default="")
+    remarks: Mapped[str] = mapped_column(String(300), default="")
+    ref_type: Mapped[str] = mapped_column(String(16), default="", index=True)
+    ref_id: Mapped[str] = mapped_column(String(32), default="")
+    proof_name: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    proof_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     created_by: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)

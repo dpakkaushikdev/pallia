@@ -36,13 +36,17 @@ class RentalIn(BaseModel):
     deposit_note: str = Field(default="", max_length=200)
     vehicle_no: str = Field(default="", max_length=20)   # "" releases the cab
     assigned_on: date | None = None
+    # The deposit given back when the driver leaves (the user, 15 Dec 2026).
+    refund_amount: int = Field(default=0, ge=0, le=MAX_DEPOSIT)
+    refunded_on: date | None = None
+    refund_note: str = Field(default="", max_length=200)
 
     @field_validator("vehicle_no")
     @classmethod
     def a_plate(cls, value: str) -> str:
         return normalize_vehicle_no(value)
 
-    @field_validator("deposit_note")
+    @field_validator("deposit_note", "refund_note")
     @classmethod
     def one_line(cls, value: str) -> str:
         return " ".join(value.split())
@@ -70,10 +74,13 @@ def by_vehicle(db: Session) -> dict[str, Rental]:
 def summary(record: Rental | None) -> dict:
     if record is None:
         return {"deposit_amount": 0, "deposit_paid_on": None, "deposit_note": "", "has_proof": False, "proof_name": None,
-                "vehicle_no": None, "assigned_on": None, "updated_by": None, "updated_at": None}
+                "vehicle_no": None, "assigned_on": None, "refund_amount": 0, "refunded_on": None, "refund_note": "", "held": 0,
+                "updated_by": None, "updated_at": None}
     return {"deposit_amount": record.deposit_amount, "deposit_paid_on": record.deposit_paid_on.isoformat() if record.deposit_paid_on else None,
             "deposit_note": record.deposit_note, "has_proof": bool(record.proof_name), "proof_name": record.proof_name,
             "vehicle_no": record.vehicle_no, "assigned_on": record.assigned_on.isoformat() if record.assigned_on else None,
+            "refund_amount": record.refund_amount or 0, "refunded_on": record.refunded_on.isoformat() if record.refunded_on else None,
+            "refund_note": record.refund_note or "", "held": (record.deposit_amount or 0) - (record.refund_amount or 0),
             "updated_by": record.updated_by or record.created_by, "updated_at": record.updated_at.isoformat() + "Z" if record.updated_at else None}
 
 
@@ -113,6 +120,12 @@ def save(db: Session, driver: DriverRow, data: RentalIn, editor: str) -> Rental:
         raise ValueError("Enter the day the security deposit was paid.")
     if data.deposit_paid_on and data.deposit_paid_on > ist_today():
         raise ValueError("The deposit's date cannot be in the future.")
+    if data.refund_amount and data.refunded_on is None:
+        raise ValueError("Enter the day the deposit was refunded.")
+    if data.refund_amount > data.deposit_amount:
+        raise ValueError(f"The refund ({data.refund_amount:,}) cannot be more than the deposit ({data.deposit_amount:,}).")
+    if data.refunded_on and (data.refunded_on > ist_today() or (data.deposit_paid_on and data.refunded_on < data.deposit_paid_on)):
+        raise ValueError("The refund's date cannot be in the future or before the deposit was paid.")
     vehicle = data.vehicle_no
     if vehicle:
         if driver.status == "Deactive":
@@ -129,6 +142,7 @@ def save(db: Session, driver: DriverRow, data: RentalIn, editor: str) -> Rental:
         db.add(record)
     record.driver_id, record.driver_name = driver.truein_id, driver.name
     record.deposit_amount, record.deposit_paid_on, record.deposit_note = data.deposit_amount, data.deposit_paid_on, data.deposit_note
+    record.refund_amount, record.refunded_on, record.refund_note = data.refund_amount, data.refunded_on, data.refund_note
     today = ist_today()
     had = record.vehicle_no or ""
     if had != vehicle:
@@ -147,6 +161,9 @@ def save(db: Session, driver: DriverRow, data: RentalIn, editor: str) -> Rental:
             spell.from_date = data.assigned_on
     record.updated_by, record.updated_at = editor, datetime.utcnow()
     db.flush()
+    # The deposit and its refund are cash in and cash out of the khata book (app/services/eee_taxi_khata.py).
+    from app.services.eee_taxi_khata import post_rental
+    post_rental(db, record, editor)
     return record
 
 

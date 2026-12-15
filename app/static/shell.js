@@ -110,6 +110,9 @@ const SHELL_GROUPS = [
     { id: "masters.vehicles", label: "Vehicle master", icon: "car", ...shellMaster("vehicles") },
     { id: "masters.drivers", label: "Driver master", icon: "person", ...shellMaster("drivers") },
   ] },
+  { id: "accounts", label: "Accounts", title: "Accounts", business: "EEE-Taxi", icon: "wallet", tone: "#0f766e", soft: "#f0fdfa", pages: [
+    { id: "accounts.khata", label: "Khata book", icon: "wallet", ...shellEee("accounts.khata", "eee-khata") },
+  ] },
   { id: "admin", label: "Admin", title: "Administration", business: "Administration", icon: "shield", tone: "#0369a1", soft: "#f0f9ff", pages: [
     { id: "api-dashboard", label: "API Dashboard", icon: "server", ...shellPallia("api-dashboard") },
     { id: "user-rights", label: "User Rights", icon: "lock", ...shellPallia("user-rights") },
