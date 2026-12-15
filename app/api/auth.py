@@ -149,6 +149,8 @@ def change_my_password(body: PasswordChangeIn, current_user: User = Depends(get_
     if body.new_password == body.current_password:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The new password is the same as the current one.")
     current_user.hashed_password = get_password_hash(_checked_password(body.new_password))
+    if current_user.driver_id:
+        current_user.driver_password = body.new_password   # a driver's password stays readable by an admin (the user, 15 Dec 2026)
     current_user.updated_at = datetime.utcnow()
     db.commit()
 

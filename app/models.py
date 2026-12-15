@@ -110,6 +110,11 @@ class User(Base):
     permissions: Mapped[list | None] = mapped_column(JSON, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     last_login: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # A driver's own login (the user, 15 Dec 2026): the Truein ID of the driver this account is, and his password
+    # as the admin set it or he changed it, readable by an admin (the user: "admin can always see a driver
+    # password, don't hide from admin"). An account with a driver_id opens the driver's own pages only.
+    driver_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    driver_password: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(
@@ -605,6 +610,22 @@ class EeeTaxiKhataEntry(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EeeTaxiNotification(Base):
+    """A note to a driver on his own login (the user, 15 Dec 2026): a cash collection recorded for him, a debit or
+    credit against him, kit issued to him, his salary slip ready. ``seen_at`` once he has opened his notifications."""
+    __tablename__ = "eee_taxi_notifications"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    driver_key: Mapped[str] = mapped_column(String(40), index=True)
+    driver_id: Mapped[str] = mapped_column(String(40))
+    kind: Mapped[str] = mapped_column(String(20))
+    title: Mapped[str] = mapped_column(String(160))
+    text: Mapped[str] = mapped_column(String(400), default="")
+    ref_id: Mapped[str] = mapped_column(String(32), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class EeeTaxiRentalAssignment(Base):

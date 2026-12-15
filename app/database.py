@@ -96,6 +96,12 @@ def _migrate_existing_db() -> None:
                 conn.execute(text("ALTER TABLE users ADD COLUMN permissions JSON"))
             if "full_name" not in existing:
                 conn.execute(text("ALTER TABLE users ADD COLUMN full_name VARCHAR(128)"))
+            # A driver's own login (15 Dec 2026): which driver the account is, and his password for the admin to see.
+            if "driver_id" not in existing:
+                conn.execute(text("ALTER TABLE users ADD COLUMN driver_id VARCHAR(40)"))
+                conn.execute(text("CREATE INDEX IF NOT EXISTS ix_users_driver_id ON users (driver_id)"))
+            if "driver_password" not in existing:
+                conn.execute(text("ALTER TABLE users ADD COLUMN driver_password VARCHAR(128)"))
             conn.commit()
         if "external_api_events" in inspector.get_table_names():
             existing = {c["name"] for c in inspector.get_columns("external_api_events")}

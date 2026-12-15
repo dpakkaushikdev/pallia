@@ -147,6 +147,9 @@ def check_eee_right(request: Request, current_user: User = Depends(get_current_a
 
     if current_user.role == UserRole.ADMIN:
         return
+    # A driver's own login opens the driver's own pages (/api/eee-taxi/me) and nothing else of the business.
+    if current_user.driver_id and not request.url.path.startswith("/api/eee-taxi/me"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="A driver's login opens his own pages only.")
 
     def entry_section(entry_id: str) -> str | None:
         row = db.get(EeeTaxiDriverEntry, entry_id)

@@ -35,6 +35,7 @@ from app.api import eee_taxi_vehicles as eee_taxi_vehicles_api
 from app.api import eee_taxi_drivers as eee_taxi_drivers_api
 from app.api import eee_taxi_challans as eee_taxi_challans_api
 from app.api import eee_taxi_khata as eee_taxi_khata_api
+from app.api import eee_taxi_driver_portal as eee_taxi_driver_portal_api
 from app.api import eee_taxi_driver_entries as eee_taxi_driver_entries_api
 from app.api import eee_taxi_cash_collection as eee_taxi_cash_collection_api
 from app.api import eee_taxi_assets as eee_taxi_assets_api
@@ -90,6 +91,7 @@ app.include_router(eee_taxi_hr_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_hiring_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_challans_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_khata_api.router, dependencies=_EEE_RIGHTS)
+app.include_router(eee_taxi_driver_portal_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_driver_entries_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_cash_collection_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_assets_api.router, dependencies=_EEE_RIGHTS)

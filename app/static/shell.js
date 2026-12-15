@@ -41,6 +41,7 @@ const SHELL_ICON = {
   lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>',
   users: '<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>',
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  bell: '<path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/>',
   key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/>',
   logout: '<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>',
   // the phone's bar and cards (eee_mobile.js)
@@ -74,7 +75,19 @@ const shellMaster = seg => ({ can: () => eeeCan(MST_RIGHT[seg]), open: () => { s
   tab: "eee-rates", address: "eee-rates",
   active: () => { const on = $("#pane-eee-rates .seg-btn[data-mst].active"); return !_maintPage && !!on && MST_RIGHT[on.dataset.mst] === MST_RIGHT[seg]; } });
 
+// A driver's own login (eee_driver.js): his pages, and nothing else of the business.
+const shellMe = name => ({ can: () => typeof isDriverUser === "function" && isDriverUser(), open: () => { _dv.view = name; switchTab("eee-me"); },
+  tab: "eee-me", address: `eee-me/${name}`, active: () => _dv.view === name });
+
 const SHELL_GROUPS = [
+  { id: "me", label: "Mine", title: "My account", business: "EEE-Taxi", icon: "person", tone: "#2563eb", soft: "#eff4ff", pages: [
+    { id: "me.home", label: "Notifications", icon: "bell", ...shellMe("home") },
+    { id: "me.cash", label: "My cash collections", icon: "cash", ...shellMe("cash") },
+    { id: "me.entries", label: "My debits and credits", icon: "debit", ...shellMe("entries") },
+    { id: "me.salary", label: "My salary slips", icon: "wallet", ...shellMe("salary") },
+    { id: "me.kit", label: "My uniform and kit", icon: "kit", ...shellMe("kit") },
+    { id: "me.pending", label: "My cash pending", icon: "clock", ...shellMe("pending") },
+  ] },
   { id: "ops", label: "Ops", title: "Operations", business: "EEE-Taxi", icon: "cash", tone: "#d97706", soft: "#fffbeb", pages: [
     { id: "ops.debit_credit", label: "Driver Debit Credit", icon: "debit", ...shellOps("debit-credit") },
     { id: "ops.uniform_kit", label: "Uniform & Kit", icon: "kit", ...shellOps("uniform-kit") },
@@ -244,6 +257,7 @@ function homeRender() {
       group.pages.map(page => `<a class="home-tile" href="#${page.address}" data-page="${page.id}"><i>${shellSvg(page.icon)}</i><span>${shellEsc(page.label)}</span></a>`).join("")}</div></section>`;
   });
   $("#homePane").innerHTML = hero + (html || '<div class="home-empty">No page has been given to you yet. Ask an admin to set your rights.</div>');
+  if (typeof isDriverUser === "function" && isDriverUser() && typeof dvHomeBadge === "function") dvHomeBadge();   // "3 new" on Notifications
 }
 
 // ---- the rail (a computer) ----

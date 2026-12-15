@@ -760,6 +760,31 @@
     .dm-facts div {min-width:0;}
     .dm-facts dt {font-size:11.5px;color:var(--muted);}
     .dm-facts dd {margin:0;font-size:13.5px;font-weight:500;overflow-wrap:anywhere;}
+    /* A driver's own pages (eee_driver.js): cards, one column, phone first */
+    #dvPane {max-width:720px;}
+    .dv-nav {display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px;}
+    .dv-nav .mis-chip.on {color:#fff;background:var(--accent);border-color:var(--accent);}
+    .dv-card {display:block;width:100%;text-align:left;padding:12px 14px;margin:0 0 10px;border:1px solid var(--border);border-radius:12px;background:var(--panel);font:inherit;color:var(--text);}
+    .dv-card.dv-click {cursor:pointer;}
+    .dv-card.dv-click:hover {border-color:var(--accent);}
+    .dv-card.dv-me {display:flex;align-items:center;gap:14px;}
+    .dv-card.dv-me b {font-size:17px;}
+    .dv-card .hr-sub {display:block;}
+    .dv-top {display:flex;justify-content:space-between;align-items:baseline;gap:10px;}
+    .dv-amt {font-variant-numeric:tabular-nums;font-size:15px;}
+    .dv-acts {display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;}
+    .dv-acts:empty {display:none;}
+    .dv-note.unread {border-left:3px solid var(--accent);}
+    .dv-h {margin:14px 0 8px;font-size:15px;display:flex;align-items:center;gap:8px;}
+    .dv-badge {display:inline-block;padding:1px 8px;border-radius:999px;background:var(--accent);color:#fff;font-size:11px;font-weight:700;}
+    .dv-tools {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px;}
+    .dv-tools select {width:auto;}
+    .dv-sums {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:0 0 12px;}
+    .dv-sum {padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--panel);}
+    .dv-sum span {display:block;font-size:12px;color:var(--muted);}
+    .dv-sum b {display:block;margin-top:2px;font-size:18px;font-variant-numeric:tabular-nums;}
+    .dv-slip {margin-top:10px;}
+    .dv-empty {padding:30px 16px;text-align:center;color:var(--muted);border:1px dashed var(--border-2);border-radius:12px;background:var(--panel);}
     /* The trip form's Driver Name list: the driver master with each driver's photo (eee_mis.js, misDrv*) */
     .drv-pick {position:relative;}
     .drv-pick > input {width:100%;}
@@ -1814,6 +1839,8 @@
         </div>
       </div>
     </div>
+
+    <div class="tab-pane" id="pane-eee-me"><div id="dvPane"></div></div>
 
     <div class="tab-pane" id="pane-eee-khata">
       <div id="khPane">
@@ -3143,6 +3170,7 @@
 <script src="/static/eee_challans.js?v=20261215-1"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
 <script src="/static/eee_khata.js?v=20261215-1"></script>
+<script src="/static/eee_driver.js?v=20261215-1"></script>
 <script src="/static/eee_ops.js?v=20261215-1"></script>
 <script src="/static/eee_cash.js?v=20261215-3"></script>
 <script src="/static/eee_assets.js?v=20261215-2"></script>
@@ -3368,6 +3396,12 @@ function openPageFromAddress() {
   const [tabId, hrPage] = decodeURIComponent(location.hash.slice(1)).split("/");
   if (!tabId) return false;
   if (tabId === "home") { homeOpen(); return true; }
+  if (tabId === "eee-me") {   // a driver's own pages (eee_driver.js)
+    if (!isDriverUser()) return false;
+    _dv.view = DV_VIEWS[hrPage] ? hrPage : "home";
+    switchTab("eee-me");
+    return true;
+  }
   if (tabId === "eee-maintenance" || tabId === "eee-challans") {   // #eee-challans is the page's old address
     if (!$("#maintGroupParent")) return false;
     maintOpen(tabId === "eee-challans" ? "challan" : hrPage);
@@ -3441,6 +3475,8 @@ function isPalliaUser() {
 
 // Rights by page on EEE-Taxi (app/services/eee_rights.py); the server checks them on every request.
 function eeeCan(page, act = "s") { return !!currentUser && (isAdmin() || ((currentUser.rights || {})[page] || "").includes(act)); }
+// A driver's own login (eee_driver.js): the account is a driver of the master and opens his own pages only.
+function isDriverUser() { return !!(currentUser && currentUser.driver_id); }
 function eeeCanAny(prefix) { return EEE_PAGES.some(([key]) => key.startsWith(prefix) && eeeCan(key)); }
 const EEE_TAB_PAGES = { "eee-mis": "mis.trips", "eee-revenue": "mis.revenue", "eee-billing": "billing.invoices",
   "eee-history": "billing.history", "eee-tally": "billing.tally", "eee-documents": "billing.documents",
@@ -3463,6 +3499,7 @@ function canAccessHr() {
 }
 
 function visibleTabs() {
+  if (isDriverUser()) return ["eee-me"];
   const tabs = TAB_DEFS.filter(canAccess).map(t => t.id);
   if (canAccessEee()) tabs.push(...["eee-billing", "eee-documents", "eee-document-history", "eee-challans", "eee-revenue", "eee-khata"].filter(eeeTabOpen));
   if (canAccessHr()) tabs.push("eee-hr");
@@ -3701,6 +3738,7 @@ const EEE_SUB_DEFS = [
   { id: "eee-challans", label: "EEE-Taxi — Challans" },
   { id: "eee-revenue", label: "EEE-Taxi — Driver Revenue" },
   { id: "eee-khata", label: "EEE-Taxi — Accounts — Khata book" },
+  { id: "eee-me", label: "EEE-Taxi — My account" },
 ];
 
 function switchTab(tabId, maintPage = null) {
@@ -3777,6 +3815,7 @@ function switchTab(tabId, maintPage = null) {
   }
   if (tabId === "eee-revenue") drInit();
   if (tabId === "eee-khata") khInit();   // Accounts: the khata book (eee_khata.js)
+  if (tabId === "eee-me") dvInit();      // a driver's own pages (eee_driver.js)
   mPageOpened();   // the phone view's bar follows the page (eee_mobile.js)
   railSync();      // the rail marks the page's group (shell.js)
 }
@@ -7377,6 +7416,7 @@ function dmDetails(index) {
   wrap.innerHTML = `<div class="modal mis-form dm-details" role="dialog" aria-modal="true" aria-labelledby="dmDetailsTitle">
       <div class="dm-head">${face}<div><h3 id="dmDetailsTitle">${rcEsc(row.name)}</h3><p class="modal-sub">${rcEsc(row.truein_id || "No Truein ID")} · ${rcEsc(row.status || "")}${_dm.fromTruein ? ` · ${dmToday(row).replace(/<[^>]+>/g, "") || "No punch today"}` : ""}</p></div></div>
       ${dmIsRental(row) ? dmRentalSection(row) : ""}
+      ${isAdmin() ? dmLoginSection(row) : ""}
       ${sections}
       <div class="modal-actions">${_dm.editing ? '<button type="button" class="btn secondary" data-edit>Edit</button>' : ""}<button type="button" class="btn" data-close>Close</button></div>
     </div>`;
@@ -7389,8 +7429,11 @@ function dmDetails(index) {
   if (edit) edit.onclick = () => { close(); dmEditRow(index); };
   const rentalButton = wrap.querySelector("[data-rental]");
   if (rentalButton) rentalButton.onclick = () => { close(); dmRentalEdit(index); };
+  const loginButton = wrap.querySelector("[data-login]");
+  if (loginButton) loginButton.onclick = () => { close(); dmLoginEdit(index); };
   facesWatch(wrap);
   wrap.querySelector("[data-close]").focus();
+  if (isAdmin()) dmLoginFill(row);
 }
 
 // ---- Daily Rental: the security deposit and the cab assigned (app/services/eee_taxi_rental.py) ----
@@ -7485,6 +7528,57 @@ async function dmRentalEdit(index) {
     } catch (error) { err.textContent = error.message; button.disabled = false; }
   });
   wrap.querySelector("[data-f]").focus();
+}
+// ---- a driver's own login (the user, 15 Dec 2026): an admin makes it, sets the password and can always see it ----
+function dmLoginSection(row) {
+  return `<fieldset><legend>Driver's login</legend><p class="meta" id="dmLoginText">Checking…</p>
+    <div class="row-actions"><button type="button" class="btn secondary sm" data-login>Login…</button></div></fieldset>`;
+}
+async function dmLoginFill(row) {
+  const text = $("#dmLoginText");
+  if (!text) return;
+  try {
+    const login = await api(`/api/eee-taxi/drivers/${encodeURIComponent(row.driver_id)}/login`);
+    text.innerHTML = login.exists ? `<b>${rcEsc(login.email)}</b> · password <code>${rcEsc(login.password || "(not kept)")}</code> · ${login.is_active ? "on" : "switched off"}${login.last_login ? ` · last signed in ${rcEsc(dmDate(login.last_login.slice(0, 10)))}` : " · never signed in"}`
+      : "No login yet. The driver signs in with his e-mail and the password you set; he sees his cash collections, debits and credits, salary slips, kit and cash pending, and nothing else.";
+  } catch (error) { text.textContent = error.message; }
+}
+async function dmLoginEdit(index) {
+  const row = _dm.rows[index];
+  let login;
+  try { login = await api(`/api/eee-taxi/drivers/${encodeURIComponent(row.driver_id)}/login`); } catch (error) { dmMessage(error.message); return; }
+  const wrap = document.createElement("div");
+  wrap.className = "modal-backdrop";
+  wrap.innerHTML = `<form class="modal mis-form" role="dialog" aria-modal="true" aria-labelledby="dmLoginTitle" novalidate style="max-width:520px;">
+      <h3 id="dmLoginTitle">Login of ${rcEsc(row.name)}</h3>
+      <p class="modal-sub">${login.exists ? "Change the e-mail or the password, or switch the login off." : "A login of the Driver type: his own pages only."} The password stays readable here.</p>
+      <fieldset><legend>Login</legend><div class="mis-grid">
+        <label class="wide">E-mail<input type="email" data-f="email" value="${rcEsc(login.email || "")}" autocomplete="off"></label>
+        <label class="wide">Password (6 or more characters)<input type="text" data-f="password" value="${rcEsc(login.password || "")}" autocomplete="off" minlength="6"></label>
+        <label class="mis-tick"><input type="checkbox" data-f="is_active"${login.is_active ? " checked" : ""}> Login is on</label>
+      </div></fieldset>
+      <div class="text-err" data-err style="min-height:18px;margin-top:10px;" aria-live="assertive"></div>
+      <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">${login.exists ? "Save" : "Create login"}</button></div>
+    </form>`;
+  document.body.appendChild(wrap);
+  const close = () => wrap.remove();
+  wrap.querySelector("[data-cancel]").onclick = close;
+  wrap.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
+  wrap.querySelector("form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const err = wrap.querySelector("[data-err]"), button = wrap.querySelector("[type=submit]");
+    const body = { email: wrap.querySelector("[data-f=email]").value.trim(), password: wrap.querySelector("[data-f=password]").value, is_active: wrap.querySelector("[data-f=is_active]").checked };
+    if (!body.email) { err.textContent = "Enter the e-mail."; return; }
+    if (body.password.length < 6) { err.textContent = "The password needs 6 or more characters."; return; }
+    button.disabled = true;
+    try {
+      await api(`/api/eee-taxi/drivers/${encodeURIComponent(row.driver_id)}/login`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      close();
+      dmMessage(`Login of ${row.name} saved: ${body.email}.`, true);
+      dmDetails(index);
+    } catch (error) { err.textContent = error.message; button.disabled = false; }
+  });
+  wrap.querySelector("[data-f=email]").focus();
 }
 // The proof is fetched with the sign-in token, then shown in a new tab (opened first, so no pop-up blocker stops it).
 async function dmRentalProof(driverId, button) {

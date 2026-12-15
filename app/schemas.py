@@ -135,6 +135,7 @@ class UserOut(BaseModel):
     group_id: str | None = None      # the user's EEE-Taxi type
     group_name: str | None = None
     extra: dict[str, str] = Field(default_factory=dict)   # the user's own ticks (beyond the type when they have one)
+    driver_id: str | None = None     # a driver's own login: the Truein ID of the driver this account is
     is_active: bool
     last_login: datetime | None = None
     created_at: datetime

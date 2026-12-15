@@ -14,6 +14,7 @@ from app.services.auth import require_admin, require_permission
 from app.services.eee_taxi_assets import (BILL, BillIn, IssueIn, ItemIn, OpeningIn, add_bill, add_issue, page, remove_doc,
                                           save_item, seed_items, set_opening)
 from app.services.eee_taxi_files import proof_bytes, store_proof
+from app.services.eee_taxi_notifications import notify
 
 router = APIRouter(prefix="/api/eee-taxi/assets", tags=["eee-taxi"])
 _eee_user = require_permission("eee_taxi")
@@ -105,9 +106,13 @@ def new_issue(data: str = Form(...), user: User = Depends(_eee_user), db: Sessio
     """Kit given to a driver: stock out at the average cost, never more than the stock."""
     form = _read(IssueIn, data)
     try:
-        add_issue(db, form, _drivers(db), user.email)
+        doc = add_issue(db, form, _drivers(db), user.email)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+    # The driver's own login is told (app/services/eee_taxi_notifications.py).
+    pieces = sum(line.quantity for line in form.lines)
+    notify(db, doc.driver_id, "asset", f"Uniform and kit issued: {pieces} piece{'s' if pieces != 1 else ''}",
+           f"On {doc.doc_date:%d %b %Y}" + (f". {doc.remarks}" if doc.remarks else ""), doc.id)
     db.commit()
     return _page(db)
 

@@ -24,6 +24,7 @@ from app.services.eee_taxi_salary_grants import adjust, adjustments_by_driver, g
 from app.services.eee_taxi_attendance import attendance_register
 from app.services.eee_taxi_challans import challans_by_driver, debits_by_driver
 from app.services import eee_taxi_cash_pending as cash_pending
+from app.services.eee_taxi_notifications import month_text, notify
 from app.services.eee_taxi_driver_entries import entries_by_driver
 from app.services.eee_taxi_files import proof_bytes, shrink_image, store_proof
 from app.services import eee_taxi_salary_months as salary_months
@@ -182,6 +183,11 @@ def submit_salary(month: str = Form(...), proof: UploadFile = File(...), user: U
                                 proof_name=(stem or f"salary-payment-{month}")[:200] + suffix, proof_type=content_type)
     store_proof(record, "salary", data, content_type, suffix)
     debited, settled, to_recover = salary_months.submit(db, record, sheet)
+    # Each paid driver's own login is told his slip is ready (app/services/eee_taxi_notifications.py).
+    for row in sheet["rows"]:
+        if row.get("net_pay") is not None and row.get("truein_id"):
+            notify(db, row["truein_id"], "salary", f"Your salary slip for {month_text(month)} is ready",
+                   f"Net pay Rs {int(row['net_pay'] or 0):,}", record.id)
     db.commit()
     return {**record.sheet, "submission": salary_months.info(record), "challans_debited": debited, "entries_settled": settled,
             "entries_recoverable": to_recover}

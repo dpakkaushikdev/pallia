@@ -18,6 +18,7 @@ from app.services.auth import require_admin, require_permission
 from app.services.eee_taxi_driver_entries import (CASH, OWN_SECTIONS, SECTIONS, EntryIn, now_ist, TypeIn, all_types, apply, drivers_by_id, lookups,
                                                   row_response, save_type, status_of, type_response, why_closed)
 from app.services.eee_taxi_driver_sync import sync_if_stale
+from app.services.eee_taxi_notifications import notify
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_files import (
     THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_keys, proof_thumb, shrink_image, store_proof,
@@ -131,6 +132,10 @@ def add_entry(data: str = Form(...), evidence: UploadFile | None = File(None), s
     drivers = _drivers(db)
     row = EeeTaxiDriverEntry(source="manual", created_by=user.email)
     _save(db, row, entry, file, drivers, user, section)
+    # The driver's own login is told (app/services/eee_taxi_notifications.py).
+    debit = row.amount_type == "Debit"
+    notify(db, row.driver_id, "debit" if debit else "credit", f"{row.amount_type} of Rs {row.amount:,}: {row.reason}",
+           f"Entered on {row.entry_at:%d %b %Y} at {row.branch}" + (f". {row.remarks}" if row.remarks else ""), row.id)
     db.commit()
     return row_response(row, drivers)
 

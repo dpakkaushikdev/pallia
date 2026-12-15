@@ -15,6 +15,7 @@ from app.services import file_store
 from app.services.auth import require_permission
 from app.services.eee_taxi_cash_collection import EXPENSE, ONLINE, CollectionIn, apply, appsheet_photos, lookups, row_response
 from app.services.eee_taxi_files import THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_keys, proof_thumb, store_proof
+from app.services.eee_taxi_notifications import notify
 from app.services.file_store import FileStoreError
 
 router = APIRouter(prefix="/api/eee-taxi/cash-collections", tags=["eee-taxi"])
@@ -104,8 +105,12 @@ def add_collection(data: str = Form(...), online_evidence: UploadFile | None = F
                    expense_evidence: UploadFile | None = File(None), user: User = Depends(_eee_user), db: Session = Depends(get_db)):
     row = EeeTaxiCashCollection(source="manual", created_by=user.email)
     _save(db, row, _collection(data), {ONLINE: _evidence(online_evidence), EXPENSE: _evidence(expense_evidence)}, user)
+    shown = row_response(row, _files(db, [row.id]).get(row.id, []), _drivers(db))
+    # The driver's own login is told (app/services/eee_taxi_notifications.py).
+    notify(db, row.driver_id, "cash_collection", f"Cash collection of Rs {shown['cash'] + shown['online']:,} recorded",
+           f"{shown['client'] or 'Several clients'} on {row.collected_at:%d %b %Y} at {row.branch}: cash Rs {shown['cash']:,}, online Rs {shown['online']:,}", row.id)
     db.commit()
-    return row_response(row, _files(db, [row.id]).get(row.id, []), _drivers(db))
+    return shown
 
 
 @router.put("/{collection_id}")
