@@ -242,9 +242,11 @@ function homeRender() {
   const role = isAdmin() ? "Admin" : (user.group_name || "User");
   const groups = shellGroups();
   const businesses = [...new Set(groups.map(group => group.business))].filter(business => business !== "Administration");
+  const driver = typeof isDriverUser === "function" && isDriverUser();
+  // A driver's card carries his photo (eee_driver.js fills it from /api/eee-taxi/me/photo) and what the dashboard says of him.
   const hero = `<div class="home-hero">
-      <div class="home-avatar" aria-hidden="true">${shellEsc(getInitials(user))}</div>
-      <div class="home-who"><b>${shellEsc(name)}</b><span>${shellEsc([role, ...businesses].join(" · "))}</span><small>${shellEsc(shellToday())}</small></div>
+      <div class="home-avatar" id="homeAvatar" aria-hidden="true">${shellEsc(getInitials(user))}</div>
+      <div class="home-who"><b>${shellEsc(name)}</b><span id="homeWho">${shellEsc([role, ...businesses].join(" · "))}</span><small id="homeWhen">${shellEsc(shellToday())}</small></div>
       <div class="home-acts">
         <button type="button" class="home-act" onclick="pwOpen()" title="Change my password" aria-label="Change my password">${shellSvg("key")}</button>
         <button type="button" class="home-act" onclick="logout()" title="Sign out" aria-label="Sign out">${shellSvg("logout")}</button>
@@ -256,8 +258,10 @@ function homeRender() {
     html += `<section class="home-group" style="--tone:${group.tone};--tone-soft:${group.soft}">${heading}<div class="home-tiles">${
       group.pages.map(page => `<a class="home-tile" href="#${page.address}" data-page="${page.id}"><i>${shellSvg(page.icon)}</i><span>${shellEsc(page.label)}</span></a>`).join("")}</div></section>`;
   });
-  $("#homePane").innerHTML = hero + (html || '<div class="home-empty">No page has been given to you yet. Ask an admin to set your rights.</div>');
-  if (typeof isDriverUser === "function" && isDriverUser() && typeof dvHomeBadge === "function") dvHomeBadge();   // "3 new" on Notifications
+  // A driver's home is a dashboard first (today's duty, this month's attendance, his money, his location), the tiles after it.
+  const dash = driver ? '<div id="dvDash" class="dv-dash"><div class="dv-empty">Getting your day…</div></div>' : "";
+  $("#homePane").innerHTML = hero + dash + (html || '<div class="home-empty">No page has been given to you yet. Ask an admin to set your rights.</div>');
+  if (driver && typeof dvDashboard === "function") dvDashboard();
 }
 
 // ---- the rail (a computer) ----

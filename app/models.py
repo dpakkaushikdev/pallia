@@ -20,7 +20,7 @@ from decimal import Decimal
 from datetime import date, datetime
 
 from sqlalchemy import false as sql_false
-from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text, UniqueConstraint, text
+from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, Float, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -626,6 +626,19 @@ class EeeTaxiNotification(Base):
     ref_id: Mapped[str] = mapped_column(String(32), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class EeeTaxiDriverLocation(Base):
+    """Where a driver's phone last was (the user, 15 Dec 2026: the driver's current location on his home): one row
+    a driver, written by his own login each time he opens the app, read by the office on the Driver master."""
+    __tablename__ = "eee_taxi_driver_locations"
+
+    driver_key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    driver_id: Mapped[str] = mapped_column(String(40))
+    lat: Mapped[float] = mapped_column(Float)
+    lng: Mapped[float] = mapped_column(Float)
+    accuracy_m: Mapped[int] = mapped_column(Integer, default=0)
+    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 class EeeTaxiRentalAssignment(Base):

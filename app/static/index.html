@@ -796,6 +796,44 @@
     .dv-sum b {display:block;margin-top:2px;font-size:18px;font-variant-numeric:tabular-nums;}
     .dv-slip {margin-top:10px;}
     .dv-empty {padding:30px 16px;text-align:center;color:var(--muted);border:1px dashed var(--border-2);border-radius:12px;background:var(--panel);}
+    /* The driver's home dashboard (dvDashboard): today's duty, his money, this month and last month, his location */
+    .home-avatar.has {background-size:cover;background-position:center;color:transparent;}
+    .dv-dash {max-width:720px;margin:0 0 22px;}
+    .dv-kicker {font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);}
+    .dv-today {border-left:4px solid var(--border-2);}
+    .dv-today.on {border-left-color:#16a34a;}
+    .dv-state {display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:4px;}
+    .dv-big {font-size:22px;font-weight:700;}
+    .dv-big.ok {color:#16a34a;}
+    .dv-big.dim {color:var(--muted);}
+    .dv-state span {color:var(--muted);font-size:13px;}
+    .dv-sum.dv-click {cursor:pointer;font:inherit;text-align:left;color:var(--text);}
+    .dv-sum.dv-click:hover {border-color:var(--accent);}
+    .dv-sum small {display:block;margin-top:2px;font-size:11px;color:var(--muted);}
+    .dv-days {display:flex;align-items:baseline;gap:8px;margin-top:8px;}
+    .dv-days b {font-size:34px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;}
+    .dv-days span {color:var(--muted);font-size:13px;}
+    .dv-bar {height:8px;border-radius:999px;background:var(--border);margin:10px 0 4px;overflow:hidden;}
+    .dv-bar i {display:block;height:100%;background:var(--accent);border-radius:999px;}
+    .dv-facts {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px;}
+    .dv-facts div span {display:block;font-size:11px;color:var(--muted);}
+    .dv-facts div b {font-size:14px;font-variant-numeric:tabular-nums;}
+    .dv-warn {color:#b45309;margin-top:6px;}
+    .dv-cal {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin-top:12px;}
+    .dv-cal s {text-decoration:none;font-size:10px;color:var(--muted);text-align:center;}
+    .dv-cal i {font-style:normal;font-size:11px;height:28px;display:grid;place-items:center;border-radius:6px;background:#f3f4f6;color:var(--muted);}
+    .dv-cal i.paired {background:#dcfce7;color:#166534;font-weight:600;}
+    .dv-cal i.open {background:#dbeafe;color:#1e40af;font-weight:600;}
+    .dv-cal i.missed {background:#fef3c7;color:#92400e;font-weight:600;}
+    .dv-cal i.today {outline:2px solid var(--accent);outline-offset:-2px;}
+    .dv-cal i.future, .dv-cal i.blank {background:transparent;color:var(--faint);}
+    .dv-legend {display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:11px;color:var(--muted);}
+    .dv-legend i {width:12px;height:12px;border-radius:3px;display:inline-block;margin-right:4px;}
+    .dv-legend i.paired {background:#dcfce7;} .dv-legend i.open {background:#dbeafe;} .dv-legend i.missed {background:#fef3c7;} .dv-legend i.none {background:#f3f4f6;border:1px solid var(--border);}
+    .dv-line {display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--border);}
+    .dv-line:first-of-type {border-top:0;}
+    .dv-line.unread b {color:var(--accent);}
+    @media (min-width: 960px) { .dv-dash {max-width:1040px;} #dvAttendance {display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start;} }
     /* The trip form's Driver Name list: the driver master with each driver's photo (eee_mis.js, misDrv*) */
     .drv-pick {position:relative;}
     .drv-pick > input {width:100%;}
@@ -7610,7 +7648,8 @@ const DM_CHOICES = { status: ["Active", "Deactive"], part_time_share: DM_SHARE_C
 // With Truein connected the list is a copy of Truein's staff: nobody is added or deleted here, and only
 // the details Truein does not hold can be edited. attendance is today's clock-in per Truein ID.
 // photos: the id of each driver's photo in HR -> Driver Hiring, by Truein ID (the picture is fetched when shown).
-let _dm = { saved: [], rows: [], editing: false, password: null, fromTruein: false, attendance: {}, photos: {}, rental: {}, vehicles: null };
+// locations: where each driver's phone last was, by Truein ID, sent by his own login (shown in the details).
+let _dm = { saved: [], rows: [], editing: false, password: null, fromTruein: false, attendance: {}, photos: {}, rental: {}, locations: {}, vehicles: null };
 const DM_TRUEIN_FIELDS = ["name", "truein_id", "mobile", "father_name", "email", "status", "department", "designation", "date_of_joining", "gender", "shift", "category", "staff_type", "contractor", "date_of_birth", "blood_group", "marital_status", "qualification", "dl_number", "id_type", "id_number", "deactive_reason", "last_working_day"];
 const DM_TRUEIN_SECTIONS = [
   ["From Truein (change these in Truein)", DM_TRUEIN_FIELDS],
@@ -7631,6 +7670,7 @@ function dmDetails(index) {
   wrap.innerHTML = `<div class="modal mis-form dm-details" role="dialog" aria-modal="true" aria-labelledby="dmDetailsTitle">
       <div class="dm-head">${face}<div><h3 id="dmDetailsTitle">${rcEsc(row.name)}</h3><p class="modal-sub">${rcEsc(row.truein_id || "No Truein ID")} · ${rcEsc(row.status || "")}${_dm.fromTruein ? ` · ${dmToday(row).replace(/<[^>]+>/g, "") || "No punch today"}` : ""}</p></div></div>
       ${dmIsRental(row) ? dmRentalSection(row) : ""}
+      ${dmLocationSection(row)}
       ${isAdmin() ? dmLoginSection(row) : ""}
       ${sections}
       <div class="modal-actions">${_dm.editing ? '<button type="button" class="btn secondary" data-edit>Edit</button>' : ""}<button type="button" class="btn" data-close>Close</button></div>
@@ -7809,6 +7849,13 @@ async function dmRentalProof(driverId, button) {
   } catch (error) { if (tab) tab.close(); dmMessage(error.message); }
   finally { button.disabled = false; }
 }
+// Where the driver's phone last was, sent by his own login when he opens the app (eee_driver.js, dvShareLocation).
+function dmLocationSection(row) {
+  const spot = _dm.locations[row.truein_id];
+  if (!spot) return "";
+  const when = new Date(spot.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return `<fieldset><legend>Last location</legend><div class="meta">From his phone, ${rcEsc(when)}${spot.accuracy_m ? ` · within ${spot.accuracy_m} m` : ""} · <a href="${rcEsc(spot.map_url)}" target="_blank" rel="noopener">Open in Google Maps</a></div></fieldset>`;
+}
 function dmToday(row) {
   const punch = _dm.attendance[row.truein_id];
   if (!punch || !punch.in) return row.status === "Deactive" ? "" : '<span class="meta">Not in</span>';
@@ -7866,7 +7913,7 @@ function dmRender() {
 async function dmLoad() {
   try {
     const data = await api("/api/eee-taxi/drivers");
-    _dm = { saved: data.rows, rows: structuredClone(data.rows), editing: false, password: null, fromTruein: !!data.from_truein, attendance: data.attendance || {}, photos: data.photos || {}, rental: data.rental || {}, vehicles: null };
+    _dm = { saved: data.rows, rows: structuredClone(data.rows), editing: false, password: null, fromTruein: !!data.from_truein, attendance: data.attendance || {}, photos: data.photos || {}, rental: data.rental || {}, locations: data.locations || {}, vehicles: null };
     _mstHasPassword = data.has_edit_password;
     const checked = data.synced_at ? new Date(data.synced_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "not yet";
     $("#dmMeta").textContent = `${data.rows.length} drivers` + (data.from_truein ? `; copied from Truein, last checked ${checked}` : data.updated_by ? `; last saved by ${data.updated_by}` : "");

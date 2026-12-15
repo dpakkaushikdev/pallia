@@ -7,22 +7,29 @@ and his notifications. Everything here is read; a driver changes nothing but his
 """
 from __future__ import annotations
 
+import calendar
 from collections import defaultdict
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 
+from loguru import logger
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiAssetDoc, EeeTaxiAssetLine, EeeTaxiCashCollection, EeeTaxiCashFile, EeeTaxiDriverEntry, EeeTaxiSalaryMonth
+from app.services import eee_taxi_driver_locations as locations
 from app.services import eee_taxi_notifications as notes
+from app.services import truein
 from app.services.eee_taxi_assets import ISSUE, _items, doc_response
 from app.services.eee_taxi_cash_collection import row_response as collection_response
 from app.services.eee_taxi_driver_entries import CASH, CASH_LINES, OPEN, RECOVERABLE, SETTLED, drivers_by_id, row_response as entry_response, status_of
+from app.services.eee_taxi_driver_sync import IST_OFFSET, attendance_today
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_hiring import photo_ids
 from app.services.eee_taxi_mis import id_key
+from app.services.eee_taxi_mis_query import ist_today
+from app.services.eee_taxi_punches import missed_punch_outs, punch_days
 from app.services.eee_taxi_rental import record_of, summary as rental_summary
-from app.services.eee_taxi_salary import EXCEL_COLUMNS as COLUMNS
+from app.services.eee_taxi_salary import EXCEL_COLUMNS as COLUMNS, _hours_worked, salary_sheet
 from app.services.eee_taxi_salary_months import SUBMITTED
 
 MAX_ROWS = 500
@@ -45,12 +52,83 @@ def _mine(db: Session, driver: DriverRow):
 
 
 def home(db: Session, driver: DriverRow) -> dict:
+    """The driver's home: who he is, today's punch, where his money stands, what he holds, where his phone last
+    was, and his notifications. Nothing of the running salary: his last **submitted** slip only."""
     key = id_key(driver.truein_id)
     record = record_of(db, key)
+    slips = salary_months(db, driver)
+    owed = entries(db, driver)["totals"]
+    kit = assets(db, driver)["pieces"]
     return {"driver": {"name": driver.name, "truein_id": driver.truein_id, "department": driver.department, "branch": driver.branch,
                        "status": driver.status, "mobile": driver.mobile, "photo": photo_ids(db).get(key),
+                       "designation": driver.designation, "category": driver.category, "shift": driver.shift,
+                       "date_of_joining": driver.date_of_joining,
                        "cab": record.vehicle_no if record else None, "deposit_held": rental_summary(record)["held"] if record else 0},
+            "today": {"date": ist_today().isoformat(), **(attendance_today(db).get(key) or {"in": "", "out": ""})},
+            "money": {"cash_pending": cash_pending(db, driver)["total"], "open_debit": owed["open_debit"],
+                      "open_credit": owed["open_credit"], "recoverable": owed["recoverable"]},
+            "last_slip": slips[0] if slips else None,
+            "kit_pieces": sum(count for _, count in kit),
+            "location": locations.of(db, driver.truein_id),
             "unseen": notes.unseen(db, key), "notifications": notes.for_driver(db, key)}
+
+
+# ---- attendance: this month and last month, read live from Truein ----
+
+def _month_attendance(driver: DriverRow, summary: list[dict], shifts: list[dict], start: date, end: date, today: date,
+                      missed: list[dict], days: dict[date, dict]) -> dict:
+    """One month as the salary sheet counts it (``salary_sheet`` on this one driver: the days to work, the hours
+    owed, the overtime), with a cell a day from the punch log. No pay figure leaves here."""
+    key = id_key(driver.truein_id)
+    mine = [row for row in summary if id_key(str(row.get("emp_id") or "")) == key]
+    if not mine:   # no punch this month yet: the sheet still says the days to work and the hours of his category
+        mine = [{"emp_id": driver.truein_id, "name": driver.name, "present_days": 0, "absent_days": 0, "worked_hours": "0:00",
+                 "category": driver.category, "department": driver.department}]
+    sheet = salary_sheet(mine, [driver], shifts, start, end, today, {key: missed})
+    row = sheet["rows"][0]
+    cells = []
+    for n in range(calendar.monthrange(start.year, start.month)[1]):
+        day = start + timedelta(days=n)
+        punch = days.get(day) or {}
+        if day > today:
+            state = "future"
+        elif punch.get("state"):
+            state = punch["state"]
+        else:
+            state = "today" if day == today else "none"
+        cells.append({"date": day.isoformat(), "in": punch.get("in", ""), "out": punch.get("out", ""), "state": state})
+    return {"month": start.isoformat()[:7], "month_text": notes.month_text(start.isoformat()[:7]), "from": start.isoformat(),
+            "to": end.isoformat(), "full": sheet["full_month"], "present": row["present_days"] or 0, "absent": row["absent_days"] or 0,
+            "days_to_work": row["target_days"], "days_so_far": row["days_in_range"], "shift_hours": row["shift_hours"],
+            "weekly_offs": row["weekly_offs"], "hours_worked": float(_hours_worked(row["worked_hours"])),
+            "hours_due": row["hours_due"], "ot_hours": row["ot_hours"] or 0, "missed": missed, "days": cells}
+
+
+def attendance(db: Session, driver: DriverRow) -> dict:
+    """This month so far and last month, from Truein: days present against the days to work, hours, overtime,
+    missed punch-outs, and a cell a day. ``available`` is False, with the reason, when Truein cannot be read."""
+    today = ist_today()
+    this_start = today.replace(day=1)
+    last_end = this_start - timedelta(days=1)
+    last_start = last_end.replace(day=1)
+    if not truein.has_timesheet_keys():
+        return {"available": False, "reason": "Attendance is not connected to Truein on this server.", "months": []}
+    key = id_key(driver.truein_id)
+    try:
+        shifts = truein.fetch_shifts()
+        this_month = truein.fetch_timesheet_summary(this_start, today)
+        last_month = truein.fetch_timesheet_summary(last_start, last_end)
+        # The punch log is read from the day before last month to tonight, so a night shift's Out is seen.
+        punches = truein.fetch_punch_log(datetime.combine(last_start - timedelta(days=1), time.min), datetime.combine(today, time(23, 59, 59)))
+    except truein.TrueinError as exc:
+        logger.warning("Truein not read for the driver's home of {}: {}", driver.truein_id, exc)
+        return {"available": False, "reason": "Truein did not answer just now. Pull down to try again.", "months": []}
+    now = datetime.utcnow() + IST_OFFSET
+    missed = missed_punch_outs(punches, last_start, today, now).get(key, [])
+    days = punch_days(punches, last_start, today, now).get(key, {})
+    return {"available": True, "reason": "", "months": [
+        _month_attendance(driver, this_month, shifts, this_start, today, today, [m for m in missed if m["date"] >= this_start.isoformat()], days),
+        _month_attendance(driver, last_month, shifts, last_start, last_end, today, [m for m in missed if m["date"] < this_start.isoformat()], days)]}
 
 
 def collections(db: Session, driver: DriverRow, month: str = "") -> dict:

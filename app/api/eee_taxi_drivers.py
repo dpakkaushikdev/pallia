@@ -13,6 +13,7 @@ from app.api.eee_taxi_rates import check_edit_password
 from app.database import get_db
 from app.models import EeeTaxiDriverDoc, EeeTaxiDriverMaster, User
 from app.services import eee_taxi_driver_logins as logins
+from app.services import eee_taxi_driver_locations as locations
 from app.services import eee_taxi_rental as rental
 from app.services import file_store
 from app.services.auth import require_admin, require_permission
@@ -39,6 +40,7 @@ class DriverUpdate(DriverRows):
 def _response(db):
     stored = db.get(EeeTaxiDriverMaster, 1)
     rows, today, photos = get_driver_rows(db), attendance_today(db), photo_ids(db)
+    spots = {id_key(driver_id): spot for driver_id, spot in locations.by_driver(db).items()}
     return {
         "rows": [row.model_dump() for row in rows],
         # Truein keeps the list and the status; today's clock-ins are keyed by the driver's Truein ID.
@@ -50,6 +52,8 @@ def _response(db):
         "photos": {row.truein_id: photos[id_key(row.truein_id)] for row in rows if id_key(row.truein_id) in photos},
         # Each Daily Rental driver's deposit and cab, by Truein ID (the proof itself is fetched only when opened).
         "rental": {record.driver_id: rental.summary(record) for record in rental.records(db).values()},
+        # Where each driver's phone last was, by Truein ID, sent by his own login (eee_taxi_driver_locations).
+        "locations": {row.truein_id: spots[key] for row in rows if (key := id_key(row.truein_id)) in spots},
         "updated_by": stored.updated_by if stored else None,
         "updated_at": stored.updated_at.isoformat() + "Z" if stored else None,
         "has_edit_password": bool(get_edit_password_hash(db)),

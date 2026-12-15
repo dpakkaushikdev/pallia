@@ -5,10 +5,12 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import EeeTaxiCashFile, EeeTaxiDriverDoc, EeeTaxiDriverEntry, User
+from app.services import eee_taxi_driver_locations as locations
 from app.services import eee_taxi_driver_portal as portal
 from app.services import eee_taxi_notifications as notes
 from app.services.auth import get_current_active_user
@@ -32,6 +34,29 @@ def _me(user: User = Depends(get_current_active_user), db: Session = Depends(get
 @router.get("/home")
 def home(driver=Depends(_me), db: Session = Depends(get_db)):
     return portal.home(db, driver)
+
+
+@router.get("/attendance")
+def attendance(driver=Depends(_me), db: Session = Depends(get_db)):
+    """This month so far and last month from Truein: days, hours, overtime, missed punch-outs, a cell a day."""
+    return portal.attendance(db, driver)
+
+
+class LocationIn(BaseModel):
+    lat: float
+    lng: float
+    accuracy_m: float | None = Field(default=None, ge=0)
+
+
+@router.post("/location")
+def location(body: LocationIn, driver=Depends(_me), db: Session = Depends(get_db)):
+    """The driver's phone sends where it is when he opens the app; the office reads it on the Driver master."""
+    try:
+        row = locations.save(db, driver.truein_id, body.lat, body.lng, body.accuracy_m)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    db.commit()
+    return {"location": locations.response(row)}
 
 
 @router.post("/notifications/seen")
