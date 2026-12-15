@@ -143,6 +143,9 @@ def sync_drivers(db: Session) -> dict:
         stored.updated_by = EDITOR
         stored.updated_at = datetime.utcnow()
     stored.sync_error = None
+    # A rental driver Truein has deactivated gives his cab back (app.services.eee_taxi_rental).
+    from app.services.eee_taxi_rental import release_deactivated
+    result["released"] = release_deactivated(db, new, EDITOR)
     db.commit()
     return result
 

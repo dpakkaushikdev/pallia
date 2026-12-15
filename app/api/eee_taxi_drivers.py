@@ -1,16 +1,22 @@
-"""Driver master: a copy of Truein's staff list, with password-protected edits of the web app's own details."""
-from fastapi import APIRouter, Depends, HTTPException
+"""Driver master: a copy of Truein's staff list, with password-protected edits of the web app's own details, and
+each Daily Rental driver's security deposit and cab (``app.services.eee_taxi_rental``)."""
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import Field
 from sqlalchemy.orm import Session
 
+from app.api.eee_taxi_documents import validate_file
 from app.api.eee_taxi_rates import check_edit_password
 from app.database import get_db
 from app.models import EeeTaxiDriverDoc, EeeTaxiDriverMaster, User
+from app.services import eee_taxi_rental as rental
+from app.services import file_store
 from app.services.auth import require_permission
 from app.services.eee_taxi_driver_sync import attendance_today, sync_drivers, sync_if_stale
-from app.services.eee_taxi_drivers import DriverRows, get_driver_rows, save_driver_rows
-from app.services.eee_taxi_files import THUMB_TYPE, proof_thumb
+from app.services.eee_taxi_drivers import DriverRow, DriverRows, get_driver_rows, save_driver_rows
+from app.services.eee_taxi_files import THUMB_TYPE, proof_bytes, proof_thumb, shrink_image, store_proof
 from app.services.eee_taxi_hiring import photo_ids
 from app.services.eee_taxi_master_excel import DRIVER_COLUMNS, XLSX_MEDIA_TYPE, build_master_workbook, download_name
 from app.services.eee_taxi_mis import id_key
@@ -40,6 +46,8 @@ def _response(db):
         "attendance": {row.truein_id: today[id_key(row.truein_id)] for row in rows if id_key(row.truein_id) in today},
         # The id of each driver's photo in HR -> Driver Hiring; the picture itself is fetched only when shown.
         "photos": {row.truein_id: photos[id_key(row.truein_id)] for row in rows if id_key(row.truein_id) in photos},
+        # Each Daily Rental driver's deposit and cab, by Truein ID (the proof itself is fetched only when opened).
+        "rental": {record.driver_id: rental.summary(record) for record in rental.records(db).values()},
         "updated_by": stored.updated_by if stored else None,
         "updated_at": stored.updated_at.isoformat() + "Z" if stored else None,
         "has_edit_password": bool(get_edit_password_hash(db)),
@@ -90,3 +98,71 @@ def save(body: DriverUpdate, user: User = Depends(_eee_user), db: Session = Depe
     check_edit_password(db, body.edit_password, user)
     save_driver_rows(db, body.rows, user.email)
     return _response(db)
+
+
+# ---- a Daily Rental driver's security deposit and cab ----
+MAX_PROOF_BYTES = 5 * 1024 * 1024
+
+
+def _driver(db: Session, driver_id: str) -> DriverRow:
+    """A driver of the master by his master row id (the Truein ID has slashes, so it is not in the address)."""
+    row = next((row for row in get_driver_rows(db) if row.driver_id == driver_id), None)
+    if row is None:
+        raise HTTPException(404, "No such driver in the driver master.")
+    return row
+
+
+@router.get("/{driver_id}/rental")
+def read_rental(driver_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    driver = _driver(db, driver_id)
+    return rental.response(db, driver, rental.record_of(db, id_key(driver.truein_id)))
+
+
+@router.put("/{driver_id}/rental")
+def save_rental(driver_id: str, body: rental.RentalIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """The deposit and the cab of a Daily Rental driver; an empty cab releases the one he has."""
+    driver = _driver(db, driver_id)
+    try:
+        record = rental.save(db, driver, body, user.email)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return rental.response(db, driver, record)
+
+
+@router.post("/{driver_id}/rental/proof")
+def rental_proof_upload(driver_id: str, proof: UploadFile = File(...), user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """The proof of the security deposit, a photo or PDF, kept with the driver's rental record."""
+    driver = _driver(db, driver_id)
+    record = rental.record_of(db, id_key(driver.truein_id))
+    if record is None:
+        raise HTTPException(400, "Save the deposit first, then attach its proof.")
+    data = proof.file.read(MAX_PROOF_BYTES + 1)
+    if not data:
+        raise HTTPException(400, "Attach the proof of the deposit: a PDF or a photo.")
+    if len(data) > MAX_PROOF_BYTES:
+        raise HTTPException(413, "The proof must be 5 MB or smaller.")
+    content_type, suffix = validate_file(data)
+    if content_type != "application/pdf":
+        data, content_type, suffix = shrink_image(data, content_type, suffix)
+    name = "".join(ch for ch in (proof.filename or "").replace("\\", "/").split("/")[-1] if ord(ch) >= 32).strip()
+    stem = name.rsplit(".", 1)[0] if "." in name else name
+    stale = store_proof(record, "rental-deposits", data, content_type, suffix)
+    record.proof_name, record.proof_type = (stem or f"deposit-{driver.driver_id}")[:200] + suffix, content_type
+    record.updated_by, record.updated_at = user.email, __import__("datetime").datetime.utcnow()
+    db.commit()
+    file_store.delete(stale)
+    return rental.response(db, driver, record)
+
+
+@router.get("/{driver_id}/rental/proof")
+def rental_proof(driver_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    driver = _driver(db, driver_id)
+    record = rental.record_of(db, id_key(driver.truein_id))
+    if record is None or not record.proof_name:
+        raise HTTPException(404, "No proof of the deposit is attached.")
+    disposition = "inline" if inline else "attachment"
+    return Response(proof_bytes(record), media_type=record.proof_type or "application/octet-stream", headers={
+        "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(record.proof_name, safe='')}",
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})

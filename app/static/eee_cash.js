@@ -43,6 +43,7 @@ function cxInit() {
   $("#cxYear").value = today.slice(0, 4);
   $("#cxMonth").value = today.slice(5, 7);
   $("#cxModal").addEventListener("input", () => { $("#cxFormMessage").textContent = ""; cxRequired(); });
+  $("#cxDriver").addEventListener("change", cxRentalVehicle);
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" && !$("#cxModal").classList.contains("hidden")) cxClose();
   });
@@ -219,6 +220,7 @@ function cxPickClient(client) {
   $("#cxOrderLabel").textContent = `Order ID ${client}`;
   $("#cxOnlineEvidenceLegend").textContent = `Evidence ${client}`;
   $("#cxVehicleBox").classList.toggle("hidden", client !== "Daily Rental");
+  cxRentalVehicle();
   if ($("#cxOnline").value !== undefined) cxRequired();
 }
 
@@ -284,6 +286,13 @@ function cxStep(id, by) {
 }
 
 // As in AppSheet, a photo is required only when its amount is filled.
+// A Daily Rental driver's cab (Masters, Driver master: deposit and cab) fills the vehicle number when it is empty.
+function cxRentalVehicle() {
+  if (_cx.client !== "Daily Rental" || !_cx.lookups) return;
+  const driver = driverPicked($("#cxDriver"));
+  if (driver && driver.rental_vehicle && !$("#cxVehicle").value.trim()) $("#cxVehicle").value = driver.rental_vehicle;
+}
+
 function cxRequired() {
   const online = Number($("#cxOnline").value || 0) > 0, expense = Number($("#cxParking").value || 0) + Number($("#cxMisc").value || 0) > 0;
   // An online payment needs its order ID and its photo (the user, 15 Dec 2026): both are marked the moment an amount is typed.

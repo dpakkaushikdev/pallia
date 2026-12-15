@@ -175,6 +175,9 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     # the Driver Hiring list, and the driver list of every form that picks a driver (eee_driver_pick.js).
     ("GET", rf"/drivers/photos/{_ID}", ("mis.trips", "masters.drivers", "hr.hiring", "ops.debit_credit", "ops.uniform_kit",
                                         "ops.cash_collection", "ops.cash_pending", "maint.challan", "maint.debit"), SEE),
+    # A Daily Rental driver's deposit and cab: seen and changed from the Driver master, without the masters password.
+    ("GET", rf"/drivers/{_ID}/rental(/proof)?", ("masters.drivers",), SEE),
+    ("*", rf"/drivers/{_ID}/rental(/proof)?", ("masters.drivers",), EDIT),
     ("*", r"/drivers(/sync)?", ("masters.drivers",), EDIT),
     # HR
     ("GET", r"/hr/attendance", ("hr.attendance",), SEE),

@@ -92,9 +92,9 @@ def test_truein_staff_become_master_rows_and_keep_the_web_apps_own_details():
 
 def test_sync_replaces_the_master_and_a_failed_or_empty_reply_leaves_it_alone(truein):
     with SessionLocal() as db:
-        assert sync.sync_drivers(db) == {"ok": True, "drivers": 3, "added": 1, "removed": 1, "changed": 2}
+        assert sync.sync_drivers(db) == {"ok": True, "drivers": 3, "added": 1, "removed": 1, "changed": 2, "released": 0}
         assert [row.name for row in get_driver_rows(db)] == ["Test Driver", "LEFT DRIVER", "RETYPED ID"]
-        assert sync.sync_drivers(db) == {"ok": True, "drivers": 3, "added": 0, "removed": 0, "changed": 0}
+        assert sync.sync_drivers(db) == {"ok": True, "drivers": 3, "added": 0, "removed": 0, "changed": 0, "released": 0}
         for bad, said in ((TrueinError("Truein said: Too many requests"), "Too many requests"), ([], "no staff"),
                           ([STAFF[0]], "only 1 staff against 3")):
             truein["staff_reply"] = bad

@@ -549,6 +549,50 @@ class EeeTaxiChallan(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
 
 
+class EeeTaxiRentalDriver(Base):
+    """A Daily Rental driver's security deposit and the cab assigned to him (Masters -> Driver master; the user,
+    15 Dec 2026). One row a driver, by the key of his Truein ID (``app.services.eee_taxi_rental``). The proof of the
+    deposit is in file storage under proof_key, or in proof_data when storage is off (deferred). ``vehicle_no`` is
+    the cab he has now, None once released; the history is ``eee_taxi_rental_assignments``."""
+    __tablename__ = "eee_taxi_rental_drivers"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    driver_key: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    driver_id: Mapped[str] = mapped_column(String(40))
+    driver_name: Mapped[str] = mapped_column(String(120), default="")
+    deposit_amount: Mapped[int] = mapped_column(Integer, default=0)
+    deposit_paid_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    deposit_note: Mapped[str] = mapped_column(String(200), default="")
+    proof_name: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    proof_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    vehicle_no: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)
+    assigned_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EeeTaxiRentalAssignment(Base):
+    """One spell of a cab with a Daily Rental driver: from ``from_date`` to ``to_date`` (None while it lasts) and
+    why it ended (changed cab, released by hand, the driver deactivated in Truein)."""
+    __tablename__ = "eee_taxi_rental_assignments"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    driver_key: Mapped[str] = mapped_column(String(40), index=True)
+    driver_id: Mapped[str] = mapped_column(String(40))
+    driver_name: Mapped[str] = mapped_column(String(120), default="")
+    vehicle_no: Mapped[str] = mapped_column(String(20), index=True)
+    from_date: Mapped[date] = mapped_column(Date)
+    to_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    reason: Mapped[str] = mapped_column(String(80), default="")
+    created_by: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    closed_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+
 class EeeTaxiSalaryMonth(Base):
     """A month's salary as HR submitted it, with the proof of payment (EEE-Taxi -> HR -> Salary).
 

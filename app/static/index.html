@@ -3063,7 +3063,7 @@
 <script src="/static/eee_challans.js?v=20261215-1"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
 <script src="/static/eee_ops.js?v=20261215-1"></script>
-<script src="/static/eee_cash.js?v=20261215-2"></script>
+<script src="/static/eee_cash.js?v=20261215-3"></script>
 <script src="/static/eee_assets.js?v=20261215-2"></script>
 <script>
 // The service worker makes the site installable (Add to home screen); it keeps only the offline page.
@@ -7252,9 +7252,9 @@ function mstConfirmDelete(title, onDelete) {
 }
 
 // Driver master: add, edit or delete one driver at a time, then save with the masters password.
-const DM_FIELDS = { name: "Name", truein_id: "Truein ID", mobile: "Mobile", alternate_mobile: "Alternate mobile", father_name: "Father name", email: "Email", status: "Status", availability: "Availability", branch: "Branch", department: "Department", designation: "Designation", date_of_joining: "Date of joining (DD/MM/YYYY)", gender: "Gender", shift: "Shift", category: "Hours category", staff_type: "Staff type", contractor: "Contractor", date_of_birth: "Date of birth", blood_group: "Blood group", marital_status: "Marital status", qualification: "Qualification", dl_number: "DL number", dl_expiry: "DL expiry (DD/MM/YYYY)", id_type: "ID type in Truein", id_number: "ID number (when not the licence)", deactive_reason: "Deactive reason", last_working_day: "Last working day", emergency_contact_name: "Emergency contact name", emergency_contact_number: "Emergency contact number", emergency_contact_relationship: "Emergency contact relationship", part_time_share: "Part time share (% of Trip Fare)", room_charge: "Driver Room Charge (Rs a month, empty if not in the room)", uber_name: "Uber name (only when Uber shows another name)" };
+const DM_FIELDS = { name: "Name", truein_id: "Truein ID", mobile: "Mobile", alternate_mobile: "Alternate mobile", father_name: "Father name", email: "Email", status: "Status", availability: "Availability", branch: "Branch", department: "Department", designation: "Designation", date_of_joining: "Date of joining (DD/MM/YYYY)", gender: "Gender", shift: "Shift", category: "Hours category", staff_type: "Staff type", contractor: "Contractor", date_of_birth: "Date of birth", blood_group: "Blood group", marital_status: "Marital status", qualification: "Qualification", dl_number: "DL number", dl_expiry: "DL expiry (DD/MM/YYYY)", id_type: "ID type in Truein", id_number: "ID number (when not the licence)", deactive_reason: "Deactive reason", last_working_day: "Last working day", emergency_contact_name: "Emergency contact name", emergency_contact_number: "Emergency contact number", emergency_contact_relationship: "Emergency contact relationship", part_time_share: "Part time share (% of Trip Fare)", room_charge: "Driver Room Charge (Rs a month, empty if not in the room)", uber_name: "Uber name (only when Uber shows another name)", rental_vehicle: "Rental cab" };
 // The table shows what matters at a glance (the user, 15 Dec 2026); a click on a row opens every detail (dmDetails).
-const DM_COLUMNS = ["name", "truein_id", "mobile", "status", "department", "designation", "branch", "date_of_joining", "email"];
+const DM_COLUMNS = ["name", "truein_id", "mobile", "status", "department", "designation", "branch", "date_of_joining", "email", "rental_vehicle"];
 const DM_DETAIL_SECTIONS = [
   ["Contact", ["mobile", "alternate_mobile", "email", "father_name"]],
   ["Work", ["truein_id", "status", "availability", "department", "designation", "branch", "date_of_joining", "shift", "category", "staff_type", "contractor", "gender"]],
@@ -7270,7 +7270,7 @@ const DM_CHOICES = { status: ["Active", "Deactive"], part_time_share: DM_SHARE_C
 // With Truein connected the list is a copy of Truein's staff: nobody is added or deleted here, and only
 // the details Truein does not hold can be edited. attendance is today's clock-in per Truein ID.
 // photos: the id of each driver's photo in HR -> Driver Hiring, by Truein ID (the picture is fetched when shown).
-let _dm = { saved: [], rows: [], editing: false, password: null, fromTruein: false, attendance: {}, photos: {} };
+let _dm = { saved: [], rows: [], editing: false, password: null, fromTruein: false, attendance: {}, photos: {}, rental: {}, vehicles: null };
 const DM_TRUEIN_FIELDS = ["name", "truein_id", "mobile", "father_name", "email", "status", "department", "designation", "date_of_joining", "gender", "shift", "category", "staff_type", "contractor", "date_of_birth", "blood_group", "marital_status", "qualification", "dl_number", "id_type", "id_number", "deactive_reason", "last_working_day"];
 const DM_TRUEIN_SECTIONS = [
   ["From Truein (change these in Truein)", DM_TRUEIN_FIELDS],
@@ -7290,6 +7290,7 @@ function dmDetails(index) {
   wrap.className = "modal-backdrop";
   wrap.innerHTML = `<div class="modal mis-form dm-details" role="dialog" aria-modal="true" aria-labelledby="dmDetailsTitle">
       <div class="dm-head">${face}<div><h3 id="dmDetailsTitle">${rcEsc(row.name)}</h3><p class="modal-sub">${rcEsc(row.truein_id || "No Truein ID")} · ${rcEsc(row.status || "")}${_dm.fromTruein ? ` · ${dmToday(row).replace(/<[^>]+>/g, "") || "No punch today"}` : ""}</p></div></div>
+      ${dmIsRental(row) ? dmRentalSection(row) : ""}
       ${sections}
       <div class="modal-actions">${_dm.editing ? '<button type="button" class="btn secondary" data-edit>Edit</button>' : ""}<button type="button" class="btn" data-close>Close</button></div>
     </div>`;
@@ -7300,8 +7301,109 @@ function dmDetails(index) {
   wrap.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
   const edit = wrap.querySelector("[data-edit]");
   if (edit) edit.onclick = () => { close(); dmEditRow(index); };
+  const rentalButton = wrap.querySelector("[data-rental]");
+  if (rentalButton) rentalButton.onclick = () => { close(); dmRentalEdit(index); };
   facesWatch(wrap);
   wrap.querySelector("[data-close]").focus();
+}
+
+// ---- Daily Rental: the security deposit and the cab assigned (app/services/eee_taxi_rental.py) ----
+// A Daily Rental driver (his department in Truein) gives a deposit and is assigned one cab; the cab comes back
+// by itself when Truein deactivates him. Kept apart from the master's rows, so no masters password: Edit on the
+// Driver master page is the right.
+function dmIsRental(row) { return /daily\s*rental/i.test(row.department || ""); }
+function dmRentalOf(row) { return _dm.rental[row.truein_id] || null; }
+function dmDate(iso) { return iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : ""; }
+function dmRentalCell(row) {
+  if (!dmIsRental(row)) return "<td></td>";
+  const r = dmRentalOf(row);
+  return `<td>${r && r.vehicle_no ? `<b>${rcEsc(r.vehicle_no)}</b>` : '<span class="meta">No cab</span>'}</td>`;
+}
+function dmRentalSection(row) {
+  const r = dmRentalOf(row);
+  const facts = [
+    ["Security deposit", r && r.deposit_amount ? `Rs ${Number(r.deposit_amount).toLocaleString("en-IN")}` : ""],
+    ["Paid on", r ? dmDate(r.deposit_paid_on) : ""],
+    ["Proof of payment", r && r.has_proof ? `<button type="button" class="ch-quick" onclick="dmRentalProof('${rcEsc(row.driver_id)}', this)">Open ${rcEsc(r.proof_name)}</button>` : ""],
+    ["Cab assigned", r && r.vehicle_no ? `<b>${rcEsc(r.vehicle_no)}</b>` : row.status === "Deactive" ? "None (Deactive)" : "None"],
+    ["Since", r ? dmDate(r.assigned_on) : ""],
+    ["Note", r ? rcEsc(r.deposit_note) : ""],
+  ];
+  return `<fieldset><legend>Daily Rental</legend><dl class="dm-facts">${facts.map(([name, html]) => `<div><dt>${name}</dt><dd>${html || '<span class="meta">–</span>'}</dd></div>`).join("")}</dl>
+    ${eeeCan("masters.drivers", "e") ? '<div class="row-actions"><button type="button" class="btn secondary sm" data-rental>Deposit and cab…</button></div>' : ""}</fieldset>`;
+}
+async function dmRentalEdit(index) {
+  const row = _dm.rows[index];
+  let current;
+  try {
+    current = await api(`/api/eee-taxi/drivers/${encodeURIComponent(row.driver_id)}/rental`);
+    if (!_dm.vehicles) _dm.vehicles = (await api("/api/eee-taxi/vehicles")).rows.map(vehicle => vehicle.vehicle_no);
+  } catch (error) { dmMessage(error.message); return; }
+  const taken = {};
+  Object.entries(_dm.rental).forEach(([id, r]) => { if (r.vehicle_no && id !== row.truein_id) taken[r.vehicle_no] = id; });
+  const cabs = _dm.vehicles.map(cab => `<option value="${rcEsc(cab)}"${cab === current.vehicle_no ? " selected" : ""}${taken[cab] ? " disabled" : ""}>${rcEsc(cab)}${taken[cab] ? ` (with ${rcEsc(taken[cab])})` : ""}</option>`).join("");
+  const history = current.history.length ? `<h4>Cabs so far</h4><table class="data-table"><thead><tr><th>Cab</th><th>From</th><th>To</th><th>Why it ended</th></tr></thead><tbody>${
+    current.history.map(spell => `<tr><td>${rcEsc(spell.vehicle_no)}</td><td>${dmDate(spell.from_date)}</td><td>${spell.to_date ? dmDate(spell.to_date) : "<b>Now</b>"}</td><td>${rcEsc(spell.reason || "")}</td></tr>`).join("")}</tbody></table>` : "";
+  const wrap = document.createElement("div");
+  wrap.className = "modal-backdrop";
+  wrap.innerHTML = `<form class="modal mis-form" role="dialog" aria-modal="true" aria-labelledby="dmRentalTitle" novalidate style="max-width:640px;">
+      <h3 id="dmRentalTitle">Daily Rental: ${rcEsc(row.name)}</h3>
+      <p class="modal-sub">${rcEsc(row.truein_id)} · ${rcEsc(row.status)}. A cab is with one rental driver at a time and comes back by itself when Truein deactivates the driver.</p>
+      <fieldset><legend>Security deposit</legend><div class="mis-grid">
+        <label>Amount (Rs)<input type="number" data-f="deposit_amount" min="0" step="1" inputmode="numeric" value="${current.deposit_amount || ""}"></label>
+        <label>Paid on<input type="date" data-f="deposit_paid_on" value="${current.deposit_paid_on || ""}"></label>
+        <label class="wide">Note<input type="text" data-f="deposit_note" maxlength="200" value="${rcEsc(current.deposit_note || "")}"></label>
+        <label class="wide">Proof of payment (photo or PDF)<input type="file" data-proof accept=".pdf,application/pdf,image/*"><span class="meta">${current.has_proof ? `Attached: ${rcEsc(current.proof_name)}. Choose another to replace it.` : "Nothing attached yet."}</span></label>
+      </div></fieldset>
+      <fieldset><legend>Cab</legend><div class="mis-grid">
+        <label class="wide">Cab assigned<select data-f="vehicle_no"><option value="">No cab</option>${cabs}</select></label>
+        <label>Since<input type="date" data-f="assigned_on" value="${current.assigned_on || ""}"></label>
+      </div>${history}</fieldset>
+      <div class="text-err" data-err style="min-height:18px;margin-top:10px;" aria-live="assertive"></div>
+      <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">Save</button></div>
+    </form>`;
+  document.body.appendChild(wrap);
+  const close = () => wrap.remove();
+  wrap.querySelector("[data-cancel]").onclick = close;
+  wrap.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
+  wrap.querySelector("form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const err = wrap.querySelector("[data-err]"), button = wrap.querySelector("[type=submit]");
+    const values = Object.fromEntries([...wrap.querySelectorAll("[data-f]")].map(input => [input.dataset.f, input.value.trim()]));
+    const body = { deposit_amount: Number(values.deposit_amount || 0), deposit_paid_on: values.deposit_paid_on || null, deposit_note: values.deposit_note,
+      vehicle_no: values.vehicle_no, assigned_on: values.assigned_on || null };
+    button.disabled = true;
+    err.textContent = "";
+    try {
+      await api(`/api/eee-taxi/drivers/${encodeURIComponent(row.driver_id)}/rental`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const picked = wrap.querySelector("[data-proof]").files[0];
+      if (picked) {
+        const file = picked.type.startsWith("image/") ? await dcShrink(picked) : picked;
+        const form = new FormData();
+        form.append("proof", file, file.name || picked.name);
+        await api(`/api/eee-taxi/drivers/${encodeURIComponent(row.driver_id)}/rental/proof`, { method: "POST", body: form });
+      }
+      close();
+      await dmLoad();
+      dmMessage(`Daily Rental details of ${row.name} saved.`, true);
+      const again = _dm.rows.findIndex(found => found.truein_id === row.truein_id);
+      if (again >= 0) dmDetails(again);
+    } catch (error) { err.textContent = error.message; button.disabled = false; }
+  });
+  wrap.querySelector("[data-f]").focus();
+}
+// The proof is fetched with the sign-in token, then shown in a new tab (opened first, so no pop-up blocker stops it).
+async function dmRentalProof(driverId, button) {
+  const tab = window.open("", "_blank");
+  button.disabled = true;
+  try {
+    const response = await fetch(`/api/eee-taxi/drivers/${encodeURIComponent(driverId)}/rental/proof?inline=true`, { headers: authHeaders() });
+    if (!response.ok) throw new Error("Could not open the proof. Refresh and try again.");
+    const url = URL.createObjectURL(await response.blob());
+    if (tab) tab.location.href = url; else window.location.assign(url);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (error) { if (tab) tab.close(); dmMessage(error.message); }
+  finally { button.disabled = false; }
 }
 function dmToday(row) {
   const punch = _dm.attendance[row.truein_id];
@@ -7328,7 +7430,7 @@ function dmRender() {
   const query = $("#dmSearch").value.trim().toLowerCase();
   const filters = { status: mstFillFilter("#dmFilterStatus", _dm.rows, "status"), department: mstFillFilter("#dmFilterDepartment", _dm.rows, "department"), branch: mstFillFilter("#dmFilterBranch", _dm.rows, "branch") };
   const heading = key => `<th>${rcEsc(DM_FIELDS[key].replace(/ \(.*\)$/, ""))}</th>` + (key === "status" && _dm.fromTruein ? "<th>Today</th>" : "");
-  const cell = (row, key) => key === "name" ? `<td><div class="dm-who">${driverFace(row.name, _dm.photos[row.truein_id], "sm")}<span>${rcEsc(row.name || "")}</span></div></td>` : key === "part_time_share" ? `<td>${dmShareCell(row)}</td>` : key === "room_charge" ? `<td>${row.room_charge ? rcEsc(String(row.room_charge)) : ""}</td>` : `<td>${rcEsc(row[key] || "")}</td>` + (key === "status" && _dm.fromTruein ? `<td>${dmToday(row)}</td>` : "");
+  const cell = (row, key) => key === "name" ? `<td><div class="dm-who">${driverFace(row.name, _dm.photos[row.truein_id], "sm")}<span>${rcEsc(row.name || "")}</span></div></td>` : key === "rental_vehicle" ? dmRentalCell(row) : key === "part_time_share" ? `<td>${dmShareCell(row)}</td>` : key === "room_charge" ? `<td>${row.room_charge ? rcEsc(String(row.room_charge)) : ""}</td>` : `<td>${rcEsc(row[key] || "")}</td>` + (key === "status" && _dm.fromTruein ? `<td>${dmToday(row)}</td>` : "");
   // A list copied from Truein has no Delete: the next sync would bring the driver back.
   const actions = index => _dm.fromTruein ? `<td><button class="btn secondary sm" onclick="event.stopPropagation(); dmEditRow(${index})">Edit</button></td>` : mstRowActions("dm", index);
   $("#dmTable thead tr").innerHTML = DM_COLUMNS.map(heading).join("") + (_dm.editing ? "<th>Actions</th>" : "");
@@ -7360,7 +7462,7 @@ function dmRender() {
 async function dmLoad() {
   try {
     const data = await api("/api/eee-taxi/drivers");
-    _dm = { saved: data.rows, rows: structuredClone(data.rows), editing: false, password: null, fromTruein: !!data.from_truein, attendance: data.attendance || {}, photos: data.photos || {} };
+    _dm = { saved: data.rows, rows: structuredClone(data.rows), editing: false, password: null, fromTruein: !!data.from_truein, attendance: data.attendance || {}, photos: data.photos || {}, rental: data.rental || {}, vehicles: null };
     _mstHasPassword = data.has_edit_password;
     const checked = data.synced_at ? new Date(data.synced_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "not yet";
     $("#dmMeta").textContent = `${data.rows.length} drivers` + (data.from_truein ? `; copied from Truein, last checked ${checked}` : data.updated_by ? `; last saved by ${data.updated_by}` : "");
