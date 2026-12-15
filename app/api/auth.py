@@ -201,6 +201,8 @@ def update_user(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Select at least one module for the chosen business.")
     if body.password:
         user.hashed_password = get_password_hash(_checked_password(body.password))
+        if user.driver_id:
+            user.driver_password = body.password   # a driver's password stays readable by an admin (the user, 15 Dec 2026)
     user.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(user)

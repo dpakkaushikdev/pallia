@@ -29,7 +29,7 @@ SEED = (
      {"maint.master": "sae", "maint.challan": "sae", "maint.debit": "sae"}),
     ("Director", "Sees every page; changes nothing.", {key: "s" for key in r.PAGE_KEYS}),
     ("Guard", "The IN/OUT duty register.", {"ops.in_out": "sa"}),
-    ("Driver", "A driver's own login. Its pages are not built yet, so it opens nothing for now.", {}),
+    ("Driver", "A driver's own login: his notifications, cash collections, debits and credits, salary slips, kit and cash pending, and nothing else.", {}),
 )
 
 

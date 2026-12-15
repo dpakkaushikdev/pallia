@@ -801,6 +801,8 @@
     .drv-list li[aria-selected="true"], .drv-list li:hover {background:var(--accent-soft);}
     .drv-list li.drv-empty {cursor:default;color:var(--muted);font-weight:400;}
     .drv-list li.drv-empty:hover {background:none;}
+    /* In the small Add User pop-up the list would be clipped by the pop-up's edge: it opens in the flow instead. */
+    #userModal .drv-list {position:static;max-height:240px;margin-top:4px;}
     #hrHiring a.dh-master {color:inherit;text-decoration:none;border-bottom:1px dotted var(--muted);}
     #hrHiring a.dh-master:hover, #hrHiring a.dh-master:focus-visible {color:var(--accent);border-bottom-color:var(--accent);}
     #dhModal .dh-facts {gap:8px 14px;}
@@ -3135,6 +3137,12 @@
       <select id="umGroup" onchange="umGroupChange()"></select>
       <div class="meta" id="umGroupNote" style="margin-top:4px;"></div>
     </div>
+    <!-- A driver's own login (the Driver type): which driver of the master the account is; his e-mail is filled from the master. -->
+    <div id="umDriverRow" class="hidden" style="margin-bottom:14px;">
+      <label class="field" for="umDriver">Driver (from the driver master)</label>
+      <div class="drv-pick"><input type="text" id="umDriver" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="umDrvList" /><ul class="drv-list hidden" id="umDrvList" role="listbox" aria-label="Drivers"></ul></div>
+      <div class="meta" style="margin-top:4px;">The driver signs in with this e-mail and password and sees his own pages only: notifications, his cash collections, debits and credits, salary slips, kit and cash pending. The password stays readable here.</div>
+    </div>
 
     <label class="field" style="margin-bottom:8px;">Module Permissions</label>
     <div class="perm-grid" id="umPermGrid">
@@ -3949,6 +3957,7 @@ async function refreshUsers() {
         <td>
           <div style="font-weight:600;">${rcEsc(u.full_name || u.email.split("@")[0])}</div>
           <div class="meta">${rcEsc(u.email)}</div>
+          ${u.driver_id ? `<div class="meta">Driver ${rcEsc(u.driver_id)} · password <code>${rcEsc(u.driver_password || "(not kept)")}</code></div>` : ""}
         </td>
         <td>${u.business === "both" ? "Both" : u.business === "eee_taxi" ? "EEE-Taxi" : "Pallia Trans"}</td>
         <td><span class="badge ${u.role}">${u.role}</span></td>
@@ -4089,10 +4098,33 @@ function umGroupChange() {
   const grid = $("#umPermGrid"), note = text => { grid.innerHTML = `<p class="meta" style="margin:0;">${text}</p>`; };
   $("#umGroupNote").textContent = value === UM_ADMIN_TYPE ? "Every right on every page, with the Users and User Rights screens (Pallia's pages too)."
     : group ? (group.note || "") : adding ? "" : "This user has only the pages ticked below.";
+  const driver = adding && umIsDriverType();
+  $("#umDriverRow").classList.toggle("hidden", !driver);
+  if (driver) { umDriverList(); return note("A driver's login has no page rights: he sees his own pages only. Pick the driver above."); }
   if (value === UM_ADMIN_TYPE) return note("An admin needs no ticks.");
   if (adding) return note(group ? `This user gets the rights of the type ${rcEsc(group.name)}: ${utRightsText(group.rights)}. To give this one user more, save, then press Edit on their row.`
     : "Choose the user type: the user gets its rights.");
   rightsGrid("umPermGrid");
+}
+// A driver's own login from the Users page (the user, 15 Dec 2026: "why from the Driver master?"): the Driver type
+// asks which driver of the master, fills his e-mail, and is made through the Driver master's login route.
+let _umDrivers = null;
+function umIsDriverType() {
+  const group = _umGroups.find(g => g.id === $("#umGroup").value);
+  return !!group && group.name.trim().toLowerCase() === "driver";
+}
+async function umDriverList() {
+  if (!_umDrivers) {
+    try { _umDrivers = (await api("/api/eee-taxi/drivers")).rows.filter(d => d.truein_id); } catch (e) { $("#userModalError").textContent = e.message; return; }
+  }
+  driverPick($("#umDriver"), { drivers: () => _umDrivers.map(d => ({ id: d.truein_id, name: d.name, active: d.status !== "Deactive", row: d })),
+    label: d => `${d.name} (${d.id})` });
+  $("#umDriver").onchange = () => {
+    const picked = driverPicked($("#umDriver"));
+    if (!picked) return;
+    $("#umEmail").value = picked.row.email || "";
+    $("#umFullName").value = picked.row.name;
+  };
 }
 
 // ── User Rights: the user type master and each user's rights (app/services/eee_user_groups.py) ──
@@ -4239,6 +4271,8 @@ function openCreateUserModal() {
   _umRights = {};
   umGroupOptions();
   $("#umGroup").value = "";
+  $("#umDriverRow").classList.add("hidden");
+  $("#umDriver").value = "";
   buildPermGrid("umPermGrid", [], "");
   $("#userModalError").textContent = "";
   $("#userModal").classList.remove("hidden");
@@ -4253,8 +4287,10 @@ function openEditUserModal(u) {
   $("#umFullName").value = u.full_name || "";
   $("#umPassword").value = "";
   // The saved password is stored scrambled and cannot be shown: the box is empty, and says so (it used to show dots).
-  $("#umPassword").placeholder = "Saved one is hidden";
+  // A driver's password is kept readable (the user, 15 Dec 2026): it shows as the placeholder.
+  $("#umPassword").placeholder = u.driver_id ? `Driver's password: ${u.driver_password || "(not kept)"}` : "Saved one is hidden";
   $("#umPwdHint").style.display = "";
+  $("#umDriverRow").classList.add("hidden");
   $("#umRole").value = u.role;
   const business = u.role === "admin" ? "both" : (u.business || ((u.permissions || []).includes("eee_taxi") ? "eee_taxi" : "pallia"));
   $("#umBusiness").value = business;
@@ -4281,6 +4317,21 @@ async function saveUserModal() {
   const adminType = $("#umBusiness").value === "eee_taxi" && $("#umGroup").value === UM_ADMIN_TYPE;
   const role = adminType ? "admin" : $("#umRole").value;
   const business = role === "admin" ? "both" : $("#umBusiness").value;
+  if (!isEdit && business === "eee_taxi" && umIsDriverType()) {   // a driver's login: through the Driver master's route
+    const picked = driverPicked($("#umDriver"));
+    $("#userModalError").textContent = "";
+    if (!picked) { $("#userModalError").textContent = "Pick the driver from the list."; return; }
+    if (!email) { $("#userModalError").textContent = "Email is required."; return; }
+    if (password.length < 6) { $("#userModalError").textContent = "The password needs 6 or more characters."; return; }
+    try {
+      await api(`/api/eee-taxi/drivers/${encodeURIComponent(picked.row.driver_id)}/login`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password, is_active: true }) });
+      closeUserModal();
+      usersSay(`Driver login of ${picked.name} is created: ${email}. Password: ${password}`);
+      refreshUsers();
+      urRefresh();
+    } catch (e) { $("#userModalError").textContent = e.message; }
+    return;
+  }
   const eeeRights = business === "eee_taxi" && role !== "admin" ? rightsRead("umPermGrid") : null;
   const groupId = eeeRights ? $("#umGroup").value : "";
   if (eeeRights && !isEdit && !groupId) { $("#userModalError").textContent = "Choose the user type."; return; }

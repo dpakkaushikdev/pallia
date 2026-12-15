@@ -136,6 +136,7 @@ class UserOut(BaseModel):
     group_name: str | None = None
     extra: dict[str, str] = Field(default_factory=dict)   # the user's own ticks (beyond the type when they have one)
     driver_id: str | None = None     # a driver's own login: the Truein ID of the driver this account is
+    driver_password: str | None = None   # his password as set, readable by an admin (the user, 15 Dec 2026); listed by admins only
     is_active: bool
     last_login: datetime | None = None
     created_at: datetime
