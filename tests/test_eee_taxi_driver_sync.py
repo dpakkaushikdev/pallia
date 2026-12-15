@@ -15,9 +15,12 @@ from tests.test_eee_taxi_mis import ENDPOINT, _book, _index, client, headers  # 
 STAFF = [
     {"empId": "EEED/VK/9001", "name": "Test  Driver", "mobile": "+91 90000 00001", "status": "active",
      "father_name": "FATHER ONE", "email": "one@example.com", "department": "ETS", "joining_date": "2024-02-05",
-     "id_type": "Driving License", "id_number": "dl04 20110000001", "gender": "m", "shift_code": "ETS  MORNING 8AM "},
+     "id_type": "Driving License", "id_number": "dl04 20110000001", "gender": "m", "shift_code": "ETS  MORNING 8AM ",
+     "designation": "Driver", "dob": "1998-01-15", "blood_group": "b+", "marital_status": "Married", "qualification": "12th",
+     "category": "12 hours", "staff_type": "Contract", "contractor": "Udhyog", "staff_pic": "https://storage.example/one.jpg"},
     {"empId": "EEED/TP/9002", "name": "LEFT DRIVER", "mobile": "9000000002", "status": "inactive", "joining_date": "",
-     "id_type": "aadhaar", "id_number": "999900009999"},
+     "id_type": "aadhaar", "id_number": "9999 0000 9999", "deactive_reason": "Left Organisation", "last_working_day": "2026-03-31",
+     "staff_pic": "data:image/jpeg;base64,xxxx"},
     {"empId": "EEED/VK/9003", "name": "RETYPED ID", "mobile": "9000000003", "status": "active"},
     {"empId": "", "name": "No Id"}, {"empId": "EEED/VK/9001", "name": "Listed Twice"},
 ]
@@ -78,6 +81,13 @@ def test_truein_staff_become_master_rows_and_keep_the_web_apps_own_details():
     person = {"empId": "EERD/NIPS/VK/0904", "name": "MOHAMMAD RESPELT", "mobile": "9000000004", "status": "active"}
     assert sync.rows_from_truein([person], [respelled])[0].dl_expiry == "07/08/2032"       # same mobile and ID number
     assert sync.rows_from_truein([{**person, "empId": "EEED/VK/0777"}], [respelled])[0].dl_expiry == ""
+    # Everything else useful in Truein is copied too (the user, 15 Dec 2026); the licence's validity is the DL expiry.
+    assert (one.designation, one.date_of_birth, one.blood_group, one.marital_status, one.qualification) == ("Driver", "15/01/1998", "B+", "Married", "12TH")
+    assert (one.category, one.staff_type, one.contractor, one.id_type, one.id_number, one.truein_photo) == ("12 hours", "Contract", "Udhyog", "driving license", "", "https://storage.example/one.jpg")
+    left = rows["EEED/TP/9002"]
+    assert (left.deactive_reason, left.last_working_day, left.id_type, left.id_number, left.truein_photo) == ("Left Organisation", "31/03/2026", "aadhaar", "999900009999", "")
+    licensed = {**person, "id_type": "driving licence", "id_number": "DL0420110000002", "valid_until_date": "2033-04-05"}
+    assert sync.rows_from_truein([licensed], [respelled])[0].dl_expiry == "05/04/2033"     # Truein's validity wins over the kept one
 
 
 def test_sync_replaces_the_master_and_a_failed_or_empty_reply_leaves_it_alone(truein):

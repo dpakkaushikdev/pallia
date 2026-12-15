@@ -750,6 +750,16 @@
     .drv-face.has {color:transparent;}
     .drv-face.none {background:var(--panel);color:var(--muted);box-shadow:none;border:1px dashed var(--border);}
     .dm-who {display:flex;align-items:center;gap:8px;white-space:nowrap;}
+    /* Driver master: a row opens every detail of the driver (dmDetails) */
+    #dmTable tbody tr.dm-row {cursor:pointer;}
+    .modal.dm-details {max-width:760px;}
+    .dm-details .dm-head {display:flex;align-items:center;gap:14px;margin-bottom:6px;}
+    .dm-details .dm-head h3 {margin:0;}
+    .dm-details .dm-head .modal-sub {margin:2px 0 0;}
+    .dm-facts {display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 16px;margin:0;}
+    .dm-facts div {min-width:0;}
+    .dm-facts dt {font-size:11.5px;color:var(--muted);}
+    .dm-facts dd {margin:0;font-size:13.5px;font-weight:500;overflow-wrap:anywhere;}
     /* The trip form's Driver Name list: the driver master with each driver's photo (eee_mis.js, misDrv*) */
     .drv-pick {position:relative;}
     .drv-pick > input {width:100%;}
@@ -2435,7 +2445,7 @@
         <div class="card" style="overflow:auto;">
           <div class="ed-filters" style="margin:0 0 12px;">
             <label>Search<input type="search" id="dmSearch" placeholder="Search name, Truein ID or mobile" oninput="dmRender()"></label>
-            <label>Status<select id="dmFilterStatus" onchange="dmRender()"><option value="">All statuses</option></select></label>
+            <label>Status<select id="dmFilterStatus" onchange="dmRender()"><option value="">All statuses</option><option value="Active" selected>Active</option></select></label>
             <label>Department<select id="dmFilterDepartment" onchange="dmRender()"><option value="">All departments</option></select></label>
             <label>Branch<select id="dmFilterBranch" onchange="dmRender()"><option value="">All branches</option></select></label>
           </div>
@@ -7242,8 +7252,18 @@ function mstConfirmDelete(title, onDelete) {
 }
 
 // Driver master: add, edit or delete one driver at a time, then save with the masters password.
-const DM_FIELDS = { name: "Name", truein_id: "Truein ID", mobile: "Mobile", alternate_mobile: "Alternate mobile", father_name: "Father name", email: "Email", status: "Status", availability: "Availability", branch: "Branch", department: "Department", date_of_joining: "Date of joining (DD/MM/YYYY)", gender: "Gender", shift: "Shift", dl_number: "DL number", dl_expiry: "DL expiry (DD/MM/YYYY)", emergency_contact_name: "Emergency contact name", emergency_contact_number: "Emergency contact number", emergency_contact_relationship: "Emergency contact relationship", part_time_share: "Part time share (% of Trip Fare)", room_charge: "Driver Room Charge (Rs a month, empty if not in the room)", uber_name: "Uber name (only when Uber shows another name)" };
-const DM_COLUMNS = ["name", "truein_id", "mobile", "status", "department", "branch", "dl_number", "dl_expiry", "part_time_share", "room_charge", "uber_name"];
+const DM_FIELDS = { name: "Name", truein_id: "Truein ID", mobile: "Mobile", alternate_mobile: "Alternate mobile", father_name: "Father name", email: "Email", status: "Status", availability: "Availability", branch: "Branch", department: "Department", designation: "Designation", date_of_joining: "Date of joining (DD/MM/YYYY)", gender: "Gender", shift: "Shift", category: "Hours category", staff_type: "Staff type", contractor: "Contractor", date_of_birth: "Date of birth", blood_group: "Blood group", marital_status: "Marital status", qualification: "Qualification", dl_number: "DL number", dl_expiry: "DL expiry (DD/MM/YYYY)", id_type: "ID type in Truein", id_number: "ID number (when not the licence)", deactive_reason: "Deactive reason", last_working_day: "Last working day", emergency_contact_name: "Emergency contact name", emergency_contact_number: "Emergency contact number", emergency_contact_relationship: "Emergency contact relationship", part_time_share: "Part time share (% of Trip Fare)", room_charge: "Driver Room Charge (Rs a month, empty if not in the room)", uber_name: "Uber name (only when Uber shows another name)" };
+// The table shows what matters at a glance (the user, 15 Dec 2026); a click on a row opens every detail (dmDetails).
+const DM_COLUMNS = ["name", "truein_id", "mobile", "status", "department", "designation", "branch", "date_of_joining", "email"];
+const DM_DETAIL_SECTIONS = [
+  ["Contact", ["mobile", "alternate_mobile", "email", "father_name"]],
+  ["Work", ["truein_id", "status", "availability", "department", "designation", "branch", "date_of_joining", "shift", "category", "staff_type", "contractor", "gender"]],
+  ["Personal", ["date_of_birth", "blood_group", "marital_status", "qualification"]],
+  ["Licence and ID", ["dl_number", "dl_expiry", "id_type", "id_number"]],
+  ["Left", ["deactive_reason", "last_working_day"]],
+  ["Emergency contact", ["emergency_contact_name", "emergency_contact_number", "emergency_contact_relationship"]],
+  ["Kept in the web app", ["part_time_share", "room_charge", "uber_name"]],
+];
 // A Part Time driver is paid this per cent of his Trip Fare in the MIS; 35 unless set otherwise.
 const DM_SHARE_CHOICES = Array.from({ length: 31 }, (_, i) => String(20 + i));
 const DM_CHOICES = { status: ["Active", "Deactive"], part_time_share: DM_SHARE_CHOICES };
@@ -7251,12 +7271,38 @@ const DM_CHOICES = { status: ["Active", "Deactive"], part_time_share: DM_SHARE_C
 // the details Truein does not hold can be edited. attendance is today's clock-in per Truein ID.
 // photos: the id of each driver's photo in HR -> Driver Hiring, by Truein ID (the picture is fetched when shown).
 let _dm = { saved: [], rows: [], editing: false, password: null, fromTruein: false, attendance: {}, photos: {} };
-const DM_TRUEIN_FIELDS = ["name", "truein_id", "mobile", "father_name", "email", "status", "department", "date_of_joining", "gender", "shift", "dl_number"];
+const DM_TRUEIN_FIELDS = ["name", "truein_id", "mobile", "father_name", "email", "status", "department", "designation", "date_of_joining", "gender", "shift", "category", "staff_type", "contractor", "date_of_birth", "blood_group", "marital_status", "qualification", "dl_number", "id_type", "id_number", "deactive_reason", "last_working_day"];
 const DM_TRUEIN_SECTIONS = [
   ["From Truein (change these in Truein)", DM_TRUEIN_FIELDS],
   ["Kept in the web app", ["alternate_mobile", "availability", "branch", "dl_expiry", "part_time_share", "room_charge", "uber_name"]],
   ["Emergency contact", ["emergency_contact_name", "emergency_contact_number", "emergency_contact_relationship"]],
 ];
+// Every detail of one driver: his photo (the hiring file's, else Truein's own), then the sections above.
+function dmDetails(index) {
+  const row = _dm.rows[index];
+  if (!row) return;
+  const photo = _dm.photos[row.truein_id];
+  const face = photo ? driverFace(row.name, photo, "lg") : row.truein_photo ? `<span class="drv-face lg has" style="background-image:url('${rcEsc(row.truein_photo)}')" aria-hidden="true"></span>` : driverFace(row.name, "", "lg");
+  const value = key => key === "part_time_share" ? `${row.part_time_share ?? 35}%` : key === "room_charge" ? (row.room_charge ? `Rs ${row.room_charge} a month` : "Not in the driver room") : (row[key] || "");
+  const sections = DM_DETAIL_SECTIONS.filter(([heading]) => heading !== "Left" || row.status === "Deactive").map(([heading, keys]) =>
+    `<fieldset><legend>${rcEsc(heading)}</legend><dl class="dm-facts">${keys.map(key => `<div><dt>${rcEsc(DM_FIELDS[key].replace(/ \(.*\)$/, ""))}</dt><dd>${rcEsc(value(key)) || '<span class="meta">–</span>'}</dd></div>`).join("")}</dl></fieldset>`).join("");
+  const wrap = document.createElement("div");
+  wrap.className = "modal-backdrop";
+  wrap.innerHTML = `<div class="modal mis-form dm-details" role="dialog" aria-modal="true" aria-labelledby="dmDetailsTitle">
+      <div class="dm-head">${face}<div><h3 id="dmDetailsTitle">${rcEsc(row.name)}</h3><p class="modal-sub">${rcEsc(row.truein_id || "No Truein ID")} · ${rcEsc(row.status || "")}${_dm.fromTruein ? ` · ${dmToday(row).replace(/<[^>]+>/g, "") || "No punch today"}` : ""}</p></div></div>
+      ${sections}
+      <div class="modal-actions">${_dm.editing ? '<button type="button" class="btn secondary" data-edit>Edit</button>' : ""}<button type="button" class="btn" data-close>Close</button></div>
+    </div>`;
+  document.body.appendChild(wrap);
+  const close = () => wrap.remove();
+  wrap.querySelector("[data-close]").onclick = close;
+  wrap.addEventListener("click", event => { if (event.target === wrap) close(); });
+  wrap.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
+  const edit = wrap.querySelector("[data-edit]");
+  if (edit) edit.onclick = () => { close(); dmEditRow(index); };
+  facesWatch(wrap);
+  wrap.querySelector("[data-close]").focus();
+}
 function dmToday(row) {
   const punch = _dm.attendance[row.truein_id];
   if (!punch || !punch.in) return row.status === "Deactive" ? "" : '<span class="meta">Not in</span>';
@@ -7284,12 +7330,12 @@ function dmRender() {
   const heading = key => `<th>${rcEsc(DM_FIELDS[key].replace(/ \(.*\)$/, ""))}</th>` + (key === "status" && _dm.fromTruein ? "<th>Today</th>" : "");
   const cell = (row, key) => key === "name" ? `<td><div class="dm-who">${driverFace(row.name, _dm.photos[row.truein_id], "sm")}<span>${rcEsc(row.name || "")}</span></div></td>` : key === "part_time_share" ? `<td>${dmShareCell(row)}</td>` : key === "room_charge" ? `<td>${row.room_charge ? rcEsc(String(row.room_charge)) : ""}</td>` : `<td>${rcEsc(row[key] || "")}</td>` + (key === "status" && _dm.fromTruein ? `<td>${dmToday(row)}</td>` : "");
   // A list copied from Truein has no Delete: the next sync would bring the driver back.
-  const actions = index => _dm.fromTruein ? `<td><button class="btn secondary sm" onclick="dmEditRow(${index})">Edit</button></td>` : mstRowActions("dm", index);
+  const actions = index => _dm.fromTruein ? `<td><button class="btn secondary sm" onclick="event.stopPropagation(); dmEditRow(${index})">Edit</button></td>` : mstRowActions("dm", index);
   $("#dmTable thead tr").innerHTML = DM_COLUMNS.map(heading).join("") + (_dm.editing ? "<th>Actions</th>" : "");
   $("#dmTable tbody").innerHTML = _dm.rows.map((row, index) => {
-    if (query && !`${row.name} ${row.truein_id} ${row.mobile}`.toLowerCase().includes(query)) return "";
+    if (query && !`${row.name} ${row.truein_id} ${row.mobile} ${row.email}`.toLowerCase().includes(query)) return "";
     if (Object.entries(filters).some(([key, value]) => value && (row[key] || "").trim() !== value)) return "";
-    return `<tr>${DM_COLUMNS.map(key => cell(row, key)).join("")}${_dm.editing ? actions(index) : ""}</tr>`;
+    return `<tr class="dm-row" onclick="dmDetails(${index})" title="Click for every detail">${DM_COLUMNS.map(key => cell(row, key)).join("")}${_dm.editing ? actions(index) : ""}</tr>`;
   }).join("") || `<tr><td colspan="${DM_COLUMNS.length + 2}" class="meta">${_dm.rows.length ? "No matching drivers." : "No drivers."}</td></tr>`;
   facesWatch($("#dmTable tbody"));
   const active = _dm.rows.filter(d => d.status !== "Deactive"), licence = mstExpiry(active, "dl_expiry");
@@ -7334,9 +7380,10 @@ function dmCancel() {
   dmMessage("Changes discarded.", true);
 }
 const DM_SECTIONS = [
-  ["Personal details", ["name", "father_name", "mobile", "alternate_mobile", "email"]],
-  ["Work details", ["truein_id", "status", "availability", "branch", "department", "date_of_joining", "gender", "shift", "part_time_share", "room_charge", "uber_name"]],
-  ["Licence", ["dl_number", "dl_expiry"]],
+  ["Personal details", ["name", "father_name", "mobile", "alternate_mobile", "email", "date_of_birth", "blood_group", "marital_status", "qualification"]],
+  ["Work details", ["truein_id", "status", "availability", "branch", "department", "designation", "date_of_joining", "gender", "shift", "category", "staff_type", "contractor", "part_time_share", "room_charge", "uber_name"]],
+  ["Licence and ID", ["dl_number", "dl_expiry", "id_type", "id_number"]],
+  ["Left", ["deactive_reason", "last_working_day"]],
   ["Emergency contact", ["emergency_contact_name", "emergency_contact_number", "emergency_contact_relationship"]],
 ];
 function dmEditRow(index) {

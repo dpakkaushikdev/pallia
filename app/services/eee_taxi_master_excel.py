@@ -23,6 +23,10 @@ DRIVER_COLUMNS = [
     ("dl_number", "DL number"), ("dl_expiry", "DL expiry"), ("emergency_contact_name", "Emergency contact name"),
     ("emergency_contact_number", "Emergency contact number"),
     ("emergency_contact_relationship", "Emergency contact relationship"),
+    ("designation", "Designation"), ("date_of_birth", "Date of birth"), ("blood_group", "Blood group"),
+    ("marital_status", "Marital status"), ("qualification", "Qualification"), ("category", "Hours category"),
+    ("staff_type", "Staff type"), ("contractor", "Contractor"), ("deactive_reason", "Deactive reason"),
+    ("last_working_day", "Last working day"), ("id_type", "ID type"), ("id_number", "ID number"),
 ]
 # The same headers Import vehicle CSV reads, so a download saved as CSV can be imported again.
 VEHICLE_COLUMNS = list(CSV_FIELDS.items())

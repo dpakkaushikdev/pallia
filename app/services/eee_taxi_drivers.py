@@ -43,6 +43,22 @@ class DriverRow(BaseModel):
     emergency_contact_name: str = Field(default="", max_length=120)
     emergency_contact_number: str = Field(default="", max_length=20)
     emergency_contact_relationship: str = Field(default="", max_length=40)
+    # Copied from Truein as well (the user, 15 Dec 2026: "show all that you pulled from Truein"): on the Driver
+    # master's table (designation) and its details pop-up (the rest).
+    designation: str = Field(default="", max_length=80)
+    date_of_birth: str = Field(default="", max_length=20)
+    blood_group: str = Field(default="", max_length=10)
+    marital_status: str = Field(default="", max_length=20)
+    qualification: str = Field(default="", max_length=80)
+    category: str = Field(default="", max_length=80)          # Truein's hours category ("12 hours", "Other")
+    staff_type: str = Field(default="", max_length=40)        # Contract or Permanent
+    contractor: str = Field(default="", max_length=120)
+    deactive_reason: str = Field(default="", max_length=120)
+    last_working_day: str = Field(default="", max_length=20)
+    id_type: str = Field(default="", max_length=40)           # the one ID Truein keeps: driving licence, aadhaar, pan
+    id_number: str = Field(default="", max_length=40)         # that ID when it is not the licence (the licence is dl_number)
+    truein_photo: str = Field(default="", max_length=300)     # Truein's own photo link, shown in the details only
+
     # Kept in the web app: the per cent of the MIS Trip Fare a Part Time driver is paid (the user, 4 Dec 2026).
     part_time_share: int = Field(default=PART_TIME_SHARE_DEFAULT, ge=1, le=100)
 

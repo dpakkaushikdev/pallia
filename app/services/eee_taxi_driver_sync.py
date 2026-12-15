@@ -4,8 +4,11 @@ Truein is where a driver is hired and where they are marked inactive, so the
 master is replaced by its list. The app runs on Vercel with no background jobs:
 the copy is refreshed when someone opens the Masters or MIS page and the last
 attempt is older than ``SYNC_EVERY``. Details Truein does not hold (licence
-expiry, alternate mobile, availability, branch, emergency contact) are carried
-over from the row the driver had before.
+expiry when Truein has no validity date, alternate mobile, availability, branch,
+emergency contact) are carried over from the row the driver had before. Since 15
+Dec 2026 everything useful Truein holds is copied (designation, date of birth,
+blood group, marital status, qualification, hours category, staff type,
+contractor, deactive reason, last working day, the ID's type, Truein's photo link).
 """
 from __future__ import annotations
 
@@ -80,6 +83,11 @@ def rows_from_truein(staff: list[dict], old_rows: list[DriverRow]) -> list[Drive
         old = by_id.get(key) or by_person.get((mobile, name_key(name))) or by_number.get((mobile, _id_number(truein_id)))
         driver_id = old.driver_id if old and old.driver_id not in used_ids else hashlib.sha1(key.encode()).hexdigest()[:8]
         used_ids.add(driver_id)
+        kept = {field: getattr(old, field) for field in KEPT_FIELDS} if old else {}
+        licence = str(person.get("id_type") or "").strip().lower() in LICENCE_ID_TYPES
+        # The licence's validity in Truein is the DL expiry; a driver whose Truein has none keeps the one typed here.
+        if licence and _date(person.get("valid_until_date")):
+            kept["dl_expiry"] = _date(person.get("valid_until_date"))
         rows.append(DriverRow(
             driver_id=driver_id, name=name, truein_id=truein_id, mobile=mobile,
             father_name=_text(person.get("father_name"), 120), email=_text(person.get("email"), 254),
@@ -87,7 +95,15 @@ def rows_from_truein(staff: list[dict], old_rows: list[DriverRow]) -> list[Drive
             department=_text(person.get("department"), 80), date_of_joining=_date(person.get("joining_date")),
             gender=_text(person.get("gender"), 10).upper(), shift=_text(person.get("shift_code"), 80),
             dl_number=_licence_number(person),
-            **({field: getattr(old, field) for field in KEPT_FIELDS} if old else {}),
+            designation=_text(person.get("designation"), 80), date_of_birth=_date(person.get("dob")),
+            blood_group=_text(person.get("blood_group"), 10).upper(), marital_status=_text(person.get("marital_status"), 20),
+            qualification=_text(person.get("qualification"), 80).upper(), category=_text(person.get("category"), 80),
+            staff_type=_text(person.get("staff_type"), 40), contractor=_text(person.get("contractor"), 120),
+            deactive_reason=_text(person.get("deactive_reason"), 120), last_working_day=_date(person.get("last_working_day")),
+            id_type=_text(person.get("id_type"), 40).lower(),
+            id_number="" if licence else re.sub(r"\s+", "", str(person.get("id_number") or ""))[:40],
+            truein_photo=_text(person.get("staff_pic"), 300) if str(person.get("staff_pic") or "").startswith("https://") else "",
+            **kept,
         ))
     return rows
 

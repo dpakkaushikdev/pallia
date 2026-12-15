@@ -31,13 +31,19 @@ def test_form_lookups_carry_each_drivers_photo(tmp_path):
     from fastapi.testclient import TestClient
 
     from app.main import app
+    from app.models import User, UserRole
+    from app.services.auth import get_password_hash
     from app.services.eee_taxi_drivers import DriverRow, save_driver_rows
     from app.database import SessionLocal
 
     with TestClient(app) as client:
-        # The same admin as the other API tests: the suite shares one database, and the first account registered is the admin.
-        client.post("/api/auth/register", json={"email": "admin@test.com", "password": "Password123"})
-        token = client.post("/api/auth/login", json={"email": "admin@test.com", "password": "Password123"}).json()["access_token"]
+        # An admin of this test's own, written straight to the database: the suite shares one database and only
+        # the first account registered is an admin, whichever test file made it.
+        with SessionLocal() as db:
+            if db.query(User).filter(User.email == "pick@test.com").first() is None:
+                db.add(User(email="pick@test.com", hashed_password=get_password_hash("Password123"), role=UserRole.ADMIN, is_active=True))
+                db.commit()
+        token = client.post("/api/auth/login", json={"email": "pick@test.com", "password": "Password123"}).json()["access_token"]
         headers = {"Authorization": f"Bearer {token}"}
         with SessionLocal() as db:
             save_driver_rows(db, [DriverRow(driver_id="D1", name="Pick Driver", truein_id="EEED/VK/9901", mobile="9999999901", status="Active")], "test")

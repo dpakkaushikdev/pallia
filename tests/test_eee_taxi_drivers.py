@@ -123,6 +123,9 @@ def test_master_workbook_keeps_useful_driver_details_only():
         "emergency_contact_number": "9000000002", "emergency_contact_relationship": "Parent", "part_time_share": 35,
         "room_charge": 0,
         "uber_name": "",
+        "designation": "", "date_of_birth": "", "blood_group": "", "marital_status": "", "qualification": "", "category": "",
+        "staff_type": "", "contractor": "", "deactive_reason": "", "last_working_day": "", "id_type": "", "id_number": "",
+        "truein_photo": "",
     }
 
 
