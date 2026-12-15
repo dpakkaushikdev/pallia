@@ -53,6 +53,8 @@ body.m-on :is(.hr-bar, .mis-bar, .ed-filters, .tx-filters) > :is(label, .mis-pic
 body.m-on :is(.hr-bar, .mis-bar, .ed-filters, .tx-filters) > :is(.hr-chips, .mis-chip) { flex: 0 1 auto; }
 body.m-on :is(.hr-bar, .mis-bar, .hr-tools, .ed-filters, .tx-filters, .cc-tools) :is(input, select) { width: 100% !important; max-width: none; }
 body.m-on .hr-tools { flex-direction: column; align-items: stretch; }
+body.m-on .hr-tools .mis-pick { align-items: stretch; }
+body.m-on .hr-tools .mis-pick select { width: 100% !important; min-width: 0; }
 body.m-on .hr-tools .meta { font-size: 12px; }
 body.m-on :is(.hr-grow, .mis-spacer) { display: none; }
 body.m-on .mis-dates { flex-wrap: wrap; }
