@@ -132,8 +132,7 @@ async function dcLoad() {
 function dcDriverText(driver) { return `${driver.name} (${driver.id})`; }
 
 function dcFillLists() {
-  $("#dcDrivers").innerHTML = _dc.lookups.drivers.map(driver =>
-    `<option value="${hrEsc(dcDriverText(driver))}">${driver.active ? "" : "Deactive"}</option>`).join("");
+  driverPick($("#dcDriver"), { drivers: () => _dc.lookups.drivers, label: dcDriverText });   // the shared list with photos (eee_driver_pick.js)
   $("#dcBranch").innerHTML = _dc.lookups.branches.map(branch => `<option>${hrEsc(branch)}</option>`).join("");
   const years = [...new Set(_dc.rows.map(row => row.entry_at.slice(0, 4)))].sort().reverse();
   const picked = $("#dcYear").value;
@@ -536,6 +535,7 @@ function dcOpen(id) {
   $("#dcBranch").value = row && _dc.lookups.branches.includes(row.branch) ? row.branch : _dc.lookups.branches[0];
   const driver = row ? _dc.lookups.drivers.find(found => found.id === row.driver_id) : null;
   $("#dcDriver").value = driver ? dcDriverText(driver) : row ? row.driver_name : "";
+  driverPickSync($("#dcDriver"));
   $("#dcAmountType").value = row ? row.amount_type : "Debit";
   $("#dcSubType").value = "";
   $("#dcAmount").readOnly = false;

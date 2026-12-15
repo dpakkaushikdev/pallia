@@ -1190,79 +1190,20 @@ function misPlate(text) { return String(text || "").toUpperCase().replace(/[^A-Z
 // The Driver Name list: the driver master with each driver's photo (a datalist cannot show pictures). The order
 // and the labels are those of the old list: clocked in today first, Deactive left out, "NAME (TRUEIN ID) - In",
 // so picking one fills the Driver ID and mobile (misFillDriver). A hired cab's driver is typed: no list.
-const MIS_DRIVERS_SHOWN = 80;
-function misDriverChoices(typed) {
+// The list itself is the shared one of eee_driver_pick.js (every form that picks a driver uses it).
+function misDriverOrder() {
   const working = ((_mis.lookups && _mis.lookups.drivers) || []).filter(d => d.status !== "Deactive");
-  const ordered = [...working.filter(misOnDuty), ...working.filter(d => !misOnDuty(d))];
-  const text = String(typed || "").trim().toLowerCase();
-  // A field already holding a driver (picked, or an old trip) opens on the whole list.
-  if (!text || ordered.some(d => (d.name || "").toLowerCase() === text || misDriverLabel(d).toLowerCase() === text)) return ordered;
-  const words = text.replace(/\s+-\s+in$/, "").split(/[\s()]+/).filter(Boolean);
-  return ordered.filter(d => { const label = misDriverLabel(d).toLowerCase(); return words.every(word => label.includes(word)); });
+  return [...working.filter(misOnDuty), ...working.filter(d => !misOnDuty(d))];
 }
 function misDriverPick(form) {
   const input = form.querySelector('[data-m="driver_name"]');
-  const list = input && input.closest(".drv-pick") && input.closest(".drv-pick").querySelector(".drv-list");
-  if (!list) return;
-  let shown = [], active = -1;
-  const hired = () => (form.querySelector('[data-m="hired"]') || {}).value === "Yes";
-  const isOpen = () => !list.classList.contains("hidden");
-  const close = () => {
-    list.classList.add("hidden");
-    input.setAttribute("aria-expanded", "false");
-    input.removeAttribute("aria-activedescendant");
-    active = -1;
-  };
-  const mark = index => {
-    active = index;
-    list.querySelectorAll("li[data-i]").forEach(li => li.setAttribute("aria-selected", String(Number(li.dataset.i) === index)));
-    const item = list.querySelector(`li[data-i="${index}"]`);
-    if (item) { input.setAttribute("aria-activedescendant", item.id); item.scrollIntoView({ block: "nearest" }); }
-  };
-  const open = () => {
-    if (hired() || !_mis.lookups) { close(); return; }
-    const found = misDriverChoices(input.value);
-    shown = found.slice(0, MIS_DRIVERS_SHOWN);
-    list.innerHTML = shown.map((d, i) => `<li role="option" id="misDrv${i}" data-i="${i}" aria-selected="false">${driverFace(d.name, d.photo, "lg")}
-        <span>${rcEsc(d.name)}<br><span class="meta">${rcEsc(d.truein_id || "No Truein ID")}</span></span>${misOnDuty(d) ? '<span class="drv-in">In</span>' : ""}</li>`).join("")
-      + (found.length > shown.length ? `<li class="drv-empty">${found.length - shown.length} more: type more of the name</li>` : "")
-      || '<li class="drv-empty">No driver of the master has that name</li>';
-    list.classList.remove("hidden");
-    input.setAttribute("aria-expanded", "true");
-    active = -1;
-    list.scrollTop = 0;
-    facesWatch(list);
-  };
-  const pick = index => {
-    const driver = shown[index];
-    if (!driver) return;
-    input.value = misDriverLabel(driver);
-    close();
-    input.dispatchEvent(new Event("change", { bubbles: true }));   // misFillDriver fills the ID and mobile
-    input.dataset.picked = input.value;
-  };
-  input.addEventListener("input", () => { delete input.dataset.picked; open(); });
-  input.addEventListener("click", () => { if (!isOpen() && !input.readOnly) open(); });
-  // The browser's own change when the field is left after a pick would find the driver again by name alone.
-  input.addEventListener("change", event => { if (input.dataset.picked && input.value === input.dataset.picked) event.stopImmediatePropagation(); });
-  // Closed when the field is left, unless it has the focus back by then (the x beside the name gives it back).
-  input.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== input) close(); }, 150));
-  input.addEventListener("keydown", event => {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      if (!isOpen()) { open(); return; }
-      if (shown.length) mark(event.key === "ArrowDown" ? (active + 1) % shown.length : (active <= 0 ? shown.length : active) - 1);
-    } else if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && isOpen() && active >= 0) {
-      event.preventDefault(); event.stopPropagation(); pick(active);
-    } else if (event.key === "Escape" && isOpen()) {
-      event.stopPropagation(); close();   // the list closes, not the trip form
-    } else if (event.key === "Tab") close();
-  });
-  list.addEventListener("mousedown", event => event.preventDefault());   // keeps the field in focus
-  list.addEventListener("click", event => {
-    event.preventDefault();   // a click inside the label would otherwise be passed on to the field
-    const item = event.target.closest("li[data-i]");
-    if (item) pick(Number(item.dataset.i));
+  if (!input) return;
+  driverPick(input, {
+    drivers: misDriverOrder,
+    label: misDriverLabel,
+    show: d => ({ ...driverPickShow(d), tag: misOnDuty(d) ? "In" : "" }),
+    enabled: () => !!_mis.lookups && (form.querySelector('[data-m="hired"]') || {}).value !== "Yes",
+    face: false,   // misDriverFace shows the chosen driver's face, once the form has worked him out
   });
 }
 // Once a driver of the master is chosen, his name, ID and mobile are the master's and cannot be typed over

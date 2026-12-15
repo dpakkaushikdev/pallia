@@ -74,7 +74,7 @@ function chFillLists() {
   $("#chVehicles").innerHTML = options(_ch.lookups.vehicles);
   $("#chOffences").innerHTML = options(_ch.lookups.offences);
   $("#chStatuses").innerHTML = options(_ch.lookups.statuses);
-  $("#chDrivers").innerHTML = options(_ch.lookups.drivers.map(driver => chDriverText(driver.id, driver.name)));
+  driverPick($("#chDriver"), { drivers: () => _ch.lookups.drivers, label: driver => chDriverText(driver.id, driver.name) });   // the shared list with photos
   const years = [...new Set(_ch.rows.map(row => row.offence_at.slice(0, 4)).filter(Boolean))].sort().reverse();
   const picked = $("#chYear").value;
   $("#chYear").innerHTML = '<option value="">All years</option>' + years.map(year => `<option>${year}</option>`).join("");
@@ -223,6 +223,7 @@ function chOpen(id) {
   $("#chOffence").value = row ? row.offence : "";
   $("#chLocation").value = row ? row.location : "";
   $("#chDriver").value = row ? chDriverText(row.driver_id, row.driver_name) : "";
+  driverPickSync($("#chDriver"));
   $("#chStatus").value = row ? row.status : "Pending for Payment";
   $("#chPayNote").value = row ? row.payment_note : "";
   $("#chPaidText").textContent = row && row.paid ? `Paid${row.paid_at ? " on " + chUpdatedText(row.paid_at) : ""}${row.paid_by ? " by " + row.paid_by : ""}.`

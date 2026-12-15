@@ -95,7 +95,7 @@ def list_collections(month: str = "", _: User = Depends(_eee_user), db: Session 
     rows = query.order_by(EeeTaxiCashCollection.collected_at.desc()).limit(MAX_ROWS).all()
     files = _files(db, [row.id for row in rows])
     first = db.query(EeeTaxiCashCollection.collected_at).order_by(EeeTaxiCashCollection.collected_at).first()
-    return {"rows": [row_response(row, files.get(row.id, []), drivers) for row in rows], "lookups": lookups(drivers),
+    return {"rows": [row_response(row, files.get(row.id, []), drivers) for row in rows], "lookups": lookups(db, drivers),
             "first_year": first[0].year if first else datetime.utcnow().year}
 
 

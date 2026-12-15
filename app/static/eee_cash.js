@@ -84,8 +84,7 @@ async function cxLoad() {
     _cx.rows = body.rows;
     _cx.lookups = body.lookups;
     if (body.first_year !== _cx.firstYear) { _cx.firstYear = body.first_year; cxYears(body.first_year); }
-    $("#cxDrivers").innerHTML = _cx.lookups.drivers.map(driver =>
-      `<option value="${hrEsc(dcDriverText(driver))}">${driver.active ? "" : "Deactive"}</option>`).join("");
+    driverPick($("#cxDriver"), { drivers: () => _cx.lookups.drivers, label: dcDriverText });   // the shared list with photos (eee_driver_pick.js)
     _cx.page = 1;
     cxRender();
     cxSay("");
@@ -251,6 +250,7 @@ function cxOpen(id) {
   cxPickBranch(row && _cx.lookups.branches.includes(row.branch) ? row.branch : _cx.lookups.branches[0]);
   const driver = row ? _cx.lookups.drivers.find(found => found.id === row.driver_id) : null;
   $("#cxDriver").value = driver ? dcDriverText(driver) : row ? row.driver_name : "";
+  driverPickSync($("#cxDriver"));
   const client = row && row.client && row.client !== CX_SEVERAL ? row.client : "";
   cxPickClient(client);
   const money = client ? row.money[client] : { cash: 0, online: 0, order: "" };

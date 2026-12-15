@@ -288,10 +288,13 @@ def lookups(db: Session, masters: Masters) -> dict:
     """What the form offers: vehicles and drivers from the masters, and the offences and statuses in use."""
     offences = [name for (name,) in db.query(EeeTaxiChallan.offence).distinct() if name]
     statuses = [name for (name,) in db.query(EeeTaxiChallan.status).distinct() if name]
+    from app.services.eee_taxi_hiring import photo_ids   # the id of each driver's photo, shown in the form's driver list
     drivers = sorted(masters.by_id.values(), key=lambda driver: driver.name.lower())
+    photos = photo_ids(db)
     return {"vehicles": sorted(masters.plates), "offences": sorted(offences)[:200],
             "statuses": list(dict.fromkeys([*STATUSES, *sorted(statuses)])),
-            "drivers": [{"id": driver.truein_id, "name": driver.name, "active": driver.status != "Deactive"} for driver in drivers]}
+            "drivers": [{"id": driver.truein_id, "name": driver.name, "active": driver.status != "Deactive",
+                         "photo": photos.get(id_key(driver.truein_id))} for driver in drivers]}
 
 
 # ---- the old Excel list ----

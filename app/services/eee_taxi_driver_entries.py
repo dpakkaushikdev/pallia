@@ -332,8 +332,11 @@ def row_response(row: EeeTaxiDriverEntry, drivers: dict[str, DriverRow]) -> dict
 
 def lookups(db: Session, drivers: dict[str, DriverRow]) -> dict:
     """What the form offers: the drivers of the master, the lines of the debit credit master, the branches."""
+    from app.services.eee_taxi_hiring import photo_ids   # the id of each driver's photo, shown in the form's driver list
     people = sorted(drivers.values(), key=lambda driver: (driver.status == "Deactive", driver.name.lower()))
-    return {"drivers": [{"id": driver.truein_id, "name": driver.name, "active": driver.status != "Deactive"}
+    photos = photo_ids(db)
+    return {"drivers": [{"id": driver.truein_id, "name": driver.name, "active": driver.status != "Deactive",
+                         "photo": photos.get(id_key(driver.truein_id))}
                         for driver in people],
             "types": [type_response(line) for line in all_types(db)], "branches": list(BRANCHES)}
 

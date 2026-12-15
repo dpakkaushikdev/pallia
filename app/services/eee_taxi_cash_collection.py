@@ -15,6 +15,8 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from sqlalchemy.orm import Session
+
 from app.models import EeeTaxiCashCollection, EeeTaxiCashFile
 from app.services.eee_taxi_driver_entries import BRANCHES, now_ist
 from app.services.eee_taxi_drivers import DriverRow
@@ -166,10 +168,13 @@ def row_response(row: EeeTaxiCashCollection, files: list[EeeTaxiCashFile], drive
     }
 
 
-def lookups(drivers: dict[str, DriverRow]) -> dict:
-    """What the form offers: the drivers of the master, the branches and the clients."""
+def lookups(db: Session, drivers: dict[str, DriverRow]) -> dict:
+    """What the form offers: the drivers of the master (each with the id of his photo), the branches and the clients."""
+    from app.services.eee_taxi_hiring import photo_ids
     people = sorted(drivers.values(), key=lambda driver: (driver.status == "Deactive", driver.name.lower()))
-    return {"drivers": [{"id": driver.truein_id, "name": driver.name, "active": driver.status != "Deactive"} for driver in people],
+    photos = photo_ids(db)
+    return {"drivers": [{"id": driver.truein_id, "name": driver.name, "active": driver.status != "Deactive",
+                         "photo": photos.get(id_key(driver.truein_id))} for driver in people],
             "branches": list(BRANCHES), "clients": list(CLIENTS)}
 
 

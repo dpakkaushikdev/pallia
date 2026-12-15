@@ -368,14 +368,16 @@ def page(db, drivers: dict[str, DriverRow]) -> dict:
         lines[line.doc_id].append(line)
     shown = [doc_response(doc, lines[doc.id], items, drivers) for doc in docs]
     opening = next((doc for doc in shown if doc["kind"] == OPENING), None)
+    from app.services.eee_taxi_hiring import photo_ids   # the id of each driver's photo, shown in the form's driver list
     people = sorted(drivers.values(), key=lambda driver: driver.name.lower())
+    photos = photo_ids(db)
     ordered = sorted(items.values(), key=lambda item: (CATEGORIES.index(item.category) if item.category in CATEGORIES else 9, item.name.lower()))
     return {
         "items": [item_response(item, held.get(item.id)) for item in ordered],
         "opening": opening,
         "docs": [doc for doc in shown if doc["kind"] != OPENING],
-        "lookups": {"drivers": [{"id": driver.truein_id, "name": driver.name} for driver in people
-                                if driver.truein_id and driver.status != DEACTIVE],
+        "lookups": {"drivers": [{"id": driver.truein_id, "name": driver.name, "photo": photos.get(id_key(driver.truein_id))}
+                                for driver in people if driver.truein_id and driver.status != DEACTIVE],
                     "categories": list(CATEGORIES)},
         "today": now_ist().date().isoformat(),
     }

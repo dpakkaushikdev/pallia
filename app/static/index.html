@@ -1999,10 +1999,9 @@
         </div>
         <div id="akKitBox" class="card ak-part hidden" style="padding:14px 16px;margin-bottom:12px;">
           <div class="hr-bar">
-            <label class="wide" style="flex:1;min-width:280px;max-width:520px;">Driver's kit<input type="text" id="akKitDriver" list="akKitDrivers" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" oninput="akKitRender()" /></label>
+            <label class="wide" style="flex:1;min-width:280px;max-width:520px;">Driver's kit<div class="drv-pick"><input type="text" id="akKitDriver" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" oninput="akKitRender()" onchange="akKitRender()" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="akKitDrvList" /><ul class="drv-list hidden" id="akKitDrvList" role="listbox" aria-label="Drivers"></ul></div></label>
             <button class="btn hidden" id="akKitDebit" onclick="akKitDebit()">Debit this kit</button>
           </div>
-          <datalist id="akKitDrivers"></datalist>
           <div id="akKit"></div>
         </div>
       </div>
@@ -2598,7 +2597,7 @@
       <label>Status<input type="text" id="chStatus" list="chStatuses" maxlength="80" autocomplete="off" /></label>
     </div></fieldset>
     <fieldset><legend>Driver</legend><div class="mis-grid">
-      <label class="wide">Driver<input type="text" id="chDriver" list="chDrivers" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" /></label>
+      <label class="wide">Driver<div class="drv-pick"><input type="text" id="chDriver" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="chDrvList" /><ul class="drv-list hidden" id="chDrvList" role="listbox" aria-label="Drivers"></ul></div></label>
       <label>Debit month (salary)<input type="month" id="chDebitMonth" /></label>
       <p class="ch-paidtext" id="chDebitText"></p>
     </div></fieldset>
@@ -2609,7 +2608,7 @@
     <fieldset><legend>Remarks</legend><div class="mis-grid">
       <label class="ch-remarks">Remarks<input type="text" id="chRemarks" maxlength="255" autocomplete="off" /></label>
     </div></fieldset>
-    <datalist id="chVehicles"></datalist><datalist id="chOffences"></datalist><datalist id="chStatuses"></datalist><datalist id="chDrivers"></datalist>
+    <datalist id="chVehicles"></datalist><datalist id="chOffences"></datalist><datalist id="chStatuses"></datalist>
     <div id="chFormMessage" class="ch-error" role="alert"></div>
     <div class="modal-actions">
       <button class="btn secondary" onclick="chClose()">Cancel</button>
@@ -2695,7 +2694,7 @@
     <fieldset><legend>Driver</legend><div class="mis-grid">
       <label>Date<input type="date" id="dcDate" /></label>
       <label>Branch<select id="dcBranch"></select></label>
-      <label class="wide">Driver<input type="text" id="dcDriver" list="dcDrivers" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" /></label>
+      <label class="wide">Driver<div class="drv-pick"><input type="text" id="dcDriver" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="dcDrvList" /><ul class="drv-list hidden" id="dcDrvList" role="listbox" aria-label="Drivers"></ul></div></label>
     </div></fieldset>
     <fieldset><legend>Debit or credit</legend><div class="mis-grid">
       <label id="dcTypeBox">Amount type<select id="dcAmountType" onchange="dcTypePicked()"><option>Debit</option><option>Credit</option></select></label>
@@ -2718,7 +2717,6 @@
     <fieldset><legend>Remarks</legend><div class="mis-grid">
       <label class="ch-remarks">Remarks<input type="text" id="dcRemarks" maxlength="500" autocomplete="off" /></label>
     </div></fieldset>
-    <datalist id="dcDrivers"></datalist>
     <div id="dcFormMessage" class="ch-error" role="alert"></div>
     <div class="modal-actions">
       <button class="btn secondary" onclick="dcClose()">Cancel</button>
@@ -2736,7 +2734,7 @@
     <fieldset><legend>Driver</legend><div class="mis-grid">
       <label>Date<input type="date" id="cxDate" /></label>
       <div class="cx-row"><span class="field">Branch</span><div class="seg cx-seg" id="cxBranchBtns" role="group" aria-label="Branch"></div></div>
-      <label class="wide">Driver<input type="text" id="cxDriver" list="cxDrivers" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" /></label>
+      <label class="wide">Driver<div class="drv-pick"><input type="text" id="cxDriver" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cxDrvList" /><ul class="drv-list hidden" id="cxDrvList" role="listbox" aria-label="Drivers"></ul></div></label>
       <div class="cx-row"><span class="field">Client Name</span><div class="seg cx-seg" id="cxClientBtns" role="group" aria-label="Client Name"></div></div>
     </div></fieldset>
     <fieldset id="cxClientBox" class="hidden"><legend id="cxClientLegend">Client</legend><div class="mis-grid">
@@ -2766,7 +2764,6 @@
     <fieldset><legend>Remarks</legend><div class="mis-grid">
       <label class="ch-remarks">Remarks<input type="text" id="cxRemarks" maxlength="500" autocomplete="off" /></label>
     </div></fieldset>
-    <datalist id="cxDrivers"></datalist>
     <div id="cxFormMessage" class="ch-error" role="alert"></div>
     <div class="modal-actions">
       <button class="btn secondary" onclick="cxClose()">Cancel</button>
@@ -2784,7 +2781,7 @@
       <label>Date<input type="date" id="akDate" /></label>
       <label class="ak-bill">Bill No.<input type="text" id="akBillNo" maxlength="60" autocomplete="off" /></label>
       <label class="ak-bill">Vendor Name<input type="text" id="akVendor" maxlength="120" autocomplete="off" /></label>
-      <label class="ak-issue wide">Driver<input type="text" id="akDriver" list="akDrivers" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" /></label>
+      <label class="ak-issue wide">Driver<div class="drv-pick"><input type="text" id="akDriver" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="akDrvList" /><ul class="drv-list hidden" id="akDrvList" role="listbox" aria-label="Drivers"></ul></div></label>
       <label class="ak-issue">Vehicle<input type="text" id="akVehicle" maxlength="20" autocomplete="off" placeholder="DL52GD3166" /></label>
     </div>
     <div class="dc-evidence ak-bill"><span class="field">Bill Copy (required)</span>
@@ -2803,7 +2800,6 @@
     <fieldset><legend>Remarks</legend><div class="mis-grid">
       <label class="ch-remarks">Remarks<input type="text" id="akRemarks" maxlength="500" autocomplete="off" /></label>
     </div></fieldset>
-    <datalist id="akDrivers"></datalist>
     <div id="akFormMessage" class="ch-error" role="alert"></div>
     <div class="modal-actions">
       <button class="btn secondary" onclick="akClose()">Cancel</button>
@@ -3045,7 +3041,8 @@
 </div>
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_faces.js?v=20261210-1"></script>
-<script src="/static/eee_mis.js?v=20261210-f1"></script>
+<script src="/static/eee_driver_pick.js?v=20261215-1"></script>
+<script src="/static/eee_mis.js?v=20261215-1"></script>
 <script src="/static/eee_capgemini.js?v=20261208-1"></script>
 <script src="/static/eee_dalmia.js?v=20261210-1"></script>
 <script src="/static/eee_decathlon.js?v=20261210-1"></script>
@@ -3053,11 +3050,11 @@
 <script src="/static/eee_hr.js?v=20261209-5"></script>
 <script src="/static/eee_hr_attendance.js?v=20261209-h1"></script>
 <script src="/static/eee_hiring.js?v=20261210-p1"></script>
-<script src="/static/eee_challans.js?v=20261204-2"></script>
+<script src="/static/eee_challans.js?v=20261215-1"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
-<script src="/static/eee_ops.js?v=20261209-c3"></script>
-<script src="/static/eee_cash.js?v=20261209-m1"></script>
-<script src="/static/eee_assets.js?v=20261209-r1"></script>
+<script src="/static/eee_ops.js?v=20261215-1"></script>
+<script src="/static/eee_cash.js?v=20261215-1"></script>
+<script src="/static/eee_assets.js?v=20261215-1"></script>
 <script>
 // The service worker makes the site installable (Add to home screen); it keeps only the offline page.
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));

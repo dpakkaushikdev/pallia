@@ -60,15 +60,17 @@ async function akLoad() {
 
 function akShow(body) {
   _ak.body = body;
-  const options = list => list.map(driver => `<option value="${hrEsc(dcDriverText(driver))}"></option>`).join("");
-  $("#akDrivers").innerHTML = options(body.lookups.drivers);
+  // The shared driver list with photos (eee_driver_pick.js); the box keeps "NAME (TRUEIN ID)" as before.
+  driverPick($("#akDriver"), { drivers: () => _ak.body.lookups.drivers, label: dcDriverText });
   // A driver's kit: every driver who was ever given kit, those who have left included.
+  const photos = new Map(body.lookups.drivers.map(driver => [driver.id, driver.photo]));
   const seen = new Map();
   body.docs.filter(doc => doc.kind === "issue").forEach(doc => {
     const id = doc.driver_id || doc.driver_name;
-    if (!seen.has(id)) seen.set(id, { id, name: doc.driver_name });
+    if (!seen.has(id)) seen.set(id, { id, name: doc.driver_name, photo: photos.get(doc.driver_id) || "" });
   });
-  $("#akKitDrivers").innerHTML = options([...seen.values()].sort((a, b) => a.name.localeCompare(b.name)));
+  _ak.kitDrivers = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+  driverPick($("#akKitDriver"), { drivers: () => _ak.kitDrivers, label: dcDriverText });
   $("#akOpeningBtn").classList.toggle("hidden", !isAdmin());
   $("#akItemBtn").classList.toggle("hidden", !isAdmin());
   akRender();
@@ -263,6 +265,7 @@ function akDocOpen(kind) {
   $("#akDate").max = _ak.body.today;
   $("#akDate").min = _ak.body.opening.date;
   ["#akBillNo", "#akVendor", "#akDriver", "#akVehicle", "#akRemarks", "#akCamera", "#akUpload"].forEach(id => { $(id).value = ""; });
+  driverPickSync($("#akDriver"));
   $("#akFileText").textContent = "Nothing chosen yet.";
   $("#akLines").innerHTML = "";
   akLineAdd();
