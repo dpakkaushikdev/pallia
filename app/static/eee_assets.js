@@ -70,7 +70,7 @@ function akShow(body) {
     if (!seen.has(id)) seen.set(id, { id, name: doc.driver_name, photo: photos.get(doc.driver_id) || "" });
   });
   _ak.kitDrivers = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
-  driverPick($("#akKitDriver"), { drivers: () => _ak.kitDrivers, label: dcDriverText });
+  driverPick($("#akKitDriver"), { drivers: () => _ak.kitDrivers, label: dcDriverText, activeOnly: false });   // a leaving driver's kit is looked up here
   $("#akOpeningBtn").classList.toggle("hidden", !isAdmin());
   $("#akItemBtn").classList.toggle("hidden", !isAdmin());
   akRender();

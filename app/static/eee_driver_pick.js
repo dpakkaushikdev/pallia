@@ -37,10 +37,13 @@ function driverPickChoices(drivers, typed, label) {
 //   show(d)    optional: { name, id, photo, inactive, tag } for the line (driverPickShow)
 //   enabled()  optional: false keeps the list closed (a hired cab's driver in the MIS is typed)
 //   face       optional: false when the page shows the chosen driver's face itself (the MIS)
+//   activeOnly optional: false offers drivers who have left too (the driver's kit lookup); the list shows Active
+//              drivers only otherwise (the user, 15 Dec 2026). A box already holding a Deactive driver (an old
+//              entry being edited) still finds him (driverPicked looks at every driver).
 function driverPick(input, options) {
   if (!input) return;
   if (input._pick) { input._pick = { ...input._pick, ...options }; return; }
-  input._pick = { show: driverPickShow, enabled: () => true, face: true, ...options };
+  input._pick = { show: driverPickShow, enabled: () => true, face: true, activeOnly: true, ...options };
   const box = input.closest(".drv-pick"), list = box && box.querySelector(".drv-list");
   if (!list) return;
   let shown = [], active = -1;
@@ -61,7 +64,8 @@ function driverPick(input, options) {
   const open = () => {
     const o = opts();
     if (!o.enabled()) { close(); return; }
-    const found = driverPickChoices(o.drivers() || [], input.value, o.label);
+    const offered = (o.drivers() || []).filter(d => o.activeOnly === false || !o.show(d).inactive);
+    const found = driverPickChoices(offered, input.value, o.label);
     shown = found.slice(0, DRIVER_PICK_SHOWN);
     list.innerHTML = shown.map((d, i) => {
       const line = o.show(d);

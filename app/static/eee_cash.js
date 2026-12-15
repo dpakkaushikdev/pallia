@@ -286,6 +286,10 @@ function cxStep(id, by) {
 // As in AppSheet, a photo is required only when its amount is filled.
 function cxRequired() {
   const online = Number($("#cxOnline").value || 0) > 0, expense = Number($("#cxParking").value || 0) + Number($("#cxMisc").value || 0) > 0;
+  // An online payment needs its order ID and its photo (the user, 15 Dec 2026): both are marked the moment an amount is typed.
+  $("#cxOrderLabel").textContent = `Order ID ${_cx.client}${online ? " (required)" : ""}`;
+  $("#cxOrder").required = online;
+  $("#cxOrder").classList.toggle("invalid", online && !$("#cxOrder").value.trim());
   $("#cxOnlineEvidenceLegend").textContent = `Evidence ${_cx.client}${online ? " (required)" : ""}`;
   $("#cxExpenseEvidenceLegend").textContent = `Expense Evidence${expense ? " (required)" : ""}`;
 }
