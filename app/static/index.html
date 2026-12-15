@@ -796,26 +796,32 @@
     .dv-sum b {display:block;margin-top:2px;font-size:18px;font-variant-numeric:tabular-nums;}
     .dv-slip {margin-top:10px;}
     .dv-empty {padding:30px 16px;text-align:center;color:var(--muted);border:1px dashed var(--border-2);border-radius:12px;background:var(--panel);}
-    /* The driver's home dashboard (dvDashboard): today's duty, his money, this month and last month, his location */
+    /* The driver's home dashboard (dvDashboard): a grid of cards, the value on top; a tapped card's details in one panel under it */
     .home-avatar.has {background-size:cover;background-position:center;color:transparent;}
-    .dv-dash {max-width:720px;margin:0 0 22px;}
+    .dv-bell {position:relative;}
+    .dv-bell-n {position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ef4444;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 2px #4f46e5;}
+    .dv-dash {max-width:1040px;margin:0 0 22px;}
+    .dv-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;}
+    .dv-stat {display:flex;flex-direction:column;gap:2px;min-height:96px;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:var(--panel);box-shadow:var(--shadow);font:inherit;color:var(--text);text-align:left;cursor:pointer;transition:border-color .12s,transform .12s;}
+    .dv-stat:hover {border-color:var(--accent);}
+    .dv-stat.on {border-color:var(--accent);box-shadow:0 0 0 2px rgba(37,99,235,.18);}
+    .dv-stat:active {transform:scale(.98);}
+    .dv-stat b {font-size:22px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+    .dv-stat b i {font-style:normal;font-size:14px;font-weight:600;color:var(--muted);}
+    .dv-stat.ok b {color:#16a34a;}
+    .dv-stat.bad b {color:#dc2626;}
+    .dv-stat.dim b {color:var(--muted);}
+    .dv-stat span {font-size:12.5px;font-weight:600;color:var(--text);}
+    .dv-stat small {font-size:11px;color:var(--muted);line-height:1.3;}
+    .dv-detail {margin-top:10px;padding:12px 14px;border:1px solid var(--accent);border-radius:14px;background:var(--panel);}
+    .dv-detail[hidden] {display:none;}
     .dv-kicker {font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);}
-    .dv-today {border-left:4px solid var(--border-2);}
-    .dv-today.on {border-left-color:#16a34a;}
-    .dv-state {display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:4px;}
-    .dv-big {font-size:22px;font-weight:700;}
-    .dv-big.ok {color:#16a34a;}
-    .dv-big.dim {color:var(--muted);}
-    .dv-state span {color:var(--muted);font-size:13px;}
-    .dv-sum.dv-click {cursor:pointer;font:inherit;text-align:left;color:var(--text);}
-    .dv-sum.dv-click:hover {border-color:var(--accent);}
-    .dv-sum small {display:block;margin-top:2px;font-size:11px;color:var(--muted);}
     .dv-days {display:flex;align-items:baseline;gap:8px;margin-top:8px;}
     .dv-days b {font-size:34px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;}
     .dv-days span {color:var(--muted);font-size:13px;}
     .dv-bar {height:8px;border-radius:999px;background:var(--border);margin:10px 0 4px;overflow:hidden;}
     .dv-bar i {display:block;height:100%;background:var(--accent);border-radius:999px;}
-    .dv-facts {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px;}
+    .dv-facts {display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:6px;margin-top:10px;}
     .dv-facts div span {display:block;font-size:11px;color:var(--muted);}
     .dv-facts div b {font-size:14px;font-variant-numeric:tabular-nums;}
     .dv-warn {color:#b45309;margin-top:6px;}
@@ -833,7 +839,9 @@
     .dv-line {display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--border);}
     .dv-line:first-of-type {border-top:0;}
     .dv-line.unread b {color:var(--accent);}
-    @media (min-width: 960px) { .dv-dash {max-width:1040px;} #dvAttendance {display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start;} }
+    .dv-line.dv-click {width:100%;background:none;border:0;border-top:1px solid var(--border);font:inherit;color:var(--text);cursor:pointer;}
+    .dv-facts.dv-kit {grid-template-columns:repeat(auto-fill,minmax(120px,1fr));}
+    @media (min-width: 960px) { .dv-grid {grid-template-columns:repeat(4,minmax(0,1fr));} }
     /* The trip form's Driver Name list: the driver master with each driver's photo (eee_mis.js, misDrv*) */
     .drv-pick {position:relative;}
     .drv-pick > input {width:100%;}

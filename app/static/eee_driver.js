@@ -26,27 +26,39 @@ function dvInit() {
 function dvGo(view) { _dv.view = view; _dv.slip = ""; dvInit(); }
 function dvSay(text) { $("#dvBody").innerHTML = `<div class="dv-empty">${hrEsc(text)}</div>`; }
 
-// ---- the home dashboard (the user, 15 Dec 2026: attendance of the month and the last, the photo, the location) ----
-// shell.js draws the card and an empty #dvDash on a driver's home; this fills both: his photo and cab on the
-// card, then today's duty, his money, this month and last month from Truein, his location, his latest notes.
+// ---- the home dashboard (the user, 15 Dec 2026) ----
+// shell.js draws the card and an empty #dvDash on a driver's home; this fills both. The card gets his photo, his
+// department, branch and cab, and a bell with the unseen count. Under it one grid of compact cards, the value on
+// top and the label under it: Today, Days this month, Cash pending, Debits, Last salary slip, Kit, Location, and
+// Deposit held for a rental driver. Tapping a card opens its details in the one panel under the grid: Today and
+// Days this month open the attendance panel (the month's figures and the calendar, This month or Last month);
+// a money card opens its figures and latest entries with a button to the full page. The tiles come after.
 async function dvDashboard() {
   const box = $("#dvDash");
   if (!box) return;
   let home;
   try { home = await api(`${DV_API}/home`); } catch (error) { box.innerHTML = `<div class="dv-empty">${hrEsc(error.message)}</div>`; return; }
-  _dv.unseen = home.unseen;
-  _dv.location = home.location;
+  Object.assign(_dv, { home, attend: null, detail: "", monthIx: 0, cache: {}, unseen: home.unseen, location: home.location });
   const d = home.driver;
   const who = $("#homeWho");
   if (who) who.textContent = ["Driver", d.department, d.branch, d.cab ? `Cab ${d.cab}` : ""].filter(Boolean).join(" · ");
   dvHeroFace(d.photo);
-  const tile = document.querySelector('a.home-tile[data-page="me.home"] span');
-  if (tile) tile.innerHTML = `Notifications${home.unseen ? ` <b class="dv-badge">${home.unseen} new</b>` : ""}`;
-  box.innerHTML = dvTodayCard(home.today) + dvMoneyCards(home)
-    + '<div id="dvAttendance"><div class="dv-card"><div class="dv-kicker">Attendance</div><div class="meta">Reading this month and last month from Truein…</div></div></div>'
-    + `<div class="dv-card dv-loc" id="dvLoc">${dvLocationText(home.location, "")}</div>` + dvNotesCard(home);
+  dvBell();
+  box.innerHTML = `<div class="dv-grid" id="dvGrid">${dvCards()}</div><div class="dv-detail" id="dvDetail" hidden></div>`;
   dvAttendance();
   dvShareLocation();
+}
+
+// The bell on the card: the unseen count on it, a tap opens the Notifications page.
+function dvBell() {
+  const acts = document.querySelector("#homePane .home-acts");
+  if (!acts) return;
+  const unseen = _dv.unseen;
+  let bell = acts.querySelector(".dv-bell");
+  if (!bell) { bell = document.createElement("button"); bell.type = "button"; bell.className = "home-act dv-bell"; bell.title = "Notifications"; bell.onclick = () => shellOpen("me.home"); acts.prepend(bell); }
+  bell.innerHTML = `${shellSvg("bell")}${unseen ? `<b class="dv-bell-n">${unseen > 99 ? "99+" : unseen}</b>` : ""}`;
+  const tile = document.querySelector('a.home-tile[data-page="me.home"] span');
+  if (tile) tile.innerHTML = `Notifications${unseen ? ` <b class="dv-badge">${unseen} new</b>` : ""}`;
 }
 
 // The photo on the home card, in place of the initials.
@@ -61,52 +73,79 @@ async function dvHeroFace(photo) {
   } catch (error) { /* the initials stay */ }
 }
 
-function dvTodayCard(t) {
+function dvCard(key, value, label, small, cls) {
+  return `<button type="button" class="dv-stat${_dv.detail === key ? " on" : ""}${cls ? " " + cls : ""}" onclick="dvShow('${key}')"><b>${value}</b><span>${hrEsc(label)}</span><small>${small ? hrEsc(small) : "&nbsp;"}</small></button>`;
+}
+
+function dvCards() {
+  const h = _dv.home, t = h.today, m = h.money, a = _dv.attend, slip = h.last_slip, loc = h.location;
   const on = t.in && !t.out, over = t.in && t.out;
-  const state = on ? `<b class="dv-big ok">On duty</b><span>In at ${hrEsc(t.in)}</span>`
-    : over ? `<b class="dv-big">Duty over</b><span>In ${hrEsc(t.in)} · Out ${hrEsc(t.out)}</span>`
-    : '<b class="dv-big dim">Not clocked in</b><span>No punch in Truein today yet</span>';
-  return `<div class="dv-card dv-today${on ? " on" : ""}"><div class="dv-kicker">Today, ${hrEsc(dvDay(t.date))}</div><div class="dv-state">${state}</div></div>`;
+  const month = a && a.available ? a.months[0] : null;
+  return [
+    dvCard("today", on ? "On duty" : over ? "Duty over" : "Not in", "Today", on ? `In at ${t.in}` : over ? `In ${t.in} · Out ${t.out}` : "No punch in Truein yet", on ? "ok" : over ? "" : "dim"),
+    dvCard("month", month ? `${month.present}<i>/${month.days_to_work}</i>` : a ? "–" : "…", "Days this month",
+      month ? `${month.absent} absent · OT ${dvHours(month.ot_hours)}${month.missed.length ? ` · ${month.missed.length} no punch-out` : ""}` : a ? "Truein not read" : "Reading Truein…"),
+    dvCard("pending", dvMoney(m.cash_pending), "Cash pending", m.cash_pending > 0 ? "To hand in at the branch" : "Nothing pending", m.cash_pending > 0 ? "bad" : ""),
+    dvCard("entries", dvMoney(m.open_debit), "Debits not taken", m.open_credit ? `Credits due ${dvMoney(m.open_credit)}` : m.recoverable ? `To be recovered ${dvMoney(m.recoverable)}` : "Against you, not yet taken", m.open_debit > 0 ? "bad" : ""),
+    dvCard("salary", slip ? dvMoney(slip.net_pay) : "–", "Last salary slip", slip ? `${slip.month_text} · net pay` : "No slip submitted yet"),
+    dvCard("kit", String(h.kit_pieces), "Kit pieces with you", "Uniform and kit issued"),
+    dvCard("location", loc ? "Shared" : "Not shared", "My location", loc ? dvWhen(loc.at) : "Allow it on the phone", loc ? "" : "dim"),
+    h.driver.deposit_held ? dvCard("deposit", dvMoney(h.driver.deposit_held), "Deposit held", "Rental security deposit") : "",
+  ].join("");
 }
 
-function dvMoneyCards(home) {
-  const m = home.money, d = home.driver, slip = home.last_slip;
-  const card = (page, label, value, cls, small) => `<button type="button" class="dv-sum dv-click" onclick="shellOpen('${page}')"><span>${label}</span><b class="${cls || ""}">${value}</b>${small ? `<small>${hrEsc(small)}</small>` : ""}</button>`;
-  return `<div class="dv-sums">
-    ${card("me.pending", "Cash pending", dvMoney(m.cash_pending), m.cash_pending > 0 ? "dc-debit" : "", m.cash_pending > 0 ? "To hand in at the branch" : "Nothing pending")}
-    ${card("me.entries", "Debits not taken yet", dvMoney(m.open_debit), m.open_debit > 0 ? "dc-debit" : "", m.recoverable ? `To be recovered ${dvMoney(m.recoverable)}` : "")}
-    ${card("me.entries", "Credits due to you", dvMoney(m.open_credit), m.open_credit > 0 ? "dc-credit" : "")}
-    ${card("me.salary", "Last salary slip", slip ? dvMoney(slip.net_pay) : "–", "", slip ? `${slip.month_text} · net pay` : "No slip submitted yet")}
-    ${card("me.kit", "Uniform and kit", `${home.kit_pieces} piece${home.kit_pieces === 1 ? "" : "s"}`, "", "With you")}
-    ${d.deposit_held ? card("me.home", "Deposit held", dvMoney(d.deposit_held), "", "Rental security deposit") : ""}
-  </div>`;
+function dvGrid() { const grid = $("#dvGrid"); if (grid) grid.innerHTML = dvCards(); }
+
+// A card tapped: its details in the panel under the grid; the same card again closes it.
+async function dvShow(key) {
+  _dv.detail = _dv.detail === key ? "" : key;
+  dvGrid();
+  const panel = $("#dvDetail");
+  if (!panel) return;
+  if (!_dv.detail) { panel.hidden = true; panel.innerHTML = ""; return; }
+  panel.hidden = false;
+  panel.innerHTML = '<div class="meta">Getting the details…</div>';
+  const html = await ({ today: dvAttendancePanel, month: dvAttendancePanel, pending: dvPendingPanel, entries: dvEntriesPanel, salary: dvSalaryPanel,
+    kit: dvKitPanel, location: dvLocationPanel, deposit: dvDepositPanel })[key]();
+  if (_dv.detail === key) { panel.innerHTML = html; if (window.innerWidth <= 760) panel.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+}
+function dvPanel(title, body, page, pageLabel) {
+  return `<div class="dv-top"><div class="dv-kicker">${title}</div><div class="dv-acts" style="margin:0">${page ? `<button type="button" class="ch-quick" onclick="shellOpen('${page}')">${hrEsc(pageLabel || "Open the page")}</button>` : ""}<button type="button" class="ch-quick" onclick="dvShow('${_dv.detail}')" aria-label="Close">×</button></div></div>${body}`;
+}
+async function dvGet(path) {
+  if (!_dv.cache[path]) _dv.cache[path] = await api(`${DV_API}${path}`);
+  return _dv.cache[path];
 }
 
+// ---- attendance: the month's figures and the calendar, This month or Last month ----
 async function dvAttendance() {
-  const box = $("#dvAttendance");
-  if (!box) return;
   let body;
-  try { body = await api(`${DV_API}/attendance`); } catch (error) { body = { available: false, reason: error.message }; }
-  if (!body.available) { box.innerHTML = `<div class="dv-card"><div class="dv-kicker">Attendance</div><div class="meta">${hrEsc(body.reason)}</div></div>`; return; }
-  box.innerHTML = body.months.map((m, i) => dvMonthCard(m, i === 0)).join("");
+  try { body = await api(`${DV_API}/attendance`); } catch (error) { body = { available: false, reason: error.message, months: [] }; }
+  _dv.attend = body;
+  dvGrid();
+  const panel = $("#dvDetail");
+  if (panel && (_dv.detail === "today" || _dv.detail === "month")) panel.innerHTML = dvAttendancePanel();
 }
-
-function dvMonthCard(m, current) {
+function dvPickMonth(ix) { _dv.monthIx = ix; const panel = $("#dvDetail"); if (panel) panel.innerHTML = dvAttendancePanel(); }
+function dvAttendancePanel() {
+  const a = _dv.attend, t = _dv.home.today;
+  const today = t.in && !t.out ? `On duty since ${t.in}` : t.in ? `In ${t.in}, Out ${t.out}` : "No punch in Truein today yet";
+  if (!a) return dvPanel("Attendance", '<div class="meta">Reading this month and last month from Truein…</div>');
+  if (!a.available) return dvPanel("Attendance", `<div class="meta">${hrEsc(today)}</div><div class="meta dv-warn">${hrEsc(a.reason)}</div>`);
+  const m = a.months[_dv.monthIx] || a.months[0], current = m === a.months[0];
   const pct = m.days_to_work ? Math.min(100, Math.round(m.present / m.days_to_work * 100)) : 0;
   const left = Math.max(0, m.days_to_work - m.present);
   const line = !left ? "Days to work complete" : current ? `${left} more day${left === 1 ? "" : "s"} to complete ${m.days_to_work}` : `${left} day${left === 1 ? "" : "s"} short of ${m.days_to_work}`;
-  const facts = [["Absent", m.absent], ["Hours worked", dvHours(m.hours_worked)], ["Overtime", dvHours(m.ot_hours)], ["Missed punch-outs", m.missed.length]];
-  return `<div class="dv-card dv-month">
-    <div class="dv-top"><div class="dv-kicker">${current ? "This month" : "Last month"} · ${hrEsc(m.month_text)}</div><span class="meta">${m.shift_hours} h a day · ${m.weekly_offs} offs</span></div>
-    <div class="dv-days"><b>${m.present}</b><span>of ${m.days_to_work} days to work${current ? ` · ${m.days_so_far} day${m.days_so_far === 1 ? "" : "s"} gone` : ""}</span></div>
-    <div class="dv-bar"><i style="width:${pct}%"></i></div>
-    <div class="meta">${hrEsc(line)}</div>
+  const facts = [["Present", m.present], ["Absent", m.absent], ["Hours", dvHours(m.hours_worked)], ["Overtime", dvHours(m.ot_hours)], ["No punch-out", m.missed.length]];
+  const tabs = a.months.map((one, ix) => `<button type="button" class="mis-chip${ix === _dv.monthIx ? " on" : ""}" onclick="dvPickMonth(${ix})">${ix === 0 ? "This month" : "Last month"}</button>`).join("");
+  return dvPanel(`Attendance · ${hrEsc(m.month_text)}`, `<div class="dv-nav" style="margin:8px 0">${tabs}</div>
+    ${current ? `<div class="meta">Today: ${hrEsc(today)}</div>` : ""}
+    <div class="dv-days"><b>${m.present}</b><span>of ${m.days_to_work} days to work${current ? ` · ${m.days_so_far} day${m.days_so_far === 1 ? "" : "s"} gone` : ""} · ${m.shift_hours} h a day, ${m.weekly_offs} offs</span></div>
+    <div class="dv-bar"><i style="width:${pct}%"></i></div><div class="meta">${hrEsc(line)}</div>
     <div class="dv-facts">${facts.map(([k, v]) => `<div><span>${k}</span><b>${hrEsc(String(v))}</b></div>`).join("")}</div>
     ${m.missed.length ? `<div class="meta dv-warn">No punch-out on ${m.missed.map(x => hrEsc(dvShort(x.date))).join(", ")}: counted absent until HR corrects it in Truein.</div>` : ""}
-    ${dvCalendar(m)}
-  </div>`;
+    ${dvCalendar(m)}`);
 }
-
 function dvCalendar(m) {
   const lead = (new Date(`${m.from}T00:00:00`).getDay() + 6) % 7;   // Monday first
   const cells = m.days.map(c => `<i class="${c.state}" title="${hrEsc(c.in ? `${dvShort(c.date)}: in ${c.in}${c.out ? ", out " + c.out : ""}` : dvShort(c.date))}">${Number(c.date.slice(8))}</i>`);
@@ -116,32 +155,65 @@ function dvCalendar(m) {
 function dvHours(hours) { const n = Number(hours) || 0, whole = Math.floor(n), mins = Math.round((n - whole) * 60); return mins ? `${whole} h ${mins} m` : `${whole} h`; }
 function dvShort(iso) { return new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }); }
 
-// Where the phone is: sent once each time the home opens (the phone asks the driver's leave the first time).
-function dvLocationText(loc, note) {
-  const when = loc ? `Shared ${hrEsc(dvWhen(loc.at))}${loc.accuracy_m ? ` · within ${loc.accuracy_m} m` : ""}` : "Not shared yet";
-  return `<div class="dv-top"><div class="dv-kicker">My location</div>${loc ? `<a class="ch-quick" href="${hrEsc(loc.map_url)}" target="_blank" rel="noopener">Open map</a>` : ""}</div>
-    <div class="meta">${when}</div>${note ? `<div class="meta dv-warn">${hrEsc(note)}</div>` : ""}
-    <div class="meta">Your phone's location is sent to the office each time you open the app.</div>`;
+// ---- the money cards' details: the figures and the latest entries, the full page a button away ----
+function dvRows(rows, line, empty) {
+  return rows.length ? rows.slice(0, 5).map(line).join("") + (rows.length > 5 ? `<div class="meta">and ${rows.length - 5} more on the page</div>` : "") : `<div class="meta">${hrEsc(empty)}</div>`;
 }
+async function dvPendingPanel() {
+  let body;
+  try { body = await dvGet("/cash-pending"); } catch (error) { return dvPanel("Cash pending", `<div class="meta">${hrEsc(error.message)}</div>`); }
+  return dvPanel("Cash pending", `<div class="dv-sums">${Object.entries(body.pending).map(([name, amount]) => `<div class="dv-sum"><span>${hrEsc(name.replace(" Cash Pending", ""))}</span><b class="${amount > 0 ? "dc-debit" : ""}">${dvMoney(amount)}</b></div>`).join("")}</div>
+    ${dvRows(body.rows, r => `<div class="dv-line"><b>${hrEsc(r.reason.replace(" Cash Pending", ""))} · ${hrEsc(dvDay(r.entry_at))}</b><span class="${r.amount_type === "Debit" ? "dc-debit" : "dc-credit"}">${r.amount_type === "Credit" ? "-" : ""}${dvMoney(r.amount)}</span></div>`, "No cash pending.")}`,
+    "me.pending", "My cash pending");
+}
+async function dvEntriesPanel() {
+  let body;
+  try { body = await dvGet("/entries"); } catch (error) { return dvPanel("Debits and credits", `<div class="meta">${hrEsc(error.message)}</div>`); }
+  const t = body.totals;
+  return dvPanel("Debits and credits", `<div class="dv-sums"><div class="dv-sum"><span>Debits not taken yet</span><b class="dc-debit">${dvMoney(t.open_debit)}</b></div>
+      <div class="dv-sum"><span>Credits not paid yet</span><b class="dc-credit">${dvMoney(t.open_credit)}</b></div>
+      ${t.recoverable ? `<div class="dv-sum"><span>To be recovered</span><b class="dc-debit">${dvMoney(t.recoverable)}</b></div>` : ""}</div>
+    ${dvRows(body.rows, r => `<div class="dv-line"><b>${hrEsc(r.reason)} · ${hrEsc(dvDay(r.entry_at))}<small class="meta"> ${hrEsc(dvState(r))}</small></b><span class="${r.amount_type === "Debit" ? "dc-debit" : "dc-credit"}">${dvMoney(r.amount)}</span></div>`, "No debit or credit against you.")}`,
+    "me.entries", "My debits and credits");
+}
+async function dvSalaryPanel() {
+  let body;
+  try { body = await dvGet("/salary"); } catch (error) { return dvPanel("Salary slips", `<div class="meta">${hrEsc(error.message)}</div>`); }
+  return dvPanel("Salary slips", dvRows(body.months, m => `<button type="button" class="dv-line dv-click" onclick="_dv.slip = '${m.month}'; shellOpen('me.salary')"><b>${hrEsc(m.month_text)}<small class="meta"> ${m.days_present != null ? m.days_present + " days present" : ""}</small></b><span>${dvMoney(m.net_pay)}</span></button>`,
+    "No salary slip yet. A slip shows once HR has submitted the month's salary."), "me.salary", "My salary slips");
+}
+async function dvKitPanel() {
+  let body;
+  try { body = await dvGet("/assets"); } catch (error) { return dvPanel("Uniform and kit", `<div class="meta">${hrEsc(error.message)}</div>`); }
+  return dvPanel("Uniform and kit", body.pieces.length ? `<div class="dv-facts dv-kit">${body.pieces.map(([item, n]) => `<div><span>${hrEsc(item)}</span><b>${n}</b></div>`).join("")}</div>` : '<div class="meta">No uniform or kit issued to you yet.</div>',
+    "me.kit", "My uniform and kit");
+}
+function dvLocationPanel() {
+  const loc = _dv.home.location;
+  return dvPanel("My location", `<div class="meta">${loc ? `Shared ${hrEsc(dvWhen(loc.at))}${loc.accuracy_m ? ` · within ${loc.accuracy_m} m` : ""}` : "Not shared yet"}${_dv.locationNote ? ` · <span class="dv-warn">${hrEsc(_dv.locationNote)}</span>` : ""}</div>
+    ${loc ? `<div class="dv-acts"><a class="ch-quick" href="${hrEsc(loc.map_url)}" target="_blank" rel="noopener">Open map</a></div>` : ""}
+    <div class="meta">Your phone's location is sent to the office each time you open the app.</div>`);
+}
+function dvDepositPanel() {
+  const d = _dv.home.driver;
+  return dvPanel("Deposit held", `<div class="meta">The security deposit held for your rental cab${d.cab ? ` ${hrEsc(d.cab)}` : ""}: ${dvMoney(d.deposit_held)}.</div>`);
+}
+
+// Where the phone is: sent once each time the home opens (the phone asks the driver's leave the first time).
 function dvShareLocation() {
   if (!navigator.geolocation) return;
-  const show = (loc, note) => { const box = $("#dvLoc"); if (box) box.innerHTML = dvLocationText(loc, note); };
+  const refresh = () => { dvGrid(); if (_dv.detail === "location") { const panel = $("#dvDetail"); if (panel) panel.innerHTML = dvLocationPanel(); } };
   navigator.geolocation.getCurrentPosition(async position => {
     const { latitude: lat, longitude: lng, accuracy } = position.coords;
     try {
       const body = await api(`${DV_API}/location`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lat, lng, accuracy_m: accuracy }) });
-      _dv.location = body.location;
-      show(body.location, "");
-    } catch (error) { show(_dv.location, "Could not send it just now."); }
+      _dv.home.location = _dv.location = body.location;
+      _dv.locationNote = "";
+    } catch (error) { _dv.locationNote = "Could not send it just now."; }
+    refresh();
   }, error => {
-    if (error.code === 1) show(_dv.location, "Location is blocked for this app on your phone. Allow it in the phone's settings.");
+    if (error.code === 1) { _dv.locationNote = "Location is blocked for this app on your phone. Allow it in the phone's settings."; refresh(); }
   }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 });
-}
-
-function dvNotesCard(home) {
-  const notes = home.notifications.slice(0, 3);
-  return `<div class="dv-card"><div class="dv-top"><div class="dv-kicker">Notifications${home.unseen ? ` <span class="dv-badge">${home.unseen} new</span>` : ""}</div><button type="button" class="ch-quick" onclick="shellOpen('me.home')">See all</button></div>
-    ${notes.length ? notes.map(n => `<div class="dv-line${n.seen ? "" : " unread"}"><b>${hrEsc(n.title)}</b><span class="meta">${hrEsc(dvWhen(n.at))}</span></div>`).join("") : '<div class="meta">Nothing yet.</div>'}</div>`;
 }
 
 // ---- notifications and the driver's card ----
