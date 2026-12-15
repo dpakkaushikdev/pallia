@@ -3141,6 +3141,8 @@
              browser's password manager (auto-fill, "suggest strong password") leaves a text box alone. -->
         <input type="text" id="umPassword" placeholder="Type a password" autocomplete="new-password" spellcheck="false" autocapitalize="off" />
         <label class="um-show"><input type="checkbox" id="umShowPwd" checked onchange="umShowPassword(this.checked)" /> Show password</label>
+        <!-- A driver's password, in full and readable whatever the box's width (the admin can always see it: the user, 15 Dec 2026). -->
+        <div id="umPwdLine" style="display:none;margin-top:4px;font-size:12px;font-family:ui-monospace,Consolas,monospace;word-break:break-all;"></div>
       </div>
       <div id="umRoleBox">
         <label class="field">Role</label>
@@ -4402,6 +4404,8 @@ function usersSay(text) {
   $("#usersMessage").style.display = text ? "" : "none";
 }
 
+let _umSavedPassword = "";   // a driver's password as the Edit pop-up opened: the box holds it, and it is sent only when changed
+
 function umShowPassword(show) {
   $("#umShowPwd").checked = show;
   $("#umPassword").type = show ? "text" : "password";
@@ -4414,10 +4418,12 @@ function openCreateUserModal() {
   $("#userModalSub").textContent = "Create a new user account and assign module access.";
   $("#umEmail").value = ""; $("#umEmail").disabled = false;
   $("#umFullName").value = "";
+  _umSavedPassword = "";
   $("#umPassword").value = "";
   $("#umPassword").placeholder = "Type a password";
   $("#umPwdHint").style.display = "none";
   $("#umPwdHint").textContent = "(leave blank to keep)";
+  $("#umPwdLine").textContent = ""; $("#umPwdLine").style.display = "none";
   $("#umRole").value = "user";
   $("#umBusiness").value = ""; $("#umBusiness").disabled = false; $("#umBusinessBoth").hidden = true;
   _umRights = {};
@@ -4437,12 +4443,16 @@ function openEditUserModal(u) {
   $("#userModalSub").textContent = "Update permissions, name, or password.";
   $("#umEmail").value = u.email; $("#umEmail").disabled = true;
   $("#umFullName").value = u.full_name || "";
-  $("#umPassword").value = "";
   // The saved password is stored scrambled and cannot be shown: the box is empty, and says so (it used to show dots).
-  // A driver's password is kept readable (the user, 15 Dec 2026): it shows as the placeholder.
-  $("#umPassword").placeholder = u.driver_id ? `Driver's password: ${u.driver_password || "(not kept)"}` : "Saved one is hidden";
-  $("#umPwdHint").textContent = "(leave blank to keep)";
+  // A driver's password is kept readable (the user, 15 Dec 2026) and is shown in the box itself, in full: as a grey
+  // placeholder it was clipped by the box's width ("DAL@050" for DAL@050198). It is sent only when changed.
+  _umSavedPassword = u.driver_id ? (u.driver_password || "") : "";
+  $("#umPassword").value = _umSavedPassword;
+  $("#umPassword").placeholder = u.driver_id ? "Driver's password is not kept" : "Saved one is hidden";
+  $("#umPwdHint").textContent = u.driver_id ? "(the driver's password; change it here)" : "(leave blank to keep)";
   $("#umPwdHint").style.display = "";
+  $("#umPwdLine").textContent = u.driver_id && u.driver_password ? `Driver's password: ${u.driver_password}` : "";
+  $("#umPwdLine").style.display = u.driver_id && u.driver_password ? "" : "none";
   $("#umDriverRow").classList.add("hidden");
   $("#umRole").value = u.role;
   const business = u.role === "admin" ? "both" : (u.business || ((u.permissions || []).includes("eee_taxi") ? "eee_taxi" : "pallia"));
@@ -4466,7 +4476,8 @@ async function saveUserModal() {
   const isEdit = !!id;
   const email = $("#umEmail").value.trim();
   const fullName = $("#umFullName").value.trim();
-  const password = $("#umPassword").value;
+  // A driver's password opens shown in the box: left as it is, nothing is sent and it is kept.
+  const password = isEdit && $("#umPassword").value === _umSavedPassword ? "" : $("#umPassword").value;
   const adminType = $("#umBusiness").value === "eee_taxi" && $("#umGroup").value === UM_ADMIN_TYPE;
   const role = adminType ? "admin" : $("#umRole").value;
   const business = role === "admin" ? "both" : $("#umBusiness").value;
