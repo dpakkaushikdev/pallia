@@ -734,10 +734,21 @@
     #hrHiring tr.dh-row {cursor:pointer;}
     #hrHiring .dh-missing {max-width:380px;white-space:normal;}
     #hrHiring .dh-who {display:flex;align-items:center;gap:10px;}
-    #hrHiring .dh-pick {cursor:pointer;transition:transform .12s,box-shadow .12s,border-color .12s;}
-    #hrHiring .dh-pick:hover {transform:translateY(-1px);box-shadow:0 6px 16px rgba(15,23,42,.08);}
-    #hrHiring .dh-pick:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
-    #hrHiring .dh-pick.on {border-color:var(--tone);box-shadow:0 0 0 2px var(--tone);}
+    :is(#hrHiring, #pane-admin) .dh-pick {cursor:pointer;transition:transform .12s,box-shadow .12s,border-color .12s;}
+    :is(#hrHiring, #pane-admin) .dh-pick:hover {transform:translateY(-1px);box-shadow:0 6px 16px rgba(15,23,42,.08);}
+    :is(#hrHiring, #pane-admin) .dh-pick:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+    :is(#hrHiring, #pane-admin) .dh-pick.on {border-color:var(--tone);box-shadow:0 0 0 2px var(--tone);}
+    /* Users: the dashboard cards, the search bar and the table with the Excel-like filters */
+    #pane-admin .hr-bar {display:flex;align-items:end;gap:14px;flex-wrap:wrap;}
+    #pane-admin .hr-bar label {display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted);}
+    #pane-admin .hr-grow {flex:1;}
+    #pane-admin .ed-table-wrap {max-height:calc(100vh - 150px);min-height:320px;overflow:auto;border:1px solid var(--border);border-radius:10px;background:var(--panel);}
+    #pane-admin thead th {position:sticky;top:0;z-index:2;background:var(--panel);white-space:nowrap;box-shadow:inset 0 -1px 0 var(--border);}
+    #pane-admin td {vertical-align:top;}
+    #pane-admin .hr-empty {padding:42px 14px;text-align:center;color:var(--muted);}
+    #pane-admin .mis-card.lead.dh-pick.on {box-shadow:0 0 0 3px var(--accent-soft);}
+    #umLoginsModal .ed-table-wrap {max-height:240px;overflow:auto;border:1px solid var(--border);border-radius:8px;}
+    #umLoginsModal .data-table th {position:sticky;top:0;background:var(--panel);}
     #hrHiring .dh-bydoc {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 2px 12px;}
     #hrHiring .dh-bydoc .mis-chip b {font-weight:700;margin-left:2px;}
     #hrHiring .dh-bydoc .mis-chip.on {color:#fff;background:var(--accent);border-color:var(--accent);}
@@ -2600,21 +2611,29 @@
     <div class="tab-pane" id="pane-admin">
       <div class="page-hd">
         <h1>User Management</h1>
-        <div style="display:flex;gap:8px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button class="btn secondary" onclick="switchTab('user-rights')" title="The user types and what each may see, add, edit and delete">User Rights</button>
+          <button class="btn secondary" onclick="umLoginsOpen()" title="A login for every Active driver who has none, with the password rule">Driver logins…</button>
           <button class="btn" onclick="openCreateUserModal()">+ Add User</button>
         </div>
       </div>
       <div id="usersMessage" class="users-msg" role="status" style="display:none;"></div>
 
-      <div class="card" style="padding:0;overflow:hidden;">
+      <!-- The dashboard: each card is a filter of one click (the user, 15 Dec 2026: "user tab should have dashboard better filtering and sorting options"). -->
+      <div class="mis-cards ch-cards" id="umCards" style="margin:0 0 14px;"></div>
+      <div class="card" style="padding:14px 20px;margin-bottom:14px;">
+        <div class="hr-bar">
+          <label>Search <input type="search" id="umFind" style="width:260px" placeholder="Name, e-mail, Truein ID or user type"></label>
+          <span class="hr-grow"></span>
+          <span class="meta" id="umCount"></span>
+          <button class="mis-chip" id="umClear" type="button" onclick="umClearAll()" hidden>Clear filters</button>
+        </div>
+        <p class="meta" style="margin:8px 0 0">Click a card to list those users, and the arrow beside a column heading to filter or sort it, as in Excel. A driver's row shows his Truein ID and his password; Edit changes it.</p>
+      </div>
+
+      <div class="ed-table-wrap">
         <table class="data-table" id="usersTable">
-          <thead>
-            <tr>
-              <th>User</th><th>Business</th><th>Role</th><th>Permissions</th>
-              <th>Status</th><th>Last Login</th><th>Actions</th>
-            </tr>
-          </thead>
+          <thead><tr id="umHead"></tr></thead>
           <tbody></tbody>
         </table>
       </div>
@@ -3157,6 +3176,20 @@
   </div>
 </div>
 
+
+<!-- Driver logins for every Active driver at once (the user, 15 Dec 2026), with the company's password rule. -->
+<div class="modal-backdrop hidden" id="umLoginsModal" role="dialog" aria-modal="true" aria-labelledby="umLoginsTitle" onclick="umLoginsClose()">
+  <div class="modal" style="max-width:780px;" onclick="event.stopPropagation()">
+    <h3 id="umLoginsTitle">Driver logins</h3>
+    <p class="modal-sub">A login for every Active driver of the driver master who has none: his e-mail as Truein holds it, and the password by the rule, <b>the first three letters of his name in capitals, @, his date of birth as ddmmyy</b> (Aman Mishra born 9 January 1998: AMA@090198). The passwords stay readable on the Users page; a driver can change his own, and Edit changes it for him.</p>
+    <div id="umLoginsBody"></div>
+    <div id="umLoginsError" class="text-err" style="min-height:18px;margin-top:10px;" aria-live="assertive"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="umLoginsClose()">Close</button>
+      <button class="btn" id="umLoginsMake" onclick="umLoginsMake()" disabled>Create logins</button>
+    </div>
+  </div>
+</div>
 
 <div class="modal-backdrop hidden" id="edPreview" role="dialog" aria-modal="true" aria-labelledby="edPreviewTitle">
   <div class="modal" style="max-width:1000px;width:95vw;" onclick="event.stopPropagation()">
@@ -3940,40 +3973,149 @@ async function refreshApiDashboard() {
   }
 }
 
-// ── User Management ──────────────────────────────────────────────────────────
+// ── User Management: the dashboard, the search and the Excel-like filter and sort on every column (eee_hr_filter.js) ──
+const _um = { users: [], plan: null, filters: {}, sort: null, show: "all", started: false };
+function umDay(iso) { return iso ? String(iso).slice(0, 10) : ""; }
+function umDayText(iso) { const [y, m, d] = String(iso).split("-"); return d ? `${d}/${m}/${y}` : iso; }
+function umBusinessText(u) { return u.role === "admin" || u.business === "both" ? "Both" : u.business === "eee_taxi" ? "EEE-Taxi" : "Pallia Trans"; }
+function umTypeText(u) { return u.role === "admin" ? "Admin" : u.business === "eee_taxi" ? (u.group_name || "No type") : "Pallia user"; }
+const UM_COLUMNS = [
+  { key: "user", name: "User", values: u => [u.full_name || u.email.split("@")[0]] },
+  { key: "email", name: "E-mail", values: u => [u.email] },
+  { key: "business", name: "Business", values: u => [umBusinessText(u)] },
+  { key: "type", name: "User type", head: "User<br>type", values: u => [umTypeText(u)] },
+  { key: "status", name: "Status", values: u => [u.is_active ? "Active" : "Switched off"] },
+  { key: "last", name: "Last sign-in", head: "Last<br>sign-in", dates: true, values: u => [umDay(u.last_login)], text: umDayText, order: u => u.last_login || null },
+  { key: "created", name: "Created", dates: true, values: u => [umDay(u.created_at)], text: umDayText, order: u => u.created_at || null },
+];
+// The cards: each is a filter of one click (click it again for everyone).
+const UM_SHOWS = {
+  all: () => true, off: u => !u.is_active, admins: u => u.role === "admin",
+  eee: u => u.role !== "admin" && u.business === "eee_taxi" && !u.driver_id,
+  pallia: u => u.role !== "admin" && u.business !== "eee_taxi",
+  drivers: u => !!u.driver_id, never: u => !u.last_login,
+};
+function umStart() {
+  if (_um.started) return;
+  _um.started = true;
+  filterTable({ name: "um", state: _um, columns: UM_COLUMNS, searched: umShown, render: umRender, head: "#umHead",
+    clear: "#umClear", search: "#umFind", ready: () => _um.users.length > 0, tail: "<th>Rights</th><th>Actions</th>" });
+  hrHead(FILTER_TABLES.um);
+  filterListen();
+  $("#umFind").oninput = umRender;
+  $("#umCards").onclick = event => { const card = event.target.closest("[data-show]"); if (card) umPick(card.dataset.show); };
+  $("#umCards").onkeydown = event => {
+    const card = event.target.closest("[data-show]");
+    if (card && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); umPick(card.dataset.show); }
+  };
+}
+function umPick(show) { _um.show = show === "all" || _um.show === show ? "all" : show; umRender(); }
+function umClearAll() { _um.show = "all"; hrFilterClear("um"); }
+function umShown() {   // the rows before the column filters: the card picked and the search box
+  const find = $("#umFind").value.trim().toLowerCase();
+  return _um.users.filter(u => UM_SHOWS[_um.show](u)
+    && (!find || [u.full_name, u.email, u.driver_id, umTypeText(u)].some(v => (v || "").toLowerCase().includes(find))));
+}
 async function refreshUsers() {
+  umStart();
   try {
     _umGroups = await api("/api/auth/groups");
     umGroupOptions();
-    const users = await api("/api/auth/users");
-    const tbody = $("#usersTable tbody");
-    tbody.innerHTML = users.map(u => {
-      const perms = u.role === "admin"
-        ? `<span class="badge admin">All (Admin)</span>`
-        : u.business === "eee_taxi" ? umRightsSummary(u)
-        : (u.permissions || []).map(p => `<span class="badge perm">${rcEsc(p)}</span>`).join(" ") || `<span class="meta">None</span>`;
-      const lastLogin = u.last_login ? new Date(u.last_login).toLocaleDateString() : "Never";
-      return `<tr>
-        <td>
-          <div style="font-weight:600;">${rcEsc(u.full_name || u.email.split("@")[0])}</div>
-          <div class="meta">${rcEsc(u.email)}</div>
-          ${u.driver_id ? `<div class="meta">Driver ${rcEsc(u.driver_id)} · password <code>${rcEsc(u.driver_password || "(not kept)")}</code></div>` : ""}
-        </td>
-        <td>${u.business === "both" ? "Both" : u.business === "eee_taxi" ? "EEE-Taxi" : "Pallia Trans"}</td>
-        <td><span class="badge ${u.role}">${u.role}</span></td>
-        <td><div class="user-perms">${perms}</div></td>
-        <td><span class="badge ${u.is_active ? 'active' : 'inactive'}">${u.is_active ? 'Active' : 'Inactive'}</span></td>
-        <td class="meta">${lastLogin}</td>
-        <td>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="btn secondary xs" onclick="openEditUserModal(${JSON.stringify(u).replace(/"/g,'&quot;')})">Edit</button>
-            <button class="btn ${u.is_active ? 'secondary' : 'ghost'} xs" onclick="toggleUserActive('${u.id}', ${!u.is_active})">${u.is_active ? 'Deactivate' : 'Activate'}</button>
-            ${u.id !== currentUser.id ? `<button class="btn danger xs" onclick="deleteUser('${u.id}', '${u.email}')">Delete</button>` : ''}
-          </div>
-        </td>
-      </tr>`;
-    }).join("") || `<tr><td colspan="7" class="placeholder">No users found.</td></tr>`;
-  } catch(e) { console.error("users", e); }
+    _um.users = await api("/api/auth/users");
+    umRender();
+    // The driver master's side of the Drivers card: who has no login yet. Read after the list, so the list never waits for it.
+    try { _um.plan = await api("/api/eee-taxi/drivers/logins/plan"); umRender(); } catch (e) { _um.plan = null; }
+  } catch(e) { console.error("users", e); usersSay(e.message); }
+}
+function umRender() {
+  const all = _um.users, n = key => all.filter(UM_SHOWS[key]).length, plan = _um.plan;
+  const week = Date.now() - 7 * 86400000, recent = all.filter(u => u.last_login && new Date(u.last_login).getTime() >= week).length;
+  const types = new Set(all.filter(UM_SHOWS.eee).map(umTypeText)).size;
+  const without = plan ? plan.make.length + plan.skipped.length : null;
+  const cards = [
+    ["all", "lead", "Users", all.length, `${n("off")} switched off`, "Every account of both businesses"],
+    ["admins", "rate", "Admins", n("admins"), "", "Every right, with the Users and User Rights screens"],
+    ["eee", "fare", "EEE-Taxi staff", n("eee"), `${types} user type${types === 1 ? "" : "s"}`, "Office, HR, dispatchers, maintenance, directors"],
+    ["pallia", "km", "Pallia Trans", n("pallia"), "", "Billing, tracking and Pallia's other pages"],
+    ["drivers", "uber", "Drivers with login", n("drivers"), without == null ? "" : without ? `${without} active driver${without === 1 ? "" : "s"} without one` : "Every active driver has one",
+      "Each sees his own pages only; Driver logins… makes the missing ones"],
+    ["never", "avg", "Never signed in", n("never"), `${recent} signed in this week`, "Accounts not used yet"],
+  ];
+  $("#umCards").innerHTML = cards.map(([show, ...card]) => {
+    const on = _um.show === show;
+    return dcCard(card).replace('<div class="mis-card', `<div role="button" tabindex="0" data-show="${show}" aria-pressed="${on}"
+      title="${show === "all" ? "Show every user" : "Show only these users"}" class="dh-pick${on ? " on" : ""} mis-card`);
+  }).join("");
+  const rows = hrSorted(umShown().filter(u => hrPassesColumns(u, "", FILTER_TABLES.um)), FILTER_TABLES.um);
+  $("#umCount").textContent = `${rows.length} of ${all.length} users`;
+  $("#usersTable tbody").innerHTML = rows.map(u => {
+    const perms = u.role === "admin"
+      ? `<span class="badge admin">All (Admin)</span>`
+      : u.business === "eee_taxi" ? umRightsSummary(u)
+      : (u.permissions || []).map(p => `<span class="badge perm">${rcEsc(p)}</span>`).join(" ") || `<span class="meta">None</span>`;
+    const type = u.role === "admin" ? `<span class="badge admin">Admin</span>` : `<span class="badge perm" style="text-transform:none;">${rcEsc(umTypeText(u))}</span>`;
+    return `<tr${u.is_active ? "" : ' style="opacity:.6;"'}>
+      <td>
+        <div style="font-weight:600;">${rcEsc(u.full_name || u.email.split("@")[0])}</div>
+        ${u.driver_id ? `<div class="meta">Driver ${rcEsc(u.driver_id)} · password <code>${rcEsc(u.driver_password || "(not kept)")}</code></div>` : ""}
+      </td>
+      <td class="meta">${rcEsc(u.email)}</td>
+      <td>${umBusinessText(u)}</td>
+      <td>${type}</td>
+      <td><span class="badge ${u.is_active ? 'active' : 'inactive'}">${u.is_active ? 'Active' : 'Switched off'}</span></td>
+      <td class="meta" title="${u.last_login ? rcEsc(new Date(u.last_login).toLocaleString()) : ""}">${u.last_login ? umDayText(umDay(u.last_login)) : "Never"}</td>
+      <td class="meta">${u.created_at ? umDayText(umDay(u.created_at)) : "–"}</td>
+      <td><div class="user-perms">${perms}</div></td>
+      <td>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn secondary xs" onclick="umEdit(this.dataset.id)" data-id="${rcEsc(u.id)}">Edit</button>
+          <button class="btn ${u.is_active ? 'secondary' : 'ghost'} xs" onclick="toggleUserActive('${u.id}', ${!u.is_active})">${u.is_active ? 'Deactivate' : 'Activate'}</button>
+          ${u.id !== currentUser.id ? `<button class="btn danger xs" onclick="deleteUser('${u.id}', '${u.email}')">Delete</button>` : ''}
+        </div>
+      </td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="9" class="hr-empty">${all.length ? "No user fits." : "No users found."}</td></tr>`;
+  hrFilterMarks(FILTER_TABLES.um);
+  if (_um.show !== "all") $("#umClear").hidden = false;
+}
+function umEdit(id) {
+  const user = _um.users.find(u => u.id === id);
+  if (user) openEditUserModal(user);
+}
+
+// Driver logins for every Active driver at once: the plan first (who gets what, who is skipped and why), then Create.
+function umLoginsClose() { $("#umLoginsModal").classList.add("hidden"); }
+async function umLoginsOpen() {
+  $("#umLoginsModal").classList.remove("hidden");
+  $("#umLoginsBody").innerHTML = '<p class="meta">Reading the driver master…</p>';
+  $("#umLoginsError").textContent = "";
+  $("#umLoginsMake").disabled = true;
+  $("#umLoginsMake").textContent = "Create logins";
+  let plan;
+  try { plan = await api("/api/eee-taxi/drivers/logins/plan"); } catch (e) { $("#umLoginsError").textContent = e.message; return; }
+  _um.plan = plan;
+  const table = (rows, heads) => `<div class="ed-table-wrap"><table class="data-table"><thead><tr>${heads.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const who = d => `<td><b>${rcEsc(d.name)}</b><span class="hr-sub">${rcEsc(d.truein_id)}</span></td>`;
+  $("#umLoginsBody").innerHTML = `<p style="margin:0 0 10px;"><b>${plan.existing}</b> active driver${plan.existing === 1 ? " has" : "s have"} a login already.
+      <b>${plan.make.length}</b> will get one now${plan.skipped.length ? `; <b>${plan.skipped.length}</b> cannot yet` : ""}.</p>`
+    + (plan.make.length ? table(plan.make.map(d => `<tr>${who(d)}<td>${rcEsc(d.email)}</td><td><code>${rcEsc(d.password)}</code></td></tr>`).join(""), ["Driver", "E-mail", "Password"]) : "")
+    + (plan.skipped.length ? `<p class="meta" style="margin:12px 0 6px;">Skipped. Put the missing detail right in Truein and come back, or make the login by hand with + Add User.</p>`
+      + table(plan.skipped.map(d => `<tr>${who(d)}<td>${rcEsc(d.email || "–")}</td><td>${rcEsc(d.reason)}</td></tr>`).join(""), ["Driver", "E-mail", "Why not"]) : "");
+  $("#umLoginsMake").disabled = !plan.make.length;
+  $("#umLoginsMake").textContent = plan.make.length ? `Create ${plan.make.length} login${plan.make.length === 1 ? "" : "s"}` : "Nothing to create";
+}
+async function umLoginsMake() {
+  const plan = _um.plan;
+  if (!plan || !plan.make.length) return;
+  if (!confirm(`Create ${plan.make.length} driver login${plan.make.length === 1 ? "" : "s"} now? Each driver can then sign in with his e-mail and the password shown.`)) return;
+  $("#umLoginsMake").disabled = true;
+  try {
+    const result = await api("/api/eee-taxi/drivers/logins", { method: "POST" });
+    umLoginsClose();
+    usersSay(`${result.made.length} driver login${result.made.length === 1 ? "" : "s"} created.${result.skipped.length ? ` ${result.skipped.length} skipped: open Driver logins… to see why.` : ""}`);
+    refreshUsers();
+    urRefresh();
+  } catch (e) { $("#umLoginsError").textContent = e.message; $("#umLoginsMake").disabled = false; }
 }
 
 function buildPermGrid(containerId, selected, business, disabled = false) {
@@ -4119,11 +4261,20 @@ async function umDriverList() {
   }
   driverPick($("#umDriver"), { drivers: () => _umDrivers.map(d => ({ id: d.truein_id, name: d.name, active: d.status !== "Deactive", row: d })),
     label: d => `${d.name} (${d.id})` });
-  $("#umDriver").onchange = () => {
+  $("#umDriver").onchange = async () => {
     const picked = driverPicked($("#umDriver"));
     if (!picked) return;
     $("#umEmail").value = picked.row.email || "";
     $("#umFullName").value = picked.row.name;
+    // The password by the rule (the user, 15 Dec 2026), and whether he has a login already.
+    try {
+      const login = await api(`/api/eee-taxi/drivers/${encodeURIComponent(picked.row.driver_id)}/login`);
+      if (login.exists) { $("#umEmail").value = login.email; $("#umPassword").value = login.password || ""; }
+      else if (login.suggested && !$("#umPassword").value) $("#umPassword").value = login.suggested;
+      $("#umPwdHint").textContent = login.suggested ? `(by the rule: ${login.suggested})` : "(no date of birth in Truein: type one)";
+      $("#umPwdHint").style.display = "";
+      $("#userModalError").textContent = login.exists ? `${picked.name} has a login already (${login.email}). Save changes its e-mail and password.` : "";
+    } catch (e) { $("#userModalError").textContent = e.message; }
   };
 }
 
@@ -4266,6 +4417,7 @@ function openCreateUserModal() {
   $("#umPassword").value = "";
   $("#umPassword").placeholder = "Type a password";
   $("#umPwdHint").style.display = "none";
+  $("#umPwdHint").textContent = "(leave blank to keep)";
   $("#umRole").value = "user";
   $("#umBusiness").value = ""; $("#umBusiness").disabled = false; $("#umBusinessBoth").hidden = true;
   _umRights = {};
@@ -4289,6 +4441,7 @@ function openEditUserModal(u) {
   // The saved password is stored scrambled and cannot be shown: the box is empty, and says so (it used to show dots).
   // A driver's password is kept readable (the user, 15 Dec 2026): it shows as the placeholder.
   $("#umPassword").placeholder = u.driver_id ? `Driver's password: ${u.driver_password || "(not kept)"}` : "Saved one is hidden";
+  $("#umPwdHint").textContent = "(leave blank to keep)";
   $("#umPwdHint").style.display = "";
   $("#umDriverRow").classList.add("hidden");
   $("#umRole").value = u.role;
@@ -7605,7 +7758,8 @@ async function dmLoginEdit(index) {
       <p class="modal-sub">${login.exists ? "Change the e-mail or the password, or switch the login off." : "A login of the Driver type: his own pages only."} The password stays readable here.</p>
       <fieldset><legend>Login</legend><div class="mis-grid">
         <label class="wide">E-mail<input type="email" data-f="email" value="${rcEsc(login.email || "")}" autocomplete="off"></label>
-        <label class="wide">Password (6 or more characters)<input type="text" data-f="password" value="${rcEsc(login.password || "")}" autocomplete="off" minlength="6"></label>
+        <label class="wide">Password (6 or more characters)<input type="text" data-f="password" value="${rcEsc(login.password || login.suggested || "")}" autocomplete="off" minlength="6">
+          <span class="hr-sub">${login.suggested ? `By the rule (first three letters of the name in capitals, @, date of birth as ddmmyy): ${rcEsc(login.suggested)}` : "No date of birth in Truein, so the rule gives no password: type one."}</span></label>
         <label class="mis-tick"><input type="checkbox" data-f="is_active"${login.is_active ? " checked" : ""}> Login is on</label>
       </div></fieldset>
       <div class="text-err" data-err style="min-height:18px;margin-top:10px;" aria-live="assertive"></div>

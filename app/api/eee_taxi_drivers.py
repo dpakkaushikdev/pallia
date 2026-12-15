@@ -11,12 +11,11 @@ from sqlalchemy.orm import Session
 from app.api.eee_taxi_documents import validate_file
 from app.api.eee_taxi_rates import check_edit_password
 from app.database import get_db
-from app.models import EeeTaxiDriverDoc, EeeTaxiDriverMaster, User, UserRole
+from app.models import EeeTaxiDriverDoc, EeeTaxiDriverMaster, User
+from app.services import eee_taxi_driver_logins as logins
 from app.services import eee_taxi_rental as rental
-from app.services import eee_user_groups
 from app.services import file_store
-from app.services.auth import get_password_hash, require_admin, require_permission
-from app.services.eee_rights import to_permissions
+from app.services.auth import require_admin, require_permission
 from app.services.eee_taxi_driver_sync import attendance_today, sync_drivers, sync_if_stale
 from app.services.eee_taxi_drivers import DriverRow, DriverRows, get_driver_rows, save_driver_rows
 from app.services.eee_taxi_files import THUMB_TYPE, proof_bytes, proof_thumb, shrink_image, store_proof
@@ -167,22 +166,32 @@ class LoginIn(BaseModel):
     is_active: bool = True
 
 
-def _login_of(db: Session, driver: DriverRow) -> User | None:
-    return db.query(User).filter(User.driver_id == driver.truein_id).first() if driver.truein_id else None
-
-
 def _login_response(driver: DriverRow, user: User | None) -> dict:
+    # suggested: the password the company's rule gives this driver (the user, 15 Dec 2026), offered when a login is made.
     return {"driver_id": driver.driver_id, "truein_id": driver.truein_id, "name": driver.name, "exists": user is not None,
             "email": user.email if user else (driver.email or ""), "password": (user.driver_password or "") if user else "",
+            "suggested": logins.rule_password(driver.name, driver.date_of_birth),
             "is_active": user.is_active if user else True,
             "last_login": user.last_login.isoformat(timespec="minutes") + "Z" if user and user.last_login else None,
             "created_at": user.created_at.isoformat(timespec="minutes") + "Z" if user and user.created_at else None}
 
 
+@router.get("/logins/plan")
+def plan_logins(_: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Every Active driver without a login: who would get one (e-mail from Truein, password by the rule) and who is skipped."""
+    return logins.plan(db)
+
+
+@router.post("/logins")
+def create_logins(_: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Make the logins the plan lists, all at once."""
+    return logins.create_all(db)
+
+
 @router.get("/{driver_id}/login")
 def read_login(driver_id: str, _: User = Depends(require_admin), db: Session = Depends(get_db)):
     driver = _driver(db, driver_id)
-    return _login_response(driver, _login_of(db, driver))
+    return _login_response(driver, logins.login_of(db, driver))
 
 
 @router.put("/{driver_id}/login")
@@ -190,22 +199,11 @@ def save_login(driver_id: str, body: LoginIn, admin: User = Depends(require_admi
     """Make or change a driver's login: his e-mail, the password (kept readable for an admin) and whether it is on.
     The account is of the Driver user type and opens the driver's own pages only."""
     driver = _driver(db, driver_id)
-    if not driver.truein_id:
-        raise HTTPException(400, f"{driver.name} has no Truein ID, so no login can be tied to him.")
-    group = next((found for found in eee_user_groups.all_groups(db) if found.name.strip().lower() == "driver"), None)
-    if group is None:
-        raise HTTPException(400, "The Driver user type is missing on the User Rights page. Add it first.")
-    email = body.email.lower().strip()
-    user = _login_of(db, driver)
-    other = db.query(User).filter(User.email == email).first()
-    if other is not None and (user is None or other.id != user.id):
-        raise HTTPException(400, f"{email} is already another account's e-mail.")
-    if user is None:
-        user = User(email=email, role=UserRole.USER, permissions=to_permissions({}, group.id, dict(group.rights or {})), driver_id=driver.truein_id)
-        db.add(user)
-    user.email, user.full_name, user.is_active = email, driver.name, body.is_active
-    user.hashed_password, user.driver_password = get_password_hash(body.password), body.password
-    user.updated_at = datetime.utcnow()
+    try:
+        user = logins.save_login(db, driver, body.email, body.password, body.is_active)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
     db.commit()
     return _login_response(driver, user)
 

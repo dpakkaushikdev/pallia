@@ -179,7 +179,9 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     # A Daily Rental driver's deposit and cab: seen and changed from the Driver master, without the masters password.
     ("GET", rf"/drivers/{_ID}/rental(/proof)?", ("masters.drivers",), SEE),
     ("*", rf"/drivers/{_ID}/rental(/proof)?", ("masters.drivers",), EDIT),
-    # A driver's own login, made and read by an admin (admin only in the endpoint as well).
+    # A driver's own login, made and read by an admin (admin only in the endpoint as well); /logins makes every
+    # Active driver's at once, with the password rule.
+    ("*", r"/drivers/logins(/plan)?", ("masters.drivers",), EDIT),
     ("*", rf"/drivers/{_ID}/login", ("masters.drivers",), EDIT),
     # A driver's own pages: open to the driver's login (the endpoint asks for a driver behind the account).
     ("*", r"/me(/.*)?", OPEN, None),
