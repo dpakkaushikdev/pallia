@@ -136,9 +136,14 @@ def test_appsheet_rows_load_again_without_change_and_a_several_client_row_is_not
 
     assert (first["added"], again["same"]) == (1, 1)
     assert (row["client"], row["cash"], row["editable"], row["in_appsheet"], row["entered_by"]) == ("Several", 146, False, True, "Mukul Yadav")
-    assert edit.status_code == 400
+    assert edit.status_code == 400 and "An admin can" in edit.json()["detail"]
     assert client.get(f"{API}?month=2026-02", headers=headers).json()["rows"] == []
     assert client.get(f"{API}?month=2026", headers=headers).json()["rows"][0]["id"] == row["id"]
+    # An admin may change it (the user, 16 Dec 2026): the form's one client stays, the others are cleared.
+    admin = _headers(client, "cash-admin@test.com", UserRole.ADMIN)
+    changed = _send(client, admin, _data(client="MMT", cash=46, collected_date="2026-01-01"), method="put", url=f"{API}/{row['id']}")
+    assert changed.status_code == 200, changed.text
+    assert (changed.json()["client"], changed.json()["money"]["MMT"]["cash"], changed.json()["money"]["Uber"]["cash"], changed.json()["editable"]) == ("MMT", 46, 0, True)
 
 
 def test_a_photo_is_asked_for_only_when_its_amount_is_filled(client):

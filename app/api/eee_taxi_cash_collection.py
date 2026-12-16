@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.eee_taxi_driver_entries import _drivers, _evidence
 from app.database import get_db
-from app.models import EeeTaxiCashCollection, EeeTaxiCashFile, User
+from app.models import EeeTaxiCashCollection, EeeTaxiCashFile, User, UserRole
 from app.services import file_store
 from app.services.auth import require_permission
 from app.services.eee_taxi_cash_collection import EXPENSE, ONLINE, CollectionIn, apply, appsheet_photos, lookups, row_response
@@ -64,7 +64,7 @@ def _save(db: Session, row: EeeTaxiCashCollection, data: CollectionIn, uploads: 
     in_appsheet = appsheet_photos(row)
     has = {kind: kind in kept or in_appsheet[kind] or uploads.get(kind) is not None for kind in (ONLINE, EXPENSE)}
     try:
-        apply(row, data, _drivers(db), user.email, has)
+        apply(row, data, _drivers(db), user.email, has, override=user.role == UserRole.ADMIN)   # an admin may change a several-client AppSheet row
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     db.add(row)

@@ -151,8 +151,10 @@ function cxRow(row) {
     <td>${cxPhotoCell(row)}</td>
     <td class="dc-remarks">${hrEsc(row.remarks)}</td>
     <td>${hrEsc(row.entered_by)}${row.source === "appsheet" ? '<span class="hr-sub">from AppSheet</span>' : ""}</td>
-    <td>${row.editable ? `<button type="button" class="btn secondary xs" onclick="cxOpen(this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Edit the collection of ${hrEsc(row.driver_name)}">Edit</button>`
-      : '<span class="hr-sub" title="An AppSheet row with money on several clients: the form takes one client.">Several clients</span>'}</td>
+    <td class="dc-acts">${row.editable || isAdmin() ? `<button type="button" class="btn secondary xs" onclick="cxOpen(this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Edit the collection of ${hrEsc(row.driver_name)}">Edit</button>`
+      : '<span class="hr-sub" title="An AppSheet row with money on several clients: the form takes one client. Only an admin can change it.">Several clients</span>'}${
+      eeeCan("ops.cash_collection", "d") ? ` <button type="button" class="btn secondary xs dc-del" onclick="cxRemoveRow(this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Delete the collection of ${hrEsc(row.driver_name)}">Delete</button>` : ""
+      }${!row.editable && isAdmin() ? '<span class="hr-sub">Several clients: admin only</span>' : ""}</td>
   </tr>`;
 }
 
@@ -268,7 +270,9 @@ function cxOpen(id) {
   cxFileText("expense");
   cxRequired();
   $("#cxDelete").classList.toggle("hidden", !row || !eeeCan("ops.cash_collection", "d"));
-  $("#cxFormMessage").textContent = "";
+  // An AppSheet row with money on several clients opens for an admin only (the user, 16 Dec 2026): saving keeps one client.
+  const several = row && !row.editable ? Object.entries(row.money).filter(([, m]) => m.cash || m.online).map(([name, m]) => `${name} ${hrMoney(m.cash + m.online)}`).join(", ") : "";
+  $("#cxFormMessage").textContent = several ? `This AppSheet row has money on several clients (${several}). Saving keeps only the client chosen here and clears the others; delete it instead if it should go.` : "";
   $("#cxModal").classList.remove("hidden");
   $("#cxDriver").focus();
 }
@@ -355,4 +359,14 @@ async function cxRemove() {
     cxClose();
     await cxLoad();
   } catch (error) { $("#cxFormMessage").textContent = error.message; }
+}
+
+// Delete from the row itself, as the phone's bin does (the user, 16 Dec 2026: the web view had no Delete outside the form).
+async function cxRemoveRow(id) {
+  const row = _cx.rows.find(found => found.id === id);
+  if (!row || !window.confirm(`Remove this collection of ${hrMoney(row.cash + row.online)} from ${row.driver_name}? This cannot be undone.`)) return;
+  try {
+    await api(`${CX_API}/${id}`, { method: "DELETE" });
+    await cxLoad();
+  } catch (error) { window.alert(error.message); }
 }

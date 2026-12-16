@@ -104,12 +104,14 @@ def appsheet_photos(row: EeeTaxiCashCollection) -> dict[str, bool]:
 
 
 def apply(row: EeeTaxiCashCollection, data: CollectionIn, drivers: dict[str, DriverRow], editor: str,
-          files: dict[str, bool]) -> None:
+          files: dict[str, bool], override: bool = False) -> None:
     """Put the form's values on ``row`` (new when it has no created_at yet). Raises ``ValueError`` with a message.
-    ``files``: whether the collection has (or is being sent) an online photo and an expense photo."""
+    ``files``: whether the collection has (or is being sent) an online photo and an expense photo. ``override``
+    is an admin's (the user, 16 Dec 2026): an AppSheet row with money on several clients may be changed, and
+    then keeps the one client of the form, the others cleared as for any row."""
     new = not row.created_at
-    if not new and not can_edit(row):
-        raise ValueError("This collection from AppSheet has money on several clients: it cannot be changed here.")
+    if not new and not can_edit(row) and not override:
+        raise ValueError("This collection from AppSheet has money on several clients: it cannot be changed here. An admin can.")
     same_driver = not new and id_key(data.driver_id) == id_key(row.driver_id or "")
     driver = drivers.get(id_key(data.driver_id)) if data.driver_id else None
     if driver is None and not same_driver:

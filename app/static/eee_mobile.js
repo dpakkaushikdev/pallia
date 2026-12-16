@@ -272,7 +272,7 @@ function mCashCard(row) {
       <div class="m-top"><span class="m-name">${hrEsc(row.driver_name || row.driver_id)}</span><span class="m-amt">${hrMoney(row.cash + row.online)}</span></div>
       <div class="m-line">${hrEsc([row.client || "–", mWhen(row.collected_at), row.branch].filter(Boolean).join(" · "))}</div>
       <div class="m-line">${hrEsc(parts.join(" · ") || "–")}</div></div>
-    <div class="m-foot"><div class="m-tags">${tags}</div>${mActs("cx", row, row.editable && eeeCan("ops.cash_collection", "e"), eeeCan("ops.cash_collection", "d"))}</div>
+    <div class="m-foot"><div class="m-tags">${tags}</div>${mActs("cx", row, (row.editable || isAdmin()) && eeeCan("ops.cash_collection", "e"), eeeCan("ops.cash_collection", "d"))}</div>
     <dl class="m-more">${mDetail([["Driver ID", row.driver_id], ["Order ID", row.order_ids], ["Vehicle", row.vehicle_no], ["Parking/Toll", row.parking_toll ? hrMoney(row.parking_toll) : ""],
       ["Misc. expense", row.misc_expense ? hrMoney(row.misc_expense) : ""], ["Remarks", row.remarks], ["Entered by", row.entered_by + (row.source === "appsheet" ? " (AppSheet)" : "")]])}</dl></article>`;
 }
@@ -288,7 +288,7 @@ function mEntryCard(row) {
       <div class="m-top"><span class="m-name">${hrEsc(row.driver_name || row.driver_id)}</span><span class="m-amt ${credit ? "credit" : "debit"}">${hrMoney(dcSigned(row))}</span></div>
       <div class="m-line">${hrEsc(row.reason)}</div>
       <div class="m-line">${hrEsc([row.amount_type, mWhen(row.entry_at), row.branch].filter(Boolean).join(" · "))}</div></div>
-    <div class="m-foot"><div class="m-tags">${tags}</div>${mActs("dc", row, open && eeeCan(page, "e"), open && eeeCan(page, "d"))}</div>
+    <div class="m-foot"><div class="m-tags">${tags}</div>${mActs("dc", row, (open || isAdmin()) && eeeCan(page, "e"), (open || isAdmin()) && eeeCan(page, "d"))}</div>
     <dl class="m-more">${mDetail([["Driver ID", row.driver_id], ["Sub type", row.sub_type], ["Debit month", row.debit_month ? dcMonthText(row.debit_month) : ""],
       ["Advance given", row.advance_date ? dcDayText(row.advance_date) : ""], ["Remarks", row.remarks], ["Entered by", row.entered_by + (row.source === "appsheet" ? " (AppSheet)" : "")]])}</dl></article>`;
 }

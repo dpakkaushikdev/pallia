@@ -846,6 +846,10 @@
     .dv-line:first-of-type {border-top:0;}
     .dv-line.unread b {color:var(--accent);}
     .dv-line.dv-click {width:100%;background:none;border:0;border-top:1px solid var(--border);font:inherit;color:var(--text);cursor:pointer;}
+    /* Driver Debit Credit and Cash Collection rows: Edit and Delete side by side (the user, 16 Dec 2026) */
+    td.dc-acts {white-space:nowrap;}
+    td.dc-acts .dc-del {margin-left:4px;color:#b91c1c;border-color:#fecaca;}
+    td.dc-acts .dc-del:hover {background:#fef2f2;}
     /* Operations: Fleet (eee_fleet.js): the map beside the cab list, the picked cab's details above the list */
     .fl-wrap {display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);gap:12px;align-items:start;}
     .fl-map {height:calc(100vh - 330px);min-height:380px;border:1px solid var(--border);border-radius:12px;background:#e8eef4;}

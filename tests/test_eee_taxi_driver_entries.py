@@ -232,6 +232,19 @@ def test_an_entry_of_a_driver_who_has_left_is_marked_recoverable_and_stays_off_t
     assert rows["TEST DRIVER"]["status"] == "open"
     # Only the driver with pay has it on the November salary sheet; the other is to be recovered from him.
     assert [(key, [entry["amount"] for entry in entries]) for key, entries in on_salary.items()] == [("EEEDVK9001", [4000])]
+    # A Recoverable (or Debited) entry is locked for a user, even one with the Delete tick, and an admin may still
+    # remove it (the user, 16 Dec 2026). The plain old tick has no Delete on this page at all: refused before that.
+    assert client.delete(f"{API}/{rows['NO MAIL']['id']}", headers=headers).status_code == 403
+    with SessionLocal() as db:
+        db.query(User).filter(User.email == "ops-deleter@test.com").delete()
+        db.add(User(email="ops-deleter@test.com", hashed_password=get_password_hash("Password123"), role=UserRole.USER, is_active=True,
+                    permissions=["eee_taxi", "r:ops.debit_credit=saed"]))
+        db.commit()
+    deleter = {"Authorization": "Bearer " + client.post("/api/auth/login", json={"email": "ops-deleter@test.com", "password": "Password123"}).json()["access_token"]}
+    refused = client.delete(f"{API}/{rows['NO MAIL']['id']}", headers=deleter)
+    assert refused.status_code == 400 and "An admin can" in refused.json()["detail"]
+    assert client.delete(f"{API}/{rows['NO MAIL']['id']}", headers=_headers(client, "ops-admin@test.com", UserRole.ADMIN)).status_code == 204
+    assert [row["driver_name"] for row in client.get(API, headers=headers).json()["rows"]] == ["TEST DRIVER"]
 
 
 def test_a_maintenance_debit_is_entered_on_its_own_page_and_taken_in_its_debit_month(client):

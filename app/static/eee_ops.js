@@ -208,8 +208,10 @@ function dcRow(row) {
     <td>${dcEvidenceCell(row)}</td>
     <td>${dcSalaryCell(row)}</td>
     <td>${hrEsc(row.entered_by)}${row.source === "appsheet" ? '<span class="hr-sub">from AppSheet</span>' : ""}</td>
-    <td>${row.status !== "open" ? '<span class="hr-sub" title="The salary of its month is closed. A submitted salary can be reopened by an admin on the HR page.">Locked</span>'
-      : `<button type="button" class="btn secondary xs" onclick="dcOpen(this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Edit the entry of ${hrEsc(row.driver_name)}">Edit</button>`}</td>
+    <td class="dc-acts">${row.status !== "open" && !isAdmin() ? '<span class="hr-sub" title="The salary of its month is closed. Only an admin can change or remove it.">Locked</span>'
+      : `<button type="button" class="btn secondary xs" onclick="dcOpen(this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Edit the entry of ${hrEsc(row.driver_name)}">Edit</button>${
+        eeeCan(DC_RIGHTS[_dc.section] || "ops.debit_credit", "d") ? ` <button type="button" class="btn secondary xs dc-del" onclick="dcRemoveRow(this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Delete the entry of ${hrEsc(row.driver_name)}">Delete</button>` : ""
+      }${row.status !== "open" ? '<span class="hr-sub">Locked: admin only</span>' : ""}`}</td>
   </tr>`;
 }
 
@@ -548,7 +550,9 @@ function dcOpen(id) {
   $("#dcPreview").classList.add("hidden");
   dcEvidenceText();
   $("#dcDelete").classList.toggle("hidden", !row || !eeeCan(DC_RIGHTS[_dc.section] || "ops.debit_credit", "d"));
-  $("#dcFormMessage").textContent = "";
+  // A Debited, Credited or Recoverable entry opens for an admin only (the user, 16 Dec 2026): say what that means.
+  $("#dcFormMessage").textContent = row && row.status !== "open"
+    ? `This entry is ${dcSalaryText(row).toLowerCase()}${row.status === "settled" ? " in a submitted salary" : ""}. As an admin you can still change or remove it; the salary sheet already kept does not change.` : "";
   $("#dcModal").classList.remove("hidden");
   $("#dcDriver").focus();
 }
@@ -637,6 +641,16 @@ async function dcRemove() {
     dcClose();
     await dcLoad();
   } catch (error) { $("#dcFormMessage").textContent = error.message; }
+}
+
+// Delete from the row itself, as the phone's bin does (the user, 16 Dec 2026: the web view had no Delete outside the form).
+async function dcRemoveRow(id) {
+  const row = _dc.rows.find(found => found.id === id);
+  if (!row || !window.confirm(`Remove this ${row.amount_type.toLowerCase()} of ${hrMoney(row.amount)} against ${row.driver_name}? This cannot be undone.`)) return;
+  try {
+    await api(`${DC_API}/${id}`, { method: "DELETE" });
+    await dcLoad();
+  } catch (error) { window.alert(error.message); }
 }
 
 async function dcEvidence(id, button) {

@@ -256,15 +256,17 @@ def _check_debit_month(month: str | None, before: str | None, locked_months: set
 
 
 def apply(row: EeeTaxiDriverEntry, data: EntryIn, drivers: dict[str, DriverRow], lines: dict[str, EeeTaxiDebitCreditType],
-          editor: str, locked_months: set[str] = frozenset(), section: str = "") -> None:
+          editor: str, locked_months: set[str] = frozenset(), section: str = "", override: bool = False) -> None:
     """Put the form's values on ``row`` (new when it has no id yet). Raises ``ValueError`` with a message.
     ``locked_months`` are the months whose salary is submitted: an entry can no longer be dated into one.
-    ``section`` is the page saving it (a key of PAGES): "" for Driver Debit Credit."""
+    ``section`` is the page saving it (a key of PAGES): "" for Driver Debit Credit. ``override`` is an admin's
+    (the user, 16 Dec 2026): a Debited, Credited or Recoverable entry may still be changed. Its standing with
+    the salary is left as it is, and a submitted salary sheet, kept as it was, does not move."""
     new, own = not row.created_at, section in OWN_SECTIONS
     if not new and (row.section or "") != section:
         raise ValueError(f"This entry is changed on its own page: {PAGES.get(row.section or '', PAGES[''])}.")
-    if not new and status_of(row) != OPEN:
-        raise ValueError(f"{why_closed(row)}: it can no longer be changed.")
+    if not new and status_of(row) != OPEN and not override:
+        raise ValueError(f"{why_closed(row)}: it can no longer be changed. An admin can.")
     month = data.entry_date.isoformat()[:7]
     if own:
         _check_debit_month(data.debit_month, None if new else row.debit_month, locked_months)

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.eee_taxi_documents import validate_file
 from app.database import get_db
-from app.models import EeeTaxiDriverEntry, User
+from app.models import EeeTaxiDriverEntry, User, UserRole
 from app.services import eee_taxi_salary_months as salary_months
 from app.services import eee_taxi_cash_pending as cash_pending
 from app.services import file_store
@@ -79,7 +79,8 @@ def _section(section: str) -> str:
 def _save(db: Session, row: EeeTaxiDriverEntry, data: EntryIn, evidence, drivers: dict[str, DriverRow], user: User,
           section: str = "") -> list[str]:
     try:
-        apply(row, data, drivers, {line.code: line for line in all_types(db)}, user.email, salary_months.locked_months(db), _section(section))
+        apply(row, data, drivers, {line.code: line for line in all_types(db)}, user.email, salary_months.locked_months(db), _section(section),
+              override=user.role == UserRole.ADMIN)   # an admin may change a Debited, Credited or Recoverable entry
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     db.add(row)
@@ -152,10 +153,12 @@ def change_entry(entry_id: str, data: str = Form(...), evidence: UploadFile | No
 
 
 @router.delete("/{entry_id}", status_code=204)
-def remove_entry(entry_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def remove_entry(entry_id: str, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """Removes an entry. A Debited, Credited or Recoverable one only by an admin (the user, 16 Dec 2026); the
+    submitted salary sheet it was on is kept as it was and does not move."""
     row = _row(db, entry_id)
-    if status_of(row) != "open":
-        raise HTTPException(400, f"{why_closed(row)}: it cannot be removed.")
+    if status_of(row) != "open" and user.role != UserRole.ADMIN:
+        raise HTTPException(400, f"{why_closed(row)}: it cannot be removed. An admin can.")
     stale = proof_keys(row)
     db.delete(row)
     db.commit()
