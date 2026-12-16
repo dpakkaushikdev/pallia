@@ -385,25 +385,36 @@ def page(db, drivers: dict[str, DriverRow]) -> dict:
 
 # ---------- AppSheet's history ----------
 
-def import_history(db, found: list[dict], loader: str) -> dict:
+def import_history(db, found: list[dict], loader: str, real_after: date | None = None) -> dict:
     """Add AppSheet's bills and issues as history, or bring those added before up to date. A row is known by
-    its ``source_id``; nothing is ever removed. Each found row has its ``lines`` [(item_id, quantity, amount)]."""
+    its ``source_id``; nothing is ever removed. Each found row has its ``lines`` [(item_id, quantity, amount)].
+
+    ``real_after``: the opening count's date. An issue AppSheet recorded **after** it moved stock the count had
+    already fixed, so it comes in as a real issue (the user, 16 Dec 2026): not history, each line costed at
+    the item's average cost as the form would, and never changed by a later run. ``real`` in the result."""
     known = {doc.source_id: doc for doc in db.query(EeeTaxiAssetDoc).filter(EeeTaxiAssetDoc.source_id.isnot(None))}
     old_lines: dict[str, list[tuple]] = defaultdict(list)
     for line in db.query(EeeTaxiAssetLine).join(EeeTaxiAssetDoc, EeeTaxiAssetDoc.id == EeeTaxiAssetLine.doc_id).filter(EeeTaxiAssetDoc.source_id.isnot(None)):
         old_lines[line.doc_id].append((line.item_id, line.quantity, money(line.amount)))
-    added = updated = same = 0
+    added = updated = same = real = 0
     for values in found:
         values = dict(values)
         lines = sorted((item_id, quantity, money(amount)) for item_id, quantity, amount in values.pop("lines"))
         doc = known.get(values["source_id"])
+        is_real = real_after is not None and values["kind"] == ISSUE and values["doc_date"] > real_after
         if doc is None:
-            doc = EeeTaxiAssetDoc(**values, history=True, source="appsheet", created_by=loader, updated_by=loader)
+            if is_real:
+                held = stock(db)
+                lines = sorted((item_id, quantity, money(average_cost(held[item_id]) * quantity)) for item_id, quantity, _ in lines)
+                real += 1
+            doc = EeeTaxiAssetDoc(**values, history=not is_real, source="appsheet", created_by=loader, updated_by=loader)
             db.add(doc)
             db.flush()
             _put_lines(db, doc, lines)
             known[doc.source_id] = doc
             added += 1
+        elif not doc.history:
+            same += 1   # a real issue, costed here: AppSheet's figures do not touch it again
         elif any(getattr(doc, field) != value for field, value in values.items()) or sorted(old_lines[doc.id]) != lines:
             for field, value in values.items():
                 setattr(doc, field, value)
@@ -413,4 +424,4 @@ def import_history(db, found: list[dict], loader: str) -> dict:
         else:
             same += 1
     db.flush()
-    return {"added": added, "updated": updated, "same": same}
+    return {"added": added, "updated": updated, "same": same, "real": real}

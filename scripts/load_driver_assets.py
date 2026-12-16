@@ -17,8 +17,8 @@ from datetime import date, datetime
 from openpyxl import load_workbook
 
 from app.database import SessionLocal, engine, init_db
-from app.models import EeeTaxiAssetItem
-from app.services.eee_taxi_assets import BILL, ISSUE, import_history, seed_items
+from app.models import EeeTaxiAssetDoc, EeeTaxiAssetItem
+from app.services.eee_taxi_assets import BILL, ISSUE, OPENING, import_history, seed_items
 from app.services.eee_taxi_drivers import get_driver_rows
 from app.services.eee_taxi_mis import id_key
 from scripts.load_debit_credit import DRIVERS, _driver, _table, _text
@@ -85,7 +85,11 @@ def main(argv: list[str]) -> int:
         seed_items(db)
         found, problems = read_rows(paths[0], db)
         in_master = {id_key(driver.truein_id) for driver in get_driver_rows(db)}
-        report = import_history(db, found, LOADER)
+        # An issue AppSheet recorded after the opening count moved stock the count had fixed: it comes in as a
+        # real issue, costed here (the user, 16 Dec 2026); everything up to the count is history.
+        opening = db.query(EeeTaxiAssetDoc).filter(EeeTaxiAssetDoc.kind == OPENING, EeeTaxiAssetDoc.history.is_(False)).first()
+        opening_date = opening.doc_date if opening else None
+        report = import_history(db, found, LOADER, real_after=opening_date)
         if write:
             db.commit()
         else:
@@ -97,7 +101,8 @@ def main(argv: list[str]) -> int:
         f"Database: {engine.url.host or engine.url.database} ({engine.dialect.name})",
         f"Bills: {len(bills)} (Rs {worth(bills):,.0f}); issues: {len(issues)} (Rs {worth(issues):,.0f})",
         f"Issues to a driver in our driver master: {placed}; not in it (kept by name): {len(issues) - placed}",
-        f"{'Saved' if write else 'Would save'}: {report['added']} added, {report['updated']} updated, {report['same']} already the same",
+        f"{'Saved' if write else 'Would save'}: {report['added']} added, {report['updated']} updated, {report['same']} already the same"
+        + (f"; of the added, {report['real']} real issue{'s' if report['real'] != 1 else ''} after the opening count of {opening_date:%d %b %Y} (they move the stock)" if opening_date else "; no opening count yet, so all as history"),
         f"Left out: {len(problems)}",
         *(f"Note: {problem}" for problem in problems),
         "" if write else "Nothing was saved. Add --write to save.",

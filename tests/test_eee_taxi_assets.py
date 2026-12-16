@@ -191,9 +191,26 @@ def test_appsheet_history_shows_but_does_not_change_the_stock(client):
         db.commit()
     body = client.get(API, headers=admin).json()
 
-    assert first["added"] == 1 and again == {"added": 0, "updated": 0, "same": 1}
+    assert first["added"] == 1 and again == {"added": 0, "updated": 0, "same": 1, "real": 0}
     assert _item(body, "Shirt")["quantity"] == 10
     assert body["docs"][0]["history"] and body["docs"][0]["amount"] == 700.0
+
+    # An issue AppSheet recorded after the opening count is real (the user, 16 Dec 2026): it moves the stock, is
+    # costed at the average cost here (not AppSheet's 700), and a later run leaves it alone.
+    opening_day = TODAY - timedelta(days=3)
+    late = [{"source_id": "late00001", "kind": "issue", "doc_date": TODAY - timedelta(days=1), "driver_id": "EEED/VK/9001",
+             "driver_name": "TEST DRIVER", "lines": [(shirt, 2, 700)]}]
+    with SessionLocal() as db:
+        third = import_history(db, found + late, "AppSheet load", real_after=opening_day)
+        db.commit()
+        late[0]["lines"] = [(shirt, 5, 999)]   # AppSheet changed its mind: the real issue here does not follow
+        fourth = import_history(db, found + late, "AppSheet load", real_after=opening_day)
+        db.commit()
+    body = client.get(API, headers=admin).json()
+    real = next(doc for doc in body["docs"] if doc["kind"] == "issue" and not doc["history"])
+
+    assert third == {"added": 1, "updated": 0, "same": 1, "real": 1} and fourth == {"added": 0, "updated": 0, "same": 2, "real": 0}
+    assert _item(body, "Shirt")["quantity"] == 8 and not real["history"] and real["amount"] == 600.0   # 2 at the average 300
 
 
 def test_a_quantity_needs_its_value_so_no_issue_is_costed_at_zero(client):
