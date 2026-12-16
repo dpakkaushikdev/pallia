@@ -1,0 +1,47 @@
+{
+  "packageId": "com.eeetaxi.app",
+  "host": "pallia-eee-billing.vercel.app",
+  "name": "Pallia Trans and EEE-Taxi",
+  "launcherName": "Pallia",
+  "display": "standalone",
+  "orientation": "portrait",
+  "themeColor": "#2563EB",
+  "themeColorDark": "#1D4ED8",
+  "navigationColor": "#000000",
+  "navigationColorDark": "#000000",
+  "navigationDividerColor": "#000000",
+  "navigationDividerColorDark": "#000000",
+  "backgroundColor": "#F3F5F8",
+  "enableNotifications": true,
+  "startUrl": "/#home",
+  "iconUrl": "https://pallia-eee-billing.vercel.app/static/icons/icon-512.png",
+  "maskableIconUrl": "https://pallia-eee-billing.vercel.app/static/icons/icon-maskable-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./keystore/pallia.keystore",
+    "alias": "pallia"
+  },
+  "appVersionCode": 1,
+  "appVersion": "1.0.0",
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://pallia-eee-billing.vercel.app/static/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {
+    "locationDelegation": {
+      "enabled": true
+    }
+  },
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://pallia-eee-billing.vercel.app/",
+  "minSdkVersion": 24,
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "displayOverride": []
+}

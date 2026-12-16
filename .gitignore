@@ -38,3 +38,8 @@ server.log
 signing_helper/build/
 signing_helper/dist/
 signing_helper/*.spec
+
+# The Android signing key and the APKs it signs (android/README.md): the key never leaves this PC.
+android/keystore/
+*.apk
+*.aab

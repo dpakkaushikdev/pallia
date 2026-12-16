@@ -181,6 +181,18 @@ def service_worker():
                     headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/.well-known/assetlinks.json")
+def asset_links():
+    """The Android app's claim on this site (Digital Asset Links).
+
+    The APK (a Trusted Web Activity, ``android/`` in the repo) opens this site full screen only while Chrome finds
+    its signing key's SHA-256 fingerprint here. Keep the fingerprints of **both** the key we sign with and, when
+    the app is ever put on the Play Store, Google's own signing key, or the browser bar comes back.
+    """
+    return Response((STATIC_DIR / "assetlinks.json").read_bytes(), media_type="application/json",
+                    headers={"Cache-Control": "public, max-age=3600"})
+
+
 @app.get("/healthz")
 def healthz():
     return {"status": "ok", "version": __version__}

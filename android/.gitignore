@@ -1,0 +1,19 @@
+# Everything Bubblewrap generates from twa-manifest.json: the Android project, Gradle, the build output.
+app/
+build/
+gradle/
+gradlew
+gradlew.bat
+build.gradle
+settings.gradle
+gradle.properties
+local.properties
+manifest-checksum.txt
+store_icon.png
+.gradle/
+*.apk
+*.aab
+*.idsig
+
+# The signing key and its password never leave this PC (the password is in .env).
+keystore/

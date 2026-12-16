@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.eeetaxi.app",
+      "sha256_cert_fingerprints": [
+        "5D:0B:B5:A1:AE:8D:C9:11:33:BD:95:EB:F8:D7:EC:2A:6B:98:8C:A1:F0:41:0A:8B:E8:4A:83:B9:D6:E4:A9:08"
+      ]
+    }
+  }
+]
