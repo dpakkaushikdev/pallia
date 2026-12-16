@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     intellicar_username: str = ""
     intellicar_password: str = ""
     intellicar_base_url: str = "https://apiplatform.intellicar.in"
+    # The secret Intellicar's data push sends in the X-Intellicar-Secret header (POST /api/intellicar/push);
+    # empty means the push is refused. Set it on Vercel as well, and give Intellicar the URL and the header.
+    intellicar_push_secret: str = ""
     gemini_model: str = "gemini-2.0-flash"
 
     # --- TMS ---

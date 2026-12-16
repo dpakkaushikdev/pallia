@@ -641,6 +641,65 @@ class EeeTaxiDriverLocation(Base):
     at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
+class EeeTaxiVehicleState(Base):
+    """Where each cab is now, from the Intellicar tracker (EEE-Taxi -> Operations -> Fleet; the user, 16 Dec 2026).
+    One row a cab of the vehicle master, written by Intellicar's push or by the budgeted poll
+    (``app.services.eee_taxi_fleet``). ``seen_at`` is the tracker's own time of the position (UTC);
+    ``can_at`` that of the battery figures, which come separately and less often."""
+    __tablename__ = "eee_taxi_vehicle_state"
+
+    vehicle_no: Mapped[str] = mapped_column(String(20), primary_key=True)
+    lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lng: Mapped[float | None] = mapped_column(Float, nullable=True)
+    speed: Mapped[float | None] = mapped_column(Float, nullable=True)
+    heading: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ignition: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    dev_battery: Mapped[float | None] = mapped_column(Float, nullable=True)
+    veh_battery: Mapped[float | None] = mapped_column(Float, nullable=True)
+    soc: Mapped[int | None] = mapped_column(Integer, nullable=True)         # battery charge, per cent
+    odometer: Mapped[float | None] = mapped_column(Float, nullable=True)    # the cab's own odometer, km
+    dte: Mapped[int | None] = mapped_column(Integer, nullable=True)         # range left, km
+    charging: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    fast_charge: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    ttc_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)  # time to a full charge
+    battery_temp: Mapped[float | None] = mapped_column(Float, nullable=True)
+    can_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    source: Mapped[str] = mapped_column(String(8), default="poll")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EeeTaxiVehicleDay(Base):
+    """How far a cab ran on one day (India's day), from Intellicar's fleet-wide distance call, one row a cab a
+    day. Kept for good: a day's running is asked of Intellicar once and never again."""
+    __tablename__ = "eee_taxi_vehicle_days"
+
+    vehicle_no: Mapped[str] = mapped_column(String(20), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    distance_km: Mapped[float] = mapped_column(Float, default=0.0)
+    start_odo: Mapped[float | None] = mapped_column(Float, nullable=True)
+    end_odo: Mapped[float | None] = mapped_column(Float, nullable=True)
+    points: Mapped[int] = mapped_column(Integer, default=0)
+    source: Mapped[str] = mapped_column(String(8), default="bulk")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EeeTaxiVehiclePoint(Base):
+    """A cab's trail, thinned: a point when it moved 30 m or more, the ignition changed, or a minute passed.
+    Written by the push and by the first look at a day's trail; points older than a week are pruned, since
+    Intellicar keeps a year and a day's trail is read from it once when it is wanted."""
+    __tablename__ = "eee_taxi_vehicle_points"
+    __table_args__ = (Index("ix_eee_taxi_vehicle_points_cab_time", "vehicle_no", "at"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    vehicle_no: Mapped[str] = mapped_column(String(20))
+    at: Mapped[datetime] = mapped_column(DateTime)
+    lat: Mapped[float] = mapped_column(Float)
+    lng: Mapped[float] = mapped_column(Float)
+    speed: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ignition: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+
+
 class EeeTaxiRentalAssignment(Base):
     """One spell of a cab with a Daily Rental driver: from ``from_date`` to ``to_date`` (None while it lasts) and
     why it ended (changed cab, released by hand, the driver deactivated in Truein)."""

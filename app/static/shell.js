@@ -94,6 +94,7 @@ const SHELL_GROUPS = [
     { id: "ops.cash_collection", label: "Cash Collection", icon: "cash", ...shellOps("cash-collection") },
     { id: "ops.cash_pending", label: "Cash Pending", icon: "clock", ...shellOps("cash-pending") },
     { id: "ops.in_out", label: "IN/OUT", icon: "gate", ...shellOps("in-out") },
+    { id: "ops.fleet", label: "Fleet", icon: "car", ...shellEee("ops.fleet", "eee-fleet") },
   ] },
   { id: "mis", label: "MIS", title: "MIS", business: "EEE-Taxi", icon: "trips", tone: "#2563eb", soft: "#eff4ff", pages: [
     { id: "mis.trips", label: "Trips", icon: "trips", ...shellEee("mis.trips", "eee-mis") },

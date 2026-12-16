@@ -30,6 +30,7 @@ PAGES = (
     ("ops.cash_collection", "Operations", "Cash Collection"),
     ("ops.cash_pending", "Operations", "Cash Pending"),
     ("ops.in_out", "Operations", "IN/OUT"),   # the guard's IN/OUT duty (AppSheet), not built yet
+    ("ops.fleet", "Operations", "Fleet"),     # where every cab is, from the Intellicar trackers (16 Dec 2026)
     ("maint.master", "Maintenance", "Master"),
     ("maint.challan", "Maintenance", "Challan"),
     ("maint.debit", "Maintenance", "Maintenance Debit"),
@@ -203,6 +204,9 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("DELETE", rf"/assets/docs/{_ID}", ("ops.uniform_kit",), DELETE),
     # Accounts: the khata book (the opening balance is admin only in the endpoint as well)
     ("*", r"/khata(/.*)?", ("accounts.khata",), None),
+    # Operations: the Fleet page. Everything on it reads the trackers (a refresh or a sync writes only what
+    # Intellicar says), so See is enough for all of it.
+    ("*", r"/fleet(/.*)?", ("ops.fleet",), SEE),
     # MIS
     ("GET", r"/revenue/.+", ("mis.revenue",), SEE),
     ("POST", r"/mis/quote", ("mis.trips",), SEE),

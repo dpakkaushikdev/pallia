@@ -846,6 +846,34 @@
     .dv-line:first-of-type {border-top:0;}
     .dv-line.unread b {color:var(--accent);}
     .dv-line.dv-click {width:100%;background:none;border:0;border-top:1px solid var(--border);font:inherit;color:var(--text);cursor:pointer;}
+    /* Operations: Fleet (eee_fleet.js): the map beside the cab list, the picked cab's details above the list */
+    .fl-wrap {display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);gap:12px;align-items:start;}
+    .fl-map {height:calc(100vh - 330px);min-height:380px;border:1px solid var(--border);border-radius:12px;background:#e8eef4;}
+    .fl-side-col {display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 330px);min-height:380px;}
+    .fl-list {flex:1;overflow:auto;border:1px solid var(--border);border-radius:12px;background:var(--panel);}
+    .fl-row {display:flex;align-items:center;gap:10px;width:100%;max-width:100%;padding:9px 12px;border:0;border-bottom:1px solid var(--border);background:none;font:inherit;color:var(--text);text-align:left;cursor:pointer;overflow:hidden;}
+    .fl-row:hover {background:var(--accent-soft);}
+    .fl-row.on {background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent);}
+    .fl-dot {flex:none;width:10px;height:10px;border-radius:50%;}
+    .fl-main {flex:1;min-width:0;display:flex;flex-direction:column;}
+    .fl-main b {font-size:13.5px;}
+    .fl-main .meta, .fl-side small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .fl-side {display:flex;flex-direction:column;align-items:flex-end;font-size:12.5px;font-weight:600;text-align:right;min-width:0;max-width:58%;flex:0 1 auto;}
+    .fl-side > * {max-width:100%;}
+    .fl-detail {padding:12px 14px;border:1px solid var(--accent);border-radius:12px;background:var(--panel);}
+    .fl-detail .dm-facts {grid-template-columns:repeat(auto-fill,minmax(130px,1fr));}
+    #pane-eee-fleet .hr-bar {display:flex;align-items:end;gap:14px;flex-wrap:wrap;}
+    #pane-eee-fleet .hr-bar label {display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted);}
+    #pane-eee-fleet .hr-bar input[type="date"] {width:165px;}
+    #pane-eee-fleet .hr-chips .mis-chip.on {color:#fff;background:var(--accent);border-color:var(--accent);}
+    #pane-eee-fleet .hr-chips .mis-chip b {font-weight:700;margin-left:4px;}
+    #pane-eee-fleet .hr-tools input[type="search"] {width:260px;max-width:100%;}
+    #pane-eee-fleet .leaflet-container {font:inherit;}
+    .fl-side-col, .fl-map {min-width:0;}
+    body.m-on .fl-wrap {grid-template-columns:minmax(0,1fr);}   /* a bare 1fr will not shrink below the rows' no-wrap text */
+    body.m-on .fl-map {height:46vh;min-height:280px;}
+    body.m-on .fl-side-col {max-height:none;min-height:0;}
+    body.m-on .fl-list {max-height:60vh;}
     .dv-facts.dv-kit {grid-template-columns:repeat(auto-fill,minmax(120px,1fr));}
     @media (min-width: 960px) { .dv-grid {grid-template-columns:repeat(4,minmax(0,1fr));} }
     /* The trip form's Driver Name list: the driver master with each driver's photo (eee_mis.js, misDrv*) */
@@ -1936,6 +1964,34 @@
             </table>
           </div>
           <div class="mis-loader"><span id="khLoaderText" role="status">Getting the khata.</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Operations: Fleet. Where every cab is, from the Intellicar trackers (eee_fleet.js) -->
+    <div class="tab-pane" id="pane-eee-fleet">
+      <div id="flPane">
+        <div class="card" style="padding:14px 20px;">
+          <div class="hr-bar">
+            <label>Trail for<input type="date" id="flDay" /></label>
+            <span class="hr-grow"></span>
+            <button class="btn secondary" onclick="flLoad()">Refresh now</button>
+          </div>
+          <p class="meta" id="flAbout">Every cab of the vehicle master, as its tracker last reported. A tap on a cab shows its details; Trail for the day draws where it went. The page refreshes itself every half minute while it is open.</p>
+          <div id="flMessage" role="alert"></div>
+        </div>
+        <div class="mis-cards ch-cards" id="flCards" role="status" aria-label="Fleet totals"></div>
+        <div class="hr-tools">
+          <div class="hr-chips" id="flChips"></div>
+          <input type="search" id="flSearch" placeholder="Search a cab, a driver or a client" oninput="flRender()" aria-label="Search the fleet" />
+          <span class="meta" id="flCount"></span>
+        </div>
+        <div class="fl-wrap">
+          <div id="flMap" class="fl-map" role="region" aria-label="Map of the fleet"></div>
+          <div class="fl-side-col">
+            <div class="fl-detail" id="flDetail" hidden></div>
+            <div class="fl-list" id="flList"><div class="hr-empty">Getting the fleet.</div></div>
+          </div>
         </div>
       </div>
     </div>
@@ -3268,6 +3324,7 @@
 <script src="/static/eee_challans.js?v=20261215-1"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
 <script src="/static/eee_khata.js?v=20261215-1"></script>
+<script src="/static/eee_fleet.js?v=20261216-1"></script>
 <script src="/static/eee_driver.js?v=20261215-1"></script>
 <script src="/static/eee_ops.js?v=20261215-1"></script>
 <script src="/static/eee_cash.js?v=20261215-3"></script>
@@ -3579,7 +3636,7 @@ function eeeCanAny(prefix) { return EEE_PAGES.some(([key]) => key.startsWith(pre
 const EEE_TAB_PAGES = { "eee-mis": "mis.trips", "eee-revenue": "mis.revenue", "eee-billing": "billing.invoices",
   "eee-history": "billing.history", "eee-tally": "billing.tally", "eee-documents": "billing.documents",
   "eee-document-history": "billing.documents", "eee-operations": "ops.", "eee-challans": "maint.", "eee-hr": "hr.", "eee-rates": "masters.",
-  "eee-khata": "accounts.khata" };
+  "eee-khata": "accounts.khata", "eee-fleet": "ops.fleet" };
 function eeeTabOpen(tabId) { const page = EEE_TAB_PAGES[tabId]; return !page || (page.endsWith(".") ? eeeCanAny(page) : eeeCan(page)); }
 const OPS_RIGHT = name => `ops.${name.replace("-", "_")}`;
 const MST_RIGHT = { rates: "masters.rates", ey: "masters.rates", mongo: "masters.rates", capgemini: "masters.rates", dalmia: "masters.rates", decathlon: "masters.rates",
@@ -3599,7 +3656,7 @@ function canAccessHr() {
 function visibleTabs() {
   if (isDriverUser()) return ["eee-me"];
   const tabs = TAB_DEFS.filter(canAccess).map(t => t.id);
-  if (canAccessEee()) tabs.push(...["eee-billing", "eee-documents", "eee-document-history", "eee-challans", "eee-revenue", "eee-khata"].filter(eeeTabOpen));
+  if (canAccessEee()) tabs.push(...["eee-billing", "eee-documents", "eee-document-history", "eee-challans", "eee-revenue", "eee-khata", "eee-fleet"].filter(eeeTabOpen));
   if (canAccessHr()) tabs.push("eee-hr");
   return tabs;
 }
@@ -3689,6 +3746,7 @@ function buildSidebar() {
     { id: "eee-hr", label: "HR", icon: _ico('<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M16 11h6"/>') },
     { id: "eee-challans", label: "Maintenance", icon: _ico('<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 12v4M12 18.5v.5"/>') },
     { id: "eee-khata", label: "Khata book", icon: _ico('<path d="M3 7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M16 12h5v4h-5a2 2 0 010-4z"/><path d="M3 9h18"/>') },
+    { id: "eee-fleet", label: "Fleet", icon: _ico('<path d="M5 17H3v-5l2-5h14l2 5v5h-2M5 12h14"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/>') },
   ];
   eeeSubs.filter(sub => eeeTabOpen(sub.id)).forEach(sub => {
     // HR opens and closes its own two pages, so it stays a button; they are the links.
@@ -3836,6 +3894,7 @@ const EEE_SUB_DEFS = [
   { id: "eee-challans", label: "EEE-Taxi — Challans" },
   { id: "eee-revenue", label: "EEE-Taxi — Driver Revenue" },
   { id: "eee-khata", label: "EEE-Taxi — Accounts — Khata book" },
+  { id: "eee-fleet", label: "EEE-Taxi — Operations — Fleet" },
   { id: "eee-me", label: "EEE-Taxi — My account" },
 ];
 
@@ -3913,6 +3972,7 @@ function switchTab(tabId, maintPage = null) {
   }
   if (tabId === "eee-revenue") drInit();
   if (tabId === "eee-khata") khInit();   // Accounts: the khata book (eee_khata.js)
+  if (tabId === "eee-fleet") flInit();   // Operations: the Fleet map (eee_fleet.js)
   if (tabId === "eee-me") dvInit();      // a driver's own pages (eee_driver.js)
   mPageOpened();   // the phone view's bar follows the page (eee_mobile.js)
   railSync();      // the rail marks the page's group (shell.js)
@@ -4201,7 +4261,7 @@ const EEE_PAGES = [
   ["billing.tally", "Billing", "Tally Export"], ["billing.documents", "Billing", "Documents"],
   ["ops.debit_credit", "Operations", "Driver Debit Credit"], ["ops.uniform_kit", "Operations", "Uniform & Kit"],
   ["ops.cash_collection", "Operations", "Cash Collection"], ["ops.cash_pending", "Operations", "Cash Pending"],
-  ["ops.in_out", "Operations", "IN/OUT"],
+  ["ops.in_out", "Operations", "IN/OUT"], ["ops.fleet", "Operations", "Fleet"],
   ["maint.master", "Maintenance", "Master"], ["maint.challan", "Maintenance", "Challan"], ["maint.debit", "Maintenance", "Maintenance Debit"],
   ["hr.salary", "HR", "Salary"], ["hr.attendance", "HR", "Attendance"], ["hr.hiring", "HR", "Driver Hiring"],
   ["masters.rates", "Masters", "Rate cards"], ["masters.clients", "Masters", "Client entities"],
