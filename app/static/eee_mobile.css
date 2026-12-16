@@ -196,3 +196,48 @@ body.m-on #cxModal .cx-step .btn { min-width: 46px; min-height: 46px; font-size:
 @media (prefers-reduced-motion: reduce) {
   .m-pic img, #mFab { transition: none; }
 }
+
+/* ---- the dashboard above the cards, the driver's face on the card, and the entry's own panel (16 Dec 2026) ---- */
+.m-periods { display: flex; gap: 6px; overflow-x: auto; margin: 0 -2px 10px; padding: 2px 2px 4px; scrollbar-width: none; }
+.m-periods::-webkit-scrollbar { display: none; }
+.m-periods button { flex: none; min-height: 36px; padding: 0 14px; border: 1px solid var(--border-2); border-radius: 999px; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; }
+.m-periods button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.m-dash { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.m-dcard { padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); min-width: 0; }
+.m-dcard span { display: block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.m-dcard b { display: block; margin-top: 2px; font-size: 16.5px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.m-dcard small { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); }
+.m-dcard.lead { grid-column: 1 / -1; background: var(--accent); border-color: var(--accent); color: #fff; }
+.m-dcard.lead span, .m-dcard.lead small { color: rgba(255,255,255,.82); }
+.m-dcard.lead b { font-size: 26px; }
+.m-pic .drv-face { width: 56px; height: 56px; border-radius: 12px; font-size: 16px; }
+.m-pic .drv-face.has { background-size: cover; background-position: center; color: transparent; }
+.m-pic:active { opacity: .85; }
+#mDetail { display: none; }
+#mDetail.open { display: flex; flex-direction: column; position: fixed; inset: 0; z-index: 290; background: var(--bg, #f3f5f8); overflow-y: auto; }
+.m-dbar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 2px; background: var(--accent); color: #fff; }
+.m-dbar .m-ic { color: #fff; }
+.m-dbar span { font-size: 16px; font-weight: 700; }
+.m-dbody { padding: 14px 16px calc(24px + env(safe-area-inset-bottom)); }
+.m-dbody h3 { margin: 18px 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.m-dhead { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); }
+.m-dhead .drv-face { width: 56px; height: 56px; border-radius: 12px; font-size: 16px; }
+.m-dhead .drv-face.has { background-size: cover; background-position: center; color: transparent; }
+.m-dhead div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.m-dhead div b { font-size: 16px; }
+.m-dhead div span { font-size: 12.5px; color: var(--muted); }
+.m-damt { font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.m-damt.credit { color: var(--ok); } .m-damt.debit { color: #b91c1c; }
+.m-docs { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+.m-doc { position: relative; height: 130px; padding: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--panel-3); color: var(--muted); display: grid; place-items: center; font: inherit; font-weight: 700; }
+.m-doc img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .2s; }
+.m-doc img.in { opacity: 1; }
+.m-doc span { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 8px; background: rgba(15,23,42,.72); color: #fff; font-size: 11.5px; font-weight: 600; text-align: left; }
+.m-doc.pdf { background: #fef3c7; color: #92400e; }
+.m-dnone { margin: 0; padding: 14px; border: 1px dashed var(--border-2); border-radius: 12px; color: var(--muted); font-size: 13px; }
+.m-dfacts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 14px; margin: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); font-size: 13.5px; }
+.m-dfacts dt { color: var(--muted); } .m-dfacts dd { margin: 0; overflow-wrap: anywhere; }
+.m-dacts { display: flex; gap: 10px; margin-top: 18px; }
+.m-dacts .btn { flex: 1; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.m-dacts .btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.m-dacts .btn.del { color: #b91c1c; border-color: #fecaca; }

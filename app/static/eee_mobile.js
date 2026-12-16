@@ -17,7 +17,10 @@ const M_STEP = 30;                 // cards shown at a time
 const M_THUMBS = "eee-thumbs-v1";  // the phone's own store of small pictures
 const M_FULL_KEPT = 12;            // full photos kept in memory for the visit
 const _m = { on: false, home: false, kind: "", shown: { cx: M_STEP, dc: M_STEP }, rows: { cx: [], dc: [] },
-  pick: { cx: { client: "", branch: "" }, dc: { type: "", state: "" } }, viewer: null, watch: null };
+  pick: { cx: { client: "", branch: "" }, dc: { type: "", state: "" } }, period: { cx: "month", dc: "month" }, detail: null, viewer: null, watch: null };
+// The period chips above the cards (the user, 16 Dec 2026): each is a month to load (the page's own year and month)
+// and, for a day, the day to keep. "" is a year and month picked by hand in the filter sheet.
+const M_PERIODS = [["today", "Today"], ["yesterday", "Yesterday"], ["month", "This month"], ["last", "Last month"], ["all", "All"]];
 const _mPictures = new Map();      // address -> promise of an object URL
 const _mFull = [];                 // addresses of the full photos kept, oldest first
 
@@ -76,6 +79,9 @@ function mBuild() {
     <div id="mViewer" role="dialog" aria-modal="true" aria-label="Photo">
       <div class="m-vbar"><button type="button" class="m-ic" onclick="mViewerClose()" aria-label="Close the photo">${mSvg("close")}</button><span id="mViewerName"></span></div>
       <div class="m-vbody" id="mViewerBody"></div><div class="m-vtabs" id="mViewerTabs"></div></div>
+    <div id="mDetail" role="dialog" aria-modal="true" aria-label="Entry">
+      <div class="m-dbar"><button type="button" class="m-ic" onclick="mDetailClose()" aria-label="Back to the list">${mSvg("back")}</button><span id="mDetailTitle"></span></div>
+      <div class="m-dbody" id="mDetailBody"></div></div>
     <div id="mToast" role="status" aria-live="polite"></div>`);
   [["#cxPane", "cxMobile"], ["#dcPane", "dcMobile"]].forEach(([pane, id]) => {
     const list = document.createElement("div");
@@ -130,6 +136,10 @@ function mPageOpened() {
   if (!_m.on) return;
   _m.home = false;
   mSync();
+  // The lit period chip and the page's own year and month agree from the first picture (a Debit Credit page
+  // opens on every month by itself). A Cash Collection load already under way with another month would be
+  // dropped by its own guard, so it is asked for again.
+  if (_m.kind && mPeriodBoxes(_m.kind, _m.period[_m.kind])) { if (_m.kind === "cx") cxLoad(); else dcFilter(); }
   window.scrollTo(0, 0);
 }
 
@@ -145,6 +155,7 @@ function mBackPressed() {
   if (!_m.on) return;
   const stay = () => history.pushState({ m: "page" }, "", location.href);
   if ($("#mViewer").classList.contains("open")) { mViewerClose(); stay(); return; }
+  if ($("#mDetail").classList.contains("open")) { mDetailClose(); stay(); return; }
   if ($("#mSheet").classList.contains("open")) { mSheetClose(); stay(); return; }
   if (!$("#cxModal").classList.contains("hidden")) { cxClose(); stay(); return; }
   if (!$("#dcModal").classList.contains("hidden")) { dcClose(); stay(); return; }
@@ -204,6 +215,7 @@ function mSheetClose() { $("#mSheet").classList.remove("open"); }
 
 function mPeriod() {
   const cx = _m.kind === "cx";
+  _m.period[_m.kind] = "";   // a year and month picked by hand: no period chip is lit
   $(cx ? "#cxYear" : "#dcYear").value = $("#mYear").value;
   $(cx ? "#cxMonth" : "#dcMonth").value = $("#mMonth").value;
   if (cx) { cxLoad(); $("#mMonth").disabled = !$("#mYear").value; } else dcFilter();
@@ -226,29 +238,51 @@ function mAgain() { if (_m.kind) mCards(_m.kind, _m.rows[_m.kind], true); }
 
 // ---- the cards ----
 
+// The days a period chip keeps: today and yesterday are one day each; the rest are the month the page loaded.
+function mDays(kind) {
+  const today = dcToday(), period = _m.period[kind];
+  if (period === "today") return [today, today];
+  if (period === "yesterday") { const day = new Date(`${today}T00:00:00`); day.setDate(day.getDate() - 1); const text = day.toISOString().slice(0, 10); return [text, text]; }
+  return null;
+}
+
 function mPasses(kind, row) {
-  const pick = _m.pick[kind];
+  const pick = _m.pick[kind], days = mDays(kind), stamp = (kind === "cx" ? row.collected_at : row.entry_at).slice(0, 10);
+  if (days && (stamp < days[0] || stamp > days[1])) return false;
   if (kind === "cx") return (!pick.client || row.client === pick.client || !!(row.money[pick.client] && (row.money[pick.client].cash || row.money[pick.client].online))) && (!pick.branch || row.branch === pick.branch);
   return (!pick.type || row.amount_type === pick.type) && (!pick.state || row.status === pick.state);
 }
 
-function mInitials(name) { return (name || "?").trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase(); }
 function mWhen(stamp) { return `${dcDayText(stamp).replace(/ \d{4}$/, "")}, ${stamp.slice(11, 16)}`; }
 function mDetail(pairs) { return pairs.filter(([, value]) => value).map(([name, value]) => `<dt>${name}</dt><dd>${hrEsc(String(value))}</dd>`).join(""); }
-function mActs(kind, row, canEdit, canDelete) {
+function mCanEdit(kind, row) {
+  if (kind === "cx") return (row.editable || isAdmin()) && eeeCan("ops.cash_collection", "e");
+  return (row.status === "open" || isAdmin()) && eeeCan(DC_RIGHTS[_dc.section] || "ops.debit_credit", "e");
+}
+function mCanDelete(kind, row) {
+  if (kind === "cx") return eeeCan("ops.cash_collection", "d");
+  return (row.status === "open" || isAdmin()) && eeeCan(DC_RIGHTS[_dc.section] || "ops.debit_credit", "d");
+}
+// View, Edit and Delete on a card (the user, 16 Dec 2026: "with delete edit view option"), each by its right.
+function mActs(kind, row) {
   const what = `${row.driver_name || "this entry"}`;
-  return `<div class="m-acts">${canEdit ? `<button type="button" class="m-act" onclick="mEdit('${kind}', this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Edit the entry of ${hrEsc(what)}">${mSvg("edit")}</button>` : ""}${
-    canDelete ? `<button type="button" class="m-act del" onclick="mDelete('${kind}', this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Delete the entry of ${hrEsc(what)}">${mSvg("bin")}</button>` : ""}</div>`;
+  return `<div class="m-acts"><button type="button" class="m-act" onclick="mShow('${kind}', this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="View the entry of ${hrEsc(what)}">${mSvg("view")}</button>${
+    mCanEdit(kind, row) ? `<button type="button" class="m-act" onclick="mEdit('${kind}', this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Edit the entry of ${hrEsc(what)}">${mSvg("edit")}</button>` : ""}${
+    mCanDelete(kind, row) ? `<button type="button" class="m-act del" onclick="mDelete('${kind}', this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Delete the entry of ${hrEsc(what)}">${mSvg("bin")}</button>` : ""}</div>`;
 }
 
-// The picture box of a card: the small picture of its first photo, "PDF" for a document, the driver's
-// initials when nothing is kept here. Tapping it opens the photos.
+// The driver's own photo, from his file in HR -> Driver Hiring, else his initials (eee_faces.js).
+function mPhotoId(kind, row) {
+  const drivers = (kind === "cx" ? _cx.lookups : _dc.lookups)?.drivers || [];
+  const driver = drivers.find(found => found.id === row.driver_id);
+  return driver ? driver.photo : null;
+}
+
+// The left of a card: the driver's face (the user, 16 Dec 2026: "driver image should be visible in extreme
+// left instead of initials"), with a count of the documents kept. Tapping it opens the entry.
 function mPicture(kind, row, files) {
-  const shown = files.find(file => file.thumb);
-  if (!files.length) return `<span class="m-pic" aria-hidden="true">${hrEsc(mInitials(row.driver_name))}</span>`;
-  const inner = shown ? `<img alt="" data-thumb="${hrEsc(shown.thumb)}" />` : "PDF";
-  return `<button type="button" class="m-pic${shown ? "" : " doc"}" onclick="mView('${kind}', this.dataset.id)" data-id="${hrEsc(row.id)}"
-    aria-label="Open the ${files.length > 1 ? "photos" : "photo"} of ${hrEsc(row.driver_name)}">${inner}${files.length > 1 ? `<small>${files.length}</small>` : ""}</button>`;
+  return `<button type="button" class="m-pic" onclick="mShow('${kind}', this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Open the entry of ${hrEsc(row.driver_name)}">${
+    driverFace(row.driver_name, mPhotoId(kind, row), "lg")}${files.length ? `<small>${files.length}</small>` : ""}</button>`;
 }
 
 // The photos of a row as { name, label, thumb (address of the small picture, "" for a PDF), full (address) }.
@@ -262,65 +296,166 @@ function mFiles(kind, row) {
     full: `${DC_API}/${row.id}/evidence?inline=true` }];
 }
 
+// The details of an entry, for the panel (mShow).
+function mPairs(kind, row) {
+  const by = row.entered_by + (row.source === "appsheet" ? " (AppSheet)" : "");
+  if (kind === "cx") {
+    return [["Driver", row.driver_name], ["Driver ID", row.driver_id], ["Client", row.client || "Several"], ["When", mWhen(row.collected_at)], ["Branch", row.branch],
+      ["Cash", row.cash ? hrMoney(row.cash) : ""], ["Online", row.online ? hrMoney(row.online) : ""], ["Order ID", row.order_ids], ["Vehicle", row.vehicle_no],
+      ["Parking/Toll", row.parking_toll ? hrMoney(row.parking_toll) : ""], ["Misc. expense", row.misc_expense ? hrMoney(row.misc_expense) : ""],
+      ["Remarks", row.remarks], ["Entered by", by]];
+  }
+  return [["Driver", row.driver_name], ["Driver ID", row.driver_id], ["What for", row.reason], [row.amount_type, hrMoney(row.amount)], ["Sub type", row.sub_type],
+    ["When", mWhen(row.entry_at)], ["Branch", row.branch], ["In the salary", dcSalaryText(row)], ["Debit month", row.debit_month ? dcMonthText(row.debit_month) : ""],
+    ["Advance given", row.advance_date ? dcDayText(row.advance_date) : ""], ["Remarks", row.remarks], ["Entered by", by]];
+}
+
 function mCashCard(row) {
   const files = mFiles("cx", row), expenses = row.parking_toll + row.misc_expense;
   const parts = [row.cash ? `Cash ${hrMoney(row.cash)}` : "", row.online ? `Online ${hrMoney(row.online)}` : "", expenses ? `Expenses ${hrMoney(expenses)}` : ""].filter(Boolean);
   const tags = [row.issues.length ? '<span class="m-tag warn">Not in the driver master</span>' : "",
     !files.length && row.in_appsheet ? '<span class="m-tag">Photos in AppSheet</span>' : ""].join("");
   return `<article class="m-card${row.issues.length ? " flag" : ""}">${mPicture("cx", row, files)}
-    <div class="m-main" onclick="this.parentNode.classList.toggle('open')">
+    <div class="m-main" onclick="mShow('cx', this.dataset.id)" data-id="${hrEsc(row.id)}">
       <div class="m-top"><span class="m-name">${hrEsc(row.driver_name || row.driver_id)}</span><span class="m-amt">${hrMoney(row.cash + row.online)}</span></div>
       <div class="m-line">${hrEsc([row.client || "–", mWhen(row.collected_at), row.branch].filter(Boolean).join(" · "))}</div>
       <div class="m-line">${hrEsc(parts.join(" · ") || "–")}</div></div>
-    <div class="m-foot"><div class="m-tags">${tags}</div>${mActs("cx", row, (row.editable || isAdmin()) && eeeCan("ops.cash_collection", "e"), eeeCan("ops.cash_collection", "d"))}</div>
-    <dl class="m-more">${mDetail([["Driver ID", row.driver_id], ["Order ID", row.order_ids], ["Vehicle", row.vehicle_no], ["Parking/Toll", row.parking_toll ? hrMoney(row.parking_toll) : ""],
-      ["Misc. expense", row.misc_expense ? hrMoney(row.misc_expense) : ""], ["Remarks", row.remarks], ["Entered by", row.entered_by + (row.source === "appsheet" ? " (AppSheet)" : "")]])}</dl></article>`;
+    <div class="m-foot"><div class="m-tags">${tags}</div>${mActs("cx", row)}</div></article>`;
 }
 
 function mEntryCard(row) {
-  const files = mFiles("dc", row), page = DC_RIGHTS[_dc.section] || "ops.debit_credit", open = row.status === "open";
+  const files = mFiles("dc", row);
   const credit = row.amount_type === "Credit", state = dcSalaryText(row);
   const tags = [`<span class="m-tag ${row.status === "settled" ? "ok" : row.status === "recoverable" ? "bad" : ""}">${hrEsc(state)}</span>`,
     row.issues.length ? '<span class="m-tag warn">Not in the driver master</span>' : "",
     !files.length && row.in_appsheet ? '<span class="m-tag">Photo in AppSheet</span>' : ""].join("");
   return `<article class="m-card${row.issues.length ? " flag" : ""}">${mPicture("dc", row, files)}
-    <div class="m-main" onclick="this.parentNode.classList.toggle('open')">
+    <div class="m-main" onclick="mShow('dc', this.dataset.id)" data-id="${hrEsc(row.id)}">
       <div class="m-top"><span class="m-name">${hrEsc(row.driver_name || row.driver_id)}</span><span class="m-amt ${credit ? "credit" : "debit"}">${hrMoney(dcSigned(row))}</span></div>
       <div class="m-line">${hrEsc(row.reason)}</div>
       <div class="m-line">${hrEsc([row.amount_type, mWhen(row.entry_at), row.branch].filter(Boolean).join(" · "))}</div></div>
-    <div class="m-foot"><div class="m-tags">${tags}</div>${mActs("dc", row, (open || isAdmin()) && eeeCan(page, "e"), (open || isAdmin()) && eeeCan(page, "d"))}</div>
-    <dl class="m-more">${mDetail([["Driver ID", row.driver_id], ["Sub type", row.sub_type], ["Debit month", row.debit_month ? dcMonthText(row.debit_month) : ""],
-      ["Advance given", row.advance_date ? dcDayText(row.advance_date) : ""], ["Remarks", row.remarks], ["Entered by", row.entered_by + (row.source === "appsheet" ? " (AppSheet)" : "")]])}</dl></article>`;
+    <div class="m-foot"><div class="m-tags">${tags}</div>${mActs("dc", row)}</div></article>`;
+}
+
+// The dashboard above the cards (the user, 16 Dec 2026): the figures of the period and filters chosen.
+function mDash(kind, list) {
+  const add = pick => list.reduce((sum, row) => sum + pick(row), 0);
+  let cards;
+  if (kind === "cx") {
+    const cash = add(row => row.cash), online = add(row => row.online), expenses = add(row => row.parking_toll + row.misc_expense);
+    cards = [["lead", "Collected", hrMoney(cash + online), `${list.length.toLocaleString("en-IN")} collection${list.length === 1 ? "" : "s"}`],
+      ["", "Cash", hrMoney(cash), ""], ["", "Online", hrMoney(online), ""], ["", "Expenses", hrMoney(expenses), "parking, toll, other"]];
+  } else if (_dc.section === "cash") {
+    const open = list.filter(row => row.status === "open");
+    cards = [["lead", "Pending", hrMoney(add(row => row.status === "open" ? dcSigned(row) : 0)), `${open.length} open entr${open.length === 1 ? "y" : "ies"}`],
+      ["", "Debited", hrMoney(add(row => row.status === "settled" ? dcSigned(row) : 0)), "by a submitted salary"],
+      ["", "Recoverable", hrMoney(add(row => row.status === "recoverable" ? dcSigned(row) : 0)), ""], ["", "Entries", String(list.length), ""]];
+  } else {
+    const debits = add(row => row.amount_type === "Credit" ? 0 : row.amount), credits = add(row => row.amount_type === "Credit" ? row.amount : 0);
+    cards = [["lead", "Debits", hrMoney(debits), `${list.length.toLocaleString("en-IN")} entr${list.length === 1 ? "y" : "ies"}`], ["", "Credits", hrMoney(credits), ""],
+      ["", "Not taken yet", hrMoney(add(row => row.status === "open" && row.amount_type !== "Credit" ? row.amount : 0)), "open debits"],
+      ["", "Recoverable", hrMoney(add(row => row.status === "recoverable" && row.amount_type !== "Credit" ? row.amount : 0)), ""]];
+  }
+  return `<div class="m-dash">${cards.map(([tone, label, value, note]) => `<div class="m-dcard ${tone}"><span>${hrEsc(label)}</span><b>${value}</b>${note ? `<small>${hrEsc(note)}</small>` : ""}</div>`).join("")}</div>`;
+}
+
+// What the loaded month is called, for the dashboard's line.
+function mPeriodText(kind) {
+  const period = _m.period[kind];
+  if (period === "today") return "Today";
+  if (period === "yesterday") return "Yesterday";
+  if (period === "all") return "All time";
+  const year = $(kind === "cx" ? "#cxYear" : "#dcYear").value, month = $(kind === "cx" ? "#cxMonth" : "#dcMonth").value;
+  return year ? (month ? `${DC_MONTHS[Number(month) - 1]} ${year}` : year) : "All time";
 }
 
 // cxRender and dcRender end here with the rows every filter of the page lets through, the newest first.
 // ``more``: the same list again (Show more, a choice in the filter sheet), so the count shown is kept.
 function mCards(kind, rows, more = false) {
   if (!_m.on) return;
+  // A Debit Credit page lists its years only once its rows are in: the lit chip's month is applied then, once.
+  if (kind === "dc" && !more && mPeriodBoxes(kind, _m.period[kind])) { dcFilter(); return; }
   _m.rows[kind] = rows;
   if (!more) _m.shown[kind] = M_STEP;
   mSync();
   const list = rows.filter(row => mPasses(kind, row)), shown = list.slice(0, _m.shown[kind]);
-  // Collections add up; debits and credits are two sums, never one (Cash Pending shows its balance: + owed, - handed in beyond).
-  const add = pick => list.reduce((sum, row) => sum + pick(row), 0);
-  const plain = kind === "dc" && _dc.section !== "cash";
-  const credits = plain ? add(row => row.amount_type === "Credit" ? row.amount : 0) : 0;
-  const total = kind === "cx" ? add(row => row.cash + row.online) : plain ? add(row => row.amount_type === "Credit" ? 0 : row.amount) : add(dcSigned);
-  const sums = `${plain && !_dc.section ? "Debits " : ""}${hrMoney(total)}${credits ? `<small>Credits ${hrMoney(credits)}</small>` : ""}`;
-  const word = kind === "cx" ? "collection" : "entr";
-  const count = `${list.length.toLocaleString("en-IN")} ${word}${kind === "cx" ? (list.length === 1 ? "" : "s") : (list.length === 1 ? "y" : "ies")}`;
-  const period = kind === "cx" ? cxPeriodText() : "";
+  const periods = `<div class="m-periods">${M_PERIODS.map(([key, label]) => `<button type="button" class="${_m.period[kind] === key ? "on" : ""}" onclick="mPeriodPick('${kind}', '${key}')">${label}</button>`).join("")}</div>`;
   const chips = Object.entries(_m.pick[kind]).filter(([, value]) => value).map(([key, value]) =>
     `<span class="m-chip">${hrEsc(value === "open" ? "Not taken yet" : value === "settled" ? "Taken" : value === "recoverable" ? "Recoverable" : value)}<button type="button" onclick="mPick('${key}', ''); mSheetClose()" aria-label="Remove this filter">✕</button></span>`).join("");
-  const empty = kind === "cx" ? `No cash collection ${period ? "in " + period : ""} matches. Tap + to add one.` : "No entry matches.";
-  $(`#${kind}Mobile`).innerHTML = `<div class="m-sum"><span>${count}${period ? " · " + hrEsc(period) : ""}</span><b>${sums}</b></div>
+  const empty = kind === "cx" ? `No cash collection ${mPeriodText(kind).toLowerCase()}. Tap + to add one.` : `No entry ${mPeriodText(kind).toLowerCase()}.`;
+  $(`#${kind}Mobile`).innerHTML = `${periods}${mDash(kind, list)}
+    <div class="m-sum"><span>${hrEsc(mPeriodText(kind))}</span><b>${list.length.toLocaleString("en-IN")} of ${rows.length.toLocaleString("en-IN")} loaded</b></div>
     ${chips ? `<div class="m-chips">${chips}</div>` : ""}
     ${shown.map(kind === "cx" ? mCashCard : mEntryCard).join("") || `<div class="m-empty">${hrEsc(empty)}</div>`}
     ${list.length > shown.length ? `<button type="button" class="m-morebtn" onclick="mMore('${kind}')">Show ${Math.min(M_STEP, list.length - shown.length)} more of ${(list.length - shown.length).toLocaleString("en-IN")}</button>` : ""}`;
   mWatchPictures($(`#${kind}Mobile`));
+  facesWatch($(`#${kind}Mobile`));
+}
+
+// A period chip: the month it needs is loaded (Cash Collection loads a month at a time; a Debit Credit page
+// has every row and filters), then the day it keeps, if one, is applied in mPasses.
+function mPeriodBoxes(kind, period) {
+  if (!period) return false;
+  const today = dcToday();
+  let year = today.slice(0, 4), month = today.slice(5, 7);
+  if (period === "yesterday") { const day = new Date(`${today}T00:00:00`); day.setDate(day.getDate() - 1); year = String(day.getFullYear()); month = String(day.getMonth() + 1).padStart(2, "0"); }
+  if (period === "last") { const day = new Date(`${today.slice(0, 7)}-01T00:00:00`); day.setMonth(day.getMonth() - 1); year = String(day.getFullYear()); month = String(day.getMonth() + 1).padStart(2, "0"); }
+  if (period === "all") { year = ""; month = ""; }
+  const yearBox = $(kind === "cx" ? "#cxYear" : "#dcYear"), monthBox = $(kind === "cx" ? "#cxMonth" : "#dcMonth");
+  const changed = yearBox.value !== year || monthBox.value !== month;
+  yearBox.value = year;
+  monthBox.value = month;
+  // A select with no option for that year (the Debit Credit page lists the years its rows have) keeps its old
+  // value: then nothing changed, and the caller must not ask again.
+  return changed && yearBox.value === year && monthBox.value === month;
+}
+
+function mPeriodPick(kind, period) {
+  _m.period[kind] = period;
+  const changed = mPeriodBoxes(kind, period);
+  if (kind === "cx") { if (changed) cxLoad(); else mAgain(); } else dcFilter();
 }
 
 function mMore(kind) { _m.shown[kind] += M_STEP; mCards(kind, _m.rows[kind], true); }
+
+// ---- an entry on its own: the details, the documents, Edit and Delete (the user, 16 Dec 2026) ----
+
+function mShow(kind, id) {
+  const row = (kind === "cx" ? _cx.rows : _dc.rows).find(found => found.id === id);
+  if (!row) return;
+  _m.detail = { kind, id };
+  const files = mFiles(kind, row), amount = kind === "cx" ? hrMoney(row.cash + row.online) : hrMoney(dcSigned(row));
+  $("#mDetailTitle").textContent = kind === "cx" ? "Cash collection" : (row.reason || row.amount_type);
+  $("#mDetailBody").innerHTML = `<div class="m-dhead">${driverFace(row.driver_name, mPhotoId(kind, row), "lg")}
+      <div><b>${hrEsc(row.driver_name || row.driver_id)}</b><span>${hrEsc(kind === "cx" ? [row.client || "Several", mWhen(row.collected_at)].join(" · ") : [row.amount_type, mWhen(row.entry_at)].join(" · "))}</span></div>
+      <b class="m-damt${kind === "dc" ? (row.amount_type === "Credit" ? " credit" : " debit") : ""}">${amount}</b></div>
+    <h3>Documents</h3>
+    ${files.length ? `<div class="m-docs">${files.map((file, i) => `<button type="button" class="m-doc${file.thumb ? "" : " pdf"}" onclick="mView('${kind}', '${hrEsc(id)}', ${i})" aria-label="Open ${hrEsc(file.label)}">${
+      file.thumb ? `<img alt="" data-thumb="${hrEsc(file.thumb)}" />` : "PDF"}<span>${hrEsc(file.label)}</span></button>`).join("")}</div>`
+      : `<p class="m-dnone">${row.in_appsheet ? "The document is still in AppSheet." : "No document attached."}</p>`}
+    <h3>Details</h3>
+    <dl class="m-dfacts">${mDetail(mPairs(kind, row))}</dl>
+    <div class="m-dacts">${mCanEdit(kind, row) ? `<button type="button" class="btn" onclick="mDetailClose(); mEdit('${kind}', '${hrEsc(id)}')">${mSvg("edit")} Edit</button>` : ""}${
+      mCanDelete(kind, row) ? `<button type="button" class="btn secondary del" onclick="mDetailDelete()">${mSvg("bin")} Delete</button>` : ""}</div>`;
+  $("#mDetail").classList.add("open");
+  $("#mDetail").scrollTop = 0;
+  mWatchPictures($("#mDetailBody"));
+  facesWatch($("#mDetailBody"));
+}
+
+function mDetailClose() {
+  _m.detail = null;
+  $("#mDetail").classList.remove("open");
+  $("#mDetailBody").innerHTML = "";
+}
+
+async function mDetailDelete() {
+  const detail = _m.detail;
+  if (!detail) return;
+  await mDelete(detail.kind, detail.id);
+  const still = (detail.kind === "cx" ? _cx.rows : _dc.rows).some(row => row.id === detail.id);
+  if (!still) mDetailClose();
+}
 
 function mEdit(kind, id) { if (kind === "cx") cxOpen(id); else dcOpen(id); }
 
@@ -382,12 +517,12 @@ function mWatchPictures(box) {
   images.forEach(image => mWatchPictures.observer.observe(image));
 }
 
-function mView(kind, id) {
+function mView(kind, id, at = 0) {
   const row = (kind === "cx" ? _cx.rows : _dc.rows).find(found => found.id === id);
   if (!row) return;
-  _m.viewer = { files: mFiles(kind, row), at: 0, who: row.driver_name };
+  _m.viewer = { files: mFiles(kind, row), at, who: row.driver_name };
   $("#mViewer").classList.add("open");
-  mViewerShow(0);
+  mViewerShow(at);
 }
 
 async function mViewerShow(at) {
