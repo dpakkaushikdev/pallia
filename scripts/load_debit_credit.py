@@ -96,14 +96,21 @@ def read_rows(path: str, drivers: list[DriverRow]) -> tuple[list[dict], list[str
             problems.append(f"{source_id}: left out, a minus amount {amount:,.0f} on {day:%d %b %Y} (a wrong entry is removed, not undone with a minus one)")
             continue
         code = _text(row.get("Name"), 10)
-        truein_id, name = _driver(_text(row.get("Driver"), 40), sheet_drivers, by_code, by_id)
+        ref, dispatcher = _text(row.get("Driver"), 40), _text(row.get("Dispatcher Name"), 120)
+        # Since 12 Dec 2026 some rows come with the two columns swapped: the dispatcher's e-mail under Driver and
+        # the driver's key under Dispatcher Name (the user, 16 Dec 2026, on cards reading "AppSheet driver
+        # bookings.ncr@eeetaxi.com"). When the key under Dispatcher Name is a driver AppSheet knows, it is the driver.
+        if "@" in ref and dispatcher and (dispatcher in sheet_drivers or dispatcher in by_code):
+            ref, dispatcher = dispatcher, ref
+            problems.append(f"{source_id}: Driver and Dispatcher Name were swapped; read the driver as {ref}")
+        truein_id, name = _driver(ref, sheet_drivers, by_code, by_id)
         found.append({
             "source_id": source_id, "entry_at": datetime.combine(day, clock if isinstance(clock, time) else time.min),
-            "branch": _text(row.get("Branch"), 40), "driver_id": truein_id, "driver_code": _text(row.get("Driver"), 40) or None,
+            "branch": _text(row.get("Branch"), 40), "driver_id": truein_id, "driver_code": ref or None,
             "driver_name": name, "amount_type": row["Amount Type"], "sub_type": _text(row.get("Sub Type"), 10),
             "reason_code": code or None, "reason": _text(row.get("Name1"), 80) or names.get(code, "") or "Not named",
             "amount": round(amount), "advance_date": advance.date() if isinstance(advance, datetime) else None,
-            "remarks": _text(remarks, 500), "entered_by_name": _text(row.get("Select Name") or row.get("Dispatcher Name"), 120),
+            "remarks": _text(remarks, 500), "entered_by_name": _text(row.get("Select Name") or dispatcher, 120),
             "source_evidence": _text(evidence, 255) or None,
         })
     return found, problems
