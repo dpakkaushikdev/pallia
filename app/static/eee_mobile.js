@@ -254,6 +254,9 @@ function mPasses(kind, row) {
 }
 
 function mWhen(stamp) { return `${dcDayText(stamp).replace(/ \d{4}$/, "")}, ${stamp.slice(11, 16)}`; }
+// A collection's figure everywhere on the phone: cash, online and the expenses together (the user, 16 Dec 2026:
+// "the amount shown outside should be the combined sum of all entries, any cash + any online + any expenses").
+function mCashTotal(row) { return row.cash + row.online + row.parking_toll + row.misc_expense; }
 function mDetail(pairs) { return pairs.filter(([, value]) => value).map(([name, value]) => `<dt>${name}</dt><dd>${hrEsc(String(value))}</dd>`).join(""); }
 function mCanEdit(kind, row) {
   if (kind === "cx") return (row.editable || isAdmin()) && eeeCan("ops.cash_collection", "e");
@@ -317,7 +320,7 @@ function mCashCard(row) {
     !files.length && row.in_appsheet ? '<span class="m-tag">Photos in AppSheet</span>' : ""].join("");
   return `<article class="m-card${row.issues.length ? " flag" : ""}">${mPicture("cx", row, files)}
     <div class="m-main" onclick="mShow('cx', this.dataset.id)" data-id="${hrEsc(row.id)}">
-      <div class="m-top"><span class="m-name">${hrEsc(row.driver_name || row.driver_id)}</span><span class="m-amt">${hrMoney(row.cash + row.online)}</span></div>
+      <div class="m-top"><span class="m-name">${hrEsc(row.driver_name || row.driver_id)}</span><span class="m-amt">${hrMoney(mCashTotal(row))}</span></div>
       <div class="m-line">${hrEsc([row.client || "–", mWhen(row.collected_at), row.branch].filter(Boolean).join(" · "))}</div>
       <div class="m-line">${hrEsc(parts.join(" · ") || "–")}</div></div>
     <div class="m-foot"><div class="m-tags">${tags}</div>${mActs("cx", row)}</div></article>`;
@@ -343,7 +346,7 @@ function mDash(kind, list) {
   let cards;
   if (kind === "cx") {
     const cash = add(row => row.cash), online = add(row => row.online), expenses = add(row => row.parking_toll + row.misc_expense);
-    cards = [["lead", "Collected", hrMoney(cash + online), `${list.length.toLocaleString("en-IN")} collection${list.length === 1 ? "" : "s"}`],
+    cards = [["lead", "Total", hrMoney(cash + online + expenses), `${list.length.toLocaleString("en-IN")} collection${list.length === 1 ? "" : "s"} · cash, online and expenses`],
       ["", "Cash", hrMoney(cash), ""], ["", "Online", hrMoney(online), ""], ["", "Expenses", hrMoney(expenses), "parking, toll, other"]];
   } else if (_dc.section === "cash") {
     const open = list.filter(row => row.status === "open");
@@ -424,7 +427,7 @@ function mShow(kind, id) {
   const row = (kind === "cx" ? _cx.rows : _dc.rows).find(found => found.id === id);
   if (!row) return;
   _m.detail = { kind, id };
-  const files = mFiles(kind, row), amount = kind === "cx" ? hrMoney(row.cash + row.online) : hrMoney(dcSigned(row));
+  const files = mFiles(kind, row), amount = kind === "cx" ? hrMoney(mCashTotal(row)) : hrMoney(dcSigned(row));
   $("#mDetailTitle").textContent = kind === "cx" ? "Cash collection" : (row.reason || row.amount_type);
   $("#mDetailBody").innerHTML = `<div class="m-dhead">${driverFace(row.driver_name, mPhotoId(kind, row), "lg")}
       <div><b>${hrEsc(row.driver_name || row.driver_id)}</b><span>${hrEsc(kind === "cx" ? [row.client || "Several", mWhen(row.collected_at)].join(" · ") : [row.amount_type, mWhen(row.entry_at)].join(" · "))}</span></div>
@@ -462,7 +465,7 @@ function mEdit(kind, id) { if (kind === "cx") cxOpen(id); else dcOpen(id); }
 async function mDelete(kind, id) {
   const cx = kind === "cx", row = (cx ? _cx.rows : _dc.rows).find(found => found.id === id);
   if (!row) return;
-  const what = cx ? `collection of ${hrMoney(row.cash + row.online)} from ${row.driver_name}` : `${row.amount_type.toLowerCase()} of ${hrMoney(row.amount)} against ${row.driver_name}`;
+  const what = cx ? `collection of ${hrMoney(mCashTotal(row))} from ${row.driver_name}` : `${row.amount_type.toLowerCase()} of ${hrMoney(row.amount)} against ${row.driver_name}`;
   if (!window.confirm(`Remove this ${what}? This cannot be undone.`)) return;
   try {
     await api(`${cx ? CX_API : DC_API}/${id}`, { method: "DELETE" });

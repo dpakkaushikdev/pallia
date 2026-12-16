@@ -549,7 +549,7 @@ function dcOpen(id) {
   ["#dcCamera", "#dcUpload"].forEach(input => { $(input).value = ""; });
   $("#dcPreview").classList.add("hidden");
   dcEvidenceText();
-  $("#dcDelete").classList.toggle("hidden", !row || !eeeCan(DC_RIGHTS[_dc.section] || "ops.debit_credit", "d"));
+  // No Remove in the form (the user, 16 Dec 2026): Delete is on the row and the card. Cancel keeps the entry as it was.
   // A Debited, Credited or Recoverable entry opens for an admin only (the user, 16 Dec 2026): say what that means.
   $("#dcFormMessage").textContent = row && row.status !== "open"
     ? `This entry is ${dcSalaryText(row).toLowerCase()}${row.status === "settled" ? " in a submitted salary" : ""}. As an admin you can still change or remove it; the salary sheet already kept does not change.` : "";

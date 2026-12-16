@@ -269,7 +269,7 @@ function cxOpen(id) {
   cxFileText("online");
   cxFileText("expense");
   cxRequired();
-  $("#cxDelete").classList.toggle("hidden", !row || !eeeCan("ops.cash_collection", "d"));
+  // No Remove in the form (the user, 16 Dec 2026): Delete is on the row and the card. Cancel keeps the collection as it was.
   // An AppSheet row with money on several clients opens for an admin only (the user, 16 Dec 2026): saving keeps one client.
   const several = row && !row.editable ? Object.entries(row.money).filter(([, m]) => m.cash || m.online).map(([name, m]) => `${name} ${hrMoney(m.cash + m.online)}`).join(", ") : "";
   $("#cxFormMessage").textContent = several ? `This AppSheet row has money on several clients (${several}). Saving keeps only the client chosen here and clears the others; delete it instead if it should go.` : "";
@@ -364,7 +364,7 @@ async function cxRemove() {
 // Delete from the row itself, as the phone's bin does (the user, 16 Dec 2026: the web view had no Delete outside the form).
 async function cxRemoveRow(id) {
   const row = _cx.rows.find(found => found.id === id);
-  if (!row || !window.confirm(`Remove this collection of ${hrMoney(row.cash + row.online)} from ${row.driver_name}? This cannot be undone.`)) return;
+  if (!row || !window.confirm(`Remove this collection of ${hrMoney(row.cash + row.online + row.parking_toll + row.misc_expense)} from ${row.driver_name}? This cannot be undone.`)) return;
   try {
     await api(`${CX_API}/${id}`, { method: "DELETE" });
     await cxLoad();
