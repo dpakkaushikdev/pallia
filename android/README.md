@@ -43,9 +43,11 @@ site. Only what Android hands to the app itself is declared in the APK, and `bui
 
 **Not declared, on purpose:**
 
-- **The camera.** Photos are taken with Chrome's file-and-camera picker, which needs nothing from the app. An
-  app that *declares* the camera permission must also hold it, or the camera app refuses the request, so
-  declaring it would break the photos that work today.
+- **The camera.** The camera works: a page's "Take photo" opens Chrome's file-and-camera picker, and because
+  Chrome renders the page it is Chrome that starts the camera, under the permission the phone already gave
+  Chrome. Declaring the camera here would change nothing, since this app never opens the camera itself; it
+  would only put a Camera line in the app's permissions that is never used. The same holds for a live camera
+  or the microphone in a page later: Chrome asks, Chrome's permission answers.
 - **Background location** ("Allow all the time"). This app is the website, and a website stops when the app is
   closed. Following a driver with the app shut needs a different, native app, not a new permission here.
 

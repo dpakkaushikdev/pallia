@@ -141,8 +141,9 @@ if (!await updateProject(true, null, prompt, ANDROID_DIR, manifestFile)) {
 // open) need no new APK.
 //
 // Deliberately NOT here:
-//   * the camera. Photos are taken with Chrome's file-and-camera picker. An app that declares the camera
-//     permission must also hold it, or the camera app refuses the request: declaring it would break photos.
+//   * the camera, which works all the same: "Take photo" opens Chrome's file-and-camera picker, and Chrome,
+//     which renders the page, starts the camera under its own permission. This app never opens the camera,
+//     so declaring it would change nothing and only show a Camera line that is never used.
 //   * background location ("all the time"). A Trusted Web Activity is the website, and a website does not
 //     run once the app is closed. Tracking a driver with the app shut needs a different, native app.
 const ANDROID_MANIFEST = path.join(ANDROID_DIR, "app", "src", "main", "AndroidManifest.xml");
