@@ -775,6 +775,12 @@
     #dvPane {max-width:720px;}
     .dv-nav {display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px;}
     .dv-nav .mis-chip.on {color:#fff;background:var(--accent);border-color:var(--accent);}
+    /* User Rights: one user type at a time, with how many are in each (urDraw) */
+    .ur-chips {display:flex;gap:6px;flex-wrap:wrap;padding:0 16px 8px;}
+    .ur-chips .mis-chip.on {color:#fff;background:var(--accent);border-color:var(--accent);}
+    .ur-chips .mis-chip b {font-weight:700;margin-left:4px;}
+    .ur-search {padding:0 16px 12px;}
+    .ur-search input {width:100%;max-width:320px;}
     .dv-card {display:block;width:100%;text-align:left;padding:12px 14px;margin:0 0 10px;border:1px solid var(--border);border-radius:12px;background:var(--panel);font:inherit;color:var(--text);}
     .dv-card.dv-click {cursor:pointer;}
     .dv-card.dv-click:hover {border-color:var(--accent);}
@@ -2704,7 +2710,10 @@
 
       <div class="card" style="padding:0;overflow:hidden;">
         <div class="card-title" style="padding:14px 16px 0;">Users and their rights</div>
-        <p class="meta" style="padding:2px 16px 10px;">Each user has the rights of their type. Edit gives one user more than the type, for that user alone.</p>
+        <p class="meta" style="padding:2px 16px 8px;">Each user has the rights of their type. Edit gives one user more than the type, for that user alone.</p>
+        <!-- One type at a time: the drivers alone are over a hundred, and a single list of everyone cannot be read. -->
+        <div class="ur-chips" id="urChips"></div>
+        <div class="ur-search"><input type="search" id="urSearch" placeholder="Search a name or an e-mail" oninput="urDraw()" autocomplete="off" /></div>
         <table class="data-table">
           <thead><tr><th>User</th><th>User type</th><th>More than the type</th><th>Actions</th></tr></thead>
           <tbody id="urUsers"></tbody>
@@ -4350,7 +4359,33 @@ async function urLoad() {
       <td>${utRightsText(g.rights)}</td><td class="num">${g.users}</td>
       <td style="white-space:nowrap;"><button type="button" class="btn secondary xs" onclick="utEdit(this.dataset.id)" data-id="${rcEsc(g.id)}">Edit rights</button>
         <button type="button" class="btn secondary xs" onclick="utRemove(this.dataset.id)" data-id="${rcEsc(g.id)}" ${g.users ? 'disabled title="Users are of this type: move them to another type first"' : ""}>Delete</button></td></tr>`).join("");
-  $("#urUsers").innerHTML = _urUsers.map(u => {
+  if (_urPick === null) _urPick = urFirstPick();
+  urDraw();
+}
+
+// Which user type the list starts on. The drivers are over a hundred and all alike, so the page opens on the
+// people whose rights are actually kept here; Dispatcher is the user's choice (15 Dec 2026). One tap changes it.
+const UR_FIRST_PICK = "Dispatcher";
+let _urPick = null;
+function urTypeOf(user) { return user.role === "admin" ? "admin" : user.group_id ? `g:${user.group_id}` : "none"; }
+function urFirstPick() {
+  const wanted = _umGroups.find(g => g.name.trim().toLowerCase() === UR_FIRST_PICK.toLowerCase());
+  if (wanted && _urUsers.some(u => urTypeOf(u) === `g:${wanted.id}`)) return `g:${wanted.id}`;
+  return "all";
+}
+function urPick(key) { _urPick = key; urDraw(); }
+
+function urDraw() {
+  const search = ($("#urSearch").value || "").trim().toLowerCase();
+  const count = key => _urUsers.filter(u => urTypeOf(u) === key).length;
+  const chips = [["all", "All users", _urUsers.length], ["admin", "Admin", count("admin")],
+    ..._umGroups.map(g => [`g:${g.id}`, g.name, count(`g:${g.id}`)]), ["none", "No type", count("none")]];
+  $("#urChips").innerHTML = chips.filter(([key, , n]) => n || key === _urPick || key === "all")
+    .map(([key, label, n]) => `<button type="button" class="mis-chip${key === _urPick ? " on" : ""}" onclick="urPick(this.dataset.key)" data-key="${rcEsc(key)}">${rcEsc(label)}<b>${n}</b></button>`).join("");
+  // A search looks through everyone: a name is quicker to type than hunting for the right type first.
+  const shown = _urUsers.filter(u => (search ? true : _urPick === "all" || urTypeOf(u) === _urPick)
+    && (!search || `${u.full_name || ""} ${u.email}`.toLowerCase().includes(search)));
+  $("#urUsers").innerHTML = shown.map(u => {
     const more = Object.entries(u.group_id ? (u.extra || {}) : {}).map(([key, acts]) => {
       const page = EEE_PAGES.find(([k]) => k === key);
       return page ? `<span class="badge" style="text-transform:none;">${rcEsc(page[2])}: ${[...acts].map(a => UR_ACTS[a]).join(", ")}</span>` : "";
@@ -4360,7 +4395,7 @@ async function urLoad() {
     return `<tr${u.is_active ? "" : ' style="opacity:.55;"'}><td><b>${rcEsc(u.full_name || u.email.split("@")[0])}</b><span class="hr-sub">${rcEsc(u.email)}${u.is_active ? "" : " (switched off)"}</span></td>
       <td>${type}</td><td>${more || '<span class="meta">–</span>'}</td>
       <td><button type="button" class="btn secondary xs" onclick="urEditUser(this.dataset.id)" data-id="${rcEsc(u.id)}">Edit</button></td></tr>`;
-  }).join("") || '<tr><td colspan="4" class="hr-empty">No EEE-Taxi user yet. Add one on the Users page.</td></tr>';
+  }).join("") || `<tr><td colspan="4" class="hr-empty">${_urUsers.length ? "Nobody here. Try another user type, or search a name." : "No EEE-Taxi user yet. Add one on the Users page."}</td></tr>`;
 }
 function urEditUser(id) {
   const user = _urUsers.find(u => u.id === id);
