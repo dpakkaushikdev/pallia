@@ -9,14 +9,18 @@
 const AK_API = "/api/eee-taxi/assets";
 const AK_LIST_MAX = 300;   // rows drawn at once in a list; the search narrows them
 // kind: the form open ("bill" or "issue"). file: the bill copy chosen. item: the item in its own form (null = new).
-const _ak = { started: false, tab: "stock", body: null, kind: "", file: null, item: null, picked: "" };
+const _ak = { started: false, tab: "stock", body: null, kind: "", file: null, item: null, picked: "", filter: "", primary: null };
 
 const AK_ABOUT = {
-  stock: "Stock starts from the opening count: bills add to it and issues take from it, at the average cost. AppSheet's past bills and issues are kept as history and do not change the stock.",
+  stock: "Stock starts from the opening count: bills add to it and issues take from it, at the average cost. AppSheet's past bills and issues are kept as history and do not change the stock. Tap an item for its movements. Only an admin sets the opening count and changes the item master, from the Manage menu.",
   bills: "Purchase bills: what was bought, from whom, with a photo or PDF of the bill. Each bill adds to the stock.",
   issue: "Uniform and kit given to a driver of the driver master. No more than the stock can go, and each item is costed at its average cost. There are no returns.",
-  debit: "A driver who leaves within six months is debited for his uniform and kit. Pick him to see what he was given, then Debit this kit.",
+  debit: "A driver who leaves within six months is debited for his uniform and kit. Pick him to see what he was given, then Debit this kit; a new debit needs its evidence, a photo or a PDF. It is taken from the salary of its debit month, as a challan is, and is marked Debited when HR submits that salary. If the driver has no pay on that salary, or has left, it is Recoverable.",
 };
+// The primary action of each tab, on the right of the header.
+const AK_PRIMARY = { stock: ["Issue kit", () => akDocOpen("issue")], bills: ["Add bill", () => akDocOpen("bill")],
+  issue: ["Issue kit", () => akDocOpen("issue")], debit: ["New debit", () => dcOpen()] };
+const AK_STOCK_CHIPS = [["", "All"], ["Uniform", "Uniform"], ["Car kit", "Car kit"], ["low", "Low stock"], ["off", "Switched off"]];
 
 function akInit() {
   if (!_ak.started) {
@@ -45,10 +49,23 @@ function akTab(tab) {
   $("#akStock").classList.toggle("hidden", tab !== "stock");
   $("#akBills").classList.toggle("hidden", tab !== "bills");
   $("#akIssues").classList.toggle("hidden", tab !== "issue");
-  $("#akKitBox").classList.toggle("hidden", tab !== "debit" && tab !== "stock");
-  $("#dcPane").classList.toggle("hidden", tab !== "debit");   // the Uniform & Kit debits
-  $("#akAbout").textContent = AK_ABOUT[tab];
+  $("#akKitBox").classList.toggle("hidden", tab !== "debit");   // a leaving driver's kit, where it is debited
+  $("#dcPane").classList.toggle("hidden", tab !== "debit");     // the Uniform & Kit debits (eee_ops.js)
+  $("#akHelp").textContent = AK_ABOUT[tab];
+  $("#akMasterBtn").classList.toggle("hidden", tab !== "debit");   // the Uniform & Kit line of the debit credit master
+  const [label, act] = AK_PRIMARY[tab];
+  $("#akPrimary").textContent = label;
+  $("#akPrimary").classList.toggle("hidden", tab === "debit" ? !eeeCan("ops.uniform_kit", "a") : !eeeCan("ops.uniform_kit", "a"));
+  _ak.primary = act;
   if (_ak.body) akRender();
+}
+
+function akPrimary() { if (_ak.primary) _ak.primary(); }
+
+// Refresh in the Manage menu: the stock, and on the Debit tab the entries list too (eee_ops.js).
+function akRefresh() {
+  akLoad();
+  if (_ak.tab === "debit" && typeof dcLoad === "function") dcLoad();
 }
 
 async function akLoad() {
@@ -73,6 +90,7 @@ function akShow(body) {
   driverPick($("#akKitDriver"), { drivers: () => _ak.kitDrivers, label: dcDriverText, activeOnly: false });   // a leaving driver's kit is looked up here
   $("#akOpeningBtn").classList.toggle("hidden", !isAdmin());
   $("#akItemBtn").classList.toggle("hidden", !isAdmin());
+  $("#akSub").textContent = body.opening ? `Stock counted ${dcDayText(body.opening.date)}` : "No opening count yet: an admin enters it from the Manage menu before any bill or issue";
   akRender();
 }
 
@@ -80,7 +98,7 @@ function akRender() {
   const body = _ak.body;
   if (!body) return;
   akCards();
-  $("#akItems").innerHTML = body.items.map(akItemRow).join("") || '<tr><td colspan="8" class="hr-empty">No items in the master.</td></tr>';
+  akStockList();
   akMoves();
   akBillRows();
   akIssueRows();
@@ -89,31 +107,60 @@ function akRender() {
 
 function akNum(value) { return Number(value).toLocaleString("en-IN"); }
 function akRupees(value) { return `Rs ${Number(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
-
-function akCards() {
-  const body = _ak.body, items = body.items, sum = pick => items.reduce((total, item) => total + pick(item), 0);
-  const low = items.filter(item => item.active && item.low);
-  const fresh = body.docs.filter(doc => !doc.history);
-  const opening = body.opening ? `Counted ${dcDayText(body.opening.date)}` : "Not entered yet: no bill or issue can be saved";
-  $("#akCards").innerHTML = [
-    ["lead", "Stock value", hrMoney(Math.round(sum(item => item.value))), `${akNum(sum(item => Math.max(item.quantity, 0)))} pieces`, opening],
-    ["fare", "Uniform", hrMoney(Math.round(sum(item => item.category === "Uniform" ? item.value : 0))), "", "Shirts, pants, jackets"],
-    ["avg", "Car kit", hrMoney(Math.round(sum(item => item.category === "Car kit" ? item.value : 0))), "", "Kit kept in the cab"],
-    ["rate", "Low stock", akNum(low.length), "", low.length ? low.map(item => item.name).join(", ") : "None at or below its level"],
-    ["km", "Bills and issues", akNum(fresh.length), "", `Since the opening count; ${akNum(body.docs.length - fresh.length)} from AppSheet as history`],
-  ].map(dcCard).join("");
+function akStat(key, label, value, note, tone = "") {
+  return `<button type="button" class="pg-stat${_ak.filter === key ? " on" : ""}${tone ? " " + tone : ""}" onclick="akStockPick(this.dataset.key)" data-key="${hrEsc(key)}"><span>${hrEsc(label)}</span><b>${value}</b><small>${hrEsc(note)}</small></button>`;
+}
+function akPlainStat(label, value, note, tone = "") {
+  return `<div class="pg-stat${tone ? " " + tone : ""}" style="cursor:default"><span>${hrEsc(label)}</span><b>${value}</b><small>${hrEsc(note)}</small></div>`;
 }
 
-function akItemRow(item) {
-  const flag = !item.active ? '<span class="ch-no">Switched off</span>' : item.quantity < 0 ? '<span class="ak-low">Below 0</span>'
-    : item.low ? '<span class="ak-low">Low</span>' : "OK";
-  const edit = isAdmin() ? `<button type="button" class="btn secondary xs" onclick="event.stopPropagation(); akItemOpen(this.dataset.id)" data-id="${hrEsc(item.id)}" aria-label="Edit ${hrEsc(item.name)}">Edit</button>` : "";
-  return `<tr class="${_ak.picked === item.id ? "ak-picked" : ""}" onclick="akPick(this.dataset.id)" data-id="${hrEsc(item.id)}" tabindex="0"
-      onkeydown="if (event.key === 'Enter') akPick(this.dataset.id)">
-    <td><b>${hrEsc(item.name)}</b></td><td>${hrEsc(item.category)}</td>
-    <td class="num">${akNum(item.quantity)}</td><td class="num">${akRupees(item.average_cost)}</td><td class="num">${akRupees(item.value)}</td>
-    <td class="num">${item.low_stock ? akNum(item.low_stock) : '<span class="ch-no">–</span>'}</td><td>${flag}</td><td>${edit}</td>
-  </tr>`;
+// ---- Stock: the stat strip (each card a filter), the chips, the list, an item's movements ----
+
+function akStockPick(key) {
+  _ak.filter = _ak.filter === key && key !== "" ? "" : key;
+  akRender();
+}
+
+function akCards() {
+  const body = _ak.body, items = body.items.filter(item => item.active), sum = pick => items.reduce((total, item) => total + pick(item), 0);
+  const low = items.filter(item => item.low), fresh = body.docs.filter(doc => !doc.history);
+  $("#akCards").innerHTML = [
+    akStat("", "Stock value", hrMoney(Math.round(sum(item => item.value))), `${akNum(sum(item => Math.max(item.quantity, 0)))} pieces in ${items.length} items`, "lead"),
+    akStat("Uniform", "Uniform", hrMoney(Math.round(sum(item => item.category === "Uniform" ? item.value : 0))), `${akNum(sum(item => item.category === "Uniform" ? Math.max(item.quantity, 0) : 0))} pieces`),
+    akStat("Car kit", "Car kit", hrMoney(Math.round(sum(item => item.category === "Car kit" ? item.value : 0))), `${akNum(sum(item => item.category === "Car kit" ? Math.max(item.quantity, 0) : 0))} pieces`),
+    akStat("low", "Low stock", akNum(low.length), low.length ? "items at or below their level" : "none at or below its level", low.length ? "bad" : "ok"),
+    akPlainStat("Since the count", akNum(fresh.length), `bill${fresh.filter(d => d.kind === "bill").length === 1 ? "" : "s"} and issues · ${akNum(body.docs.length - fresh.length)} from AppSheet as history`),
+  ].join("");
+  $("#akStockChips").innerHTML = AK_STOCK_CHIPS.map(([key, label]) => {
+    const count = key === "" ? items.length : key === "low" ? low.length : key === "off" ? body.items.length - items.length : items.filter(item => item.category === key).length;
+    return `<button type="button" class="mis-chip${_ak.filter === key ? " on" : ""}" onclick="akStockPick(this.dataset.key)" data-key="${hrEsc(key)}">${hrEsc(label)}<b>${count}</b></button>`;
+  }).join("");
+}
+
+function akStockItems() {
+  const q = $("#akStockSearch").value.trim().toLowerCase(), key = _ak.filter;
+  return _ak.body.items.filter(item => (key === "off" ? !item.active : item.active && (key === "" || (key === "low" ? item.low : item.category === key)))
+    && (!q || item.name.toLowerCase().includes(q) || item.category.toLowerCase().includes(q)));
+}
+
+function akStatus(item) {
+  return !item.active ? '<span class="pg-pill off">Switched off</span>' : item.quantity < 0 ? '<span class="pg-pill bad">Below 0</span>'
+    : item.low ? '<span class="pg-pill bad">Low</span>' : '<span class="pg-pill ok">OK</span>';
+}
+
+function akStockList() {
+  const items = akStockItems(), edit = item => isAdmin() ? `<button type="button" class="btn secondary xs" onclick="event.stopPropagation(); akItemOpen(this.dataset.id)" data-id="${hrEsc(item.id)}" aria-label="Edit ${hrEsc(item.name)}">Edit</button>` : "";
+  $("#akStockCount").textContent = `${items.length} of ${_ak.body.items.length} items`;
+  $("#akItems").innerHTML = items.map(item => `<tr class="${_ak.picked === item.id ? "ak-picked" : ""}" onclick="akPick(this.dataset.id)" data-id="${hrEsc(item.id)}" tabindex="0" onkeydown="if (event.key === 'Enter') akPick(this.dataset.id)">
+      <td><b>${hrEsc(item.name)}</b></td><td>${hrEsc(item.category)}</td>
+      <td class="num"><b>${akNum(item.quantity)}</b></td><td class="num">${akRupees(item.average_cost)}</td><td class="num">${akRupees(item.value)}</td>
+      <td class="num">${item.low_stock ? akNum(item.low_stock) : '<span class="ch-no">–</span>'}</td><td>${akStatus(item)}</td><td>${edit(item)}</td></tr>`).join("")
+    || '<tr><td colspan="8" class="hr-empty">No item matches.</td></tr>';
+  $("#akItemCards").innerHTML = items.map(item => `<div class="pg-row${_ak.picked === item.id ? " on" : ""}" onclick="akPick(this.dataset.id)" data-id="${hrEsc(item.id)}">
+      <div class="pg-row-main"><b>${hrEsc(item.name)}</b><span class="meta">${hrEsc(item.category)} · avg ${akRupees(item.average_cost)}</span></div>
+      <div class="pg-row-side"><b>${akNum(item.quantity)}</b><small>${akRupees(item.value)}</small></div>
+      <div class="pg-row-acts">${akStatus(item)}${edit(item)}</div></div>`).join("")
+    || '<div class="hr-empty">No item matches.</div>';
 }
 
 function akPick(id) {
@@ -122,7 +169,7 @@ function akPick(id) {
   if (_ak.picked) $("#akMoves").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-// An item's movements since the opening count, oldest first, with the stock after each.
+// An item's movements since the opening count, newest first, with the stock after each.
 function akMoves() {
   const box = $("#akMoves"), body = _ak.body, item = body.items.find(found => found.id === _ak.picked);
   box.classList.toggle("hidden", !item);
@@ -139,15 +186,18 @@ function akMoves() {
       <td class="num">${doc.kind === "issue" ? "" : akNum(line.quantity)}</td><td class="num">${doc.kind === "issue" ? akNum(line.quantity) : ""}</td>
       <td class="num">${akRupees(line.amount)}</td><td class="num">${doc.history ? '<span class="ch-no">–</span>' : akNum(held)}</td></tr>`;
   }).reverse();
-  box.innerHTML = `<div class="card-title">${hrEsc(item.name)}: movements</div>
-    <div class="ed-table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>What</th><th class="num">In</th><th class="num">Out</th><th class="num">Value</th><th class="num">Stock after</th></tr></thead>
+  box.innerHTML = `<div class="dv-top"><div class="dv-kicker"><b>${hrEsc(item.name)}</b> · ${akNum(item.quantity)} in stock, ${akRupees(item.value)}</div>
+      <button type="button" class="ch-quick" onclick="akPick('${hrEsc(item.id)}')" aria-label="Close">×</button></div>
+    <div class="ed-table-wrap" style="margin-top:8px"><table class="data-table"><thead><tr><th>Date</th><th>What</th><th class="num">In</th><th class="num">Out</th><th class="num">Value</th><th class="num">Stock after</th></tr></thead>
     <tbody>${rows.join("") || '<tr><td colspan="6" class="hr-empty">No movement yet.</td></tr>'}</tbody></table></div>`;
 }
+
+// ---- Bills and Issues: a stat strip, a search, the list ----
 
 function akItemsText(doc) { return doc.lines.map(line => `${line.item} ${akNum(line.quantity)}`).join(", "); }
 
 function akRemoveCell(doc) {
-  return eeeCan("ops.uniform_kit", "d") ? `<button type="button" class="btn secondary xs" onclick="akRemove(this.dataset.id)" data-id="${hrEsc(doc.id)}">Remove</button>` : "";
+  return eeeCan("ops.uniform_kit", "d") ? `<button type="button" class="btn secondary xs dc-del" onclick="akRemove(this.dataset.id)" data-id="${hrEsc(doc.id)}">Remove</button>` : "";
 }
 
 function akByCell(doc) {
@@ -164,25 +214,48 @@ function akCount(id, rows, what) {
   $(id).textContent = rows.length > AK_LIST_MAX ? `${AK_LIST_MAX} of ${akNum(rows.length)} ${what} shown: search to narrow them` : `${akNum(rows.length)} ${what}`;
 }
 
+function akDocStats(kind, docs) {
+  const month = dcToday().slice(0, 7), fresh = docs.filter(doc => !doc.history), thisMonth = docs.filter(doc => doc.date.slice(0, 7) === month);
+  const amount = rows => rows.reduce((sum, doc) => sum + doc.amount, 0), pieces = rows => rows.reduce((sum, doc) => sum + doc.quantity, 0);
+  const word = kind === "bill" ? "bill" : "issue";
+  return [
+    akPlainStat(`${kind === "bill" ? "Bought" : "Issued"} this month`, hrMoney(Math.round(amount(thisMonth))), `${thisMonth.length} ${word}${thisMonth.length === 1 ? "" : "s"} · ${akNum(pieces(thisMonth))} pieces`, "lead"),
+    akPlainStat("Since the count", hrMoney(Math.round(amount(fresh))), `${fresh.length} ${word}${fresh.length === 1 ? "" : "s"} counted in the stock`),
+    akPlainStat("All time", hrMoney(Math.round(amount(docs))), `${docs.length} ${word}${docs.length === 1 ? "" : "s"} · ${akNum(docs.length - fresh.length)} from AppSheet`),
+  ].join("");
+}
+
 function akBillRows() {
-  const rows = akList("bill", "#akBillSearch");
+  const all = _ak.body.docs.filter(doc => doc.kind === "bill"), rows = akList("bill", "#akBillSearch");
+  $("#akBillCards").innerHTML = akDocStats("bill", all);
   akCount("#akBillCount", rows, "bills");
+  const copy = doc => doc.has_proof ? `<button type="button" class="ch-quick" onclick="akBillCopy(this)" data-id="${hrEsc(doc.id)}">Open bill</button>` : `<span class="ch-no">${doc.in_appsheet ? "Bill in AppSheet" : "No copy"}</span>`;
   $("#akBillRows").innerHTML = rows.slice(0, AK_LIST_MAX).map(doc => `<tr>
     <td class="ch-when">${hrEsc(dcDayText(doc.date))}</td><td>${hrEsc(doc.bill_no)}</td><td>${hrEsc(doc.vendor)}</td>
     <td class="dc-remarks">${hrEsc(akItemsText(doc))}</td><td class="num">${akNum(doc.quantity)}</td><td class="num">${akRupees(doc.amount)}</td>
-    <td>${doc.has_proof ? `<button type="button" class="ch-quick" onclick="akBillCopy(this)" data-id="${hrEsc(doc.id)}">Open</button>` : `<span class="ch-no">${doc.in_appsheet ? "In AppSheet" : "None"}</span>`}</td>
-    <td>${akByCell(doc)}</td><td>${akRemoveCell(doc)}</td></tr>`).join("") || '<tr><td colspan="9" class="hr-empty">No bills. Press Add bill.</td></tr>';
+    <td>${copy(doc)}</td><td>${akByCell(doc)}</td><td>${akRemoveCell(doc)}</td></tr>`).join("") || '<tr><td colspan="9" class="hr-empty">No bill matches. Add bill is at the top.</td></tr>';
+  $("#akBillList").innerHTML = rows.slice(0, AK_LIST_MAX).map(doc => `<div class="pg-row">
+    <div class="pg-row-main"><b>${hrEsc(doc.vendor)} · bill ${hrEsc(doc.bill_no)}</b><span class="meta">${hrEsc(dcDayText(doc.date))} · ${hrEsc(akItemsText(doc))}</span><span class="meta">${akByCell(doc)}</span></div>
+    <div class="pg-row-side"><b>${akRupees(doc.amount)}</b><small>${akNum(doc.quantity)} pieces</small></div>
+    <div class="pg-row-acts">${copy(doc)}${akRemoveCell(doc)}</div></div>`).join("") || '<div class="hr-empty">No bill matches.</div>';
 }
 
 function akIssueRows() {
-  const rows = akList("issue", "#akIssueSearch");
+  const all = _ak.body.docs.filter(doc => doc.kind === "issue"), rows = akList("issue", "#akIssueSearch");
+  $("#akIssueCards").innerHTML = akDocStats("issue", all);
   akCount("#akIssueCount", rows, "issues");
+  const face = doc => driverFace(doc.driver_name, (_ak.body.lookups.drivers.find(d => d.id === doc.driver_id) || {}).photo, "sm");
   $("#akIssueRows").innerHTML = rows.slice(0, AK_LIST_MAX).map(doc => `<tr class="${doc.in_master ? "" : "hr-flag"}">
     <td class="ch-when">${hrEsc(dcDayText(doc.date))}</td>
     <td><b>${hrEsc(doc.driver_name)}</b><span class="hr-sub">${hrEsc(doc.driver_id || "not in the driver master")}</span></td>
     <td>${hrEsc(doc.vehicle_no)}</td><td class="dc-remarks">${hrEsc(akItemsText(doc))}</td><td class="num">${akNum(doc.quantity)}</td>
     <td class="num">${akRupees(doc.amount)}</td><td class="dc-remarks">${hrEsc(doc.remarks)}</td><td>${akByCell(doc)}</td><td>${akRemoveCell(doc)}</td></tr>`).join("")
-    || '<tr><td colspan="9" class="hr-empty">Nothing issued. Press Issue kit.</td></tr>';
+    || '<tr><td colspan="9" class="hr-empty">No issue matches. Issue kit is at the top.</td></tr>';
+  $("#akIssueList").innerHTML = rows.slice(0, AK_LIST_MAX).map(doc => `<div class="pg-row">
+    <div class="pg-row-main" style="display:flex;gap:10px;align-items:center">${face(doc)}<div style="min-width:0"><b>${hrEsc(doc.driver_name)}</b><span class="meta">${hrEsc(dcDayText(doc.date))}${doc.vehicle_no ? " · " + hrEsc(doc.vehicle_no) : ""} · ${hrEsc(akItemsText(doc))}</span></div></div>
+    <div class="pg-row-side"><b>${akRupees(doc.amount)}</b><small>${akNum(doc.quantity)} pieces${doc.history ? " · AppSheet" : ""}</small></div>
+    <div class="pg-row-acts">${akRemoveCell(doc)}</div></div>`).join("") || '<div class="hr-empty">No issue matches.</div>';
+  if (typeof facesWatch === "function") facesWatch($("#akIssueList"));
 }
 
 // ---- a driver's kit: everything he was given, AppSheet's history included ----

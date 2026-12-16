@@ -594,6 +594,72 @@
     .ak-low {color:var(--err); font-weight:600;}
     #akItems tr {cursor:pointer;}
     #akItems tr.ak-picked {background:var(--panel-3);}
+    /* ---- The page standard (the user, 16 Dec 2026: one organised layout on every page). pg-* classes. ----
+       Header: title, a line under it, the tabs; on the right the primary action, the "i" and the Manage menu.
+       Then the stat strip (equal cards, one figure each, each a filter), one filter row, one content block
+       (a table on a computer, .pg-list cards on a phone; a .pg-sheet table stays a table), and a detail block. */
+    .pg {max-width:1240px;}
+    .pg-head {display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 14px;}
+    .pg-title {min-width:0;}
+    .pg-title h1 {margin:0;font-size:22px;font-weight:700;letter-spacing:-.01em;line-height:1.2;}
+    .pg-sub {display:block;margin-top:3px;font-size:12.5px;color:var(--muted);}
+    .pg-sub:empty {display:none;}
+    .pg-tabs {margin:10px 0 0;}
+    .pg-acts {display:flex;align-items:center;gap:8px;flex:none;padding-top:2px;}
+    .pg-acts .btn {height:38px;}
+    .pg-ic {width:38px;height:38px;display:grid;place-items:center;padding:0;border:1px solid var(--border);border-radius:10px;background:var(--panel);color:var(--muted);font:inherit;font-size:15px;font-weight:700;cursor:pointer;}
+    .pg-ic:hover, .pg-ic[aria-expanded="true"] {color:var(--accent);border-color:var(--accent);background:var(--accent-soft);}
+    .pg-menu {position:relative;}
+    .pg-menu-list {display:none;position:absolute;right:0;top:44px;z-index:20;min-width:200px;padding:6px;border:1px solid var(--border);border-radius:12px;background:var(--panel);box-shadow:0 10px 28px rgba(16,24,40,.14);}
+    .pg-menu.open .pg-menu-list {display:block;}
+    .pg-menu-list button {display:block;width:100%;padding:10px 12px;border:0;border-radius:8px;background:none;font:inherit;font-size:13.5px;color:var(--text);text-align:left;cursor:pointer;}
+    .pg-menu-list button:hover {background:var(--panel-3);}
+    .pg-help {display:none;margin:0 0 12px;padding:10px 14px;border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:10px;background:var(--panel);font-size:13px;color:var(--text);}
+    .pg-help.open {display:block;}
+    .pg-stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 12px;}
+    .pg-stat {display:flex;flex-direction:column;gap:2px;min-height:84px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--panel);box-shadow:var(--shadow);font:inherit;color:var(--text);text-align:left;cursor:pointer;transition:border-color .12s,transform .12s;}
+    .pg-stat:hover {border-color:var(--accent);}
+    .pg-stat.on {border-color:var(--accent);box-shadow:0 0 0 2px rgba(37,99,235,.18);}
+    .pg-stat:active {transform:scale(.985);}
+    .pg-stat span {font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);}
+    .pg-stat b {font-size:20px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+    .pg-stat small {font-size:11.5px;color:var(--muted);line-height:1.3;}
+    .pg-stat.lead {background:var(--accent);border-color:var(--accent);color:#fff;}
+    .pg-stat.lead span, .pg-stat.lead small {color:rgba(255,255,255,.82);}
+    .pg-stat.bad b {color:#dc2626;}
+    .pg-stat.ok b {color:#16a34a;}
+    .pg-filters {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;}
+    .pg-chips {display:flex;gap:6px;flex-wrap:wrap;}
+    .pg-chips .mis-chip.on {color:#fff;background:var(--accent);border-color:var(--accent);}
+    .pg-chips .mis-chip b {font-weight:700;margin-left:4px;}
+    .pg-search {flex:1 1 200px;max-width:320px;}
+    .pg-count {margin-left:auto;font-size:12.5px;color:var(--muted);white-space:nowrap;}
+    .pg-body {border:1px solid var(--border);border-radius:12px;background:var(--panel);overflow:hidden;}
+    .pg-body table {width:100%;}
+    .pg-body .hr-empty {padding:28px 16px;text-align:center;color:var(--muted);}
+    .pg-list {display:none;}
+    .pg-row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 14px;border-bottom:1px solid var(--border);}
+    .pg-row:last-child {border-bottom:0;}
+    .pg-row.on {background:var(--accent-soft);}
+    .pg-row-main {min-width:0;}
+    .pg-row-main b {display:block;font-size:14px;}
+    .pg-row-main .meta {display:block;font-size:12.5px;}
+    .pg-row-side {text-align:right;white-space:nowrap;}
+    .pg-row-side b {display:block;font-size:15px;font-variant-numeric:tabular-nums;}
+    .pg-row-side small {display:block;font-size:11.5px;color:var(--muted);}
+    .pg-row-acts {grid-column:1 / -1;display:flex;gap:8px;margin-top:6px;}
+    .pg-row-acts:empty {display:none;}
+    .pg-detail {margin-top:12px;padding:12px 14px;border:1px solid var(--accent);border-radius:12px;background:var(--panel);}
+    .pg-detail .dv-top .dv-kicker {font-size:13px;text-transform:none;letter-spacing:0;color:var(--text);}
+    .pg-kit {display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--border);}
+    .pg-kit label.wide {flex:1 1 280px;max-width:520px;}
+    #akKit {padding:10px 14px;}
+    #akKit p.meta {margin:0;}
+    /* The Debit Credit pane inside Uniform & Kit: the page header above carries its actions and help. */
+    #dcPane.pg-embedded > .card:first-child {padding:0 !important;border:0;background:none;box-shadow:none;}
+    #dcPane.pg-embedded .hr-bar, #dcPane.pg-embedded #dcAbout, #dcPane.pg-embedded .hr-tools > .meta {display:none;}
+    .pg-pill {display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:var(--panel-3);color:var(--muted);}
+    .pg-pill.ok {background:var(--ok-bg);color:var(--ok);} .pg-pill.bad {background:#fee2e2;color:#b91c1c;} .pg-pill.off {background:var(--panel-3);color:var(--faint);}
     .mis-bar input, .mis-bar select {height:38px;box-sizing:border-box;font-size:13px;}
     .mis-bar select {width:auto;min-width:170px;flex:0 0 auto;}
     .mis-bar .mis-search {width:auto;}
@@ -2136,66 +2202,85 @@
           <p class="meta">The guard's IN/OUT duty register, taken over from AppSheet. This page is not built yet: it will come here, in Operations.</p>
         </div>
       </div>
-      <div id="akPane" class="hidden">
-        <div class="card" style="padding:18px 20px;">
-          <div class="hr-bar">
-            <div class="seg ak-tabs" role="tablist" aria-label="Uniform and kit">
+      <!-- Uniform & Kit on the shared page standard (the user, 16 Dec 2026): header with the tabs and the actions,
+           equal stat cards, one filter row, one content block (a table on a computer, cards on a phone), a Manage
+           menu for the admin's rare actions, the help behind an "i". The pg-* classes are the standard. -->
+      <div id="akPane" class="hidden pg">
+        <div class="pg-head">
+          <div class="pg-title">
+            <h1>Uniform &amp; Kit</h1>
+            <span class="pg-sub" id="akSub"></span>
+            <div class="seg pg-tabs ak-tabs" role="tablist" aria-label="Uniform and kit">
               <button type="button" class="seg-btn active" role="tab" data-ak="stock" onclick="akTab('stock')">Stock</button>
-              <button type="button" class="seg-btn" role="tab" data-ak="bills" onclick="akTab('bills')">Bills (stock in)</button>
-              <button type="button" class="seg-btn" role="tab" data-ak="issue" onclick="akTab('issue')">Issue</button>
+              <button type="button" class="seg-btn" role="tab" data-ak="bills" onclick="akTab('bills')">Bills</button>
+              <button type="button" class="seg-btn" role="tab" data-ak="issue" onclick="akTab('issue')">Issues</button>
               <button type="button" class="seg-btn" role="tab" data-ak="debit" onclick="akTab('debit')">Debit</button>
             </div>
-            <span class="hr-grow"></span>
-            <button class="btn secondary" onclick="akLoad()">Refresh</button>
           </div>
-          <p class="meta" id="akAbout"></p>
-          <div id="akMessage" role="alert"></div>
+          <div class="pg-acts">
+            <button type="button" class="btn" id="akPrimary" onclick="akPrimary()">Issue kit</button>
+            <button type="button" class="pg-ic" onclick="pgHelp('akHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
+            <div class="pg-menu" id="akMenu">
+              <button type="button" class="pg-ic" onclick="pgMenu('akMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
+              <div class="pg-menu-list" role="menu">
+                <button type="button" role="menuitem" onclick="pgMenu('akMenu'); akRefresh()">Refresh</button>
+                <button type="button" role="menuitem" id="akMasterBtn" class="hidden" onclick="pgMenu('akMenu'); dcMasterOpen()">Uniform and kit master</button>
+                <button type="button" role="menuitem" id="akOpeningBtn" onclick="pgMenu('akMenu'); akOpeningOpen()">Opening count</button>
+                <button type="button" role="menuitem" id="akItemBtn" onclick="pgMenu('akMenu'); akItemOpen()">Add item</button>
+              </div>
+            </div>
+          </div>
         </div>
+        <div class="pg-help" id="akHelp"></div>
+        <div id="akMessage" role="alert"></div>
         <div id="akStock" class="ak-part">
-          <div class="mis-cards ch-cards" id="akCards"></div>
-          <div class="hr-tools">
-            <button class="btn" id="akOpeningBtn" onclick="akOpeningOpen()">Opening count</button>
-            <button class="btn secondary" id="akItemBtn" onclick="akItemOpen()">Add item</button>
-            <span class="meta">Click an item to see its movements. Only an admin sets the opening count and changes the item master.</span>
+          <div class="pg-stats" id="akCards"></div>
+          <div class="pg-filters">
+            <div class="pg-chips" id="akStockChips"></div>
+            <input type="search" class="pg-search" id="akStockSearch" placeholder="Search an item" oninput="akRender()" aria-label="Search an item" />
+            <span class="pg-count" id="akStockCount"></span>
           </div>
-          <div class="mis-tablebox"><div class="ed-table-wrap">
-            <table class="data-table dc-table">
-              <thead><tr><th>Item</th><th>Category</th><th class="num">In stock</th><th class="num">Average cost</th><th class="num">Value</th><th class="num">Low-stock level</th><th>Stock</th><th><span class="ch-hide">Edit</span></th></tr></thead>
+          <div class="pg-body">
+            <table class="data-table">
+              <thead><tr><th>Item</th><th>Category</th><th class="num">In stock</th><th class="num">Average cost</th><th class="num">Value</th><th class="num">Low level</th><th>Status</th><th><span class="ch-hide">Edit</span></th></tr></thead>
               <tbody id="akItems"><tr><td colspan="8" class="hr-empty">Getting the stock.</td></tr></tbody>
             </table>
-          </div></div>
-          <div class="card hidden" id="akMoves" style="padding:14px 16px;margin-top:12px;"></div>
+            <div class="pg-list" id="akItemCards"></div>
+          </div>
+          <div class="pg-detail hidden" id="akMoves"></div>
         </div>
         <div id="akBills" class="ak-part hidden">
-          <div class="hr-tools">
-            <button class="btn" onclick="akDocOpen('bill')">Add bill</button>
-            <input type="search" id="akBillSearch" placeholder="Search bill no, vendor or item" oninput="akRender()" aria-label="Search bill no, vendor or item" />
+          <div class="pg-stats" id="akBillCards"></div>
+          <div class="pg-filters">
+            <input type="search" class="pg-search" id="akBillSearch" placeholder="Search bill no, vendor or item" oninput="akRender()" aria-label="Search bill no, vendor or item" />
+            <span class="pg-count" id="akBillCount"></span>
           </div>
-          <div class="ed-list-toolbar"><div class="meta" id="akBillCount"></div></div>
-          <div class="mis-tablebox"><div class="ed-table-wrap">
-            <table class="data-table dc-table">
+          <div class="pg-body">
+            <table class="data-table">
               <thead><tr><th>Date</th><th>Bill no</th><th>Vendor</th><th>Items</th><th class="num">Qty</th><th class="num">Amount</th><th>Bill copy</th><th>Entered by</th><th><span class="ch-hide">Remove</span></th></tr></thead>
               <tbody id="akBillRows"></tbody>
             </table>
-          </div></div>
+            <div class="pg-list" id="akBillList"></div>
+          </div>
         </div>
         <div id="akIssues" class="ak-part hidden">
-          <div class="hr-tools">
-            <button class="btn" onclick="akDocOpen('issue')">Issue kit</button>
-            <input type="search" id="akIssueSearch" placeholder="Search driver, Truein ID, cab, item or remarks" oninput="akRender()" aria-label="Search driver, Truein ID, cab, item or remarks" />
+          <div class="pg-stats" id="akIssueCards"></div>
+          <div class="pg-filters">
+            <input type="search" class="pg-search" id="akIssueSearch" placeholder="Search driver, Truein ID, cab or item" oninput="akRender()" aria-label="Search driver, Truein ID, cab or item" />
+            <span class="pg-count" id="akIssueCount"></span>
           </div>
-          <div class="ed-list-toolbar"><div class="meta" id="akIssueCount"></div></div>
-          <div class="mis-tablebox"><div class="ed-table-wrap">
-            <table class="data-table dc-table">
+          <div class="pg-body">
+            <table class="data-table">
               <thead><tr><th>Date</th><th>Driver</th><th>Cab</th><th>Items</th><th class="num">Qty</th><th class="num">Cost</th><th>Remarks</th><th>Entered by</th><th><span class="ch-hide">Remove</span></th></tr></thead>
               <tbody id="akIssueRows"></tbody>
             </table>
-          </div></div>
+            <div class="pg-list" id="akIssueList"></div>
+          </div>
         </div>
-        <div id="akKitBox" class="card ak-part hidden" style="padding:14px 16px;margin-bottom:12px;">
-          <div class="hr-bar">
-            <label class="wide" style="flex:1;min-width:280px;max-width:520px;">Driver's kit<div class="drv-pick"><input type="text" id="akKitDriver" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" oninput="akKitRender()" onchange="akKitRender()" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="akKitDrvList" /><ul class="drv-list hidden" id="akKitDrvList" role="listbox" aria-label="Drivers"></ul></div></label>
-            <button class="btn hidden" id="akKitDebit" onclick="akKitDebit()">Debit this kit</button>
+        <div id="akKitBox" class="ak-part pg-body pg-sheet hidden">
+          <div class="pg-kit">
+            <label class="wide">Driver's kit<div class="drv-pick"><input type="text" id="akKitDriver" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" oninput="akKitRender()" onchange="akKitRender()" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="akKitDrvList" /><ul class="drv-list hidden" id="akKitDrvList" role="listbox" aria-label="Drivers"></ul></div></label>
+            <button type="button" class="btn hidden" id="akKitDebit" onclick="akKitDebit()">Debit this kit</button>
           </div>
           <div id="akKit"></div>
         </div>
@@ -3634,6 +3719,20 @@ function isPalliaUser() {
 function eeeCan(page, act = "s") { return !!currentUser && (isAdmin() || ((currentUser.rights || {})[page] || "").includes(act)); }
 // A driver's own login (eee_driver.js): the account is a driver of the master and opens his own pages only.
 function isDriverUser() { return !!(currentUser && currentUser.driver_id); }
+
+// The page standard's two small controls (16 Dec 2026): the "i" that shows a page's help, and the Manage menu.
+function pgHelp(id, button) {
+  const open = $(`#${id}`).classList.toggle("open");
+  if (button) button.setAttribute("aria-expanded", String(open));
+}
+function pgMenu(id) {
+  const menu = $(`#${id}`), open = !menu.classList.contains("open");
+  $$(".pg-menu.open").forEach(other => other.classList.remove("open"));
+  menu.classList.toggle("open", open);
+  if (open) setTimeout(() => document.addEventListener("click", function away(event) {
+    if (!menu.contains(event.target)) { menu.classList.remove("open"); document.removeEventListener("click", away); }
+  }), 0);
+}
 function eeeCanAny(prefix) { return EEE_PAGES.some(([key]) => key.startsWith(prefix) && eeeCan(key)); }
 const EEE_TAB_PAGES = { "eee-mis": "mis.trips", "eee-revenue": "mis.revenue", "eee-billing": "billing.invoices",
   "eee-history": "billing.history", "eee-tally": "billing.tally", "eee-documents": "billing.documents",
@@ -3966,6 +4065,7 @@ function switchTab(tabId, maintPage = null) {
     const cash = !maintPage && _opsPage === "cash-collection", kit = !maintPage && _opsPage === "uniform-kit";
     const inOut = !maintPage && _opsPage === "in-out";   // the guard's IN/OUT: an empty page until it is built
     $("#dcPane").classList.toggle("hidden", cash || inOut);
+    $("#dcPane").classList.toggle("pg-embedded", kit);   // under the Uniform & Kit header, which carries the actions
     $("#cxPane").classList.toggle("hidden", !cash);
     $("#akPane").classList.toggle("hidden", !kit);
     $("#ioPane").classList.toggle("hidden", !inOut);

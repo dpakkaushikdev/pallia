@@ -67,7 +67,7 @@ body.m-on .tab-pane :is(.btn, .mis-chip) { min-height: 40px; }
 body.m-on .tab-pane :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea) { min-height: 42px; font-size: 16px; }
 body.m-on .tab-pane table :is(input, select) { min-height: 36px; font-size: 14px; }
 body.m-on .tab-pane table .btn { min-height: 32px; }
-body.m-on .tab-pane table.data-table:not(:is(.ed-table-wrap, .mis-tablebox, .at-fixwrap, .dc-master-wrap, .ch-existing, .mis-check, #misSummary) *) { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+body.m-on .tab-pane table.data-table:not(:is(.ed-table-wrap, .mis-tablebox, .at-fixwrap, .dc-master-wrap, .ch-existing, .mis-check, #misSummary, .pg-body) *) { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 body.m-on .ed-table-wrap { max-height: none !important; min-height: 0 !important; }
 body.m-on :is(.hr-sums, .stat-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 body.m-on .hr-sum { padding: 10px 12px; }
@@ -241,3 +241,29 @@ body.m-on #cxModal .cx-step .btn { min-width: 46px; min-height: 46px; font-size:
 .m-dacts .btn { flex: 1; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .m-dacts .btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .m-dacts .btn.del { color: #b91c1c; border-color: #fecaca; }
+
+/* ---- the page standard on a phone (pg-*, 16 Dec 2026): the bar holds the title, the tabs scroll, cards replace a
+   list's table (a .pg-sheet table stays a table and scrolls sideways), two stat cards a row, the lead card full width ---- */
+body.m-on .pg-head { margin-bottom: 10px; }
+body.m-on .pg-title h1 { display: none; }
+body.m-on .pg-title { flex: 1 1 100%; }
+body.m-on .pg-tabs { display: flex; margin: 0; overflow-x: auto; scrollbar-width: none; }
+body.m-on .pg-tabs::-webkit-scrollbar { display: none; }
+body.m-on .pg-tabs .seg-btn { flex: none; min-height: 38px; }
+body.m-on .pg-acts { width: 100%; justify-content: flex-end; order: -1; }
+body.m-on .pg-acts .btn { flex: 1; min-height: 44px; }
+body.m-on .pg-ic { width: 44px; height: 44px; }
+body.m-on .pg-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+body.m-on .pg-stat { min-height: 78px; padding: 10px 12px; }
+body.m-on .pg-stat b { font-size: 18px; }
+body.m-on .pg-stat.lead { grid-column: 1 / -1; }
+body.m-on .pg-filters { gap: 6px; }
+body.m-on .pg-chips { width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+body.m-on .pg-chips::-webkit-scrollbar { display: none; }
+body.m-on .pg-chips .mis-chip { flex: none; min-height: 36px; }
+body.m-on .pg-search { flex: 1 1 100%; max-width: none; min-height: 44px; }
+body.m-on .pg-count { margin-left: 0; width: 100%; }
+body.m-on .pg-body:not(.pg-sheet) table { display: none; }
+body.m-on .pg-body:not(.pg-sheet) .pg-list { display: block; }
+body.m-on .pg-body.pg-sheet { overflow-x: auto; }
+body.m-on .pg-kit { padding: 10px 12px; }
