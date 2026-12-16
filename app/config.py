@@ -56,6 +56,11 @@ class Settings(BaseSettings):
     truein_secret_access_key: str = ""
     # Where HR signs in to Truein to correct a punch: the Attendance page's "Open Truein" button goes here.
     truein_dashboard_url: str = "https://dashboard.truein.com/account/login"
+    # Intellicar (the trackers in the cabs): where each vehicle is, how far it ran, its battery.
+    # https://docs.intellicar.in/standard-api
+    intellicar_username: str = ""
+    intellicar_password: str = ""
+    intellicar_base_url: str = "https://apiplatform.intellicar.in"
     gemini_model: str = "gemini-2.0-flash"
 
     # --- TMS ---
