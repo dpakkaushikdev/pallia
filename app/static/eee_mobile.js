@@ -282,10 +282,13 @@ function mPhotoId(kind, row) {
 }
 
 // The left of a card: the driver's face (the user, 16 Dec 2026: "driver image should be visible in extreme
-// left instead of initials"), with a count of the documents kept. Tapping it opens the entry.
+// left instead of initials"). The corner badge says how many documents the entry has; it is a page glyph, not a bare
+// number (the user, 17 Dec 2026: "what is the count over the drivers pic"), and the count shows only above one.
 function mPicture(kind, row, files) {
-  return `<button type="button" class="m-pic" onclick="mShow('${kind}', this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Open the entry of ${hrEsc(row.driver_name)}">${
-    driverFace(row.driver_name, mPhotoId(kind, row), "lg")}${files.length ? `<small>${files.length}</small>` : ""}</button>`;
+  const many = files.length > 1 ? `<i>${files.length}</i>` : "";
+  const says = files.length ? `, ${files.length} document${files.length > 1 ? "s" : ""} attached` : "";
+  return `<button type="button" class="m-pic" onclick="mShow('${kind}', this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Open the entry of ${hrEsc(row.driver_name)}${says}">${
+    driverFace(row.driver_name, mPhotoId(kind, row), "lg")}${files.length ? `<small title="${hrEsc(says.slice(2))}">${mSvg("doc")}${many}</small>` : ""}</button>`;
 }
 
 // The photos of a row as { name, label, thumb (address of the small picture, "" for a PDF), full (address) }.
@@ -423,6 +426,8 @@ function mMore(kind) { _m.shown[kind] += M_STEP; mCards(kind, _m.rows[kind], tru
 
 // ---- an entry on its own: the details, the documents, Edit and Delete (the user, 16 Dec 2026) ----
 
+// View is for looking only: Edit and Delete are on the row and the card, each by the user's right (the user,
+// 17 Dec 2026: "there are already view edit and delete for all rows ... why there is again edit and delete" inside).
 function mShow(kind, id) {
   const row = (kind === "cx" ? _cx.rows : _dc.rows).find(found => found.id === id);
   if (!row) return;
@@ -437,9 +442,7 @@ function mShow(kind, id) {
       file.thumb ? `<img alt="" data-thumb="${hrEsc(file.thumb)}" />` : "PDF"}<span>${hrEsc(file.label)}</span></button>`).join("")}</div>`
       : `<p class="m-dnone">${row.in_appsheet ? "The document is still in AppSheet." : "No document attached."}</p>`}
     <h3>Details</h3>
-    <dl class="m-dfacts">${mDetail(mPairs(kind, row))}</dl>
-    <div class="m-dacts">${mCanEdit(kind, row) ? `<button type="button" class="btn" onclick="mDetailClose(); mEdit('${kind}', '${hrEsc(id)}')">${mSvg("edit")} Edit</button>` : ""}${
-      mCanDelete(kind, row) ? `<button type="button" class="btn secondary del" onclick="mDetailDelete()">${mSvg("bin")} Delete</button>` : ""}</div>`;
+    <dl class="m-dfacts">${mDetail(mPairs(kind, row))}</dl>`;
   $("#mDetail").classList.add("open");
   $("#mDetail").scrollTop = 0;
   mWatchPictures($("#mDetailBody"));
@@ -450,14 +453,6 @@ function mDetailClose() {
   _m.detail = null;
   $("#mDetail").classList.remove("open");
   $("#mDetailBody").innerHTML = "";
-}
-
-async function mDetailDelete() {
-  const detail = _m.detail;
-  if (!detail) return;
-  await mDelete(detail.kind, detail.id);
-  const still = (detail.kind === "cx" ? _cx.rows : _dc.rows).some(row => row.id === detail.id);
-  if (!still) mDetailClose();
 }
 
 function mEdit(kind, id) { if (kind === "cx") cxOpen(id); else dcOpen(id); }

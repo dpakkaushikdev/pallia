@@ -128,7 +128,9 @@ body.m-on .m-list { display: block; }
 button.m-pic { cursor: zoom-in; }
 .m-pic img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .2s; }
 .m-pic img.in { opacity: 1; }
-.m-pic small { position: absolute; right: 3px; bottom: 3px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: rgba(15,23,42,.72); color: #fff; font-size: 10px; line-height: 16px; text-align: center; }
+.m-pic small { position: absolute; right: 3px; bottom: 3px; display: flex; align-items: center; gap: 2px; height: 16px; padding: 0 4px; border-radius: 8px; background: rgba(15,23,42,.72); color: #fff; font-size: 10px; line-height: 16px; }
+.m-pic small svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2.4; }
+.m-pic small i { font-style: normal; font-weight: 700; }
 .m-pic.doc { font-size: 11px; background: #fef3c7; color: #92400e; }
 .m-main { min-width: 0; cursor: pointer; }
 .m-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
@@ -239,10 +241,6 @@ body.m-on #cxModal .cx-step .btn { min-width: 46px; min-height: 46px; font-size:
 .m-dnone { margin: 0; padding: 14px; border: 1px dashed var(--border-2); border-radius: 12px; color: var(--muted); font-size: 13px; }
 .m-dfacts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 14px; margin: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); font-size: 13.5px; }
 .m-dfacts dt { color: var(--muted); } .m-dfacts dd { margin: 0; overflow-wrap: anywhere; }
-.m-dacts { display: flex; gap: 10px; margin-top: 18px; }
-.m-dacts .btn { flex: 1; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-.m-dacts .btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.m-dacts .btn.del { color: #b91c1c; border-color: #fecaca; }
 
 /* ---- the page standard on a phone (pg-*, 16 Dec 2026): the bar holds the title, the tabs scroll, cards replace a
    list's table (a .pg-sheet table stays a table and scrolls sideways), two stat cards a row, the lead card full width ---- */
