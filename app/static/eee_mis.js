@@ -479,7 +479,7 @@ function misDeskRow(t, sr) {
   const today = _mis.view === "pipeline" && t.date === misIstToday() ? "Today, " : "";
   return `<tr data-id="${rcEsc(t.id)}" class="${t.issues.length ? "mis-flag" : ""}"><td class="num mis-sr">${sr}</td>${misPick(t)}
     <td>${rcEsc(today + misDay(t.date))}</td><td class="mis-time">${rcEsc(t.pickup_time || "–")}</td>
-    <td>${t.driver_name || !t.in_pipeline ? rcEsc(t.driver_name || "–") : misToAssign("driver")}${misDeactiveTag(t)}<div class="meta">${rcEsc(t.driver_id || (t.hired ? "Hired" : ""))}</div></td>
+    <td>${t.driver_name || !t.in_pipeline ? misDriverNameCell(t, t.driver_name || "–") : misToAssign("driver")}<div class="meta">${rcEsc(t.driver_id || (t.hired ? "Hired" : ""))}</div></td>
     <td>${rcEsc(t.department || "–")}</td>
     <td>${t.cab_no || !t.in_pipeline ? rcEsc(t.cab_no || "–") : misToAssign("cab")}</td><td>${rcEsc(t.route_no || "–")}</td>
     <td><b>${rcEsc(t.company_name)}</b>${t.company_other ? `<div class="meta">${rcEsc(t.company_other)}</div>` : ""}</td>
@@ -495,7 +495,7 @@ function misSheetRow(t, sr) {
   const cells = MIS_SHEET.map(([key, , kind]) => {
     const value = kind === "date" ? misDmy(t[key]) : t[key] || "";
     const cls = kind === "num" ? "num" : kind === "long" ? "cut" : "";
-    return `<td class="${cls}"${kind === "long" ? ` title="${rcEsc(value)}"` : ""}>${rcEsc(value)}${key === "driver_name" ? misDeactiveTag(t) : ""}</td>`;
+    return `<td class="${cls}"${kind === "long" ? ` title="${rcEsc(value)}"` : ""}>${key === "driver_name" ? misDriverNameCell(t, value) : rcEsc(value)}</td>`;
   }).join("");
   return `<tr data-id="${rcEsc(t.id)}" class="${t.issues.length ? "mis-flag" : ""}"><td class="num mis-sr">${sr}</td>${misPick(t)}${misStatusCell(t)}${cells}${misCheckCell(t)}</tr>`;
 }
@@ -1231,9 +1231,10 @@ function misDeactiveMark(form, deactive) {
   if (box) box.classList.toggle("deactive", deactive);
   if (hint) hint.classList.toggle("alert", deactive);
 }
-// The Deactive mark by a driver's name on the list.
-function misDeactiveTag(t) {
-  return t.driver_deactive ? '<span class="mis-deactive" title="This driver is Deactive in the driver master. The status comes from Truein: have him activated there, or the trip names the wrong driver.">Deactive</span>' : "";
+// The driver's name on the list, in red and bold when he is Deactive in the master (the user, 17 Dec 2026: "just show
+// the name in red and bold just a little bigger font"; it stops nothing).
+function misDriverNameCell(t, name) {
+  return t.driver_deactive ? `<span class="mis-deactive" title="This driver is Deactive in the driver master. The status comes from Truein: have him activated there, or the trip names the wrong driver.">${rcEsc(name)}</span>` : rcEsc(name);
 }
 // The chosen driver's photo inside the Driver Name field once he is known to the master.
 function misDriverFace(form, driver) {
