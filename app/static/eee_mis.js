@@ -191,6 +191,7 @@ async function misLoadLookups() {
     $("#misDriverIds").innerHTML = _mis.lookups.drivers.filter(d => d.truein_id).map(d => `<option value="${rcEsc(d.truein_id)}">${rcEsc(d.name)}</option>`).join("");
     // The Driver Name list is drawn by misDriverPick from _mis.lookups.drivers, with each driver's photo.
     // Zones come from the fixed list only: the old sheets hold mistyped zones such as "8/80".
+    _mis.zoneListFor = null;   // the zone list is set again for the client of the form that is open
     misOptions("#misZones", _mis.lookups.zones);
     misOptions("#misCabs", _mis.lookups.cabs);
     misOptions("#misDecathlonStores", (_mis.lookups.decathlon || {}).stores || []);
@@ -880,7 +881,7 @@ function misField([key, label, kind = ""], value) {
   const type = kind === "date" || kind === "time" ? kind : "text";
   const list = (kind.match(/list:(\w+)/) || [])[1];
   const attrs = (list ? ` list="${list}"` : "") + (kind === "num" ? ' inputmode="decimal"' : "") + (kind === "auto" ? ' readonly tabindex="-1" placeholder="Worked out for you"' : "");
-  const hinted = ["driver_name", "cab_no", "drop_time", "night_charge", "trip_fare", "total_kms", "driver_hours", "dead_run_kms", "package"].includes(key) ? `<span class="field-hint" data-hint="${key}"></span>` : "";
+  const hinted = ["driver_name", "cab_no", "drop_time", "night_charge", "trip_fare", "total_kms", "driver_hours", "dead_run_kms", "package", "pickup_zone", "drop_zone"].includes(key) ? `<span class="field-hint" data-hint="${key}"></span>` : "";
   return `<label class="${wide}">${rcEsc(label)}<input type="${type}" data-m="${key}"${attrs} value="${rcEsc(value || "")}" autocomplete="off">${hinted}</label>`;
 }
 // "+ Add new client…" in the Company Name list: the name joins the list for every dispatcher.
@@ -1119,6 +1120,24 @@ function misDuration(v) {
   const minutes = Math.round((end - start) / 60000);
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
+// The Pickup Zone and Drop Zone list follows the client (the user, 17 Dec 2026: "drop down should always reference the
+// masters like we did for drivers"): a client whose rate card names its own places (Dalmia: the Airport and its ten
+// locations, the five parts of Delhi included) gets them; the others keep the MIS zones, which their cards price by.
+// A zone typed that is not on the card is pointed out, as the fare cannot be worked out from it.
+function misZoneList(company) {
+  const byClient = (_mis.lookups && _mis.lookups.zones_by_client) || {};
+  return { own: !!byClient[company], zones: byClient[company] || (_mis.lookups && _mis.lookups.zones) || [] };
+}
+function misZoneControls(form, v, platform) {
+  if (platform || !_mis.lookups) return;
+  const list = misZoneList(v.company_name);
+  if (_mis.zoneListFor !== v.company_name) { _mis.zoneListFor = v.company_name; misOptions("#misZones", list.zones); }
+  ["pickup_zone", "drop_zone"].forEach(key => {
+    const value = v[key] || "";
+    const off = list.own && value && !list.zones.includes(value);
+    misHint(form, key, off ? `Not on ${v.company_name}'s rate card: choose one of its places from the list` : "", !off);
+  });
+}
 // Everything the form works out while you type: driver/cab checks, duration, kms, fare, total, status.
 function misRecalc(form, base, changed = "") {
   const set = (key, value) => { const input = form.querySelector(`[data-m="${key}"]`); if (input) input.value = value; };
@@ -1133,6 +1152,7 @@ function misRecalc(form, base, changed = "") {
     else if (!MIS_PLATFORM_KEYS.includes(key)) field.closest("label").style.display = platform ? "none" : "";
   });
   if (platform && input("hired")) input("hired").value = "";
+  misZoneControls(form, v, platform);
   if (platform && form.querySelector(".mis-later")) form.querySelector(".mis-later").open = true;
   misHint(form, "driver_hours", platform ? (v.company_name === "Uber" ? "Hours online" : "Total login time") + ", in hours: 4.5 or 4:30" : "");
   v = { ...base, ...misFormValues(form) };

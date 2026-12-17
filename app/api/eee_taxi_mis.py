@@ -22,7 +22,8 @@ from app.services.capgemini_rates import (
     CAPGEMINI, CapgeminiRates, capgemini_rate_response, get_capgemini_rates, save_capgemini_rates,
 )
 from app.services.dalmia_rates import (
-    LOCATIONS as DALMIA_LOCATIONS, VEHICLES as DALMIA_VEHICLES, ZONE_LOCATIONS, DalmiaRates, dalmia_rate_response, save_dalmia_rates,
+    DALMIA, LOCATIONS as DALMIA_LOCATIONS, VEHICLES as DALMIA_VEHICLES, ZONE_LIST as DALMIA_ZONES, ZONE_LOCATIONS,
+    DalmiaRates, dalmia_rate_response, save_dalmia_rates,
 )
 from app.services.decathlon_rates import (
     AUTO_BANDS, CLASSES as DECATHLON_CLASSES, STORES as DECATHLON_STORES, DecathlonRates, decathlon_rate_response, save_decathlon_rates,
@@ -241,6 +242,10 @@ def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
                     for d in get_driver_rows(db)],
         "cabs": sorted(row.vehicle_no for row in get_vehicle_rows(db)),
         "companies": list(all_companies()), "statuses": list(STATUSES), "zones": list(ZONES),
+        # A client whose rate card names its own places gets them as its zone list (the user, 17 Dec 2026: "drop down
+        # should always reference the masters"): Dalmia's Airport and ten locations. The others keep the MIS zones,
+        # which their cards already price by.
+        "zones_by_client": {DALMIA: list(DALMIA_ZONES)},
         "capgemini_rates": get_capgemini_rates(db).model_dump(mode="json"),
         "rate_packages": package_choices(db),
         # Model Name: a hired cab's is chosen from the card's vehicle types, an own cab's is its make in the master.

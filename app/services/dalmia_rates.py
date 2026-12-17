@@ -32,7 +32,13 @@ LOCATIONS = ("Gurgaon", "Noida", "Greater Noida", "Ghaziabad", "Faridabad",
              "North Delhi", "East Delhi", "South Delhi", "West Delhi", "Central Delhi")
 # The MIS zone of the non-airport end that names a Dalmia location by itself (Delhi has five: chosen by hand).
 ZONE_LOCATIONS = {"Gurgaon": "Gurgaon", "Noida": "Noida", "Greater Noida": "Greater Noida",
-                  "Ghaziabad": "Ghaziabad", "Faridabad": "Faridabad"}
+                  "Ghaziabad": "Ghaziabad", "Faridabad": "Faridabad",
+                  # The five parts of Delhi are offered as zones on a Dalmia trip (the user, 17 Dec 2026: the zone list is
+                  # to reference the rate card), so each names its location by itself.
+                  "North Delhi": "North Delhi", "East Delhi": "East Delhi", "South Delhi": "South Delhi",
+                  "West Delhi": "West Delhi", "Central Delhi": "Central Delhi"}
+# The Pickup Zone and Drop Zone list on a Dalmia trip: the Airport and the rate card's own locations.
+ZONE_LIST = ("Airport", *LOCATIONS)
 
 Fare = Optional[Annotated[Decimal, Field(gt=0, le=100000, decimal_places=2)]]
 Rate = Optional[Annotated[Decimal, Field(ge=0, le=10000, decimal_places=2)]]

@@ -173,3 +173,25 @@ def test_dalmia_extra_time_is_by_the_minute(client, headers):
     assert (tigor["extra_time_charges"], tigor["fare"]) == ("175", "1075")
     byd = _dalmia(**HIRED, vehicle_model="BYD", trip_type="Rental", drop_time="14:10", total_kms="30")
     assert client.post(f"{ENDPOINT}/quote", json=byd, headers=headers).json()["extra_time_charges"] == "303.33"
+
+
+def test_the_zone_list_of_a_client_is_its_rate_card_places(client, headers):
+    """The user, 17 Dec 2026: "drop down should always reference the masters". Dalmia prices airport transfers by its
+    own ten locations, five of them parts of Delhi, so those are its Pickup and Drop Zone list."""
+    got = client.get(f"{ENDPOINT}/lookups", headers=headers).json()
+    dalmia = got["zones_by_client"]["Dalmia"]
+    assert dalmia[0] == "Airport" and dalmia[1:] == got["dalmia"]["locations"]
+    assert {"North Delhi", "East Delhi", "South Delhi", "West Delhi", "Central Delhi"} <= set(dalmia)
+    assert list(got["zones_by_client"]) == ["Dalmia"]        # the others' cards already price by the MIS zones
+    assert "Delhi" in got["zones"] and "South Delhi" not in got["zones"]
+
+
+def test_a_delhi_part_as_the_zone_names_the_location_and_prices_the_trip(client, headers):
+    """Picking South Delhi as the drop zone fills the Dalmia location by itself and the card's fare follows."""
+    made = client.post(ENDPOINT, json=_dalmia(**HIRED, vehicle_model="Tigor", trip_type="P2P", pickup_zone="Airport",
+                                              drop_zone="South Delhi", drop_location="Saket", drop_time="10:00",
+                                              total_kms="18"), headers=headers)
+    assert made.status_code == 201, made.text
+    trip = made.json()
+    assert trip["drop_zone"] == "South Delhi" and trip["dalmia_location"] == "South Delhi"
+    assert trip["trip_fare"] == "500"        # the card's Tigor fare for South Delhi
