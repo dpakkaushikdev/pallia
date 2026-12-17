@@ -47,16 +47,19 @@ def fix_day(value: object, year: int, month: int) -> date | None:
     return date(year, month, found.month) if found.day == month else None
 
 
-def _column(head: list[str], *words: str) -> int | None:
-    return next((index for index, heading in enumerate(head) if all(word in heading for word in words)), None)
+def _column(head: list[str], *words: str, without: str = "") -> int | None:
+    """The first heading holding every word (and not ``without``: since December 2026 the sheet has a "Rapido Trips
+    Taken" column before Uber's "Trips Taken")."""
+    return next((index for index, heading in enumerate(head)
+                 if all(word in heading for word in words) and not (without and without in heading)), None)
 
 
 def read_sheet(rows: list[tuple], year: int, month: int, title: str = "") -> tuple[list[Found], list[str]]:
     """The Uber and Rapido days of one month sheet, and the rows that could not be read."""
-    head = [str(cell or "").strip().lower() for cell in rows[0]]
+    head = [" ".join(str(cell or "").split()).lower() for cell in rows[0]]
     at = {"name": _column(head, "driver name"), "phone": _column(head, "driver phone"), "code": _column(head, "driver code"),
-          "uber": _column(head, "uber earning"), "online": _column(head, "hours online"), "trips": _column(head, "trips taken"),
-          "rapido": _column(head, "pido", "earn"), "rapido_hours": _column(head, "pido", "hour")}
+          "uber": _column(head, "uber earning"), "online": _column(head, "hours online"), "trips": _column(head, "trips taken", without="pido"),
+          "rapido": _column(head, "pido", "earn"), "rapido_hours": _column(head, "pido", "hour"), "rapido_trips": _column(head, "pido", "trips")}
     details = {key: head.index(heading.lower()) for key, heading in UBER_DETAILS if heading.lower() in head}
     if None in (at["name"], at["uber"]):
         raise ValueError(f"Sheet {title} has no Driver Name or Uber Earning column.")
@@ -80,7 +83,8 @@ def read_sheet(rows: list[tuple], year: int, month: int, title: str = "") -> tup
             found.append(Found(platform=UBER, earnings=uber, hours=online, trips=int(number(cell(row, "trips"))),
                                details={key: number(row[index]) for key, index in details.items() if index < len(row)}, **who))
         if rapido > 0 or rapido_hours > 0:
-            found.append(Found(platform=RAPIDO, earnings=rapido, hours=rapido_hours, trips=None, **who))
+            rapido_trips = int(number(cell(row, "rapido_trips"))) if at["rapido_trips"] is not None else None
+            found.append(Found(platform=RAPIDO, earnings=rapido, hours=rapido_hours, trips=rapido_trips or None, **who))
     return found, refused
 
 
