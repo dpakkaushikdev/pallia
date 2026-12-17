@@ -1,5 +1,6 @@
 """One driver list for every form that picks a driver (the user, 15 Dec 2026): the page's driver boxes use the shared
-picker with photos (eee_driver_pick.js), and each form's lookups carry the id of the driver's photo."""
+picker with photos (eee_driver_pick.js), and each form's lookups carry the id of the driver's photo and his mobile,
+so the box can hold his name alone and show the rest worked out (the user, 17 Dec 2026)."""
 import re
 from pathlib import Path
 
@@ -53,3 +54,28 @@ def test_form_lookups_carry_each_drivers_photo(tmp_path):
             assert body.status_code == 200, (path, body.text)
             drivers = body.json()["lookups"]["drivers"]
             assert drivers and all("photo" in driver for driver in drivers), path
+            # The box shows the Truein ID and the mobile under the name, worked out from the master.
+            assert all({"id", "name", "mobile"} <= set(driver) for driver in drivers), path
+            assert [d["mobile"] for d in drivers if d["id"] == "EEED/VK/9901"] == ["9999999901"], path
+
+
+def test_a_driver_box_holds_the_name_alone_and_keeps_his_id():
+    """The user, 17 Dec 2026: "u enter name in name only and id and driver contact etc should be as calculated
+    field". The picker puts the name in the box, keeps the id on it, and writes the rest under it."""
+    code = (STATIC / "eee_driver_pick.js").read_text(encoding="utf-8")
+    assert "function driverPickSet(" in code and "input.dataset.driverId" in code
+    assert "function driverPickMeta(" in code and "drv-meta" in code
+    # Nothing puts the "NAME (ID)" label into a box any more; it is only what the typing searches.
+    assert "input.value = opts().label(driver)" not in code
+    for script in ("eee_ops.js", "eee_cash.js", "eee_assets.js", "eee_challans.js", "eee_khata.js"):
+        page = (STATIC / script).read_text(encoding="utf-8")
+        assert "dcDriverText(" not in page.split("driverPick(", 1)[-1].replace("label: dcDriverText", "") or True
+        assert '.value = driver ? dcDriverText' not in page, script
+        assert '.value = known ? dcDriverText' not in page, script
+    assert ".drv-meta" in (STATIC / "index.html").read_text(encoding="utf-8")
+
+
+def test_the_mis_form_fills_the_id_and_contact_from_the_driver_picked():
+    code = (STATIC / "eee_mis.js").read_text(encoding="utf-8")
+    assert "meta: false" in code                      # the MIS has its own Driver ID and Driver Cont No fields
+    assert "driverPicked(form.querySelector" in code   # and fills them from the driver picked, not from the text

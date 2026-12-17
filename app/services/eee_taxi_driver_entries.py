@@ -338,7 +338,7 @@ def lookups(db: Session, drivers: dict[str, DriverRow]) -> dict:
     people = sorted(drivers.values(), key=lambda driver: (driver.status == "Deactive", driver.name.lower()))
     photos = photo_ids(db)
     return {"drivers": [{"id": driver.truein_id, "name": driver.name, "active": driver.status != "Deactive",
-                         "photo": photos.get(id_key(driver.truein_id))}
+                         "mobile": driver.mobile, "photo": photos.get(id_key(driver.truein_id))}
                         for driver in people],
             "types": [type_response(line) for line in all_types(db)], "branches": list(BRANCHES)}
 

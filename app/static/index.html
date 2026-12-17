@@ -969,6 +969,8 @@
     .drv-clear {position:absolute;right:6px;top:50%;transform:translateY(-50%);width:24px;height:24px;border:0;border-radius:50%;background:none;color:var(--muted);font-size:18px;line-height:1;cursor:pointer;}
     .drv-clear:hover, .drv-clear:focus-visible {background:var(--accent-soft);color:var(--accent);}
     .drv-pick > .drv-face {position:absolute;left:6px;top:50%;transform:translateY(-50%);pointer-events:none;}
+    /* The driver's Truein ID and mobile under the box: read from the master, never typed (the user, 17 Dec 2026). */
+    .drv-meta {margin-top:4px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;}
     .drv-list {position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);max-height:360px;overflow-y:auto;margin:0;padding:4px;list-style:none;
       background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 28px rgba(15,23,42,.16);}
     .drv-list li {display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:7px;cursor:pointer;font-size:13.5px;font-weight:500;color:var(--text);}
@@ -2658,6 +2660,10 @@
         <div class="card"><div class="card-title">Outstation</div>
           <p class="meta">Kept here for later: an outstation fare is typed by hand for now.</p>
           <div style="overflow-x:auto;"><table class="data-table" id="dtOutstation" style="max-width:560px;"></table></div>
+        </div>
+        <div class="card"><div class="card-title">Stores (Hub Out)</div>
+          <p class="meta">The stores a Decathlon duty starts from: the New trip form offers these as Hub Out, in this order. One a line. A place typed in the trip form that is not here is still saved, spelled as typed.</p>
+          <textarea id="dtStores" rows="8" style="max-width:420px;width:100%;" aria-label="Decathlon stores, one a line" disabled></textarea>
         </div>
       </section>
       <section id="mstClients" class="hidden">
@@ -4502,7 +4508,7 @@ async function umDriverList() {
   if (!_umDrivers) {
     try { _umDrivers = (await api("/api/eee-taxi/drivers")).rows.filter(d => d.truein_id); } catch (e) { $("#userModalError").textContent = e.message; return; }
   }
-  driverPick($("#umDriver"), { drivers: () => _umDrivers.map(d => ({ id: d.truein_id, name: d.name, active: d.status !== "Deactive", row: d })),
+  driverPick($("#umDriver"), { drivers: () => _umDrivers.map(d => ({ id: d.truein_id, name: d.name, mobile: d.mobile, active: d.status !== "Deactive", row: d })),
     label: d => `${d.name} (${d.id})` });
   $("#umDriver").onchange = async () => {
     const picked = driverPicked($("#umDriver"));

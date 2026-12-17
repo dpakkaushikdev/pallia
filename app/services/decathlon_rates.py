@@ -39,8 +39,12 @@ LOCATIONS = ("Gurgaon", "Noida", "Faridabad", "Delhi")
 ZONE_LOCATIONS = {"Gurgaon": "Gurgaon", "Gr Gurgaon": "Gurgaon", "Noida": "Noida", "Greater Noida": "Noida",
                   "Ghaziabad": "Noida", "Faridabad": "Faridabad", "Delhi": "Delhi"}
 # Hub Out of a Decathlon duty is the store the cab starts from (the team's own spellings, cleaned); another is typed.
+# These are only the list a new card starts with: the stores live in the card itself and are kept in the master
+# (the user, 17 Dec 2026: "if we have a master for something make sure the drop down for that should reference
+# the master only"), so the team adds a store without a code change.
 STORES = ("Vasant Kunj", "Huda City Center", "Mall Of India", "Select City", "Dwarka City",
           "Decathlon Greater Noida", "Decathlon Warehouse")
+MAX_STORES = 40
 NIGHT_FROM, NIGHT_TO = 23 * 60, 5 * 60
 # A rental's package by its Total kms: from this many km on, the package of this many km.
 AUTO_BANDS = ((0, 40), (60, 60), (80, 80), (100, 100), (120, 120))   # the MIS column "Night Charge 11pm to 5am"
@@ -64,9 +68,23 @@ def class_name(value: str) -> str:
     raise ValueError(f"'{value}' is not a Decathlon vehicle class ({', '.join(CLASSES)}).")
 
 
-def store_name(value: str) -> str:
-    """A store as the list spells it ('mall of india' -> 'Mall Of India'); any other place is kept as typed."""
-    return next((store for store in STORES if _key(store) == _key(value)), value)
+# The stores of the saved card, kept here for the trip's own validator, which has no database session; the MIS
+# router sets them at the start of every request, as it does the client list (eee_taxi_mis_zones).
+_stores_now: list[str] = list(STORES)
+
+
+def set_stores(names) -> None:
+    global _stores_now
+    _stores_now = [name for name in (names or []) if name] or list(STORES)
+
+
+def current_stores() -> list[str]:
+    return list(_stores_now)
+
+
+def store_name(value: str, stores=None) -> str:
+    """A store as the card spells it ('mall of india' -> 'Mall Of India'); any other place is kept as typed."""
+    return next((store for store in (stores if stores is not None else _stores_now) if _key(store) == _key(value)), value)
 
 
 def own_cab_class(make: str) -> str:
@@ -139,11 +157,24 @@ class DecathlonRates(BaseModel):
     night: RateByClass = Field(default_factory=lambda: RateByClass(**_two(200, 300)))
     km_slabs: list[KmSlab] = Field(default_factory=_default_slabs, min_length=1, max_length=12)
     airport: list[AirportRow] = Field(default_factory=_default_airport, max_length=len(LOCATIONS))
+    # The stores a duty starts from: the trip form's Hub Out list (the user, 17 Dec 2026).
+    stores: list[Annotated[str, Field(max_length=60)]] = Field(default_factory=lambda: list(STORES), max_length=MAX_STORES)
     # Kept for later: an outstation fare is typed by hand.
     outstation_min_km: int = Field(default=250, ge=0, le=2000)
     outstation_km: RateByClass = Field(default_factory=lambda: RateByClass(**_two(15, 22)))
     outstation_night: RateByClass = Field(default_factory=lambda: RateByClass(**_two(250, 300)))
     outstation_charge: RateByClass = Field(default_factory=lambda: RateByClass(**_two(250, 300)))
+
+    @field_validator("stores")
+    @classmethod
+    def tidy_stores(cls, value: list[str]) -> list[str]:
+        """Trimmed, in the order given, one spelling of each; an empty line is left out."""
+        found: list[str] = []
+        for store in value:
+            name = " ".join(str(store or "").split())
+            if name and not any(_key(name) == _key(kept) for kept in found):
+                found.append(name)
+        return found
 
     @model_validator(mode="after")
     def in_order(self):
@@ -270,7 +301,7 @@ def decathlon_rate_response(db: Session) -> dict:
     row = db.get(EeeTaxiRateCard, DECATHLON_RATE_ID)
     return {
         "rates": get_decathlon_rates(db).model_dump(mode="json"),
-        "classes": list(CLASSES), "locations": list(LOCATIONS),
+        "classes": list(CLASSES), "locations": list(LOCATIONS), "default_stores": list(STORES),
         "updated_by": row.updated_by if row else None,
         "updated_at": row.updated_at.isoformat() + "Z" if row and row.updated_at else None,
         "has_edit_password": bool(get_edit_password_hash(db)),

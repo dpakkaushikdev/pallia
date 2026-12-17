@@ -31,12 +31,17 @@ function dtFill(r) {
     + `<tr><td><b>Fixed km a day</b></td><td colspan="2">${dtInput("outstation_min_km", r.outstation_min_km, "Outstation fixed km a day")}</td></tr>`
     + [["outstation_km", "Per km"], ["outstation_night", "Night charge"], ["outstation_charge", "Outstation charge"]]
       .map(([key, label]) => `<tr><td><b>${label}</b></td>${dtPair(key, r[key], `Outstation ${label}`)}</tr>`).join("") + "</tbody>";
+  // The stores a duty starts from: the trip form's Hub Out list (the user, 17 Dec 2026, on the dropdowns needing a
+  // master behind them). One a line, in the order they are to be offered.
+  $("#dtStores").value = (r.stores || []).join("\n");
+  $("#dtStores").disabled = !_dt.password;
   ["#dtCancel", "#dtSave"].forEach(sel => $(sel).classList.toggle("hidden", !_dt.password));
   $("#dtEdit").classList.toggle("hidden", !!_dt.password);
 }
 // The saved card with every box's value put in its place.
 function dtRead() {
   const rates = JSON.parse(JSON.stringify(_dt.saved));
+  rates.stores = $("#dtStores").value.split("\n").map(line => line.trim()).filter(Boolean);
   $$("#mstDecathlon [data-dt]").forEach(input => {
     const path = input.dataset.dt.split("."), last = path.pop();
     const home = path.reduce((obj, key) => obj[key], rates);

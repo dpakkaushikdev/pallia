@@ -253,8 +253,7 @@ function cxOpen(id) {
   $("#cxDate").max = dcToday();
   cxPickBranch(row && _cx.lookups.branches.includes(row.branch) ? row.branch : _cx.lookups.branches[0]);
   const driver = row ? _cx.lookups.drivers.find(found => found.id === row.driver_id) : null;
-  $("#cxDriver").value = driver ? dcDriverText(driver) : row ? row.driver_name : "";
-  driverPickSync($("#cxDriver"));
+  driverPickSet($("#cxDriver"), driver, row ? row.driver_name : "");
   const client = row && row.client && row.client !== CX_SEVERAL ? row.client : "";
   cxPickClient(client);
   const money = client ? row.money[client] : { cash: 0, online: 0, order: "" };
@@ -314,8 +313,7 @@ function cxWhole(id, label) {
 }
 
 function cxFormData() {
-  const row = _cx.editing, typed = $("#cxDriver").value.trim().toLowerCase();
-  const driver = typed ? _cx.lookups.drivers.find(d => dcDriverText(d).toLowerCase() === typed || d.id.toLowerCase() === typed) : null;
+  const row = _cx.editing, driver = driverPicked($("#cxDriver"));
   const sameDriver = row && !driver && $("#cxDriver").value.trim() === row.driver_name;
   if (!$("#cxDate").value) throw new Error("Enter the date.");
   if (!driver && !sameDriver) throw new Error("Pick the driver from the list: drivers come from the driver master.");

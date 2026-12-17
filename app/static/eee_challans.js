@@ -222,8 +222,8 @@ function chOpen(id) {
   $("#chAmount").value = row ? row.amount : "";
   $("#chOffence").value = row ? row.offence : "";
   $("#chLocation").value = row ? row.location : "";
-  $("#chDriver").value = row ? chDriverText(row.driver_id, row.driver_name) : "";
-  driverPickSync($("#chDriver"));
+  const chDriver = row && row.driver_id ? _ch.lookups.drivers.find(found => found.id === row.driver_id) : null;
+  driverPickSet($("#chDriver"), chDriver, row ? row.driver_name : "");
   $("#chStatus").value = row ? row.status : "Pending for Payment";
   $("#chPayNote").value = row ? row.payment_note : "";
   $("#chPaidText").textContent = row && row.paid ? `Paid${row.paid_at ? " on " + chUpdatedText(row.paid_at) : ""}${row.paid_by ? " by " + row.paid_by : ""}.`
@@ -250,7 +250,7 @@ function chClose() {
 function chDriverPicked() {
   const typed = $("#chDriver").value.trim(), row = _ch.editing;
   if (!typed) return { driver_id: "", driver_name: "" };
-  const found = _ch.lookups.drivers.find(driver => chDriverText(driver.id, driver.name) === typed || driver.id.toLowerCase() === typed.toLowerCase());
+  const found = driverPicked($("#chDriver"));
   if (found) return { driver_id: found.id, driver_name: found.name };
   if (row && !row.driver_id && row.driver_name === typed) return { driver_id: "", driver_name: typed };
   throw new Error("Pick the driver from the list: drivers come from the driver master.");

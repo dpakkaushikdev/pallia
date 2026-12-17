@@ -188,3 +188,36 @@ def test_decathlon_rates_are_edited_with_the_masters_password(client, headers):
             card = db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == 1)
             card.update({"edit_password_hash": password_before}) if had_rate_card else card.delete()
             db.commit()
+
+
+def test_the_stores_of_the_hub_out_list_live_in_the_master(client, headers):
+    """The user, 17 Dec 2026: "if we have a master for something make sure the drop down for that should reference
+    the master only". Decathlon's Hub Out stores are part of its rate card, not a list in the code."""
+    url = f"{ENDPOINT}/decathlon-rates"
+    card = client.get(url, headers=headers).json()
+    assert card["rates"]["stores"][0] == "Vasant Kunj" and len(card["rates"]["stores"]) == 7
+    assert client.get(f"{ENDPOINT}/lookups", headers=headers).json()["decathlon"]["stores"] == card["rates"]["stores"]
+    with SessionLocal() as db:
+        had_rate_card = db.get(EeeTaxiRateCard, 1) is not None
+        password_before = get_edit_password_hash(db)
+        set_edit_password_hash(db, get_password_hash("masters123"))
+    try:
+        rates = {**card["rates"], "stores": [" Decathlon Noida 62 ", "Vasant Kunj", "vasant kunj", ""]}
+        saved = client.put(url, json={"edit_password": "masters123", "rates": rates}, headers=headers)
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["rates"]["stores"] == ["Decathlon Noida 62", "Vasant Kunj"]   # trimmed, one spelling of each
+        assert client.get(f"{ENDPOINT}/lookups", headers=headers).json()["decathlon"]["stores"] == ["Decathlon Noida 62", "Vasant Kunj"]
+        # A trip keeps the master's spelling of a store; a place the master no longer has is kept as typed.
+        trip = client.post(ENDPOINT, json=_decathlon(trip_type="Km to Km", hub_out="decathlon noida 62",
+                                                     drop_time="09:30", total_kms="8"), headers=headers)
+        assert trip.status_code == 201, trip.text
+        assert trip.json()["hub_out"] == "Decathlon Noida 62"
+        gone = client.post(ENDPOINT, json=_decathlon(trip_type="Km to Km", hub_out="Dwarka City",
+                                                     drop_time="09:30", total_kms="8"), headers=headers)
+        assert gone.status_code == 201 and gone.json()["hub_out"] == "Dwarka City"
+    finally:   # other test files expect the masters password and rate rows as they found them
+        with SessionLocal() as db:
+            db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == DECATHLON_RATE_ID).delete()
+            kept = db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == 1)
+            kept.update({"edit_password_hash": password_before}) if had_rate_card else kept.delete()
+            db.commit()

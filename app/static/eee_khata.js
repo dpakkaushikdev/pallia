@@ -106,8 +106,7 @@ function khOpen(kind, id) {
   $("#khAmount").value = row ? row.amount : "";
   $("#khBranchIn").value = row ? row.branch : "";
   const driver = row && row.driver_id ? _kh.body.lookups.drivers.find(found => found.id === row.driver_id) : null;
-  $("#khDriver").value = driver ? dcDriverText(driver) : row && row.driver_name ? row.driver_name : "";
-  driverPickSync($("#khDriver"));
+  driverPickSet($("#khDriver"), driver, row && row.driver_name ? row.driver_name : "");
   $("#khVehicle").value = row ? row.vehicle_no : "";
   $("#khRemarks").value = row ? row.remarks : "";
   ["#khCamera", "#khUpload"].forEach(id => { $(id).value = ""; });

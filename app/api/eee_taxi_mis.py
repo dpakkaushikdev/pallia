@@ -26,7 +26,9 @@ from app.services.dalmia_rates import (
     DalmiaRates, dalmia_rate_response, save_dalmia_rates,
 )
 from app.services.decathlon_rates import (
-    AUTO_BANDS, CLASSES as DECATHLON_CLASSES, STORES as DECATHLON_STORES, DecathlonRates, decathlon_rate_response, save_decathlon_rates,
+    AUTO_BANDS, CLASSES as DECATHLON_CLASSES, DecathlonRates, decathlon_rate_response, get_decathlon_rates,
+    save_decathlon_rates,
+    set_stores as set_decathlon_stores,
 )
 from app.services.eee_taxi_challans import Masters
 from app.services.eee_taxi_driver_sync import attendance_today, sync_if_stale
@@ -56,8 +58,10 @@ _eee_user = require_permission("eee_taxi")
 
 
 def _load_clients(db: Session = Depends(get_db)) -> None:
-    """Every MIS request starts with the current client list (each server instance has its own memory)."""
+    """Every MIS request starts with the current client list and Decathlon's stores, both kept in the database
+    (each server instance has its own memory of them)."""
     set_added_companies([name for (name,) in db.query(EeeTaxiMisClient.name).order_by(EeeTaxiMisClient.created_at)])
+    set_decathlon_stores(get_decathlon_rates(db).stores)
 
 
 router = APIRouter(prefix="/api/eee-taxi/mis", tags=["eee-taxi"], dependencies=[Depends(_load_clients)])
@@ -253,7 +257,7 @@ def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
                    "zone_locations": ZONE_LOCATIONS},
         # Decathlon: Sedan or SUV (an own cab's from the master), and the stores a duty starts from (Hub Out).
         "decathlon": {"vehicles": list(DECATHLON_CLASSES), "cab_models": cab_models(db, DECATHLON),
-                      "stores": list(DECATHLON_STORES), "auto_package": {"bands": AUTO_BANDS}},
+                      "stores": list(get_decathlon_rates(db).stores), "auto_package": {"bands": AUTO_BANDS}},
         "trip_types": TRIP_TYPES_BY_CLIENT, "hub_to_hub": {"note": HUB_TO_HUB, "clients": list(HUB_TO_HUB_CLIENTS)},
         "page_version": _page_version(),
     }

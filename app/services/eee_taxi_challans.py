@@ -294,7 +294,7 @@ def lookups(db: Session, masters: Masters) -> dict:
     return {"vehicles": sorted(masters.plates), "offences": sorted(offences)[:200],
             "statuses": list(dict.fromkeys([*STATUSES, *sorted(statuses)])),
             "drivers": [{"id": driver.truein_id, "name": driver.name, "active": driver.status != "Deactive",
-                         "photo": photos.get(id_key(driver.truein_id))} for driver in drivers]}
+                         "mobile": driver.mobile, "photo": photos.get(id_key(driver.truein_id))} for driver in drivers]}
 
 
 # ---- the old Excel list ----

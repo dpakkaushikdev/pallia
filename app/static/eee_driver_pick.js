@@ -4,8 +4,12 @@
 // Truein ID; type to search (every word must be in the label), arrow keys and Enter, mouse or tap. A native
 // <datalist> cannot show pictures and is awkward on a phone, so it is not used.
 //
-// The box keeps the page's own text for a driver ("NAME (TRUEIN ID)"), so each page still finds the driver from
-// the box as before. Uses $, driverFace, facesWatch, authHeaders.
+// The box holds the driver's NAME ALONE (the user, 17 Dec 2026: "it is okay to show name, pic, id in the dropdown
+// list for selection but u enter name in name only and id and driver contact etc should be as calculated field
+// rather than actual field"). The driver chosen is kept on the box as his id (``data-driver-id``), the page reads
+// him back with ``driverPicked`` and shows his Truein ID and mobile under the box as a line of its own, worked out,
+// never typed. ``label(d)`` is now only what the typing searches, so typing an id still finds a driver, and a box
+// filled before this change ("NAME (TRUEIN ID)") still reads. Uses $, driverFace, facesWatch, authHeaders.
 const DRIVER_PICK_SHOWN = 80;
 
 function driverPickEsc(text) {
@@ -33,17 +37,19 @@ function driverPickChoices(drivers, typed, label) {
 
 // Wires the list to a box (once; called again, it only takes the new options). options:
 //   drivers()  the drivers to offer, in order (the page's lookups)
-//   label(d)   the text put in the box on a pick, and what finds the driver again ("NAME (TRUEIN ID)")
+//   label(d)   what the typing searches ("NAME (TRUEIN ID)"); the box itself is given the name alone
 //   show(d)    optional: { name, id, photo, inactive, tag } for the line (driverPickShow)
 //   enabled()  optional: false keeps the list closed (a hired cab's driver in the MIS is typed)
 //   face       optional: false when the page shows the chosen driver's face itself (the MIS)
+//   meta       optional: false leaves out the worked-out line of Truein ID and mobile under the box (the MIS,
+//              which has Driver ID and Driver Cont No as read-only fields of its own)
 //   activeOnly optional: false offers drivers who have left too (the driver's kit lookup); the list shows Active
 //              drivers only otherwise (the user, 15 Dec 2026). A box already holding a Deactive driver (an old
 //              entry being edited) still finds him (driverPicked looks at every driver).
 function driverPick(input, options) {
   if (!input) return;
   if (input._pick) { input._pick = { ...input._pick, ...options }; return; }
-  input._pick = { show: driverPickShow, enabled: () => true, face: true, activeOnly: true, ...options };
+  input._pick = { show: driverPickShow, enabled: () => true, face: true, meta: true, activeOnly: true, ...options };
   const box = input.closest(".drv-pick"), list = box && box.querySelector(".drv-list");
   if (!list) return;
   let shown = [], active = -1;
@@ -82,13 +88,12 @@ function driverPick(input, options) {
   const pick = index => {
     const driver = shown[index];
     if (!driver) return;
-    input.value = opts().label(driver);
+    driverPickSet(input, driver);
     close();
     input.dispatchEvent(new Event("change", { bubbles: true }));   // the page fills what follows from the driver
     input.dataset.picked = input.value;
-    driverPickSync(input);
   };
-  input.addEventListener("input", () => { delete input.dataset.picked; driverPickSync(input); open(); });
+  input.addEventListener("input", () => { delete input.dataset.picked; delete input.dataset.driverId; driverPickSync(input); open(); });
   input.addEventListener("click", () => { if (!isOpen() && !input.readOnly) open(); });
   input.addEventListener("focus", () => { if (!isOpen() && !input.readOnly && !input.value) open(); });
   // The browser's own change when the field is left after a pick would find the driver again by name alone.
@@ -114,20 +119,47 @@ function driverPick(input, options) {
   });
 }
 
-// The driver the box holds now, by the page's label or his Truein ID; null when it names nobody of the list.
+// The id of a driver of the list, however the page spells it.
+function driverPickId(driver) { return String((driver && (driver.id ?? driver.truein_id)) || ""); }
+
+// Puts a driver in the box: his name alone, with his id kept on the box so two drivers of one name are told apart.
+// ``fallback`` is the name to show when there is no driver (an old entry naming somebody not in the master).
+function driverPickSet(input, driver, fallback = "") {
+  if (!input) return;
+  input.value = driver ? (driver.name || "") : String(fallback || "");
+  if (driver) input.dataset.driverId = driverPickId(driver);
+  else delete input.dataset.driverId;
+  delete input.dataset.picked;
+  driverPickSync(input);
+}
+
+// The driver the box holds now: the one picked from the list, else the only driver of that name, else one named by
+// his id or by the older "NAME (TRUEIN ID)" text. Null when the box names nobody of the list.
 function driverPicked(input) {
   const o = input && input._pick;
   if (!o) return null;
+  const drivers = o.drivers() || [];
+  const kept = input.dataset.driverId;
   const typed = input.value.trim().toLowerCase();
+  if (kept) {
+    const held = drivers.find(d => driverPickId(d) === kept);
+    // The box still says who was picked only while the name is his; typing over it clears the id anyway.
+    if (held && (!typed || (held.name || "").trim().toLowerCase() === typed)) return held;
+  }
   if (!typed) return null;
-  return (o.drivers() || []).find(d => o.label(d).toLowerCase() === typed || String(d.id ?? d.truein_id ?? "").toLowerCase() === typed) || null;
+  const named = drivers.filter(d => (d.name || "").trim().toLowerCase() === typed);
+  if (named.length === 1) return named[0];
+  return drivers.find(d => o.label(d).toLowerCase() === typed || driverPickId(d).toLowerCase() === typed) || null;
 }
 
-// The chosen driver's face inside the box, or none: called after the page fills the box itself.
+// The chosen driver's face inside the box and, under it, his Truein ID and mobile worked out from the master
+// (the user, 17 Dec 2026: "id and driver contact etc should be as calculated field"). Called whenever the box changes.
 function driverPickSync(input) {
   const o = input && input._pick, box = input && input.closest(".drv-pick");
-  if (!o || !box || o.face === false) return;
+  if (!o || !box) return;
   const driver = driverPicked(input), line = driver ? o.show(driver) : null;
+  driverPickMeta(box, o, driver);
+  if (o.face === false) return;
   const face = box.querySelector(":scope > .drv-face"), key = line ? `${line.id}|${line.photo}` : "";
   if (face && face.dataset.for === key) return;
   if (face) face.remove();
@@ -136,4 +168,17 @@ function driverPickSync(input) {
   box.insertAdjacentHTML("afterbegin", driverFace(line.name, line.photo, "xs"));
   box.firstElementChild.dataset.for = key;
   facesWatch(box);
+}
+
+// The line under the box: the driver's Truein ID and mobile, read from the master, never typed.
+function driverPickMeta(box, o, driver) {
+  let note = box.querySelector(":scope > .drv-meta");
+  if (o.meta === false) { if (note) note.remove(); return; }
+  const parts = driver ? [driverPickId(driver), driver.mobile || driver.driver_contact || ""].filter(Boolean) : [];
+  if (!parts.length) { if (note) note.remove(); return; }
+  if (!note) {
+    box.insertAdjacentHTML("beforeend", '<div class="drv-meta"></div>');
+    note = box.querySelector(":scope > .drv-meta");
+  }
+  note.textContent = parts.join(" · ");
 }

@@ -129,6 +129,8 @@ async function dcLoad() {
   finally { $("#dcPane").classList.remove("mis-loading"); }
 }
 
+// What typing in a driver box searches: the name and the Truein ID. The box itself holds the name alone
+// (the user, 17 Dec 2026); the id and mobile are shown under it, worked out (eee_driver_pick.js).
 function dcDriverText(driver) { return `${driver.name} (${driver.id})`; }
 
 function dcFillLists() {
@@ -514,10 +516,7 @@ function dcReasonPicked() {
   $("#dcAdvanceBox").classList.toggle("hidden", !DC_ADVANCES.includes(name));
 }
 
-function dcDriverFound() {
-  const typed = $("#dcDriver").value.trim().toLowerCase();
-  return typed ? _dc.lookups.drivers.find(driver => dcDriverText(driver).toLowerCase() === typed || driver.id.toLowerCase() === typed) : null;
-}
+function dcDriverFound() { return driverPicked($("#dcDriver")); }
 
 function dcEvidenceText() {
   const row = _dc.editing, file = _dc.file;
@@ -536,8 +535,7 @@ function dcOpen(id) {
   $("#dcDate").max = dcToday();
   $("#dcBranch").value = row && _dc.lookups.branches.includes(row.branch) ? row.branch : _dc.lookups.branches[0];
   const driver = row ? _dc.lookups.drivers.find(found => found.id === row.driver_id) : null;
-  $("#dcDriver").value = driver ? dcDriverText(driver) : row ? row.driver_name : "";
-  driverPickSync($("#dcDriver"));
+  driverPickSet($("#dcDriver"), driver, row ? row.driver_name : "");
   $("#dcAmountType").value = row ? row.amount_type : "Debit";
   $("#dcSubType").value = "";
   $("#dcAmount").readOnly = false;

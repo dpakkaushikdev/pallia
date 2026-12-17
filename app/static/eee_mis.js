@@ -1251,6 +1251,7 @@ function misDriverPick(form) {
     show: d => ({ ...driverPickShow(d), tag: misOnDuty(d) ? "In" : "" }),
     enabled: () => !!_mis.lookups && (form.querySelector('[data-m="hired"]') || {}).value !== "Yes",
     face: false,   // misDriverFace shows the chosen driver's face, once the form has worked him out
+    meta: false,   // the form has Driver ID and Driver Cont No of its own, filled from the master and read-only
   });
 }
 // Once a driver of the master is chosen, his name, ID and mobile are the master's and cannot be typed over
@@ -1300,7 +1301,9 @@ function misFillDriver(form, changedKey) {
   const values = misFormValues(form);
   if (values.hired === "Yes") return;
   const drivers = (_mis.lookups && _mis.lookups.drivers) || [];
-  const picked = changedKey === "driver_name" && drivers.find(d => misDriverLabel(d) === values.driver_name);
+  // The box holds the driver's name alone and remembers who was picked (eee_driver_pick.js), so two drivers of one
+  // name are told apart; Driver ID and Driver Cont No below are filled from the master, never typed.
+  const picked = changedKey === "driver_name" && driverPicked(form.querySelector('[data-m="driver_name"]'));
   const driver = picked || misGuessDriver(changedKey, values[changedKey]);
   const contact = form.querySelector('[data-m="driver_contact"]');
   // A name the master does not know cannot keep the ID and phone of whoever was chosen before it.

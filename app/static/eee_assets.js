@@ -261,12 +261,11 @@ function akIssueRows() {
 // ---- a driver's kit: everything he was given, AppSheet's history included ----
 
 function akKitDriver() {
-  const typed = $("#akKitDriver").value.trim().toLowerCase();
-  if (!typed || !_ak.body) return null;
+  if (!$("#akKitDriver").value.trim() || !_ak.body) return null;
+  const picked = driverPicked($("#akKitDriver"));
+  if (!picked) return null;
   const issues = _ak.body.docs.filter(doc => doc.kind === "issue");
-  const match = doc => dcDriverText({ id: doc.driver_id || doc.driver_name, name: doc.driver_name }).toLowerCase() === typed
-    || (doc.driver_id && doc.driver_id.toLowerCase() === typed);
-  const first = issues.find(match);
+  const first = issues.find(doc => (doc.driver_id || doc.driver_name) === picked.id);
   return first ? { id: first.driver_id, name: first.driver_name, issues: issues.filter(doc => (first.driver_id ? doc.driver_id === first.driver_id : doc.driver_name === first.driver_name)) } : null;
 }
 
@@ -290,7 +289,7 @@ function akKitDebit() {
   if (!driver || !_dc.lookups) return;
   dcOpen();
   const known = _dc.lookups.drivers.find(found => found.id === driver.id);
-  $("#dcDriver").value = known ? dcDriverText(known) : driver.name;
+  driverPickSet($("#dcDriver"), known, driver.name);
   const line = [...$("#dcReason").options].find(option => /uniform/i.test(option.textContent));
   if (line) { $("#dcReason").value = line.value; dcReasonPicked(); }
   $("#dcAmount").value = Math.round(driver.issues.reduce((sum, doc) => sum + doc.amount, 0));
@@ -379,8 +378,7 @@ function akDocData() {
     if (!_ak.file) throw new Error("Attach the bill: a photo or PDF of it.");
     return { ...base, bill_no: $("#akBillNo").value, vendor: $("#akVendor").value };
   }
-  const typed = $("#akDriver").value.trim().toLowerCase();
-  const driver = _ak.body.lookups.drivers.find(d => dcDriverText(d).toLowerCase() === typed || d.id.toLowerCase() === typed);
+  const driver = driverPicked($("#akDriver"));
   if (!driver) throw new Error("Pick the driver from the list: drivers come from the driver master.");
   return { ...base, driver_id: driver.id, vehicle_no: $("#akVehicle").value };
 }

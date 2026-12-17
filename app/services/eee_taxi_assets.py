@@ -376,7 +376,8 @@ def page(db, drivers: dict[str, DriverRow]) -> dict:
         "items": [item_response(item, held.get(item.id)) for item in ordered],
         "opening": opening,
         "docs": [doc for doc in shown if doc["kind"] != OPENING],
-        "lookups": {"drivers": [{"id": driver.truein_id, "name": driver.name, "photo": photos.get(id_key(driver.truein_id))}
+        "lookups": {"drivers": [{"id": driver.truein_id, "name": driver.name, "mobile": driver.mobile,
+                                 "photo": photos.get(id_key(driver.truein_id))}
                                 for driver in people if driver.truein_id and driver.status != DEACTIVE],
                     "categories": list(CATEGORIES)},
         "today": now_ist().date().isoformat(),

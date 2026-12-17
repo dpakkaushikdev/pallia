@@ -201,6 +201,7 @@ def page(db: Session, drivers: dict[str, DriverRow], month: str | None = None, b
         "rows": list(reversed(shown)),
         "months": sorted({line["entry_date"][:7] for line in lines}, reverse=True),
         "lookups": {"categories": {kind: list(names) for kind, names in CATEGORIES.items()}, "branches": list(BRANCHES),
-                    "drivers": [{"id": driver.truein_id, "name": driver.name, "active": driver.status != "Deactive"} for driver in people if driver.truein_id]},
+                    "drivers": [{"id": driver.truein_id, "name": driver.name, "mobile": driver.mobile,
+                                 "active": driver.status != "Deactive"} for driver in people if driver.truein_id]},
         "today": ist_today().isoformat(),
     }

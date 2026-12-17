@@ -81,7 +81,7 @@ def test_the_master_starts_with_appsheets_items(client):
 
     assert len(body["items"]) == 16 and body["opening"] is None
     assert _item(body, "Shirt")["category"] == "Uniform" and _item(body, "Torch")["category"] == "Car kit"
-    assert body["lookups"]["drivers"] == [{"id": "EEED/VK/9001", "name": "TEST DRIVER", "photo": None}]
+    assert body["lookups"]["drivers"] == [{"id": "EEED/VK/9001", "name": "TEST DRIVER", "mobile": "", "photo": None}]
 
 
 def test_nothing_moves_before_the_opening_count(client):
