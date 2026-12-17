@@ -501,3 +501,21 @@ def test_upload_check_lists_drivers_and_cabs_to_fix_and_adds_nothing(client, hea
     doubled = client.post(f"{ENDPOINT}/upload-mmt", files=twice, data={"dispatcher_name": "Desk One"}, headers=headers).json()
     assert (doubled["added"], doubled["repeated_in_file"], doubled["skipped_existing"]) == (1, 1, 0)
     assert client.get(f"{ENDPOINT}/lookups", headers=headers).json()["page_version"].startswith("20")
+
+
+def test_a_trip_whose_driver_is_deactive_in_the_master_is_marked_open_or_closed(client, headers):
+    """The user, 17 Dec 2026: mark a Deactive driver on the MIS; the status is Truein's and is not changed here."""
+    with SessionLocal() as db:
+        master = db.get(EeeTaxiDriverMaster, 1)
+        master.rows = [dict(DRIVER, status="Deactive")]
+        db.commit()
+    closed = client.post(ENDPOINT, json=_booked(drop_time="10:00", total_kms="20", trip_fare="500", trip_end_date="2026-11-02",
+                                                driver_hours="2"), headers=headers)
+    assert closed.status_code == 201, closed.text
+    trip = client.get(ENDPOINT, headers=headers).json()["trips"][0]
+    assert trip["status"] == "Closed" and trip["driver_deactive"] is True and trip["issues"] == []
+    opened = client.post(ENDPOINT, json=_booked(), headers=headers)
+    assert opened.status_code == 201, opened.text
+    assert opened.json()["driver_deactive"] is True and opened.json()["issues"] == ["Driver is Deactive in the master"]
+    hired = client.post(ENDPOINT, json=_booked(hired="Yes", driver_id="", cab_no="DL01AA0001"), headers=headers)
+    assert hired.status_code == 201 and hired.json()["driver_deactive"] is False

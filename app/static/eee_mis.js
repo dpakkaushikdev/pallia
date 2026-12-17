@@ -479,7 +479,7 @@ function misDeskRow(t, sr) {
   const today = _mis.view === "pipeline" && t.date === misIstToday() ? "Today, " : "";
   return `<tr data-id="${rcEsc(t.id)}" class="${t.issues.length ? "mis-flag" : ""}"><td class="num mis-sr">${sr}</td>${misPick(t)}
     <td>${rcEsc(today + misDay(t.date))}</td><td class="mis-time">${rcEsc(t.pickup_time || "–")}</td>
-    <td>${t.driver_name || !t.in_pipeline ? rcEsc(t.driver_name || "–") : misToAssign("driver")}<div class="meta">${rcEsc(t.driver_id || (t.hired ? "Hired" : ""))}</div></td>
+    <td>${t.driver_name || !t.in_pipeline ? rcEsc(t.driver_name || "–") : misToAssign("driver")}${misDeactiveTag(t)}<div class="meta">${rcEsc(t.driver_id || (t.hired ? "Hired" : ""))}</div></td>
     <td>${rcEsc(t.department || "–")}</td>
     <td>${t.cab_no || !t.in_pipeline ? rcEsc(t.cab_no || "–") : misToAssign("cab")}</td><td>${rcEsc(t.route_no || "–")}</td>
     <td><b>${rcEsc(t.company_name)}</b>${t.company_other ? `<div class="meta">${rcEsc(t.company_other)}</div>` : ""}</td>
@@ -495,7 +495,7 @@ function misSheetRow(t, sr) {
   const cells = MIS_SHEET.map(([key, , kind]) => {
     const value = kind === "date" ? misDmy(t[key]) : t[key] || "";
     const cls = kind === "num" ? "num" : kind === "long" ? "cut" : "";
-    return `<td class="${cls}"${kind === "long" ? ` title="${rcEsc(value)}"` : ""}>${rcEsc(value)}</td>`;
+    return `<td class="${cls}"${kind === "long" ? ` title="${rcEsc(value)}"` : ""}>${rcEsc(value)}${key === "driver_name" ? misDeactiveTag(t) : ""}</td>`;
   }).join("");
   return `<tr data-id="${rcEsc(t.id)}" class="${t.issues.length ? "mis-flag" : ""}"><td class="num mis-sr">${sr}</td>${misPick(t)}${misStatusCell(t)}${cells}${misCheckCell(t)}</tr>`;
 }
@@ -1168,10 +1168,11 @@ function misRecalc(form, base, changed = "") {
     const driver = misFindDriver(v);
     if (!v.driver_id && !v.driver_name && !v.driver_contact) misHint(form, "driver_name", "");
     else if (!driver) misHint(form, "driver_name", misIdKey(v.driver_id) ? "This Driver ID is not in the driver master" : "Name and mobile must both match one driver in the master", false);
-    else misHint(form, "driver_name", driver.status === "Deactive" ? "Deactive in the driver master" : "In the driver master", driver.status !== "Deactive");
+    else misHint(form, "driver_name", driver.status === "Deactive" ? MIS_DEACTIVE_NOTE : "In the driver master", driver.status !== "Deactive");
     const plate = misPlate(v.cab_no);
     misHint(form, "cab_no", !plate ? "" : !MIS_CAB_NO.test(plate) ? MIS_CAB_HINT : _mis.lookups.cabs.includes(plate) ? "In the vehicle master" : "Not in the vehicle master", _mis.lookups.cabs.includes(plate));
   }
+  misDeactiveMark(form, !!(known && known.status === "Deactive"));   // after the hints: misHint resets the hint's classes
   form.querySelectorAll("fieldset").forEach(set => { set.style.display = [...set.querySelectorAll("label")].some(label => label.style.display !== "none") ? "" : "none"; });
   const deadRun = !platform && misNeedsDeadRun(v);
   misHint(form, "dead_run_kms", deadRun ? "Needed to close a Decathlon duty" : "", !deadRun || !!v.dead_run_kms);
@@ -1219,6 +1220,20 @@ function misDriverLock(form, locked) {
     fields[0].focus();
     fields[0].dispatchEvent(new Event("input", { bubbles: true }));   // the list opens, the form works itself out again
   };
+}
+// The trip's driver is Deactive in the driver master (the user, 17 Dec 2026): the Driver Name box turns red with
+// the reason under it. The status is Truein's and cannot be changed here, so either HR activates the driver in
+// Truein or the wrong driver was chosen. The list offers Active drivers only; a Deactive one is on an older
+// trip, or typed in by ID.
+const MIS_DEACTIVE_NOTE = "DEACTIVE in the driver master. The status comes from Truein and cannot be changed here: have the driver activated in Truein, or choose another driver.";
+function misDeactiveMark(form, deactive) {
+  const box = form.querySelector(".drv-pick"), hint = form.querySelector('[data-hint="driver_name"]');
+  if (box) box.classList.toggle("deactive", deactive);
+  if (hint) hint.classList.toggle("alert", deactive);
+}
+// The Deactive mark by a driver's name on the list.
+function misDeactiveTag(t) {
+  return t.driver_deactive ? '<span class="mis-deactive" title="This driver is Deactive in the driver master. The status comes from Truein: have him activated there, or the trip names the wrong driver.">Deactive</span>' : "";
 }
 // The chosen driver's photo inside the Driver Name field once he is known to the master.
 function misDriverFace(form, driver) {
