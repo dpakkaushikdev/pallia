@@ -239,10 +239,18 @@ function mAgain() { if (_m.kind) mCards(_m.kind, _m.rows[_m.kind], true); }
 // ---- the cards ----
 
 // The days a period chip keeps: today and yesterday are one day each; the rest are the month the page loaded.
+// A day shifted by so many days, worked out in UTC on both sides so the answer is never a day out.
+// (Until 17 Dec 2026 Yesterday read local midnight back through toISOString, which in India is 18:30 the day
+// before, so the chip showed the day before yesterday: 15 Dec when yesterday was the 16th.)
+function mShiftDay(iso, days) {
+  const day = new Date(`${iso}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + days);
+  return day.toISOString().slice(0, 10);
+}
 function mDays(kind) {
   const today = dcToday(), period = _m.period[kind];
   if (period === "today") return [today, today];
-  if (period === "yesterday") { const day = new Date(`${today}T00:00:00`); day.setDate(day.getDate() - 1); const text = day.toISOString().slice(0, 10); return [text, text]; }
+  if (period === "yesterday") { const day = mShiftDay(today, -1); return [day, day]; }
   return null;
 }
 
