@@ -144,6 +144,30 @@ def _totals(db: Session, conditions: list[ColumnElement]) -> dict:
             "trip_fare": float(fare), "total_trip_fare": float(total)}
 
 
+# The driver's department in Truein that keeps a trip's fare from being the company's own revenue (the user,
+# 17 Dec 2026: "the part timers and daily rental revenue wont be part of our direct revenue so better show breakup").
+FARE_SPLITS = (("rental", "daily rental"), ("part_time", "part time"))
+
+
+def _fare_split(db: Session, conditions: list[ColumnElement], columns: "Columns") -> dict:
+    """Of the Fare and Revenue totals, the part driven by Daily Rental drivers and by Part Time drivers (their
+    department in the driver master, by Driver ID): ``rental_fare``, ``rental_total``, ``rental_trips`` and the
+    same for ``part_time``."""
+    department = func.lower(columns.expr("department"))
+    sums = []
+    for _, word in FARE_SPLITS:
+        hit = department.contains(word)
+        for key in ("trip_fare", "total_trip_fare"):
+            sums.append(func.coalesce(func.sum(case((hit, cast(func.nullif(field(key), ""), Numeric(16, 2))), else_=0)), 0))
+        sums.append(func.coalesce(func.sum(case((hit, 1), else_=0)), 0))
+    values = db.query(*sums).filter(*conditions).one()
+    found = {}
+    for n, (name, _) in enumerate(FARE_SPLITS):
+        fare, total, trips = values[n * 3:n * 3 + 3]
+        found.update({f"{name}_fare": float(fare), f"{name}_total": float(total), f"{name}_trips": int(trips)})
+    return found
+
+
 def _crew_check(db: Session, conditions: list[ColumnElement], index: MasterIndex) -> tuple[int, ColumnElement]:
     """How many trips have a driver or cab the masters do not know, and the filter that picks them.
 
@@ -248,7 +272,7 @@ def _view_conditions(db: Session, index: MasterIndex, chosen: TripFilter, skip: 
 def list_page(db: Session, index: MasterIndex, chosen: TripFilter, page: int, size: int) -> tuple[list[Trip], dict]:
     """One page of the chosen tab, and the counts and totals of the dates on screen (after the column filters)."""
     ranged, piped, columns = _with_columns(db, index, chosen)
-    summary = _totals(db, ranged)
+    summary = {**_totals(db, ranged), **_fare_split(db, ranged, columns)}
     need_fixing, fix_filter = _crew_check(db, ranged, index)
     summary.update(need_fixing=need_fixing, pipeline=db.query(func.count(Trip.id)).filter(*piped).scalar())
     conditions = {"open": [*ranged, not_(_closed())], "closed": [*ranged, _closed()],

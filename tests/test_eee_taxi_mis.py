@@ -519,3 +519,35 @@ def test_a_trip_whose_driver_is_deactive_in_the_master_is_marked_open_or_closed(
     assert opened.json()["driver_deactive"] is True and opened.json()["issues"] == ["Driver is Deactive in the master"]
     hired = client.post(ENDPOINT, json=_booked(hired="Yes", driver_id="", cab_no="DL01AA0001"), headers=headers)
     assert hired.status_code == 201 and hired.json()["driver_deactive"] is False
+
+
+def test_fare_breakup_names_daily_rental_and_part_time_drivers(client, headers):
+    """The user, 17 Dec 2026: the Fare and Revenue cards show apart what Daily Rental and Part Time drivers drove."""
+    with SessionLocal() as db:
+        master = db.get(EeeTaxiDriverMaster, 1)
+        master.rows = [dict(DRIVER, department="ETS"),
+                       {"driver_id": "d2", "name": "RENTAL DRIVER", "truein_id": "EEED/VK/9002", "mobile": "9000000002", "department": "Daily Rental"},
+                       {"driver_id": "d3", "name": "PART TIMER", "truein_id": "EEED/VK/9003", "mobile": "9000000003", "department": "Part Time"}]
+        db.commit()
+    closing = dict(drop_time="10:00", total_kms="20", trip_end_date="2026-11-02", driver_hours="2")
+    for driver_id, name, phone, fare, toll in (("EEED/VK/9001", "TEST DRIVER", "9000000001", "1000", "50"),
+                                               ("EEED/VK/9002", "RENTAL DRIVER", "9000000002", "600", "0"),
+                                               ("EEED/VK/9003", "PART TIMER", "9000000003", "300", "20")):
+        made = client.post(ENDPOINT, json=_booked(driver_id=driver_id, driver_name=name, driver_contact=phone, trip_fare=fare, toll=toll, **closing), headers=headers)
+        assert made.status_code == 201, made.text
+    summary = client.get(ENDPOINT, headers=headers).json()["summary"]
+    assert (summary["trip_fare"], summary["total_trip_fare"]) == (1900, 1970)
+    assert (summary["rental_fare"], summary["rental_total"], summary["rental_trips"]) == (600, 600, 1)
+    assert (summary["part_time_fare"], summary["part_time_total"], summary["part_time_trips"]) == (300, 320, 1)
+
+
+def test_export_follows_several_clients_ticked_in_the_client_box(client, headers):
+    for company in ("B2C", "PWC", "EY"):
+        made = client.post(ENDPOINT, json=_booked(company_name=company, trip_type="P2P" if company != "B2C" else ""), headers=headers)
+        assert made.status_code == 201, made.text
+    export = client.get(f"{ENDPOINT}/export", params={"filters": '{"company_name": ["B2C", "EY"]}'}, headers=headers)
+    assert export.status_code == 200 and 'MIS_Several_' in export.headers["content-disposition"]
+    sheet = load_workbook(io.BytesIO(export.content)).active
+    assert sorted(sheet.cell(row=r, column=8).value for r in range(2, sheet.max_row + 1)) == ["B2C", "EY"]
+    one = client.get(f"{ENDPOINT}/export", params={"filters": '{"company_name": ["PWC"]}'}, headers=headers)
+    assert 'MIS_PWC_' in one.headers["content-disposition"] and load_workbook(io.BytesIO(one.content)).active.max_row == 2

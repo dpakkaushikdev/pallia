@@ -55,6 +55,8 @@ body.m-on :is(.hr-bar, .mis-bar, .hr-tools, .ed-filters, .tx-filters, .cc-tools)
 body.m-on .hr-tools { flex-direction: column; align-items: stretch; }
 body.m-on .hr-tools .mis-pick { align-items: stretch; }
 body.m-on .hr-tools .mis-pick select { width: 100% !important; min-width: 0; }
+body.m-on .mis-pick .mis-multi, body.m-on .mis-pick .mis-multi-btn { width: 100%; max-width: none; min-width: 0; }
+body.m-on .mis-multi-pop { left: 0; right: 0; min-width: 0; }
 body.m-on .hr-tools .meta { font-size: 12px; }
 body.m-on :is(.hr-grow, .mis-spacer) { display: none; }
 body.m-on .mis-dates { flex-wrap: wrap; }

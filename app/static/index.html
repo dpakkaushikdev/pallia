@@ -690,6 +690,17 @@
     .mis-dash-head h2 {font-size:24px;font-weight:700;margin:2px 0 0;letter-spacing:-.02em;}
     .mis-pick {display:flex;flex-direction:column;gap:5px;font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);}
     .mis-pick select {height:42px;min-width:160px;width:auto;font-size:14.5px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--text);}
+    /* The Client box picks several clients at once (the user, 17 Dec 2026): a button that opens a list of ticks. */
+    .mis-multi {position:relative;}
+    .mis-multi-btn {display:flex;align-items:center;gap:8px;height:42px;min-width:160px;max-width:300px;padding:0 34px 0 12px;border:1px solid var(--border);border-radius:10px;background:var(--panel);font:inherit;font-size:14.5px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--text);text-align:left;cursor:pointer;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .mis-multi-btn::after {content:"";position:absolute;right:13px;top:50%;width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-70%) rotate(45deg);}
+    .mis-multi-btn.on {border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);}
+    .mis-multi-pop {position:absolute;left:0;top:calc(100% + 6px);z-index:40;min-width:240px;max-height:340px;overflow:auto;padding:6px;border:1px solid var(--border);border-radius:12px;background:var(--panel);box-shadow:0 12px 32px rgba(15,23,42,.14);text-transform:none;letter-spacing:0;font-weight:500;font-size:14px;color:var(--text);}
+    .mis-multi-item {display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;cursor:pointer;}
+    .mis-multi-item:hover {background:var(--accent-soft);}
+    .mis-multi-item input {width:16px;height:16px;margin:0;accent-color:var(--accent);}
+    .mis-multi-item.all {font-weight:600;border-bottom:1px solid var(--border);border-radius:0;margin-bottom:4px;padding-bottom:9px;}
+    .mis-multi-item .cnt {margin-left:auto;font-size:12px;color:var(--muted);}
     .mis-cards {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;}
     .mis-cards.loading b {opacity:.35;}
     .mis-cards.mst-cards {grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin:0 0 16px;}
@@ -726,6 +737,10 @@
     .mis-sum.fare {background:var(--ok-bg);border-color:#86efac;color:#14532d;}
     .mis-sum.revenue {background:#0f172a;border-color:#0f172a;color:#fff;}
     .mis-sum.revenue span {color:rgba(255,255,255,.8);}
+    /* The part of the Fare and Revenue driven by Daily Rental and Part Time drivers, which is not the company's own
+       revenue (the user, 17 Dec 2026); shown only when there is any. */
+    .mis-sum small {font-size:12px;line-height:1.35;opacity:.9;white-space:normal;}
+    .mis-sum small b {font-size:12px;font-weight:700;}
     .mis-tab {display:flex;flex-direction:column;align-items:flex-start;gap:2px;flex:1 1 150px;max-width:240px;padding:12px 18px 13px;border:1.5px solid var(--border-2);border-radius:12px;background:var(--panel);font:inherit;color:var(--text);text-align:left;cursor:pointer;transition:border-color .12s,background .12s,box-shadow .12s;}
     .mis-tab span {font-size:13.5px;font-weight:600;color:var(--muted);}
     .mis-tab b {font-size:24px;line-height:1.1;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;}
@@ -1795,7 +1810,10 @@
       <section class="mis-filters" aria-label="Trips to show">
         <span class="mis-eyebrow">Trips to show</span>
         <div class="mis-bar">
-          <label class="mis-pick">Client<select id="misCompany" onchange="misCompanyChanged()"><option value="">All clients</option></select></label>
+          <div class="mis-pick">Client<div class="mis-multi" id="misCompany">
+            <button type="button" class="mis-multi-btn" id="misCompanyBtn" onclick="misClientMenuToggle()" aria-haspopup="listbox" aria-expanded="false" aria-controls="misCompanyPop">All clients</button>
+            <div class="mis-multi-pop hidden" id="misCompanyPop" role="listbox" aria-multiselectable="true" aria-label="Clients"></div>
+          </div></div>
           <div class="mis-dates">
             <button class="btn secondary" onclick="misStep(-1)" aria-label="Earlier dates">&#8249;</button>
             <input type="date" id="misFrom" onchange="misShowDates()" aria-label="Trip date from">
@@ -3406,7 +3424,7 @@
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_faces.js?v=20261210-1"></script>
 <script src="/static/eee_driver_pick.js?v=20261215-2"></script>
-<script src="/static/eee_mis.js?v=20261217-1"></script>
+<script src="/static/eee_mis.js?v=20261217-2"></script>
 <script src="/static/eee_capgemini.js?v=20261208-1"></script>
 <script src="/static/eee_dalmia.js?v=20261210-1"></script>
 <script src="/static/eee_decathlon.js?v=20261210-1"></script>

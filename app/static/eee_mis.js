@@ -71,7 +71,7 @@ const MIS_DESK_COLS = [
 const MIS_SHEET_COLS = [{ key: "status", name: "Status" },
   ...MIS_SHEET.map(([key, name, kind]) => ({ key, name, number: kind === "num", dates: kind === "date", text: kind === "date" ? misDmy : undefined })),
   { key: "check", name: "Check" }];
-const MIS_SEVERAL = "__several";
+const MIS_CLIENT_DELAY = 250;   // ticks in the Client box reach the server after a short pause
 
 // ── small helpers ──
 function misMessage(text, ok = false) {
@@ -194,10 +194,7 @@ async function misLoadLookups() {
     misOptions("#misZones", _mis.lookups.zones);
     misOptions("#misCabs", _mis.lookups.cabs);
     misOptions("#misDecathlonStores", (_mis.lookups.decathlon || {}).stores || []);
-    const chosen = $("#misCompany").value;
-    $("#misCompany").innerHTML = '<option value="">All clients</option>' + _mis.lookups.companies.map(c => `<option>${rcEsc(c)}</option>`).join("") +
-      `<option value="${MIS_SEVERAL}">Choose several…</option>`;
-    $("#misCompany").value = chosen;
+    misClientMenuRender();
   } catch (error) { misMessage("Could not load the driver and vehicle masters: " + error.message); }
 }
 // Dates, client and search text: what every tab, the summary and the Excel download share.
@@ -381,8 +378,9 @@ function misRender() {
   misSyncDates($("#pane-eee-mis"));
   $("#misViews").innerHTML = MIS_VIEWS.map(([id, label]) => `<button class="mis-tab${_mis.view === id ? " active" : ""}${(id === "open" || id === "fix") && counts[id] ? " warn" : ""}" role="tab" data-view="${id}" aria-selected="${_mis.view === id}" onclick="misSetView('${id}')"><span>${label}</span><b>${misCount(counts[id])}</b></button>`).join("");
   // Money of every trip in the dates, client and search chosen, whichever tab is open.
-  $("#misMoney").innerHTML = `<div class="mis-sum fare" title="Trip Fare of every trip in these dates, before GST, MCD, parking and toll"><span>Fare</span><b>${misMoney(sum.trip_fare)}</b></div>
-    <div class="mis-sum revenue" title="Total Trip Fare of every trip in these dates: fare with GST, MCD, parking and toll"><span>Revenue</span><b>${misMoney(sum.total_trip_fare)}</b></div>`;
+  const apart = " Daily Rental and Part time drivers' trips are shown apart: their fares are not the company's own revenue.";
+  $("#misMoney").innerHTML = `<div class="mis-sum fare" title="Trip Fare of every trip in these dates, before GST, MCD, parking and toll.${apart}"><span>Fare</span><b>${misMoney(sum.trip_fare)}</b>${misSumSplit(sum, "fare")}</div>
+    <div class="mis-sum revenue" title="Total Trip Fare of every trip in these dates: fare with GST, MCD, parking and toll.${apart}"><span>Revenue</span><b>${misMoney(sum.total_trip_fare)}</b>${misSumSplit(sum, "total")}</div>`;
   $$("#misLayout .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.layout === _mis.layout));
   misRenderSummary();
   const first = (_mis.page - 1) * _mis.pageSize + 1;
@@ -394,7 +392,7 @@ function misRender() {
   $("#misHead").innerHTML = `<th class="num">Sr</th>${pick}` + (desk ? MIS_DESK_COLS : MIS_SHEET_COLS).map(misHeadCell).join("") +
     (desk ? "<th class='mis-act'></th>" : "");
   hrFilterMarks(FILTER_TABLES.mis);
-  misCompanyMark();
+  misClientMenuRender();
   // The serial number runs on across the pages: page 2 of 50-a-page starts at 51.
   const firstSr = (_mis.page - 1) * _mis.pageSize + 1;
   $("#misRows").innerHTML = trips.map((t, i) => desk ? misDeskRow(t, firstSr + i) : misSheetRow(t, firstSr + i)).join("") ||
@@ -417,27 +415,55 @@ async function misColumnValues(col) {
     return data.values.map(item => ({ value: String(item.value), count: item.count }));
   } catch (error) { misMessage("Could not read the values of " + col.name + ": " + error.message); return null; }
 }
-function misOneClient() { const value = $("#misCompany").value; return value === MIS_SEVERAL ? "" : value; }
-// Several clients are chosen with the Company column's filter; the Client box then says so.
-function misCompanyMark() {
-  const several = _mis.filters.company_name, select = $("#misCompany");
-  const option = select.querySelector(`option[value="${MIS_SEVERAL}"]`);
-  if (option) option.textContent = several ? `Several (${several.size})…` : "Choose several…";
-  if (several && !select.value) select.value = MIS_SEVERAL;
-  if (!several && select.value === MIS_SEVERAL) select.value = "";
+// ── the Client box: one client, several, or all (the user, 17 Dec 2026: "give multi select option for clients") ──
+// The ticks are the Company column's filter (_mis.filters.company_name, a Set), so the column's own filter button,
+// Clear filters, the summary table's click and the Excel download all see one and the same choice.
+function misClientsChosen() { return _mis.filters.company_name || null; }
+// The one client chosen, for the New trip form and the download's name; "" with none or several.
+function misOneClient() { const chosen = misClientsChosen(); return chosen && chosen.size === 1 ? [...chosen][0] : ""; }
+function misClientsSet(names) {
+  const { company_name: dropped, ...others } = _mis.filters;
+  _mis.filters = names && names.length ? { ...others, company_name: new Set(names) } : others;
+  misClientMenuRender();
+  clearTimeout(_mis.clientTimer);
+  _mis.clientTimer = setTimeout(misRefilter, MIS_CLIENT_DELAY);
 }
-async function misCompanyChanged() {
-  const select = $("#misCompany");
-  if (select.value !== MIS_SEVERAL) {
-    const { company_name: dropped, ...others } = _mis.filters;
-    _mis.filters = others;   // one client from the box replaces the several from the column
-    return misRefilter();
-  }
-  select.value = "";
-  if (_mis.layout !== "desk" && _mis.view !== "pipeline") misSetLayout("desk");
-  if (!_mis.filters.company_name) await misRefilter();
-  const button = $('#misHead .hr-fbtn[data-col="company_name"]');
-  if (button) hrFilterOpen("mis", "company_name", button);
+// After an upload for one client, a choice that would hide the uploaded trips is dropped.
+function misClientsKeep(client) { const chosen = misClientsChosen(); if (chosen && !chosen.has(client)) misClientsSet([]); }
+function misClientMenuRender() {
+  const button = $("#misCompanyBtn"), pop = $("#misCompanyPop");
+  if (!button || !pop) return;
+  const chosen = misClientsChosen(), names = chosen ? [...chosen] : [];
+  const all = (_mis.lookups && _mis.lookups.companies) || [];
+  button.textContent = !names.length ? "All clients" : names.length === 1 ? names[0] : `${names.length} clients`;
+  button.title = names.join(", ");
+  button.classList.toggle("on", names.length > 0);
+  const listed = [...all, ...names.filter(name => !all.includes(name))];
+  pop.innerHTML = `<label class="mis-multi-item all"><input type="checkbox"${names.length ? "" : " checked"} onchange="misClientsSet([])">All clients</label>` +
+    listed.map(name => `<label class="mis-multi-item"><input type="checkbox" value="${rcEsc(name)}"${chosen && chosen.has(name) ? " checked" : ""} onchange="misClientTick(this)">${rcEsc(name)}</label>`).join("");
+}
+function misClientTick(box) {
+  const names = new Set(misClientsChosen() || []);
+  box.checked ? names.add(box.value) : names.delete(box.value);
+  misClientsSet([...names]);
+}
+function misClientMenuToggle(open) {
+  const pop = $("#misCompanyPop"), button = $("#misCompanyBtn");
+  if (!pop || !button) return;
+  const show = open === undefined ? pop.classList.contains("hidden") : open;
+  if (show) misClientMenuRender();
+  pop.classList.toggle("hidden", !show);
+  button.setAttribute("aria-expanded", String(show));
+}
+document.addEventListener("click", event => { if (!event.target.closest("#misCompany")) misClientMenuToggle(false); });
+document.addEventListener("keydown", event => { if (event.key === "Escape") misClientMenuToggle(false); });
+// The part of the Fare (suffix "fare") or Revenue ("total") driven by Daily Rental and Part Time drivers, which is not
+// the company's own revenue (the user, 17 Dec 2026); nothing is shown when there is none.
+function misSumSplit(sum, suffix) {
+  const rental = sum["rental_" + suffix] || 0, part = sum["part_time_" + suffix] || 0;
+  if (!rental && !part) return "";
+  const own = (suffix === "fare" ? sum.trip_fare : sum.total_trip_fare) - rental - part;
+  return `<small>Ours <b>${misMoney(own)}</b>${rental ? ` · Daily Rental <b>${misMoney(rental)}</b>` : ""}${part ? ` · Part time <b>${misMoney(part)}</b>` : ""}</small>`;
 }
 function misEmptyText() {
   if (_mis.view === "pipeline") return "Nothing in the pipeline from today onward. For a future booking, open New trip and choose Add to pipeline.";
@@ -549,7 +575,7 @@ function misSummaryClick(event) {
   const row = event.target.closest("tr[data-group]");
   if (!row || row.dataset.group === "(blank)") return;
   const value = row.dataset.group;
-  if (_mis.groupBy === "company_name") { $("#misCompany").value = value; misCompanyChanged(); }
+  if (_mis.groupBy === "company_name") misClientsSet([value]);
   else if (_mis.groupBy === "date") misSetRange(value, value);
   else { $("#misSearch").value = value; misRefilter(); }
 }
@@ -696,7 +722,7 @@ async function misUpload(input, kind = "mmt") {
     // Move the filters so the uploaded trips are on screen.
     misUseDates(result.first_date && (!_mis.from || result.first_date < _mis.from) ? result.first_date : _mis.from,
       result.last_date && _mis.to && result.last_date > _mis.to ? result.last_date : _mis.to);
-    if ((result.added || result.updated) && !["", client].includes($("#misCompany").value)) $("#misCompany").value = "";
+    if (result.added || result.updated) misClientsKeep(client);
     _mis.page = 1;
     await misReload();
     misMessage(`Added ${misPlural(result.added, "trip")} from ${file.name}.` + (result.updated ? ` Completed ${misPlural(result.updated, "open trip")}.` : "") +
@@ -760,7 +786,7 @@ async function misUberAdd() {
     const report = await misUberSend(_mis.uberFile, false);
     // Move the filters so the day's Uber rows are on screen.
     misUseDates(!_mis.from || report.day < _mis.from ? report.day : _mis.from, _mis.to && report.day > _mis.to ? report.day : _mis.to);
-    if (!["", "Uber"].includes($("#misCompany").value)) $("#misCompany").value = "";
+    misClientsKeep("Uber");
     _mis.page = 1;
     await misReload();
     misUberReport(report, null);
