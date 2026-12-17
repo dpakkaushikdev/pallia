@@ -192,3 +192,42 @@ def test_a_collections_photo_gives_a_small_picture_for_the_list(client):
     assert small.status_code == 200 and small.headers["content-type"] == "image/jpeg"
     assert small.headers["cache-control"] == "private, max-age=31536000, immutable"
     assert client.get(f"{API}/{row['id']}/files/nothing/thumb", headers=headers).status_code == 404
+
+
+def test_the_excel_download_covers_the_dates_chosen(client):
+    """The user, 17 Dec 2026: "need date based filter to download cash collection excel file"."""
+    import io
+
+    from openpyxl import load_workbook
+
+    headers = _headers(client)
+
+    days = [(TODAY - timedelta(days=gap)).isoformat() for gap in (20, 10, 1)]
+    for day in days:
+        made = _send(client, headers, _data(collected_date=day, cash=100, parking_toll=50), expense=True)
+        assert made.status_code == 201, made.text
+
+    def rows_of(resp):
+        """The collections only: the sheet ends with a blank line and a Total line."""
+        sheet = load_workbook(io.BytesIO(resp.content)).active
+        return [r for r in sheet.iter_rows(min_row=2, values_only=True) if isinstance(r[0], datetime)]
+
+    whole = client.get(f"{API}/export", headers=headers)
+    assert whole.status_code == 200 and "Cash_Collection_start_to_latest.xlsx" in whole.headers["content-disposition"]
+    assert len(rows_of(whole)) == 3
+
+    span = {"date_from": days[1], "date_to": days[2]}
+    part = client.get(f"{API}/export", params=span, headers=headers)
+    assert part.status_code == 200 and f"{days[1]}_to_{days[2]}" in part.headers["content-disposition"]
+    lines = rows_of(part)
+    assert [line[0].strftime("%Y-%m-%d") for line in lines] == days[1:]   # both days of the range are included
+    sheet = load_workbook(io.BytesIO(part.content)).active
+    assert [cell.value for cell in sheet[1]][:7] == ["Date", "Branch", "Driver", "Driver ID", "Client", "Vehicle No.", "Cash"]
+    assert lines[0][6] == 100 and lines[0][11] == 150          # cash, and the total handed in with the expenses
+
+    one_day = client.get(f"{API}/export", params={"date_from": days[1], "date_to": days[1]}, headers=headers)
+    assert len(rows_of(one_day)) == 1
+    foot = load_workbook(io.BytesIO(one_day.content)).active
+    assert foot.cell(row=foot.max_row, column=1).value == "Total of 1 collections"
+    assert foot.cell(row=foot.max_row, column=12).value == "=SUM(L2:L2)"
+    assert client.get(f"{API}/export", params={"date_from": days[2], "date_to": days[1]}, headers=headers).status_code == 422

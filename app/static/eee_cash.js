@@ -42,12 +42,48 @@ function cxInit() {
   cxYears(Number(today.slice(0, 4)));
   $("#cxYear").value = today.slice(0, 4);
   $("#cxMonth").value = today.slice(5, 7);
+  cxExportDates();
   $("#cxModal").addEventListener("input", () => { $("#cxFormMessage").textContent = ""; cxRequired(); });
   $("#cxDriver").addEventListener("change", cxRentalVehicle);
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" && !$("#cxModal").classList.contains("hidden")) cxClose();
   });
   cxLoad();
+}
+
+// The Excel download covers the days chosen, not the month on screen (the user, 17 Dec 2026: "need date based
+// filter to download cash collection excel file"); it opens on the month the list is showing.
+function cxExportDates() {
+  const year = $("#cxYear").value, month = $("#cxMonth").value;
+  if (!year) return;
+  const first = month ? `${year}-${month}-01` : `${year}-01-01`;
+  const last = month ? new Date(Number(year), Number(month), 0) : new Date(Number(year), 11, 31);
+  const today = dcToday();
+  $("#cxFrom").value = first;
+  $("#cxTo").value = [last.getFullYear(), String(last.getMonth() + 1).padStart(2, "0"), String(last.getDate()).padStart(2, "0")].join("-");
+  if ($("#cxTo").value > today && first <= today) $("#cxTo").value = today;
+}
+// Picking another month moves the download's dates with it; Refresh and typing leave them alone.
+function cxPeriodChanged() { cxExportDates(); return cxLoad(); }
+async function cxExport() {
+  const from = $("#cxFrom").value, to = $("#cxTo").value;
+  if (from && to && to < from) { cxSay("The To date is before the From date."); return; }
+  const params = new URLSearchParams();
+  if (from) params.set("date_from", from);
+  if (to) params.set("date_to", to);
+  const button = $("#cxExport");
+  button.disabled = true;
+  try {
+    const resp = await fetch(`${CX_API}/export?${params}`, { headers: { Authorization: `Bearer ${authToken}` } });
+    if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || resp.statusText);
+    const url = URL.createObjectURL(await resp.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = ((resp.headers.get("content-disposition") || "").match(/filename="([^"]+)"/) || [])[1] || "Cash_Collection.xlsx";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) { cxSay("Download failed: " + error.message); }
+  finally { button.disabled = false; }
 }
 
 function cxYears(first) {

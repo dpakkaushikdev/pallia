@@ -205,3 +205,76 @@ def import_rows(db, found: list[dict], loader: str) -> dict:
         else:
             same += 1
     return {"added": added, "updated": updated, "same": same, "left_alone": left_alone}
+
+
+# ---- the Excel download (the user, 17 Dec 2026: "need date based filter to download cash collection excel file") ----
+
+# (key of row_response, heading, kind): "money" is a rupee column, "date" the day and time of the collection.
+EXPORT_COLUMNS = (
+    ("collected_at", "Date", "date"),
+    ("branch", "Branch", ""),
+    ("driver_name", "Driver", ""),
+    ("driver_id", "Driver ID", ""),
+    ("client", "Client", ""),
+    ("vehicle_no", "Vehicle No.", ""),
+    ("cash", "Cash", "money"),
+    ("online", "Online", "money"),
+    ("order_ids", "Order ID", ""),
+    ("parking_toll", "Parking/Toll", "money"),
+    ("misc_expense", "Misc. expense", "money"),
+    ("total", "Total handed in", "money"),
+    ("photos", "Photos", ""),
+    ("remarks", "Remarks", ""),
+    ("entered_by", "Entered by", ""),
+)
+
+
+def export_row(shown: dict) -> dict:
+    """One collection as the sheet shows it. Total is cash + online + the expenses the driver paid, the figure the
+    phone's card shows (the user, 16 Dec 2026)."""
+    return {
+        **shown,
+        "total": shown["cash"] + shown["online"] + shown["parking_toll"] + shown["misc_expense"],
+        "photos": "Kept here" if shown["files"] else "In AppSheet" if shown["in_appsheet"] else "None",
+    }
+
+
+def collections_workbook(rows: list[dict]) -> bytes:
+    """The collections of the dates chosen, oldest first, one row each, with a Total line at the foot."""
+    import io
+
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Cash Collection"
+    sheet.append([heading for _key, heading, _kind in EXPORT_COLUMNS])
+    for cell in sheet[1]:
+        cell.font = Font(name="Arial", size=10, bold=True)
+        cell.fill = PatternFill("solid", fgColor="FFE600")
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    for shown in rows:
+        line = export_row(shown)
+        sheet.append([datetime.fromisoformat(line[key]) if kind == "date" else line.get(key, "")
+                      for key, _heading, kind in EXPORT_COLUMNS])
+    money = [index for index, (_k, _h, kind) in enumerate(EXPORT_COLUMNS, 1) if kind == "money"]
+    if rows:
+        sheet.append([])
+        total_at = sheet.max_row + 1
+        sheet.cell(row=total_at, column=1, value=f"Total of {len(rows)} collections").font = Font(bold=True)
+        for index in money:
+            letter = get_column_letter(index)
+            cell = sheet.cell(row=total_at, column=index, value=f"=SUM({letter}2:{letter}{len(rows) + 1})")
+            cell.font = Font(bold=True)
+    for index, (_key, _heading, kind) in enumerate(EXPORT_COLUMNS, 1):
+        letter = get_column_letter(index)
+        sheet.column_dimensions[letter].width = 22 if kind == "date" else 16
+        if kind == "date":
+            for cell in sheet[letter][1:]:
+                cell.number_format = "dd-mm-yyyy hh:mm"
+    sheet.freeze_panes = "A2"
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()

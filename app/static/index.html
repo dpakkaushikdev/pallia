@@ -2347,9 +2347,12 @@
         <div class="card" style="padding:18px 20px;">
           <div class="hr-bar">
             <button class="btn" onclick="cxOpen()">Add cash collection</button>
-            <label>Year<select id="cxYear" onchange="cxLoad()"></select></label>
-            <label>Month<select id="cxMonth" onchange="cxLoad()"></select></label>
+            <label>Year<select id="cxYear" onchange="cxPeriodChanged()"></select></label>
+            <label>Month<select id="cxMonth" onchange="cxPeriodChanged()"></select></label>
             <span class="hr-grow"></span>
+            <label>Download from<input type="date" id="cxFrom" aria-label="Download cash collections from this date"></label>
+            <label>to<input type="date" id="cxTo" aria-label="Download cash collections up to this date"></label>
+            <button class="btn secondary" id="cxExport" onclick="cxExport()">Download Excel</button>
             <button class="btn secondary" onclick="cxLoad()">Refresh</button>
           </div>
           <p class="meta">What a driver hands in at the branch for a client's rides: the cash, the online payment with its order ID and photo, and the parking, toll and other expenses he paid. It takes over the AppSheet Cash Collection form; the rows from AppSheet keep their photos in AppSheet. A collection does not touch the salary yet: Cash Pending is still loaded from the cash sheet.</p>

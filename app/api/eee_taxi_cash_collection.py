@@ -1,6 +1,6 @@
 """EEE-Taxi -> Operations -> Cash Collection: cash and online payments a driver hands in, with his expenses."""
 import re
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -13,7 +13,9 @@ from app.database import get_db
 from app.models import EeeTaxiCashCollection, EeeTaxiCashFile, User, UserRole
 from app.services import file_store
 from app.services.auth import require_permission
-from app.services.eee_taxi_cash_collection import EXPENSE, ONLINE, CollectionIn, apply, appsheet_photos, lookups, row_response
+from app.services.eee_taxi_cash_collection import (
+    EXPENSE, ONLINE, CollectionIn, apply, appsheet_photos, collections_workbook, lookups, row_response,
+)
 from app.services.eee_taxi_files import THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_keys, proof_thumb, store_proof
 from app.services.eee_taxi_notifications import notify
 from app.services.file_store import FileStoreError
@@ -133,6 +135,28 @@ def remove_collection(collection_id: str, _: User = Depends(_eee_user), db: Sess
     db.delete(row)
     db.commit()
     file_store.delete(stale)
+
+
+@router.get("/export")
+def export(date_from: date | None = None, date_to: date | None = None,
+           _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """The collections of a date range as Excel (the user, 17 Dec 2026). Both days are included; with no dates
+    every collection is sent."""
+    if date_from and date_to and date_to < date_from:
+        raise HTTPException(422, "The To date is before the From date.")
+    query = db.query(EeeTaxiCashCollection)
+    if date_from:
+        query = query.filter(EeeTaxiCashCollection.collected_at >= datetime.combine(date_from, time.min))
+    if date_to:
+        query = query.filter(EeeTaxiCashCollection.collected_at < datetime.combine(date_to, time.min) + timedelta(days=1))
+    rows = query.order_by(EeeTaxiCashCollection.collected_at).limit(MAX_ROWS).all()
+    files = _files(db, [row.id for row in rows])
+    drivers = _drivers(db)
+    shown = [row_response(row, files.get(row.id, []), drivers) for row in rows]
+    span = f"{date_from or 'start'}_to_{date_to or 'latest'}"
+    return Response(collections_workbook(shown),
+                    headers={"Content-Disposition": f'attachment; filename="Cash_Collection_{span}.xlsx"'},
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 @router.get("/{collection_id}/files/{file_id}/thumb")
