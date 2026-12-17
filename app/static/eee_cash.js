@@ -155,22 +155,42 @@ function cxShown() {
 function cxFilter() { _cx.page = 1; cxRender(); }
 function cxFilterRender() { _cx.page = 1; cxRender(); }
 
-// The cards: each client's cash and online, and the expenses, over the rows every filter lets through.
+// The client a collection's expenses belong to: its own, and for an older AppSheet row with money on several
+// clients the one it has the most money on, as Cash Pending reads such a row.
+function cxExpenseClient(row) {
+  if (row.client && row.client !== CX_SEVERAL) return row.client;
+  let best = "", most = -1;
+  Object.entries(row.money).forEach(([name, one]) => {
+    const held = (one.cash || 0) + (one.online || 0);
+    if (held > most) { most = held; best = name; }
+  });
+  return best;
+}
+
+// The cards, over the rows every filter lets through: one a client with everything collected on it (the user,
+// 17 Dec 2026: "i want a overall number lets say 4000 for uber that is the cash collection, on same uber card
+// Cash 1000, Online 1000, Toll 500, Parking 500, Misc 1000 in smaller fonts"), so the expenses are no longer one
+// lump for all four. Parking and toll are one figure in the form, so they are one here too.
 function cxCards(rows) {
   const filtered = Object.keys(_cx.filters).length || $("#cxSearch").value.trim() ? ", filtered" : "";
   const add = pick => rows.reduce((sum, row) => sum + pick(row), 0);
-  const cash = add(row => row.cash), online = add(row => row.online);
   const tones = ["fare", "avg", "rate", "km"];
   const clients = _cx.lookups.clients.map((client, i) => {
-    const on = rows.filter(row => row.money[client].cash || row.money[client].online);
-    const c = add(row => row.money[client].cash), o = add(row => row.money[client].online);
-    return [tones[i % tones.length], client, hrMoney(c + o), `${on.length.toLocaleString("en-IN")} entries`, `Cash ${hrMoney(c)}, online ${hrMoney(o)}`];
+    const mine = row => cxExpenseClient(row) === client;
+    const cash = add(row => row.money[client].cash), online = add(row => row.money[client].online);
+    const parking = add(row => (mine(row) ? row.parking_toll : 0)), misc = add(row => (mine(row) ? row.misc_expense : 0));
+    const on = rows.filter(row => row.money[client].cash || row.money[client].online || (mine(row) && (row.parking_toll || row.misc_expense)));
+    const note = [["Cash", cash], ["Online", online], ["Parking/toll", parking], ["Misc", misc]]
+      .filter(([, value]) => value).map(([name, value]) => `${name} ${hrMoney(value)}`).join(" · ") || "Nothing collected";
+    return [tones[i % tones.length], client, hrMoney(cash + online + parking + misc),
+            `${on.length.toLocaleString("en-IN")} entr${on.length === 1 ? "y" : "ies"}`, note];
   });
+  const cash = add(row => row.cash), online = add(row => row.online);
   const parking = add(row => row.parking_toll), misc = add(row => row.misc_expense);
   return [
-    ["lead", "Collected", hrMoney(cash + online), `${rows.length.toLocaleString("en-IN")} entries`, `Cash ${hrMoney(cash)}, online ${hrMoney(online)}. ${cxPeriodText()}${filtered}`],
+    ["lead", "Collected", hrMoney(cash + online + parking + misc), `${rows.length.toLocaleString("en-IN")} entries`,
+     `Cash ${hrMoney(cash)} · Online ${hrMoney(online)} · Parking/toll ${hrMoney(parking)} · Misc ${hrMoney(misc)}. ${cxPeriodText()}${filtered}`],
     ...clients,
-    ["billed", "Expenses", hrMoney(parking + misc), "", `Parking/Toll ${hrMoney(parking)}, miscellaneous ${hrMoney(misc)}`],
   ].map(dcCard).join("");
 }
 
