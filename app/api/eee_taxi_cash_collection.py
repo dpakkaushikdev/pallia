@@ -88,12 +88,20 @@ def _save(db: Session, row: EeeTaxiCashCollection, data: CollectionIn, uploads: 
 
 
 @router.get("")
-def list_collections(month: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db)):
-    """The collections of a month ("2026-12"), a year ("2026") or every one, the newest first."""
+def list_collections(month: str = "", date_from: date | None = None, date_to: date | None = None,
+                     _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """The collections of a date range (both days included), or of a month ("2026-12") or year ("2026"), newest
+    first. The page asks only when Get data is pressed, so nothing is read from the database until it is."""
+    if date_from and date_to and date_to < date_from:
+        raise HTTPException(422, "The To date is before the From date.")
     drivers = _drivers(db)
     query = db.query(EeeTaxiCashCollection)
     span = _months(month)
-    if span:
+    if date_from:
+        query = query.filter(EeeTaxiCashCollection.collected_at >= datetime.combine(date_from, time.min))
+    if date_to:
+        query = query.filter(EeeTaxiCashCollection.collected_at < datetime.combine(date_to, time.min) + timedelta(days=1))
+    if span and not (date_from or date_to):
         query = query.filter(EeeTaxiCashCollection.collected_at >= span[0], EeeTaxiCashCollection.collected_at < span[1])
     rows = query.order_by(EeeTaxiCashCollection.collected_at.desc()).limit(MAX_ROWS).all()
     files = _files(db, [row.id for row in rows])

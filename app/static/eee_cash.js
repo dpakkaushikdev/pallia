@@ -51,11 +51,11 @@ function cxInit() {
   cxLoad();
 }
 
-// The Excel download covers the days chosen, not the month on screen (the user, 17 Dec 2026: "need date based
-// filter to download cash collection excel file"); it opens on the month the list is showing.
+// The phone picks a period as a year and a month (its chips and its filter sheet); this puts the same period in
+// the From and To boxes, which are what the page actually asks for.
 function cxExportDates() {
   const year = $("#cxYear").value, month = $("#cxMonth").value;
-  if (!year) return;
+  if (!year) { $("#cxFrom").value = ""; $("#cxTo").value = ""; return; }
   const first = month ? `${year}-${month}-01` : `${year}-01-01`;
   const last = month ? new Date(Number(year), Number(month), 0) : new Date(Number(year), 11, 31);
   const today = dcToday();
@@ -63,7 +63,16 @@ function cxExportDates() {
   $("#cxTo").value = [last.getFullYear(), String(last.getMonth() + 1).padStart(2, "0"), String(last.getDate()).padStart(2, "0")].join("-");
   if ($("#cxTo").value > today && first <= today) $("#cxTo").value = today;
 }
-// Picking another month moves the download's dates with it; Refresh and typing leave them alone.
+// Get data: the only thing that asks the server for a new period (the user, 17 Dec 2026: "unless get data is
+// pressed app should [not] start filtering, it will help us control unwanted egress or computation").
+function cxGetData() {
+  const from = $("#cxFrom").value, to = $("#cxTo").value;
+  if (from && to && to < from) { cxSay("The To date is before the From date."); return; }
+  _cx.page = 1;
+  return cxLoad();
+}
+// The phone's year and month boxes: the dates follow them and the list is asked for at once (a chip is itself
+// the press). On a computer the dates are typed and Get data asks.
 function cxPeriodChanged() { cxExportDates(); return cxLoad(); }
 async function cxExport() {
   const from = $("#cxFrom").value, to = $("#cxTo").value;
@@ -99,25 +108,28 @@ function cxSay(text, ok = false) {
   $("#cxMessage").classList.toggle("ok", !!ok);
 }
 
-function cxPeriod() {
-  const year = $("#cxYear").value, month = $("#cxMonth").value;
-  return year ? (month ? `${year}-${month}` : year) : "";
-}
+// The dates in the From and To boxes are the one period of this page: the list, the cards and the download all
+// follow them (the user, 17 Dec 2026). Nothing is asked of the server until Get data is pressed.
+function cxPeriod() { return `${$("#cxFrom").value}|${$("#cxTo").value}`; }
 
 function cxPeriodText() {
-  const year = $("#cxYear").value, month = $("#cxMonth").value;
-  return year ? (month ? `${DC_MONTHS[Number(month) - 1]} ${year}` : year) : "Every year";
+  const from = $("#cxFrom").value, to = $("#cxTo").value;
+  if (!from && !to) return "Every date";
+  if (from && to) return from === to ? dcDayText(from) : `${dcDayText(from)} to ${dcDayText(to)}`;
+  return from ? `${dcDayText(from)} onward` : `up to ${dcDayText(to)}`;
 }
 
-// A month (or a year) at a time: the list is not sent whole, so the page stays quick on a phone.
+// The days chosen, at a time: the list is not sent whole, so the page stays quick and little is read.
 async function cxLoad() {
   $("#cxPane").classList.add("mis-loading");
   $("#cxLoaderText").textContent = "Getting the cash collections…";
   $("#cxMonth").disabled = !$("#cxYear").value;
-  const period = cxPeriod();
+  const period = cxPeriod(), params = new URLSearchParams();
+  if ($("#cxFrom").value) params.set("date_from", $("#cxFrom").value);
+  if ($("#cxTo").value) params.set("date_to", $("#cxTo").value);
   try {
-    const body = await api(`${CX_API}?month=${encodeURIComponent(period)}`);
-    if (period !== cxPeriod()) return;   // another month was picked meanwhile: its own load fills the list
+    const body = await api(`${CX_API}?${params}`);
+    if (period !== cxPeriod()) return;   // other dates were picked meanwhile: their own load fills the list
     _cx.rows = body.rows;
     _cx.lookups = body.lookups;
     if (body.first_year !== _cx.firstYear) { _cx.firstYear = body.first_year; cxYears(body.first_year); }

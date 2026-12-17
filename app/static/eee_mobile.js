@@ -218,7 +218,7 @@ function mPeriod() {
   _m.period[_m.kind] = "";   // a year and month picked by hand: no period chip is lit
   $(cx ? "#cxYear" : "#dcYear").value = $("#mYear").value;
   $(cx ? "#cxMonth" : "#dcMonth").value = $("#mMonth").value;
-  if (cx) { cxLoad(); $("#mMonth").disabled = !$("#mYear").value; } else dcFilter();
+  if (cx) { cxExportDates(); cxLoad(); $("#mMonth").disabled = !$("#mYear").value; } else dcFilter();
 }
 
 function mPick(key, value) {
@@ -419,6 +419,7 @@ function mPeriodBoxes(kind, period) {
   const changed = yearBox.value !== year || monthBox.value !== month;
   yearBox.value = year;
   monthBox.value = month;
+  if (kind === "cx") cxExportDates();   // Cash Collection asks by date: the chip's month goes into From and To
   // A select with no option for that year (the Debit Credit page lists the years its rows have) keeps its old
   // value: then nothing changed, and the caller must not ask again.
   return changed && yearBox.value === year && monthBox.value === month;

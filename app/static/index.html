@@ -1918,8 +1918,9 @@
       <div id="hrAttendance" hidden>
         <div class="card" style="padding:18px 20px;">
           <div class="hr-bar">
-            <label>Month <select id="atMonth" onchange="atLoad()"></select></label>
-            <button class="btn" id="atRefresh" onclick="atLoad()">Refresh</button>
+            <label>Month <select id="atMonth"></select></label>
+            <button class="btn" id="atGet" onclick="atLoad()">Get data</button>
+            <button class="btn secondary" id="atRefresh" onclick="atLoad()">Refresh</button>
             <span class="hr-grow"></span>
             <a class="btn secondary" id="atTruein" href="https://dashboard.truein.com/account/login" target="_blank" rel="noopener noreferrer">Open Truein to correct &#8599;</a>
           </div>
@@ -2001,7 +2002,8 @@
       <div id="drPane">
         <div class="card" style="padding:18px 20px;">
           <div class="hr-bar">
-            <label>Month<input type="month" id="drMonth" onchange="drLoad()" /></label>
+            <label>Month<input type="month" id="drMonth" /></label>
+            <button class="btn" id="drGet" onclick="drLoad()">Get data</button>
             <label>Show<select id="drView" onchange="drRender()">
               <option value="day">Day by day (as the revenue workbook)</option>
               <option value="driver">Month total for each driver</option>
@@ -2046,8 +2048,9 @@
         </div>
         <div class="mis-cards ch-cards" id="khCards" role="status" aria-label="Khata totals"></div>
         <div class="hr-tools">
-          <label class="mis-pick">Month<select id="khMonth" onchange="khLoad()"><option value="">All months</option></select></label>
-          <label class="mis-pick">Branch<select id="khBranch" onchange="khLoad()"><option value="">All branches</option></select></label>
+          <label class="mis-pick">Month<select id="khMonth"><option value="">All months</option></select></label>
+          <label class="mis-pick">Branch<select id="khBranch"><option value="">All branches</option></select></label>
+          <button class="btn" id="khGet" onclick="khLoad()">Get data</button>
           <label class="mis-pick">Show<select id="khKind" onchange="khRender()"><option value="">In and out</option><option value="in">Cash in</option><option value="out">Cash out</option></select></label>
           <input type="search" id="khSearch" placeholder="Search category, driver, cab or remarks" oninput="khRender()" aria-label="Search the khata" />
           <span class="meta" id="khCount"></span>
@@ -2347,15 +2350,17 @@
         <div class="card" style="padding:18px 20px;">
           <div class="hr-bar">
             <button class="btn" onclick="cxOpen()">Add cash collection</button>
-            <label>Year<select id="cxYear" onchange="cxPeriodChanged()"></select></label>
-            <label>Month<select id="cxMonth" onchange="cxPeriodChanged()"></select></label>
+            <label>From<input type="date" id="cxFrom" aria-label="Cash collections from this date"></label>
+            <label>to<input type="date" id="cxTo" aria-label="Cash collections up to this date"></label>
+            <button class="btn" id="cxGet" onclick="cxGetData()">Get data</button>
             <span class="hr-grow"></span>
-            <label>Download from<input type="date" id="cxFrom" aria-label="Download cash collections from this date"></label>
-            <label>to<input type="date" id="cxTo" aria-label="Download cash collections up to this date"></label>
             <button class="btn secondary" id="cxExport" onclick="cxExport()">Download Excel</button>
             <button class="btn secondary" onclick="cxLoad()">Refresh</button>
+            <!-- The phone picks its period as a year and a month (its chips and filter sheet); the boxes are kept
+                 here, out of sight, and cxExportDates puts their period into the From and To dates above. -->
+            <span hidden><select id="cxYear" onchange="cxPeriodChanged()"></select><select id="cxMonth" onchange="cxPeriodChanged()"></select></span>
           </div>
-          <p class="meta">What a driver hands in at the branch for a client's rides: the cash, the online payment with its order ID and photo, and the parking, toll and other expenses he paid. It takes over the AppSheet Cash Collection form; the rows from AppSheet keep their photos in AppSheet. A collection does not touch the salary yet: Cash Pending is still loaded from the cash sheet.</p>
+          <p class="meta">Pick the dates and press Get data: the list and the Excel download are the days chosen, and nothing is read until you press it. What a driver hands in at the branch for a client's rides: the cash, the online payment with its order ID and photo, and the parking, toll and other expenses he paid. It takes over the AppSheet Cash Collection form; the rows from AppSheet keep their photos in AppSheet. A collection does not touch the salary yet: Cash Pending is still loaded from the cash sheet.</p>
           <div id="cxMessage" role="alert"></div>
         </div>
         <div class="hr-tools">
