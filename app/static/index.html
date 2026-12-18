@@ -668,6 +668,13 @@
     .vm-doc:first-child {border-top:0;} .vm-doc > span:first-child {font-weight:600;} .vm-doc .meta {grid-column:1;font-size:12px;}
     .vm-doc-acts {grid-column:2;grid-row:1 / span 2;display:flex;gap:6px;align-items:center;} .vm-doc-acts .ch-quick {text-decoration:none;}
     .vm-warn {color:#b45309;} .vm-where a {color:inherit;}
+    .vm-papers {display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;border:0;background:none;padding:0;font:inherit;cursor:pointer;}
+    .vm-papers:hover .pg-pill {outline:2px solid var(--accent);outline-offset:1px;}
+    /* The papers are the point of the page and the table scrolls sideways, so the action column is pinned
+       to the right as the MIS status column is (18 Dec 2026). */
+    #vmTable td.vm-acts, #vmTable thead th:last-child {position:sticky;right:0;z-index:2;white-space:nowrap;background:var(--panel);box-shadow:-8px 0 10px -10px rgba(15,23,42,.45);}
+    #vmTable thead th:last-child {z-index:3;background:var(--panel-2);}
+    #vmTable tr.vm-row:hover td.vm-acts {background:var(--panel-2);}
     #vmTable td {vertical-align:top;} #vmTable tr.vm-row {cursor:pointer;} #vmTable tr.vm-row:hover td {background:var(--panel-2);}
     .mis-bar input, .mis-bar select {height:38px;box-sizing:border-box;font-size:13px;}
     .mis-bar select {width:auto;min-width:170px;flex:0 0 auto;}
@@ -2954,7 +2961,7 @@
           <span class="pg-count" id="vmCount"></span>
         </div>
         <div class="pg-body">
-          <table class="data-table" id="vmTable"><thead id="vmHead"></thead><tbody id="vmRows"><tr><td colspan="16" class="hr-empty">Reading the cabs…</td></tr></tbody></table>
+          <table class="data-table" id="vmTable"><thead id="vmHead"></thead><tbody id="vmRows"><tr><td colspan="17" class="hr-empty">Reading the cabs…</td></tr></tbody></table>
           <div class="pg-list" id="vmList"></div>
         </div>
       </section>

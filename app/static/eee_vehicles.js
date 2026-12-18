@@ -18,7 +18,7 @@ const VM_LIVE = { moving: ["Moving", "ok"], idling: ["Engine on", "warn"], parke
 const VM_DUE_DAYS = 30;
 const VM_LOW_CHARGE = 20;
 let _vm = { saved: [], rows: [], editing: false, password: null, live: {}, docs: {}, kinds: [], rental: {}, asOf: null, configured: null,
-  meta: "", chip: "", group: "", filters: {}, sort: null, wired: false, headEditing: null, open: "" };
+  meta: "", chip: "", group: "", filters: {}, sort: null, wired: false, open: "" };
 
 function vmEsc(value) { return rcEsc(value == null ? "" : String(value)); }
 function vmMessage(text, ok = false) {
@@ -84,7 +84,7 @@ const VM_COLUMNS = [
   { key: "km", name: "Km today", head: "Km<br>today", number: true, values: r => [vmLive(r) && vmLive(r).km_today != null ? vmLive(r).km_today : ""] },
   { key: "driver", name: "Driver today", values: r => [vmDriver(r)] },
   ...VM_PAPERS.map(([key, name]) => ({ key, name, dates: true, values: r => [vmExpiry(r[key]).iso], text: vmDmy, order: r => vmExpiry(r[key]).iso })),
-  { key: "docs", name: "Papers", values: r => { const m = vmMissing(r); return m.length ? m.map(n => `Missing ${n}`) : ["Complete"]; }, order: r => -vmMissing(r).length },
+  { key: "docs", name: "Papers", head: "Papers<br>on file", values: r => { const m = vmMissing(r); return m.length ? m.map(n => `Missing ${n}`) : ["Complete"]; }, order: r => -vmMissing(r).length },
 ];
 
 function vmPass(row) {
@@ -144,11 +144,6 @@ function vmRender() {
   vmCards();
   const rows = hrSorted(vmShown().filter(r => hrPassesColumns(r, "", table)), table);
   $("#vmCount").textContent = `${rows.length} of ${_vm.rows.length} cabs`;
-  if (_vm.headEditing !== _vm.editing) {   // the Actions column comes and goes with editing; the head is not rebuilt otherwise
-    table.tail = _vm.editing ? "<th>Actions</th>" : "";
-    hrHead(table);
-    _vm.headEditing = _vm.editing;
-  }
   $("#vmRows").innerHTML = rows.map(vmDeskRow).join("") || `<tr><td colspan="${VM_COLUMNS.length + 1}" class="hr-empty">No cab matches.</td></tr>`;
   $("#vmList").innerHTML = rows.map(vmCard).join("") || '<div class="hr-empty">No cab matches.</div>';
   hrFilterMarks(table);
@@ -168,9 +163,11 @@ function vmDeskRow(row) {
     `<td class="num">${l && l.km_today != null ? l.km_today : '<span class="meta">–</span>'}</td>`,
     `<td>${vmEsc(vmDriver(row)) || '<span class="meta">–</span>'}</td>`,
     ...VM_PAPERS.map(([key]) => { const e = vmExpiry(row[key]); return `<td>${vmPill(e)}${e.iso ? `<div class="meta">${vmEsc(row[key])}</div>` : ""}</td>`; }),
-    `<td>${missing.length ? `<span class="pg-pill bad" title="Missing ${vmEsc(missing.join(", "))}">${missing.length} missing</span>` : '<span class="pg-pill ok">Complete</span>'}</td>`,
+    `<td>${vmPapersCell(row)}</td>`,
   ];
-  const acts = _vm.editing ? `<td class="vm-acts"><button type="button" class="ch-quick" onclick="vmEditRow(${index})">Edit</button> <button type="button" class="ch-quick" onclick="vmDeleteRow(${index})">Delete</button></td>` : "";
+  // The papers are what this page is kept for, so every row carries the button; Edit and Delete join it while editing.
+  const acts = `<td class="vm-acts"><button type="button" class="ch-quick" onclick="vmPapers('${vmEsc(row.vehicle_no)}')">${vmCan("a") ? "Papers" : "View papers"}</button>`
+    + (_vm.editing ? ` <button type="button" class="ch-quick" onclick="vmEditRow(${index})">Edit</button> <button type="button" class="ch-quick" onclick="vmDeleteRow(${index})">Delete</button>` : "") + "</td>";
   return `<tr class="vm-row" data-plate="${vmEsc(row.vehicle_no)}">${cells.join("")}${acts}</tr>`;
 }
 function vmCard(row) {
@@ -182,7 +179,44 @@ function vmCard(row) {
       ${warn.length ? `<span class="meta vm-warn">${warn.map(([name, e]) => `${vmEsc(name)}: ${vmEsc(e.label.toLowerCase())}`).join(" · ")}</span>` : ""}
       ${missing.length ? `<span class="meta vm-warn">Missing ${vmEsc(missing.join(", "))}</span>` : ""}</div>
     <div class="pg-row-side"><span class="pg-pill ${tone}">${live}</span>${vmCharge(l) ? `<small class="meta">${vmEsc(vmCharge(l))}</small>` : ""}${l && l.km_today != null ? `<small class="meta">${l.km_today} km today</small>` : ""}</div>
-    <div class="pg-row-acts"><button type="button" class="ch-quick" onclick="vmDetails('${vmEsc(row.vehicle_no)}')">View</button>${_vm.editing ? ` <button type="button" class="ch-quick" onclick="vmEditRow(${_vm.rows.indexOf(row)})">Edit</button>` : ""}</div></div>`;
+    <div class="pg-row-acts"><button type="button" class="ch-quick" onclick="vmDetails('${vmEsc(row.vehicle_no)}')">View</button>
+      <button type="button" class="ch-quick" onclick="vmPapers('${vmEsc(row.vehicle_no)}')">${vmCan("a") ? "Papers" : "View papers"} ${vmPapersCount(row)}</button>${_vm.editing ? ` <button type="button" class="ch-quick" onclick="vmEditRow(${_vm.rows.indexOf(row)})">Edit</button>` : ""}</div></div>`;
+}
+
+// ---- the papers of one cab, opened straight from the list (18 Dec 2026) ----
+function vmPapersCount(row) {
+  const have = _vm.kinds.filter(k => k.required).length - vmMissing(row).length;
+  return `${have}/${_vm.kinds.filter(k => k.required).length}`;
+}
+function vmPapersCell(row) {
+  const missing = vmMissing(row), count = vmPapersCount(row);
+  const pill = missing.length ? `<span class="pg-pill bad" title="Missing ${vmEsc(missing.join(", "))}">${count}</span>` : `<span class="pg-pill ok">${count}</span>`;
+  const extra = (_vm.docs[row.vehicle_no] || []).filter(d => !_vm.kinds.some(k => k.required && k.key === d.kind)).length;
+  return `<button type="button" class="vm-papers" onclick="vmPapers('${vmEsc(row.vehicle_no)}')" title="Open the papers of ${vmEsc(row.vehicle_no)}">${pill}${extra ? `<small class="meta">+${extra} more</small>` : ""}</button>`;
+}
+// A pop-up of its own for the cab's documents: Add, Replace, Remove and Open, by the page's rights.
+function vmPapers(plate) {
+  const row = _vm.rows.find(r => r.vehicle_no === plate);
+  if (!row) return;
+  const wrap = document.createElement("div");
+  wrap.className = "modal-backdrop";
+  wrap.innerHTML = `<div class="modal mis-form dm-details" role="dialog" aria-modal="true" aria-labelledby="vmPapersTitle">
+      <div class="dm-head"><div><h3 id="vmPapersTitle">Papers of ${vmEsc(plate)}</h3>
+        <p class="modal-sub">${vmEsc(row.make)}${vmCan("a") ? " · a photo or PDF, up to 4 MB" : " · you may open them, not change them"}</p></div></div>
+      <fieldset><legend>Validity (typed on the cab)</legend><dl class="dm-facts">${VM_PAPERS.map(([key, name]) => {
+        const e = vmExpiry(row[key]);
+        return `<div><dt>${vmEsc(name)}</dt><dd>${vmPill(e)} ${vmEsc(row[key] || "")}</dd></div>`;
+      }).join("")}</dl></fieldset>
+      <fieldset><legend>Documents</legend><div id="vmDocs">${vmDocsHtml(plate)}</div></fieldset>
+      <div class="modal-actions"><button type="button" class="btn" data-close>Close</button></div>
+    </div>`;
+  document.body.appendChild(wrap);
+  _vm.open = plate;
+  const close = () => { wrap.remove(); _vm.open = ""; };
+  wrap.querySelector("[data-close]").onclick = close;
+  wrap.addEventListener("click", event => { if (event.target === wrap) close(); });
+  wrap.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
+  wrap.querySelector("[data-close]").focus();
 }
 
 // ---- one cab: the live picture, the vehicle, its papers' validity and the documents ----
@@ -383,9 +417,8 @@ function vmInit() {
   if (!_vm.wired) {
     _vm.wired = true;
     filterTable({ name: "vm", state: _vm, columns: VM_COLUMNS, searched: vmShown, render: vmRender, head: "#vmHead",
-      clear: "#vmClear", search: "#vmSearch", ready: () => _vm.rows.length > 0 });
+      clear: "#vmClear", search: "#vmSearch", ready: () => _vm.rows.length > 0, tail: "<th><span class=\"ch-hide\">Actions</span></th>" });
     hrHead(FILTER_TABLES.vm);
-    _vm.headEditing = false;
     filterListen();
     $("#vmRows").addEventListener("click", event => {
       if (event.target.closest("a, button")) return;
@@ -400,7 +433,8 @@ function vmInit() {
     $("#vmHelp").innerHTML = "<p>Every cab of the fleet, as the forms, the invoices and the Tally export know it. <b>Live</b>, <b>Charge</b>, <b>Location</b>, "
       + "<b>Km today</b> and <b>Driver today</b> come from the Intellicar trackers through the fleet store; nothing on this page asks Intellicar itself "
       + "(Refresh live status runs the fleet's own poll). The papers' dates are typed on the cab; a copy of each paper is kept under Documents in the cab's "
-      + "details, where the place of its position is looked up in words. Every card is a filter of one click. Edit vehicles asks the masters password, "
+      + "<b>Papers</b> on a cab's row opens its RC, insurance, fitness certificate and road tax receipt to add, replace or remove (a photo or PDF, up to 4 MB); "
+      + "the row itself opens everything about the cab. Every card is a filter of one click. Edit vehicles asks the masters password, "
       + "and Save keeps the whole list; Make and Availability feed the PDFs, the gate and the fleet.</p>";
   }
   vmLoad();
