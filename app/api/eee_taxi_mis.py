@@ -17,7 +17,9 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import EeeTaxiMisClient, EeeTaxiMisTrip, User
 from app.api.eee_taxi_rates import check_edit_password
+from app.services import eee_rights
 from app.services.auth import require_permission
+from app.services.eee_user_groups import rights_for
 from app.services.capgemini_rates import (
     CAPGEMINI, CapgeminiRates, capgemini_rate_response, get_capgemini_rates, save_capgemini_rates,
 )
@@ -508,7 +510,19 @@ def update(trip_id: str, body: dict = Body(...), user: User = Depends(_eee_user)
 
 
 @router.post("/delete")
-def delete(body: TripIds, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def delete(body: TripIds, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """A dispatcher cancels an open booking himself; a closed duty takes the Delete right (the user, 18 Dec 2026).
+
+    The Edit right is enough to reach here (app/services/eee_rights.py); a trip that has been run and billed is
+    deleted only by an admin or a user with Delete on MIS, Trips.
+    """
+    if not eee_rights.allowed(rights_for(db, user), ("mis.trips",), eee_rights.DELETE):
+        closed = sum(1 for (data,) in db.query(EeeTaxiMisTrip.data).filter(EeeTaxiMisTrip.id.in_(body.ids))
+                     if MisTrip(**(data or {})).status == "Closed")
+        if closed:
+            raise HTTPException(403, f"{closed} of the trips chosen {'is' if closed == 1 else 'are'} closed. "
+                                     "A closed duty is deleted by an admin or a user with the Delete tick on "
+                                     "MIS, Trips. Open trips can be deleted here.")
     deleted = db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.id.in_(body.ids)).delete(synchronize_session=False)
     db.commit()
     return {"deleted": deleted}

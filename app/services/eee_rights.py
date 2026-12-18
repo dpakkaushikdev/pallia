@@ -211,7 +211,9 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("GET", r"/revenue/.+", ("mis.revenue",), SEE),
     ("GET", r"/mis/day(/export)?", ("mis.trips",), SEE),   # the Day report, a view of the MIS (18 Dec 2026)
     ("POST", r"/mis/quote", ("mis.trips",), SEE),
-    ("POST", r"/mis/delete", ("mis.trips",), DELETE),
+    # An open trip is a booking still to be run: whoever may change it may delete it (the user, 18 Dec 2026).
+    # The endpoint asks for Delete on top when any of the trips chosen is closed.
+    ("POST", r"/mis/delete", ("mis.trips",), EDIT),
     ("POST", r"/mis/pipeline", ("mis.trips",), EDIT),
     ("POST", r"/mis/(copy|upload-mmt|upload-mongodb|upload-uber)", ("mis.trips",), ADD),
     ("*", rf"/mis(/dashboard|/summary|/values|/export|/{_ID})?", ("mis.trips",), None),

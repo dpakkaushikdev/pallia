@@ -56,7 +56,8 @@ def test_requests_map_to_page_and_action():
     assert _need("PUT", "/drivers") == (("masters.drivers",), "e")
     assert _need("POST", "/mis") == (("mis.trips",), "a")
     assert _need("PUT", "/mis/abc") == (("mis.trips",), "e")
-    assert _need("POST", "/mis/delete") == (("mis.trips",), "d")
+    # An open trip goes with the Edit right; the endpoint asks for Delete when a closed one is chosen.
+    assert _need("POST", "/mis/delete") == (("mis.trips",), "e")
     assert _need("POST", "/mis/quote") == (("mis.trips",), "s")
     assert _need("DELETE", "/challans/7") == (("maint.challan",), "d")
     assert _need("POST", "/challans/7/payment") == (("maint.challan",), "e")
@@ -116,7 +117,7 @@ def test_director_sees_but_cannot_change(client, admin):
     assert me["rights"]["hr.salary"] == "s" and me["rights"]["mis.trips"] == "s"
     assert client.get("/api/eee-taxi/challans", headers=viewer).status_code == 200
     refused = client.post("/api/eee-taxi/mis/delete", headers=viewer, json={"ids": ["x"]})
-    assert refused.status_code == 403 and "delete from MIS, Trips" in refused.json()["detail"]
+    assert refused.status_code == 403 and "change MIS, Trips" in refused.json()["detail"]
     assert client.put("/api/eee-taxi/drivers", headers=viewer, json={}).status_code == 403
 
 

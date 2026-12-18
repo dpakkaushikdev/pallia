@@ -607,10 +607,20 @@ function misEditSelected() {
   const trip = _mis.trips.find(t => _mis.selected.has(t.id));
   if (_mis.selected.size === 1 && trip) misOpenForm(trip, "edit");
 }
+// A dispatcher deletes an open booking himself (the Edit right); a closed duty has been run and billed, so it
+// takes the Delete tick on MIS, Trips, which an admin always has (the user, 18 Dec 2026). The server checks both.
+function misClosedPicked() {
+  return [..._mis.selected].filter(id => (_mis.trips.find(t => t.id === id) || {}).status === "Closed").length;
+}
 function misUpdateSelection() {
   const boxes = [...$$("#misRows [data-pick]")], n = _mis.selected.size;
   $("#misSelected").textContent = n ? `${n} selected` : "";
-  $("#misDelete").disabled = $("#misCopy").disabled = !n;
+  const closed = eeeCan("mis.trips", "d") ? 0 : misClosedPicked();
+  $("#misDelete").disabled = !n || !!closed;
+  $("#misDelete").title = closed
+    ? `${misPlural(closed, "closed trip")} selected. A closed duty is deleted by an admin or a user with the Delete tick.`
+    : "Delete the selected trips";
+  $("#misCopy").disabled = !n;
   $("#misEdit").disabled = n !== 1;
   if ($("#misAll")) $("#misAll").checked = boxes.length > 0 && boxes.every(b => b.checked);
 }

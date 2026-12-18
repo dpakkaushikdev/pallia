@@ -340,6 +340,30 @@ def test_a_half_filled_close_is_saved_and_stays_open(client, headers):
     assert (saved.json()["status"], saved.json()["total_kms"], saved.json()["missing"]) == ("Open", "91", ["Trip Fare"])
 
 
+def _signed_in(client, admin, email, rights):
+    """An EEE-Taxi user with the given rights by page, signed in."""
+    client.post("/api/auth/register", headers=admin, json={
+        "email": email, "password": "Password123", "role": "user", "business": "eee_taxi", "rights": rights})
+    login = client.post("/api/auth/login", json={"email": email, "password": "Password123"})
+    assert login.status_code == 200, login.text
+    return {"Authorization": "Bearer " + login.json()["access_token"]}
+
+
+def test_a_dispatcher_deletes_an_open_trip_but_not_a_closed_one(client, headers):
+    """The user, 18 Dec 2026: an open booking is the dispatcher's to cancel; a closed duty takes the Delete tick."""
+    desk = _signed_in(client, headers, "mis-desk@test.com", {"mis.trips": "sae"})
+    opened = client.post(ENDPOINT, json=_booked(), headers=headers).json()
+    closed = client.post(ENDPOINT, json=_booked(drop_time="10:00", total_kms="12", trip_fare="500"), headers=headers).json()
+    assert opened["status"] == "Open" and closed["status"] == "Closed"
+    refused = client.post(f"{ENDPOINT}/delete", json={"ids": [opened["id"], closed["id"]]}, headers=desk)
+    assert refused.status_code == 403 and "1 of the trips chosen is closed" in refused.json()["detail"]
+    assert client.get(ENDPOINT, headers=headers).json()["total"] == 2      # nothing was deleted
+    assert client.post(f"{ENDPOINT}/delete", json={"ids": [opened["id"]]}, headers=desk).json() == {"deleted": 1}
+    # The Delete tick deletes a closed duty, as an admin does.
+    remover = _signed_in(client, headers, "mis-remover@test.com", {"mis.trips": "saed"})
+    assert client.post(f"{ENDPOINT}/delete", json={"ids": [closed["id"]]}, headers=remover).json() == {"deleted": 1}
+
+
 def test_a_drop_before_the_pickup_is_refused(client, headers):
     """The user, 10 Dec 2026: a drop time before the pick-up is a typing mistake."""
     def early(end_date):
