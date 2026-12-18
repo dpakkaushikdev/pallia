@@ -14,7 +14,7 @@ LOOKUP = re.compile(r'\$\("#([A-Za-z][\w-]*)"\)')
 MADE_BY_SCRIPT = {"cxMobile", "dcMobile"}
 
 
-@pytest.mark.parametrize("script", ["eee_cash.js", "eee_ops.js", "eee_mobile.js", "shell.js", "eee_dalmia.js", "eee_decathlon.js", "eee_fleet.js", "eee_gate.js"])
+@pytest.mark.parametrize("script", ["eee_cash.js", "eee_ops.js", "eee_mobile.js", "shell.js", "eee_dalmia.js", "eee_decathlon.js", "eee_fleet.js", "eee_gate.js", "eee_expenses.js"])
 def test_every_element_a_script_looks_up_is_in_the_page(script):
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     in_page = set(re.findall(r'\bid="([^"]+)"', page))

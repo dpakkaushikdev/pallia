@@ -26,7 +26,7 @@ from app.services.eee_taxi_mis import id_key
 from app.services.eee_taxi_mis_query import ist_today
 
 IN, OUT = "in", "out"
-OPENING, DEPOSIT, REFUND = "opening", "deposit", "refund"   # ref_type of the entries the app posts itself
+OPENING, DEPOSIT, REFUND, EXPENSE = "opening", "deposit", "refund", "expense"   # ref_type of the entries the app posts itself
 MAX_AMOUNT = 10_000_000
 CATEGORIES = {
     IN: ("Security deposit", "Cash in", "Rent received", "Recovery from a driver", "Other income"),
@@ -135,7 +135,7 @@ def update(db: Session, entry: Entry, data: KhataIn, drivers: dict[str, DriverRo
 def remove(db: Session, entry: Entry) -> list[str]:
     """Returns the storage keys of its proof, to delete once the change is committed."""
     if entry.ref_type:
-        raise ValueError("This line was posted by the app: it goes when the deposit or refund it came from is taken off.")
+        raise ValueError("This line was posted by the app: it goes with the deposit, refund or branch expense it came from.")
     keys = [entry.proof_key] if entry.proof_key else []
     db.delete(entry)
     db.flush()
@@ -205,3 +205,23 @@ def page(db: Session, drivers: dict[str, DriverRow], month: str | None = None, b
                                  "active": driver.status != "Deactive"} for driver in people if driver.truein_id]},
         "today": ist_today().isoformat(),
     }
+
+
+def post_expense(db: Session, expense, editor: str) -> Entry:
+    """The cash out of a branch expense the accounts side has cleared (EEE-Taxi -> Accounts -> Branch expenses,
+    18 Dec 2026): one "out" line, its category the expense's kind, locked on the page like a deposit's. The khata
+    needs its opening, and the expense cannot be dated before it."""
+    opening = opening_entry(db)
+    if opening is None:
+        raise ValueError("Set the khata's opening balance first: the expense goes out of it.")
+    if expense.expense_date < opening.entry_date:
+        raise ValueError(f"The khata starts on {opening.entry_date:%d %b %Y}; this expense is dated before it.")
+    entry = db.query(Entry).filter(Entry.ref_type == EXPENSE, Entry.ref_id == expense.id).first()
+    if entry is None:
+        entry = Entry(kind=OUT, ref_type=EXPENSE, ref_id=expense.id, created_by=editor)
+        db.add(entry)
+    entry.entry_date, entry.category, entry.amount, entry.branch = expense.expense_date, expense.expense_type, expense.amount, expense.branch
+    entry.remarks = f"Branch expense by {expense.entered_by}" + (f": {expense.remarks}" if expense.remarks else "")
+    entry.updated_by, entry.updated_at = editor, datetime.utcnow()
+    db.flush()
+    return entry

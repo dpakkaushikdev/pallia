@@ -620,6 +620,9 @@ class EeeTaxiNotification(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
     driver_key: Mapped[str] = mapped_column(String(40), index=True)
     driver_id: Mapped[str] = mapped_column(String(40))
+    # A note to an office user instead of a driver (18 Dec 2026: an expense to clear, an expense cleared): the
+    # user's id, with driver_key and driver_id empty.
+    user_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     kind: Mapped[str] = mapped_column(String(20))
     title: Mapped[str] = mapped_column(String(160))
     text: Mapped[str] = mapped_column(String(400), default="")
@@ -1108,3 +1111,48 @@ class EeeTaxiGateFile(Base):
     proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EeeTaxiExpenseTypes(Base):
+    """What a branch expense can be for (EEE-Taxi -> Accounts -> Branch expenses): one row, the names as a list,
+    edited by an admin from the page; seeded with AppSheet's kinds the first time (``eee_taxi_expenses``)."""
+    __tablename__ = "eee_taxi_expense_types"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    names: Mapped[list] = mapped_column(JSON, default=list)
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class EeeTaxiBranchExpense(Base):
+    """An expense a branch paid in cash (EEE-Taxi -> Accounts -> Branch expenses; the user, 18 Dec 2026), entered
+    with its bill, cleared by the accounts side: approving it posts the cash out of the khata book (``khata_id``),
+    rejecting it keeps it with the reason. AppSheet's "Branch Expense" sheet (``source_id`` its ID; its bill then
+    stays in AppSheet, ``appsheet_bill``)."""
+    __tablename__ = "eee_taxi_branch_expenses"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    expense_date: Mapped[date] = mapped_column(Date, index=True)
+    branch: Mapped[str] = mapped_column(String(40), default="")
+    expense_type: Mapped[str] = mapped_column(String(60))
+    maintenance_type: Mapped[str] = mapped_column(String(60), default="")
+    amount: Mapped[int] = mapped_column(Integer)
+    bill_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    bill_type: Mapped[str] = mapped_column(String(10), default="")
+    remarks: Mapped[str] = mapped_column(String(300), default="")
+    proof_name: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    proof_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    appsheet_bill: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_false())
+    status: Mapped[str] = mapped_column(String(10), default="pending", index=True)
+    entered_by: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    decided_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    decision_note: Mapped[str] = mapped_column(String(300), default="")
+    khata_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    source: Mapped[str] = mapped_column(String(16), default="manual")
+    source_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

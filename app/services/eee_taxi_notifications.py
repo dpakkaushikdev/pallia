@@ -13,7 +13,8 @@ from sqlalchemy.orm import Session
 from app.models import EeeTaxiNotification as Note
 from app.services.eee_taxi_mis import id_key
 
-KINDS = {"cash_collection": "Cash collection", "debit": "Debit", "credit": "Credit", "asset": "Kit issued", "salary": "Salary slip"}
+KINDS = {"cash_collection": "Cash collection", "debit": "Debit", "credit": "Credit", "asset": "Kit issued", "salary": "Salary slip",
+         "expense": "Expense to clear", "expense_decision": "Expense cleared"}
 KEPT = 200   # the notes a driver sees, newest first
 
 
@@ -54,3 +55,31 @@ def month_text(month: str) -> str:   # "2026-11" -> "November 2026"
     from calendar import month_name
     year, number = month.split("-")
     return f"{month_name[int(number)]} {year}"
+
+
+# -- Notes to office users (18 Dec 2026): the accounts side has an expense to clear, a branch's expense was cleared --
+def notify_user(db: Session, user_id: str, kind: str, title: str, text: str = "", ref_id: str = "") -> Note | None:
+    """A note to an office user by the id of their account. The caller commits."""
+    if not user_id or kind not in KINDS:
+        return None
+    note = Note(driver_key="", driver_id="", user_id=user_id, kind=kind, title=title[:160], text=text[:400], ref_id=ref_id or "")
+    db.add(note)
+    db.flush()
+    return note
+
+
+def for_user(db: Session, user_id: str) -> list[dict]:
+    found = db.query(Note).filter(Note.user_id == user_id).order_by(Note.created_at.desc()).limit(KEPT).all()
+    return [response(note) for note in found]
+
+
+def unseen_user(db: Session, user_id: str) -> int:
+    return db.query(Note).filter(Note.user_id == user_id, Note.seen_at.is_(None)).count()
+
+
+def mark_seen_user(db: Session, user_id: str) -> int:
+    """Every unseen note of the user is seen now. The caller commits."""
+    found = db.query(Note).filter(Note.user_id == user_id, Note.seen_at.is_(None)).all()
+    for note in found:
+        note.seen_at = datetime.utcnow()
+    return len(found)

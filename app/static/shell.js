@@ -128,6 +128,7 @@ const SHELL_GROUPS = [
   ] },
   { id: "accounts", label: "Accounts", title: "Accounts", business: "EEE-Taxi", icon: "wallet", tone: "#0f766e", soft: "#f0fdfa", pages: [
     { id: "accounts.khata", label: "Khata book", icon: "wallet", ...shellEee("accounts.khata", "eee-khata") },
+    { id: "accounts.expenses", label: "Branch expenses", icon: "wallet", ...shellEee("accounts.expenses", "eee-expenses") },
   ] },
   { id: "admin", label: "Admin", title: "Administration", business: "Administration", icon: "shield", tone: "#0369a1", soft: "#f0f9ff", pages: [
     { id: "api-dashboard", label: "API Dashboard", icon: "server", ...shellPallia("api-dashboard") },
@@ -265,6 +266,8 @@ function homeRender() {
   const dash = driver ? '<div id="dvDash" class="dv-dash"><div class="dv-empty">Getting your day…</div></div>' : "";
   $("#homePane").innerHTML = hero + dash + (html || '<div class="home-empty">No page has been given to you yet. Ask an admin to set your rights.</div>');
   if (driver && typeof dvDashboard === "function") dvDashboard();
+  // An office user's bell: the expenses to clear, or cleared (eee_expenses.js).
+  if (!driver && typeof bxBell === "function") bxBell();
 }
 
 // ---- the rail (a computer) ----

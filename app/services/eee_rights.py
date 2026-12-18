@@ -43,6 +43,7 @@ PAGES = (
     ("masters.vehicles", "Masters", "Vehicle master"),
     ("masters.drivers", "Masters", "Driver master"),
     ("accounts.khata", "Accounts", "Khata book"),   # the cash in hand (the user, 15 Dec 2026)
+    ("accounts.expenses", "Accounts", "Branch expenses"),   # a branch's cash expenses, cleared by the accounts side (18 Dec 2026)
 )
 PAGE_KEYS = tuple(key for key, _, _ in PAGES)
 PAGE_NAMES = {key: f"{group}, {page}" for key, group, page in PAGES}
@@ -208,6 +209,14 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("POST", rf"/gate(/{_ID}/(in|photos/.+))?", ("ops.in_out",), ADD),
     ("PUT", rf"/gate/{_ID}", ("ops.in_out",), EDIT),
     ("DELETE", rf"/gate/{_ID}", ("ops.in_out",), DELETE),
+    # Accounts: branch expenses (18 Dec 2026). Clearing one (approve, reject) is the accounts side's: Edit on the
+    # Khata book, where the cash goes out. The expense types list is admin only in the endpoint as well.
+    ("GET", r"/expenses(/.*)?", ("accounts.expenses", "accounts.khata"), SEE),
+    ("POST", rf"/expenses/{_ID}/(approve|reject)", ("accounts.khata",), EDIT),
+    ("PUT", r"/expenses/types", ("accounts.expenses",), EDIT),
+    ("*", r"/expenses(/.*)?", ("accounts.expenses",), None),
+    # An office user's own notifications: the endpoint reads the account's own and nothing else.
+    ("*", r"/notifications(/.*)?", OPEN, None),
     # Accounts: the khata book (the opening balance is admin only in the endpoint as well)
     ("*", r"/khata(/.*)?", ("accounts.khata",), None),
     # Operations: the Fleet page. Everything on it reads the trackers (a refresh or a sync writes only what

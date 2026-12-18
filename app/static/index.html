@@ -1222,6 +1222,17 @@
     .mis-zone {flex:0 0 auto;font-size:11px;font-weight:600;color:var(--muted);background:var(--panel-3);border-radius:4px;padding:0 6px;}
     .mis-issue {display:inline-block;font-size:11.5px;font-weight:500;color:var(--warn);background:var(--warn-bg);border-radius:4px;padding:1px 6px;margin:1px 3px 1px 0;}
     .mis-ok {font-size:12px;color:var(--ok);}
+    /* Accounts: branch expenses (eee_expenses.js). */
+    .bx-pill {display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;}
+    .bx-pill.pending {background:var(--warn-bg);color:var(--warn);}
+    .bx-pill.approved {background:var(--ok-bg);color:var(--ok);}
+    .bx-pill.rejected {background:var(--err-bg);color:var(--err);}
+    .bx-note {display:block;font-size:11.5px;color:var(--muted);}
+    .home-act.bx-bell {position:relative;}
+    .bx-bell-n {position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--err);color:#fff;font-size:11px;line-height:18px;text-align:center;}
+    .bx-notes {display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow:auto;}
+    .bx-notes .bx-item {padding:10px 12px;border:1px solid var(--border);border-radius:10px;cursor:pointer;}
+    .bx-notes .bx-item.unseen {border-color:var(--accent);background:var(--accent-soft);}
     /* Operations: IN/OUT, the hub gate (eee_gate.js). */
     .gt-pill {display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;}
     .gt-pill.out {background:var(--warn-bg);color:var(--warn);}
@@ -2150,6 +2161,42 @@
     </div>
 
     <div class="tab-pane" id="pane-eee-me"><div id="dvPane"></div></div>
+
+    <div class="tab-pane" id="pane-eee-expenses">
+      <div id="bxPane" class="pg">
+        <div class="pg-head">
+          <div class="pg-title"><h1>Branch expenses</h1><span class="pg-sub" id="bxSub">Cash a branch spent, cleared by Accounts</span></div>
+          <div class="pg-acts">
+            <label class="dy-day">Month<input type="month" id="bxMonth" onchange="bxLoad()" /></label>
+            <button type="button" class="btn" id="bxAddBtn" onclick="bxOpen()">Add expense</button>
+            <button type="button" class="pg-ic" onclick="pgHelp('bxHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
+            <div class="pg-menu" id="bxMenu">
+              <button type="button" class="pg-ic" onclick="pgMenu('bxMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
+              <div class="pg-menu-list" role="menu">
+                <button type="button" role="menuitem" onclick="pgMenu('bxMenu'); bxLoad()">Refresh</button>
+                <button type="button" role="menuitem" id="bxTypesBtn" class="hidden" onclick="pgMenu('bxMenu'); bxTypesOpen()">Expense types</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="pg-help" id="bxHelp">A branch enters what it paid in cash with the bill; it waits as <b>Pending</b> and the accounts side (whoever may change the Khata book) is told at once. <b>Approve</b> takes the cash out of the khata book on the expense's date; <b>Reject</b> keeps it with the reason. Either way the one who entered it is told. A pending expense can still be changed or removed; an approved one is the khata's and stays. The kinds of expense are a list an admin keeps from the menu.</div>
+        <div id="bxMessage" role="alert"></div>
+        <div class="pg-stats" id="bxCards"></div>
+        <div class="pg-filters">
+          <div class="pg-chips" id="bxChips"></div>
+          <select id="bxBranch" onchange="bxRender()" aria-label="Branch"><option value="">All branches</option></select>
+          <input type="search" class="pg-search" id="bxSearch" placeholder="Search a kind, a remark or who entered it" oninput="bxRender()" aria-label="Search" />
+          <span class="pg-count" id="bxCount"></span>
+        </div>
+        <div class="pg-body">
+          <table class="data-table">
+            <thead><tr><th>Date</th><th>Branch</th><th>For</th><th class="num">Amount</th><th>Bill</th><th>Entered by</th><th>Status</th><th>Remarks</th><th><span class="ch-hide">Actions</span></th></tr></thead>
+            <tbody id="bxRows"><tr><td colspan="9" class="hr-empty">Getting the expenses.</td></tr></tbody>
+          </table>
+          <div class="pg-list" id="bxList"></div>
+        </div>
+      </div>
+    </div>
 
     <div class="tab-pane" id="pane-eee-khata">
       <div id="khPane">
@@ -3605,6 +3652,7 @@
 <script src="/static/eee_day.js?v=20261218-2"></script>
 <script src="/static/eee_khata.js?v=20261215-1"></script>
 <script src="/static/eee_gate.js?v=20261218-1"></script>
+<script src="/static/eee_expenses.js?v=20261218-1"></script>
 <script src="/static/eee_fleet.js?v=20261216-1"></script>
 <script src="/static/eee_driver.js?v=20261215-1"></script>
 <script src="/static/eee_ops.js?v=20261215-1"></script>
@@ -3933,7 +3981,7 @@ function eeeCanAny(prefix) { return EEE_PAGES.some(([key]) => key.startsWith(pre
 const EEE_TAB_PAGES = { "eee-mis": "mis.trips", "eee-revenue": "mis.revenue", "eee-day": "mis.trips", "eee-billing": "billing.invoices",
   "eee-history": "billing.history", "eee-tally": "billing.tally", "eee-documents": "billing.documents",
   "eee-document-history": "billing.documents", "eee-operations": "ops.", "eee-challans": "maint.", "eee-hr": "hr.", "eee-rates": "masters.",
-  "eee-khata": "accounts.khata", "eee-fleet": "ops.fleet" };
+  "eee-khata": "accounts.khata", "eee-expenses": "accounts.expenses", "eee-fleet": "ops.fleet" };
 function eeeTabOpen(tabId) { const page = EEE_TAB_PAGES[tabId]; return !page || (page.endsWith(".") ? eeeCanAny(page) : eeeCan(page)); }
 const OPS_RIGHT = name => `ops.${name.replace("-", "_")}`;
 const MST_RIGHT = { rates: "masters.rates", ey: "masters.rates", mongo: "masters.rates", capgemini: "masters.rates", dalmia: "masters.rates", decathlon: "masters.rates",
@@ -4273,6 +4321,7 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "eee-revenue") drInit();
   if (tabId === "eee-day") dyInit();     // MIS: one day in full, as the dispatcher's daily report (eee_day.js)
   if (tabId === "eee-khata") khInit();   // Accounts: the khata book (eee_khata.js)
+  if (tabId === "eee-expenses") bxInit();   // Accounts: branch expenses (eee_expenses.js)
   if (tabId === "eee-fleet") flInit();   // Operations: the Fleet map (eee_fleet.js)
   if (tabId === "eee-me") dvInit();      // a driver's own pages (eee_driver.js)
   mPageOpened();   // the phone view's bar follows the page (eee_mobile.js)
@@ -4568,7 +4617,7 @@ const EEE_PAGES = [
   ["masters.rates", "Masters", "Rate cards"], ["masters.clients", "Masters", "Client entities"],
   ["masters.cost_centres", "Masters", "Cost centres"], ["masters.vehicles", "Masters", "Vehicle master"],
   ["masters.drivers", "Masters", "Driver master"],
-  ["accounts.khata", "Accounts", "Khata book"],
+  ["accounts.khata", "Accounts", "Khata book"], ["accounts.expenses", "Accounts", "Branch expenses"],
 ];
 const EEE_ACTIONS = [["s", "See"], ["a", "Add"], ["e", "Edit"], ["d", "Delete"]];
 let _umRights = {};   // the ticks of the user in the pop-up: what they have beyond their type when they have one

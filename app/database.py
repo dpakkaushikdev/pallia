@@ -219,6 +219,10 @@ def _migrate_existing_db() -> None:
             conn.execute(text("CREATE INDEX IF NOT EXISTS ix_eee_taxi_challans_updated_at ON eee_taxi_challans (updated_at)"))
             conn.commit()
 
+        if "eee_taxi_notifications" in inspector.get_table_names():
+            existing = {c["name"] for c in inspector.get_columns("eee_taxi_notifications")}
+            if "user_id" not in existing:   # notes to office users (18 Dec 2026): an expense to clear, an expense cleared
+                conn.execute(text("ALTER TABLE eee_taxi_notifications ADD COLUMN user_id VARCHAR(32)"))
         if "eee_taxi_driver_entries" in inspector.get_table_names():
             existing = {c["name"] for c in inspector.get_columns("eee_taxi_driver_entries")}
             if "section" not in existing:
