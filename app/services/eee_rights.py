@@ -209,6 +209,7 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("*", r"/fleet(/.*)?", ("ops.fleet",), SEE),
     # MIS
     ("GET", r"/revenue/.+", ("mis.revenue",), SEE),
+    ("GET", r"/mis/day(/export)?", ("mis.trips",), SEE),   # the Day report, a view of the MIS (18 Dec 2026)
     ("POST", r"/mis/quote", ("mis.trips",), SEE),
     ("POST", r"/mis/delete", ("mis.trips",), DELETE),
     ("POST", r"/mis/pipeline", ("mis.trips",), EDIT),

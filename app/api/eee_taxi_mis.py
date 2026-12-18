@@ -42,6 +42,7 @@ from app.services.eee_taxi_mis import (
 from app.services.eee_taxi_mis_fares import (
     DECATHLON, P2P, RATE_CLIENTS, cab_models, package_choices, quote, rental_package_fares, with_cab_model,
 )
+from app.services.eee_taxi_day_report import day_report, day_workbook
 from app.services.eee_taxi_mis_excel import build_mis_workbook, parse_mmt_export
 from app.services.eee_taxi_mis_mongodb import COMPANY as MONGODB, merge_file_values, parse_mongodb_report
 from app.services.eee_taxi_mis_platforms import find_platform_day, repeated_rows, save_days
@@ -274,6 +275,28 @@ def add_client(body: NewClient, user: User = Depends(_eee_user), db: Session = D
     db.commit()
     _load_clients(db)
     return {"name": name, "companies": list(all_companies())}
+
+
+@router.get("/day")
+def day(day: date | None = Query(None, alias="date"), _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """One day in full, as the dispatcher's daily report (the user, 18 Dec 2026): yesterday when no date is given.
+    The page works every figure out from the trips and drivers sent, so its filters ask nothing more."""
+    chosen = day or (ist_today() - timedelta(days=1))
+    if chosen > ist_today():
+        raise HTTPException(422, "That day has not come yet.")
+    sync_if_stale(db)
+    return day_report(db, chosen)
+
+
+@router.get("/day/export")
+def day_export(day: date | None = Query(None, alias="date"), _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    chosen = day or (ist_today() - timedelta(days=1))
+    if chosen > ist_today():
+        raise HTTPException(422, "That day has not come yet.")
+    sync_if_stale(db)
+    return Response(day_workbook(day_report(db, chosen)),
+                    headers={"Content-Disposition": f'attachment; filename="Day_report_{chosen}.xlsx"'},
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 @router.get("/export")

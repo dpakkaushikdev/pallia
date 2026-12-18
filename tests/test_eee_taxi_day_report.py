@@ -1,0 +1,167 @@
+"""MIS -> Day report (the user, 18 Dec 2026): one day in full, as the dispatcher's morning report."""
+import io
+from datetime import date, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from openpyxl import load_workbook
+
+from app.database import SessionLocal
+from app.main import app
+from app.models import EeeTaxiDriverMaster, EeeTaxiMisTrip, EeeTaxiVehicleMaster, User, UserRole
+from app.services import truein
+from app.services.auth import get_password_hash
+from app.services.eee_taxi_day_report import day_report, hours_number, shift_of, team_of
+from app.services.eee_taxi_drivers import DriverRow
+from app.services.eee_taxi_mis_query import ist_today
+
+ENDPOINT = "/api/eee-taxi/mis"
+DAY = ist_today() - timedelta(days=1)
+DRIVERS = [
+    {"driver_id": "d1", "name": "ETS DRIVER", "truein_id": "EEED/VK/9001", "mobile": "9000000001", "department": "ETS", "shift": "ETS MORNING 8AM", "status": "Active"},
+    {"driver_id": "d2", "name": "NIGHT ADHOC", "truein_id": "EEED/VK/9002", "mobile": "9000000002", "department": "ADHOC", "shift": "ADHOC NIGHT 8PM", "status": "Active"},
+    {"driver_id": "d3", "name": "RENTAL MAN", "truein_id": "EEED/VK/9003", "mobile": "9000000003", "department": "Daily Rental", "shift": "", "status": "Active"},
+    {"driver_id": "d4", "name": "PRESENT IDLE", "truein_id": "EEED/VK/9004", "mobile": "9000000004", "department": "ETS", "shift": "ETS DAY", "status": "Active"},
+]
+PUNCHES = [
+    {"emp_id": "EEED/VK/9001", "present_days": 1, "worked_hours": "10:30"},
+    {"emp_id": "EEED/VK/9002", "present_days": 1, "worked_hours": "8:00"},
+    {"emp_id": "EEED/VK/9004", "present_days": 1, "worked_hours": "9:00"},
+]
+
+
+def _trip(company, driver, **more):
+    base = {"date": DAY.isoformat(), "company_name": company, "route_no": more.pop("route", "R"), "dispatcher_name": "Desk",
+            "guest_name": "Guest", "driver_id": driver["truein_id"], "driver_name": driver["name"], "driver_contact": driver["mobile"],
+            "cab_no": "HR55ZZ0001", "pickup_address": "Sector 37", "pickup_zone": "Gurgaon", "pickup_time": "09:00",
+            "drop_location": "Cyber City", "drop_zone": "Gurgaon"}
+    return {**base, **more}
+
+
+@pytest.fixture()
+def client(monkeypatch):
+    monkeypatch.setattr(truein, "has_timesheet_keys", lambda: True)
+    monkeypatch.setattr(truein, "fetch_timesheet_summary", lambda start, end: list(PUNCHES))
+    import app.api.eee_taxi_mis as mis_api
+    monkeypatch.setattr(mis_api, "sync_if_stale", lambda db: None)
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            for model in (EeeTaxiMisTrip, EeeTaxiDriverMaster, EeeTaxiVehicleMaster):
+                db.query(model).delete()
+            db.add(EeeTaxiDriverMaster(id=1, rows=DRIVERS))
+            db.add(EeeTaxiVehicleMaster(id=1, rows=[{"vehicle_no": "HR55ZZ0001", "make": "TIGOR-EV"}]))
+            if db.query(User).filter(User.email == "day@test.com").first() is None:
+                db.add(User(email="day@test.com", hashed_password=get_password_hash("Password123"), role=UserRole.ADMIN, is_active=True))
+            db.commit()
+        yield c
+        with SessionLocal() as db:
+            for model in (EeeTaxiMisTrip, EeeTaxiDriverMaster, EeeTaxiVehicleMaster):
+                db.query(model).delete()
+            db.commit()
+
+
+@pytest.fixture()
+def headers(client):
+    login = client.post("/api/auth/login", json={"email": "day@test.com", "password": "Password123"})
+    return {"Authorization": "Bearer " + login.json()["access_token"]}
+
+
+def _seed(client, headers):
+    ets, night, rental = DRIVERS[0], DRIVERS[1], DRIVERS[2]
+    closing = dict(drop_time="10:30", total_kms="20", trip_end_date=DAY.isoformat(), driver_hours="2")
+    made = [
+        client.post(ENDPOINT, json=_trip("B2C", ets, route="R1", trip_fare="1000", **closing), headers=headers),
+        client.post(ENDPOINT, json=_trip("B2C", ets, route="R2", pickup_time="14:00", trip_fare="800", drop_time="15:00", total_kms="10", trip_end_date=DAY.isoformat(), driver_hours="2"), headers=headers),
+        client.post(ENDPOINT, json=_trip("MMT", night, route="R3", pickup_time="21:00", trip_fare="600", drop_time="22:00", total_kms="30", trip_end_date=DAY.isoformat(), driver_hours="2"), headers=headers),
+        client.post(ENDPOINT, json=_trip("B2C", rental, route="R4", trip_fare="500", **closing), headers=headers),
+        client.post(ENDPOINT, json={"date": DAY.isoformat(), "company_name": "Uber", "driver_id": ets["truein_id"], "driver_name": ets["name"],
+                                    "driver_contact": ets["mobile"], "trip_fare": "1500", "driver_hours": "6", "no_of_trips": "4"}, headers=headers),
+    ]
+    for resp in made:
+        assert resp.status_code == 201, resp.text
+
+
+def test_team_shift_and_hours_helpers():
+    assert team_of(DriverRow(name="A", department="Daily Rental")) == "Rental"
+    assert team_of(DriverRow(name="A", department="Part Time")) == "Part Time"
+    assert team_of(DriverRow(name="A", department="TATA")) == "TATA"
+    assert team_of(DriverRow(name="A", department="Something else")) == "Something else"
+    assert shift_of(DriverRow(name="A", shift="ADHOC NIGHT 8PM")) == "Night" and shift_of(DriverRow(name="A", shift="ETS DAY")) == "Day"
+    assert shift_of(DriverRow(name="A")) == ""
+    assert hours_number("10:30") == 10.5 and hours_number("7") == 7 and hours_number("") == 0
+
+
+def test_the_day_report_has_the_trips_the_drivers_and_the_punches(client, headers):
+    _seed(client, headers)
+    body = client.get(f"{ENDPOINT}/day", params={"date": DAY.isoformat()}, headers=headers).json()
+    assert body["date"] == DAY.isoformat() and body["attendance"] == {"available": True, "reason": "", "people": 3, "present": 3}
+    assert len(body["trips"]) == 5
+    uber = next(t for t in body["trips"] if t["company"] == "Uber")
+    assert uber["platform"] and uber["rides"] == 4 and uber["fare"] == 1500 and uber["hours"] == 0 and uber["online_hours"] == 6
+    first = next(t for t in body["trips"] if t["route_no"] == "R1")
+    assert (first["team"], first["shift"], first["hours"], first["kms"], first["closed"]) == ("ETS", "Day", 1.5, 20, True)
+    rental = next(t for t in body["trips"] if t["route_no"] == "R4")
+    assert rental["team"] == "Rental"
+    by_id = {d["id"]: d for d in body["drivers"]}
+    assert set(by_id) == {"EEED/VK/9001", "EEED/VK/9002", "EEED/VK/9003", "EEED/VK/9004"}   # the idle one is present in Truein
+    assert by_id["EEED/VK/9001"]["key"] == "EEEDVK9001" == first["driver_key"]   # what the page adds a driver's trips up by
+    assert by_id["EEED/VK/9001"]["present"] is True and by_id["EEED/VK/9001"]["truein_hours"] == 10.5
+    assert by_id["EEED/VK/9003"]["present"] is None and by_id["EEED/VK/9003"]["truein_hours"] == 0   # ran, no punch in Truein
+    assert by_id["EEED/VK/9004"]["present"] is True and by_id["EEED/VK/9002"]["shift"] == "Night"
+
+
+def test_the_day_report_defaults_to_yesterday_and_refuses_the_future(client, headers):
+    _seed(client, headers)
+    assert client.get(f"{ENDPOINT}/day", headers=headers).json()["date"] == DAY.isoformat()
+    tomorrow = (ist_today() + timedelta(days=1)).isoformat()
+    assert client.get(f"{ENDPOINT}/day", params={"date": tomorrow}, headers=headers).status_code == 422
+
+
+def test_the_report_still_comes_when_truein_cannot_be_read(client, headers, monkeypatch):
+    _seed(client, headers)
+
+    def down(start, end):
+        raise truein.TrueinError("timed out")
+    monkeypatch.setattr(truein, "fetch_timesheet_summary", down)
+    body = client.get(f"{ENDPOINT}/day", params={"date": DAY.isoformat()}, headers=headers).json()
+    assert body["attendance"]["available"] is False and "timed out" in body["attendance"]["reason"]
+    assert len(body["trips"]) == 5 and all(d["present"] is None for d in body["drivers"])
+    assert {d["id"] for d in body["drivers"]} == {"EEED/VK/9001", "EEED/VK/9002", "EEED/VK/9003"}   # the idle one is not known
+
+
+def test_the_excel_has_the_summary_the_drivers_and_the_trips(client, headers):
+    _seed(client, headers)
+    resp = client.get(f"{ENDPOINT}/day/export", params={"date": DAY.isoformat()}, headers=headers)
+    assert resp.status_code == 200 and f"Day_report_{DAY.isoformat()}.xlsx" in resp.headers["content-disposition"]
+    book = load_workbook(io.BytesIO(resp.content))
+    assert book.sheetnames == ["Summary", "Drivers", "Trips"]
+    summary = book["Summary"]
+    assert summary["A3"].value == "Corporate trips" and summary["A4"].value == 4      # the Uber day is not a corporate trip
+    assert summary["B4"].value == 4 and summary["D4"].value == 4400                  # Uber rides; revenue 1000+800+600+500+1500
+    assert summary["E4"].value == 3 and summary["F4"].value == 3                     # present in Truein; ran a corporate trip (rental included)
+    clients = {row[0]: row for row in summary.iter_rows(min_row=7, values_only=True) if row[0]}
+    assert clients["B2C"][1] == 3 and clients["B2C"][2] == 2300 and clients["Uber"][1] == 4
+    drivers = {row[0]: row for row in book["Drivers"].iter_rows(min_row=2, values_only=True)}
+    assert drivers["ETS DRIVER"][5] == 2 and drivers["ETS DRIVER"][7] == 1500 and drivers["ETS DRIVER"][9] == 3300
+    assert drivers["ETS DRIVER"][11] == 10.5 and drivers["ETS DRIVER"][12] == round(3300 / 10.5, 2)
+    assert drivers["PRESENT IDLE"][5] == 0 and drivers["PRESENT IDLE"][4] == "Yes"
+    assert book["Trips"].max_row == 6
+
+
+def test_the_day_report_needs_see_on_mis_trips(client):
+    with SessionLocal() as db:
+        if db.query(User).filter(User.email == "nomis@test.com").first() is None:
+            db.add(User(email="nomis@test.com", hashed_password=get_password_hash("Password123"), role=UserRole.USER, is_active=True,
+                        permissions=["eee_taxi", "r:ops.cash_collection=s"]))
+            db.commit()
+    token = client.post("/api/auth/login", json={"email": "nomis@test.com", "password": "Password123"}).json()["access_token"]
+    assert client.get(f"{ENDPOINT}/day", headers={"Authorization": f"Bearer {token}"}).status_code == 403
+
+
+def test_page_is_registered():
+    from pathlib import Path
+    static = Path(__file__).resolve().parents[1] / "app" / "static"
+    page = (static / "index.html").read_text(encoding="utf-8")
+    for needle in ('id="pane-eee-day"', '"eee-day": "mis.trips"', 'eee_day.js', 'tabId === "eee-day"', 'id="dyHead"', 'id="dyRows"', 'id="dyCards"'):
+        assert needle in page, needle
+    assert '"eee-day"' in (static / "shell.js").read_text(encoding="utf-8")

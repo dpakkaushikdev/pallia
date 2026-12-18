@@ -100,6 +100,7 @@ const SHELL_GROUPS = [
   { id: "mis", label: "MIS", title: "MIS", business: "EEE-Taxi", icon: "trips", tone: "#2563eb", soft: "#eff4ff", pages: [
     { id: "mis.trips", label: "Trips", icon: "trips", ...shellEee("mis.trips", "eee-mis") },
     { id: "mis.revenue", label: "Driver Revenue", icon: "chart", ...shellEee("mis.revenue", "eee-revenue") },
+    { id: "mis.day", label: "Day report", icon: "calendar", ...shellEee("mis.trips", "eee-day") },
   ] },
   { id: "ebilling", label: "Billing", title: "Billing", business: "EEE-Taxi", icon: "doc", tone: "#0d9488", soft: "#f0fdfa", pages: [
     { id: "billing.invoices", label: "Invoices", icon: "doc", ...shellEee("billing.invoices", "eee-billing") },

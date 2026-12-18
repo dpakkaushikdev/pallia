@@ -783,13 +783,13 @@
     #misRows .mis-empty {padding:36px 18px;text-align:center;color:var(--muted);font-size:14px;cursor:default;}
     .mis-tablebox {position:relative;}
     /* HR: salary sheet */
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) .hr-bar {display:flex;align-items:end;gap:14px;flex-wrap:wrap;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) .hr-bar label {display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted);}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) .hr-bar input[type="date"] {width:165px;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) .hr-chips {display:flex;gap:6px;flex-wrap:wrap;padding-bottom:3px;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) .hr-grow {flex:1;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) #hrAbout {margin:10px 0 0;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) #hrMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-bar {display:flex;align-items:end;gap:14px;flex-wrap:wrap;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-bar label {display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted);}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-bar input[type="date"] {width:165px;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-chips {display:flex;gap:6px;flex-wrap:wrap;padding-bottom:3px;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-grow {flex:1;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) #hrAbout {margin:10px 0 0;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) #hrMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
     .hr-sums {display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0;}
     .hr-sum {background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px 16px 13px;}
     .hr-sum span {display:block;font-size:12px;font-weight:500;color:var(--muted);}
@@ -800,14 +800,14 @@
     .hr-topscroll {overflow-x:auto;overflow-y:hidden;height:16px;margin-bottom:4px;}
     .hr-topscroll > div {height:1px;}
     .mis-loading .hr-sum b {opacity:.35;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) .hr-tools {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) .hr-tools input[type="search"] {width:260px;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) .hr-tools select {width:auto;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) .ed-table-wrap {max-height:calc(100vh - 150px);min-height:320px;overflow:auto;border:1px solid var(--border);border-radius:10px;background:var(--panel);}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) thead th {position:sticky;top:0;z-index:2;background:var(--panel);white-space:nowrap;box-shadow:inset 0 -1px 0 var(--border);}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) .num {text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) td {vertical-align:top;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) td b {font-weight:600;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-tools {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-tools input[type="search"] {width:260px;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-tools select {width:auto;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .ed-table-wrap {max-height:calc(100vh - 150px);min-height:320px;overflow:auto;border:1px solid var(--border);border-radius:10px;background:var(--panel);}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) thead th {position:sticky;top:0;z-index:2;background:var(--panel);white-space:nowrap;box-shadow:inset 0 -1px 0 var(--border);}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .num {text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) td {vertical-align:top;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) td b {font-weight:600;}
     .hr-sub {display:block;margin-top:2px;font-size:11.5px;color:var(--muted);}
     /* HR, Driver Hiring: the list and a driver's file */
     #hrHiring .hr-bar label.dh-tick {display:flex;flex-direction:row;align-items:center;gap:7px;align-self:flex-end;min-height:38px;cursor:pointer;}
@@ -1017,9 +1017,9 @@
     @media(max-width:720px) {.ch-modal .mis-grid {grid-template-columns:repeat(2,minmax(0,1fr));}}
     @media(max-width:440px) {.ch-modal .mis-grid {grid-template-columns:1fr;} .ch-modal .mis-grid label.wide {grid-column:auto;}}
     .ch-error {min-height:18px;margin-top:10px;font-size:13px;font-weight:500;color:var(--err);}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) #chAbout {margin:10px 0 0;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) #chMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) .hr-tools #chSearch {width:320px;max-width:100%;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) #chAbout {margin:10px 0 0;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) #chMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-tools #chSearch {width:320px;max-width:100%;}
     .ch-table td {font-size:13px;}
     #chPane .ch-table th, #chPane .ch-table td {padding-left:9px;padding-right:9px;}
     #chPane .ch-table td:nth-child(3) {max-width:150px;overflow-wrap:anywhere;}
@@ -1111,7 +1111,7 @@
     #hrRows .hr-note {display:block;max-width:250px;font-size:12px;color:var(--warn);}
     #hrRows .hr-empty {padding:42px 14px;text-align:center;color:var(--muted);}
     :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-mis) .hr-th {display:inline-flex;align-items:center;gap:5px;text-align:inherit;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) thead th {padding-left:10px;padding-right:10px;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) thead th {padding-left:10px;padding-right:10px;}
     #hrRows td {padding-left:10px;padding-right:10px;}
     #hrRows td:last-child {min-width:170px;}
     .hr-fbtn {flex:none;display:inline-flex;align-items:center;justify-content:center;gap:2px;height:22px;min-width:22px;padding:0 4px;border:1px solid var(--border-2);border-radius:6px;background:var(--panel);color:var(--muted);font:inherit;font-size:12px;font-weight:700;line-height:1;cursor:pointer;}
@@ -1139,9 +1139,9 @@
     .sb-group-sub.open .sb-group-arrow {transform:rotate(90deg);}
     .sb-hr-nav {padding-left:26px;}
     .sb-sub-item:focus-visible {outline:2px solid #fff;outline-offset:-2px;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) #atAbout {margin:10px 0 0;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) #atMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) .hr-bar select {width:auto;min-width:180px;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) #atAbout {margin:10px 0 0;}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) #atMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-bar select {width:auto;min-width:180px;}
     #atTruein {display:inline-flex;align-items:center;text-decoration:none;}
     .at-fixcard {padding:0;margin-bottom:14px;}
     .at-fixcard summary {display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 20px;border-radius:inherit;cursor:pointer;list-style:none;}
@@ -1170,7 +1170,7 @@
     .at-legend {display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 0 6px;font-size:12.5px;color:var(--muted);}
     .at-key {display:inline-flex;align-items:center;gap:6px;}
     .at-key .at-c {display:inline-flex;align-items:center;justify-content:center;width:22px;min-width:22px;height:22px;border-radius:5px;font-style:normal;}
-    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) .at-detail {min-height:18px;margin:0 0 8px;color:var(--text);}
+    :is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .at-detail {min-height:18px;margin:0 0 8px;color:var(--text);}
     #hrAttendance .at-grid {width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;}
     #hrAttendance .at-grid th, #hrAttendance .at-grid td {padding:0;border-bottom:1px solid var(--border);vertical-align:middle;}
     #hrAttendance .at-grid thead th {padding:6px 0;font-size:11.5px;font-weight:600;color:var(--muted);text-align:center;}
@@ -1220,6 +1220,31 @@
     .mis-zone {flex:0 0 auto;font-size:11px;font-weight:600;color:var(--muted);background:var(--panel-3);border-radius:4px;padding:0 6px;}
     .mis-issue {display:inline-block;font-size:11.5px;font-weight:500;color:var(--warn);background:var(--warn-bg);border-radius:4px;padding:1px 6px;margin:1px 3px 1px 0;}
     .mis-ok {font-size:12px;color:var(--ok);}
+    /* MIS: Day report (eee_day.js). Cards, two panels side by side, bars by hour, the driver table. */
+    .dy-cards.mis-cards {grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:14px 0;}
+    .dy-cards .mis-card b {font-size:clamp(20px,1.3vw,26px);}
+    .dy-cards .mis-card em {display:block;font-style:normal;font-size:13px;font-weight:600;margin:-2px 0 4px;}
+    /* Only the size here: the colour of a lead or total card's small print is set above, in white. */
+    .dy-cards .mis-card small {display:block;font-size:11.5px;line-height:1.35;}
+    .dy-filters {align-items:center;}
+    .dy-label {font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);}
+    .dy-filters .mis-chip.on, #pane-eee-day .hr-chips .mis-chip.on {background:var(--accent);border-color:var(--accent);color:#fff;}
+    .dy-grid {display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;margin-bottom:14px;}
+    @media (max-width:1000px) {.dy-grid {grid-template-columns:minmax(0,1fr);}}
+    .dy-panel {padding:16px 18px;}
+    .dy-panel .card-title {margin-bottom:4px;}
+    .dy-short.ed-table-wrap {max-height:360px;min-height:0;}
+    #dyClientRows tr {cursor:pointer;}
+    #dyClientRows tr.on td {background:var(--accent-soft);font-weight:600;}
+    .dy-bars {display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;align-items:end;height:150px;margin-top:10px;padding:16px 0 18px;}
+    .dy-bar {position:relative;display:flex;flex-direction:column;justify-content:flex-end;height:100%;}
+    .dy-bar i {display:block;background:var(--accent);border-radius:3px 3px 0 0;min-height:2px;opacity:.85;}
+    .dy-bar.peak i {background:#0f172a;opacity:1;}
+    .dy-bar small {position:absolute;bottom:-16px;left:0;right:0;text-align:center;font-size:9.5px;color:var(--muted);}
+    .dy-bar b {position:absolute;top:-15px;left:0;right:0;text-align:center;font-size:10px;font-weight:600;}
+    .dy-table .dy-note {font-size:11.5px;color:var(--warn);white-space:nowrap;}
+    .dy-table .dy-ok {font-size:11.5px;color:var(--ok);}
+    .dy-table .dy-no {color:var(--muted);}
     /* A trip's driver who is Deactive in the driver master (the user, 17 Dec 2026): his name in red, bold and a little
        bigger on the list and in the form's Driver Name box, with the reason under the box. It stops nothing; the
        status is Truein's. */
@@ -2027,6 +2052,56 @@
               <tbody id="drRows"><tr><td class="hr-empty">Getting the report.</td></tr></tbody>
             </table>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MIS: Day report. One day in full, as the dispatcher's daily report (eee_day.js) -->
+    <div class="tab-pane" id="pane-eee-day">
+      <div id="dyPane">
+        <div class="card" style="padding:18px 20px;">
+          <div class="hr-bar">
+            <label>Day<input type="date" id="dyDate" /></label>
+            <button class="btn" id="dyGet" onclick="dyLoad()">Get data</button>
+            <div class="hr-chips" role="group" aria-label="Quick days">
+              <button type="button" class="mis-chip" onclick="dyPickDay(-1)">Yesterday</button>
+              <button type="button" class="mis-chip" onclick="dyPickDay(0)">Today so far</button>
+              <button type="button" class="mis-chip" onclick="dyPickDay(-2)">Day before</button>
+            </div>
+            <span class="hr-grow"></span>
+            <button class="btn secondary" onclick="dyLoad()">Refresh</button>
+            <button class="btn" id="dyExport" onclick="dyDownload(this)">Download Excel</button>
+          </div>
+          <p class="meta" id="dyAbout">The day as the dispatcher's morning report: trips, revenue by client, drivers present in Truein and the drivers who ran, each driver's trips, revenue, hours and earnings an hour. Everything is read once with Get data; the filters below work on what is in.</p>
+          <div id="dyMessage" role="alert"></div>
+        </div>
+        <div class="mis-cards dy-cards" id="dyCards" role="status" aria-label="The day's figures"></div>
+        <div class="hr-tools dy-filters">
+          <span class="dy-label">Client</span><div class="hr-chips" id="dyClients"></div>
+          <span class="dy-label">Team</span><div class="hr-chips" id="dyTeams"></div>
+          <span class="dy-label">Shift</span><div class="hr-chips" id="dyShifts"></div>
+          <input type="search" id="dySearch" placeholder="Search driver or Truein ID" oninput="dyRender()" aria-label="Search driver or Truein ID" />
+          <button class="mis-chip" id="dyClear" onclick="dyClearFilters()" hidden>Clear filters</button>
+          <span class="meta" id="dyCount"></span>
+        </div>
+        <div class="dy-grid">
+          <div class="card dy-panel">
+            <div class="card-title">Revenue by client</div>
+            <p class="meta">Click a client to show its drivers alone; click again for all.</p>
+            <div class="ed-table-wrap dy-short"><table class="data-table"><thead><tr><th>Client</th><th class="num">Trips</th><th class="num">Revenue</th><th class="num">Avg / trip</th><th class="num">Avg kms</th><th class="num">Share</th><th class="num">Hours</th></tr></thead><tbody id="dyClientRows"></tbody></table></div>
+          </div>
+          <div class="card dy-panel">
+            <div class="card-title">Pick-ups by hour</div>
+            <p class="meta" id="dyHoursNote">Corporate pick-ups through the day.</p>
+            <div class="dy-bars" id="dyBars" role="img" aria-label="Pick-ups by hour"></div>
+          </div>
+        </div>
+        <div class="card dy-panel">
+          <div class="card-title">Drivers</div>
+          <p class="meta">One line a driver who ran a trip or was present in Truein. Earnings an hour is the day's revenue over his Truein hours; with no punch, over the hours of his corporate trips. Use the arrow beside a heading to filter or sort.</p>
+          <div class="mis-tablebox"><div class="ed-table-wrap">
+            <table class="data-table dy-table"><thead><tr id="dyHead"></tr></thead><tbody id="dyRows"><tr><td class="hr-empty">Pick a day and press Get data.</td></tr></tbody></table>
+          </div></div>
         </div>
       </div>
     </div>
@@ -3448,6 +3523,7 @@
 <script src="/static/eee_hiring.js?v=20261210-p1"></script>
 <script src="/static/eee_challans.js?v=20261215-1"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
+<script src="/static/eee_day.js?v=20261218-1"></script>
 <script src="/static/eee_khata.js?v=20261215-1"></script>
 <script src="/static/eee_fleet.js?v=20261216-1"></script>
 <script src="/static/eee_driver.js?v=20261215-1"></script>
@@ -3772,7 +3848,7 @@ function pgMenu(id) {
   }), 0);
 }
 function eeeCanAny(prefix) { return EEE_PAGES.some(([key]) => key.startsWith(prefix) && eeeCan(key)); }
-const EEE_TAB_PAGES = { "eee-mis": "mis.trips", "eee-revenue": "mis.revenue", "eee-billing": "billing.invoices",
+const EEE_TAB_PAGES = { "eee-mis": "mis.trips", "eee-revenue": "mis.revenue", "eee-day": "mis.trips", "eee-billing": "billing.invoices",
   "eee-history": "billing.history", "eee-tally": "billing.tally", "eee-documents": "billing.documents",
   "eee-document-history": "billing.documents", "eee-operations": "ops.", "eee-challans": "maint.", "eee-hr": "hr.", "eee-rates": "masters.",
   "eee-khata": "accounts.khata", "eee-fleet": "ops.fleet" };
@@ -3795,7 +3871,7 @@ function canAccessHr() {
 function visibleTabs() {
   if (isDriverUser()) return ["eee-me"];
   const tabs = TAB_DEFS.filter(canAccess).map(t => t.id);
-  if (canAccessEee()) tabs.push(...["eee-billing", "eee-documents", "eee-document-history", "eee-challans", "eee-revenue", "eee-khata", "eee-fleet"].filter(eeeTabOpen));
+  if (canAccessEee()) tabs.push(...["eee-billing", "eee-documents", "eee-document-history", "eee-challans", "eee-revenue", "eee-day", "eee-khata", "eee-fleet"].filter(eeeTabOpen));
   if (canAccessHr()) tabs.push("eee-hr");
   return tabs;
 }
@@ -3882,6 +3958,7 @@ function buildSidebar() {
     { id: "eee-documents", label: "Document", icon: _ico('<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/>') },
     { id: "eee-document-history", label: "Document History", icon: _ico('<path d="M3 3h18v18H3z"/>') },
     { id: "eee-revenue", label: "Driver Revenue", icon: _ico('<path d="M3 3v18h18"/><path d="M7 15l4-5 4 3 5-7"/>') },
+    { id: "eee-day", label: "Day report", icon: _ico('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>') },
     { id: "eee-hr", label: "HR", icon: _ico('<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M16 11h6"/>') },
     { id: "eee-challans", label: "Maintenance", icon: _ico('<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 12v4M12 18.5v.5"/>') },
     { id: "eee-khata", label: "Khata book", icon: _ico('<path d="M3 7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M16 12h5v4h-5a2 2 0 010-4z"/><path d="M3 9h18"/>') },
@@ -4032,6 +4109,7 @@ const EEE_SUB_DEFS = [
   { id: "eee-hr", label: "EEE-Taxi — HR" },
   { id: "eee-challans", label: "EEE-Taxi — Challans" },
   { id: "eee-revenue", label: "EEE-Taxi — Driver Revenue" },
+  { id: "eee-day", label: "EEE-Taxi — Day report" },
   { id: "eee-khata", label: "EEE-Taxi — Accounts — Khata book" },
   { id: "eee-fleet", label: "EEE-Taxi — Operations — Fleet" },
   { id: "eee-me", label: "EEE-Taxi — My account" },
@@ -4111,6 +4189,7 @@ function switchTab(tabId, maintPage = null) {
     if (kit) akInit();   // Uniform & Kit: Stock, Bills, Issue; its Debit tab is the entries list above (eee_assets.js)
   }
   if (tabId === "eee-revenue") drInit();
+  if (tabId === "eee-day") dyInit();     // MIS: one day in full, as the dispatcher's daily report (eee_day.js)
   if (tabId === "eee-khata") khInit();   // Accounts: the khata book (eee_khata.js)
   if (tabId === "eee-fleet") flInit();   // Operations: the Fleet map (eee_fleet.js)
   if (tabId === "eee-me") dvInit();      // a driver's own pages (eee_driver.js)

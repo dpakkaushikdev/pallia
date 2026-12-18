@@ -1,0 +1,234 @@
+// EEE-Taxi -> MIS -> Day report: one day in full, as the dispatcher's morning report (the user, 18 Dec 2026:
+// "a dashboard screen which gives a very detailed last day insights, should have interactive filters").
+// The server sends the day's trips and drivers once (Get data); every figure here is worked out from them, so
+// the client, team and shift filters and the search recompute the cards, the client table, the bars and the
+// driver table without asking again. Uses $, $$, api, authToken from index.html; hrEsc, hrMoney, hrDayText,
+// hrToday from eee_hr.js; filterTable, hrHead, hrFilterMarks, hrPassesColumns, hrSorted from eee_hr_filter.js.
+
+const DY_API = "/api/eee-taxi/mis/day";
+const DY_TEAMS = ["ETS", "ADHOC", "TATA", "Rental", "Part Time", "Hired"];
+const _dy = { report: null, started: false, clients: new Set(), teams: new Set(), shifts: new Set(), filters: {}, sort: null };
+
+// The driver table's columns, with the Excel-like filter of eee_hr_filter.js on each.
+const DY_COLUMNS = [
+  { key: "name", name: "Driver", values: row => [row.name] },
+  { key: "id", name: "Truein ID", values: row => [row.id] },
+  { key: "team", name: "Team", values: row => [row.team || "(none)"] },
+  { key: "shift", name: "Shift", values: row => [row.shift || "(none)"] },
+  { key: "present", name: "Present", head: "Present<br>(Truein)", values: row => [row.present_text] },
+  { key: "corp", name: "Corp trips", head: "Corp<br>trips", number: true, values: row => [row.corp] },
+  { key: "corp_rev", name: "Corp revenue", head: "Corp<br>revenue", number: true, money: true, values: row => [row.corp_rev] },
+  { key: "uber", name: "Uber", number: true, money: true, values: row => [row.uber] },
+  { key: "rapido", name: "Rapido", number: true, money: true, values: row => [row.rapido] },
+  { key: "revenue", name: "Total revenue", head: "Total<br>revenue", number: true, money: true, values: row => [row.revenue] },
+  { key: "hours", name: "Corp hours", head: "Corp<br>hours", number: true, values: row => [row.hours] },
+  { key: "truein_hours", name: "Truein hours", head: "Truein<br>hours", number: true, values: row => [row.truein_hours] },
+  { key: "eph", name: "Earnings an hour", head: "Earnings<br>an hour", number: true, money: true, values: row => [row.eph] },
+  { key: "note", name: "Note", values: row => [row.note || "(none)"] },
+];
+
+function dyInit() {
+  if (_dy.started) return;
+  _dy.started = true;
+  filterTable({ name: "dy", state: _dy, columns: DY_COLUMNS, searched: dyDriverRows, render: dyRender, head: "#dyHead",
+    clear: "#dyClear", search: "#dySearch", ready: () => !!_dy.report });
+  hrHead(FILTER_TABLES.dy);
+  filterListen();
+  $("#dyDate").max = hrToday();
+  dyPickDay(-1, false);
+  dyLoad();
+}
+
+function dySay(text) { $("#dyMessage").textContent = text || ""; }
+function dyNum(value, digits = 0) { return Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: digits, minimumFractionDigits: digits }); }
+function dyShift(iso, days) { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); }
+
+// The quick chips: yesterday (the morning report), today so far, the day before.
+function dyPickDay(offset, load = true) {
+  $("#dyDate").value = dyShift(hrToday(), offset);
+  if (load) dyLoad();
+}
+
+// Get data: the one request. Everything else on the page works on what it brings.
+async function dyLoad() {
+  const day = $("#dyDate").value;
+  if (!day) { dySay("Pick a day."); return; }
+  if (day > hrToday()) { dySay("That day has not come yet."); return; }
+  $("#dyPane").classList.add("mis-loading");
+  $("#dyGet").disabled = true;
+  try {
+    _dy.report = await api(`${DY_API}?date=${day}`);
+    _dy.clients.clear(); _dy.teams.clear(); _dy.shifts.clear();
+    dyChips();
+    dyRender();
+    dySay(_dy.report.attendance.available ? "" : `Drivers present and Truein hours are not shown: ${_dy.report.attendance.reason}`);
+  } catch (error) { dySay(error.message); }
+  finally { $("#dyPane").classList.remove("mis-loading"); $("#dyGet").disabled = false; }
+}
+
+// ---- the filters: client, team and shift chips, each a set; the search is on the driver table ----
+
+function dyChips() {
+  const r = _dy.report;
+  const clients = [...new Set(r.trips.map(t => t.company))].sort((a, b) => dyClientRevenue(b) - dyClientRevenue(a));
+  const teams = DY_TEAMS.filter(team => r.drivers.some(d => d.team === team) || r.trips.some(t => t.team === team));
+  const shifts = ["Day", "Night"].filter(shift => r.drivers.some(d => d.shift === shift));
+  const chip = (set, kind, value, label) => `<button type="button" class="mis-chip${set.has(value) ? " on" : ""}" onclick="dyToggle('${kind}', this.dataset.v)" data-v="${hrEsc(value)}" aria-pressed="${set.has(value)}">${hrEsc(label)}</button>`;
+  $("#dyClients").innerHTML = chip(_dy.clients, "clients", "", "All") + clients.map(c => chip(_dy.clients, "clients", c, c)).join("");
+  $("#dyTeams").innerHTML = chip(_dy.teams, "teams", "", "All") + teams.map(t => chip(_dy.teams, "teams", t, t)).join("");
+  $("#dyShifts").innerHTML = chip(_dy.shifts, "shifts", "", "All") + shifts.map(s => chip(_dy.shifts, "shifts", s, s)).join("");
+  $$("#dyClients .mis-chip, #dyTeams .mis-chip, #dyShifts .mis-chip").forEach(b => { if (b.dataset.v === "") b.classList.toggle("on", !{ clients: _dy.clients, teams: _dy.teams, shifts: _dy.shifts }[b.closest("[id]").id.replace("dy", "").toLowerCase()].size); });
+}
+function dyClientRevenue(client) { return _dy.report.trips.filter(t => t.company === client).reduce((s, t) => s + t.fare, 0); }
+function dyToggle(kind, value) {
+  const set = _dy[kind];
+  if (!value) set.clear(); else if (set.has(value)) set.delete(value); else set.add(value);
+  dyChips();
+  dyRender();
+}
+function dyClearFilters() {
+  _dy.clients.clear(); _dy.teams.clear(); _dy.shifts.clear();
+  _dy.filters = {}; _dy.sort = null;
+  $("#dySearch").value = "";
+  dyChips();
+  dyRender();
+}
+function dyFiltered() { return _dy.clients.size || _dy.teams.size || _dy.shifts.size || Object.keys(_dy.filters).length || $("#dySearch").value.trim(); }
+
+// The trips the chips let through. A driver's team and shift are on each trip (hired cabs are team Hired).
+function dyTrips() {
+  return _dy.report.trips.filter(t => (!_dy.clients.size || _dy.clients.has(t.company))
+    && (!_dy.teams.size || _dy.teams.has(t.team)) && (!_dy.shifts.size || _dy.shifts.has(t.shift)));
+}
+
+// ---- the driver lines: trips, revenue and hours added up a driver, over the trips the chips let through ----
+
+function dyDriverRows() {
+  const r = _dy.report, trips = dyTrips();
+  const by = new Map();
+  for (const t of trips) {
+    if (!t.driver_key) continue;
+    const line = by.get(t.driver_key) || { corp: 0, corp_rev: 0, uber: 0, rapido: 0, hours: 0, rides: 0 };
+    if (t.platform) { line[t.company === "Uber" ? "uber" : "rapido"] += t.fare; line.rides += t.rides; }
+    else { line.corp += 1; line.corp_rev += t.fare; line.hours += t.hours; }
+    by.set(t.driver_key, line);
+  }
+  const q = $("#dySearch").value.trim().toLowerCase();
+  const rows = [];
+  for (const d of r.drivers) {
+    if (_dy.teams.size && !_dy.teams.has(d.team)) continue;
+    if (_dy.shifts.size && !_dy.shifts.has(d.shift)) continue;
+    const line = by.get(d.key) || { corp: 0, corp_rev: 0, uber: 0, rapido: 0, hours: 0, rides: 0 };
+    if (_dy.clients.size && !line.corp && !line.rides) continue;   // a client chosen: drivers who ran for it
+    const revenue = line.corp_rev + line.uber + line.rapido;
+    const base = d.truein_hours || line.hours;
+    const note = !d.in_master ? "Not in the driver master" : d.present === false && (line.corp || line.rides) ? "Ran with no punch in Truein"
+      : d.present === null && (line.corp || line.rides) && r.attendance.available ? "Not in Truein's day" : d.present && !line.corp && !line.rides ? "Present, no trip"
+      : d.status === "Deactive" ? "Deactive in the master" : "";
+    rows.push({ ...d, ...line, revenue, eph: base ? revenue / base : 0, no_punch: !d.truein_hours,
+      present_text: d.present === null ? (r.attendance.available ? "Not in Truein" : "Truein not read") : d.present ? "Yes" : "No", note });
+  }
+  if (q) return rows.filter(row => `${row.name} ${row.id}`.toLowerCase().includes(q));
+  return rows;
+}
+
+// ---- drawing ----
+
+function dyRender() {
+  if (!_dy.report) return;
+  const r = _dy.report, trips = dyTrips();
+  const rows = hrSorted(dyDriverRows().filter(row => hrPassesColumns(row, null, FILTER_TABLES.dy)), FILTER_TABLES.dy);
+  dyCards(trips, rows);
+  dyClientTable(trips);
+  dyBars(trips);
+  $("#dyRows").innerHTML = rows.map(dyRow).join("") || `<tr><td colspan="${DY_COLUMNS.length}" class="hr-empty">${r.drivers.length ? "No driver matches the filters." : "No trips and no attendance on this day."}</td></tr>`;
+  $("#dyCount").textContent = `${rows.length.toLocaleString("en-IN")} driver${rows.length === 1 ? "" : "s"} of ${r.drivers.length.toLocaleString("en-IN")} · ${hrDayText(r.date)}${dyFiltered() ? " · filtered" : ""}`;
+  // After hrFilterMarks: it hides the Clear button when no column is filtered, and the chips count here too.
+  hrFilterMarks(FILTER_TABLES.dy);
+  $("#dyClear").hidden = !dyFiltered();
+}
+
+function dyCard([tone, label, value, line, note]) {
+  return `<div class="mis-card ${tone}"><span>${label}</span><b>${value}</b>${line ? `<em>${line}</em>` : ""}${note ? `<small>${hrEsc(note)}</small>` : ""}</div>`;
+}
+
+function dyCards(trips, rows) {
+  const r = _dy.report, add = (list, pick) => list.reduce((s, x) => s + pick(x), 0);
+  const corp = trips.filter(t => !t.platform), uber = trips.filter(t => t.company === "Uber"), rapido = trips.filter(t => t.company === "Rapido");
+  const revenue = add(trips, t => t.fare), corpRev = add(corp, t => t.fare), uberRev = add(uber, t => t.fare), rapidoRev = add(rapido, t => t.fare);
+  const uberRides = add(uber, t => t.rides), rapidoRides = add(rapido, t => t.rides);
+  const executed = new Set(corp.filter(t => t.driver_key && !t.hired).map(t => t.driver_key)).size;
+  const present = r.attendance.available ? rows.filter(d => d.present).length : null;
+  const presentNoTrip = rows.filter(d => d.present && !d.corp && !d.rides).length;
+  const noPunch = rows.filter(d => (d.corp || d.rides) && d.present === false).length;
+  const kmsTrips = corp.filter(t => t.kms > 0), kms = add(kmsTrips, t => t.kms);
+  const corpHours = add(corp, t => t.hours), trueinHours = add(rows, d => d.truein_hours);
+  const closed = corp.filter(t => t.closed).length, open = corp.length - closed;
+  const share = part => revenue ? `${(part / revenue * 100).toFixed(1)}%` : "–";
+  const filtered = dyFiltered() ? " (filtered)" : "";
+  $("#dyCards").innerHTML = [
+    ["lead", "Corporate trips", dyNum(corp.length), `${closed} closed${open ? ` · ${open} open` : ""}`, `${hrDayText(r.date)}${filtered}. Every trip but Uber and Rapido`],
+    ["total", "Revenue", hrMoney(revenue), `${dyNum(corp.length + uberRides + rapidoRides)} trips in all`, `Corporate ${hrMoney(corpRev)} (${share(corpRev)}) · Uber ${hrMoney(uberRev)} (${share(uberRev)}) · Rapido ${hrMoney(rapidoRev)} (${share(rapidoRev)}). Before GST, MCD, parking and toll`],
+    ["fare", "Drivers present", present === null ? "–" : dyNum(present), present === null ? r.attendance.reason : `${dyNum(executed)} ran a corporate trip`, present === null ? "" : `${presentNoTrip} present with no trip${noPunch ? ` · ${noPunch} ran with no punch` : ""}`],
+    ["avg", "Trips a driver", executed ? dyNum(corp.length / executed, 2) : "–", `${dyNum(corp.length)} trips / ${dyNum(executed)} drivers`, "Corporate trips over the drivers who ran one"],
+    ["rate", "Average fare", corp.length ? hrMoney(corpRev / corp.length) : "–", "a corporate trip", `Uber ${uberRides ? hrMoney(uberRev / uberRides) : "–"} a ride · Rapido ${rapidoRides ? hrMoney(rapidoRev / rapidoRides) : "–"} a ride`],
+    ["km", "Average kms", kmsTrips.length ? dyNum(kms / kmsTrips.length, 1) : "–", `a corporate trip · ${dyNum(kms)} km in all`, kmsTrips.length < corp.length ? `${corp.length - kmsTrips.length} trips with no kms yet` : "Every trip has its kms"],
+    ["billed", "Earnings an hour", trueinHours ? hrMoney(revenue / trueinHours) : corpHours ? hrMoney(revenue / corpHours) : "–", trueinHours ? `${dyNum(trueinHours, 1)} Truein hours` : `${dyNum(corpHours, 1)} trip hours`, trueinHours ? `Revenue over the drivers' Truein hours · ${dyNum(corpHours, 1)} hours on corporate trips` : "Revenue over pick-up to drop of the corporate trips"],
+  ].map(dyCard).join("");
+}
+
+function dyClientTable(trips) {
+  const by = new Map();
+  for (const t of trips) {
+    const line = by.get(t.company) || { client: t.company, trips: 0, revenue: 0, kms: 0, kmsTrips: 0, hours: 0 };
+    line.trips += t.rides; line.revenue += t.fare; line.hours += t.hours;
+    if (t.kms > 0) { line.kms += t.kms; line.kmsTrips += 1; }
+    by.set(t.company, line);
+  }
+  const lines = [...by.values()].sort((a, b) => b.revenue - a.revenue), total = lines.reduce((s, l) => s + l.revenue, 0);
+  const cell = (value, cls = "num") => `<td class="${cls}">${value}</td>`;
+  $("#dyClientRows").innerHTML = lines.map(l => `<tr class="${_dy.clients.has(l.client) ? "on" : ""}" onclick="dyToggle('clients', this.dataset.c)" data-c="${hrEsc(l.client)}" title="Show this client's drivers alone">
+      <td>${hrEsc(l.client)}</td>${cell(dyNum(l.trips))}${cell(hrMoney(l.revenue))}${cell(l.trips ? hrMoney(l.revenue / l.trips) : "–")}${cell(l.kmsTrips ? dyNum(l.kms / l.kmsTrips, 1) : "–")}${cell(total ? `${(l.revenue / total * 100).toFixed(1)}%` : "–")}${cell(dyNum(l.hours, 1))}</tr>`).join("")
+    + (lines.length ? `<tr class="mis-total"><td><b>Total</b></td>${cell(`<b>${dyNum(lines.reduce((s, l) => s + l.trips, 0))}</b>`)}${cell(`<b>${hrMoney(total)}</b>`)}<td></td><td></td>${cell(total ? "100%" : "–")}${cell(dyNum(lines.reduce((s, l) => s + l.hours, 0), 1))}</tr>` : `<tr><td colspan="7" class="hr-empty">No trips.</td></tr>`);
+}
+
+// Corporate pick-ups by hour of the day: a bar an hour, the busiest hour marked.
+function dyBars(trips) {
+  const counts = new Array(24).fill(0);
+  let placed = 0;
+  for (const t of trips) {
+    if (t.platform || !/^\d{2}:\d{2}$/.test(t.pickup_time)) continue;
+    counts[Number(t.pickup_time.slice(0, 2)) % 24] += 1; placed += 1;
+  }
+  const top = Math.max(...counts), peak = counts.indexOf(top);
+  $("#dyBars").innerHTML = counts.map((n, h) => `<div class="dy-bar${n && h === peak ? " peak" : ""}" title="${n} pick-up${n === 1 ? "" : "s"} at ${String(h).padStart(2, "0")}:00"><b>${n || ""}</b><i style="height:${top ? Math.max(2, Math.round(n / top * 100)) : 2}%"></i><small>${h % 3 === 0 ? String(h).padStart(2, "0") : ""}</small></div>`).join("");
+  $("#dyHoursNote").textContent = placed ? `${dyNum(placed)} corporate pick-ups; busiest ${String(peak).padStart(2, "0")}:00 to ${String(peak + 1).padStart(2, "0")}:00 with ${top}.` : "No corporate pick-ups with a time.";
+}
+
+function dyRow(d) {
+  const money = value => value ? hrMoney(value) : '<span class="dy-no">–</span>';
+  const num = (value, digits = 0) => value ? dyNum(value, digits) : '<span class="dy-no">–</span>';
+  const present = d.present === true ? '<span class="dy-ok">Yes</span>' : d.present === false ? "No" : `<span class="dy-no">${hrEsc(d.present_text)}</span>`;
+  return `<tr><td><b>${hrEsc(d.name)}</b></td><td class="meta">${hrEsc(d.id || "")}</td><td>${hrEsc(d.team || "")}</td><td>${hrEsc(d.shift || "")}</td><td>${present}</td>
+    <td class="num">${num(d.corp)}</td><td class="num">${money(d.corp_rev)}</td><td class="num">${money(d.uber)}</td><td class="num">${money(d.rapido)}</td>
+    <td class="num"><b>${money(d.revenue)}</b></td><td class="num">${num(d.hours, 1)}</td><td class="num">${num(d.truein_hours, 1)}</td>
+    <td class="num">${d.eph ? `${hrMoney(d.eph)}${d.no_punch ? '<div class="meta">trip hours</div>' : ""}` : '<span class="dy-no">–</span>'}</td>
+    <td>${d.note ? `<span class="dy-note">${hrEsc(d.note)}</span>` : ""}</td></tr>`;
+}
+
+async function dyDownload(button) {
+  const day = $("#dyDate").value;
+  if (!day) { dySay("Pick a day."); return; }
+  button.disabled = true;
+  try {
+    const resp = await fetch(`${DY_API}/export?date=${day}`, { headers: { Authorization: `Bearer ${authToken}` } });
+    if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || resp.statusText);
+    const url = URL.createObjectURL(await resp.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = ((resp.headers.get("content-disposition") || "").match(/filename="([^"]+)"/) || [])[1] || `Day_report_${day}.xlsx`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) { dySay("Download failed: " + error.message); }
+  finally { button.disabled = false; }
+}
