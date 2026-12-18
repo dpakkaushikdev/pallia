@@ -137,7 +137,7 @@ def vehicle_display_name(vehicle_no: str, master: dict[str, str] | None = None) 
     return f"{plate}({make})" if make else vehicle_no.strip()
 
 
-def save_vehicle_rows(db: Session, rows: list[VehicleRow], editor: str) -> None:
+def save_vehicle_rows(db: Session, rows: list[VehicleRow], editor: str, commit: bool = True) -> None:
     stored = db.get(EeeTaxiVehicleMaster, 1)
     if stored is None:
         stored = EeeTaxiVehicleMaster(id=1)
@@ -145,4 +145,63 @@ def save_vehicle_rows(db: Session, rows: list[VehicleRow], editor: str) -> None:
     stored.rows = [row.model_dump() for row in rows]
     stored.updated_by = editor
     stored.updated_at = utcnow()
-    db.commit()
+    if commit:
+        db.commit()
+
+
+def set_availability(db: Session, vehicle_no: str, available: bool, editor: str, commit: bool = True) -> bool:
+    """Mark one cab Available or Not Available, leaving every other detail of the master alone.
+
+    The hub gate calls it (the user, 18 Dec 2026: "this Availability and Unavailability data was linked with the
+    IN/OUT in appsheet app"), so a cab out of the hub is not available and is again when it comes in. Says whether
+    anything changed. ``commit`` is False from the gate, so the cab and the gate entry are saved in one go.
+    """
+    plate = normalize_vehicle_no(vehicle_no)
+    want = AVAILABILITY[0] if available else AVAILABILITY[1]
+    rows = get_vehicle_rows(db)
+    found = next((row for row in rows if row.vehicle_no == plate), None)
+    if found is None or found.availability == want:
+        return False
+    found.availability = want
+    save_vehicle_rows(db, rows, editor, commit=commit)
+    return True
+
+
+# ---- the dispatchers a cab can be assigned to (the user, 18 Dec 2026) ----
+# "Dispatcher is the name of dispatcher under which the cab is assigned keep the column with a drop down of
+# dispatcher names to select from." A list an admin keeps, on the master's own row, offered on the cab's form.
+MAX_DISPATCHERS = 60
+
+
+def tidy_dispatchers(names: list[str]) -> list[str]:
+    """The list as it is kept: trimmed, blanks dropped, the same name once (whatever its case), in the order given."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for name in names:
+        text = " ".join(str(name or "").split())[:60]
+        if not text or text.lower() in seen:
+            continue
+        seen.add(text.lower())
+        out.append(text)
+    if len(out) > MAX_DISPATCHERS:
+        raise ValueError(f"Keep at most {MAX_DISPATCHERS} dispatchers.")
+    return out
+
+
+def get_dispatchers(db: Session) -> list[str]:
+    stored = db.get(EeeTaxiVehicleMaster, 1)
+    return tidy_dispatchers(list(stored.dispatchers)) if stored is not None and stored.dispatchers else []
+
+
+def save_dispatchers(db: Session, names: list[str], editor: str, commit: bool = True) -> list[str]:
+    tidied = tidy_dispatchers(names)
+    stored = db.get(EeeTaxiVehicleMaster, 1)
+    if stored is None:
+        stored = EeeTaxiVehicleMaster(id=1, rows=[row.model_dump() for row in get_vehicle_rows(db)])
+        db.add(stored)
+    stored.dispatchers = tidied
+    stored.updated_by = editor
+    stored.updated_at = utcnow()
+    if commit:
+        db.commit()
+    return tidied

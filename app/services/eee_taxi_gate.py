@@ -35,7 +35,7 @@ from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_files import thumb_version
 from app.services.eee_taxi_hiring import photo_ids
 from app.services.eee_taxi_mis import id_key
-from app.services.eee_taxi_vehicles import get_vehicle_rows
+from app.services.eee_taxi_vehicles import get_vehicle_rows, set_availability
 from app.services.truein import is_configured
 from app.utils.clock import utcnow
 
@@ -172,6 +172,7 @@ def take_out(db: Session, data: GateOut, editor: str) -> Entry:
                   soc_out_manual=data.soc_manual, checks_out=checklist(data.checks), checks_in={}, remarks_out=data.remarks)
     db.add(entry)
     db.flush()
+    set_availability(db, plate, False, f"gate out by {editor}"[:255], commit=False)
     return entry
 
 
@@ -186,6 +187,7 @@ def bring_in(db: Session, entry: Entry, data: GateIn, editor: str) -> Entry:
     entry.status, entry.in_at, entry.in_by = IN, now_ist(), editor
     entry.kms_in, entry.kms_in_manual, entry.soc_in, entry.soc_in_manual = kms, data.kms_manual, soc, data.soc_manual
     entry.checks_in, entry.remarks_in = checklist(data.checks), data.remarks
+    set_availability(db, entry.vehicle_no, True, f"gate in by {editor}"[:255], commit=False)
     return entry
 
 

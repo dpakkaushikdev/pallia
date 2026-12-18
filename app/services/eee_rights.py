@@ -172,7 +172,7 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("*", r"/clients(/import)?", ("masters.clients",), EDIT),
     ("POST", r"/mis/clients", ("mis.trips", "masters.clients"), ADD),
     ("GET", r"/vehicles/export", ("masters.vehicles", "maint.master"), SEE),
-    ("*", r"/vehicles(/import-csv)?", ("masters.vehicles", "maint.master"), EDIT),
+    ("*", r"/vehicles(/import-csv|/dispatchers)?", ("masters.vehicles", "maint.master"), EDIT),
     # The vehicle master's documents and a cab's place in words (18 Dec 2026): See reads, Add uploads, Edit replaces,
     # Delete removes. The summary of the Masters page (its dashboards) is for anyone who sees a master.
     ("GET", rf"/vehicles/{_ID}/(docs(/{_ID})?|place)", ("masters.vehicles", "maint.master"), SEE),

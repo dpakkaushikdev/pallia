@@ -12,12 +12,19 @@ const VM_FIELDS = {
 };
 const VM_SECTIONS = [["Vehicle", ["vehicle_no", "make", "availability", "customer", "dispatcher"]], ["Registration", ["registration_date", "chassis_no", "engine_no"]],
   ["Papers' validity", ["insurance_expiry", "fitness_expiry", "tax_expiry", "pollution_expiry"]]];
-const VM_CHOICES = { availability: ["Available", "Not Available"] };
+// Availability follows the hub gate (a cab out of the hub is Not Available), so it is still typed here only to put
+// a cab right by hand. Dispatcher is picked from the list kept on the master (vmDispatchersOpen).
+function vmChoices(row) {
+  const names = _vm.dispatchers.slice();
+  const now = (row && row.dispatcher || "").trim();
+  if (now && !names.some(n => n.toLowerCase() === now.toLowerCase())) names.push(now);   // an older value stays selectable
+  return { availability: ["Available", "Not Available"], dispatcher: ["", ...names] };
+}
 const VM_PAPERS = [["insurance_expiry", "Insurance"], ["fitness_expiry", "Fitness"], ["tax_expiry", "Road tax"], ["pollution_expiry", "Pollution"]];
 const VM_LIVE = { moving: ["Moving", "ok"], idling: ["Engine on", "warn"], parked: ["Parked", ""], no_signal: ["No signal", "bad"] };
 const VM_DUE_DAYS = 30;
 const VM_LOW_CHARGE = 20;
-let _vm = { saved: [], rows: [], editing: false, password: null, live: {}, docs: {}, kinds: [], rental: {}, asOf: null, configured: null,
+let _vm = { saved: [], rows: [], editing: false, password: null, live: {}, docs: {}, kinds: [], rental: {}, dispatchers: [], asOf: null, configured: null,
   meta: "", chip: "", group: "", filters: {}, sort: null, wired: false, open: "" };
 
 function vmEsc(value) { return rcEsc(value == null ? "" : String(value)); }
@@ -369,7 +376,7 @@ function vmEditRow(index) {
     _vm.rows[index] = { ..._vm.rows[index], ...values };
     vmRender();
     vmMessage("Vehicle updated. Click Save vehicle master to keep the change.", true);
-  }, VM_CHOICES, VM_SECTIONS);
+  }, vmChoices(_vm.rows[index]), VM_SECTIONS);
 }
 function vmAddRow() {
   mstRowForm("Add vehicle", VM_FIELDS, {}, values => {
@@ -377,7 +384,7 @@ function vmAddRow() {
     _vm.rows.unshift(values);
     vmRender();
     vmMessage("Vehicle added. Click Save vehicle master to keep the change.", true);
-  }, VM_CHOICES, VM_SECTIONS);
+  }, vmChoices(null), VM_SECTIONS);
 }
 function vmDeleteRow(index) {
   mstConfirmDelete(`Delete vehicle ${_vm.rows[index].vehicle_no}?`, () => {
@@ -395,6 +402,27 @@ async function vmSave() {
     vmMessage("Vehicle master saved. New PDFs and Tally exports will use these makes.", true);
   } catch (error) { vmMessage(error.message); }
   finally { button.disabled = false; }
+}
+// The dispatchers a cab can be assigned to: one name a line, kept on the master with the masters password.
+function vmDispatchersOpen() {
+  rcModal({
+    title: "Dispatchers",
+    sub: "The names offered under Dispatcher on a cab. One a line; a name in use on a cab stays until you change the cab.",
+    fields: [{ id: "names", label: "Dispatcher names", type: "textarea", value: _vm.dispatchers.join("\n"), rows: 10 }],
+    okText: "Save dispatchers",
+    onOk: async values => {
+      const names = (values.names || "").split("\n").map(n => n.trim()).filter(Boolean);
+      const send = async password => {
+        const got = await api(`${VM_API}/dispatchers`, { method: "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ names, edit_password: password }) });
+        _vm.dispatchers = got.dispatchers;
+        vmRender();
+        vmMessage(`${got.dispatchers.length} dispatchers kept.`, true);
+      };
+      if (_vm.password) return send(_vm.password);
+      mstUnlock(password => { _vm.password = password; send(password).catch(error => vmMessage(error.message)); });
+    },
+  });
 }
 async function vmImport() {
   const file = $("#vmCsv").files[0];
@@ -430,12 +458,13 @@ function vmInit() {
       const card = event.target.closest(".pg-row[data-plate]");
       if (card) vmDetails(card.dataset.plate);
     });
-    $("#vmHelp").innerHTML = "<p>Every cab of the fleet, as the forms, the invoices and the Tally export know it. <b>Live</b>, <b>Charge</b>, <b>Location</b>, "
-      + "<b>Km today</b> and <b>Driver today</b> come from the Intellicar trackers through the fleet store; nothing on this page asks Intellicar itself "
-      + "(Refresh live status runs the fleet's own poll). The papers' dates are typed on the cab; a copy of each paper is kept under Documents in the cab's "
-      + "<b>Papers</b> on a cab's row opens its RC, insurance, fitness certificate and road tax receipt to add, replace or remove (a photo or PDF, up to 4 MB); "
-      + "the row itself opens everything about the cab. Every card is a filter of one click. Edit vehicles asks the masters password, "
-      + "and Save keeps the whole list; Make and Availability feed the PDFs, the gate and the fleet.</p>";
+    $("#vmHelp").innerHTML = "<p>Every cab of the fleet, as the forms, the invoices and the Tally export know it. <b>Live</b>, <b>Charge</b>, "
+      + "<b>Location</b>, <b>Km today</b> and <b>Driver today</b> come from the Intellicar trackers through the fleet store; nothing on this page asks "
+      + "Intellicar itself (Refresh live status runs the fleet's own poll). <b>Papers</b> on a cab's row opens its RC, insurance, fitness certificate and "
+      + "road tax receipt to add, replace or remove (a photo or PDF, up to 4 MB); the dates beside them are typed on the cab, and clicking the row opens "
+      + "everything about it. <b>Availability follows the hub gate</b>: a cab taken out at IN/OUT reads Not Available and is Available again when it comes "
+      + "in, so change it here only to put a cab right by hand. <b>Dispatcher</b> is picked from the list under the ... menu. Every card is a filter of one "
+      + "click. Edit vehicles asks the masters password and Save keeps the whole list.</p>";
   }
   vmLoad();
 }
@@ -443,7 +472,7 @@ async function vmLoad() {
   try {
     const data = await api(`${VM_API}?full=1`);
     Object.assign(_vm, { saved: data.rows, rows: structuredClone(data.rows), editing: false, password: null, live: data.live || {}, docs: data.docs || {},
-      kinds: data.kinds || [], rental: data.rental || {}, asOf: data.as_of || null, configured: data.configured,
+      kinds: data.kinds || [], rental: data.rental || {}, dispatchers: data.dispatchers || [], asOf: data.as_of || null, configured: data.configured,
       meta: data.updated_by ? ` · last saved by ${data.updated_by}` : " · from Vehicle Master.csv" });
     _mstHasPassword = data.has_edit_password;
     vmMessage("");

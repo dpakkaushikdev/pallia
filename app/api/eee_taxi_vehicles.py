@@ -6,7 +6,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from loguru import logger
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -23,7 +23,8 @@ from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.services.eee_taxi_files import FileStoreError, proof_bytes, shrink_image, store_proof
 from app.services.eee_taxi_master_excel import VEHICLE_COLUMNS, XLSX_MEDIA_TYPE, build_master_workbook, download_name
 from app.services.eee_taxi_rates import get_edit_password_hash
-from app.services.eee_taxi_vehicles import VehicleRows, get_vehicle_rows, parse_vehicle_csv, save_vehicle_rows
+from app.services.eee_taxi_vehicles import (MAX_DISPATCHERS, VehicleRows, get_dispatchers, get_vehicle_rows,
+                                            parse_vehicle_csv, save_dispatchers, save_vehicle_rows)
 
 router = APIRouter(prefix="/api/eee-taxi/vehicles", tags=["eee-taxi"])
 _eee_user = require_permission("eee_taxi")
@@ -35,6 +36,13 @@ class VehicleUpdate(VehicleRows):
     edit_password: str = Field(min_length=1, max_length=128)
 
 
+class DispatchersIn(BaseModel):
+    """The dispatchers a cab can be assigned to; kept with the masters password like the rows themselves."""
+    model_config = ConfigDict(extra="forbid")
+    names: list[str] = Field(max_length=MAX_DISPATCHERS + 1)
+    edit_password: str = Field(min_length=1, max_length=128)
+
+
 def _response(db, full: bool = False):
     stored = db.get(EeeTaxiVehicleMaster, 1)
     out = {
@@ -42,6 +50,7 @@ def _response(db, full: bool = False):
         "updated_by": stored.updated_by if stored else None,
         "updated_at": stored.updated_at.isoformat() + "Z" if stored else None,
         "has_edit_password": bool(get_edit_password_hash(db)),
+        "dispatchers": get_dispatchers(db),
     }
     if full:   # the master page: each cab's live picture, papers and rental driver; the forms' lookups stay light
         live = fleet.page(db)
@@ -110,6 +119,18 @@ def save(body: VehicleUpdate, user: User = Depends(_eee_user), db: Session = Dep
     check_edit_password(db, body.edit_password, user)
     save_vehicle_rows(db, body.rows, user.email)
     return _response(db)
+
+
+@router.put("/dispatchers")
+def set_dispatchers(body: DispatchersIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """The list of dispatchers a cab can be assigned to (the user, 18 Dec 2026)."""
+    check_edit_password(db, body.edit_password, user)
+    try:
+        names = save_dispatchers(db, body.names, user.email)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
+    return {"dispatchers": names}
 
 
 # ---- a cab's papers ----

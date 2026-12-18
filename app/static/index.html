@@ -2943,6 +2943,7 @@
               <div class="pg-menu-list" role="menu">
                 <button type="button" role="menuitem" onclick="pgMenu('vmMenu'); vmRefresh()">Refresh live status</button>
                 <button type="button" role="menuitem" id="vmAdd" class="hidden" onclick="pgMenu('vmMenu'); vmAddRow()">Add vehicle</button>
+                <button type="button" role="menuitem" id="vmDispatchers" onclick="pgMenu('vmMenu'); vmDispatchersOpen()">Dispatchers…</button>
                 <button type="button" role="menuitem" id="vmImportBtn" onclick="pgMenu('vmMenu'); $('#vmCsv').click()">Import vehicle CSV</button>
                 <button type="button" role="menuitem" id="vmDownload" onclick="pgMenu('vmMenu'); mstDownload('vehicles', this, vmMessage)">Download Excel</button>
                 <button type="button" role="menuitem" id="vmCancel" class="hidden" onclick="pgMenu('vmMenu'); vmCancel()">Cancel editing</button>
@@ -7112,6 +7113,8 @@ function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", o
       ${fields.map(f => `<label class="field" style="margin-top:10px;">${rcEsc(f.label)}</label>
         ${f.options
           ? `<select data-f="${f.id}">${f.options.map(o => `<option${o === f.value ? " selected" : ""}>${rcEsc(o)}</option>`).join("")}</select>`
+          : f.type === "textarea"
+          ? `<textarea data-f="${f.id}" rows="${f.rows || 6}" style="width:100%;font:inherit;">${rcEsc(f.value ?? "")}</textarea>`
           : `<input type="${f.type || "password"}" data-f="${f.id}" value="${rcEsc(f.value ?? "")}" autocomplete="off">`}`).join("")}
       <div class="text-err" data-err style="min-height:18px;margin-top:10px;"></div>
       <div class="modal-actions">

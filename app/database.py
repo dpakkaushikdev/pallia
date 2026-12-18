@@ -243,6 +243,12 @@ def _migrate_existing_db() -> None:
                 if column not in existing:
                     conn.execute(text(f"ALTER TABLE eee_taxi_driver_entries ADD COLUMN {column} {kind}"))
             conn.commit()
+        if "eee_taxi_vehicle_master" in inspector.get_table_names():
+            existing = {c["name"] for c in inspector.get_columns("eee_taxi_vehicle_master")}
+            # The dispatchers a cab can be assigned to (18 Dec 2026).
+            if "dispatchers" not in existing:
+                conn.execute(text("ALTER TABLE eee_taxi_vehicle_master ADD COLUMN dispatchers JSON"))
+            conn.commit()
         if "eee_taxi_vehicle_state" in inspector.get_table_names():
             existing = {c["name"] for c in inspector.get_columns("eee_taxi_vehicle_state")}
             # The position in words, reverse geocoded once a spot (the vehicle master, 18 Dec 2026).

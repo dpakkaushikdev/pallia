@@ -16,6 +16,7 @@ from app.services import eee_taxi_fleet as fleet
 from app.services.auth import get_password_hash
 from app.services.eee_rights import to_permissions
 from app.services.eee_taxi_mis_query import ist_today
+from app.services.eee_taxi_rates import set_edit_password_hash
 from app.services.eee_taxi_vehicles import VehicleRow, date_of, parse_vehicle_csv, save_vehicle_rows, tidy_date
 from scripts import load_vehicle_master as loader
 
@@ -184,3 +185,25 @@ def test_the_masters_summary_counts_the_months_trips_by_client_and_the_cost_cent
     assert body["cards"]["decathlon"]["trips"] == 1 and body["cards"]["ey"]["trips"] == 0 and body["month"] == today.isoformat()[:7]
     assert body["cost_centres"]["cabs"] == 2 and set(body["entities"]) == {"pwc", "ey"}
     assert body["entities"]["pwc"]["local"] + body["entities"]["pwc"]["other"] == body["entities"]["pwc"]["entities"]
+
+
+def test_the_dispatchers_are_a_list_kept_on_the_master_and_offered_on_a_cab(client):
+    """The user, 18 Dec 2026: "Dispatcher is the name of dispatcher under which the cab is assigned keep the column
+    with a drop down of dispatcher names to select from"."""
+    user = _user(client, "office@vm.test.com", {"masters.vehicles": "sae"})
+    assert client.get(API, headers=user).json()["dispatchers"] == []
+    with SessionLocal() as db:   # set directly: another module may already have given the masters a password
+        set_edit_password_hash(db, get_password_hash("VehicleEdit1"))
+        db.commit()
+    body = {"names": ["Munesh Singh", " Sunil Yadav ", "munesh singh", "", "Vinod"], "edit_password": "VehicleEdit1"}
+    saved = client.put(f"{API}/dispatchers", json=body, headers=user)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["dispatchers"] == ["Munesh Singh", "Sunil Yadav", "Vinod"]   # trimmed, blanks and repeats dropped
+    assert client.put(f"{API}/dispatchers", json={**body, "edit_password": "wrong"}, headers=user).status_code == 403
+    assert client.get(API, headers=user).json()["dispatchers"] == ["Munesh Singh", "Sunil Yadav", "Vinod"]
+    # a cab keeps the dispatcher it is given, and See alone cannot change the list
+    rows = [dict(row.model_dump(), dispatcher="Munesh Singh") if row.vehicle_no == ONE else row.model_dump() for row in CABS]
+    kept = client.put(API, json={"rows": rows, "edit_password": "VehicleEdit1"}, headers=user)
+    assert kept.status_code == 200 and kept.json()["rows"][0]["dispatcher"] == "Munesh Singh"
+    seer = _user(client, "seer@vm.test.com", {"masters.vehicles": "s"})
+    assert client.put(f"{API}/dispatchers", json=body, headers=seer).status_code == 403

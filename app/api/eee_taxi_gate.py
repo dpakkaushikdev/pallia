@@ -17,6 +17,7 @@ from app.services import file_store
 from app.services.auth import require_permission
 from app.services.eee_taxi_files import THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_keys, proof_thumb, shrink_image, store_proof
 from app.services.eee_taxi_hiring import photo_ids
+from app.services.eee_taxi_vehicles import set_availability
 from app.services.file_store import FileStoreError
 
 router = APIRouter(prefix="/api/eee-taxi/gate", tags=["eee-taxi"])
@@ -84,6 +85,8 @@ def correct(entry_id: str, body: gate.GateFix, user: User = Depends(_eee_user), 
 def remove(entry_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
     entry = _entry(db, entry_id)
     stale = [key for photo in gate.photos_of(db, [entry.id]).get(entry.id, []) for key in proof_keys(photo)]
+    if entry.status == gate.OUT:   # the cab never came in through the gate: it is at the hub again
+        set_availability(db, entry.vehicle_no, True, "gate entry removed", commit=False)
     db.delete(entry)
     db.commit()
     file_store.delete(stale)

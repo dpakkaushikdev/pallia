@@ -434,6 +434,8 @@ class EeeTaxiVehicleMaster(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
     rows: Mapped[list] = mapped_column(JSON)
+    # The dispatchers a cab can be assigned to, offered on its form (the user, 18 Dec 2026).
+    dispatchers: Mapped[list | None] = mapped_column(JSON, nullable=True)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 

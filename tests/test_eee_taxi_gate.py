@@ -14,6 +14,7 @@ from app.services.auth import get_password_hash
 from app.services.eee_rights import to_permissions
 from app.services.eee_taxi_driver_entries import now_ist
 from app.services.eee_taxi_drivers import DriverRow
+from app.services.eee_taxi_vehicles import get_vehicle_rows
 
 API = "/api/eee-taxi/gate"
 DRIVERS = [DriverRow(driver_id="d1", name="BOBY", truein_id="EEED/VK/0528", mobile="8700727080", status="Active"),
@@ -187,3 +188,24 @@ def test_appsheet_rows_are_loaded_once_and_brought_up_to_date(client):
         db.commit()
     free = client.get(f"{API}/lookups", headers=guard).json()
     assert [c["vehicle_no"] for c in free["cabs"]] == ["HR55AX1890"] and [d["name"] for d in free["drivers"]] == ["BOBY"]
+
+
+def test_a_cab_out_of_the_hub_is_not_available_and_is_again_when_it_comes_in(client):
+    """The user, 18 Dec 2026: "this Availability and Unavailability data was linked with the IN/OUT in appsheet"."""
+    def availability(plate="HR55AX1890"):
+        with SessionLocal() as db:
+            return next(row.availability for row in get_vehicle_rows(db) if row.vehicle_no == plate)
+
+    guard = _guard(client)
+    made = _out(client, guard)
+    assert made.status_code == 201, made.text
+    assert availability() == "Not Available" and availability("DL52GD5215") == ""   # only the cab that went out
+    entry_id = made.json()["id"]
+    assert client.post(f"{API}/{entry_id}/in", json={"kms_manual": 114400, "checks": {}}, headers=guard).status_code == 200
+    assert availability() == "Available"
+    # an entry still out that is removed gives the cab back too
+    again = _out(client, guard).json()
+    assert availability() == "Not Available"
+    admin = _headers(client, "gate-admin@test.com", None, role=UserRole.ADMIN)
+    assert client.delete(f"{API}/{again['id']}", headers=admin).status_code == 204
+    assert availability() == "Available"
