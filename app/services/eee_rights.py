@@ -173,6 +173,14 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("POST", r"/mis/clients", ("mis.trips", "masters.clients"), ADD),
     ("GET", r"/vehicles/export", ("masters.vehicles", "maint.master"), SEE),
     ("*", r"/vehicles(/import-csv)?", ("masters.vehicles", "maint.master"), EDIT),
+    # The vehicle master's documents and a cab's place in words (18 Dec 2026): See reads, Add uploads, Edit replaces,
+    # Delete removes. The summary of the Masters page (its dashboards) is for anyone who sees a master.
+    ("GET", rf"/vehicles/{_ID}/(docs(/{_ID})?|place)", ("masters.vehicles", "maint.master"), SEE),
+    ("POST", rf"/vehicles/{_ID}/docs", ("masters.vehicles", "maint.master"), ADD),
+    ("PUT", rf"/vehicles/{_ID}/docs/{_ID}", ("masters.vehicles", "maint.master"), EDIT),
+    ("DELETE", rf"/vehicles/{_ID}/docs/{_ID}", ("masters.vehicles", "maint.master"), DELETE),
+    ("GET", r"/masters/summary", ("masters.rates", "masters.clients", "masters.cost_centres", "masters.vehicles",
+                                  "masters.drivers", "maint.master"), SEE),
     ("GET", r"/drivers/export", ("masters.drivers",), SEE),
     # A driver's photo (never another document of his file): beside his name in the trip form, the driver master,
     # the Driver Hiring list, and the driver list of every form that picks a driver (eee_driver_pick.js).

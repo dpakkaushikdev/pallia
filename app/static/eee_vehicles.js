@@ -1,0 +1,424 @@
+// EEE-Taxi -> Masters -> Vehicle master, also Maintenance -> Master, on the page standard (18 Dec 2026; the user:
+// "check the vehicle master in appsheet and improve this web app's master, also use intellicar for status of charging,
+// location, each master should have a dashboard"). The rows are the master's (app/services/eee_taxi_vehicles.py, saved
+// as a whole with the masters password); Live, Charge, Location, Km today and Driver today come from the fleet store
+// Intellicar fills (eee_taxi_fleet.py: nothing here asks Intellicar; Refresh runs the fleet page's budgeted poll); the
+// papers are eee_taxi_vehicle_docs.py. Prefix vm.
+const VM_API = "/api/eee-taxi/vehicles";
+const VM_FIELDS = {
+  vehicle_no: "Vehicle registration", make: "Make", availability: "Availability", customer: "Customer (attached to)", dispatcher: "Dispatcher group",
+  registration_date: "Registration date (DD/MM/YYYY)", chassis_no: "Chassis number", engine_no: "Engine number",
+  insurance_expiry: "Insurance expiry (DD/MM/YYYY)", fitness_expiry: "Fitness expiry (DD/MM/YYYY)", tax_expiry: "Road tax expiry (DD/MM/YYYY)", pollution_expiry: "Pollution expiry (DD/MM/YYYY)",
+};
+const VM_SECTIONS = [["Vehicle", ["vehicle_no", "make", "availability", "customer", "dispatcher"]], ["Registration", ["registration_date", "chassis_no", "engine_no"]],
+  ["Papers' validity", ["insurance_expiry", "fitness_expiry", "tax_expiry", "pollution_expiry"]]];
+const VM_CHOICES = { availability: ["Available", "Not Available"] };
+const VM_PAPERS = [["insurance_expiry", "Insurance"], ["fitness_expiry", "Fitness"], ["tax_expiry", "Road tax"], ["pollution_expiry", "Pollution"]];
+const VM_LIVE = { moving: ["Moving", "ok"], idling: ["Engine on", "warn"], parked: ["Parked", ""], no_signal: ["No signal", "bad"] };
+const VM_DUE_DAYS = 30;
+const VM_LOW_CHARGE = 20;
+let _vm = { saved: [], rows: [], editing: false, password: null, live: {}, docs: {}, kinds: [], rental: {}, asOf: null, configured: null,
+  meta: "", chip: "", group: "", filters: {}, sort: null, wired: false, headEditing: null, open: "" };
+
+function vmEsc(value) { return rcEsc(value == null ? "" : String(value)); }
+function vmMessage(text, ok = false) {
+  const box = $("#vmMsg");
+  box.className = text ? "extraction-note " + (ok ? "ok" : "err") : "hidden";
+  box.textContent = text || "";
+}
+function vmCan(act) { return eeeCan("masters.vehicles", act) || eeeCan("maint.master", act); }
+function vmAgo(iso) {
+  if (!iso) return "never";
+  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "yesterday" : `${days} days ago`;
+}
+function vmWhen(iso) { return iso ? new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""; }
+function vmDay(iso) { return iso ? dcDayText(iso.slice(0, 10)) : ""; }
+function vmDmy(iso) { return iso ? iso.split("-").reverse().join("/") : ""; }
+
+// A paper's validity against today: expired, due within 30 days, valid, or no date.
+function vmExpiry(text) {
+  const iso = misParseDmy(text || "");
+  if (!iso) return { state: "none", label: "No date", iso: "", days: null };
+  const days = Math.round((Date.parse(iso) - Date.parse(misIstToday())) / 86400000);
+  if (days < 0) return { state: "expired", label: days === -1 ? "Expired yesterday" : `Expired ${-days} days ago`, iso, days };
+  if (days <= VM_DUE_DAYS) return { state: "due", label: days === 0 ? "Expires today" : `${days} days left`, iso, days };
+  return { state: "ok", label: `Valid till ${text}`, iso, days };
+}
+function vmPill(e) {
+  const tone = e.state === "ok" ? "ok" : e.state === "none" ? "off" : e.state === "due" ? "warn" : "bad";
+  return `<span class="pg-pill ${tone}">${vmEsc(e.state === "ok" ? "Valid" : e.state === "none" ? "No date" : e.state === "due" ? e.label : "Expired")}</span>`;
+}
+
+// ---- what the fleet store says of a cab ----
+function vmLive(row) { return _vm.live[row.vehicle_no] || null; }
+function vmLiveText(l) { return l && l.status ? VM_LIVE[l.status] || ["–", ""] : ["No tracker", "off"]; }
+function vmCharge(l) { return l && l.soc != null ? `${l.soc}%${l.charging ? (l.fast_charge ? " · fast charging" : " · charging") : ""}` : ""; }
+function vmWhere(l) { return l && l.lat != null ? (l.place || `${l.lat.toFixed(4)}, ${l.lng.toFixed(4)}`) : ""; }
+function vmMap(l) { return l && l.lat != null ? `https://www.openstreetmap.org/?mlat=${l.lat}&mlon=${l.lng}#map=16/${l.lat}/${l.lng}` : ""; }
+function vmDriver(row) {
+  const l = vmLive(row), r = _vm.rental[row.vehicle_no];
+  if (l && l.driver) return `${l.driver.name}${l.driver.company ? " · " + l.driver.company : ""}${l.driver.open ? " · on a trip" : ""}`;
+  return r ? `${r.name} (rental)` : "";
+}
+function vmMissing(row) {
+  const have = new Set((_vm.docs[row.vehicle_no] || []).map(d => d.kind));
+  return _vm.kinds.filter(k => k.required && !have.has(k.key)).map(k => k.name);
+}
+
+// ---- the table's columns (Excel-like filter and sort, eee_hr_filter.js) ----
+const VM_COLUMNS = [
+  { key: "vehicle_no", name: "Vehicle", values: r => [r.vehicle_no] },
+  { key: "make", name: "Make", values: r => [r.make] },
+  { key: "availability", name: "Availability", values: r => [r.availability || ""] },
+  { key: "customer", name: "Customer", values: r => [r.customer || ""] },
+  { key: "dispatcher", name: "Dispatcher", values: r => [r.dispatcher || ""] },
+  { key: "live", name: "Live", values: r => [vmLiveText(vmLive(r))[0]] },
+  { key: "charge", name: "Charge", number: true, values: r => [vmLive(r) && vmLive(r).soc != null ? vmLive(r).soc : ""], text: v => v === "" ? "" : `${v}%` },
+  { key: "where", name: "Location", values: r => [vmWhere(vmLive(r))] },
+  { key: "km", name: "Km today", head: "Km<br>today", number: true, values: r => [vmLive(r) && vmLive(r).km_today != null ? vmLive(r).km_today : ""] },
+  { key: "driver", name: "Driver today", values: r => [vmDriver(r)] },
+  ...VM_PAPERS.map(([key, name]) => ({ key, name, dates: true, values: r => [vmExpiry(r[key]).iso], text: vmDmy, order: r => vmExpiry(r[key]).iso })),
+  { key: "docs", name: "Papers", values: r => { const m = vmMissing(r); return m.length ? m.map(n => `Missing ${n}`) : ["Complete"]; }, order: r => -vmMissing(r).length },
+];
+
+function vmPass(row) {
+  const l = vmLive(row), c = _vm.chip;
+  if (c === "available" && row.availability !== "Available") return false;
+  if (c === "unavailable" && row.availability === "Available") return false;
+  if (c === "road" && !(l && (l.status === "moving" || l.status === "idling"))) return false;
+  if (c === "charging" && !(l && l.charging)) return false;
+  if (c === "expired" && !VM_PAPERS.some(([k]) => vmExpiry(row[k]).state === "expired")) return false;
+  if (VM_PAPERS.some(([k]) => k === c) && !["expired", "due"].includes(vmExpiry(row[c]).state)) return false;
+  if (c === "docs" && !vmMissing(row).length) return false;
+  if (_vm.group) {
+    const at = _vm.group.indexOf(":"), key = _vm.group.slice(0, at), value = _vm.group.slice(at + 1);
+    if ((row[key] || "").trim() !== value) return false;
+  }
+  return true;
+}
+function vmShown() {
+  const q = ($("#vmSearch").value || "").trim().toLowerCase();
+  return _vm.rows.filter(r => vmPass(r) && (!q || `${r.vehicle_no} ${r.make} ${r.customer || ""} ${r.dispatcher || ""} ${vmDriver(r)} ${vmWhere(vmLive(r))} ${r.chassis_no || ""} ${r.engine_no || ""}`.toLowerCase().includes(q)));
+}
+
+// ---- the cards, each a filter of one click, and the group chips ----
+function vmStat(chip, label, value, note, tone = "") {
+  return `<button type="button" class="pg-stat${_vm.chip === chip ? " on" : ""}${tone ? " " + tone : ""}" onclick="vmChip('${chip}')"><span>${vmEsc(label)}</span><b>${value}</b><small>${vmEsc(note)}</small></button>`;
+}
+function vmChip(chip) { _vm.chip = _vm.chip === chip ? "" : chip; vmRender(); }
+function vmGroup(group) { _vm.group = _vm.group === group ? "" : group; vmRender(); }
+function vmCards() {
+  const rows = _vm.rows, n = rows.length, lives = rows.map(vmLive), count = test => rows.filter(test).length;
+  const free = count(r => r.availability === "Available");
+  const road = lives.filter(l => l && (l.status === "moving" || l.status === "idling")).length, parked = lives.filter(l => l && l.status === "parked").length;
+  const charging = lives.filter(l => l && l.charging).length, ev = lives.filter(l => l && l.soc != null).length, low = lives.filter(l => l && l.soc != null && l.soc < VM_LOW_CHARGE).length;
+  const paper = key => { const s = rows.map(r => vmExpiry(r[key]).state); return { expired: s.filter(x => x === "expired").length, due: s.filter(x => x === "due").length, none: s.filter(x => x === "none").length }; };
+  const expired = count(r => VM_PAPERS.some(([k]) => vmExpiry(r[k]).state === "expired")), due = count(r => VM_PAPERS.some(([k]) => vmExpiry(r[k]).state === "due"));
+  const required = _vm.kinds.filter(k => k.required), docs = count(r => vmMissing(r).length);
+  $("#vmCards").innerHTML = [
+    vmStat("", "Cabs", n, `${free} available · ${n - free} not available`, "lead"),
+    vmStat("road", "On the road", road, `${parked} parked · ${n - road - parked} with no signal`),
+    vmStat("charging", "Charging", charging, ev ? `${ev} report their charge · ${low} under ${VM_LOW_CHARGE}%` : "No charge reported yet"),
+    vmStat("expired", "Papers expired", expired, `${due} more cabs have a paper due in ${VM_DUE_DAYS} days`, expired ? "bad" : ""),
+    ...VM_PAPERS.map(([key, name]) => { const p = paper(key); return vmStat(key, name, p.expired, `expired · ${p.due} due in ${VM_DUE_DAYS} days · ${p.none} with no date`); }),
+    vmStat("docs", "Papers missing", docs, required.length ? `cabs without a copy of ${required.map(k => k.name).join(", ")}` : ""),
+  ].join("");
+  const values = key => [...new Set(rows.map(r => (r[key] || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const chips = [["", "All", n]];
+  values("make").forEach(v => chips.push([`make:${v}`, v, count(r => (r.make || "").trim() === v)]));
+  values("customer").forEach(v => chips.push([`customer:${v}`, v, count(r => (r.customer || "").trim() === v)]));
+  values("dispatcher").forEach(v => chips.push([`dispatcher:${v}`, `Dispatcher ${v}`, count(r => (r.dispatcher || "").trim() === v)]));
+  $("#vmChips").innerHTML = chips.map(([key, label, total]) => `<button type="button" class="mis-chip${_vm.group === key ? " on" : ""}" onclick="vmGroup(this.dataset.key)" data-key="${vmEsc(key)}">${vmEsc(label)}<b>${total}</b></button>`).join("");
+}
+
+// ---- the list: a table on a computer, cards on a phone ----
+function vmRender() {
+  const table = FILTER_TABLES.vm;
+  if (!table) return;
+  vmCards();
+  const rows = hrSorted(vmShown().filter(r => hrPassesColumns(r, "", table)), table);
+  $("#vmCount").textContent = `${rows.length} of ${_vm.rows.length} cabs`;
+  if (_vm.headEditing !== _vm.editing) {   // the Actions column comes and goes with editing; the head is not rebuilt otherwise
+    table.tail = _vm.editing ? "<th>Actions</th>" : "";
+    hrHead(table);
+    _vm.headEditing = _vm.editing;
+  }
+  $("#vmRows").innerHTML = rows.map(vmDeskRow).join("") || `<tr><td colspan="${VM_COLUMNS.length + 1}" class="hr-empty">No cab matches.</td></tr>`;
+  $("#vmList").innerHTML = rows.map(vmCard).join("") || '<div class="hr-empty">No cab matches.</div>';
+  hrFilterMarks(table);
+  const free = _vm.rows.filter(r => r.availability === "Available").length;
+  $("#vmSub").textContent = `${_vm.rows.length} cabs · ${free} available${_vm.asOf ? ` · positions as of ${vmAgo(_vm.asOf)}` : _vm.configured === false ? " · Intellicar not set up" : " · no tracker positions yet"}${_vm.meta}`;
+  vmButtons();
+}
+function vmDeskRow(row) {
+  const index = _vm.rows.indexOf(row), l = vmLive(row), [live, tone] = vmLiveText(l), where = vmWhere(l), map = vmMap(l), missing = vmMissing(row);
+  const cells = [
+    `<td><b>${vmEsc(row.vehicle_no)}</b></td>`, `<td>${vmEsc(row.make)}</td>`,
+    `<td><span class="pg-pill ${row.availability === "Available" ? "ok" : "off"}">${vmEsc(row.availability || "–")}</span></td>`,
+    `<td>${vmEsc(row.customer || "")}</td>`, `<td>${vmEsc(row.dispatcher || "")}</td>`,
+    `<td><span class="pg-pill ${tone}">${live}</span>${l && l.seen_at ? `<div class="meta">${vmAgo(l.seen_at)}</div>` : ""}</td>`,
+    `<td class="num">${vmEsc(vmCharge(l)) || '<span class="meta">–</span>'}</td>`,
+    `<td class="vm-where">${where ? (map ? `<a href="${map}" target="_blank" rel="noopener">${vmEsc(where)}</a>` : vmEsc(where)) : '<span class="meta">–</span>'}</td>`,
+    `<td class="num">${l && l.km_today != null ? l.km_today : '<span class="meta">–</span>'}</td>`,
+    `<td>${vmEsc(vmDriver(row)) || '<span class="meta">–</span>'}</td>`,
+    ...VM_PAPERS.map(([key]) => { const e = vmExpiry(row[key]); return `<td>${vmPill(e)}${e.iso ? `<div class="meta">${vmEsc(row[key])}</div>` : ""}</td>`; }),
+    `<td>${missing.length ? `<span class="pg-pill bad" title="Missing ${vmEsc(missing.join(", "))}">${missing.length} missing</span>` : '<span class="pg-pill ok">Complete</span>'}</td>`,
+  ];
+  const acts = _vm.editing ? `<td class="vm-acts"><button type="button" class="ch-quick" onclick="vmEditRow(${index})">Edit</button> <button type="button" class="ch-quick" onclick="vmDeleteRow(${index})">Delete</button></td>` : "";
+  return `<tr class="vm-row" data-plate="${vmEsc(row.vehicle_no)}">${cells.join("")}${acts}</tr>`;
+}
+function vmCard(row) {
+  const l = vmLive(row), [live, tone] = vmLiveText(l), missing = vmMissing(row);
+  const warn = VM_PAPERS.map(([key, name]) => [name, vmExpiry(row[key])]).filter(([, e]) => e.state === "expired" || e.state === "due");
+  const line = [row.customer, row.dispatcher ? `Dispatcher ${row.dispatcher}` : "", vmDriver(row)].filter(Boolean).join(" · ") || "No driver today";
+  return `<div class="pg-row" data-plate="${vmEsc(row.vehicle_no)}">
+    <div class="pg-row-main"><b>${vmEsc(row.vehicle_no)} <span class="meta">${vmEsc(row.make)}</span></b><span class="meta">${vmEsc(line)}</span>
+      ${warn.length ? `<span class="meta vm-warn">${warn.map(([name, e]) => `${vmEsc(name)}: ${vmEsc(e.label.toLowerCase())}`).join(" · ")}</span>` : ""}
+      ${missing.length ? `<span class="meta vm-warn">Missing ${vmEsc(missing.join(", "))}</span>` : ""}</div>
+    <div class="pg-row-side"><span class="pg-pill ${tone}">${live}</span>${vmCharge(l) ? `<small class="meta">${vmEsc(vmCharge(l))}</small>` : ""}${l && l.km_today != null ? `<small class="meta">${l.km_today} km today</small>` : ""}</div>
+    <div class="pg-row-acts"><button type="button" class="ch-quick" onclick="vmDetails('${vmEsc(row.vehicle_no)}')">View</button>${_vm.editing ? ` <button type="button" class="ch-quick" onclick="vmEditRow(${_vm.rows.indexOf(row)})">Edit</button>` : ""}</div></div>`;
+}
+
+// ---- one cab: the live picture, the vehicle, its papers' validity and the documents ----
+function vmDetails(plate) {
+  const index = _vm.rows.findIndex(r => r.vehicle_no === plate), row = _vm.rows[index];
+  if (!row) return;
+  const l = vmLive(row), [live, tone] = vmLiveText(l), rental = _vm.rental[plate];
+  const fact = (name, value) => `<div><dt>${vmEsc(name)}</dt><dd>${value || '<span class="meta">–</span>'}</dd></div>`;
+  const liveFacts = l && l.seen_at ? [
+    fact("Status", `<span class="pg-pill ${tone}">${live}</span>${l.status === "moving" ? ` ${Math.round(l.speed || 0)} km/h` : ""}`),
+    fact("Position seen", `${vmWhen(l.seen_at)} (${vmAgo(l.seen_at)})`),
+    fact("Location", `<span id="vmPlace">${vmEsc(vmWhere(l)) || "–"}</span>${vmMap(l) ? ` <a href="${vmMap(l)}" target="_blank" rel="noopener">Open map</a>` : ""}`),
+    fact("Charge", l.soc != null ? `${vmEsc(vmCharge(l))}${l.ttc_minutes ? ` · full in ${Math.floor(l.ttc_minutes / 60)} h ${l.ttc_minutes % 60} m` : ""}` : ""),
+    fact("Range left", l.dte != null ? `${l.dte} km` : ""),
+    fact("Odometer", l.odometer != null ? `${Math.round(l.odometer).toLocaleString("en-IN")} km` : ""),
+    fact("Km today", l.km_today != null ? `${l.km_today} km` : ""),
+    fact("Driver today", l.driver ? `${vmEsc(l.driver.name)}${l.driver.truein_id ? " (" + vmEsc(l.driver.truein_id) + ")" : ""}${l.driver.company ? " · " + vmEsc(l.driver.company) : ""}${l.driver.open ? " · on a trip" : ""}` : "No MIS trip today"),
+    fact("Rental driver", rental ? `${vmEsc(rental.name)} (${vmEsc(rental.truein_id)})` : ""),
+  ].join("") : "";
+  const vehicle = [fact("Availability", vmEsc(row.availability)), fact("Customer", vmEsc(row.customer)), fact("Dispatcher group", vmEsc(row.dispatcher)),
+    fact("Registration date", vmEsc(row.registration_date)), fact("Chassis number", vmEsc(row.chassis_no)), fact("Engine number", vmEsc(row.engine_no))].join("");
+  const papers = VM_PAPERS.map(([key, name]) => { const e = vmExpiry(row[key]); return fact(name, `${vmPill(e)} ${vmEsc(row[key] || "")}`); }).join("");
+  const wrap = document.createElement("div");
+  wrap.className = "modal-backdrop";
+  wrap.innerHTML = `<div class="modal mis-form dm-details" role="dialog" aria-modal="true" aria-labelledby="vmDetailsTitle">
+      <div class="dm-head"><div><h3 id="vmDetailsTitle">${vmEsc(row.vehicle_no)}</h3><p class="modal-sub">${vmEsc(row.make)}${row.availability ? " · " + vmEsc(row.availability) : ""}${l && l.seen_at ? " · " + live : ""}</p></div></div>
+      ${liveFacts ? `<fieldset><legend>Live, from the tracker</legend><dl class="dm-facts">${liveFacts}</dl></fieldset>`
+        : `<p class="meta">No tracker position for this cab yet${_vm.configured === false ? " (Intellicar is not set up)" : ""}.${rental ? ` Rental driver: ${vmEsc(rental.name)}.` : ""}</p>`}
+      <fieldset><legend>Vehicle</legend><dl class="dm-facts">${vehicle}</dl></fieldset>
+      <fieldset><legend>Papers' validity</legend><dl class="dm-facts">${papers}</dl></fieldset>
+      <fieldset><legend>Documents</legend><div id="vmDocs">${vmDocsHtml(plate)}</div></fieldset>
+      <div class="modal-actions">${_vm.editing ? '<button type="button" class="btn secondary" data-edit>Edit</button>' : ""}<button type="button" class="btn" data-close>Close</button></div>
+    </div>`;
+  document.body.appendChild(wrap);
+  const close = () => { wrap.remove(); _vm.open = ""; };
+  _vm.open = plate;
+  wrap.querySelector("[data-close]").onclick = close;
+  wrap.addEventListener("click", event => { if (event.target === wrap) close(); });
+  wrap.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
+  const edit = wrap.querySelector("[data-edit]");
+  if (edit) edit.onclick = () => { close(); vmEditRow(index); };
+  wrap.querySelector("[data-close]").focus();
+  if (l && l.lat != null && !l.place) vmPlace(plate);
+}
+// The place in words is looked up once a spot, when a cab's details are opened (eee_taxi_fleet.place_of).
+async function vmPlace(plate) {
+  try {
+    const got = await api(`${VM_API}/${encodeURIComponent(plate)}/place`);
+    if (!got.place) return;
+    if (_vm.live[plate]) _vm.live[plate].place = got.place;
+    const box = document.getElementById("vmPlace");
+    if (box && _vm.open === plate) box.textContent = got.place;
+  } catch (error) { /* the map link still works without the words */ }
+}
+function vmDocsHtml(plate) {
+  const docs = _vm.docs[plate] || [];
+  return _vm.kinds.map(kind => {
+    const mine = docs.filter(d => d.kind === kind.key);
+    const add = vmCan("a") ? `<button type="button" class="ch-quick" onclick="vmUpload('${vmEsc(plate)}', '${kind.key}', '')">${mine.length ? "Add another" : "Add"}</button>` : "";
+    if (kind.key === "other") {
+      return mine.map(d => vmDocLine(plate, kind, d)).join("") + (add && mine.length < 10 ? `<div class="vm-doc"><span>${vmEsc(kind.name)}</span><span class="meta">${mine.length ? `${mine.length} on file` : "None"}</span><span class="vm-doc-acts">${add}</span></div>` : "");
+    }
+    if (mine.length) return vmDocLine(plate, kind, mine[0]);
+    return `<div class="vm-doc"><span>${vmEsc(kind.name)}${kind.required ? ' <span class="pg-pill bad">Missing</span>' : ""}</span><span class="meta">${kind.required ? "Required" : "Optional"}</span><span class="vm-doc-acts">${add}</span></div>`;
+  }).join("") || '<span class="meta">No kinds of document are set up.</span>';
+}
+function vmDocLine(plate, kind, d) {
+  const url = `${VM_API}/${encodeURIComponent(plate)}/docs/${d.id}?inline=true`;
+  return `<div class="vm-doc"><span>${vmEsc(kind.name)} <span class="pg-pill ok">${d.pdf ? "PDF" : "Photo"}</span></span>
+    <span class="meta">${vmEsc(d.file_name)} · ${vmEsc(d.appsheet ? "from AppSheet" : d.added_by)} ${vmEsc(vmDay(d.added_at))}</span>
+    <span class="vm-doc-acts"><a class="ch-quick" href="${url}" onclick="return vmOpenDoc(event, this.href)">Open</a>${vmCan("e") ? `<button type="button" class="ch-quick" onclick="vmUpload('${vmEsc(plate)}', '${kind.key}', '${d.id}')">Replace</button>` : ""}${vmCan("d") ? `<button type="button" class="ch-quick" onclick="vmRemoveDoc('${vmEsc(plate)}', '${d.id}')">Remove</button>` : ""}</span></div>`;
+}
+function vmRedrawDocs(plate) {
+  const box = document.getElementById("vmDocs");
+  if (box && _vm.open === plate) box.innerHTML = vmDocsHtml(plate);
+}
+// A document opens in a new tab through the sign-in token (a plain link would carry none).
+function vmOpenDoc(event, url) {
+  event.preventDefault();
+  const tab = window.open("", "_blank");
+  fetch(url, { headers: { Authorization: `Bearer ${authToken}` } }).then(async resp => {
+    if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || resp.statusText);
+    const blob = await resp.blob();
+    if (tab) tab.location = URL.createObjectURL(blob); else window.open(URL.createObjectURL(blob), "_blank");
+  }).catch(error => { if (tab) tab.close(); vmMessage(error.message); });
+  return false;
+}
+function vmUpload(plate, kind, docId) {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/*,.pdf,application/pdf";
+  input.className = "hidden";
+  document.body.appendChild(input);
+  input.onchange = async () => {
+    const file = input.files[0];
+    input.remove();
+    if (!file) return;
+    try {
+      const sent = file.type.startsWith("image/") && typeof dcShrink === "function" ? await dcShrink(file) : file;
+      if (sent.size > 4 * 1024 * 1024) throw new Error("The file is over 4 MB.");
+      const body = new FormData();
+      body.append("kind", kind);
+      body.append("file", sent, sent.name || file.name);
+      const got = await api(`${VM_API}/${encodeURIComponent(plate)}/docs${docId ? "/" + docId : ""}`, { method: docId ? "PUT" : "POST", body });
+      _vm.docs[plate] = got.docs;
+      vmRedrawDocs(plate);
+      vmRender();
+      vmMessage(`${docId ? "Replaced" : "Added"} on ${plate}.`, true);
+    } catch (error) { vmMessage(error.message); }
+  };
+  input.click();
+}
+function vmRemoveDoc(plate, docId) {
+  const doc = (_vm.docs[plate] || []).find(d => d.id === docId);
+  rcModal({
+    title: `Remove ${doc ? doc.name : "this document"} from ${plate}?`, sub: "The file is deleted. The expiry date on the cab stays.", okText: "Remove",
+    onOk: async () => {
+      await api(`${VM_API}/${encodeURIComponent(plate)}/docs/${docId}`, { method: "DELETE" });
+      _vm.docs[plate] = (await api(`${VM_API}/${encodeURIComponent(plate)}/docs`)).docs;
+      vmRedrawDocs(plate);
+      vmRender();
+    },
+  });
+}
+
+// ---- editing the rows, with the masters password, as the driver master does ----
+function vmButtons() {
+  const editing = _vm.editing, primary = $("#vmPrimary");
+  primary.textContent = editing ? "Save vehicle master" : "Edit vehicles";
+  primary.classList.toggle("hidden", !editing && !vmCan("e"));
+  $("#vmAdd").classList.toggle("hidden", !editing);
+  $("#vmCancel").classList.toggle("hidden", !editing);
+  $("#vmImportBtn").classList.toggle("hidden", editing || !vmCan("e"));
+  $("#vmDownload").classList.toggle("hidden", editing);
+}
+function vmPrimary() { if (_vm.editing) vmSave(); else vmStartEdit(); }
+function vmStartEdit() {
+  mstUnlock(password => { _vm.password = password; _vm.editing = true; vmRender(); vmMessage("Editing. Change the rows, then Save vehicle master.", true); });
+}
+function vmCancel() {
+  _vm.rows = structuredClone(_vm.saved);
+  _vm.editing = false;
+  _vm.password = null;
+  vmRender();
+  vmMessage("Changes discarded.", true);
+}
+function vmEditRow(index) {
+  mstRowForm("Edit vehicle", VM_FIELDS, _vm.rows[index], values => {
+    if (!values.vehicle_no || !values.make) throw new Error("Vehicle registration and make are required.");
+    _vm.rows[index] = { ..._vm.rows[index], ...values };
+    vmRender();
+    vmMessage("Vehicle updated. Click Save vehicle master to keep the change.", true);
+  }, VM_CHOICES, VM_SECTIONS);
+}
+function vmAddRow() {
+  mstRowForm("Add vehicle", VM_FIELDS, {}, values => {
+    if (!values.vehicle_no || !values.make) throw new Error("Vehicle registration and make are required.");
+    _vm.rows.unshift(values);
+    vmRender();
+    vmMessage("Vehicle added. Click Save vehicle master to keep the change.", true);
+  }, VM_CHOICES, VM_SECTIONS);
+}
+function vmDeleteRow(index) {
+  mstConfirmDelete(`Delete vehicle ${_vm.rows[index].vehicle_no}?`, () => {
+    _vm.rows.splice(index, 1);
+    vmRender();
+    vmMessage("Vehicle removed. Click Save vehicle master to keep the change.", true);
+  });
+}
+async function vmSave() {
+  const button = $("#vmPrimary");
+  button.disabled = true;
+  try {
+    await api(VM_API, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rows: _vm.rows, edit_password: _vm.password }) });
+    await vmLoad();
+    vmMessage("Vehicle master saved. New PDFs and Tally exports will use these makes.", true);
+  } catch (error) { vmMessage(error.message); }
+  finally { button.disabled = false; }
+}
+async function vmImport() {
+  const file = $("#vmCsv").files[0];
+  if (!file) return;
+  try {
+    const body = new FormData();
+    body.append("file", file);
+    const data = await api(`${VM_API}/import-csv`, { method: "POST", body });
+    mstUnlock(password => {
+      _vm.password = password; _vm.editing = true; _vm.rows = data.rows;
+      vmRender();
+      vmMessage(`${data.rows.length} vehicles read. Review the list, then Save vehicle master to replace the current one.`, true);
+    });
+  } catch (error) { vmMessage(error.message); }
+  finally { $("#vmCsv").value = ""; }
+}
+
+// ---- loading ----
+function vmInit() {
+  if (!_vm.wired) {
+    _vm.wired = true;
+    filterTable({ name: "vm", state: _vm, columns: VM_COLUMNS, searched: vmShown, render: vmRender, head: "#vmHead",
+      clear: "#vmClear", search: "#vmSearch", ready: () => _vm.rows.length > 0 });
+    hrHead(FILTER_TABLES.vm);
+    _vm.headEditing = false;
+    filterListen();
+    $("#vmRows").addEventListener("click", event => {
+      if (event.target.closest("a, button")) return;
+      const tr = event.target.closest("tr[data-plate]");
+      if (tr) vmDetails(tr.dataset.plate);
+    });
+    $("#vmList").addEventListener("click", event => {
+      if (event.target.closest("a, button")) return;
+      const card = event.target.closest(".pg-row[data-plate]");
+      if (card) vmDetails(card.dataset.plate);
+    });
+    $("#vmHelp").innerHTML = "<p>Every cab of the fleet, as the forms, the invoices and the Tally export know it. <b>Live</b>, <b>Charge</b>, <b>Location</b>, "
+      + "<b>Km today</b> and <b>Driver today</b> come from the Intellicar trackers through the fleet store; nothing on this page asks Intellicar itself "
+      + "(Refresh live status runs the fleet's own poll). The papers' dates are typed on the cab; a copy of each paper is kept under Documents in the cab's "
+      + "details, where the place of its position is looked up in words. Every card is a filter of one click. Edit vehicles asks the masters password, "
+      + "and Save keeps the whole list; Make and Availability feed the PDFs, the gate and the fleet.</p>";
+  }
+  vmLoad();
+}
+async function vmLoad() {
+  try {
+    const data = await api(`${VM_API}?full=1`);
+    Object.assign(_vm, { saved: data.rows, rows: structuredClone(data.rows), editing: false, password: null, live: data.live || {}, docs: data.docs || {},
+      kinds: data.kinds || [], rental: data.rental || {}, asOf: data.as_of || null, configured: data.configured,
+      meta: data.updated_by ? ` · last saved by ${data.updated_by}` : " · from Vehicle Master.csv" });
+    _mstHasPassword = data.has_edit_password;
+    vmMessage("");
+    vmRender();
+  } catch (error) { vmMessage("Could not load the vehicle master: " + error.message); }
+}
+// The fleet page's budgeted poll (the stalest cabs first), then the store as it stands.
+async function vmRefresh() {
+  vmMessage("Asking the trackers for the stalest cabs…", true);
+  try { if (eeeCan("ops.fleet", "s")) await api("/api/eee-taxi/fleet/refresh?budget=4"); } catch (error) { /* the store as it stands is still shown */ }
+  await vmLoad();
+}

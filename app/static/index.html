@@ -660,6 +660,15 @@
     #dcPane.pg-embedded .hr-bar, #dcPane.pg-embedded #dcAbout, #dcPane.pg-embedded .hr-tools > .meta {display:none;}
     .pg-pill {display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:var(--panel-3);color:var(--muted);}
     .pg-pill.ok {background:var(--ok-bg);color:var(--ok);} .pg-pill.bad {background:#fee2e2;color:#b91c1c;} .pg-pill.off {background:var(--panel-3);color:var(--faint);}
+    .pg-pill.warn {background:#fef3c7;color:#b45309;}
+    .pg-stat.bad b {color:#b91c1c;}
+    .mst-dash {margin:0 0 14px;} .mst-dash:empty {display:none;}
+    /* The vehicle master (eee_vehicles.js): a cab's documents in its details, the list's cells */
+    .vm-doc {display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;padding:8px 0;border-top:1px solid var(--border);}
+    .vm-doc:first-child {border-top:0;} .vm-doc > span:first-child {font-weight:600;} .vm-doc .meta {grid-column:1;font-size:12px;}
+    .vm-doc-acts {grid-column:2;grid-row:1 / span 2;display:flex;gap:6px;align-items:center;} .vm-doc-acts .ch-quick {text-decoration:none;}
+    .vm-warn {color:#b45309;} .vm-where a {color:inherit;}
+    #vmTable td {vertical-align:top;} #vmTable tr.vm-row {cursor:pointer;} #vmTable tr.vm-row:hover td {background:var(--panel-2);}
     .mis-bar input, .mis-bar select {height:38px;box-sizing:border-box;font-size:13px;}
     .mis-bar select {width:auto;min-width:170px;flex:0 0 auto;}
     .mis-bar .mis-search {width:auto;}
@@ -2679,6 +2688,7 @@
           </span>
         </div>
       </div>
+        <div class="pg-stats mst-dash" id="rcDash" role="status" aria-label="PWC rate card: this month"></div>
       <div class="upload-locked-msg hidden" id="rcReadOnly" style="margin-bottom:16px;">Only admins can change rates. You can view the current rate card.</div>
       <div id="rcEditBanner" class="extraction-note ok hidden">Editing unlocked. Nothing is saved until you review and confirm your changes.</div>
       <div id="rcMsg" class="hidden" style="margin-bottom:16px;"></div>
@@ -2753,6 +2763,7 @@
             <button class="btn sm hidden" id="eySave" onclick="eyReview()">Review &amp; save</button>
           </div>
         </div>
+        <div class="pg-stats mst-dash" id="eyDash" role="status" aria-label="EY rate card: this month"></div>
         <div id="eyMsg" class="hidden" style="margin-bottom:16px;"></div>
         <div class="card"><div class="card-title">EY point-to-point</div>
           <p class="meta">Fare = max(minimum, billable minutes &times; minute rate + kilometres &times; km rate). The grace period is deducted once. No P2P night charge.</p>
@@ -2781,6 +2792,7 @@
             <button class="btn sm hidden" id="mgSave" onclick="mgSave()">Save</button>
           </div>
         </div>
+        <div class="pg-stats mst-dash" id="mgDash" role="status" aria-label="MongoDB rate list: this month"></div>
         <div id="mgMsg" class="hidden" style="margin-bottom:16px;"></div>
         <div class="card"><div class="card-title">MongoDB rate list</div>
           <p class="meta">One fare for each Billing Zone of the MongoDB report. A trip whose guests are in two zones is billed at the higher fare. The MongoDB upload on the MIS page fills Package and Trip Fare from this list. To remove a zone, clear its name and save.</p>
@@ -2797,6 +2809,7 @@
             <button class="btn sm hidden" id="cgSave" onclick="cgSave()">Save</button>
           </div>
         </div>
+        <div class="pg-stats mst-dash" id="cgDash" role="status" aria-label="Capgemini rates: this month"></div>
         <div id="cgMsg" class="hidden" style="margin-bottom:16px;"></div>
         <div class="card"><div class="card-title">Capgemini rate master</div>
           <p class="meta">The New trip form fills a Capgemini trip's Trip Fare from these rates. A trip whose Pickup Zone or Drop Zone is one of the ticked zones gets the flat fare, whatever the kms. Otherwise Total kms picks the first slab the trip fits in; above the last slab the fare is typed by hand. A guard route adds the guard fare. To remove a slab, clear both its boxes and save.</p>
@@ -2818,6 +2831,7 @@
             <button class="btn sm hidden" id="dlSave" onclick="dlSave()">Save</button>
           </div>
         </div>
+        <div class="pg-stats mst-dash" id="dlDash" role="status" aria-label="Dalmia rates: this month"></div>
         <div id="dlMsg" class="hidden" style="margin-bottom:16px;"></div>
         <div class="card"><div class="card-title">Night charge</div>
           <p class="meta">Added once to a <b>rental</b> when the <b>Pick up Time or the Drop Time</b> falls in the window — the two ends, not the run between them. The window's start counts and its end does not, so with 23:00 to 05:00 a drop at 23:00 is night and a pick-up at 05:00 is not. It is the same for every vehicle; 0 turns it off. An airport transfer takes no night charge.</p>
@@ -2852,6 +2866,7 @@
             <button class="btn sm hidden" id="dtSave" onclick="dtSave()">Save</button>
           </div>
         </div>
+        <div class="pg-stats mst-dash" id="dtDash" role="status" aria-label="Decathlon rates: this month"></div>
         <div id="dtMsg" class="hidden" style="margin-bottom:16px;"></div>
         <p class="meta" style="margin-bottom:14px;">A Decathlon trip is priced by its Trip Type and by Sedan or SUV: every own cab is a Sedan (the fleet has no SUV); a hired cab's Model Name, Sedan or SUV, is chosen. The night charge is added to every kind of duty that runs into 11 pm to 5 am. A blank figure is typed by hand.</p>
         <div class="card"><div class="card-title">Rental packages</div>
@@ -2891,6 +2906,7 @@
             <button class="btn sm hidden" id="cmSave" onclick="cmReview()">Review &amp; save</button>
           </div>
         </div>
+        <div class="pg-stats mst-dash" id="cmDash" role="status" aria-label="Client entities: this month"></div>
         <div class="meta" style="margin:0 0 12px;">Invoice entity name, GSTIN and address must match the selected company registration. State is read from the first two GSTIN digits. Changes apply to new batches; existing batches keep their saved buyer details.</div>
         <div id="cmMsg" class="hidden" style="margin-bottom:16px;"></div>
         <div class="card">
@@ -2909,31 +2925,37 @@
           <div id="cmEmpty" class="placeholder hidden">No client entities are saved for this profile.</div>
         </div>
       </section>
-      <section id="mstVehicles" class="hidden">
-        <div class="sec-hd">
-          <div class="meta" id="vmMeta">Loading...</div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <input type="file" id="vmCsv" accept=".csv,text/csv" class="hidden" onchange="vmImport()">
-            <button class="btn secondary sm" id="vmImportBtn" onclick="$('#vmCsv').click()">Import vehicle CSV</button>
-            <button class="btn secondary sm" id="vmDownload" onclick="mstDownload('vehicles', this, vmMessage)" title="Every vehicle in the master, with all its details">Download Excel</button>
-            <button class="btn sm" id="vmEdit" onclick="vmStartEdit()">Edit vehicles</button>
-            <button class="btn secondary sm hidden" id="vmAdd" onclick="vmAddRow()">Add vehicle</button>
-            <button class="btn secondary sm hidden" id="vmCancel" onclick="vmCancel()">Cancel</button>
-            <button class="btn sm hidden" id="vmSave" onclick="vmSave()">Save vehicle master</button>
+      <section id="mstVehicles" class="hidden pg">
+        <div class="pg-head">
+          <div class="pg-title"><h1>Vehicle master</h1><span class="pg-sub" id="vmSub">Loading…</span></div>
+          <div class="pg-acts">
+            <button type="button" class="btn" id="vmPrimary" onclick="vmPrimary()">Edit vehicles</button>
+            <button type="button" class="pg-ic" onclick="pgHelp('vmHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
+            <div class="pg-menu" id="vmMenu">
+              <button type="button" class="pg-ic" onclick="pgMenu('vmMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
+              <div class="pg-menu-list" role="menu">
+                <button type="button" role="menuitem" onclick="pgMenu('vmMenu'); vmRefresh()">Refresh live status</button>
+                <button type="button" role="menuitem" id="vmAdd" class="hidden" onclick="pgMenu('vmMenu'); vmAddRow()">Add vehicle</button>
+                <button type="button" role="menuitem" id="vmImportBtn" onclick="pgMenu('vmMenu'); $('#vmCsv').click()">Import vehicle CSV</button>
+                <button type="button" role="menuitem" id="vmDownload" onclick="pgMenu('vmMenu'); mstDownload('vehicles', this, vmMessage)">Download Excel</button>
+                <button type="button" role="menuitem" id="vmCancel" class="hidden" onclick="pgMenu('vmMenu'); vmCancel()">Cancel editing</button>
+              </div>
+            </div>
           </div>
         </div>
-        <p class="meta">Motor Vehicle No. uses Vehicle Number Plate followed by Make in brackets in both the PDF and Tally export. Replacing the master applies to newly generated PDFs and new XML exports. Existing PDF downloads keep their saved content.</p>
-        <div id="vmMsg" class="hidden" style="margin-bottom:12px;" aria-live="polite"></div>
-        <div class="mis-cards mst-cards" id="vmCards" role="status" aria-label="Vehicle master totals"></div>
-        <div class="card" style="overflow:auto;">
-          <div class="ed-filters" style="margin:0 0 12px;">
-            <label>Search<input type="search" id="vmSearch" placeholder="Search registration or make" oninput="vmRender()"></label>
-            <label>Make<select id="vmFilterMake" onchange="vmRender()"><option value="">All makes</option></select></label>
-          </div>
-          <table class="data-table" id="vmTable">
-            <thead><tr><th>Vehicle registration</th><th>Make</th><th>Pollution expiry</th><th>Registration date</th><th>Chassis number</th><th>Engine number</th><th id="vmActionsTh" class="hidden">Actions</th></tr></thead>
-            <tbody></tbody>
-          </table>
+        <div class="pg-help" id="vmHelp"></div>
+        <input type="file" id="vmCsv" accept=".csv,text/csv" class="hidden" onchange="vmImport()">
+        <div id="vmMsg" class="hidden" aria-live="polite"></div>
+        <div class="pg-stats" id="vmCards" role="status" aria-label="Vehicle master totals"></div>
+        <div class="pg-filters">
+          <div class="pg-chips" id="vmChips"></div>
+          <input type="search" class="pg-search" id="vmSearch" placeholder="Search a cab, make, driver or place" oninput="vmRender()" aria-label="Search the vehicle master">
+          <button type="button" class="ch-quick" id="vmClear" onclick="hrFilterClear('vm')" hidden>Clear filters</button>
+          <span class="pg-count" id="vmCount"></span>
+        </div>
+        <div class="pg-body">
+          <table class="data-table" id="vmTable"><thead id="vmHead"></thead><tbody id="vmRows"><tr><td colspan="16" class="hr-empty">Reading the cabs…</td></tr></tbody></table>
+          <div class="pg-list" id="vmList"></div>
         </div>
       </section>
       <section id="mstDrivers" class="hidden">
@@ -2975,6 +2997,7 @@
             </span>
           </div>
         </div>
+        <div class="pg-stats mst-dash" id="ccDash" role="status" aria-label="Cost centres: this month"></div>
         <div id="ccEditBanner" class="extraction-note ok hidden">Editing unlocked. Nothing is saved until you review and confirm your changes.</div>
         <div id="ccMsg" class="hidden" style="margin-bottom:16px;"></div>
         <div id="ccImportNote" class="card cc-import hidden"></div>
@@ -3654,6 +3677,8 @@
 <script src="/static/eee_gate.js?v=20261218-1"></script>
 <script src="/static/eee_expenses.js?v=20261218-1"></script>
 <script src="/static/eee_fleet.js?v=20261216-1"></script>
+<script src="/static/eee_vehicles.js?v=20261218-1"></script>
+<script src="/static/eee_masters.js?v=20261218-1"></script>
 <script src="/static/eee_driver.js?v=20261215-1"></script>
 <script src="/static/eee_ops.js?v=20261215-1"></script>
 <script src="/static/eee_cash.js?v=20261215-3"></script>
@@ -4294,7 +4319,7 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "pallia-master") pMasterLoad();
   if (tabId === "admin") refreshUsers();
   if (tabId === "user-rights") urLoad();
-  if (tabId === "eee-rates") { rcLoad(); ccLoad(); eyLoad(); mgLoad(); cgLoad(); dlLoad(); dtLoad(); cmLoad(); vmLoad(); dmLoad(); mstRights(); }
+  if (tabId === "eee-rates") { rcLoad(); ccLoad(); eyLoad(); mgLoad(); cgLoad(); dlLoad(); dtLoad(); cmLoad(); vmInit(); dmLoad(); mstRights(); mstDashLoad(); }
   // Maintenance -> Master is the vehicle master alone, without the other masters' buttons.
   $("#pane-eee-rates").classList.toggle("maint-master", maintPage === "master");
   if (maintPage === "master") mstShow("vehicles");
@@ -7905,106 +7930,6 @@ async function txDelete(id) {
 
 function eetChosenCardFareRows() {
   return [...$$(".eet-card-pick")].filter(c => c.checked).map(c => c.value).join(",");
-}
-
-// Vehicle makes are shared by PDF generation and Tally exports.
-let _vm = { saved: [], rows: [], editing: false, password: null };
-function vmMessage(text, ok = false) {
-  $("#vmMsg").className = text ? "extraction-note " + (ok ? "ok" : "err") : "hidden";
-  $("#vmMsg").textContent = text;
-}
-function vmRender() {
-  const query = $("#vmSearch").value.trim().toLowerCase();
-  const make = mstFillFilter("#vmFilterMake", _vm.rows, "make");
-  $("#vmTable tbody").innerHTML = _vm.rows.map((row, index) => {
-    if (query && !`${row.vehicle_no} ${row.make}`.toLowerCase().includes(query)) return "";
-    if (make && (row.make || "").trim() !== make) return "";
-    const actions = _vm.editing ? mstRowActions("vm", index) : "";
-    return `<tr>${Object.keys(VM_FIELDS).map(key => `<td>${rcEsc(row[key] || "")}</td>`).join("")}${actions}</tr>`;
-  }).join("") || `<tr><td colspan="${Object.keys(VM_FIELDS).length + 1}" class="meta">No matching vehicles.</td></tr>`;
-  const count = test => _vm.rows.filter(test).length, free = count(v => v.availability === "Available");
-  const pollution = mstExpiry(_vm.rows, "pollution_expiry");
-  mstCards("#vmCards", [
-    ["lead", "Total vehicles", _vm.rows.length, `${free} available · ${_vm.rows.length - free} not available`],
-    ["fare", "Available", free, "Marked Available in the master"],
-    ["billed", "Not available", _vm.rows.length - free, "Any other availability"],
-    ["rate", "Makes", new Set(_vm.rows.map(v => v.make)).size, mstBreakdown(_vm.rows, "make")],
-    ["avg", "Pollution certificate expired", pollution.expired, `${pollution.due} more expire within 30 days · ${pollution.none} with no date`],
-  ]);
-  $("#vmActionsTh").classList.toggle("hidden", !_vm.editing);
-  $("#vmAdd").classList.toggle("hidden", !_vm.editing);
-  $("#vmEdit").classList.toggle("hidden", _vm.editing);
-  $("#vmDownload").classList.toggle("hidden", _vm.editing);
-  $("#vmCancel").classList.toggle("hidden", !_vm.editing);
-  $("#vmSave").classList.toggle("hidden", !_vm.editing);
-}
-async function vmLoad() {
-  try {
-    const data = await api("/api/eee-taxi/vehicles");
-    _vm = { saved: data.rows, rows: structuredClone(data.rows), editing: false, password: null };
-    _mstHasPassword = data.has_edit_password;
-    $("#vmMeta").textContent = `${data.rows.length} vehicles` + (data.updated_by ? `; last saved by ${data.updated_by}` : "; loaded from Vehicle Master.csv");
-    vmMessage("");
-    vmRender();
-  } catch (error) { vmMessage("Could not load vehicle master: " + error.message); }
-}
-function vmStartEdit() {
-  mstUnlock(password => { _vm.password = password; _vm.editing = true; vmRender(); });
-}
-function vmCancel() {
-  _vm.rows = structuredClone(_vm.saved);
-  _vm.editing = false;
-  _vm.password = null;
-  vmRender();
-  vmMessage("Changes discarded.", true);
-}
-async function vmImport() {
-  const file = $("#vmCsv").files[0];
-  if (!file) return;
-  const button = $("#vmImportBtn");
-  button.disabled = true;
-  try {
-    const body = new FormData(); body.append("file", file);
-    const data = await api("/api/eee-taxi/vehicles/import-csv", { method: "POST", body });
-    mstUnlock(password => {
-      _vm.password = password; _vm.editing = true; _vm.rows = data.rows;
-      vmRender();
-      vmMessage(`${data.rows.length} vehicles read. Review the list, then save to replace the current vehicle master.`, true);
-    });
-  } catch (error) { vmMessage(error.message); }
-  finally { button.disabled = false; $("#vmCsv").value = ""; }
-}
-const VM_FIELDS = { vehicle_no: "Vehicle registration", make: "Make", pollution_expiry: "Pollution expiry (DD/MM/YYYY)", registration_date: "Registration date (DD/MM/YYYY)", chassis_no: "Chassis number", engine_no: "Engine number" };
-const VM_SECTIONS = [["Vehicle", ["vehicle_no", "make", "registration_date", "pollution_expiry"]], ["Identification", ["chassis_no", "engine_no"]]];
-function vmEditRow(index) {
-  mstRowForm("Edit vehicle", VM_FIELDS, _vm.rows[index], values => {
-    if (!values.vehicle_no || !values.make) throw new Error("Vehicle registration and make are required.");
-    _vm.rows[index] = { ..._vm.rows[index], ...values };
-    vmRender(); vmMessage("Vehicle updated. Click Save vehicle master to keep the change.", true);
-  }, {}, VM_SECTIONS);
-}
-function vmAddRow() {
-  mstRowForm("Add vehicle", VM_FIELDS, {}, values => {
-    if (!values.vehicle_no || !values.make) throw new Error("Vehicle registration and make are required.");
-    _vm.rows.unshift(values);
-    vmRender(); vmMessage("Vehicle added. Click Save vehicle master to keep the change.", true);
-  }, {}, VM_SECTIONS);
-}
-function vmDeleteRow(index) {
-  mstConfirmDelete(`Delete vehicle ${_vm.rows[index].vehicle_no}?`, () => {
-    _vm.rows.splice(index, 1);
-    vmRender(); vmMessage("Vehicle removed. Click Save vehicle master to keep the change.", true);
-  });
-}
-async function vmSave() {
-  const button = $("#vmSave");
-  button.disabled = true;
-  try {
-    await api("/api/eee-taxi/vehicles", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rows: _vm.rows, edit_password: _vm.password }) });
-    await vmLoad();
-    vmMessage("Vehicle master saved. New PDFs and Tally exports will use these makes.", true);
-  } catch (error) { vmMessage(error.message); }
-  finally { button.disabled = false; }
 }
 
 // Row-at-a-time editing shared by the vehicle and driver masters.

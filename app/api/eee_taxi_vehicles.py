@@ -1,38 +1,89 @@
-"""Vehicle master reads, CSV review, and password-protected replacement."""
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+"""Vehicle master reads, CSV review, password-protected replacement, and since 18 Dec 2026 each cab's papers
+(``app.services.eee_taxi_vehicle_docs``) and its live picture from the fleet store Intellicar fills
+(``app.services.eee_taxi_fleet``: nothing here asks Intellicar; the fleet page's budgeted poll does)."""
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
+from loguru import logger
 from pydantic import Field
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.api.eee_taxi_documents import validate_file
 from app.api.eee_taxi_rates import check_edit_password
 from app.database import get_db
-from app.models import EeeTaxiVehicleMaster, User
+from app.models import EeeTaxiVehicleDoc, EeeTaxiVehicleMaster, EeeTaxiVehicleState, User
+from app.services import eee_taxi_fleet as fleet
+from app.services import eee_taxi_rental as rental
+from app.services import eee_taxi_vehicle_docs as docs
+from app.services import file_store
 from app.services.auth import require_permission
+from app.services.eee_taxi_cost_centres import normalize_vehicle_no
+from app.services.eee_taxi_files import FileStoreError, proof_bytes, shrink_image, store_proof
 from app.services.eee_taxi_master_excel import VEHICLE_COLUMNS, XLSX_MEDIA_TYPE, build_master_workbook, download_name
 from app.services.eee_taxi_rates import get_edit_password_hash
 from app.services.eee_taxi_vehicles import VehicleRows, get_vehicle_rows, parse_vehicle_csv, save_vehicle_rows
 
 router = APIRouter(prefix="/api/eee-taxi/vehicles", tags=["eee-taxi"])
 _eee_user = require_permission("eee_taxi")
+MAX_DOC_BYTES = 4 * 1024 * 1024
+PRIVATE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 
 
 class VehicleUpdate(VehicleRows):
     edit_password: str = Field(min_length=1, max_length=128)
 
 
-def _response(db):
+def _response(db, full: bool = False):
     stored = db.get(EeeTaxiVehicleMaster, 1)
-    return {
+    out = {
         "rows": [row.model_dump() for row in get_vehicle_rows(db)],
         "updated_by": stored.updated_by if stored else None,
         "updated_at": stored.updated_at.isoformat() + "Z" if stored else None,
         "has_edit_password": bool(get_edit_password_hash(db)),
     }
+    if full:   # the master page: each cab's live picture, papers and rental driver; the forms' lookups stay light
+        live = fleet.page(db)
+        out["live"] = {cab["vehicle_no"]: cab for cab in live["cabs"]}
+        out["as_of"], out["configured"] = live["as_of"], live["configured"]
+        out["docs"] = docs.by_vehicle(db)
+        out["kinds"] = docs.kinds()
+        out["rental"] = {record.vehicle_no: {"name": record.driver_name, "truein_id": record.driver_id}
+                         for record in rental.by_vehicle(db).values()}
+    return out
+
+
+def _plate(db: Session, plate: str) -> str:
+    plate = normalize_vehicle_no(plate)
+    if plate not in {row.vehicle_no for row in get_vehicle_rows(db)}:
+        raise HTTPException(404, "That cab is not in the vehicle master.")
+    return plate
+
+
+def _doc(db: Session, plate: str, doc_id: str) -> EeeTaxiVehicleDoc:
+    doc = db.get(EeeTaxiVehicleDoc, doc_id)
+    if doc is None or doc.vehicle_no != plate:
+        raise HTTPException(404, "No such document on this cab.")
+    return doc
+
+
+async def _upload(file: UploadFile) -> tuple[bytes, str, str, str]:
+    data = await file.read()
+    if not data:
+        raise HTTPException(400, "The file is empty.")
+    if len(data) > MAX_DOC_BYTES:
+        raise HTTPException(413, "The file is over 4 MB.")
+    content_type, suffix = validate_file(data)
+    if content_type.startswith("image/"):
+        data, content_type, suffix = shrink_image(data, content_type, suffix)
+    name = (file.filename or f"document{suffix}")[:240]
+    return data, content_type, suffix, name
 
 
 @router.get("")
-def read(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
-    return _response(db)
+def read(full: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    return _response(db, full)
 
 
 @router.get("/export")
@@ -59,3 +110,86 @@ def save(body: VehicleUpdate, user: User = Depends(_eee_user), db: Session = Dep
     check_edit_password(db, body.edit_password, user)
     save_vehicle_rows(db, body.rows, user.email)
     return _response(db)
+
+
+# ---- a cab's papers ----
+
+@router.get("/{plate}/docs")
+def read_docs(plate: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    return docs.file_of(db, _plate(db, plate))
+
+
+@router.post("/{plate}/docs", status_code=201)
+async def add_doc(plate: str, kind: str = Form(...), file: UploadFile = File(...),
+                  user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """Adds a paper to a cab. One a kind: a kind already there is replaced with PUT, not added again."""
+    plate = _plate(db, plate)
+    content, content_type, suffix, name = await _upload(file)
+    try:
+        doc = docs.add(db, plate, kind, user.email)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(409 if "already" in str(exc) else 400, str(exc)) from exc
+    except IntegrityError as exc:   # two people added the same paper at the same moment
+        db.rollback()
+        raise HTTPException(409, f"{docs.DOC_NAMES.get(kind, kind)} was just added to {plate}. Open the cab again.") from exc
+    store_proof(doc, docs.FOLDER, content, content_type, suffix)
+    doc.proof_name, doc.proof_type = name, content_type
+    db.commit()
+    logger.info("Vehicle master: {} added to {} by {}", kind, plate, user.email)
+    return docs.file_of(db, plate)
+
+
+@router.put("/{plate}/docs/{doc_id}")
+async def change_doc(plate: str, doc_id: str, file: UploadFile = File(...),
+                     user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """Puts another photo or PDF in a paper's place."""
+    plate = _plate(db, plate)
+    old = _doc(db, plate, doc_id)
+    content, content_type, suffix, name = await _upload(file)
+    doc, stale = docs.replace(db, old, user.email)
+    store_proof(doc, docs.FOLDER, content, content_type, suffix)
+    doc.proof_name, doc.proof_type = name, content_type
+    db.commit()
+    file_store.delete(stale)
+    logger.info("Vehicle master: {} of {} replaced by {}", doc.kind, plate, user.email)
+    return docs.file_of(db, plate)
+
+
+@router.delete("/{plate}/docs/{doc_id}", status_code=204)
+def remove_doc(plate: str, doc_id: str, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    plate = _plate(db, plate)
+    doc = _doc(db, plate, doc_id)
+    kind, stale = doc.kind, docs.remove(db, doc)
+    db.commit()
+    file_store.delete(stale)
+    logger.info("Vehicle master: {} of {} removed by {}", kind, plate, user.email)
+    return Response(status_code=204)
+
+
+@router.get("/{plate}/docs/{doc_id}")
+def doc_file(plate: str, doc_id: str, inline: bool = False, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    plate = _plate(db, plate)
+    doc = _doc(db, plate, doc_id)
+    try:
+        content = proof_bytes(doc)
+    except FileStoreError as exc:
+        raise HTTPException(503, "The document could not be read just now. Try again.") from exc
+    if not content:
+        raise HTTPException(404, "This document has no file." + (" It is in AppSheet." if doc.source_name else ""))
+    disposition = "inline" if inline else "attachment"
+    return Response(content, media_type=doc.proof_type or "application/octet-stream", headers={
+        "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(doc.proof_name or 'document', safe='')}", **PRIVATE})
+
+
+# ---- where the cab is, in words ----
+
+@router.get("/{plate}/place")
+def place(plate: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """The place of the cab's last position, looked up once a spot and kept (``fleet.place_of``)."""
+    plate = _plate(db, plate)
+    state = db.get(EeeTaxiVehicleState, plate)
+    if state is None or state.lat is None:
+        return {"vehicle_no": plate, "place": "", "lat": None, "lng": None, "seen_at": None}
+    return {"vehicle_no": plate, "place": fleet.place_of(db, state), "lat": state.lat, "lng": state.lng,
+            "seen_at": state.seen_at.isoformat(timespec="seconds") + "Z" if state.seen_at else None}

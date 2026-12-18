@@ -4,7 +4,7 @@ from __future__ import annotations
 import csv
 import io
 import re
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -17,8 +17,35 @@ CSV_FIELDS = {
     "vehicle_no": "Vehicle Number Plate", "availability": "Availability",
     "pollution_expiry": "Pollution Expiry", "make": "Make", "registration_date": "Regn Date",
     "chassis_no": "Chassis no.", "engine_no": "Engine no.",
+    # AppSheet's vehicle master kept these too (the user, 18 Dec 2026): the papers' validity and the cab's attachment.
+    "fitness_expiry": "Fitness Exp", "insurance_expiry": "Insurance Exp", "tax_expiry": "Tax Expiry",
+    "dispatcher": "Dispatcher", "customer": "Customer",
 }
 DEFAULT_CSV = Path(__file__).resolve().parents[1] / "templates" / "vehicle_master.csv"
+AVAILABILITY = ("Available", "Not Available")
+EXPIRY_FIELDS = ("insurance_expiry", "fitness_expiry", "tax_expiry", "pollution_expiry")
+DATE_FIELDS = ("registration_date", *EXPIRY_FIELDS)
+_DATE_SHAPES = ("%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d", "%d.%m.%Y", "%d/%m/%y")
+
+
+def tidy_date(text: object) -> str:
+    """A date typed or imported in another shape is kept as DD/MM/YYYY; anything else stays as typed, so a master
+    saved before this rule still loads."""
+    text = " ".join(str(text or "").split())
+    for shape in _DATE_SHAPES:
+        try:
+            return datetime.strptime(text[:10] if shape == "%Y-%m-%d" else text, shape).strftime("%d/%m/%Y")
+        except ValueError:
+            continue
+    return text
+
+
+def date_of(text: object) -> date | None:
+    """The DD/MM/YYYY date a row holds, or None when the cell is empty or not a date."""
+    try:
+        return datetime.strptime(tidy_date(text), "%d/%m/%Y").date()
+    except ValueError:
+        return None
 
 
 class VehicleRow(BaseModel):
@@ -30,6 +57,16 @@ class VehicleRow(BaseModel):
     registration_date: str = Field(default="", max_length=40)
     chassis_no: str = Field(default="", max_length=100)
     engine_no: str = Field(default="", max_length=100)
+    fitness_expiry: str = Field(default="", max_length=40)
+    insurance_expiry: str = Field(default="", max_length=40)
+    tax_expiry: str = Field(default="", max_length=40)
+    dispatcher: str = Field(default="", max_length=40)     # AppSheet's dispatcher group of the cab (A or B)
+    customer: str = Field(default="", max_length=60)       # the client the cab is attached to (AD-HOC, TATA-PLAY)
+
+    @field_validator(*DATE_FIELDS)
+    @classmethod
+    def tidy_dates(cls, value):
+        return tidy_date(value)
 
     @field_validator("vehicle_no")
     @classmethod

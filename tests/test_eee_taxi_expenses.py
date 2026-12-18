@@ -71,7 +71,7 @@ def test_an_expense_waits_for_the_accounts_side_who_are_told_at_once(client):
     made = _send(client, branch, bill=True)
     assert made.status_code == 201, made.text
     row = made.json()
-    assert (row["status"], row["amount"], row["has_bill"], row["told"]) == ("pending", 1140, True, 1)
+    assert (row["status"], row["amount"], row["has_bill"]) == ("pending", 1140, True) and row["told"] >= 1   # every user with Edit on the khata, admins of other test files included
     # the accounts side has a note, the branch user has none yet
     theirs = client.get(NOTES, headers=accounts).json()
     assert theirs["unseen"] == 1 and theirs["notes"][0]["title"] == "Expense to clear: Rs 1,140 Staff Welfare"

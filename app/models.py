@@ -670,6 +670,11 @@ class EeeTaxiVehicleState(Base):
     can_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     source: Mapped[str] = mapped_column(String(8), default="poll")
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    # The position in words (the vehicle master, 18 Dec 2026): reverse geocoded once a spot and kept with the
+    # position it was found for, so a parked cab is never asked for again.
+    place: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    place_lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    place_lng: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
 class EeeTaxiVehicleDay(Base):
@@ -938,6 +943,28 @@ class EeeTaxiDriverDoc(Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
     driver_key: Mapped[str] = mapped_column(String(40), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    proof_name: Mapped[str] = mapped_column(String(240), default="")
+    proof_type: Mapped[str] = mapped_column(String(40), default="")
+    proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    source_name: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    created_by: Mapped[str] = mapped_column(String(120), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EeeTaxiVehicleDoc(Base):
+    """A paper of a cab of the vehicle master (``kind``: rc, insurance, fitness, tax, pollution, permit, other;
+    Masters -> Vehicle master, 18 Dec 2026, taking over AppSheet's RC, Insurance, Fitness and Vehicle Tax files).
+    Kept like a driver's hiring document: ``proof_key`` in file storage, or ``proof_data``; ``source_name`` is the
+    file's name in AppSheet for one loaded from there."""
+    __tablename__ = "eee_taxi_vehicle_docs"
+    # One document a kind on a cab, however two requests race; "other" may be several.
+    __table_args__ = (Index("ux_eee_taxi_vehicle_docs_one_a_kind", "vehicle_no", "kind", unique=True,
+                            sqlite_where=text("kind != 'other'"), postgresql_where=text("kind != 'other'")),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    vehicle_no: Mapped[str] = mapped_column(String(20), index=True)
     kind: Mapped[str] = mapped_column(String(20))
     proof_name: Mapped[str] = mapped_column(String(240), default="")
     proof_type: Mapped[str] = mapped_column(String(40), default="")

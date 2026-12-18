@@ -16,6 +16,7 @@ Every time here is UTC, as the rest of the app keeps its times; "today" is India
 """
 from __future__ import annotations
 
+import json
 import math
 import time
 from datetime import date, datetime, timedelta
@@ -358,6 +359,61 @@ def trail(db: Session, vehicle_no: str, day: date) -> dict:
 
 # ---- the page ----
 
+# ---- the place of a position, in words (the vehicle master, 18 Dec 2026) ----
+# Nominatim (OpenStreetMap) answers one position at a time and asks for a named user agent and no more than a request
+# a second. It is asked only when a cab's details are opened, and the answer is kept with the position it was for.
+GEOCODE_URL = "https://nominatim.openstreetmap.org/reverse"
+GEOCODE_AGENT = "pallia-eee-billing/1.0 (fleet page)"
+PLACE_WITHIN_M = 150      # a cab this near the spot its place was found for keeps that place
+_PLACE_PARTS = (("road", "pedestrian", "footway"), ("neighbourhood", "suburb", "residential", "quarter", "industrial"),
+                ("city", "town", "village", "city_district", "county"))
+
+
+def _geocode(lat: float, lng: float) -> str:
+    """The place at a position as Nominatim names it: road, locality, city. Empty when it cannot be read."""
+    import urllib.parse
+    import urllib.request
+    query = urllib.parse.urlencode({"format": "jsonv2", "lat": f"{lat:.6f}", "lon": f"{lng:.6f}", "zoom": 16, "accept-language": "en"})
+    request = urllib.request.Request(f"{GEOCODE_URL}?{query}", headers={"User-Agent": GEOCODE_AGENT})
+    try:
+        with urllib.request.urlopen(request, timeout=6) as reply:
+            body = json.loads(reply.read().decode("utf-8"))
+    except Exception as exc:   # the map link still works without the words
+        logger.warning("Reverse geocoding failed for {},{}: {}", lat, lng, exc)
+        return ""
+    address = body.get("address") or {}
+    parts = []
+    for keys in _PLACE_PARTS:
+        for key in keys:
+            if address.get(key) and address[key] not in parts:
+                parts.append(str(address[key]))
+                break
+    text = ", ".join(parts) or ", ".join(str(body.get("display_name") or "").split(", ")[:3])
+    return text[:200]
+
+
+def place_known(row: EeeTaxiVehicleState | None) -> str | None:
+    """The place kept for the row's position, if the cab is still at that spot."""
+    if row is None or row.lat is None or not row.place or row.place_lat is None:
+        return None
+    return row.place if haversine_m(row.lat, row.lng, row.place_lat, row.place_lng) <= PLACE_WITHIN_M else None
+
+
+def place_of(db: Session, row: EeeTaxiVehicleState) -> str:
+    """The place of the cab's position in words, from the row when it has one for that spot, else looked up once
+    and kept. Empty when there is no position or the lookup fails (nothing is kept then, so it is tried again)."""
+    known = place_known(row)
+    if known:
+        return known
+    if row.lat is None or row.lng is None:
+        return ""
+    text = _geocode(row.lat, row.lng)
+    if text:
+        row.place, row.place_lat, row.place_lng = text, row.lat, row.lng
+        db.commit()
+    return text
+
+
 def status_of(row: EeeTaxiVehicleState | None, now: datetime) -> str:
     if row is None or row.seen_at is None or now - row.seen_at > NO_SIGNAL_AFTER:
         return "no_signal"
@@ -418,6 +474,7 @@ def page(db: Session, now: datetime | None = None) -> dict:
             "odometer": row.odometer if row else None, "battery_temp": row.battery_temp if row else None,
             "can_at": row.can_at.isoformat(timespec="seconds") + "Z" if row and row.can_at else None,
             "veh_battery": row.veh_battery if row else None, "source": row.source if row else None,
+            "place": place_known(row),
             "km_today": round(km, 1) if km is not None else None, "driver": drivers.get(cab),
         })
     totals["km_today"] = round(totals["km_today"], 1)
