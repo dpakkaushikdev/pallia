@@ -1222,12 +1222,23 @@
     .mis-zone {flex:0 0 auto;font-size:11px;font-weight:600;color:var(--muted);background:var(--panel-3);border-radius:4px;padding:0 6px;}
     .mis-issue {display:inline-block;font-size:11.5px;font-weight:500;color:var(--warn);background:var(--warn-bg);border-radius:4px;padding:1px 6px;margin:1px 3px 1px 0;}
     .mis-ok {font-size:12px;color:var(--ok);}
-    /* MIS: Day report (eee_day.js). Cards, two panels side by side, bars by hour, the driver table. */
-    .dy-cards.mis-cards {grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:14px 0;}
+    /* MIS: Day report (eee_day.js), on the page standard since 18 Dec 2026. Cards, two panels side by side,
+       bars by hour, the driver table. */
+    #dyPane .dy-day {display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:600;letter-spacing:.04em;
+      text-transform:uppercase;color:var(--muted);}
+    #dyPane .dy-day input {width:160px;}
+    .dy-days {margin-top:-4px;}
+    .dy-cards {grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:14px 0;}
     .dy-cards .mis-card b {font-size:clamp(20px,1.3vw,26px);}
     .dy-cards .mis-card em {display:block;font-style:normal;font-size:13px;font-weight:600;margin:-2px 0 4px;}
     /* Only the size here: the colour of a lead or total card's small print is set above, in white. */
     .dy-cards .mis-card small {display:block;font-size:11.5px;line-height:1.35;}
+    /* Earnings an hour, coloured as the team's own sheet: 250 and over green, 200 to 249 amber, under 200 red. */
+    .dy-eph {display:inline-block;min-width:68px;padding:2px 8px;border-radius:999px;font-weight:700;text-align:right;
+      font-variant-numeric:tabular-nums;}
+    .dy-eph.good {background:var(--ok-bg);color:var(--ok);}
+    .dy-eph.fair {background:var(--warn-bg);color:var(--warn);}
+    .dy-eph.poor {background:var(--err-bg);color:var(--err);}
     .dy-filters {align-items:center;}
     .dy-label {font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);}
     .dy-filters .mis-chip.on, #pane-eee-day .hr-chips .mis-chip.on {background:var(--accent);border-color:var(--accent);color:#fff;}
@@ -2060,31 +2071,42 @@
 
     <!-- MIS: Day report. One day in full, as the dispatcher's daily report (eee_day.js) -->
     <div class="tab-pane" id="pane-eee-day">
-      <div id="dyPane">
-        <div class="card" style="padding:18px 20px;">
-          <div class="hr-bar">
-            <label>Day<input type="date" id="dyDate" /></label>
-            <button class="btn" id="dyGet" onclick="dyLoad()">Get data</button>
-            <div class="hr-chips" role="group" aria-label="Quick days">
-              <button type="button" class="mis-chip" onclick="dyPickDay(-1)">Yesterday</button>
-              <button type="button" class="mis-chip" onclick="dyPickDay(0)">Today so far</button>
-              <button type="button" class="mis-chip" onclick="dyPickDay(-2)">Day before</button>
-            </div>
-            <span class="hr-grow"></span>
-            <button class="btn secondary" onclick="dyLoad()">Refresh</button>
-            <button class="btn" id="dyExport" onclick="dyDownload(this)">Download Excel</button>
+      <div id="dyPane" class="pg">
+        <div class="pg-head">
+          <div class="pg-title">
+            <h1>Day report</h1>
+            <span class="pg-sub" id="dySub">Pick a day and press Get data.</span>
           </div>
-          <p class="meta" id="dyAbout">The day as the dispatcher's morning report: trips, revenue by client, drivers present in Truein and the drivers who ran, each driver's trips, revenue, hours and earnings an hour. Everything is read once with Get data; the filters below work on what is in.</p>
-          <div id="dyMessage" role="alert"></div>
+          <div class="pg-acts">
+            <label class="dy-day">Day<input type="date" id="dyDate" /></label>
+            <button class="btn" id="dyGet" onclick="dyLoad()">Get data</button>
+            <button type="button" class="pg-ic" onclick="pgHelp('dyHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
+            <div class="pg-menu" id="dyMenu">
+              <button type="button" class="pg-ic" onclick="pgMenu('dyMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
+              <div class="pg-menu-list" role="menu">
+                <button type="button" role="menuitem" onclick="pgMenu('dyMenu'); dyLoad()">Refresh</button>
+                <button type="button" role="menuitem" id="dyExport" onclick="pgMenu('dyMenu'); dyDownload(this)">Download Excel</button>
+              </div>
+            </div>
+          </div>
         </div>
-        <div class="mis-cards dy-cards" id="dyCards" role="status" aria-label="The day's figures"></div>
-        <div class="hr-tools dy-filters">
-          <span class="dy-label">Client</span><div class="hr-chips" id="dyClients"></div>
-          <span class="dy-label">Team</span><div class="hr-chips" id="dyTeams"></div>
-          <span class="dy-label">Shift</span><div class="hr-chips" id="dyShifts"></div>
-          <input type="search" id="dySearch" placeholder="Search driver or Truein ID" oninput="dyRender()" aria-label="Search driver or Truein ID" />
+        <div class="pg-help" id="dyHelp">The day as the dispatcher's morning report: trips, revenue by client, drivers present in Truein and the drivers who ran, each driver's trips, revenue, hours and earnings an hour. Everything is read once with Get data; the chips, the search and the column filters then work on what is in, without asking the server again. Earnings an hour is coloured as the team's own sheet: ₹250 and over green, ₹200 to ₹249 amber, under ₹200 red. The Excel download is that sheet, column for column.</div>
+        <div id="dyMessage" role="alert"></div>
+        <div class="pg-filters dy-days">
+          <div class="pg-chips" role="group" aria-label="Quick days">
+            <button type="button" class="mis-chip" onclick="dyPickDay(-1)">Yesterday</button>
+            <button type="button" class="mis-chip" onclick="dyPickDay(0)">Today so far</button>
+            <button type="button" class="mis-chip" onclick="dyPickDay(-2)">Day before</button>
+          </div>
+        </div>
+        <div class="pg-stats dy-cards" id="dyCards" role="status" aria-label="The day's figures"></div>
+        <div class="pg-filters dy-filters">
+          <span class="dy-label">Client</span><div class="pg-chips" id="dyClients"></div>
+          <span class="dy-label">Team</span><div class="pg-chips" id="dyTeams"></div>
+          <span class="dy-label">Shift</span><div class="pg-chips" id="dyShifts"></div>
+          <input type="search" class="pg-search" id="dySearch" placeholder="Search driver or Truein ID" oninput="dyRender()" aria-label="Search driver or Truein ID" />
           <button class="mis-chip" id="dyClear" onclick="dyClearFilters()" hidden>Clear filters</button>
-          <span class="meta" id="dyCount"></span>
+          <span class="pg-count" id="dyCount"></span>
         </div>
         <div class="dy-grid">
           <div class="card dy-panel">
@@ -3534,7 +3556,7 @@
 <script src="/static/eee_hiring.js?v=20261210-p1"></script>
 <script src="/static/eee_challans.js?v=20261215-1"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
-<script src="/static/eee_day.js?v=20261218-1"></script>
+<script src="/static/eee_day.js?v=20261218-2"></script>
 <script src="/static/eee_khata.js?v=20261215-1"></script>
 <script src="/static/eee_fleet.js?v=20261216-1"></script>
 <script src="/static/eee_driver.js?v=20261215-1"></script>

@@ -143,6 +143,9 @@ function dyRender() {
   dyBars(trips);
   $("#dyRows").innerHTML = rows.map(dyRow).join("") || `<tr><td colspan="${DY_COLUMNS.length}" class="hr-empty">${r.drivers.length ? "No driver matches the filters." : "No trips and no attendance on this day."}</td></tr>`;
   $("#dyCount").textContent = `${rows.length.toLocaleString("en-IN")} driver${rows.length === 1 ? "" : "s"} of ${r.drivers.length.toLocaleString("en-IN")} · ${hrDayText(r.date)}${dyFiltered() ? " · filtered" : ""}`;
+  // The one line of state under the page's title (the page standard).
+  const read = r.attendance.available ? "" : " · Truein not read";
+  $("#dySub").textContent = `${hrDayText(r.date)} · ${dyNum(trips.filter(t => !t.platform).length)} corporate trips · ${hrMoney(trips.reduce((s, t) => s + t.fare, 0))}${read}`;
   // After hrFilterMarks: it hides the Clear button when no column is filtered, and the chips count here too.
   hrFilterMarks(FILTER_TABLES.dy);
   $("#dyClear").hidden = !dyFiltered();
@@ -205,6 +208,10 @@ function dyBars(trips) {
   $("#dyHoursNote").textContent = placed ? `${dyNum(placed)} corporate pick-ups; busiest ${String(peak).padStart(2, "0")}:00 to ${String(peak + 1).padStart(2, "0")}:00 with ${top}.` : "No corporate pick-ups with a time.";
 }
 
+// Earnings an hour, read as the team reads its own sheet (the user, 18 Dec 2026): 250 and over green,
+// 200 to 249 amber, under 200 red. The Excel carries the same thresholds as conditional formatting.
+const DY_EPH_GOOD = 250, DY_EPH_FAIR = 200;
+function dyEphTone(value) { return value >= DY_EPH_GOOD ? "good" : value >= DY_EPH_FAIR ? "fair" : "poor"; }
 function dyRow(d) {
   const money = value => value ? hrMoney(value) : '<span class="dy-no">–</span>';
   const num = (value, digits = 0) => value ? dyNum(value, digits) : '<span class="dy-no">–</span>';
@@ -212,7 +219,7 @@ function dyRow(d) {
   return `<tr><td><b>${hrEsc(d.name)}</b></td><td class="meta">${hrEsc(d.id || "")}</td><td>${hrEsc(d.team || "")}</td><td>${hrEsc(d.shift || "")}</td><td>${present}</td>
     <td class="num">${num(d.corp)}</td><td class="num">${money(d.corp_rev)}</td><td class="num">${money(d.uber)}</td><td class="num">${money(d.rapido)}</td>
     <td class="num"><b>${money(d.revenue)}</b></td><td class="num">${num(d.hours, 1)}</td><td class="num">${num(d.truein_hours, 1)}</td>
-    <td class="num">${d.eph ? `${hrMoney(d.eph)}${d.no_punch ? '<div class="meta">trip hours</div>' : ""}` : '<span class="dy-no">–</span>'}</td>
+    <td class="num">${d.eph ? `<span class="dy-eph ${dyEphTone(d.eph)}">${hrMoney(d.eph)}</span>${d.no_punch ? '<div class="meta">trip hours</div>' : ""}` : '<span class="dy-no">–</span>'}</td>
     <td>${d.note ? `<span class="dy-note">${hrEsc(d.note)}</span>` : ""}</td></tr>`;
 }
 
