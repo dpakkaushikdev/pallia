@@ -19,8 +19,16 @@ def _dalmia(**values) -> dict:
     return _booked(**{"date": "2026-12-10", "trip_end_date": "2026-12-10", "company_name": "Dalmia", **values})
 
 
+def test_a_card_saved_before_the_night_charge_picks_up_200():
+    """The live card has no night_charge key: it takes the default rather than needing a migration."""
+    older = DalmiaRates().model_dump(mode="json")
+    older.pop("night_charge")
+    assert DalmiaRates.model_validate(older).night_charge == 200
+
+
 def test_the_card_holds_the_sheet_figures():
     rates = DalmiaRates()
+    assert rates.night_charge == 200          # 11 pm to 5 am, pick-up or drop (the user, 18 Dec 2026)
     assert [v.name for v in rates.vehicles] == ["BYD", "MGZS", "Tigor", "Citroen", "Non EV"]
     byd = rates.vehicle("BYD")
     assert (byd.rental_small, byd.rental_large, byd.extra_km_rate, byd.extra_hour_rate) == (1400, 2700, 20, 260)
@@ -47,9 +55,23 @@ def test_vehicle_type_from_the_make(make, kind):
     ({"trip_type": "Rental", "drop_time": "14:10", "total_kms": "30"}, "1075", "900", "Dalmia Tigor rental 4 hrs / 40 km"),
     # 71 km reaches 8/80 as on PWC (upgrade at 61 km)
     ({"trip_type": "Rental", "drop_time": "14:00", "total_kms": "71"}, "1600", "1600", "Dalmia Tigor rental 8 hrs / 80 km"),
-    # No night charge on Dalmia's sheet
+    # Night charge (the user, 18 Dec 2026): the drop at 01:00 is in 11 pm to 5 am, so 900 + 200
     ({"trip_type": "Rental", "pickup_time": "22:00", "drop_time": "01:00", "trip_end_date": "2026-12-11", "total_kms": "30"},
+     "1100", "900", "Dalmia Tigor rental 4 hrs / 40 km with night charge"),
+    # The pick-up alone in the window charges it too: 23:30 to 02:30 is 4 hrs / 40 km, 900 + 200
+    ({"trip_type": "Rental", "pickup_time": "23:30", "drop_time": "02:30", "trip_end_date": "2026-12-11", "total_kms": "30"},
+     "1100", "900", "Dalmia Tigor rental 4 hrs / 40 km with night charge"),
+    # Neither end in the window: no night charge (19:00 to 22:00)
+    ({"trip_type": "Rental", "pickup_time": "19:00", "drop_time": "22:00", "total_kms": "30"},
      "900", "900", "Dalmia Tigor rental 4 hrs / 40 km"),
+    # 5 am sharp is morning, 11 pm sharp is night
+    ({"trip_type": "Rental", "pickup_time": "05:00", "drop_time": "08:00", "total_kms": "30"},
+     "900", "900", "Dalmia Tigor rental 4 hrs / 40 km"),
+    ({"trip_type": "Rental", "pickup_time": "20:00", "drop_time": "23:00", "total_kms": "30"},
+     "1100", "900", "Dalmia Tigor rental 4 hrs / 40 km with night charge"),
+    # An airport transfer takes no night charge, whatever the hour
+    ({"trip_type": "P2P", "pickup_zone": "Airport", "drop_zone": "Noida", "pickup_time": "23:30", "drop_time": "00:30",
+      "trip_end_date": "2026-12-11", "total_kms": "40"}, "1000", "", "Dalmia airport transfer, Noida, Tigor"),
     # Hired MGZS: 1290 + 10 km x 17.9
     ({**HIRED, "vehicle_model": "MGZS", "trip_type": "Rental", "drop_time": "13:00", "total_kms": "50"},
      "1469", "1290", "Dalmia MGZS rental 4 hrs / 40 km"),
@@ -145,6 +167,14 @@ def test_dalmia_rates_are_edited_with_the_masters_password(client, headers):
         assert put(with_tigor(rental_small="950.5")).status_code == 422        # package fares are whole rupees
         renamed = dict(rates, vehicles=[dict(v, name="Innova") if v["name"] == "Tigor" else v for v in rates["vehicles"]])
         assert put(renamed).status_code == 422
+        # The night charge is the master's (the user, 18 Dec 2026): changed here, it changes what a night rental bills.
+        night = dict(trip_type="Rental", pickup_time="23:30", drop_time="02:30", trip_end_date="2026-12-11", total_kms="30")
+        assert put(dict(rates, night_charge="350")).status_code == 200
+        assert client.post(f"{ENDPOINT}/quote", json=_dalmia(**night), headers=headers).json()["fare"] == "1250"
+        assert put(dict(rates, night_charge="0")).status_code == 200          # 0 turns it off
+        quoted = client.post(f"{ENDPOINT}/quote", json=_dalmia(**night), headers=headers).json()
+        assert (quoted["fare"], quoted["night_charge"]) == ("900", "0")
+        assert put(dict(rates, night_charge="-5")).status_code == 422
     finally:   # other test files expect the masters password and rate rows as they found them
         with SessionLocal() as db:
             db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == DALMIA_RATE_ID).delete()

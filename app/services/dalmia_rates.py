@@ -1,7 +1,8 @@
 """Dalmia rate card: the fare of a Dalmia trip, edited on the Masters page (the user, 10 Dec 2026, from Dalmia Bharat's sheet).
 
 * Spot rental (Trip Type Rental): 4 hrs / 40 km or 8 hrs / 80 km by vehicle, with an extra km and an extra hour rate.
-  The switch from 4/40 to 8/80 is PWC's rule (``eee_taxi_mis_fares._dalmia``); the sheet has no night charge.
+  The switch from 4/40 to 8/80 is PWC's rule (``eee_taxi_mis_fares._dalmia``). A rental whose **pick-up or drop time**
+  falls in 11 pm to 5 am takes the night charge (``night_charge``, 200, edited on the master; the user, 18 Dec 2026).
 * Airport transfer (Trip Type P2P, one end at the Airport): a fixed fare by Dalmia location and vehicle.
 * Outstation (extra km, night allowance) is kept for later: an outstation fare is typed by hand.
 * Non EV has no rates: its fare is typed by hand.
@@ -39,6 +40,16 @@ ZONE_LOCATIONS = {"Gurgaon": "Gurgaon", "Noida": "Noida", "Greater Noida": "Grea
                   "West Delhi": "West Delhi", "Central Delhi": "Central Delhi"}
 # The Pickup Zone and Drop Zone list on a Dalmia trip: the Airport and the rate card's own locations.
 ZONE_LIST = ("Airport", *LOCATIONS)
+
+# The night window of the rental night charge. The hours are the user's (18 Dec 2026) and fixed in code, as
+# Decathlon's are; only the amount is on the master.
+NIGHT_FROM, NIGHT_TO = 23 * 60, 5 * 60
+
+
+def at_night(minutes: int | None) -> bool:
+    """A clock time (minutes after midnight) inside 11 pm to 5 am. 11 pm sharp counts, 5 am sharp does not."""
+    return minutes is not None and (minutes >= NIGHT_FROM or minutes < NIGHT_TO)
+
 
 Fare = Optional[Annotated[Decimal, Field(gt=0, le=100000, decimal_places=2)]]
 Rate = Optional[Annotated[Decimal, Field(ge=0, le=10000, decimal_places=2)]]
@@ -166,6 +177,9 @@ class DalmiaRates(BaseModel):
     small_kms: int = Field(default=40, gt=0, le=2000)
     large_hours: int = Field(default=8, gt=0, le=24)
     large_kms: int = Field(default=80, gt=0, le=2000)
+    # On a rental whose pick-up or drop time falls in 11 pm to 5 am (the user, 18 Dec 2026). A card saved before
+    # that date has no such key and takes this default; 0 turns the charge off.
+    night_charge: Rate = Decimal(200)
     vehicles: list[DalmiaVehicle] = Field(default_factory=_default_vehicles, max_length=len(VEHICLES))
     airport: list[DalmiaLocation] = Field(default_factory=_default_airport, max_length=len(LOCATIONS))
 

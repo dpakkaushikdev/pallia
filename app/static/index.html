@@ -2705,12 +2705,13 @@
         </div>
         <div id="dlMsg" class="hidden" style="margin-bottom:16px;"></div>
         <div class="card"><div class="card-title">Dalmia spot rental</div>
-          <p class="meta">A Dalmia trip with Trip Type Rental starts on the smaller package and moves to the larger one as a PWC rental does (the PWC rate card's upgrade time and kms and its rounding of the extra hour). There is no night charge. The vehicle type is the cab's make in the vehicle master, or the Model Name chosen for a hired cab. A vehicle with no fares (Non EV) is typed by hand. Outstation figures are kept here for later: an outstation fare is typed by hand for now.</p>
+          <p class="meta">A Dalmia trip with Trip Type Rental starts on the smaller package and moves to the larger one as a PWC rental does (the PWC rate card's upgrade time and kms and its rounding of the extra hour). The night charge is added once when the <b>Pick up Time or the Drop Time</b> falls in 11 pm to 5 am; it is the same for every vehicle, and 0 turns it off. An airport transfer takes no night charge. The vehicle type is the cab's make in the vehicle master, or the Model Name chosen for a hired cab. A vehicle with no fares (Non EV) is typed by hand. Outstation figures are kept here for later: an outstation fare is typed by hand for now.</p>
           <div class="mis-grid" style="max-width:720px;margin-bottom:14px;">
             <label>Smaller package hours<input type="number" id="dl_small_hours" min="1" step="1" disabled></label>
             <label>Smaller package kms<input type="number" id="dl_small_kms" min="1" step="1" disabled></label>
             <label>Larger package hours<input type="number" id="dl_large_hours" min="1" step="1" disabled></label>
             <label>Larger package kms<input type="number" id="dl_large_kms" min="1" step="1" disabled></label>
+            <label>Night charge 11pm to 5am (Rs)<input type="number" id="dl_night_charge" min="0" step="any" disabled></label>
           </div>
           <div style="overflow-x:auto;"><table class="data-table"><thead><tr id="dlRentalHead"></tr></thead><tbody id="dlRental"></tbody></table></div>
         </div>
@@ -3517,7 +3518,7 @@
 <script src="/static/eee_driver_pick.js?v=20261215-2"></script>
 <script src="/static/eee_mis.js?v=20261218-4"></script>
 <script src="/static/eee_capgemini.js?v=20261208-1"></script>
-<script src="/static/eee_dalmia.js?v=20261210-1"></script>
+<script src="/static/eee_dalmia.js?v=20261218-1"></script>
 <script src="/static/eee_decathlon.js?v=20261210-1"></script>
 <script src="/static/eee_hr_filter.js?v=20261210-1"></script>
 <script src="/static/eee_hr.js?v=20261209-5"></script>

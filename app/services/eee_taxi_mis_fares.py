@@ -17,6 +17,7 @@ from types import SimpleNamespace
 
 from sqlalchemy.orm import Session
 
+from app.services import dalmia_rates as dal
 from app.services import decathlon_rates as dec
 from app.services.dalmia_rates import DALMIA, DalmiaRates, DalmiaVehicle, get_dalmia_rates, vehicle_type
 from app.services.decathlon_rates import DECATHLON, DecathlonRates, get_decathlon_rates
@@ -155,9 +156,12 @@ def _dalmia(trip, pwc: RateCard, rates: DalmiaRates) -> MisQuote:
     # Dalmia's extra time is by the minute at the hour rate / 60 (the user, 10 Dec 2026: 1 h 10 min on a Tigor is
     # 150 + 10 x 2.50 = 175), not PWC's rounding to whole hours. The package and extra km are PWC's working.
     extra_time = (Decimal(result.excess_minutes) * vehicle.extra_hour_rate / 60).quantize(Decimal("0.01"), ROUND_HALF_UP)
-    fare = Decimal(result.effective_package) + result.extra_km_charge + extra_time
-    return MisQuote(fare, f"Dalmia {name} rental {hours} hrs / {kms} km", str(result.effective_package),
-                    result.extra_km_charge, extra_time, ZERO)
+    # The night charge is on the pick-up or the drop time falling in 11 pm to 5 am, not on the run between them
+    # (the user, 18 Dec 2026: "pickup or drop anyone lying in this range"). Rentals only; an airport transfer has none.
+    night = (rates.night_charge or ZERO) if dal.at_night(_clock(trip.pickup_time)) or dal.at_night(_clock(trip.drop_time)) else ZERO
+    fare = Decimal(result.effective_package) + result.extra_km_charge + extra_time + night
+    note = f"Dalmia {name} rental {hours} hrs / {kms} km" + (" with night charge" if night else "")
+    return MisQuote(fare, note, str(result.effective_package), result.extra_km_charge, extra_time, night)
 
 
 def _decathlon(trip, rates: DecathlonRates) -> MisQuote:

@@ -4,7 +4,8 @@
 const DL_URL = "/api/eee-taxi/mis/dalmia-rates";
 const DL_VEHICLE_KEYS = [["rental_small", "small"], ["rental_large", "large"], ["extra_km_rate", "Extra km (Rs/km)"], ["extra_hour_rate", "Extra hour (Rs/hr)"],
   ["outstation_km_rate", "Outstation extra km"], ["outstation_night", "Outstation night allowance"]];
-const DL_PACKAGE_KEYS = ["small_hours", "small_kms", "large_hours", "large_kms"];
+// night_charge is in rupees, the rest are the package's hours and kms (the user, 18 Dec 2026).
+const DL_PACKAGE_KEYS = ["small_hours", "small_kms", "large_hours", "large_kms", "night_charge"];
 let _dl = { saved: null, vehicles: [], locations: [], password: null };
 
 function dlMessage(text, ok = false) {
@@ -30,7 +31,8 @@ function dlFill(rates) {
 function dlRead() {
   const number = input => (input.value.trim() === "" ? null : input.value.trim());
   return {
-    ...Object.fromEntries(DL_PACKAGE_KEYS.map(key => [key, Number($(`#dl_${key}`).value)])),
+    // An empty night charge is none at all; the others are always filled in.
+    ...Object.fromEntries(DL_PACKAGE_KEYS.map(key => [key, $(`#dl_${key}`).value.trim() === "" ? (key === "night_charge" ? 0 : null) : Number($(`#dl_${key}`).value)])),
     vehicles: [...$$("#dlRental tr")].map(tr => ({ name: tr.dataset.dlVehicle,
       ...Object.fromEntries(DL_VEHICLE_KEYS.map(([key]) => [key, number(tr.querySelector(`[data-dl="${key}"]`))])) })),
     airport: [...$$("#dlAirport tr")].map(tr => ({ location: tr.dataset.dlLocation,
