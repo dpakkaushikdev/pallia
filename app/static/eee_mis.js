@@ -59,10 +59,11 @@ let _mis = { trips: [], total: 0, sum: {}, groups: [], lookups: null, selected: 
 // Excel-like filter and sort on every column (the user, 10 Dec 2026), done by the server since the list comes a
 // page at a time. Desk columns, in the order of the desk table; the sheet's are its own columns.
 // key is the column the server filters by; the location columns filter by their zone.
-// Status comes first, as in the Full sheet (the user, 18 Dec 2026): the desk has 18 columns and the table scrolls
-// sideways, so a Status column in the middle was never on screen — only the pinned Close duty button was.
+// One status on the row, in the pinned column on the far right beside Close duty (the user, 18 Dec 2026): the desk
+// has 18 columns and scrolls sideways, so a Status column among them was never on screen. MIS_STATUS_COL is that
+// column; it is not in MIS_DESK_COLS, which are the ones that scroll.
+const MIS_STATUS_COL = { key: "status", name: "Status" };
 const MIS_DESK_COLS = [
-  { key: "status", name: "Status" },
   { key: "date", name: "Date", dates: true, text: misDay }, { key: "pickup_time", name: "Time" },
   { key: "driver_name", name: "Driver name / ID", head: "Driver name / ID" },
   { key: "department", name: "Department" }, { key: "cab_no", name: "Cab No" }, { key: "route_no", name: "DS no/Route No" },
@@ -393,19 +394,21 @@ function misRender() {
   const piped = _mis.view === "pipeline", desk = _mis.layout === "desk" || piped;
   const pick = `<th><input type="checkbox" id="misAll" aria-label="Select all trips on this page" onchange="misSelectAll(this.checked)"></th>`;
   // Desk order asked for by the team: Sr no, date, time, driver, cab, DS no/Route No, company, guest, pick-up, then the rest.
-  $("#misHead").innerHTML = `<th class="num">Sr</th>${pick}` + (desk ? MIS_DESK_COLS : MIS_SHEET_COLS).map(misHeadCell).join("") +
-    (desk ? "<th class='mis-act'></th>" : "");
+  // map() hands the index along, so the column is passed on its own: the second argument is the cell's class.
+  $("#misHead").innerHTML = `<th class="num">Sr</th>${pick}` + (desk ? MIS_DESK_COLS : MIS_SHEET_COLS).map(col => misHeadCell(col)).join("") +
+    (desk ? misHeadCell(MIS_STATUS_COL, "mis-act") : "");
   hrFilterMarks(FILTER_TABLES.mis);
   misClientMenuRender();
   // The serial number runs on across the pages: page 2 of 50-a-page starts at 51.
   const firstSr = (_mis.page - 1) * _mis.pageSize + 1;
   $("#misRows").innerHTML = trips.map((t, i) => desk ? misDeskRow(t, firstSr + i) : misSheetRow(t, firstSr + i)).join("") ||
-    `<tr><td colspan="${desk ? 18 : MIS_SHEET.length + 4}" class="mis-empty">${misEmptyText()}</td></tr>`;
+    `<tr><td colspan="${desk ? MIS_DESK_COLS.length + 3 : MIS_SHEET.length + 4}" class="mis-empty">${misEmptyText()}</td></tr>`;
   misRenderPager();
   misUpdateSelection();
 }
-function misHeadCell(col) {
-  return `<th${col.number ? ' class="num"' : ""}><span class="hr-th">${rcEsc(col.head || col.name)}
+function misHeadCell(col, cls = "") {
+  const classes = [cls, col.number ? "num" : ""].filter(Boolean).join(" ");
+  return `<th${classes ? ` class="${classes}"` : ""}><span class="hr-th">${rcEsc(col.head || col.name)}
     <button type="button" class="hr-fbtn" data-col="${col.key}" onclick="hrFilterOpen('mis', '${col.key}', this)" aria-haspopup="dialog" aria-expanded="false" aria-label="Filter or sort ${rcEsc(col.name)}">${HR_FILTER_ICON}</button></span></th>`;
 }
 // The values of a column in the tab, dates, client and search chosen, and the other columns' filters.
@@ -492,10 +495,21 @@ async function misGoPage(page) {
   $("#pane-eee-mis .ed-table-wrap").scrollTop = 0;
 }
 function misSetPageSize(size) { _mis.pageSize = Number(size); misSavePrefs(); misRefilter(); }
-function misStatusCell(t) {
-  if (t.status === "Closed") return '<td><span class="badge generated">Closed</span></td>';
-  const short = { "Trip Fare": "fare", "Drop Time": "drop time", "Total kms": "km" };
-  return `<td><span class="badge draft">Open</span><div class="mis-miss">needs ${rcEsc(t.missing.map(m => short[m] || m).join(" · "))}</div>${t.in_pipeline && _mis.view !== "pipeline" ? '<div class="meta">In pipeline</div>' : ""}</td>`;
+function misStatus(t) {
+  if (t.status === "Closed") return '<span class="badge generated">Closed</span>';
+  // Short words: the column is pinned beside Close duty, so the list of what is still missing has to stay narrow.
+  const short = { "Trip Fare": "fare", "Drop Time": "drop time", "Total kms": "km", "Trip End Date": "end date",
+                  "Driver Hours": "hours", "Dead Run Kms": "dead run" };
+  return `<span class="badge draft">Open</span><div class="mis-miss" title="Still to fill in: ${rcEsc(t.missing.join(", "))}">needs ${rcEsc(t.missing.map(m => short[m] || m).join(" · "))}</div>${t.in_pipeline && _mis.view !== "pipeline" ? '<div class="meta">In pipeline</div>' : ""}`;
+}
+function misStatusCell(t) { return `<td>${misStatus(t)}</td>`; }
+// The desk's pinned last column: the trip's status, and the one button it takes next (Close duty, or out of the
+// pipeline). It stays on screen however far the table is scrolled sideways.
+function misActCell(t) {
+  const button = _mis.view === "pipeline"
+    ? `<button class="btn secondary sm" data-unpipe="${rcEsc(t.id)}" title="The trip stays in the MIS">Remove from pipeline</button>`
+    : t.status === "Open" ? `<button class="btn sm" data-close="${rcEsc(t.id)}">Close duty</button>` : "";
+  return `<td class="mis-act">${misStatus(t)}${button ? `<div class="mis-actbtn">${button}</div>` : ""}</td>`;
 }
 function misCheckCell(t) {
   const hired = t.hired ? '<span class="mis-zone" title="Cab and driver hired from outside; not checked against the masters">Hired</span> ' : "";
@@ -508,7 +522,6 @@ function misDeskRow(t, sr) {
   const place = (address, zone) => `<div class="mis-leg"><span class="mis-place" title="${rcEsc(address)}">${rcEsc(address || "–")}</span>${zone ? `<span class="mis-zone">${rcEsc(zone)}</span>` : ""}</div>`;
   const today = _mis.view === "pipeline" && t.date === misIstToday() ? "Today, " : "";
   return `<tr data-id="${rcEsc(t.id)}" class="${t.issues.length ? "mis-flag" : ""}"><td class="num mis-sr">${sr}</td>${misPick(t)}
-    ${misStatusCell(t)}
     <td>${rcEsc(today + misDay(t.date))}</td><td class="mis-time">${rcEsc(t.pickup_time || "–")}</td>
     <td>${t.driver_name || !t.in_pipeline ? misDriverNameCell(t, t.driver_name || "–") : misToAssign("driver")}<div class="meta">${rcEsc(t.driver_id || (t.hired ? "Hired" : ""))}</div></td>
     <td>${rcEsc(t.department || "–")}</td>
@@ -518,8 +531,7 @@ function misDeskRow(t, sr) {
     <td>${place(t.pickup_address, t.pickup_zone)}</td><td>${place(t.drop_location, t.drop_zone)}</td>
     <td class="mis-time">${rcEsc(t.drop_time)}<div class="meta">${rcEsc(t.trip_duration && t.drop_time ? t.trip_duration + " h" : "")}</div></td>
     <td class="num">${rcEsc(t.total_kms)}</td><td class="num">${t.trip_fare ? misMoney(misFare(t)) : ""}${misNum(t.cash_to_receive) ? `<div class="meta">To collect ${misMoney(t.cash_to_receive)}</div>` : ""}</td>${misCheckCell(t)}
-    <td class="mis-act">${_mis.view === "pipeline" ? `<button class="btn secondary sm" data-unpipe="${rcEsc(t.id)}" title="The trip stays in the MIS">Remove from pipeline</button>`
-      : t.status === "Open" ? `<button class="btn sm" data-close="${rcEsc(t.id)}">Close duty</button>` : ""}</td></tr>`;
+    ${misActCell(t)}</tr>`;
 }
 function misSheetRow(t, sr) {
   const cells = MIS_SHEET.map(([key, , kind]) => {

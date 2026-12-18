@@ -1211,7 +1211,9 @@
     #misRows td.mis-sr {color:var(--muted);font-weight:600;min-width:34px;}
     .mis-miss {font-size:11.5px;color:var(--warn);margin-top:3px;}
     .mis-leg {display:flex;align-items:center;gap:6px;max-width:280px;}
-    #misRows td.mis-act, #misHead th.mis-act {position:sticky;right:0;background:var(--panel);box-shadow:inset 1px 0 0 var(--border);}
+    /* The pinned last column: the trip's status and the one button it takes next. */
+    #misRows td.mis-act, #misHead th.mis-act {position:sticky;right:0;background:var(--panel);box-shadow:inset 1px 0 0 var(--border);min-width:120px;max-width:164px;white-space:normal;}
+    .mis-actbtn {margin-top:5px;}
     #misRows tr:hover td.mis-act {background:#f9fafb;}
     .mis-leg::before {content:"";flex:0 0 7px;height:7px;border-radius:50%;border:2px solid var(--accent);box-sizing:border-box;}
     .mis-leg.to {margin-top:3px;}
@@ -3513,7 +3515,7 @@
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_faces.js?v=20261210-1"></script>
 <script src="/static/eee_driver_pick.js?v=20261215-2"></script>
-<script src="/static/eee_mis.js?v=20261218-2"></script>
+<script src="/static/eee_mis.js?v=20261218-3"></script>
 <script src="/static/eee_capgemini.js?v=20261208-1"></script>
 <script src="/static/eee_dalmia.js?v=20261210-1"></script>
 <script src="/static/eee_decathlon.js?v=20261210-1"></script>
