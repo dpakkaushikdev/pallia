@@ -343,8 +343,7 @@ def test_ey_master_password_and_pwc_isolation(ey_client):
     rates = ey_client.get("/api/eee-taxi/ey/rates").json()["rates"]
     rates["p2p_per_km"] = "25"
     url = "/api/eee-taxi/ey/rates"
-    assert ey_client.put(url, json={"edit_password": "wrong", "rates": rates}).status_code == 403
-    assert ey_client.put(url, json={"edit_password": "masters123", "rates": rates}).status_code == 200
+    assert ey_client.put(url, json={"rates": rates}).status_code == 200   # no password since 18 Dec 2026
     with SessionLocal() as db:
         assert get_rate_card(db) == before
         assert get_ey_rates(db).p2p_per_km == 25

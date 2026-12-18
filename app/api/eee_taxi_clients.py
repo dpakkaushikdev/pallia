@@ -9,7 +9,6 @@ from loguru import logger
 from pydantic import Field
 from sqlalchemy.orm import Session
 
-from app.api.eee_taxi_rates import check_edit_password
 from app.database import get_db
 from app.models import User
 from app.services.auth import require_permission
@@ -23,7 +22,7 @@ _eee_user = require_permission("eee_taxi")
 
 
 class ClientMasterUpdateIn(ClientMasterRows):
-    edit_password: str = Field(min_length=1, max_length=128)
+    edit_password: str = Field(default="", max_length=128)   # ignored since 18 Dec 2026
 
 
 @router.get("")
@@ -44,7 +43,6 @@ def update_clients(
     user: User = Depends(_eee_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    check_edit_password(db, body.edit_password, user)
     before = get_client_master(db, client_profile)
     save_client_master(db, client_profile, body.rows, user.email)
     after = get_client_master(db, client_profile)
@@ -62,13 +60,12 @@ def update_clients(
 @router.post("/import")
 async def import_pwc_clients(
     file: UploadFile = File(...),
-    edit_password: str = Form(..., min_length=1, max_length=128),
+    edit_password: str = Form(""),   # ignored since 18 Dec 2026,
     client_profile: Literal["pwc"] = Query(...),
     user: User = Depends(_eee_user),
     db: Session = Depends(get_db),
 ) -> dict:
     """Replace the PWC entity master from the workbook's GSTIN/address/name rows."""
-    check_edit_password(db, edit_password, user)
     if not file.filename or not file.filename.lower().endswith((".xlsx", ".xlsm")):
         raise HTTPException(status_code=400, detail="Upload an Excel .xlsx workbook.")
     content = await file.read(10 * 1024 * 1024 + 1)

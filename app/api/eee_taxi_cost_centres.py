@@ -11,7 +11,6 @@ from loguru import logger
 from pydantic import Field
 from sqlalchemy.orm import Session
 
-from app.api.eee_taxi_rates import check_edit_password
 from app.database import get_db
 from app.models import User
 from app.services.auth import require_permission
@@ -32,7 +31,7 @@ _eee_user = require_permission("eee_taxi")
 
 
 class CostCentresUpdateIn(CostCentresIn):
-    edit_password: str = Field(min_length=1, max_length=128)
+    edit_password: str = Field(default="", max_length=128)   # ignored since 18 Dec 2026
 
 
 def _row(c: CostCentre) -> dict:
@@ -79,7 +78,6 @@ def update_cost_centres(
     user: User = Depends(_eee_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    check_edit_password(db, body.edit_password, user)
     before = {c.vehicle_no: c.cost_centre for c in get_cost_centre_state(db).rows}
     rows = body.to_rows()
     after = {c.vehicle_no: c.cost_centre for c in rows}

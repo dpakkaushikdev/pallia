@@ -8,7 +8,6 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy.orm import Session
 
 from app.api.eee_taxi_documents import validate_file
-from app.api.eee_taxi_rates import check_edit_password
 from app.database import get_db
 from app.models import EeeTaxiDriverDoc, EeeTaxiDriverMaster, User
 from app.services import eee_taxi_driver_logins as logins
@@ -34,7 +33,7 @@ PHOTO_HEADERS = {"Cache-Control": "private, max-age=31536000, immutable", "X-Con
 
 
 class DriverUpdate(DriverRows):
-    edit_password: str = Field(min_length=1, max_length=128)
+    edit_password: str = Field(default="", max_length=128)   # ignored since 18 Dec 2026
 
 
 def _response(db):
@@ -101,7 +100,6 @@ def sync(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
 
 @router.put("")
 def save(body: DriverUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
-    check_edit_password(db, body.edit_password, user)
     save_driver_rows(db, body.rows, user.email)
     return _response(db)
 

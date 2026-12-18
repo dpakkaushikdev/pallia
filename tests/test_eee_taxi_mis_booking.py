@@ -109,7 +109,7 @@ def test_capgemini_trip_gets_the_master_fare_and_guard_route_only_on_capgemini(c
     assert other["guard_route"] == "" and other["trip_fare"] == ""
 
 
-def test_capgemini_rates_are_edited_with_the_masters_password(client, headers):
+def test_capgemini_rates_are_edited_by_anyone_with_edit(client, headers):
     url = f"{ENDPOINT}/capgemini-rates"
     rates = client.get(url, headers=headers).json()["rates"]
     assert rates == {"flat_zones": ["Noida", "Ghaziabad"], "flat_fare": "1200", "guard_fare": "350",
@@ -121,15 +121,14 @@ def test_capgemini_rates_are_edited_with_the_masters_password(client, headers):
         set_edit_password_hash(db, get_password_hash("masters123"))
     try:
         changed = dict(rates, flat_fare="1300", flat_zones=["noida", "Greater Noida"])
-        assert client.put(url, json={"edit_password": "wrong", "rates": changed}, headers=headers).status_code == 403
-        saved = client.put(url, json={"edit_password": "masters123", "rates": changed}, headers=headers)
+        saved = client.put(url, json={"rates": changed}, headers=headers)
         assert saved.status_code == 200 and saved.json()["rates"]["flat_zones"] == ["Noida", "Greater Noida"]
         trip = client.post(ENDPOINT, json=_booked(company_name="Capgemini", pickup_zone="Greater Noida"), headers=headers).json()
         assert trip["trip_fare"] == "1300"
         bad_zone = dict(rates, flat_zones=["Mars"])
-        assert client.put(url, json={"edit_password": "masters123", "rates": bad_zone}, headers=headers).status_code == 422
+        assert client.put(url, json={"rates": bad_zone}, headers=headers).status_code == 422
         falling = dict(rates, slabs=[{"up_to_km": "60", "fare": "900"}, {"up_to_km": "25", "fare": "850"}])
-        assert client.put(url, json={"edit_password": "masters123", "rates": falling}, headers=headers).status_code == 422
+        assert client.put(url, json={"rates": falling}, headers=headers).status_code == 422
     finally:   # other test files expect the masters password and rate rows as they found them
         with SessionLocal() as db:
             db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == CAPGEMINI_RATE_ID).delete()

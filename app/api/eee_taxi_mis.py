@@ -16,7 +16,6 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import EeeTaxiMisClient, EeeTaxiMisTrip, User
-from app.api.eee_taxi_rates import check_edit_password
 from app.services import eee_rights
 from app.services.auth import require_permission
 from app.services.eee_user_groups import rights_for
@@ -91,25 +90,25 @@ class PipelineChange(BaseModel):
 
 class MongoRateUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    edit_password: str = Field(min_length=1, max_length=128)
+    edit_password: str = Field(default="", max_length=128)   # ignored since 18 Dec 2026
     rates: MongoRateList
 
 
 class CapgeminiRateUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    edit_password: str = Field(min_length=1, max_length=128)
+    edit_password: str = Field(default="", max_length=128)   # ignored since 18 Dec 2026
     rates: CapgeminiRates
 
 
 class DalmiaRateUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    edit_password: str = Field(min_length=1, max_length=128)
+    edit_password: str = Field(default="", max_length=128)   # ignored since 18 Dec 2026
     rates: DalmiaRates
 
 
 class DecathlonRateUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    edit_password: str = Field(min_length=1, max_length=128)
+    edit_password: str = Field(default="", max_length=128)   # ignored since 18 Dec 2026
     rates: DecathlonRates
 
 
@@ -344,7 +343,6 @@ def read_mongodb_rates(_: User = Depends(_eee_user), db: Session = Depends(get_d
 
 @router.put("/mongodb-rates")
 def update_mongodb_rates(body: MongoRateUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
-    check_edit_password(db, body.edit_password, user)
     save_mongodb_rates(db, body.rates, user.email)
     return mongodb_rate_response(db)
 
@@ -356,7 +354,6 @@ def read_capgemini_rates(_: User = Depends(_eee_user), db: Session = Depends(get
 
 @router.put("/capgemini-rates")
 def update_capgemini_rates(body: CapgeminiRateUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
-    check_edit_password(db, body.edit_password, user)
     save_capgemini_rates(db, body.rates, user.email)
     return capgemini_rate_response(db)
 
@@ -368,7 +365,6 @@ def read_dalmia_rates(_: User = Depends(_eee_user), db: Session = Depends(get_db
 
 @router.put("/dalmia-rates")
 def update_dalmia_rates(body: DalmiaRateUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
-    check_edit_password(db, body.edit_password, user)
     save_dalmia_rates(db, body.rates, user.email)
     return dalmia_rate_response(db)
 
@@ -380,7 +376,6 @@ def read_decathlon_rates(_: User = Depends(_eee_user), db: Session = Depends(get
 
 @router.put("/decathlon-rates")
 def update_decathlon_rates(body: DecathlonRateUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
-    check_edit_password(db, body.edit_password, user)
     save_decathlon_rates(db, body.rates, user.email)
     return decathlon_rate_response(db)
 

@@ -1,4 +1,4 @@
-"""Vehicle master reads, CSV review, password-protected replacement, and since 18 Dec 2026 each cab's papers
+"""Vehicle master reads, CSV review, replacement (Edit on the page; no password since 18 Dec 2026), and each cab's papers
 (``app.services.eee_taxi_vehicle_docs``) and its live picture from the fleet store Intellicar fills
 (``app.services.eee_taxi_fleet``: nothing here asks Intellicar; the fleet page's budgeted poll does)."""
 from urllib.parse import quote
@@ -11,7 +11,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.eee_taxi_documents import validate_file
-from app.api.eee_taxi_rates import check_edit_password
 from app.database import get_db
 from app.models import EeeTaxiVehicleDoc, EeeTaxiVehicleMaster, EeeTaxiVehicleState, User
 from app.services import eee_taxi_fleet as fleet
@@ -33,14 +32,14 @@ PRIVATE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosn
 
 
 class VehicleUpdate(VehicleRows):
-    edit_password: str = Field(min_length=1, max_length=128)
+    edit_password: str = Field(default="", max_length=128)   # ignored since 18 Dec 2026
 
 
 class DispatchersIn(BaseModel):
-    """The dispatchers a cab can be assigned to; kept with the masters password like the rows themselves."""
+    """The dispatchers a cab can be assigned to; Edit on the page keeps it, like the rows themselves."""
     model_config = ConfigDict(extra="forbid")
     names: list[str] = Field(max_length=MAX_DISPATCHERS + 1)
-    edit_password: str = Field(min_length=1, max_length=128)
+    edit_password: str = Field(default="", max_length=128)   # ignored since 18 Dec 2026
 
 
 def _response(db, full: bool = False):
@@ -116,7 +115,6 @@ def preview(file: UploadFile = File(...), _: User = Depends(_eee_user)):
 
 @router.put("")
 def save(body: VehicleUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
-    check_edit_password(db, body.edit_password, user)
     save_vehicle_rows(db, body.rows, user.email)
     return _response(db)
 
@@ -124,7 +122,6 @@ def save(body: VehicleUpdate, user: User = Depends(_eee_user), db: Session = Dep
 @router.put("/dispatchers")
 def set_dispatchers(body: DispatchersIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
     """The list of dispatchers a cab can be assigned to (the user, 18 Dec 2026)."""
-    check_edit_password(db, body.edit_password, user)
     try:
         names = save_dispatchers(db, body.names, user.email)
     except ValueError as exc:

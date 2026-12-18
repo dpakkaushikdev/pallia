@@ -79,9 +79,13 @@ def test_empty_before_anything_is_saved(client, admin):
     assert data["has_edit_password"] is False
 
 
-def test_save_needs_the_edit_password_to_be_set_first(client, admin):
+def test_saving_needs_edit_on_the_page_and_no_password(client, admin, outsider):
+    """The user, 18 Dec 2026: "no need to keep any password on master just user based access"."""
     rows = [{"vehicle_no": "HR55BB2832", "cost_centre": "HR55BB2832"}]
-    assert _put(client, admin, rows).status_code == 409
+    assert _put(client, outsider, rows).status_code == 403      # no right on the page
+    assert _put(client, admin, rows).status_code == 200         # an admin has every right, and is asked nothing
+    assert client.get(URL, headers=admin).json()["rows"] == rows
+    _reset_masters()                                            # the later tests start from an empty master
 
 
 def test_import_reads_the_tally_excel_without_saving(client, admin):
@@ -121,10 +125,10 @@ def test_save_replaces_the_whole_list(client, admin):
     assert [r["vehicle_no"] for r in resp.json()["rows"]] == ["HR55BB2832"]
 
 
-def test_wrong_edit_password_is_rejected(client, admin):
+def test_a_password_sent_by_an_older_page_is_simply_ignored(client, admin):
     rows = [{"vehicle_no": "HR55BB2832", "cost_centre": "X"}]
-    assert _put(client, admin, rows, password="nope").status_code == 403
-    assert client.get(URL, headers=admin).json()["rows"][0]["cost_centre"] == "HR55BB2832"
+    assert _put(client, admin, rows, password="nope").status_code == 200
+    assert client.get(URL, headers=admin).json()["rows"][0]["cost_centre"] == "X"
 
 
 def test_user_without_eee_taxi_access_cannot_save(client, outsider):

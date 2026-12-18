@@ -63,7 +63,7 @@ def test_master_make_is_used_in_pdf_and_tally_even_when_cost_centre_differs(tmp_
     assert "OLD-MAKE" not in text
 
 
-def test_vehicle_master_requires_login_and_password_and_import_is_review_only():
+def test_vehicle_master_requires_login_and_import_is_review_only():
     with TestClient(app) as client:
         with SessionLocal() as db:
             db.query(EeeTaxiVehicleMaster).delete()
@@ -82,9 +82,7 @@ def test_vehicle_master_requires_login_and_password_and_import_is_review_only():
         assert preview.status_code == 200
         assert len(client.get(endpoint, headers=headers).json()['rows']) == 90
         rows = preview.json()['rows']
-        client.post('/api/eee-taxi/rates/password', json={'new_password': 'VehicleEdit1'}, headers=headers)
-        assert client.put(endpoint, json={'rows': rows, 'edit_password': 'incorrect'}, headers=headers).status_code == 403
-        saved = client.put(endpoint, json={'rows': rows, 'edit_password': 'VehicleEdit1'}, headers=headers)
+        saved = client.put(endpoint, json={'rows': rows}, headers=headers)   # no password since 18 Dec 2026
         assert saved.status_code == 200
         expected = [dict(rows[0], make='TIGOR-EV')]
         assert saved.json()['rows'] == expected

@@ -48,9 +48,7 @@ def test_driver_master_requires_login_and_password(client):
     assert client.get(ENDPOINT).status_code == 401
     headers = _headers(client)
     assert client.get(ENDPOINT, headers=headers).json()["rows"] == []
-    denied = client.put(ENDPOINT, json={"rows": [DRIVER], "edit_password": "wrong"}, headers=headers)
-    assert denied.status_code == 403
-    saved = client.put(ENDPOINT, json={"rows": [DRIVER], "edit_password": "DriverEdit1"}, headers=headers)
+    saved = client.put(ENDPOINT, json={"rows": [DRIVER]}, headers=headers)   # no password since 18 Dec 2026
     assert saved.status_code == 200, saved.text
     body = saved.json()
     assert body["rows"][0]["name"] == "TEST DRIVER" and body["rows"][0]["truein_id"] == "EEED/VK/9999"

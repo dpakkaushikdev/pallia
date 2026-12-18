@@ -159,7 +159,7 @@ def test_lookups_carry_the_decathlon_lists(client, headers):
     assert suv == [1450, 2000, 2600, 3200, 3900]
 
 
-def test_decathlon_rates_are_edited_with_the_masters_password(client, headers):
+def test_decathlon_rates_are_edited_by_anyone_with_edit(client, headers):
     url = f"{ENDPOINT}/decathlon-rates"
     rates = client.get(url, headers=headers).json()["rates"]
     assert rates == DecathlonRates().model_dump(mode="json")
@@ -169,12 +169,11 @@ def test_decathlon_rates_are_edited_with_the_masters_password(client, headers):
         set_edit_password_hash(db, get_password_hash("masters123"))
 
     def put(changed):
-        return client.put(url, json={"edit_password": "masters123", "rates": changed}, headers=headers)
+        return client.put(url, json={"rates": changed}, headers=headers)
 
     try:
         slabs = [dict(rates["km_slabs"][0], sedan="320")] + rates["km_slabs"][1:]
         changed = dict(rates, km_slabs=slabs)
-        assert client.put(url, json={"edit_password": "wrong", "rates": changed}, headers=headers).status_code == 403
         assert put(changed).status_code == 200
         quoted = client.post(f"{ENDPOINT}/quote", json=_decathlon(trip_type="Km to Km", drop_time="09:30", total_kms="8"),
                              headers=headers)
@@ -203,7 +202,7 @@ def test_the_stores_of_the_hub_out_list_live_in_the_master(client, headers):
         set_edit_password_hash(db, get_password_hash("masters123"))
     try:
         rates = {**card["rates"], "stores": [" Decathlon Noida 62 ", "Vasant Kunj", "vasant kunj", ""]}
-        saved = client.put(url, json={"edit_password": "masters123", "rates": rates}, headers=headers)
+        saved = client.put(url, json={"rates": rates}, headers=headers)
         assert saved.status_code == 200, saved.text
         assert saved.json()["rates"]["stores"] == ["Decathlon Noida 62", "Vasant Kunj"]   # trimmed, one spelling of each
         assert client.get(f"{ENDPOINT}/lookups", headers=headers).json()["decathlon"]["stores"] == ["Decathlon Noida 62", "Vasant Kunj"]

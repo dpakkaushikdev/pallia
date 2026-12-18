@@ -2684,11 +2684,9 @@
         <div class="meta" id="rcMeta">Loading…</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <span id="rcLockedActions" class="hidden">
-            <button class="btn sm" onclick="rcStartEdit()">&#128274; Edit rates</button>
-            <button class="btn secondary sm" id="rcResetPasswordBtn" onclick="rcResetPassword()">Forgot password? Reset</button>
+            <button class="btn sm" onclick="rcStartEdit()">Edit rates</button>
           </span>
           <span id="rcEditActions" class="hidden" style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn secondary sm" onclick="rcChangePassword()">Change password</button>
             <button class="btn secondary sm" onclick="rcFillDefaults()">Fill defaults</button>
             <button class="btn secondary sm" onclick="rcCancelEdit()">Cancel</button>
             <button class="btn sm" onclick="rcReview()">Review &amp; save</button>
@@ -2996,7 +2994,7 @@
           <div class="meta" id="ccMeta">Loading…</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <span id="ccLockedActions" class="hidden">
-              <button class="btn sm" onclick="ccStartEdit()">&#128274; Edit cost centres</button>
+              <button class="btn sm" onclick="ccStartEdit()">Edit cost centres</button>
             </span>
             <span id="ccEditActions" class="hidden" style="display:flex;gap:8px;flex-wrap:wrap;">
               <button class="btn secondary sm" onclick="$('#ccFile').click()">Import Tally Excel</button>
@@ -3645,7 +3643,6 @@
     </div>
   </div>
 </div>
-
 
 <!-- Driver logins for every Active driver at once (the user, 15 Dec 2026), with the company's password rule. -->
 <div class="modal-backdrop hidden" id="umLoginsModal" role="dialog" aria-modal="true" aria-labelledby="umLoginsTitle" onclick="umLoginsClose()">
@@ -5902,7 +5899,6 @@ function selectedDsc(inputId) {
   return select.value;
 }
 
-
 function openZipSignModal() {
   refreshDscTokens("zipSignPin");
   const file = $("#palliaInvoiceZip").files[0];
@@ -6914,7 +6910,6 @@ function eetDownloadAll()    { if (_eetBatchId) downloadWithAuth("/api/eee-taxi/
 function eetDownloadDocuments()    { if (_eetBatchId) downloadWithAuth("/api/eee-taxi/batch/" + _eetBatchId + "/download-all?with_documents=true", "eee_taxi_with_documents.zip"); }
 function eetDownloadDocumentsOnly() { if (_eetBatchId) downloadWithAuth("/api/eee-taxi/batch/" + _eetBatchId + "/download-documents", "eee_taxi_documents.zip"); }
 
-
 // Set today as default invoice date on tab load
 (function() {
   const el = document.getElementById("eetInvDate");
@@ -7014,7 +7009,6 @@ function rcApplyMode() {
   const editing = _rc.editing;
   $("#rcReadOnly").classList.add("hidden");
   $("#rcLockedActions").classList.toggle("hidden", editing);
-  $("#rcResetPasswordBtn").classList.toggle("hidden", editing || !isAdmin());
   $("#rcEditActions").classList.toggle("hidden", !editing);
   $("#rcEditBanner").classList.toggle("hidden", !editing);
   $$("#mstRates input").forEach(inp => { inp.disabled = !editing; });
@@ -7150,82 +7144,15 @@ function rcEnterEditMode(password) {
   rcApplyMode();
 }
 
-// Ask for the masters edit password (or set it the first time); calls onUnlocked(password).
+// The masters ask for no password (the user, 18 Dec 2026: "no need to keep any password on master just user based
+// access and all access to admin"): the page's own Edit right decides whether the button is there at all, and an
+// admin has every right. Kept as one call so every master still goes through the same door.
 function mstUnlock(onUnlocked) {
-  if (!_mstHasPassword) {
-    rcModal({
-      title: "Set a masters edit password",
-      sub: "No edit password exists yet. Choose one; it will be asked every time someone edits the masters (rate card and cost centres). Minimum 6 characters.",
-      fields: [{ id: "p1", label: "New edit password" }, { id: "p2", label: "Repeat password" }],
-      okText: "Set password & edit",
-      onOk: async v => {
-        if (v.p1.length < 6) throw new Error("Use at least 6 characters.");
-        if (v.p1 !== v.p2) throw new Error("The two passwords do not match.");
-        await api("/api/eee-taxi/rates/password", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ new_password: v.p1 }),
-        });
-        _mstHasPassword = true;
-        onUnlocked(v.p1);
-      },
-    });
-    return;
-  }
-  rcModal({
-    title: "Enter edit password",
-    sub: "The masters are locked to prevent accidental changes.",
-    fields: [{ id: "pw", label: "Edit password" }],
-    okText: "Unlock",
-    onOk: async v => {
-      await api("/api/eee-taxi/rates/unlock", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: v.pw }),
-      });
-      onUnlocked(v.pw);
-    },
-  });
+  onUnlocked("");
 }
-
 function rcStartEdit() {
   rcHideMsg();
   mstUnlock(rcEnterEditMode);
-}
-
-function rcChangePassword() {
-  rcModal({
-    title: "Change edit password",
-    fields: [{ id: "cur", label: "Current edit password" }, { id: "p1", label: "New password" }, { id: "p2", label: "Repeat new password" }],
-    okText: "Change password",
-    onOk: async v => {
-      if (v.p1.length < 6) throw new Error("Use at least 6 characters.");
-      if (v.p1 !== v.p2) throw new Error("The two new passwords do not match.");
-      await api("/api/eee-taxi/rates/password", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ current_password: v.cur, new_password: v.p1 }),
-      });
-      _rc.password = v.p1;
-      rcShowMsg("Edit password changed.", true);
-    },
-  });
-}
-
-function rcResetPassword() {
-  rcModal({
-    title: "Reset Masters edit password",
-    sub: "Admin recovery for a forgotten password. This changes only the shared edit password, not any master data.",
-    fields: [{ id: "p1", label: "New edit password" }, { id: "p2", label: "Repeat new password" }],
-    okText: "Reset password",
-    onOk: async v => {
-      if (v.p1.length < 6) throw new Error("Use at least 6 characters.");
-      if (v.p1 !== v.p2) throw new Error("The two new passwords do not match.");
-      await api("/api/eee-taxi/rates/password/reset", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ new_password: v.p1 }),
-      });
-      _mstHasPassword = true;
-      rcShowMsg("Edit password reset. Use the new password when you unlock any Masters section.", true);
-    },
-  });
 }
 
 function rcCancelEdit() {

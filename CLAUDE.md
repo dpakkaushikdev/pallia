@@ -344,6 +344,14 @@ The user, 18 Dec 2026: "review full app code make sure it is standard and using 
 - **Scripts' versions:** `_versioned_index` in `app/main.py` replaces each `?v=` in `index.html` with a hash of the file when `/` is served (the tags keep a date as a placeholder). Nobody bumps a version by hand any more.
 - **Dormant code** lives under `app/api/_dormant/`, `app/services/_dormant/` and `app/workers/_dormant/` (the old Billing upload and job routes, the queue, the worker), excluded from lint; the Architecture tree above predates that move.
 
+## No password on the masters (18 Dec 2026)
+
+The user, 18 Dec 2026: "no need to keep any password on master just user based accesss and all access to admin". The shared **masters edit password is gone from every master**: the page's own See/Add/Edit/Delete decides, and an admin has every right (`app/services/eee_rights.py`, which already guarded these endpoints). Checked before the change: of 128 active accounts only the **4 admins** had Edit on any master, so nothing was widened.
+
+- **Gone from:** the PWC, EY, MongoDB, Capgemini, Dalmia and Decathlon rate cards, Client entities, Cost centres, the Vehicle master (rows, CSV import, dispatchers) and the Driver master. `check_edit_password` is no longer called from any of them; `edit_password` stays on the request models as `Field(default="")` **accepted and ignored**, so an older page in someone's browser still works. `mstUnlock(onUnlocked)` in `index.html` now just calls `onUnlocked("")`, so every master goes through the same one door; the padlock buttons, "Forgot password? Reset" and "Change password" are gone with `rcResetPassword` and `rcChangePassword`.
+- **Still asks for it** (not masters, deliberately left): the **Documents** tab, where "Edit with password" guards a saved entry already used on an invoice, and the **Pallia verification** pages (`app/api/pallia_verification.py`). So `POST /api/eee-taxi/rates/password`, `/password/reset` and `/unlock` stay, as does `check_edit_password` itself and the `edit_password_hash` column.
+- **Tests** were brought to the rule rather than deleted: a master's save is 200 without a password, a password an older page sends is ignored, and a user without the right still gets 403 (`test_saving_needs_edit_on_the_page_and_no_password` in the cost centre and rate card suites).
+
 ## The vehicle master, rebuilt (18 Dec 2026)
 
 The user, 18 Dec 2026: "check the vehicle master in appsheet excel and improve this web apps master also use intellicar for status of charging, location each master should have a dashboard". Code: `app/services/eee_taxi_vehicles.py` (the row), `app/services/eee_taxi_vehicle_docs.py` (the papers), `app/api/eee_taxi_vehicles.py`, `app/static/eee_vehicles.js` (prefix `vm`; the inline script of `index.html` is gone), the section `#mstVehicles` on the page standard, `scripts/load_vehicle_master.py`, tests in `tests/test_eee_taxi_vehicle_master.py`.

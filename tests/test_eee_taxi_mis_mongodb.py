@@ -122,7 +122,7 @@ def test_other_files_are_refused(client, headers):
     assert result.status_code == 400 and "MongoDB raw data report" in result.json()["detail"]
 
 
-def test_rate_list_has_the_five_zones_and_edits_need_the_masters_password(client, headers):
+def test_rate_list_has_the_five_zones_and_edits_need_edit_on_the_page(client, headers):
     url = f"{ENDPOINT}/mongodb-rates"
     rates = client.get(url, headers=headers).json()["rates"]
     assert {z["zone"]: z["fare"] for z in rates["zones"]} == {
@@ -133,12 +133,11 @@ def test_rate_list_has_the_five_zones_and_edits_need_the_masters_password(client
         set_edit_password_hash(db, get_password_hash("masters123"))
     rates["zones"][0]["fare"] = "1200"
     try:
-        assert client.put(url, json={"edit_password": "wrong", "rates": rates}, headers=headers).status_code == 403
-        assert client.put(url, json={"edit_password": "masters123", "rates": rates}, headers=headers).status_code == 200
+        assert client.put(url, json={"rates": rates}, headers=headers).status_code == 200
         _upload(client, headers, [_guest("T7", "Guest One")])
         assert _trips(client, headers)[0]["trip_fare"] == "1200"
         repeated = {"zones": [{"zone": "Delhi", "fare": "1"}, {"zone": "delhi", "fare": "2"}]}
-        assert client.put(url, json={"edit_password": "masters123", "rates": repeated}, headers=headers).status_code == 422
+        assert client.put(url, json={"rates": repeated}, headers=headers).status_code == 422
     finally:   # other test files expect the masters password and rate rows as they found them
         with SessionLocal() as db:
             db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == MONGODB_RATE_ID).delete()

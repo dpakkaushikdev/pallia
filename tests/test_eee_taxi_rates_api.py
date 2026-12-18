@@ -72,9 +72,10 @@ def _put(client, headers, rates, password="EditPass1"):
     return client.put("/api/eee-taxi/rates", json={"edit_password": password, "rates": rates}, headers=headers)
 
 
-def test_save_needs_edit_password_to_be_set_first(client, admin):
+def test_saving_needs_edit_on_the_page_and_no_password(client, admin):
+    """The user, 18 Dec 2026: "no need to keep any password on master just user based access"."""
     rates = client.get("/api/eee-taxi/rates", headers=admin).json()["rates"]
-    assert _put(client, admin, rates).status_code == 409
+    assert _put(client, admin, rates).status_code == 200
 
 
 def test_set_password_then_unlock(client, admin):
@@ -95,9 +96,9 @@ def test_non_admin_cannot_change_rates(client, user, admin):
     assert _put(client, user, rates).status_code == 403
 
 
-def test_wrong_edit_password_is_rejected(client, admin):
+def test_a_password_sent_by_an_older_page_is_simply_ignored(client, admin):
     rates = client.get("/api/eee-taxi/rates", headers=admin).json()["rates"]
-    assert _put(client, admin, rates, password="nope").status_code == 403
+    assert _put(client, admin, rates, password="nope").status_code == 200
 
 
 def test_invalid_rates_are_rejected(client, admin):

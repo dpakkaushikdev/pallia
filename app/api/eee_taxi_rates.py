@@ -49,7 +49,7 @@ class PasswordIn(BaseModel):
 
 
 class RateCardUpdateIn(BaseModel):
-    edit_password: str = Field(min_length=1, max_length=128)
+    edit_password: str = Field(default="", max_length=128)   # ignored since 18 Dec 2026
     rates: RateCardIn
 
 
@@ -65,7 +65,13 @@ def _response(db: Session) -> dict:
 
 
 def check_edit_password(db: Session, password: str, user: User) -> None:
-    """Raise unless ``password`` is the masters edit password."""
+    """Raise unless ``password`` is the masters edit password.
+
+    The masters themselves no longer ask for it (the user, 18 Dec 2026: "no need to keep any password on master
+    just user based access and all access to admin"): each master page's own See/Add/Edit/Delete decides, and an
+    admin has every right. It is still what the Documents tab asks before a saved entry is changed, and what the
+    Pallia verification pages use, so the password routes below stay.
+    """
     stored = get_edit_password_hash(db)
     if not stored:
         raise HTTPException(status.HTTP_409_CONFLICT, "Set a masters edit password first.")
@@ -112,7 +118,6 @@ def update_rates(
     user: User = Depends(_eee_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    check_edit_password(db, body.edit_password, user)
     before = rate_card_to_dict(get_rate_card_state(db).card)
     card = body.rates.to_rate_card()
     save_rate_card(db, card, updated_by=user.email)

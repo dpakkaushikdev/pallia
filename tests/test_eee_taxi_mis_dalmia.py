@@ -170,7 +170,7 @@ def test_a_new_vehicle_package_location_and_night_window_need_no_code(client, he
             airport=[*rates["airport"], {"location": "Jaipur", "fares": {"Tigor": "4500"}}],
             night_from="22:00", night_to="06:00",
         )
-        assert client.put(url, json={"edit_password": "masters123", "rates": grown}, headers=headers).status_code == 200
+        assert client.put(url, json={"rates": grown}, headers=headers).status_code == 200
 
         # the new package: a Tigor of 11 hrs and 130 km reaches 12/120, plus 10 km over at 15
         long_trip = _dalmia(trip_type="Rental", pickup_time="09:00", drop_time="20:00", total_kms="130")
@@ -198,7 +198,7 @@ def test_a_new_vehicle_package_location_and_night_window_need_no_code(client, he
             db.commit()
 
 
-def test_dalmia_rates_are_edited_with_the_masters_password(client, headers):
+def test_dalmia_rates_are_edited_by_anyone_with_edit(client, headers):
     url = f"{ENDPOINT}/dalmia-rates"
     rates = client.get(url, headers=headers).json()["rates"]
     assert rates == DalmiaRates().model_dump(mode="json")
@@ -208,7 +208,7 @@ def test_dalmia_rates_are_edited_with_the_masters_password(client, headers):
         set_edit_password_hash(db, get_password_hash("masters123"))
 
     def put(changed):
-        return client.put(url, json={"edit_password": "masters123", "rates": changed}, headers=headers)
+        return client.put(url, json={"rates": changed}, headers=headers)
 
     def with_vehicle(**values):
         return dict(rates, vehicles=[dict(v, **values) if v["name"] == "Tigor" else v for v in rates["vehicles"]])
@@ -221,7 +221,6 @@ def test_dalmia_rates_are_edited_with_the_masters_password(client, headers):
 
     try:
         changed = fare_of(0, "Tigor", "950")
-        assert client.put(url, json={"edit_password": "wrong", "rates": changed}, headers=headers).status_code == 403
         assert put(changed).status_code == 200
         quoted = client.post(f"{ENDPOINT}/quote", json=_dalmia(trip_type="Rental", drop_time="12:00", total_kms="30"), headers=headers)
         assert quoted.json()["fare"] == "950"
