@@ -1052,3 +1052,59 @@ class EeeTaxiUserGroup(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class EeeTaxiGateEntry(Base):
+    """One trip of a cab through the hub gate (EEE-Taxi -> Operations -> IN/OUT; the user, 18 Dec 2026). The guard
+    takes it OUT with a driver who has punched in on Truein, with the readings, a checklist and photos, and brings
+    the same entry IN when the cab is back, with the readings, the checklist and photos again. AppSheet's
+    "Trip Allocation" sheet; ``source_id`` is its Trip ID for the rows loaded from it (photos then stay in AppSheet,
+    ``appsheet_photos``). Times are India's, as the guard reads them."""
+    __tablename__ = "eee_taxi_gate_entries"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    vehicle_no: Mapped[str] = mapped_column(String(20), index=True)
+    driver_key: Mapped[str] = mapped_column(String(40), index=True, default="")
+    driver_id: Mapped[str] = mapped_column(String(40), default="")
+    driver_name: Mapped[str] = mapped_column(String(120), default="")
+    status: Mapped[str] = mapped_column(String(4), index=True)          # "out" until the cab is back, then "in"
+    out_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    out_by: Mapped[str] = mapped_column(String(255), default="")
+    in_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    in_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # The tracker's odometer and charge at the moment (Intellicar, from the fleet store) and what the guard reads.
+    kms_out: Mapped[float | None] = mapped_column(Float, nullable=True)
+    kms_out_manual: Mapped[float | None] = mapped_column(Float, nullable=True)
+    soc_out: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    soc_out_manual: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    kms_in: Mapped[float | None] = mapped_column(Float, nullable=True)
+    kms_in_manual: Mapped[float | None] = mapped_column(Float, nullable=True)
+    soc_in: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    soc_in_manual: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    checks_out: Mapped[dict] = mapped_column(JSON, default=dict)        # {check key: True/False}
+    checks_in: Mapped[dict] = mapped_column(JSON, default=dict)
+    remarks_out: Mapped[str] = mapped_column(String(300), default="")
+    remarks_in: Mapped[str] = mapped_column(String(300), default="")
+    source: Mapped[str] = mapped_column(String(16), default="manual")
+    source_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    appsheet_photos: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_false())
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class EeeTaxiGateFile(Base):
+    """A photo of a gate entry: ``phase`` "out" or "in", ``kind`` the side ("front", "left", "right", "back",
+    "front_inside", "back_inside", and "dress" on the way out). One a kind a phase; a new one replaces the old.
+    Kept like a challan's proof: ``proof_key`` in file storage with a small picture beside it, or ``proof_data``."""
+    __tablename__ = "eee_taxi_gate_files"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    entry_id: Mapped[str] = mapped_column(String(32), ForeignKey("eee_taxi_gate_entries.id", ondelete="CASCADE"), index=True)
+    phase: Mapped[str] = mapped_column(String(4))
+    kind: Mapped[str] = mapped_column(String(20))
+    proof_name: Mapped[str] = mapped_column(String(240), default="")
+    proof_type: Mapped[str] = mapped_column(String(40), default="")
+    proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

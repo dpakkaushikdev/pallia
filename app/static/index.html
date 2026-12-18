@@ -1222,6 +1222,25 @@
     .mis-zone {flex:0 0 auto;font-size:11px;font-weight:600;color:var(--muted);background:var(--panel-3);border-radius:4px;padding:0 6px;}
     .mis-issue {display:inline-block;font-size:11.5px;font-weight:500;color:var(--warn);background:var(--warn-bg);border-radius:4px;padding:1px 6px;margin:1px 3px 1px 0;}
     .mis-ok {font-size:12px;color:var(--ok);}
+    /* Operations: IN/OUT, the hub gate (eee_gate.js). */
+    .gt-pill {display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;}
+    .gt-pill.out {background:var(--warn-bg);color:var(--warn);}
+    .gt-pill.in {background:var(--ok-bg);color:var(--ok);}
+    .gt-who {display:flex;align-items:center;gap:8px;}
+    .gt-miss {font-size:11.5px;color:var(--err);}
+    .gt-checks {display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 12px;margin:6px 0 10px;}
+    .gt-checks label {display:flex;align-items:center;gap:7px;font-size:13px;cursor:pointer;}
+    .gt-checks input {width:auto;margin:0;}
+    .gt-shots {display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:6px 0 10px;}
+    .gt-shot {border:1px dashed var(--border);border-radius:10px;padding:8px;text-align:center;font-size:12px;color:var(--muted);}
+    .gt-shot.has {border-style:solid;color:var(--ok);}
+    .gt-shot img {display:block;width:100%;height:84px;object-fit:cover;border-radius:6px;margin-bottom:6px;}
+    .gt-shot input {display:none;}
+    .gt-shot b {display:block;font-size:12px;color:var(--text);margin-bottom:4px;}
+    .gt-gallery {display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;}
+    .gt-gallery figure {margin:0;font-size:11.5px;color:var(--muted);text-align:center;}
+    .gt-gallery img {display:block;width:100%;height:110px;object-fit:cover;border-radius:8px;margin-bottom:4px;cursor:zoom-in;}
+    .gt-reading {font-size:11.5px;color:var(--muted);}
     /* MIS: Day report (eee_day.js), on the page standard since 18 Dec 2026. Cards, two panels side by side,
        bars by hour, the driver table. */
     #dyPane .dy-day {display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:600;letter-spacing:.04em;
@@ -2324,10 +2343,37 @@
 
     <!-- ───── EEE-TAXI: OPERATIONS TAB ───── -->
     <div class="tab-pane" id="pane-eee-operations">
-      <div id="ioPane" class="hidden">
-        <div class="card">
-          <div class="card-title">IN/OUT</div>
-          <p class="meta">The guard's IN/OUT duty register, taken over from AppSheet. This page is not built yet: it will come here, in Operations.</p>
+      <div id="ioPane" class="hidden pg">
+        <div class="pg-head">
+          <div class="pg-title">
+            <h1>IN/OUT</h1>
+            <span class="pg-sub" id="gtSub">The hub gate</span>
+          </div>
+          <div class="pg-acts">
+            <button type="button" class="btn" id="gtOutBtn" onclick="gtOutOpen()">Cab OUT</button>
+            <button type="button" class="pg-ic" onclick="pgHelp('gtHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
+            <div class="pg-menu" id="gtMenu">
+              <button type="button" class="pg-ic" onclick="pgMenu('gtMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
+              <div class="pg-menu-list" role="menu">
+                <button type="button" role="menuitem" onclick="pgMenu('gtMenu'); gtLoad()">Refresh</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="pg-help" id="gtHelp">The guard's register of the hub gate, as in AppSheet's Trip Allocation. <b>Cab OUT</b> offers the cabs that are not out and the drivers who have punched in on Truein today and are not out; the odometer and charge the tracker reports at that moment are written beside what the guard reads. When the cab is back, <b>IN</b> on its line takes the readings, the checklist and the photos of the way in. The page shows the last two days and whatever is still out.</div>
+        <div id="gtMessage" role="alert"></div>
+        <div class="pg-stats" id="gtCards"></div>
+        <div class="pg-filters">
+          <div class="pg-chips" id="gtChips"></div>
+          <input type="search" class="pg-search" id="gtSearch" placeholder="Search a cab or a driver" oninput="gtRender()" aria-label="Search a cab or a driver" />
+          <span class="pg-count" id="gtCount"></span>
+        </div>
+        <div class="pg-body">
+          <table class="data-table gt-table">
+            <thead><tr><th>Cab</th><th>Driver</th><th>Out</th><th>In</th><th class="num">Kms out</th><th class="num">Kms in</th><th class="num">Run</th><th class="num">Charge</th><th>Checks</th><th>Photos</th><th>Status</th><th><span class="ch-hide">Actions</span></th></tr></thead>
+            <tbody id="gtRows"><tr><td colspan="12" class="hr-empty">Getting the gate register.</td></tr></tbody>
+          </table>
+          <div class="pg-list" id="gtList"></div>
         </div>
       </div>
       <!-- Uniform & Kit on the shared page standard (the user, 16 Dec 2026): header with the tabs and the actions,
@@ -3558,6 +3604,7 @@
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
 <script src="/static/eee_day.js?v=20261218-2"></script>
 <script src="/static/eee_khata.js?v=20261215-1"></script>
+<script src="/static/eee_gate.js?v=20261218-1"></script>
 <script src="/static/eee_fleet.js?v=20261216-1"></script>
 <script src="/static/eee_driver.js?v=20261215-1"></script>
 <script src="/static/eee_ops.js?v=20261215-1"></script>
@@ -4214,13 +4261,13 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "eee-operations") {
     if (!maintPage) opsPagesOpen(true);
     const cash = !maintPage && _opsPage === "cash-collection", kit = !maintPage && _opsPage === "uniform-kit";
-    const inOut = !maintPage && _opsPage === "in-out";   // the guard's IN/OUT: an empty page until it is built
+    const inOut = !maintPage && _opsPage === "in-out";   // the guard's hub gate (eee_gate.js)
     $("#dcPane").classList.toggle("hidden", cash || inOut);
     $("#dcPane").classList.toggle("pg-embedded", kit);   // under the Uniform & Kit header, which carries the actions
     $("#cxPane").classList.toggle("hidden", !cash);
     $("#akPane").classList.toggle("hidden", !kit);
     $("#ioPane").classList.toggle("hidden", !inOut);
-    if (inOut) { /* nothing to load yet */ } else if (cash) cxInit(); else dcInit(maintPage === "debit" ? "maintenance" : maintPage ? "" : OPS_SECTIONS[_opsPage]);
+    if (inOut) gtInit(); else if (cash) cxInit(); else dcInit(maintPage === "debit" ? "maintenance" : maintPage ? "" : OPS_SECTIONS[_opsPage]);
     if (kit) akInit();   // Uniform & Kit: Stock, Bills, Issue; its Debit tab is the entries list above (eee_assets.js)
   }
   if (tabId === "eee-revenue") drInit();

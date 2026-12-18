@@ -29,7 +29,7 @@ PAGES = (
     ("ops.uniform_kit", "Operations", "Uniform & Kit"),
     ("ops.cash_collection", "Operations", "Cash Collection"),
     ("ops.cash_pending", "Operations", "Cash Pending"),
-    ("ops.in_out", "Operations", "IN/OUT"),   # the guard's IN/OUT duty (AppSheet), not built yet
+    ("ops.in_out", "Operations", "IN/OUT"),   # the hub gate: a cab out with a driver, and back in (18 Dec 2026)
     ("ops.fleet", "Operations", "Fleet"),     # where every cab is, from the Intellicar trackers (16 Dec 2026)
     ("maint.master", "Maintenance", "Master"),
     ("maint.challan", "Maintenance", "Challan"),
@@ -202,6 +202,12 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("*", r"/assets/(items|opening)(/.*)?", ("ops.uniform_kit",), EDIT),   # admin only in the endpoint as well
     ("POST", r"/assets/(bills|issues)", ("ops.uniform_kit",), ADD),
     ("DELETE", rf"/assets/docs/{_ID}", ("ops.uniform_kit",), DELETE),
+    # Operations: the hub gate, IN/OUT (18 Dec 2026). The guard has See and Add: taking a cab out, bringing it in
+    # and its photos are all Add; a correction of a reading is Edit; removing an entry Delete.
+    ("GET", r"/gate(/.*)?", ("ops.in_out",), SEE),
+    ("POST", rf"/gate(/{_ID}/(in|photos/.+))?", ("ops.in_out",), ADD),
+    ("PUT", rf"/gate/{_ID}", ("ops.in_out",), EDIT),
+    ("DELETE", rf"/gate/{_ID}", ("ops.in_out",), DELETE),
     # Accounts: the khata book (the opening balance is admin only in the endpoint as well)
     ("*", r"/khata(/.*)?", ("accounts.khata",), None),
     # Operations: the Fleet page. Everything on it reads the trackers (a refresh or a sync writes only what

@@ -1,0 +1,189 @@
+"""The hub gate, IN/OUT (the user, 18 Dec 2026): a cab out with a driver who has punched in, and back in."""
+import io
+from datetime import datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.database import SessionLocal
+from app.main import app
+from app.models import EeeTaxiDriverMaster, EeeTaxiGateEntry, EeeTaxiGateFile, EeeTaxiVehicleMaster, EeeTaxiVehicleState, User, UserRole
+from app.services import eee_taxi_gate as gate
+from app.services.auth import get_password_hash
+from app.services.eee_rights import to_permissions
+from app.services.eee_taxi_driver_entries import now_ist
+from app.services.eee_taxi_drivers import DriverRow
+
+API = "/api/eee-taxi/gate"
+DRIVERS = [DriverRow(driver_id="d1", name="BOBY", truein_id="EEED/VK/0528", mobile="8700727080", status="Active"),
+           DriverRow(driver_id="d2", name="NILESH WALIA", truein_id="EEED/VK/0101", mobile="9000000002", status="Active"),
+           DriverRow(driver_id="d3", name="LEFT DRIVER", truein_id="EEED/VK/0999", mobile="9000000003", status="Deactive")]
+CABS = [{"vehicle_no": "HR55AX1890", "make": "TIGOR-EV"}, {"vehicle_no": "DL52GD5215", "make": "CITREON -EC3"}]
+
+
+def _photo() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (80, 60), "blue").save(out, format="JPEG")
+    return out.getvalue()
+
+
+@pytest.fixture()
+def client():
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            for model in (EeeTaxiGateFile, EeeTaxiGateEntry, EeeTaxiDriverMaster, EeeTaxiVehicleMaster, EeeTaxiVehicleState):
+                db.query(model).delete()
+            today = now_ist().date().isoformat()
+            # Truein is not connected in tests; the master row still holds today's punches as the sync keeps them.
+            db.add(EeeTaxiDriverMaster(id=1, rows=[d.model_dump() for d in DRIVERS], attendance_at=datetime.utcnow(),
+                                       attendance={"day": today, "staff": {"EEEDVK0528": {"in": "08:55", "out": ""}}}))
+            db.add(EeeTaxiVehicleMaster(id=1, rows=CABS))
+            db.commit()
+        yield c
+
+
+def _headers(client, email, rights=None, role=UserRole.USER):
+    with SessionLocal() as db:
+        db.query(User).filter(User.email == email).delete()
+        perms = to_permissions(rights) if rights else ["eee_taxi"]
+        db.add(User(email=email, hashed_password=get_password_hash("Password123"), role=role, is_active=True, permissions=perms))
+        db.commit()
+    token = client.post("/api/auth/login", json={"email": email, "password": "Password123"}).json()["access_token"]
+    return {"Authorization": "Bearer " + token}
+
+
+def _guard(client):
+    """The guard's account: See and Add on IN/OUT and nothing else (the user, 9 Dec 2026)."""
+    return _headers(client, "security@test.com", {"ops.in_out": "sa"})
+
+
+def _out(client, headers, cab="HR55AX1890", driver="EEED/VK/0528", **more):
+    body = {"vehicle_no": cab, "driver_id": driver, "kms_manual": 114345, "soc_manual": 99,
+            "checks": {"water_bottles": False}, "remarks": "Airport duty", **more}
+    return client.post(API, json=body, headers=headers)
+
+
+def test_the_out_form_offers_free_cabs_and_drivers_and_the_out_entry_takes_them_off(client):
+    guard = _guard(client)
+    before = client.get(f"{API}/lookups", headers=guard).json()
+    # Truein is not connected here, so every active driver is listed and the page says so; the Deactive one is not.
+    assert before["attendance"]["available"] is False and "not connected" in before["attendance"]["note"]
+    assert [d["name"] for d in before["drivers"]] == ["BOBY", "NILESH WALIA"]
+    assert [c["vehicle_no"] for c in before["cabs"]] == ["DL52GD5215", "HR55AX1890"]
+    assert len(before["checks"]) == 14 and [k for k, _ in before["photos"]["out"]][-1] == "dress"
+
+    made = _out(client, guard)
+    assert made.status_code == 201, made.text
+    entry = made.json()
+    assert (entry["status"], entry["vehicle_no"], entry["driver_name"], entry["kms_out_manual"]) == ("out", "HR55AX1890", "BOBY", 114345)
+    assert entry["missing_out"] == ["Water bottles"] and entry["checks_out"]["fastag"] is True
+    after = client.get(f"{API}/lookups", headers=guard).json()
+    assert [d["name"] for d in after["drivers"]] == ["NILESH WALIA"] and [c["vehicle_no"] for c in after["cabs"]] == ["DL52GD5215"]
+    assert after["out"] == 1
+    # The same cab, or the same driver, cannot go out twice.
+    again = _out(client, guard, driver="EEED/VK/0101")
+    assert again.status_code == 400 and "already out, with BOBY" in again.json()["detail"]
+    same_driver = _out(client, guard, cab="DL52GD5215")
+    assert same_driver.status_code == 400 and "BOBY is already out with HR55AX1890" in same_driver.json()["detail"]
+    assert _out(client, guard, cab="XX00XX0000", driver="EEED/VK/0101").status_code == 400
+    assert _out(client, guard, cab="DL52GD5215", driver="EEED/VK/0999").status_code == 400     # Deactive
+
+
+def test_with_truein_only_the_drivers_punched_in_today_are_offered(client, monkeypatch):
+    monkeypatch.setattr(gate, "is_configured", lambda: True)
+    guard = _guard(client)
+    found = client.get(f"{API}/lookups", headers=guard).json()
+    assert found["attendance"]["available"] is True and found["attendance"]["punched_in"] == 1
+    assert [(d["name"], d["in"]) for d in found["drivers"]] == [("BOBY", "08:55")]     # NILESH has not punched in
+
+
+def test_the_cab_comes_back_in_with_its_readings_and_the_page_adds_the_day_up(client):
+    guard = _guard(client)
+    entry = _out(client, guard).json()
+    low = client.post(f"{API}/{entry['id']}/in", json={"kms_manual": 114000, "soc_manual": 40, "checks": {}, "remarks": ""}, headers=guard)
+    assert low.status_code == 400 and "below Kms out" in low.json()["detail"]
+    back = client.post(f"{API}/{entry['id']}/in", json={"kms_manual": 114410, "soc_manual": 41, "checks": {"spare_tyre": False},
+                                                       "remarks": "Scratch on the left door"}, headers=guard)
+    assert back.status_code == 200, back.text
+    done = back.json()
+    assert (done["status"], done["kms_in_manual"], done["run_kms"], done["missing_in"]) == ("in", 114410, 65, ["Spare tyre"])
+    assert done["in_at"] and done["hours"] is not None and done["in_by"] == "security@test.com"
+    assert client.post(f"{API}/{entry['id']}/in", json={"kms_manual": 114500}, headers=guard).status_code == 400   # already in
+    page = client.get(API, headers=guard).json()
+    assert page["cards"]["out_now"] == 0 and page["cards"]["out_today"] == 1 and page["cards"]["in_today"] == 1
+    assert page["cards"]["run_today"] == 65 and page["entries"][0]["id"] == entry["id"]
+    # the cab and the driver are free again
+    free = client.get(f"{API}/lookups", headers=guard).json()
+    assert len(free["cabs"]) == 2 and len(free["drivers"]) == 2
+
+
+def test_the_moment_s_tracker_reading_is_written_beside_the_guard_s(client):
+    with SessionLocal() as db:
+        db.add(EeeTaxiVehicleState(vehicle_no="HR55AX1890", odometer=114340.6, soc=62, can_at=datetime.utcnow() - timedelta(minutes=5)))
+        db.add(EeeTaxiVehicleState(vehicle_no="DL52GD5215", odometer=50000.0, soc=80, can_at=datetime.utcnow() - timedelta(hours=5)))
+        db.commit()
+    guard = _guard(client)
+    cabs = {c["vehicle_no"]: c for c in client.get(f"{API}/lookups", headers=guard).json()["cabs"]}
+    assert (cabs["HR55AX1890"]["kms"], cabs["HR55AX1890"]["soc"]) == (114340.6, 62)
+    assert (cabs["DL52GD5215"]["kms"], cabs["DL52GD5215"]["soc"]) == (None, None)       # five hours old: not the moment's
+    entry = _out(client, guard).json()
+    assert (entry["kms_out"], entry["soc_out"], entry["kms_out_manual"]) == (114340.6, 62, 114345)
+
+
+def test_photos_are_kept_a_side_each_and_replaced_by_the_same_side_again(client):
+    guard = _guard(client)
+    entry = _out(client, guard).json()
+    url = f"{API}/{entry['id']}/photos"
+    assert client.post(f"{url}/in/front", files={"file": ("f.jpg", _photo(), "image/jpeg")}, headers=guard).status_code == 400   # not in yet
+    assert client.post(f"{url}/out/roof", files={"file": ("f.jpg", _photo(), "image/jpeg")}, headers=guard).status_code == 400   # no such side
+    first = client.post(f"{url}/out/front", files={"file": ("front.jpg", _photo(), "image/jpeg")}, headers=guard)
+    assert first.status_code == 200, first.text
+    file_id = first.json()["photos"]["out"]["front"]["id"]
+    small = client.get(f"{url}/{file_id}/thumb", headers=guard)
+    assert small.status_code == 200 and small.headers["content-type"].startswith("image/")
+    again = client.post(f"{url}/out/front", files={"file": ("front2.jpg", _photo(), "image/jpeg")}, headers=guard).json()
+    assert again["photos"]["out"]["front"]["id"] != file_id
+    with SessionLocal() as db:
+        assert db.query(EeeTaxiGateFile).filter(EeeTaxiGateFile.entry_id == entry["id"]).count() == 1
+    assert client.get(f"{url}/{file_id}/thumb", headers=guard).status_code == 404     # the old one is gone
+
+
+def test_the_guard_takes_out_and_brings_in_but_a_correction_and_a_removal_need_more(client):
+    guard, admin = _guard(client), _headers(client, "gateadmin@test.com", role=UserRole.ADMIN)
+    entry = _out(client, guard).json()
+    refused = client.put(f"{API}/{entry['id']}", json={"kms_out_manual": 114350}, headers=guard)
+    assert refused.status_code == 403 and "change" in refused.json()["detail"]
+    assert client.delete(f"{API}/{entry['id']}", headers=guard).status_code == 403
+    fixed = client.put(f"{API}/{entry['id']}", json={"kms_out_manual": 114350, "checks_out": {"fastag": False}}, headers=admin)
+    assert fixed.status_code == 200 and fixed.json()["kms_out_manual"] == 114350 and fixed.json()["missing_out"] == ["Fastag"]
+    assert client.delete(f"{API}/{entry['id']}", headers=admin).status_code == 204
+    assert client.get(API, headers=guard).json()["entries"] == []
+
+
+def test_appsheet_rows_are_loaded_once_and_brought_up_to_date(client):
+    out_at = now_ist() - timedelta(hours=3)
+    row = {"source_id": "7a8fa88a", "vehicle_no": "HR55AX1890", "driver_key": "EEEDVK0528", "driver_id": "EEED/VK/0528",
+           "driver_name": "BOBY", "status": "out", "out_at": out_at, "out_by": "security@eeetaxi.com", "in_at": None, "in_by": None,
+           "kms_out": None, "kms_out_manual": 114345.0, "soc_out": None, "soc_out_manual": 99, "kms_in": None, "kms_in_manual": None,
+           "soc_in": None, "soc_in_manual": None, "checks_out": gate.checklist({"sanitizer": False}), "checks_in": {},
+           "remarks_out": "213", "remarks_in": ""}
+    with SessionLocal() as db:
+        assert gate.import_rows(db, [row]) == {"added": 1, "updated": 0, "same": 0, "left_alone": 0}
+        db.commit()
+        assert gate.import_rows(db, [row]) == {"added": 0, "updated": 0, "same": 1, "left_alone": 0}
+        back = dict(row, status="in", in_at=out_at + timedelta(hours=2), in_by="security@eeetaxi.com", kms_in_manual=114400.0,
+                    checks_in=gate.checklist({}))
+        assert gate.import_rows(db, [back])["updated"] == 1
+        db.commit()
+    guard = _guard(client)
+    page = client.get(API, headers=guard).json()
+    loaded = page["entries"][0]
+    assert (loaded["status"], loaded["appsheet_photos"], loaded["run_kms"], loaded["missing_out"]) == ("in", True, 55, ["Sanitizer"])
+    # a loaded entry still OUT holds its cab and driver like one made here
+    with SessionLocal() as db:
+        gate.import_rows(db, [dict(row, source_id="11bb1354", vehicle_no="DL52GD5215", driver_key="EEEDVK0101",
+                                   driver_id="EEED/VK/0101", driver_name="NILESH WALIA")])
+        db.commit()
+    free = client.get(f"{API}/lookups", headers=guard).json()
+    assert [c["vehicle_no"] for c in free["cabs"]] == ["HR55AX1890"] and [d["name"] for d in free["drivers"]] == ["BOBY"]
