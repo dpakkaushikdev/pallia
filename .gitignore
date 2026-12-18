@@ -44,3 +44,7 @@ signing_helper/*.spec
 android/keystore/
 *.apk
 *.aab
+
+# TMS UI review screenshots (local reference, not source)
+docs/tms-review/*.png
+docs/tms-review/*.txt
