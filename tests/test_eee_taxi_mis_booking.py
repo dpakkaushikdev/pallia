@@ -340,6 +340,31 @@ def test_a_half_filled_close_is_saved_and_stays_open(client, headers):
     assert (saved.json()["status"], saved.json()["total_kms"], saved.json()["missing"]) == ("Open", "91", ["Trip Fare"])
 
 
+def test_correcting_a_pickup_time_onto_another_trips_time_is_refused_then_allowed(client, headers):
+    """The user, 18 Dec 2026: a time typed PM for AM could not be corrected, and the refusal read as if it meant
+    the trip being edited. It now names the other trip, and Save anyway sends allow_duplicate."""
+    route = "99/19314493"
+    first = client.post(ENDPOINT, json=_booked(date="2026-12-17", company_name="Dalmia", route_no=route,
+                                               guest_name="Guest Early", pickup_time="01:15",
+                                               vehicle_model="Tigor"), headers=headers)
+    assert first.status_code == 201, first.text
+    wrong = client.post(ENDPOINT, json=_booked(date="2026-12-17", company_name="Dalmia", route_no=route,
+                                               guest_name="Guest Late", pickup_time="13:15",
+                                               vehicle_model="Tigor"), headers=headers).json()
+    fixed = dict(_fields(wrong), pickup_time="01:15")
+    refused = client.put(f"{ENDPOINT}/{wrong['id']}", json=fixed, headers=headers)
+    assert refused.status_code == 409
+    detail = refused.json()["detail"]
+    assert detail.startswith("Another trip is already entered")    # the page keys Save anyway off this
+    assert "01:15" in detail and "Guest Early" in detail           # it names the other trip, not this one
+    saved = client.put(f"{ENDPOINT}/{wrong['id']}?allow_duplicate=true", json=fixed, headers=headers)
+    assert saved.status_code == 200 and saved.json()["pickup_time"] == "01:15"
+    # A new booking is still refused outright: only an edit offers the way round.
+    again = client.post(ENDPOINT, json=_booked(date="2026-12-17", company_name="Dalmia", route_no=route,
+                                               pickup_time="01:15", vehicle_model="Tigor"), headers=headers)
+    assert again.status_code == 409
+
+
 def _signed_in(client, admin, email, rights):
     """An EEE-Taxi user with the given rights by page, signed in."""
     client.post("/api/auth/register", headers=admin, json={

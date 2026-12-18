@@ -3515,7 +3515,7 @@
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_faces.js?v=20261210-1"></script>
 <script src="/static/eee_driver_pick.js?v=20261215-2"></script>
-<script src="/static/eee_mis.js?v=20261218-3"></script>
+<script src="/static/eee_mis.js?v=20261218-4"></script>
 <script src="/static/eee_capgemini.js?v=20261208-1"></script>
 <script src="/static/eee_dalmia.js?v=20261210-1"></script>
 <script src="/static/eee_decathlon.js?v=20261210-1"></script>
@@ -3630,7 +3630,9 @@ async function api(path, opts = {}) {
   if (!res.ok) {
     const detail = body && body.detail;
     const msg = Array.isArray(detail) ? detail.map(d => d.msg).join("; ") : detail;
-    throw new Error(msg || res.statusText);
+    const error = new Error(msg || res.statusText);
+    error.status = res.status;   // callers that offer a way round a refusal need to know which one it was
+    throw error;
   }
   return body;
 }
@@ -6941,7 +6943,7 @@ function rcDiff(before, after) {
 }
 
 // Small modal helper: fields = [{id,label,type}], returns {values} or null on cancel.
-function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", onOk }) {
+function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", onOk, onCancel }) {
   const wrap = document.createElement("div");
   wrap.className = "modal-backdrop";
   wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" style="max-width:520px;">
@@ -6969,10 +6971,11 @@ function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", o
     try { await onOk(values); close(); }
     catch (e) { err.textContent = e.message; okBtn.disabled = false; }
   };
-  wrap.querySelector("[data-cancel]").onclick = close;
+  const cancel = () => { close(); if (onCancel) onCancel(); };
+  wrap.querySelector("[data-cancel]").onclick = cancel;
   okBtn.onclick = submit;
   wrap.addEventListener("keydown", e => {
-    if (e.key === "Escape") close();
+    if (e.key === "Escape") cancel();
     if (e.key === "Enter" && e.target.tagName === "INPUT") submit();
   });
   const first = wrap.querySelector("input") || okBtn;

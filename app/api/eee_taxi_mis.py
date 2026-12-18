@@ -148,9 +148,17 @@ def _closer(user: User) -> str:
     return user.full_name or user.email
 
 
+DUPLICATE = "Another trip is already entered"   # eee_mis.js offers Save anyway on an edit when it sees this
+
+
 def _already_entered(conflict: EeeTaxiMisTrip) -> HTTPException:
-    return HTTPException(409, f"This trip is already in the MIS: {conflict.company_name} route "
-                              f"{conflict.route_no} on {conflict.trip_date:%d/%m/%Y}.")
+    """Names the other trip — its time, guest, driver and cab — so it is not read as the trip being edited."""
+    data = conflict.data or {}
+    at = data.get("pickup_time") or "no pick-up time"
+    who = " · ".join(part for part in (data.get("guest_name"), data.get("driver_name"), data.get("cab_no")) if part)
+    return HTTPException(409, f"{DUPLICATE} for {conflict.company_name} route {conflict.route_no} on "
+                              f"{conflict.trip_date:%d/%m/%Y} at {at}" + (f" ({who})" if who else "") +
+                              ". The same client, route, date and pick-up time count as one trip entered twice.")
 
 
 def _one_day_each(db: Session, trip: MisTrip, exclude_id: str | None = None) -> None:
@@ -481,7 +489,8 @@ def create(body: dict = Body(...), pipeline: bool = False,
 
 
 @router.put("/{trip_id}")
-def update(trip_id: str, body: dict = Body(...), user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def update(trip_id: str, body: dict = Body(...), allow_duplicate: bool = False,
+           user: User = Depends(_eee_user), db: Session = Depends(get_db)):
     row = db.get(EeeTaxiMisTrip, trip_id)
     if row is None:
         raise HTTPException(404, "Trip not found. It may have been deleted.")
@@ -500,8 +509,10 @@ def update(trip_id: str, body: dict = Body(...), user: User = Depends(_eee_user)
     # A closed duty is not reopened by emptying one of its closing fields (the user, 8 Dec 2026).
     if not was_open and trip.status == "Open":
         raise HTTPException(422, "This duty is closed: " + ", ".join(trip.missing) + " cannot be left empty.")
+    # Correcting a trip (a pick-up time typed PM for AM, say) can land it on another row's time. The person is
+    # looking at both trips, so the page offers Save anyway and sends it back with allow_duplicate (18 Dec 2026).
     conflict = find_duplicate(db, trip, exclude_id=trip_id)
-    if conflict:
+    if conflict and not allow_duplicate:
         raise _already_entered(conflict)
     _one_day_each(db, trip, exclude_id=trip_id)
     store_trip(row, trip, user.email)

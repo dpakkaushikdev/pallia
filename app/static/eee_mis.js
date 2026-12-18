@@ -76,6 +76,15 @@ const MIS_SHEET_COLS = [{ key: "status", name: "Status" },
   ...MIS_SHEET.map(([key, name, kind]) => ({ key, name, number: kind === "num", dates: kind === "date", text: kind === "date" ? misDmy : undefined })),
   { key: "check", name: "Check" }];
 const MIS_CLIENT_DELAY = 250;   // ticks in the Client box reach the server after a short pause
+// The server's refusal when the same client, route, date and pick-up time are already on another trip
+// (DUPLICATE in app/api/eee_taxi_mis.py). On an edit the page offers to save it anyway.
+const MIS_DUPLICATE = "Another trip is already entered";
+function misAskAnyway(message) {
+  return new Promise(resolve => rcModal({
+    title: "Save anyway?", sub: message + " Save this one as well only if the two are really different trips.",
+    okText: "Save anyway", onOk: () => resolve(true), onCancel: () => resolve(false),
+  }));
+}
 
 // ── small helpers ──
 function misMessage(text, ok = false) {
@@ -1348,6 +1357,18 @@ function misContext(t) {
     <div><span class="meta">Drop:</span> <b>${rcEsc(t.drop_location || "–")}</b>${t.drop_zone ? ` <span class="meta">(${rcEsc(t.drop_zone)})</span>` : ""}</div>
     <div class="meta">${rcEsc([t.driver_name, t.cab_no, t.dispatcher_name && "booked by " + t.dispatcher_name].filter(Boolean).join(" · "))}</div></div>`;
 }
+// The pipeline is the bookings still to come, so a trip dated before today is not offered it (the user,
+// 18 Dec 2026: editing yesterday's open trip showed "Save & add to pipeline", which means nothing there).
+// A trip already in the pipeline always keeps the button that takes it out, whatever its date.
+function misPipelineButton(base, isNew, closing) {
+  if (closing || (base.status === "Closed" && !base.in_pipeline)) return "";
+  const out = !!base.in_pipeline;
+  if (!out && (base.date || misIstToday()) < misIstToday()) return "";
+  const label = out ? "Save &amp; remove from pipeline" : isNew ? "Add to pipeline" : "Save &amp; add to pipeline";
+  const title = `Saves the trip in the MIS and ${out ? "stops showing it" : "also shows it"} in the Pipeline view`
+    + (out ? "" : ". The cab and driver can be assigned later");
+  return `<button type="button" class="btn secondary" data-pipe title="${title}">${label}</button>`;
+}
 function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
   if (!trip && mode !== "new") return;
   const isNew = mode === "new", closing = mode === "close";
@@ -1378,7 +1399,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
         ${isNew ? '<button type="button" class="btn secondary" data-again>Save &amp; add another</button>' : ""}
         ${closing ? '<button type="button" class="btn secondary" data-next>Save &amp; next open</button>' : ""}
         <button type="submit" class="btn">Save <kbd>Ctrl+Enter</kbd></button>
-        ${closing || (base.status === "Closed" && !base.in_pipeline) ? "" : `<button type="button" class="btn secondary" data-pipe title="Saves the trip in the MIS and ${base.in_pipeline ? "stops showing it" : "also shows it"} in the Pipeline view${base.in_pipeline ? "" : ". The cab and driver can be assigned later"}">${base.in_pipeline ? "Save &amp; remove from pipeline" : isNew ? "Add to pipeline" : "Save &amp; add to pipeline"}</button>`}
+        ${misPipelineButton(base, isNew, closing)}
       </div>
     </form>`;
   document.body.appendChild(wrap);
@@ -1429,9 +1450,24 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     }
     err.textContent = "";
     form.querySelectorAll("button").forEach(b => { b.disabled = true; });
+    const send = anyway => api("/api/eee-taxi/mis" + (isNew ? (toPipeline ? "?pipeline=true" : "")
+        : "/" + encodeURIComponent(base.id) + (anyway ? "?allow_duplicate=true" : "")),
+      { method: isNew ? "POST" : "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     try {
-      await api("/api/eee-taxi/mis" + (isNew ? (toPipeline ? "?pipeline=true" : "") : "/" + encodeURIComponent(base.id)),
-        { method: isNew ? "POST" : "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      try {
+        await send(false);
+      } catch (clash) {
+        // Correcting a trip can land it on another row's pick-up time (the user, 18 Dec 2026: a time typed PM for
+        // AM). The person has both in front of them, so they decide; a new booking is still refused outright.
+        if (isNew || clash.status !== 409 || !clash.message.startsWith(MIS_DUPLICATE)) throw clash;
+        if (!await misAskAnyway(clash.message)) {
+          form.querySelectorAll("button").forEach(b => { b.disabled = false; });
+          err.className = "text-err";
+          err.textContent = clash.message;
+          return;
+        }
+        await send(true);
+      }
       if (toPipeline && !isNew) await misPost("/pipeline", { ids: [base.id], in_pipeline: !base.in_pipeline });
       const order = _mis.trips.map(t => t.id), at = order.indexOf(base.id);
       await misReload();
