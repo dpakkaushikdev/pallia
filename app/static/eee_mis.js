@@ -59,13 +59,16 @@ let _mis = { trips: [], total: 0, sum: {}, groups: [], lookups: null, selected: 
 // Excel-like filter and sort on every column (the user, 10 Dec 2026), done by the server since the list comes a
 // page at a time. Desk columns, in the order of the desk table; the sheet's are its own columns.
 // key is the column the server filters by; the location columns filter by their zone.
+// Status comes first, as in the Full sheet (the user, 18 Dec 2026): the desk has 18 columns and the table scrolls
+// sideways, so a Status column in the middle was never on screen — only the pinned Close duty button was.
 const MIS_DESK_COLS = [
+  { key: "status", name: "Status" },
   { key: "date", name: "Date", dates: true, text: misDay }, { key: "pickup_time", name: "Time" },
   { key: "driver_name", name: "Driver name / ID", head: "Driver name / ID" },
   { key: "department", name: "Department" }, { key: "cab_no", name: "Cab No" }, { key: "route_no", name: "DS no/Route No" },
   { key: "company_name", name: "Company" }, { key: "guest_name", name: "Client name" },
   { key: "pickup_zone", name: "Pickup zone", head: "Pickup location" }, { key: "drop_zone", name: "Drop zone", head: "Drop location" },
-  { key: "status", name: "Status" }, { key: "drop_time", name: "Drop" },
+  { key: "drop_time", name: "Drop" },
   { key: "total_kms", name: "Kms", number: true }, { key: "fare", name: "Fare", number: true, money: true }, { key: "check", name: "Check" },
 ];
 const MIS_SHEET_COLS = [{ key: "status", name: "Status" },
@@ -505,6 +508,7 @@ function misDeskRow(t, sr) {
   const place = (address, zone) => `<div class="mis-leg"><span class="mis-place" title="${rcEsc(address)}">${rcEsc(address || "–")}</span>${zone ? `<span class="mis-zone">${rcEsc(zone)}</span>` : ""}</div>`;
   const today = _mis.view === "pipeline" && t.date === misIstToday() ? "Today, " : "";
   return `<tr data-id="${rcEsc(t.id)}" class="${t.issues.length ? "mis-flag" : ""}"><td class="num mis-sr">${sr}</td>${misPick(t)}
+    ${misStatusCell(t)}
     <td>${rcEsc(today + misDay(t.date))}</td><td class="mis-time">${rcEsc(t.pickup_time || "–")}</td>
     <td>${t.driver_name || !t.in_pipeline ? misDriverNameCell(t, t.driver_name || "–") : misToAssign("driver")}<div class="meta">${rcEsc(t.driver_id || (t.hired ? "Hired" : ""))}</div></td>
     <td>${rcEsc(t.department || "–")}</td>
@@ -512,7 +516,6 @@ function misDeskRow(t, sr) {
     <td><b>${rcEsc(t.company_name)}</b>${t.company_other ? `<div class="meta">${rcEsc(t.company_other)}</div>` : ""}</td>
     <td><div class="cut" title="${rcEsc(t.guest_name)}">${rcEsc(t.guest_name || (MIS_PLATFORMS.includes(t.company_name) ? (t.no_of_trips ? `${t.no_of_trips} trips in the day` : "The day's total") : "–"))}</div></td>
     <td>${place(t.pickup_address, t.pickup_zone)}</td><td>${place(t.drop_location, t.drop_zone)}</td>
-    ${misStatusCell(t)}
     <td class="mis-time">${rcEsc(t.drop_time)}<div class="meta">${rcEsc(t.trip_duration && t.drop_time ? t.trip_duration + " h" : "")}</div></td>
     <td class="num">${rcEsc(t.total_kms)}</td><td class="num">${t.trip_fare ? misMoney(misFare(t)) : ""}${misNum(t.cash_to_receive) ? `<div class="meta">To collect ${misMoney(t.cash_to_receive)}</div>` : ""}</td>${misCheckCell(t)}
     <td class="mis-act">${_mis.view === "pipeline" ? `<button class="btn secondary sm" data-unpipe="${rcEsc(t.id)}" title="The trip stays in the MIS">Remove from pipeline</button>`
