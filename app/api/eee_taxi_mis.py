@@ -24,8 +24,8 @@ from app.services.capgemini_rates import (
     CAPGEMINI, CapgeminiRates, capgemini_rate_response, get_capgemini_rates, save_capgemini_rates,
 )
 from app.services.dalmia_rates import (
-    DALMIA, LOCATIONS as DALMIA_LOCATIONS, VEHICLES as DALMIA_VEHICLES, ZONE_LIST as DALMIA_ZONES, ZONE_LOCATIONS,
-    DalmiaRates, dalmia_rate_response, save_dalmia_rates,
+    DALMIA, DalmiaRates, dalmia_rate_response, get_dalmia_rates, save_dalmia_rates,
+    set_lists as set_dalmia_lists, zone_list as dalmia_zone_list,
 )
 from app.services.decathlon_rates import (
     AUTO_BANDS, CLASSES as DECATHLON_CLASSES, DecathlonRates, decathlon_rate_response, get_decathlon_rates,
@@ -61,10 +61,13 @@ _eee_user = require_permission("eee_taxi")
 
 
 def _load_clients(db: Session = Depends(get_db)) -> None:
-    """Every MIS request starts with the current client list and Decathlon's stores, both kept in the database
-    (each server instance has its own memory of them)."""
+    """Every MIS request starts with the lists the masters hold — the clients, Decathlon's stores and Dalmia's vehicle
+    types and locations — because the trip's own validators have no database session (each server instance has its
+    own memory of them)."""
     set_added_companies([name for (name,) in db.query(EeeTaxiMisClient.name).order_by(EeeTaxiMisClient.created_at)])
     set_decathlon_stores(get_decathlon_rates(db).stores)
+    dalmia = get_dalmia_rates(db)
+    set_dalmia_lists([v.name for v in dalmia.vehicles], [p.location for p in dalmia.airport])
 
 
 router = APIRouter(prefix="/api/eee-taxi/mis", tags=["eee-taxi"], dependencies=[Depends(_load_clients)])
@@ -249,6 +252,7 @@ def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
     """Choices for the trip form: drivers (with today's clock-in from Truein), cabs and companies."""
     sync_if_stale(db)
     today, photos = attendance_today(db), photo_ids(db)
+    _dalmia_card = get_dalmia_rates(db)
     return {
         # photo: the id of the driver's photo in HR -> Driver Hiring, shown beside his name in the Driver Name list.
         "drivers": [{"name": d.name, "truein_id": d.truein_id, "mobile": d.mobile,
@@ -260,12 +264,14 @@ def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
         # A client whose rate card names its own places gets them as its zone list (the user, 17 Dec 2026: "drop down
         # should always reference the masters"): Dalmia's Airport and ten locations. The others keep the MIS zones,
         # which their cards already price by.
-        "zones_by_client": {DALMIA: list(DALMIA_ZONES)},
+        "zones_by_client": {DALMIA: list(dalmia_zone_list())},
         "capgemini_rates": get_capgemini_rates(db).model_dump(mode="json"),
         "rate_packages": package_choices(db),
         # Model Name: a hired cab's is chosen from the card's vehicle types, an own cab's is its make in the master.
-        "dalmia": {"vehicles": list(DALMIA_VEHICLES), "locations": list(DALMIA_LOCATIONS), "cab_models": cab_models(db),
-                   "zone_locations": ZONE_LOCATIONS},
+        # Every list is the card's own: a vehicle type, a location or a package is added on Masters, Dalmia rates.
+        "dalmia": {"vehicles": [v.name for v in _dalmia_card.vehicles],
+                   "locations": [p.location for p in _dalmia_card.airport], "cab_models": cab_models(db),
+                   "zone_locations": {p.location: p.location for p in _dalmia_card.airport}},
         # Decathlon: Sedan or SUV (an own cab's from the master), and the stores a duty starts from (Hub Out).
         "decathlon": {"vehicles": list(DECATHLON_CLASSES), "cab_models": cab_models(db, DECATHLON),
                       "stores": list(get_decathlon_rates(db).stores), "auto_package": {"bands": AUTO_BANDS}},

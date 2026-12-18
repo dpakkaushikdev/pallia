@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.services import dalmia_rates as dal
 from app.services import decathlon_rates as dec
-from app.services.dalmia_rates import DALMIA, DalmiaRates, DalmiaVehicle, get_dalmia_rates, vehicle_type
+from app.services.dalmia_rates import DALMIA, DalmiaRates, get_dalmia_rates
 from app.services.decathlon_rates import DECATHLON, DecathlonRates, get_decathlon_rates
 from app.services.ey_csv import duration_minutes
 from app.services.eee_taxi_rates import RateCard, get_rate_card
@@ -74,10 +74,8 @@ def package_choices(db: Session) -> dict[str, list[dict]]:
               {"fare": pwc.large_fare, "label": f"{pwc.large_hours} hrs / {pwc.large_kms} km"}],
         EY: [{"fare": p.fare, "label": f"{p.hours} hrs / {p.kms} km"} for p in ey.packages],
         # By vehicle: Tigor and Citroen share 900 for 4/40, so the form shows the trip's own vehicle's packages.
-        DALMIA: [{"fare": int(fare), "label": f"{hours} hrs / {kms} km", "vehicle": v.name}
-                 for v in dalmia.vehicles if v.has_rental
-                 for fare, hours, kms in ((v.rental_small, dalmia.small_hours, dalmia.small_kms),
-                                          (v.rental_large, dalmia.large_hours, dalmia.large_kms))],
+        DALMIA: [{"fare": int(package.fares[v.name]), "label": package.label, "vehicle": v.name}
+                 for v in dalmia.vehicles for package in dalmia.rental_packages(v.name)],
         DECATHLON: [{"fare": int(fare), "label": f"{hours} hrs / {kms} km", "vehicle": name, "kms": kms}
                     for name in dec.CLASSES for hours, kms, fare in decathlon.package_fares(name)],
     }
@@ -123,20 +121,13 @@ def _ey(trip, rates: EyRateCard) -> MisQuote:
                     fare.km_charge, fare.time_charge, fare.night)
 
 
-def _dalmia_card(pwc: RateCard, rates: DalmiaRates, vehicle: DalmiaVehicle) -> RateCard:
-    """PWC's card and rules with the vehicle's Dalmia fares (the user, 10 Dec 2026: the same 4/40 to 8/80 switch)."""
-    return replace(pwc, small_fare=int(vehicle.rental_small), small_hours=rates.small_hours, small_kms=rates.small_kms,
-                   large_fare=int(vehicle.rental_large), large_hours=rates.large_hours, large_kms=rates.large_kms,
-                   extra_km_rate=vehicle.extra_km_rate, extra_hour_rate=vehicle.extra_hour_rate, night_charge=ZERO,
-                   routes=(), zone_areas=())
-
-
 def _dalmia(trip, pwc: RateCard, rates: DalmiaRates) -> MisQuote:
+    """Priced wholly from the Dalmia card: its packages, their own upgrade thresholds and its night window."""
     name = trip.vehicle_model
     if not name:
         return MisQuote(None, "Needs the Model Name of the cab (an own cab's comes from the vehicle master's make).")
     if trip.trip_type == P2P:
-        if "Airport" not in (trip.pickup_zone, trip.drop_zone):
+        if dal.AIRPORT not in (trip.pickup_zone, trip.drop_zone):
             return MisQuote(None, "Dalmia's P2P rates are airport transfers: a trip with no Airport end is typed by hand.")
         if not trip.dalmia_location:
             return MisQuote(None, "Choose the Dalmia location of the end that is not the Airport.")
@@ -145,23 +136,29 @@ def _dalmia(trip, pwc: RateCard, rates: DalmiaRates) -> MisQuote:
             return MisQuote(None, f"No Dalmia airport fare for {name} from {trip.dalmia_location}: type the fare.")
         return MisQuote(fare, f"Dalmia airport transfer, {trip.dalmia_location}, {name}")
     vehicle = rates.vehicle(name)
-    if vehicle is None or not vehicle.has_rental:
+    if vehicle is None or not rates.rental_packages(name):
         return MisQuote(None, f"No Dalmia rental rate for {name}: type the fare.")
-    card = _dalmia_card(pwc, rates, vehicle)
-    inputs = _rental_inputs(trip, card.small_fare)
-    if isinstance(inputs, str):
-        return MisQuote(None, inputs)
-    result = calculate_rental_fare(_row(trip, *inputs, "rental"), card)
-    hours, kms = card.package_base(result.effective_package)
+    if vehicle.extra_km_rate is None or vehicle.extra_hour_rate is None:
+        return MisQuote(None, f"{name} has no extra km or extra hour rate on the Dalmia card: type the fare.")
+    kms = _number(trip.total_kms)
+    if kms is None or not trip.trip_duration or not trip.pickup_time or not trip.drop_time:
+        return MisQuote(None, "Needs Pick up Time, Drop Time, Trip End Date and Total kms.")
+    minutes = duration_minutes(trip.trip_duration)
+    kms_floor = int(kms)
+    # The trip starts on the smallest package and moves up while it passes a package's own upgrade minutes or kms.
+    package = rates.package_reached(name, minutes, kms_floor)
+    base = Decimal(package.fares[name])
+    extra_km = Decimal(max(0, kms_floor - package.kms)) * vehicle.extra_km_rate
     # Dalmia's extra time is by the minute at the hour rate / 60 (the user, 10 Dec 2026: 1 h 10 min on a Tigor is
-    # 150 + 10 x 2.50 = 175), not PWC's rounding to whole hours. The package and extra km are PWC's working.
-    extra_time = (Decimal(result.excess_minutes) * vehicle.extra_hour_rate / 60).quantize(Decimal("0.01"), ROUND_HALF_UP)
-    # The night charge is on the pick-up or the drop time falling in 11 pm to 5 am, not on the run between them
+    # 150 + 10 x 2.50 = 175), not PWC's rounding to whole hours.
+    over = max(0, minutes - package.hours * 60)
+    extra_time = (Decimal(over) * vehicle.extra_hour_rate / 60).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    # The night charge is on the pick-up or the drop time falling in the card's window, not on the run between them
     # (the user, 18 Dec 2026: "pickup or drop anyone lying in this range"). Rentals only; an airport transfer has none.
-    night = (rates.night_charge or ZERO) if dal.at_night(_clock(trip.pickup_time)) or dal.at_night(_clock(trip.drop_time)) else ZERO
-    fare = Decimal(result.effective_package) + result.extra_km_charge + extra_time + night
-    note = f"Dalmia {name} rental {hours} hrs / {kms} km" + (" with night charge" if night else "")
-    return MisQuote(fare, note, str(result.effective_package), result.extra_km_charge, extra_time, night)
+    at_night = rates.at_night(_clock(trip.pickup_time)) or rates.at_night(_clock(trip.drop_time))
+    night = (rates.night_charge or ZERO) if at_night else ZERO
+    note = f"Dalmia {name} rental {package.label}" + (" with night charge" if night else "")
+    return MisQuote(base + extra_km + extra_time + night, note, str(int(base)), extra_km, extra_time, night)
 
 
 def _decathlon(trip, rates: DecathlonRates) -> MisQuote:
@@ -201,20 +198,20 @@ def rental_package_fares(db: Session, company: str) -> frozenset[int]:
     return get_rate_card(db).rental_packages if company == PWC else get_ey_rates(db).rental_packages
 
 
-MODEL_OF_MAKE = {DALMIA: vehicle_type, DECATHLON: dec.own_cab_class}
+MODEL_CLIENTS = (DALMIA, DECATHLON)
 
 
 def cab_models(db: Session, company: str = DALMIA) -> dict[str, str]:
     """The client's Model Name of every cab of the vehicle master that has one: Dalmia 'HR55ZZ0001' -> 'Tigor',
-    Decathlon -> 'Sedan'."""
-    model_of = MODEL_OF_MAKE[company]
+    Decathlon -> 'Sedan'. Dalmia's comes from the Makes keywords on its card, so a new model is a row there."""
+    model_of = get_dalmia_rates(db).vehicle_for_make if company == DALMIA else dec.own_cab_class
     return {normalize_vehicle_no(plate): kind for plate, make in vehicle_make_map(db).items() if (kind := model_of(make))}
 
 
 def with_cab_model(db: Session, trip):
     """An own cab on a Dalmia or Decathlon trip is priced as its make in the vehicle master, whatever was sent; a hired
     one keeps the Model Name the dispatcher chose."""
-    if trip.company_name not in MODEL_OF_MAKE or trip.hired:
+    if trip.company_name not in MODEL_CLIENTS or trip.hired:
         return trip
     return trip.model_copy(update={"vehicle_model": cab_models(db, trip.company_name).get(trip.cab_no, "")})
 

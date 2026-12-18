@@ -2704,20 +2704,28 @@
           </div>
         </div>
         <div id="dlMsg" class="hidden" style="margin-bottom:16px;"></div>
-        <div class="card"><div class="card-title">Dalmia spot rental</div>
-          <p class="meta">A Dalmia trip with Trip Type Rental starts on the smaller package and moves to the larger one as a PWC rental does (the PWC rate card's upgrade time and kms and its rounding of the extra hour). The night charge is added once when the <b>Pick up Time or the Drop Time</b> falls in 11 pm to 5 am; it is the same for every vehicle, and 0 turns it off. An airport transfer takes no night charge. The vehicle type is the cab's make in the vehicle master, or the Model Name chosen for a hired cab. A vehicle with no fares (Non EV) is typed by hand. Outstation figures are kept here for later: an outstation fare is typed by hand for now.</p>
-          <div class="mis-grid" style="max-width:720px;margin-bottom:14px;">
-            <label>Smaller package hours<input type="number" id="dl_small_hours" min="1" step="1" disabled></label>
-            <label>Smaller package kms<input type="number" id="dl_small_kms" min="1" step="1" disabled></label>
-            <label>Larger package hours<input type="number" id="dl_large_hours" min="1" step="1" disabled></label>
-            <label>Larger package kms<input type="number" id="dl_large_kms" min="1" step="1" disabled></label>
-            <label>Night charge 11pm to 5am (Rs)<input type="number" id="dl_night_charge" min="0" step="any" disabled></label>
+        <div class="card"><div class="card-title">Night charge</div>
+          <p class="meta">Added once to a <b>rental</b> when the <b>Pick up Time or the Drop Time</b> falls in the window — the two ends, not the run between them. The window's start counts and its end does not, so with 23:00 to 05:00 a drop at 23:00 is night and a pick-up at 05:00 is not. It is the same for every vehicle; 0 turns it off. An airport transfer takes no night charge.</p>
+          <div class="mis-grid" style="max-width:720px;">
+            <label>Night charge (Rs)<input type="number" id="dl_night_charge" min="0" step="any" disabled></label>
+            <label>Night from<input type="time" id="dl_night_from" disabled></label>
+            <label>Night to<input type="time" id="dl_night_to" disabled></label>
           </div>
-          <div style="overflow-x:auto;"><table class="data-table"><thead><tr id="dlRentalHead"></tr></thead><tbody id="dlRental"></tbody></table></div>
+        </div>
+        <div class="card"><div class="card-title">Dalmia vehicle types</div>
+          <p class="meta">A new model is a row here, not a code change. <b>Makes in the vehicle master</b> are the words a cab's make must contain to be priced as this type ("TIGOR" matches TIGOR-EV); separate several with commas and leave it empty for a type only hired cabs use. A type with no package fare (Non EV) is typed by hand. Outstation figures are kept for later: an outstation fare is typed by hand for now.</p>
+          <div style="overflow-x:auto;"><table class="data-table"><thead><tr id="dlVehicleHead"></tr></thead><tbody id="dlVehicles"></tbody></table></div>
+          <button class="btn secondary sm hidden" id="dlAddVehicle" onclick="dlAdd('vehicles')" style="margin-top:10px;">Add vehicle type</button>
+        </div>
+        <div class="card"><div class="card-title">Dalmia spot rental packages</div>
+          <p class="meta">A trip starts on the smallest package and moves up to the next one when it runs <b>that long or that far</b> — each row carries its own two figures, so adding a package needs no code. The package reached is billed with the vehicle's extra km rate beyond its kms, and extra time by the minute at the hour rate / 60. A blank fare means that vehicle has no such package and the fare is typed by hand.</p>
+          <div style="overflow-x:auto;"><table class="data-table"><thead><tr id="dlPackageHead"></tr></thead><tbody id="dlPackages"></tbody></table></div>
+          <button class="btn secondary sm hidden" id="dlAddPackage" onclick="dlAdd('packages')" style="margin-top:10px;">Add package</button>
         </div>
         <div class="card"><div class="card-title">Dalmia airport transfer</div>
-          <p class="meta">A Dalmia trip with Trip Type P2P and the Airport at one end is billed the fare of its Dalmia location (the other end) and vehicle type. The location is filled from the zone when the zone names one; a Delhi trip is given North, East, South, West or Central Delhi by hand. A blank fare is typed by hand.</p>
+          <p class="meta">A Dalmia trip with Trip Type P2P and the Airport at one end is billed the fare of its location (the other end) and vehicle type. <b>These locations are the Pickup and Drop Zone list of every Dalmia trip</b>, so adding one here offers it on the trip form at once. A blank fare is typed by hand.</p>
           <div style="overflow-x:auto;"><table class="data-table"><thead><tr id="dlAirportHead"></tr></thead><tbody id="dlAirport"></tbody></table></div>
+          <button class="btn secondary sm hidden" id="dlAddLocation" onclick="dlAdd('airport')" style="margin-top:10px;">Add location</button>
         </div>
       </section>
       <section id="mstDecathlon" class="hidden">
@@ -3518,7 +3526,7 @@
 <script src="/static/eee_driver_pick.js?v=20261215-2"></script>
 <script src="/static/eee_mis.js?v=20261218-4"></script>
 <script src="/static/eee_capgemini.js?v=20261208-1"></script>
-<script src="/static/eee_dalmia.js?v=20261218-1"></script>
+<script src="/static/eee_dalmia.js?v=20261218-2"></script>
 <script src="/static/eee_decathlon.js?v=20261210-1"></script>
 <script src="/static/eee_hr_filter.js?v=20261210-1"></script>
 <script src="/static/eee_hr.js?v=20261209-5"></script>
