@@ -252,6 +252,7 @@ function hrRow(row) {
     : `<span class="hr-sub">${salaried ? "of " + row.hours_due + " to work" : ""}</span>`;
   return `<tr class="${row.notes.length ? "hr-flag" : ""}">
     <td><b>${hrEsc(row.name)}</b><span class="hr-sub">${hrEsc(row.truein_id)}${row.status === "Deactive" ? " · left" : ""}</span></td>
+    <td>${row.mobile ? hrEsc(row.mobile) : "–"}</td>
     <td>${hrEsc(row.group)}<span class="hr-sub">${hrEsc(row.department)}${row.gender === "F" ? " · Female" : ""}</span></td>
     <td>${row.shift_hours} hours<span class="hr-sub">${hrEsc(row.shift || "No shift in Truein")}</span></td>
     <td class="num"><b>${row.present_days}</b> of ${row.days_in_range}<span class="hr-sub">${row.target_days} days to work</span></td>

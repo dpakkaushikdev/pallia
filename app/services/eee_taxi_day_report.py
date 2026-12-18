@@ -167,6 +167,26 @@ def _totals(report: dict) -> dict:
             "avg_trips_per_driver": len(corporate) / len(executed) if executed else 0, "clients": clients}
 
 
+# The colours of the team's own sheet, on the EPH column: 250 and over green, 200 to 249 yellow, under 200 red.
+EPH_GOOD, EPH_FAIR = 250, 200
+
+
+def _colour_eph(sheet, column: str) -> None:
+    """Conditional formatting, so the colours follow the figures when the hours are corrected in the file."""
+    from openpyxl.formatting.rule import CellIsRule
+    from openpyxl.styles import Font, PatternFill
+
+    if sheet.max_row < 2:
+        return
+    span = f"{column}2:{column}{sheet.max_row}"
+    bands = ((f"greaterThanOrEqual", [str(EPH_GOOD)], "C6EFCE", "006100"),
+             ("between", [str(EPH_FAIR), str(EPH_GOOD - 1)], "FFEB9C", "9C6500"),
+             ("lessThan", [str(EPH_FAIR)], "FFC7CE", "9C0006"))
+    for operator, formula, fill, ink in bands:
+        sheet.conditional_formatting.add(span, CellIsRule(operator=operator, formula=formula,
+                                                          fill=PatternFill("solid", bgColor=fill), font=Font(color=ink)))
+
+
 def day_workbook(report: dict) -> bytes:
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
@@ -199,30 +219,43 @@ def day_workbook(report: dict) -> bytes:
     for index in range(1, 8):
         summary.column_dimensions[get_column_letter(index)].width = 22
 
+    # The Drivers sheet is the ops team's own Daily Driver Revenue sheet, column for column (the user, 18 Dec 2026):
+    # the platforms' hours beside their earnings, the working hours added up, EPH as a live formula and its colours.
     people = book.create_sheet("Drivers")
-    head(people, ["Driver", "Truein ID", "Team", "Shift", "Present (Truein)", "Corp trips", "Corp revenue", "Uber", "Rapido",
-                  "Total revenue", "Corp hours", "Truein hours", "Earnings an hour"])
+    head(people, ["Driver", "Truein ID", "Mobile", "Team", "Shift", "Present (Truein)", "Corp trips", "Corp revenue",
+                  "Corp hours", "Uber", "Uber hours", "Rapido", "Rapido hours", "Total working hours", "Truein hours",
+                  "Total revenue", "EPH"])
+    blank = {"corp": 0, "corp_rev": 0.0, "uber": 0.0, "uber_hours": 0.0, "rapido": 0.0, "rapido_hours": 0.0, "hours": 0.0}
     by_driver: dict[str, dict] = {}
     for t in report["trips"]:
         if not t["driver_key"]:
             continue
-        line = by_driver.setdefault(t["driver_key"], {"corp": 0, "corp_rev": 0.0, "uber": 0.0, "rapido": 0.0, "hours": 0.0})
+        line = by_driver.setdefault(t["driver_key"], dict(blank))
         if t["platform"]:
-            line["uber" if t["company"] == "Uber" else "rapido"] += t["fare"]
+            which = "uber" if t["company"] == "Uber" else "rapido"
+            line[which] += t["fare"]
+            line[which + "_hours"] += t["online_hours"]      # hours online (Rapido: login time), from the MIS row
         else:
             line["corp"] += 1
             line["corp_rev"] += t["fare"]
             line["hours"] += t["hours"]
     for d in report["drivers"]:
-        line = by_driver.get(d["key"], {"corp": 0, "corp_rev": 0.0, "uber": 0.0, "rapido": 0.0, "hours": 0.0})
+        line = by_driver.get(d["key"], dict(blank))
         revenue = line["corp_rev"] + line["uber"] + line["rapido"]
-        base = d["truein_hours"] or line["hours"]
-        people.append([d["name"], d["id"] if d["in_master"] else "", d["team"], d["shift"],
+        working = line["hours"] + line["uber_hours"] + line["rapido_hours"]
+        at = people.max_row + 1
+        # EPH is the team's own formula: the day's revenue over the Truein hours less the two-hour break
+        # (=M11/(L11-2) on their sheet). It stays a formula so the hours can be corrected in the file.
+        eph = f"=IF(O{at}>2,P{at}/(O{at}-2),\"\")"
+        people.append([d["name"], d["id"] if d["in_master"] else "", d["mobile"], d["team"], d["shift"],
                        "" if d["present"] is None else ("Yes" if d["present"] else "No"),
-                       line["corp"], round(line["corp_rev"], 2), round(line["uber"], 2), round(line["rapido"], 2), round(revenue, 2),
-                       round(line["hours"], 2), round(d["truein_hours"], 2), round(revenue / base, 2) if base else ""])
-    for index in range(1, 14):
-        people.column_dimensions[get_column_letter(index)].width = 18
+                       line["corp"], round(line["corp_rev"], 2), round(line["hours"], 2),
+                       round(line["uber"], 2), round(line["uber_hours"], 2),
+                       round(line["rapido"], 2), round(line["rapido_hours"], 2),
+                       round(working, 2), round(d["truein_hours"], 2), round(revenue, 2), eph])
+    _colour_eph(people, "Q")
+    for index in range(1, 18):
+        people.column_dimensions[get_column_letter(index)].width = 16
     people.freeze_panes = "A2"
 
     sheet = book.create_sheet("Trips")

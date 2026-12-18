@@ -18,6 +18,8 @@ function hrNoteKind(note) {
 // values: what the column can be filtered by (a row can have several). order: what it is sorted by.
 const HR_COLUMNS = [
   { key: "name", name: "Driver", values: row => [row.name] },
+  // The driver master's mobile, beside the name and the Truein ID (the user, 18 Dec 2026).
+  { key: "mobile", name: "Mobile", values: row => [row.mobile || HR_BLANK] },
   { key: "group", name: "Group", values: row => [row.group] },
   { key: "shift", name: "Hours", values: row => [`${row.shift_hours} hours`], order: row => row.shift_hours },
   { key: "present", name: "Days present", head: "Days<br>present", number: true, values: row => [row.present_days] },

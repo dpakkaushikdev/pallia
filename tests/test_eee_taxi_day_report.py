@@ -141,10 +141,25 @@ def test_the_excel_has_the_summary_the_drivers_and_the_trips(client, headers):
     assert summary["E4"].value == 3 and summary["F4"].value == 3                     # present in Truein; ran a corporate trip (rental included)
     clients = {row[0]: row for row in summary.iter_rows(min_row=7, values_only=True) if row[0]}
     assert clients["B2C"][1] == 3 and clients["B2C"][2] == 2300 and clients["Uber"][1] == 4
-    drivers = {row[0]: row for row in book["Drivers"].iter_rows(min_row=2, values_only=True)}
-    assert drivers["ETS DRIVER"][5] == 2 and drivers["ETS DRIVER"][7] == 1500 and drivers["ETS DRIVER"][9] == 3300
-    assert drivers["ETS DRIVER"][11] == 10.5 and drivers["ETS DRIVER"][12] == round(3300 / 10.5, 2)
-    assert drivers["PRESENT IDLE"][5] == 0 and drivers["PRESENT IDLE"][4] == "Yes"
+    # The Drivers sheet is the team's own Daily Driver Revenue sheet (the user, 18 Dec 2026).
+    people = book["Drivers"]
+    heads = [cell.value for cell in people[1]]
+    assert heads == ["Driver", "Truein ID", "Mobile", "Team", "Shift", "Present (Truein)", "Corp trips", "Corp revenue",
+                     "Corp hours", "Uber", "Uber hours", "Rapido", "Rapido hours", "Total working hours",
+                     "Truein hours", "Total revenue", "EPH"]
+    drivers = {row[0]: dict(zip(heads, row)) for row in people.iter_rows(min_row=2, values_only=True)}
+    ets = drivers["ETS DRIVER"]
+    assert (ets["Corp trips"], ets["Corp revenue"], ets["Uber"], ets["Total revenue"]) == (2, 1800, 1500, 3300)
+    # Uber's hours online come from the MIS row's Driver Hours; the working hours are the corporate ones plus them.
+    assert ets["Uber hours"] == 6 and ets["Total working hours"] == round(ets["Corp hours"] + 6, 2)
+    assert ets["Truein hours"] == 10.5
+    # EPH is the team's formula, revenue over the Truein hours less the two-hour break, so it stays live in the file.
+    assert ets["EPH"] == '=IF(O2>2,P2/(O2-2),"")'
+    assert drivers["PRESENT IDLE"]["Corp trips"] == 0 and drivers["PRESENT IDLE"]["Present (Truein)"] == "Yes"
+    # Its colours: 250 and over green, 200 to 249 yellow, under 200 red.
+    rules = people.conditional_formatting["Q2:Q" + str(people.max_row)]
+    assert [(r.operator, r.formula) for r in rules] == [
+        ("greaterThanOrEqual", ["250"]), ("between", ["200", "249"]), ("lessThan", ["200"])]
     assert book["Trips"].max_row == 6
 
 

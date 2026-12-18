@@ -87,7 +87,7 @@ NOT_KNOWN = "Not known"   # what it rests on (the challan register, the MIS) cou
 WHOLE_MONTH = (FULL_MONTH_NEEDED, 0, "Decided on the whole month")
 
 EXCEL_COLUMNS = [
-    ("name", "Name"), ("truein_id", "Truein ID"), ("group", "Group"), ("department", "Department"),
+    ("name", "Name"), ("truein_id", "Truein ID"), ("mobile", "Mobile"), ("group", "Group"), ("department", "Department"),
     ("gender", "Gender"), ("shift", "Shift"), ("shift_hours", "Hours (Truein category)"), ("date_of_joining", "Date of joining"),
     ("status", "Status"), ("days_in_range", "Days in the dates"), ("present_days", "Days present"),
     ("absent_days", "Days absent"), ("worked_hours", "Hours worked"), ("target_days", "Days to work in the month"),
@@ -443,6 +443,8 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
     target = month_days - offs
     row = {
         "truein_id": truein_id, "name": driver.name if driver else str(attendance.get("name") or ""),
+        # The driver master's mobile, in a column of its own (the user, 18 Dec 2026).
+        "mobile": (driver.mobile if driver else str(attendance.get("mobile") or "")) or "",
         "group": group, "department": department, "no_salary": no_salary, "pay_kind": kind,
         "mis_trips": earned_in_mis.get("trips", 0) if revenue is not None else None,
         "trip_fare": _tidy(round(earned_in_mis.get("fare", 0.0), 2)) if revenue is not None else None, "revenue_share": None, "share_percent": None,
