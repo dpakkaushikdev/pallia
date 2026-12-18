@@ -33,6 +33,7 @@ from app.services.eee_taxi_drivers import get_driver_rows
 from app.services.eee_taxi_mis_query import IST_OFFSET, fare_by_driver, ist_today
 from app.services.eee_taxi_punches import missed_punch_outs
 from app.services.eee_taxi_salary import XLSX_MEDIA_TYPE, salary_sheet, salary_workbook
+from app.utils.clock import utcnow
 
 router = APIRouter(prefix="/api/eee-taxi/hr", tags=["eee-taxi"])
 # Salaries are not for everyone who bills EEE-Taxi trips: the HR page has its own tick on the Users page.
@@ -55,7 +56,7 @@ def _missed(start: date, end: date, today: date) -> dict[str, list[dict]] | None
     except truein.TrueinError as exc:
         logger.warning("Truein punch log not read for {} to {}: {}", start, end, exc)
         return None
-    return missed_punch_outs(punches, start, end, datetime.utcnow() + IST_OFFSET)
+    return missed_punch_outs(punches, start, end, utcnow() + IST_OFFSET)
 
 
 def _revenue(db: Session, start: date, end: date) -> dict[str, dict] | None:
@@ -179,7 +180,7 @@ def submit_salary(month: str = Form(...), proof: UploadFile = File(...), user: U
         raise HTTPException(409, "This month's salary cannot be submitted now. Get the data again.")
     name = "".join(ch for ch in (proof.filename or "").replace("\\", "/").split("/")[-1] if ord(ch) >= 32).strip()
     stem = name.rsplit(".", 1)[0] if "." in name else name
-    record = EeeTaxiSalaryMonth(id=uuid.uuid4().hex, month=month, submitted_by=user.email, submitted_at=datetime.utcnow(),
+    record = EeeTaxiSalaryMonth(id=uuid.uuid4().hex, month=month, submitted_by=user.email, submitted_at=utcnow(),
                                 proof_name=(stem or f"salary-payment-{month}")[:200] + suffix, proof_type=content_type)
     store_proof(record, "salary", data, content_type, suffix)
     debited, settled, to_recover = salary_months.submit(db, record, sheet)
@@ -321,5 +322,5 @@ def attendance(month: str = Query(), _: User = Depends(_hr_user), db: Session = 
         except truein.TrueinError as exc:
             raise HTTPException(502, f"Attendance could not be read from Truein. {exc}") from exc
         punches = log.result()
-    register = attendance_register(daily, punches, drivers, start, today, datetime.utcnow() + IST_OFFSET)
+    register = attendance_register(daily, punches, drivers, start, today, utcnow() + IST_OFFSET)
     return {**register, "truein_url": _dashboard_url()}

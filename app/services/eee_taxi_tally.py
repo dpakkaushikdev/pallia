@@ -19,10 +19,9 @@ from sqlalchemy.orm import Session
 from app.models import EeeTaxiBatch, EeeTaxiInvoice, EeeTaxiInvoiceStatus
 from app.services import file_store
 from app.services.eee_taxi_files import invoice_file_keys
-from app.services.eee_taxi_clients import UnknownClientError, is_local, lookup_client
+from app.services.eee_taxi_clients import UnknownClientError
 from app.services.eee_taxi_cost_centres import get_cost_centre_state, normalize_vehicle_no
 from app.services.eee_taxi_csv import EeeTaxiRow
-from app.services.eee_taxi_pdf import compute_tax
 from app.services.eee_taxi_pipeline import batch_rates, batch_rows
 from app.services.eee_taxi_rates import RateCard
 from app.services.eee_taxi_rental_calc import calculate_rental_fare
@@ -31,6 +30,7 @@ from app.services.eee_taxi_profiles import row_client, row_is_local, row_tax
 from app.services.ey_fares import fare_description
 from app.services.eee_taxi_client_master import restore_client_master
 from app.services.eee_taxi_vehicles import vehicle_make_map, vehicle_display_name
+from app.utils.clock import utcnow
 
 _TOLERANCE = Decimal("0.01")
 _PWC_RENTAL_INCLUDED_LINE = "G TO G KM (MAX=20 KM)) & HRS (1 HRS) INCLUDED"
@@ -247,7 +247,7 @@ def delete_invoice(db: Session, invoice_id: str) -> EeeTaxiInvoice:
 
 
 def mark_exported(db: Session, invoice_ids: list[str], when: Optional[datetime] = None) -> None:
-    when = when or datetime.utcnow()
+    when = when or utcnow()
     db.query(EeeTaxiInvoice).filter(EeeTaxiInvoice.id.in_(invoice_ids)).update(
         {EeeTaxiInvoice.tally_exported_at: when}, synchronize_session=False
     )

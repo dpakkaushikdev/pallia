@@ -19,6 +19,7 @@ from app.models import EeeTaxiDebitCreditType, EeeTaxiDriverEntry
 from app.services.eee_taxi_files import thumb_version
 from app.services.eee_taxi_drivers import DriverRow
 from app.services.eee_taxi_mis import id_key
+from app.utils.clock import utcnow
 
 DEBIT, CREDIT = "Debit", "Credit"
 FIXED, NOT_FIXED = "Fixed", "Not Fixed"
@@ -209,7 +210,7 @@ def save_type(db: Session, code: str | None, data: TypeIn, editor: str) -> EeeTa
     row.amount_type, row.sub_type, row.name, row.active = data.amount_type, data.sub_type, data.name, data.active
     row.amount = data.amount if data.sub_type == FIXED else None
     row.affects_quality = data.affects_quality and data.amount_type == DEBIT   # a credit costs nobody an incentive
-    row.updated_by, row.updated_at = editor, datetime.utcnow()
+    row.updated_by, row.updated_at = editor, utcnow()
     return row
 
 
@@ -220,7 +221,7 @@ def drivers_by_id(drivers: list[DriverRow]) -> dict[str, DriverRow]:
 
 
 def now_ist() -> datetime:
-    return (datetime.utcnow() + IST).replace(microsecond=0)
+    return (utcnow() + IST).replace(microsecond=0)
 
 
 def _amount_for(row: EeeTaxiDriverEntry, data: EntryIn, line: EeeTaxiDebitCreditType | None, same_reason: bool,
@@ -307,7 +308,7 @@ def apply(row: EeeTaxiDriverEntry, data: EntryIn, drivers: dict[str, DriverRow],
     row.section, row.debit_month = (section, data.debit_month) if own else (None, None)
     clock = row.entry_at.time() if row.entry_at else now_ist().time()
     row.entry_at = datetime.combine(data.entry_date, clock)
-    row.updated_by, row.updated_at = editor, datetime.utcnow()
+    row.updated_by, row.updated_at = editor, utcnow()
 
 
 def _stamp(when: datetime | None) -> str:
@@ -423,7 +424,7 @@ def entries_by_driver(db: Session, month: str) -> dict[str, list[dict]]:
 def mark_settled(db: Session, entry_ids: list[str], submission_id: str, editor: str, how: str = ON_SALARY) -> int:
     """The entries a submitted salary dealt with: ON_SALARY, taken from or paid to the driver (Debited, Credited);
     TO_RECOVER, the driver had no pay on the sheet, so they are still to be recovered from him."""
-    now = datetime.utcnow()
+    now = utcnow()
     rows = db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.id.in_(entry_ids)).all() if entry_ids else []
     for row in rows:
         row.settled_in, row.settled_as, row.updated_by, row.updated_at = submission_id, how, editor, now
@@ -432,7 +433,7 @@ def mark_settled(db: Session, entry_ids: list[str], submission_id: str, editor: 
 
 def undo_settled(db: Session, submission_id: str, editor: str) -> int:
     """A reopened salary gives its entries back: not debited, not credited, until the month is submitted again."""
-    now = datetime.utcnow()
+    now = utcnow()
     rows = db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.settled_in == submission_id).all()
     for row in rows:
         row.settled_in, row.settled_as, row.updated_by, row.updated_at = None, None, editor, now
@@ -450,7 +451,7 @@ def import_rows(db: Session, found: list[dict], loader: str, source: str = "apps
     for values in found:
         row = known.get(values["source_id"])
         if row is None:
-            row = EeeTaxiDriverEntry(**values, source=source, created_by=loader, updated_by=loader, updated_at=datetime.utcnow())
+            row = EeeTaxiDriverEntry(**values, source=source, created_by=loader, updated_by=loader, updated_at=utcnow())
             db.add(row)
             known[row.source_id] = row   # the same ID twice in one workbook: the later row updates the first
             added += 1
@@ -459,7 +460,7 @@ def import_rows(db: Session, found: list[dict], loader: str, source: str = "apps
         elif any(getattr(row, field) != value for field, value in values.items()):
             for field, value in values.items():
                 setattr(row, field, value)
-            row.updated_at = datetime.utcnow()
+            row.updated_at = utcnow()
             updated += 1
         else:
             same += 1

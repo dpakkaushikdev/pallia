@@ -1,6 +1,6 @@
 """MIS -> Day report (the user, 18 Dec 2026): one day in full, as the dispatcher's morning report."""
 import io
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,7 +11,7 @@ from app.main import app
 from app.models import EeeTaxiDriverMaster, EeeTaxiMisTrip, EeeTaxiVehicleMaster, User, UserRole
 from app.services import truein
 from app.services.auth import get_password_hash
-from app.services.eee_taxi_day_report import day_report, hours_number, shift_of, team_of
+from app.services.eee_taxi_day_report import hours_number, shift_of, team_of
 from app.services.eee_taxi_drivers import DriverRow
 from app.services.eee_taxi_mis_query import ist_today
 

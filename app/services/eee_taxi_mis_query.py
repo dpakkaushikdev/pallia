@@ -12,7 +12,7 @@ Fare is in, names no cab, and stands for as many trips as its No of Trips says.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 from sqlalchemy import Numeric, String, and_, case, cast, extract, false, func, literal, not_, or_, true, tuple_
 from sqlalchemy.orm import Session
@@ -25,6 +25,7 @@ from app.services.eee_taxi_mis import (
     MasterIndex, id_key,
 )
 from app.services.eee_taxi_mis_zones import PLATFORMS
+from app.utils.clock import utcnow
 
 VIEWS = ("all", "open", "closed", "fix", "pipeline")
 GROUP_KEYS = ("company_name", "date", "dispatcher_name", "driver_name", "cab_no", "pickup_zone")
@@ -61,7 +62,7 @@ class TripFilter:
 
 
 def ist_today() -> date:
-    return (datetime.utcnow() + IST_OFFSET).date()
+    return (utcnow() + IST_OFFSET).date()
 
 
 def field(key: str) -> ColumnElement:

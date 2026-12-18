@@ -24,6 +24,7 @@ from app.models import ExternalApiEvent, PalliaVehicleMaster, User
 from app.api.eee_taxi_rates import check_edit_password
 from app.services.auth import require_any_permission, require_permission
 from app.services.eee_taxi_rates import get_edit_password_hash
+from app.utils.clock import utcnow
 
 router = APIRouter(prefix="/api/pallia", tags=["pallia-verification"])
 pallia_user = require_any_permission(["billing", "tracking", "accounts", "others"])
@@ -196,7 +197,7 @@ def save_vehicle_master(body: VehicleMasterIn, user: User = Depends(pallia_user)
         db.add(stored)
     stored.vehicles = body.vehicles
     stored.updated_by = user.email
-    stored.updated_at = datetime.utcnow()
+    stored.updated_at = utcnow()
     db.commit()
     return read_vehicle_master(user, db)
 
@@ -295,7 +296,7 @@ def save_pallia_api_rates(body: PalliaApiRatesUpdateIn, user: User = Depends(pal
         db.add(stored)
     stored.api_rates = body.rates.model_dump()
     stored.api_rates_updated_by = user.email
-    stored.api_rates_updated_at = datetime.utcnow()
+    stored.api_rates_updated_at = utcnow()
     db.commit()
     return _api_rates_response(db)
 

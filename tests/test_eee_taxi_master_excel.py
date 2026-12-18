@@ -78,7 +78,7 @@ def test_vehicle_master_downloads_in_the_columns_the_import_reads(client, header
     assert response.headers["content-disposition"].startswith('attachment; filename="Vehicle_Master_')
     header, row = _rows(response.content)
     assert header == ("Vehicle Number Plate", "Availability", "Pollution Expiry", "Make", "Regn Date", "Chassis no.",
-                      "Engine no.")
+                      "Engine no.", "Fitness Exp", "Insurance Exp", "Tax Expiry", "Dispatcher", "Customer")
     assert row[:4] == ("HR55AX3523", "Available", "01/02/2027", "TIGOR-EV")
     # Saved as CSV, the download goes straight back in through Import vehicle CSV.
     as_csv = "\n".join(",".join(value or "" for value in line) for line in (header, row)).encode()

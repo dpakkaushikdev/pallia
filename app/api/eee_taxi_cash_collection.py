@@ -19,6 +19,7 @@ from app.services.eee_taxi_cash_collection import (
 from app.services.eee_taxi_files import THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_keys, proof_thumb, store_proof
 from app.services.eee_taxi_notifications import notify
 from app.services.file_store import FileStoreError
+from app.utils.clock import utcnow
 
 router = APIRouter(prefix="/api/eee-taxi/cash-collections", tags=["eee-taxi"])
 _eee_user = require_permission("eee_taxi")
@@ -107,7 +108,7 @@ def list_collections(month: str = "", date_from: date | None = None, date_to: da
     files = _files(db, [row.id for row in rows])
     first = db.query(EeeTaxiCashCollection.collected_at).order_by(EeeTaxiCashCollection.collected_at).first()
     return {"rows": [row_response(row, files.get(row.id, []), drivers) for row in rows], "lookups": lookups(db, drivers),
-            "first_year": first[0].year if first else datetime.utcnow().year}
+            "first_year": first[0].year if first else utcnow().year}
 
 
 @router.post("", status_code=201)

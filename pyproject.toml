@@ -1,0 +1,18 @@
+[tool.ruff]
+line-length = 200
+target-version = "py312"
+extend-exclude = ["build", "data", "logs", "android", "app/api/_dormant", "app/services/_dormant", "app/workers/_dormant"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+# The code is written in long lines on purpose (E501); the rest are style choices the code already makes.
+ignore = ["E501", "E701", "E702", "E731", "E741"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest fixtures imported into a test module are its tests' parameters, not redefinitions.
+"tests/*" = ["F811"]
+"tests/test_token_certificate.py" = ["E402"]   # the skip for a missing USB library must come before the imports
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:randomly"

@@ -5,12 +5,11 @@ when storage is off. The expiry dates themselves are on the master's row (``eee_
 document here is the paper's copy."""
 from __future__ import annotations
 
-from datetime import datetime
-
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiVehicleDoc as Doc
 from app.services.eee_taxi_files import proof_keys
+from app.utils.clock import utcnow
 
 # kind, what it is called, whether a cab without it counts as missing a paper, AppSheet's column (for the loader).
 DOCS = (
@@ -68,7 +67,7 @@ def add(db: Session, vehicle_no: str, kind: str, editor: str, source_name: str |
         raise ValueError(f"{DOC_NAMES[kind]} is already on {vehicle_no}. Use Replace to put another in its place.")
     if there >= MAX_OTHER:
         raise ValueError(f"A cab holds at most {MAX_OTHER} other documents.")
-    doc = Doc(vehicle_no=vehicle_no, kind=kind, created_by=editor[:120], source_name=source_name, created_at=datetime.utcnow())
+    doc = Doc(vehicle_no=vehicle_no, kind=kind, created_by=editor[:120], source_name=source_name, created_at=utcnow())
     db.add(doc)
     db.flush()
     return doc
@@ -78,7 +77,7 @@ def replace(db: Session, old: Doc, editor: str) -> tuple[Doc, list[str]]:
     """A fresh row in an old document's place (a new id, so nothing cached for the old file is shown for the new).
     Returns the row and the storage keys of the old file, to delete once the change is committed."""
     stale = proof_keys(old)
-    doc = Doc(vehicle_no=old.vehicle_no, kind=old.kind, created_by=editor[:120], created_at=datetime.utcnow())
+    doc = Doc(vehicle_no=old.vehicle_no, kind=old.kind, created_by=editor[:120], created_at=utcnow())
     db.delete(old)
     db.flush()    # the old one goes first: one document a kind
     db.add(doc)

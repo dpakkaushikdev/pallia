@@ -21,7 +21,7 @@ from app.services import eee_taxi_notifications as notes
 from app.services import truein
 from app.services.eee_taxi_assets import ISSUE, _items, doc_response
 from app.services.eee_taxi_cash_collection import row_response as collection_response
-from app.services.eee_taxi_driver_entries import CASH, CASH_LINES, OPEN, RECOVERABLE, SETTLED, drivers_by_id, row_response as entry_response, status_of
+from app.services.eee_taxi_driver_entries import CASH, CASH_LINES, OPEN, RECOVERABLE, drivers_by_id, row_response as entry_response, status_of
 from app.services.eee_taxi_driver_sync import IST_OFFSET, attendance_today
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_hiring import photo_ids
@@ -31,6 +31,7 @@ from app.services.eee_taxi_punches import missed_punch_outs, punch_days
 from app.services.eee_taxi_rental import record_of, summary as rental_summary
 from app.services.eee_taxi_salary import EXCEL_COLUMNS as COLUMNS, _hours_worked, salary_sheet
 from app.services.eee_taxi_salary_months import SUBMITTED
+from app.utils.clock import utcnow
 
 MAX_ROWS = 500
 # The slip shows the sheet's columns a driver should read, in the sheet's order; the notes for HR are left out.
@@ -123,7 +124,7 @@ def attendance(db: Session, driver: DriverRow) -> dict:
     except truein.TrueinError as exc:
         logger.warning("Truein not read for the driver's home of {}: {}", driver.truein_id, exc)
         return {"available": False, "reason": "Truein did not answer just now. Pull down to try again.", "months": []}
-    now = datetime.utcnow() + IST_OFFSET
+    now = utcnow() + IST_OFFSET
     missed = missed_punch_outs(punches, last_start, today, now).get(key, [])
     days = punch_days(punches, last_start, today, now).get(key, {})
     return {"available": True, "reason": "", "months": [

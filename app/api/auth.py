@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from datetime import datetime
-
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -13,6 +11,7 @@ from app.models import EeeTaxiUserGroup
 from app.services import eee_rights, eee_user_groups
 from app.schemas import TokenOut, UserCreateIn, UserLoginIn, UserOut, UserUpdateIn, ALL_MODULES
 from app.services.auth import (
+    AccountLocked,
     authenticate_user,
     create_access_token,
     get_current_active_user,
@@ -21,6 +20,7 @@ from app.services.auth import (
     require_admin,
     verify_password,
 )
+from app.utils.clock import utcnow
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 PALLIA_MODULES = {"billing", "tracking", "accounts", "others", "api_dashboard"}
@@ -121,11 +121,15 @@ def register_user(
 
 @router.post("/login", response_model=TokenOut)
 def login_user(body: UserLoginIn, db: Session = Depends(get_db)) -> TokenOut:
-    user = authenticate_user(db, body.email, body.password)
+    try:
+        user = authenticate_user(db, body.email, body.password)
+    except AccountLocked as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc),
+                            headers={"Retry-After": str(exc.minutes * 60)}) from None
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
     access_token = create_access_token(data={"sub": user.email})
-    user.last_login = datetime.utcnow()
+    user.last_login = utcnow()
     db.commit()
     return TokenOut(access_token=access_token)
 
@@ -151,7 +155,7 @@ def change_my_password(body: PasswordChangeIn, current_user: User = Depends(get_
     current_user.hashed_password = get_password_hash(_checked_password(body.new_password))
     if current_user.driver_id:
         current_user.driver_password = body.new_password   # a driver's password stays readable by an admin (the user, 15 Dec 2026)
-    current_user.updated_at = datetime.utcnow()
+    current_user.updated_at = utcnow()
     db.commit()
 
 
@@ -203,7 +207,7 @@ def update_user(
         user.hashed_password = get_password_hash(_checked_password(body.password))
         if user.driver_id:
             user.driver_password = body.password   # a driver's password stays readable by an admin (the user, 15 Dec 2026)
-    user.updated_at = datetime.utcnow()
+    user.updated_at = utcnow()
     db.commit()
     db.refresh(user)
     return _out(user, db)

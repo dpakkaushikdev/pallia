@@ -37,6 +37,7 @@ from app.services.eee_taxi_hiring import photo_ids
 from app.services.eee_taxi_mis import id_key
 from app.services.eee_taxi_vehicles import get_vehicle_rows
 from app.services.truein import is_configured
+from app.utils.clock import utcnow
 
 OUT, IN = "out", "in"
 PHASES = (OUT, IN)
@@ -95,7 +96,7 @@ def checklist(given: dict | None) -> dict[str, bool]:
 def reading(db: Session, vehicle_no: str, now: datetime | None = None) -> tuple[float | None, int | None]:
     """The tracker's odometer and charge of the moment, from the fleet store; None when it has not reported lately."""
     state = db.get(State, vehicle_no)
-    now = now or datetime.utcnow()
+    now = now or utcnow()
     if state is None or state.can_at is None or now - state.can_at > FRESH:
         return None, None
     return state.odometer, state.soc
@@ -123,7 +124,7 @@ def lookups(db: Session) -> dict:
     else:
         note = "Truein is not connected: every active driver is listed."
     faces = photo_ids(db)
-    now = datetime.utcnow()
+    now = utcnow()
     drivers = []
     for driver in _drivers(db):
         key = id_key(driver.truein_id)

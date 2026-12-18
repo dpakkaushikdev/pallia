@@ -23,7 +23,6 @@ MongoDB 3, Capgemini 4).
 from __future__ import annotations
 
 import re
-from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Optional
 
@@ -35,6 +34,7 @@ from pydantic import ValidationError
 
 from app.models import EeeTaxiRateCard
 from app.services.eee_taxi_rates import get_edit_password_hash
+from app.utils.clock import utcnow
 
 DALMIA = "Dalmia"
 DALMIA_RATE_ID = 5
@@ -318,5 +318,5 @@ def save_dalmia_rates(db: Session, rates: DalmiaRates, editor: str) -> None:
         db.add(row)
     row.rates = rates.model_dump(mode="json")
     row.updated_by = editor
-    row.updated_at = datetime.utcnow()
+    row.updated_at = utcnow()
     db.commit()

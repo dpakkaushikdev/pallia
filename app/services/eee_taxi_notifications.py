@@ -6,12 +6,11 @@ opening the list marks them seen. In-app only: no e-mail or SMS (not asked for).
 """
 from __future__ import annotations
 
-from datetime import datetime
-
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiNotification as Note
 from app.services.eee_taxi_mis import id_key
+from app.utils.clock import utcnow
 
 KINDS = {"cash_collection": "Cash collection", "debit": "Debit", "credit": "Credit", "asset": "Kit issued", "salary": "Salary slip",
          "expense": "Expense to clear", "expense_decision": "Expense cleared"}
@@ -47,7 +46,7 @@ def mark_seen(db: Session, driver_key: str) -> int:
     """Every unseen note of the driver is seen now. The caller commits."""
     notes = db.query(Note).filter(Note.driver_key == driver_key, Note.seen_at.is_(None)).all()
     for note in notes:
-        note.seen_at = datetime.utcnow()
+        note.seen_at = utcnow()
     return len(notes)
 
 
@@ -81,5 +80,5 @@ def mark_seen_user(db: Session, user_id: str) -> int:
     """Every unseen note of the user is seen now. The caller commits."""
     found = db.query(Note).filter(Note.user_id == user_id, Note.seen_at.is_(None)).all()
     for note in found:
-        note.seen_at = datetime.utcnow()
+        note.seen_at = utcnow()
     return len(found)

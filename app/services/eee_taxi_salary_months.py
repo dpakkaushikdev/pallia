@@ -8,13 +8,12 @@ kept for the record as "reopened" and its challans and entries are given back.
 """
 from __future__ import annotations
 
-from datetime import datetime
-
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiSalaryMonth
 from app.services.eee_taxi_challans import mark_debited, undo_debited
 from app.services.eee_taxi_driver_entries import TO_RECOVER, mark_settled, undo_settled
+from app.utils.clock import utcnow
 
 SUBMITTED, REOPENED = "submitted", "reopened"
 
@@ -69,5 +68,5 @@ def submit(db: Session, record: EeeTaxiSalaryMonth, sheet: dict) -> tuple[int, i
 
 def reopen(db: Session, record: EeeTaxiSalaryMonth, reason: str, admin: str) -> tuple[int, int]:
     """Reopen a submitted month (the caller commits). Returns how many challans and entries were given back."""
-    record.status, record.reopened_by, record.reopened_at, record.reopen_reason = REOPENED, admin, datetime.utcnow(), reason
+    record.status, record.reopened_by, record.reopened_at, record.reopen_reason = REOPENED, admin, utcnow(), reason
     return undo_debited(db, record.id, admin), undo_settled(db, record.id, admin)

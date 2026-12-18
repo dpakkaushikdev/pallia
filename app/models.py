@@ -24,6 +24,7 @@ from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, Float, ForeignKey, I
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.utils.clock import utcnow
 
 
 def _new_id() -> str:
@@ -55,9 +56,9 @@ class Invoice(Base):
     pdf_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+        DateTime, default=utcnow, onupdate=utcnow
     )
 
     lrs: Mapped[list["LR"]] = relationship(
@@ -115,10 +116,13 @@ class User(Base):
     # password, don't hide from admin"). An account with a driver_id opens the driver's own pages only.
     driver_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     driver_password: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Wrong passwords in a row and the lock they earn (18 Dec 2026): LOCK_AFTER of them lock the account for LOCK_MINUTES.
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0, nullable=False, server_default="0")
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+        DateTime, default=utcnow, onupdate=utcnow
     )
 
     api_events: Mapped[list["ApiUsageEvent"]] = relationship(back_populates="user")
@@ -143,7 +147,7 @@ class ApiUsageEvent(Base):
     path: Mapped[str] = mapped_column(String(256), nullable=False)
     method: Mapped[str] = mapped_column(String(10), nullable=False)
     status_code: Mapped[int] = mapped_column(Integer, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
     user: Mapped[User | None] = relationship(back_populates="api_events")
 
@@ -164,7 +168,7 @@ class ExternalApiEvent(Base):
     charge_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     lr_id: Mapped[str | None] = mapped_column(ForeignKey("lrs.id", ondelete="SET NULL"), nullable=True, index=True)
     invoice_id: Mapped[str | None] = mapped_column(ForeignKey("invoices.id", ondelete="SET NULL"), nullable=True, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
 
 # ---------- LR ----------
@@ -209,9 +213,9 @@ class LR(Base):
     confirmed_fields: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+        DateTime, default=utcnow, onupdate=utcnow
     )
 
     invoice: Mapped[Invoice] = relationship(back_populates="lrs")
@@ -270,7 +274,7 @@ class EeeTaxiBatch(Base):
     card_fare_rows: Mapped[list | None] = mapped_column(JSON, nullable=True, deferred=True, deferred_group="inputs")
     rates_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True, deferred=True, deferred_group="inputs")
     client_master_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True, deferred=True, deferred_group="inputs")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
     invoices: Mapped[list["EeeTaxiInvoice"]] = relationship(
         back_populates="batch",
@@ -329,7 +333,7 @@ class EeeTaxiInvoice(Base):
     # "generating" long after this was cut off mid-request and is put back.
     generating_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
     batch: Mapped[EeeTaxiBatch] = relationship(back_populates="invoices")
 
@@ -346,8 +350,8 @@ class EeeTaxiDocumentEntry(Base):
     route_no: Mapped[str] = mapped_column(String(64), index=True)
     document_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     created_by: Mapped[str] = mapped_column(String(255))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     is_saved: Mapped[bool] = mapped_column(Boolean, default=False)
     edit_protected: Mapped[bool] = mapped_column(Boolean, default=False)
     edited_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -370,7 +374,7 @@ class EeeTaxiDocumentAudit(Base):
     route_no: Mapped[str] = mapped_column(String(64))
     action: Mapped[str] = mapped_column(String(32))
     actor: Mapped[str] = mapped_column(String(255))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     details: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
@@ -389,7 +393,7 @@ class EeeTaxiDocumentFile(Base):
     data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
     storage_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     uploaded_by: Mapped[str] = mapped_column(String(255))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     entry: Mapped[EeeTaxiDocumentEntry] = relationship(back_populates="files")
 
 
@@ -405,7 +409,7 @@ class EeeTaxiRateCard(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
     rates: Mapped[dict] = mapped_column(JSON)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     edit_password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
@@ -421,7 +425,7 @@ class EeeTaxiCostCentre(Base):
     vehicle_no: Mapped[str] = mapped_column(String(20), unique=True, index=True)
     cost_centre: Mapped[str] = mapped_column(String(100))
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiVehicleMaster(Base):
@@ -431,7 +435,7 @@ class EeeTaxiVehicleMaster(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
     rows: Mapped[list] = mapped_column(JSON)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiDriverMaster(Base):
@@ -441,7 +445,7 @@ class EeeTaxiDriverMaster(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
     rows: Mapped[list] = mapped_column(JSON, default=list)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     # Copied from Truein (see app.services.eee_taxi_driver_sync): when it was last tried and what went wrong.
     synced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     sync_error: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -468,9 +472,9 @@ class EeeTaxiMisTrip(Base):
     # Shown in the Pipeline view as well (future bookings); the trip itself is the same row.
     in_pipeline: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_false())
     created_by: Mapped[str] = mapped_column(String(255))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiMisClient(Base):
@@ -479,7 +483,7 @@ class EeeTaxiMisClient(Base):
 
     name: Mapped[str] = mapped_column(String(32), primary_key=True)
     created_by: Mapped[str] = mapped_column(String(255))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class PalliaVehicleMaster(Base):
@@ -493,7 +497,7 @@ class PalliaVehicleMaster(Base):
     api_rates_updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     wallet_balance: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=Decimal("56220.51"))
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiClient(Base):
@@ -507,7 +511,7 @@ class EeeTaxiClient(Base):
     entity_name: Mapped[str] = mapped_column(String(255), nullable=False)
     address: Mapped[str] = mapped_column(String(600), nullable=False)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiChallan(Base):
@@ -548,10 +552,10 @@ class EeeTaxiChallan(Base):
     proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     created_by: Mapped[str] = mapped_column(String(255))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # The update date: the last change of any kind (added, edited, replaced by an upload, paid, debited).
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
 
 class EeeTaxiRentalDriver(Base):
@@ -579,9 +583,9 @@ class EeeTaxiRentalDriver(Base):
     refunded_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     refund_note: Mapped[str] = mapped_column(String(200), default="", server_default="")
     created_by: Mapped[str] = mapped_column(String(255))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiKhataEntry(Base):
@@ -607,9 +611,9 @@ class EeeTaxiKhataEntry(Base):
     proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     created_by: Mapped[str] = mapped_column(String(255))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiNotification(Base):
@@ -627,7 +631,7 @@ class EeeTaxiNotification(Base):
     title: Mapped[str] = mapped_column(String(160))
     text: Mapped[str] = mapped_column(String(400), default="")
     ref_id: Mapped[str] = mapped_column(String(32), default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
@@ -641,7 +645,7 @@ class EeeTaxiDriverLocation(Base):
     lat: Mapped[float] = mapped_column(Float)
     lng: Mapped[float] = mapped_column(Float)
     accuracy_m: Mapped[int] = mapped_column(Integer, default=0)
-    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiVehicleState(Base):
@@ -669,7 +673,7 @@ class EeeTaxiVehicleState(Base):
     battery_temp: Mapped[float | None] = mapped_column(Float, nullable=True)
     can_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     source: Mapped[str] = mapped_column(String(8), default="poll")
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     # The position in words (the vehicle master, 18 Dec 2026): reverse geocoded once a spot and kept with the
     # position it was found for, so a parked cab is never asked for again.
     place: Mapped[str | None] = mapped_column(String(200), nullable=True)
@@ -689,7 +693,7 @@ class EeeTaxiVehicleDay(Base):
     end_odo: Mapped[float | None] = mapped_column(Float, nullable=True)
     points: Mapped[int] = mapped_column(Integer, default=0)
     source: Mapped[str] = mapped_column(String(8), default="bulk")
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiVehiclePoint(Base):
@@ -722,7 +726,7 @@ class EeeTaxiRentalAssignment(Base):
     to_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     reason: Mapped[str] = mapped_column(String(80), default="")
     created_by: Mapped[str] = mapped_column(String(255))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     closed_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
@@ -745,7 +749,7 @@ class EeeTaxiSalaryMonth(Base):
     proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     submitted_by: Mapped[str] = mapped_column(String(255))
-    submitted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     reopened_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     reopened_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     reopen_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -776,9 +780,9 @@ class EeeTaxiPlatformEarning(Base):
     details: Mapped[dict] = mapped_column(JSON, default=dict)
     source: Mapped[str] = mapped_column(String(16), default="manual")
     created_by: Mapped[str] = mapped_column(String(255))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiDebitCreditType(Base):
@@ -800,7 +804,7 @@ class EeeTaxiDebitCreditType(Base):
     # above is the older form of the same and is kept in step.
     section: Mapped[str | None] = mapped_column(String(16), nullable=True)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiDriverEntry(Base):
@@ -845,9 +849,9 @@ class EeeTaxiDriverEntry(Base):
     source: Mapped[str] = mapped_column(String(16), default="manual")       # "manual" | "appsheet"
     source_id: Mapped[str | None] = mapped_column(String(40), nullable=True, unique=True)
     created_by: Mapped[str] = mapped_column(String(255))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
 
 class EeeTaxiCashCollection(Base):
@@ -890,9 +894,9 @@ class EeeTaxiCashCollection(Base):
     source_id: Mapped[str | None] = mapped_column(String(40), nullable=True, unique=True)
     source_files: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     created_by: Mapped[str] = mapped_column(String(255))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
 
 class EeeTaxiCashFile(Base):
@@ -907,7 +911,7 @@ class EeeTaxiCashFile(Base):
     proof_type: Mapped[str] = mapped_column(String(40), default="")
     proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiDriverFile(Base):
@@ -929,7 +933,7 @@ class EeeTaxiDriverFile(Base):
     emergency_aadhaar: Mapped[str] = mapped_column(String(20), default="")
     source: Mapped[str] = mapped_column(String(20), default="")            # "appsheet" while only the loader wrote it
     updated_by: Mapped[str] = mapped_column(String(120), default="")
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiDriverDoc(Base):
@@ -950,7 +954,7 @@ class EeeTaxiDriverDoc(Base):
     proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     source_name: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     created_by: Mapped[str] = mapped_column(String(120), default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiVehicleDoc(Base):
@@ -972,7 +976,7 @@ class EeeTaxiVehicleDoc(Base):
     proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     source_name: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     created_by: Mapped[str] = mapped_column(String(120), default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiAssetItem(Base):
@@ -987,9 +991,9 @@ class EeeTaxiAssetItem(Base):
     low_stock: Mapped[int] = mapped_column(Integer, default=0)            # flagged at or below this; 0 = no flag
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     source_code: Mapped[str | None] = mapped_column(String(20), nullable=True, unique=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiAssetDoc(Base):
@@ -1021,9 +1025,9 @@ class EeeTaxiAssetDoc(Base):
     source_id: Mapped[str | None] = mapped_column(String(40), nullable=True, unique=True)
     source_files: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_by: Mapped[str] = mapped_column(String(255))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiAssetLine(Base):
@@ -1050,7 +1054,7 @@ class EeeTaxiSalaryGrant(Base):
     truein_id: Mapped[str] = mapped_column(String(40))
     remark: Mapped[str] = mapped_column(String(500))
     granted_by: Mapped[str] = mapped_column(String(255))
-    granted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    granted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiSalaryAdjustment(Base):
@@ -1066,7 +1070,7 @@ class EeeTaxiSalaryAdjustment(Base):
     amount: Mapped[int] = mapped_column(Integer)
     remark: Mapped[str] = mapped_column(String(500))
     adjusted_by: Mapped[str] = mapped_column(String(255))
-    adjusted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    adjusted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiUserGroup(Base):
@@ -1079,9 +1083,9 @@ class EeeTaxiUserGroup(Base):
     name: Mapped[str] = mapped_column(String(60), unique=True)
     note: Mapped[str | None] = mapped_column(String(300), nullable=True)
     rights: Mapped[dict] = mapped_column(JSON, default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
 
 class EeeTaxiGateEntry(Base):
@@ -1118,9 +1122,9 @@ class EeeTaxiGateEntry(Base):
     source: Mapped[str] = mapped_column(String(16), default="manual")
     source_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     appsheet_photos: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_false())
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
 
 class EeeTaxiGateFile(Base):
@@ -1137,7 +1141,7 @@ class EeeTaxiGateFile(Base):
     proof_type: Mapped[str] = mapped_column(String(40), default="")
     proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiExpenseTypes(Base):
@@ -1148,7 +1152,7 @@ class EeeTaxiExpenseTypes(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
     names: Mapped[list] = mapped_column(JSON, default=list)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
 
 class EeeTaxiBranchExpense(Base):
@@ -1174,7 +1178,7 @@ class EeeTaxiBranchExpense(Base):
     appsheet_bill: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_false())
     status: Mapped[str] = mapped_column(String(10), default="pending", index=True)
     entered_by: Mapped[str] = mapped_column(String(255))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     decided_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     decision_note: Mapped[str] = mapped_column(String(300), default="")
@@ -1182,4 +1186,4 @@ class EeeTaxiBranchExpense(Base):
     source: Mapped[str] = mapped_column(String(16), default="manual")
     source_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)

@@ -26,7 +26,7 @@ from __future__ import annotations
 import io
 import re
 import zipfile
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -38,10 +38,10 @@ from app.models import EeeTaxiBatch, EeeTaxiBatchStatus, EeeTaxiInvoice, EeeTaxi
 from app.services import file_store
 from app.services.eee_taxi_files import invoice_file, set_invoice_file
 from app.services.eee_taxi_clients import UnknownClientError, is_local, lookup_client
-from app.services.eee_taxi_csv import EeeTaxiRow, financial_year, format_invoice_no, parse_eee_taxi_csv
+from app.services.eee_taxi_csv import EeeTaxiRow, financial_year, parse_eee_taxi_csv
 from app.services.eee_taxi_fare_check import apply_card_fares
 from app.services.eee_taxi_pdf import InvoiceContext, compute_tax, generate_eee_taxi_invoice_pdf
-from app.services.eee_taxi_rates import DEFAULT_RATE_CARD, RateCard, _from_json
+from app.services.eee_taxi_rates import RateCard
 from app.services.eee_taxi_rental_calc import (
     apply_fare_overrides,
     calculate_rental_fare,
@@ -56,6 +56,7 @@ from app.services.ey_fares import apply_ey_fares, parse_ey_overrides, fare_descr
 from app.services.ey_pdf import generate_ey_pdf
 from app.services.eee_taxi_vehicles import vehicle_make_map, vehicle_display_name
 from app.services.eee_taxi_cost_centres import get_cost_centre_state, normalize_vehicle_no
+from app.utils.clock import utcnow
 
 
 # ── PDF byte helpers ──────────────────────────────────────────────────────────
@@ -278,7 +279,7 @@ STUCK_GENERATING_AFTER = timedelta(minutes=6)
 
 def release_stuck_invoices(batch_id: str, db: Session) -> int:
     """Put invoices whose generation was interrupted back to pending."""
-    cutoff = datetime.utcnow() - STUCK_GENERATING_AFTER
+    cutoff = utcnow() - STUCK_GENERATING_AFTER
     released = (
         db.query(EeeTaxiInvoice)
         .filter(
@@ -316,7 +317,7 @@ def _claim_next_invoice(batch_id: str, db: Session) -> EeeTaxiInvoice | None:
             )
             .update(
                 {EeeTaxiInvoice.status: EeeTaxiInvoiceStatus.GENERATING,
-                 EeeTaxiInvoice.generating_at: datetime.utcnow()},
+                 EeeTaxiInvoice.generating_at: utcnow()},
                 synchronize_session=False,
             )
         )

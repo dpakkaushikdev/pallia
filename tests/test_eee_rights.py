@@ -4,6 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests.conftest import make_user
+
 from app.services import eee_rights as r
 
 ROUTERS = ("eee_taxi eee_taxi_documents eee_taxi_rates ey_rates eee_taxi_cost_centres eee_taxi_clients eee_taxi_tally "
@@ -95,7 +97,7 @@ def _login(client, email, password="Password123"):
 @pytest.fixture(scope="module")
 def client():
     with TestClient(app) as c:
-        c.post("/api/auth/register", json={"email": "admin@test.com", "password": "Password123"})
+        make_user("admin@test.com")
         yield c
 
 

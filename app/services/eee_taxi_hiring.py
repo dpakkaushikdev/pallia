@@ -9,7 +9,7 @@ document missing is counted, so a driver new in Truein shows at once. Drivers wh
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+from datetime import date
 
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.models import EeeTaxiDriverDoc as Doc
 from app.models import EeeTaxiDriverFile as HiringFile
 from app.services.eee_taxi_mis import id_key
+from app.utils.clock import utcnow
 
 # (key, name on the page, required, AppSheet's column). The required ones are those AppSheet's form asked of
 # every driver; one document a kind, but any number of "additional".
@@ -144,7 +145,7 @@ def save_details(db: Session, truein_id: str, data: DetailsIn, editor: str, sour
         db.add(row)
     for name, value in data.model_dump().items():
         setattr(row, name, value)
-    row.truein_id, row.updated_by, row.updated_at = truein_id, editor[:120], datetime.utcnow()
+    row.truein_id, row.updated_by, row.updated_at = truein_id, editor[:120], utcnow()
     row.source = source   # "" once HR has saved it here: the AppSheet loader then leaves the file alone
     return row
 

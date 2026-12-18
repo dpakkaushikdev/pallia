@@ -9,3 +9,6 @@ httpx>=0.27
 # fails in production (as the 18-char 'awaiting_signature' did against
 # VARCHAR(16)). The test skips when this is not installed.
 pgserver>=0.1
+
+# Linting (18 Dec 2026): python -m ruff check app scripts tests
+ruff>=0.8

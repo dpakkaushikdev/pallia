@@ -13,10 +13,9 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiBatch, EeeTaxiInvoice, EeeTaxiInvoiceStatus
-from app.services.eee_taxi_clients import UnknownClientError, is_local, lookup_client
+from app.services.eee_taxi_clients import UnknownClientError
 from app.services.eee_taxi_cost_centres import get_cost_centre_state, normalize_vehicle_no
 from app.services.eee_taxi_csv import EeeTaxiRow
-from app.services.eee_taxi_pdf import compute_tax
 from app.services.eee_taxi_profiles import row_client, row_tax
 from app.services.eee_taxi_documents import available_documents, missing_documents, normalize_route
 

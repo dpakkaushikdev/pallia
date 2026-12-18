@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import pytest
+
+from tests.conftest import make_user
 from fastapi.testclient import TestClient
 
 from app.database import SessionLocal
@@ -22,7 +24,7 @@ def _clear() -> None:
 
 
 def _login(client: TestClient, email: str, password: str = "Password123") -> dict:
-    client.post("/api/auth/register", json={"email": email, "password": password})
+    make_user(email, password, role="user")
     resp = client.post("/api/auth/login", json={"email": email, "password": password})
     assert resp.status_code == 200, resp.text
     return {"Authorization": f"Bearer {resp.json()['access_token']}"}
@@ -63,10 +65,10 @@ def test_preview_shows_breakdown_and_warnings(client, admin):
 
 
 def test_missing_header_is_named_on_preview(client, admin):
-    bad = HEADER.replace("Entity Gst,", "") + RENTAL
+    bad = HEADER.replace("Guest Name,", "") + RENTAL
     resp = client.post("/api/eee-taxi/preview", files={"csv_file": ("t.csv", bad.encode(), "text/csv")}, headers=admin)
     assert resp.status_code == 400
-    assert "Entity Gst" in resp.json()["detail"]
+    assert "Guest Name" in resp.json()["detail"]
 
 
 def test_removed_trip_leaves_no_gap_in_numbers(client, admin):

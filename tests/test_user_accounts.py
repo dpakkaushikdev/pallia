@@ -83,3 +83,26 @@ def test_a_password_with_a_space_in_it_is_refused(client, admin, password):
 
     assert refused.status_code == 400, refused.text
     assert _login(client, "Welcome@123").status_code == 200   # the old password still works
+
+
+def test_eight_wrong_passwords_lock_the_account_for_fifteen_minutes(client, admin):
+    from datetime import timedelta
+    from app.utils.clock import utcnow
+    with SessionLocal() as db:
+        db.add(User(email=NEW_USER["email"], hashed_password=get_password_hash("Welcome@123"), role=UserRole.USER, is_active=True, permissions=["eee_taxi"]))
+        db.commit()
+    for _ in range(8):
+        assert _login(client, "wrong").status_code == 401          # the eighth locks
+    locked = _login(client, "Welcome@123")
+    assert locked.status_code == 429 and "Try again in 15 minutes" in locked.json()["detail"] and locked.headers["retry-after"] == "900"
+    with SessionLocal() as db:                                     # the lock passes
+        user = db.query(User).filter(User.email == NEW_USER["email"]).one()
+        assert user.locked_until is not None and user.failed_logins == 0
+        user.locked_until = utcnow() - timedelta(minutes=1)
+        db.commit()
+    assert _login(client, "wrong").status_code == 401              # a miss after the lock counts afresh
+    assert _login(client, "Welcome@123").status_code == 200
+    with SessionLocal() as db:
+        user = db.query(User).filter(User.email == NEW_USER["email"]).one()
+        assert (user.failed_logins, user.locked_until) == (0, None)
+    assert _login(client, "nobody", email="nobody@test.com").status_code == 401   # an unknown e-mail is never told apart

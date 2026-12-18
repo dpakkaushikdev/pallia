@@ -1,5 +1,4 @@
 """The khata book, EEE-Taxi's cash in hand (EEE-Taxi -> Accounts -> Khata book; ``app.services.eee_taxi_khata``)."""
-from datetime import datetime
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -15,6 +14,7 @@ from app.services.auth import require_admin, require_permission
 from app.services.eee_taxi_driver_entries import drivers_by_id
 from app.services.eee_taxi_drivers import get_driver_rows
 from app.services.eee_taxi_files import proof_bytes, shrink_image, store_proof
+from app.utils.clock import utcnow
 
 router = APIRouter(prefix="/api/eee-taxi/khata", tags=["eee-taxi"])
 _eee_user = require_permission("eee_taxi")
@@ -105,7 +105,7 @@ def proof_upload(entry_id: str, proof: UploadFile = File(...), user: User = Depe
     stem = name.rsplit(".", 1)[0] if "." in name else name
     stale = store_proof(entry, "khata", data, content_type, suffix)
     entry.proof_name, entry.proof_type = (stem or f"khata-{entry.id[:8]}")[:200] + suffix, content_type
-    entry.updated_by, entry.updated_at = user.email, datetime.utcnow()
+    entry.updated_by, entry.updated_at = user.email, utcnow()
     db.commit()
     file_store.delete(stale)
     return khata.entry_response(entry)

@@ -3,10 +3,8 @@ from __future__ import annotations
 
 import csv
 import io
-from dataclasses import replace
 from datetime import date, time, timedelta
 from decimal import Decimal
-from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import pytest

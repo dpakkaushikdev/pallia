@@ -1,5 +1,4 @@
 """Vehicle CSV validation, protected edits, and PDF/Tally make consistency."""
-import io
 from datetime import date
 from xml.etree import ElementTree as ET
 
@@ -9,7 +8,8 @@ from pypdf import PdfReader
 
 from app.database import SessionLocal
 from app.main import app
-from app.models import EeeTaxiVehicleMaster, EeeTaxiRateCard
+from app.services.auth import get_password_hash
+from app.models import User, UserRole, EeeTaxiVehicleMaster, EeeTaxiRateCard
 from app.services.eee_taxi_pipeline import build_invoice_pdf
 from app.services.eee_taxi_tally import voucher_for_row
 from app.services.eee_taxi_vehicles import parse_vehicle_csv, vehicle_make_map, vehicle_display_name
@@ -57,7 +57,7 @@ def test_master_make_is_used_in_pdf_and_tally_even_when_cost_centre_differs(tmp_
     assert "HR55AX3523(TIGOR-EV)" in text
     voucher = voucher_for_row(row, "HR/HO/26-27/1164", date(2026, 10, 8), rates, centres,
                               vehicle_master=master)
-    xml = ET.fromstring(render_tally_xml([voucher], ey_tally_ledgers(rates)).decode("utf-16"))
+    xml = ET.fromstring(render_tally_xml([voucher], ey_tally_ledgers(rates)).decode("utf-16").replace("&#4;", ""))   # Tally's "Not Applicable" marker is not XML 1.0
     assert xml.findtext(".//BASICSHIPVESSELNO") == "HR55AX3523(TIGOR-EV)"
     assert voucher.car_no == "HR55AX3523"
     assert "OLD-MAKE" not in text
@@ -70,7 +70,10 @@ def test_vehicle_master_requires_login_and_password_and_import_is_review_only():
             db.query(EeeTaxiRateCard).delete()
             db.commit()
         assert client.get('/api/eee-taxi/vehicles').status_code == 401
-        client.post('/api/auth/register', json={'email': 'vehicles@test.com', 'password': 'Password123'})
+        with SessionLocal() as db:   # made directly: /register only works on a fresh database
+            db.query(User).filter(User.email == 'vehicles@test.com').delete()
+            db.add(User(email='vehicles@test.com', hashed_password=get_password_hash('Password123'), role=UserRole.USER, is_active=True, permissions=['eee_taxi']))
+            db.commit()
         login = client.post('/api/auth/login', json={'email': 'vehicles@test.com', 'password': 'Password123'})
         headers = {'Authorization': 'Bearer ' + login.json()['access_token']}
         endpoint = '/api/eee-taxi/vehicles'

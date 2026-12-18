@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import io
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -22,6 +22,7 @@ from app.services.eee_taxi_mis import id_key, trip_duration
 from app.services.eee_taxi_mis_platforms import CASH, MIS_CASH, hours_number
 from app.services.eee_taxi_mis_query import field
 from app.services.eee_taxi_mis_zones import PLATFORMS
+from app.utils.clock import utcnow
 
 REPORT_COLUMNS = (
     ("date", "Date"), ("driver_name", "Driver Name"), ("driver_phone", "Driver Phone"), ("driver_code", "Driver Code"),
@@ -174,7 +175,7 @@ def revenue_workbook(report: dict) -> bytes:
     page.freeze_panes = "E2"
     page.auto_filter.ref = page.dimensions
     about = book.create_sheet("About")
-    for line in (f"Driver revenue for {report['from']} to {report['to']}, made on {datetime.utcnow():%d %b %Y %H:%M} UTC.",
+    for line in (f"Driver revenue for {report['from']} to {report['to']}, made on {utcnow():%d %b %Y %H:%M} UTC.",
                  "Uber and Rapido: their rows in the MIS, one a driver's day (Trip Fare is the day's earnings).",
                  "Corporate: the other MIS trips. Revenue is the Trip Fare, No. of Trips the trips of the day, Corporate Hour the time "
                  "from pick-up to drop. Hired cabs are left out.",

@@ -24,6 +24,7 @@ from app.models import EeeTaxiMisClient, EeeTaxiMisTrip
 from app.services.eee_taxi_mis import MasterIndex, MisTrip, store_trip
 from app.services.eee_taxi_mis_sheet import full_plate, header_keys, is_trip_row, sheet_row_to_trip, split_driver_cab
 from app.services.eee_taxi_mis_zones import set_added_companies
+from app.utils.clock import utcnow
 
 SOURCE = "sheet"
 EDITOR = "sheet-import"
@@ -161,7 +162,7 @@ def main(argv: list[str]) -> None:
             if already:
                 sys.stdout.write(f"   SKIPPED: {already} sheet trips of {label} are already loaded.\n")
                 continue
-            now = datetime.utcnow()
+            now = utcnow()
             records = [_record(trip, now) for trip in trips]
             for at in range(0, len(records), CHUNK):
                 db.execute(insert(EeeTaxiMisTrip), records[at:at + CHUNK])

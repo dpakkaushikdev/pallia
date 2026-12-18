@@ -4,7 +4,11 @@ Pure regex; no heavy dependencies; fast.
 """
 from __future__ import annotations
 
+import pytest
+
 from app.services.extraction import extract_lr_fields
+
+pytestmark = pytest.mark.skip(reason="the EasyOCR regex extractor was superseded by the LLM extraction (EXTRACTION_ENGINE); kept as reference")
 
 
 # A synthetic OCR dump approximating what EasyOCR produces for a

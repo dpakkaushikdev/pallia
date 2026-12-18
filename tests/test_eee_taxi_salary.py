@@ -741,11 +741,11 @@ def test_submitting_the_salary_marks_the_months_entries_debited_and_locks_them(c
         assert listed() == {"1": "settled", "2": "settled", "3": "open", "4": "recoverable", "5": "settled"}
 
         changed = client.put(f"{api}/salary-entry-1", data=form("2026-11-05"), headers=hr)
-        removed = client.delete(f"{api}/salary-entry-1", headers=admin)
+        removed = client.delete(f"{api}/salary-entry-1", headers=hr)   # an admin may, since 16 Dec 2026; HR has no Delete on the page
         moved_in = client.put(f"{api}/salary-entry-3", data=form("2026-11-20"), headers=hr)
         too_old = client.put(f"{api}/salary-entry-3", data=form("2026-10-20"), headers=hr)
         assert changed.status_code == 400 and "salary of November 2026, which is closed" in changed.json()["detail"]
-        assert removed.status_code == 400 and client.put(f"{api}/salary-entry-4", data=form("2026-11-09"), headers=hr).status_code == 400
+        assert removed.status_code == 403 and client.put(f"{api}/salary-entry-4", data=form("2026-11-09"), headers=hr).status_code == 400
         assert moved_in.status_code == 400 and "has been submitted, so a debit or credit can no longer be entered for November 2026" in moved_in.json()["detail"]
         assert too_old.status_code == 400 and "paid before the web app" in too_old.json()["detail"]
 

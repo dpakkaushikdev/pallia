@@ -1,10 +1,10 @@
 """Snapshot supporting files with an invoice before marking their source used."""
 import io
-from datetime import datetime
 
 from sqlalchemy import select, func
 from app.models import EeeTaxiDocumentEntry, EeeTaxiDocumentAudit, EeeTaxiDocumentFile
 from app.services.eee_taxi_files import document_bytes
+from app.utils.clock import utcnow
 
 
 def normalize_route(value):
@@ -147,7 +147,7 @@ def attach_documents(invoice, batch, db):
         return
     invoice.pdf_data = append_supporting_pages(invoice.pdf_data, files)
     entry.used_revision = entry.revision
-    entry.used_at = datetime.utcnow()
+    entry.used_at = utcnow()
     entry.used_invoice_no = invoice.invoice_no
     db.add(EeeTaxiDocumentAudit(entry_id=entry.id, client_profile=entry.client_profile,
         route_no=entry.route_no, action='used', actor=batch.created_by or 'invoice generation',

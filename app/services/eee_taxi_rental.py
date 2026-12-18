@@ -11,7 +11,7 @@ master page, without the masters password (the master's own rows are Truein's an
 """
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.orm import Session
@@ -24,6 +24,7 @@ from app.services.eee_taxi_drivers import DriverRow
 from app.services.eee_taxi_mis import id_key
 from app.services.eee_taxi_mis_query import ist_today
 from app.services.eee_taxi_vehicles import get_vehicle_rows
+from app.utils.clock import utcnow
 
 MAX_DEPOSIT = 1_000_000
 ASSIGNED, CHANGED, RELEASED, DEACTIVATED = "Assigned", "Changed cab", "Released by hand", "Driver deactivated in Truein"
@@ -159,7 +160,7 @@ def save(db: Session, driver: DriverRow, data: RentalIn, editor: str) -> Rental:
         spell = _open_spell(db, key)
         if spell is not None:
             spell.from_date = data.assigned_on
-    record.updated_by, record.updated_at = editor, datetime.utcnow()
+    record.updated_by, record.updated_at = editor, utcnow()
     db.flush()
     # The deposit and its refund are cash in and cash out of the khata book (app/services/eee_taxi_khata.py).
     from app.services.eee_taxi_khata import post_rental
@@ -177,7 +178,7 @@ def release_deactivated(db: Session, drivers: list[DriverRow], editor: str = "Tr
             continue
         _close(db, record, ist_today(), DEACTIVATED, editor)
         record.vehicle_no, record.assigned_on = None, None
-        record.updated_by, record.updated_at = editor, datetime.utcnow()
+        record.updated_by, record.updated_at = editor, utcnow()
         released += 1
     db.flush()
     return released

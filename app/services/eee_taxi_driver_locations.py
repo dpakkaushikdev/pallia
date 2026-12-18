@@ -6,12 +6,11 @@ Driver master. One row a driver, the last position only; nothing is kept of wher
 """
 from __future__ import annotations
 
-from datetime import datetime
-
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiDriverLocation
 from app.services.eee_taxi_mis import id_key
+from app.utils.clock import utcnow
 
 
 def save(db: Session, driver_id: str, lat: float, lng: float, accuracy_m: float | None = None) -> EeeTaxiDriverLocation:
@@ -27,7 +26,7 @@ def save(db: Session, driver_id: str, lat: float, lng: float, accuracy_m: float 
         db.add(row)
     row.driver_id, row.lat, row.lng = driver_id, round(float(lat), 6), round(float(lng), 6)
     row.accuracy_m = max(0, min(int(round(accuracy_m or 0)), 100_000))
-    row.at = datetime.utcnow()
+    row.at = utcnow()
     db.flush()
     return row
 

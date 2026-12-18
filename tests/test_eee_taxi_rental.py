@@ -11,7 +11,7 @@ from app.main import app
 from app.models import EeeTaxiRentalAssignment, EeeTaxiRentalDriver, User, UserRole
 from app.services import eee_taxi_rental as rental
 from app.services.auth import get_password_hash
-from app.services.eee_taxi_drivers import DriverRow, get_driver_rows, save_driver_rows
+from app.services.eee_taxi_drivers import DriverRow, save_driver_rows
 from app.services.eee_taxi_vehicles import VehicleRow, save_vehicle_rows
 
 RENTAL_ONE = DriverRow(driver_id="r1", name="Rental One", truein_id="EEED/VK/9801", mobile="9000009801", status="Active", department="Daily Rental")

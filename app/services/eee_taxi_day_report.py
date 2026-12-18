@@ -179,7 +179,7 @@ def _colour_eph(sheet, column: str) -> None:
     if sheet.max_row < 2:
         return
     span = f"{column}2:{column}{sheet.max_row}"
-    bands = ((f"greaterThanOrEqual", [str(EPH_GOOD)], "C6EFCE", "006100"),
+    bands = (("greaterThanOrEqual", [str(EPH_GOOD)], "C6EFCE", "006100"),
              ("between", [str(EPH_FAIR), str(EPH_GOOD - 1)], "FFEB9C", "9C6500"),
              ("lessThan", [str(EPH_FAIR)], "FFC7CE", "9C0006"))
     for operator, formula, fill, ink in bands:

@@ -10,7 +10,9 @@ button. We'll re-enable it when we wire that path.
 """
 from __future__ import annotations
 
+import hashlib
 import mimetypes
+import re
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -18,7 +20,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
-from jose import JWTError, jwt
+from jose import jwt
 from loguru import logger
 
 from app import __version__
@@ -72,6 +74,17 @@ app = FastAPI(
     version=__version__,
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    """The headers every answer carries (18 Dec 2026): no sniffing of a file's type, the pages framed only by the
+    site itself (its own PDF viewer), and no full address leaking to other sites. Vercel adds HSTS by itself."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    return response
 
 # Every EEE-Taxi request is checked against the user's rights by page (app/services/eee_rights.py).
 _EEE_RIGHTS = [Depends(check_eee_right)]
@@ -177,13 +190,33 @@ if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
+# "/static/eee_mis.js?v=20261218-4": the version a script tag carries. It is replaced by a hash of the file's own
+# bytes when the page is served, so a changed script is fetched afresh without anyone bumping a number by hand, and
+# an unchanged one stays cached for a year (18 Dec 2026; the tags in index.html keep a date as a placeholder).
+_VERSION_TAG = re.compile(rb"(/static/([A-Za-z0-9_./-]+\.(?:js|css))\?v=)[A-Za-z0-9._-]+")
+_index_cache: dict = {}
+
+
+def _versioned_index() -> bytes:
+    source = STATIC_DIR / "index.html"
+    html = source.read_bytes()
+    names = sorted({match.group(2).decode() for match in _VERSION_TAG.finditer(html)})
+    files = [STATIC_DIR / name for name in names]
+    stamp = (source.stat().st_mtime_ns, *(path.stat().st_mtime_ns if path.is_file() else 0 for path in files))
+    if _index_cache.get("stamp") == stamp:
+        return _index_cache["html"]
+    versions = {name: hashlib.sha1(path.read_bytes()).hexdigest()[:10].encode() for name, path in zip(names, files) if path.is_file()}
+    out = _VERSION_TAG.sub(lambda m: m.group(1) + versions[m.group(2).decode()] if m.group(2).decode() in versions else m.group(0), html)
+    _index_cache.update(stamp=stamp, html=out)
+    return out
+
+
 @app.get("/")
 def index():
-    """Serve the single-page UI."""
+    """Serve the single-page UI, each script tagged with a hash of its file (``_versioned_index``)."""
     # Serverless builds can give files identical timestamps. FileResponse's
     # size/timestamp ETag then stays unchanged after a same-length UI edit.
-    return Response((STATIC_DIR / "index.html").read_bytes(), media_type="text/html",
-                    headers={"Cache-Control": "no-store"})
+    return Response(_versioned_index(), media_type="text/html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/sw.js")

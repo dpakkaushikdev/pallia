@@ -35,6 +35,7 @@ from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_mis import id_key
 from app.services.eee_taxi_vehicles import VehicleRow, get_vehicle_rows
+from app.utils.clock import utcnow
 
 STATUSES = ("Pending for Payment", "To be Sent to Virtual Court", "Sent to Virtual Court", "Sent to Court", "Disposed")
 MAX_AMOUNT = 1_000_000
@@ -245,7 +246,7 @@ def apply(row: EeeTaxiChallan, data: ChallanIn, masters: Masters, editor: str, p
     row.payment_note, row.remarks, row.debit_month = data.payment_note, data.remarks, data.debit_month or None
     row.paid, row.driver_debit = bool(row.paid), bool(row.driver_debit)   # never changed here: see mark_paid, mark_debited
     row.driver_id, row.driver_name = driver_id or None, driver_name
-    row.updated_by, row.updated_at = editor, datetime.utcnow()
+    row.updated_by, row.updated_at = editor, utcnow()
     return row
 
 
@@ -267,7 +268,7 @@ def row_response(row: EeeTaxiChallan, masters: Masters) -> dict:
 
 def mark_paid(row: EeeTaxiChallan, proof_name: str, proof_type: str, note: str, editor: str) -> None:
     """Paid, by hand, once the proof is stored (the caller stores it and sets proof_key or proof_data)."""
-    now = datetime.utcnow()
+    now = utcnow()
     row.paid, row.paid_at, row.paid_by = True, now, editor
     row.proof_name, row.proof_type = proof_name, proof_type
     row.payment_note = note or row.payment_note
@@ -280,7 +281,7 @@ def mark_unpaid(row: EeeTaxiChallan, editor: str) -> str | None:
     row.paid, row.paid_at, row.paid_by = False, None, None
     row.proof_name = row.proof_type = row.proof_key = None
     row.proof_data = None
-    row.updated_by, row.updated_at = editor, datetime.utcnow()
+    row.updated_by, row.updated_at = editor, utcnow()
     return stale
 
 
@@ -388,7 +389,7 @@ def _replace_from_sheet(row: EeeTaxiChallan, data: ChallanIn, masters: Masters, 
         row.driver_id, row.driver_name = driver_id or None, driver_name
     changed = before != tuple(getattr(row, name) for name in fields)
     if changed:
-        row.updated_by, row.updated_at = editor, datetime.utcnow()
+        row.updated_by, row.updated_at = editor, utcnow()
     return changed
 
 
@@ -451,7 +452,7 @@ def debits_by_driver(db: Session, month: str) -> dict[str, list[dict]]:
 
 def mark_debited(db: Session, challan_ids: list[str], submission_id: str, editor: str) -> int:
     """The challans taken from a submitted salary: debited from the driver, by that submission."""
-    now = datetime.utcnow()
+    now = utcnow()
     rows = db.query(EeeTaxiChallan).filter(EeeTaxiChallan.id.in_(challan_ids)).all() if challan_ids else []
     for row in rows:
         row.driver_debit, row.debited_in, row.updated_by, row.updated_at = True, submission_id, editor, now
@@ -460,7 +461,7 @@ def mark_debited(db: Session, challan_ids: list[str], submission_id: str, editor
 
 def undo_debited(db: Session, submission_id: str, editor: str) -> int:
     """A reopened salary gives its challans back: not debited until the month is submitted again."""
-    now = datetime.utcnow()
+    now = utcnow()
     rows = db.query(EeeTaxiChallan).filter(EeeTaxiChallan.debited_in == submission_id).all()
     for row in rows:
         row.driver_debit, row.debited_in, row.updated_by, row.updated_at = False, None, editor, now

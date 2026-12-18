@@ -48,7 +48,7 @@ def test_empty_or_unknown_certificate_is_blocked():
 
 
 def test_empty_driver_slots_are_not_probed(monkeypatch):
-    import pkcs11
+    pkcs11 = pytest.importorskip("pkcs11")   # the USB token library is on the signing PC only
     calls = []
 
     class Library:
@@ -66,7 +66,7 @@ def test_empty_driver_slots_are_not_probed(monkeypatch):
 
 
 def test_refresh_observes_token_swap_in_the_same_process(monkeypatch):
-    import pkcs11
+    pkcs11 = pytest.importorskip("pkcs11")   # the USB token library is on the signing PC only
     from signing_helper.token_device import connected_tokens
 
     class Library:

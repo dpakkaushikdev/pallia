@@ -14,7 +14,7 @@ notification for the expenses and will allow").
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date
 from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -28,6 +28,7 @@ from app.services import eee_taxi_notifications as notes
 from app.services.eee_taxi_driver_entries import BRANCHES
 from app.services.eee_taxi_mis_query import ist_today
 from app.services.eee_user_groups import rights_for
+from app.utils.clock import utcnow
 
 PENDING, APPROVED, REJECTED = "pending", "approved", "rejected"
 STATUSES = (PENDING, APPROVED, REJECTED)
@@ -171,7 +172,7 @@ def approve(db: Session, expense: Expense, approver: User) -> Expense:
         raise ValueError("This expense is already approved.")
     line = khata.post_expense(db, expense, approver.email)       # ValueError when the khata has no opening yet
     expense.status, expense.khata_id = APPROVED, line.id
-    expense.decided_by, expense.decided_at, expense.decision_note = approver.email, datetime.utcnow(), ""
+    expense.decided_by, expense.decided_at, expense.decision_note = approver.email, utcnow(), ""
     expense._by_id = approver.id
     _tell_entrant(db, expense, f"Expense cleared: {_rupees(expense.amount)} {expense.expense_type}",
                   f"Approved by {approver.full_name or approver.email} and taken out of the khata book.")
@@ -184,7 +185,7 @@ def reject(db: Session, expense: Expense, approver: User, note: str) -> Expense:
     if not note.strip():
         raise ValueError("Say why it is rejected.")
     expense.status, expense.khata_id = REJECTED, None
-    expense.decided_by, expense.decided_at, expense.decision_note = approver.email, datetime.utcnow(), note.strip()
+    expense.decided_by, expense.decided_at, expense.decision_note = approver.email, utcnow(), note.strip()
     expense._by_id = approver.id
     _tell_entrant(db, expense, f"Expense rejected: {_rupees(expense.amount)} {expense.expense_type}",
                   f"{approver.full_name or approver.email}: {note.strip()}")

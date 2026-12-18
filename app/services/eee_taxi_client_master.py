@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.models import EeeTaxiClient
 from app.services.eee_taxi_clients import CLIENT_MASTER, STATE_CODES, ClientRecord
 from app.services.ey_clients import EY_CLIENTS
+from app.utils.clock import utcnow
 
 ClientProfile = Literal["pwc", "ey"]
 _DEFAULTS = {
@@ -85,8 +86,7 @@ def restore_client_master(snapshot: dict | None, profile: ClientProfile) -> dict
 
 
 def save_client_master(db: Session, profile: ClientProfile, rows: list[ClientMasterRow], updated_by: str) -> None:
-    from datetime import datetime
-    now = datetime.utcnow()
+    now = utcnow()
     db.execute(delete(EeeTaxiClient).where(EeeTaxiClient.client_profile == profile))
     db.add_all(EeeTaxiClient(
         client_profile=profile, gstin=row.gstin, entity_name=row.entity_name,

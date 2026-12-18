@@ -26,7 +26,7 @@ import collections
 import json
 import sys
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
 from sqlalchemy import insert
@@ -36,6 +36,7 @@ from app.models import EeeTaxiMisClient, EeeTaxiMisTrip
 from app.services.eee_taxi_drivers import get_driver_rows
 from app.services.eee_taxi_mis import MasterIndex, MisTrip, store_trip
 from app.services.eee_taxi_mis_zones import set_added_companies
+from app.utils.clock import utcnow
 from scripts.fix_mis_driver_ids import Master
 from scripts.import_mis_sheet import CHUNK, EDITOR, _month_range, _record, read_tab
 
@@ -163,7 +164,7 @@ def _report(label: str, sheet_trips: list[SheetTrip], rows: list[EeeTaxiMisTrip]
 
 def _backup(label: str, rows: list[EeeTaxiMisTrip]) -> Path:
     BACKUPS.mkdir(parents=True, exist_ok=True)
-    path = BACKUPS / f"mis_trips_{label}_before_sync_{datetime.utcnow():%Y-%m-%d_%H%M}.json"
+    path = BACKUPS / f"mis_trips_{label}_before_sync_{utcnow():%Y-%m-%d_%H%M}.json"
     path.write_text(json.dumps([{"id": row.id, "company_name": row.company_name, "route_no": row.route_no,
                                  "trip_date": row.trip_date.isoformat(), "source": row.source,
                                  "in_pipeline": row.in_pipeline, "data": row.data} for row in rows], ensure_ascii=False),
@@ -201,7 +202,7 @@ def main(argv: list[str]) -> None:
                 continue
             store_trip(row, merged, EDITOR)
             updated += 1
-        now = datetime.utcnow()
+        now = utcnow()
         records = [_record(trip, now) for trip in new]
         for at in range(0, len(records), CHUNK):
             db.execute(insert(EeeTaxiMisTrip), records[at:at + CHUNK])

@@ -1,7 +1,6 @@
 """EY rate master, stored separately from PWC and snapshotted per batch."""
 from __future__ import annotations
 
-from datetime import datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -9,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiRateCard
 from app.services.eee_taxi_rates import get_edit_password_hash
+from app.utils.clock import utcnow
 
 
 class EyPackage(BaseModel):
@@ -127,5 +127,5 @@ def save_ey_rates(db: Session, rates: EyRateCard, editor: str) -> None:
         db.add(row)
     row.rates = rates.model_dump(mode="json")
     row.updated_by = editor
-    row.updated_at = datetime.utcnow()
+    row.updated_at = utcnow()
     db.commit()

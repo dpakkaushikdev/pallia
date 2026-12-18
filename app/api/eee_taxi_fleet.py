@@ -4,6 +4,7 @@
 a refresh or a sync writes only what Intellicar says). ``push_router`` has no user behind it: Intellicar calls
 it with the shared secret in ``X-Intellicar-Secret``, and it is included without the rights check.
 """
+import secrets
 from datetime import date
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -13,6 +14,7 @@ from app.config import settings
 from app.database import get_db
 from app.models import User
 from app.services import eee_taxi_fleet as fleet
+from app.services.eee_taxi_mis_query import ist_today
 from app.services import intellicar
 from app.services.auth import require_permission
 
@@ -45,10 +47,10 @@ def sync(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
 def trail(vehicle_no: str, day: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db)):
     """A cab's trail on a day: from the store, else read from Intellicar once and kept."""
     try:
-        when = date.fromisoformat(day) if day else fleet.ist_today()
+        when = date.fromisoformat(day) if day else ist_today()
     except ValueError:
         raise HTTPException(400, "Give the day as YYYY-MM-DD.") from None
-    if when > fleet.ist_today():
+    if when > ist_today():
         raise HTTPException(400, "That day has not come yet.")
     if not fleet.plate(vehicle_no):
         raise HTTPException(400, "Which cab?")
@@ -63,7 +65,7 @@ async def push(request: Request, x_intellicar_secret: str = Header(default=""), 
     """Intellicar's data push (https://docs.intellicar.in/data-push-pipline): a batch of GPS and CAN records."""
     if not settings.intellicar_push_secret:
         raise HTTPException(503, "The push is not set up on this server (INTELLICAR_PUSH_SECRET).")
-    if x_intellicar_secret != settings.intellicar_push_secret:
+    if not secrets.compare_digest(x_intellicar_secret.encode(), settings.intellicar_push_secret.encode()):
         raise HTTPException(401, "Wrong secret.")
     try:
         payload = await request.json()

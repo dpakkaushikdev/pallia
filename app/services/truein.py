@@ -19,6 +19,7 @@ from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 
 from app.config import settings
+from app.utils.clock import utcnow
 
 HOST = "api.truein.com"
 BASE_PATH = "/apis/ext/attendance/v1.0/"
@@ -113,7 +114,7 @@ def _access_token() -> str:
     if not has_timesheet_keys():
         raise TrueinError("The Truein attendance keys are not set.")
     with _token_lock:
-        if _token and _token[1] > datetime.utcnow():
+        if _token and _token[1] > utcnow():
             return _token[0]
         reply = _request("POST", "/connect/token", {}, {
             "access_key_id": settings.truein_access_key_id, "secret_access_key": settings.truein_secret_access_key,
@@ -123,7 +124,7 @@ def _access_token() -> str:
         token = str(first.get("access_token") or "") if isinstance(first, dict) else ""
         if not token:
             raise TrueinError("Truein did not give an access token.")
-        _token = (token, datetime.utcnow() + TOKEN_LIFE)
+        _token = (token, utcnow() + TOKEN_LIFE)
         return token
 
 

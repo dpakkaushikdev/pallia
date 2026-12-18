@@ -21,6 +21,7 @@ from app.models import EeeTaxiCashCollection, EeeTaxiCashFile
 from app.services.eee_taxi_driver_entries import BRANCHES, now_ist
 from app.services.eee_taxi_drivers import DriverRow
 from app.services.eee_taxi_mis import id_key
+from app.utils.clock import utcnow
 
 # The form's clients and the column prefix each one's money is kept under.
 CLIENTS = {"Uber": "uber", "MMT": "mmt", "Rapido": "rapido", "Daily Rental": "rental"}
@@ -144,7 +145,7 @@ def apply(row: EeeTaxiCashCollection, data: CollectionIn, drivers: dict[str, Dri
     row.parking_toll, row.misc_expense, row.remarks = data.parking_toll, data.misc_expense, data.remarks
     clock = row.collected_at.time() if row.collected_at else now_ist().time()
     row.collected_at = datetime.combine(data.collected_date, clock)
-    row.updated_by, row.updated_at = editor, datetime.utcnow()
+    row.updated_by, row.updated_at = editor, utcnow()
 
 
 def _money(row: EeeTaxiCashCollection) -> dict:
@@ -191,7 +192,7 @@ def import_rows(db, found: list[dict], loader: str) -> dict:
     for values in found:
         row = known.get(values["source_id"])
         if row is None:
-            row = EeeTaxiCashCollection(**values, source="appsheet", created_by=loader, updated_by=loader, updated_at=datetime.utcnow())
+            row = EeeTaxiCashCollection(**values, source="appsheet", created_by=loader, updated_by=loader, updated_at=utcnow())
             db.add(row)
             known[row.source_id] = row
             added += 1
@@ -200,7 +201,7 @@ def import_rows(db, found: list[dict], loader: str) -> dict:
         elif any(getattr(row, field) != value for field, value in values.items()):
             for field, value in values.items():
                 setattr(row, field, value)
-            row.updated_at = datetime.utcnow()
+            row.updated_at = utcnow()
             updated += 1
         else:
             same += 1

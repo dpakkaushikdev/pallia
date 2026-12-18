@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiVehicleMaster
 from app.services.eee_taxi_cost_centres import normalize_vehicle_no
+from app.utils.clock import utcnow
 
 CSV_FIELDS = {
     "vehicle_no": "Vehicle Number Plate", "availability": "Availability",
@@ -143,5 +144,5 @@ def save_vehicle_rows(db: Session, rows: list[VehicleRow], editor: str) -> None:
         db.add(stored)
     stored.rows = [row.model_dump() for row in rows]
     stored.updated_by = editor
-    stored.updated_at = datetime.utcnow()
+    stored.updated_at = utcnow()
     db.commit()

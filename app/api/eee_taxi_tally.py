@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import EeeTaxiBatch, EeeTaxiInvoice, User
-from app.services.auth import require_admin, require_permission
+from app.services.auth import require_permission
 from app.services.eee_taxi_tally import ExportItem, delete_invoice, find_export_items, mark_exported, row_total
 from app.services.eee_taxi_pipeline import batch_rates, batch_rows, signed_pdf_bytes, archive_pdf_filename
 from app.services.tally_export import render_tally_xml

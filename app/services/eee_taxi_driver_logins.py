@@ -18,6 +18,7 @@ from app.services import eee_user_groups
 from app.services.auth import get_password_hash
 from app.services.eee_rights import to_permissions
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
+from app.utils.clock import utcnow
 
 DRIVER_TYPE = "driver"
 
@@ -70,7 +71,7 @@ def save_login(db: Session, driver: DriverRow, email: str, password: str, is_act
         db.add(user)
     user.email, user.full_name, user.is_active = email, driver.name, is_active
     user.hashed_password, user.driver_password = get_password_hash(password), password
-    user.updated_at = datetime.utcnow()
+    user.updated_at = utcnow()
     db.flush()
     return user
 

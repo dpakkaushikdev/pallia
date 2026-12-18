@@ -1,6 +1,8 @@
 import io
 
 import pytest
+
+from tests.conftest import make_user
 from fastapi.testclient import TestClient
 from PIL import Image
 from pypdf import PdfWriter
@@ -15,7 +17,7 @@ URL = "/api/eee-taxi/documents"
 @pytest.fixture(scope="module")
 def client():
     with TestClient(app) as client:
-        client.post("/api/auth/register", json={"email": "admin@test.com", "password": "Password123"})
+        make_user("admin@test.com")
         yield client
         with SessionLocal() as db:
             for entry in db.query(EeeTaxiDocumentEntry).all():
@@ -39,6 +41,15 @@ def create(client, admin, profile="ey", route="DS-101"):
 def png():
     output = io.BytesIO()
     Image.new("RGB", (40, 20), "blue").save(output, "PNG")
+    return output.getvalue()
+
+
+def blank_pdf():   # a one-page PDF for a document to be appended to (the documents go on before DSC signing)
+    from pypdf import PdfWriter
+    writer = PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    output = io.BytesIO()
+    writer.write(output)
     return output.getvalue()
 
 
@@ -218,7 +229,7 @@ def test_invoice_document_copy_survives_bulk_cleanup(client, admin, edit_passwor
     with SessionLocal() as db:
         batch=EeeTaxiBatch(invoice_date=date(2026,10,9),start_suffix=1,client_profile="ey",created_by="admin@test.com")
         db.add(batch);db.flush()
-        invoice=EeeTaxiInvoice(batch_id=batch.id,row_index=0,route_no=" zip-route ",invoice_no="EEE/001",status=EeeTaxiInvoiceStatus.DONE,signed_pdf_data=b"%PDF-signed-unchanged")
+        invoice=EeeTaxiInvoice(batch_id=batch.id,row_index=0,route_no=" zip-route ",invoice_no="EEE/001",status=EeeTaxiInvoiceStatus.DONE,pdf_data=blank_pdf(),signed_pdf_data=b"%PDF-signed-unchanged",signed_invoice_data=b"%PDF-signed-unchanged")
         db.add(invoice);db.flush();attach_documents(invoice,batch,db);db.commit()
         batch_id=batch.id
         assert db.get(EeeTaxiDocumentEntry,ey["id"]).used_revision == 1
@@ -233,11 +244,9 @@ def test_invoice_document_copy_survives_bulk_cleanup(client, admin, edit_passwor
         assert db.query(EeeTaxiDocumentFile).filter_by(entry_id=ey["id"]).count() == 0
         for with_docs in [False,True]:
             archive=zipfile.ZipFile(io.BytesIO(build_zip(batch_id,db,with_documents=with_docs)))
-            assert len(archive.namelist()) == (2 if with_docs else 1)
-            pdf_name=next(name for name in archive.namelist() if name.endswith('.pdf'))
-            assert archive.read(pdf_name) == b"%PDF-signed-unchanged"
-            if with_docs:
-                assert archive.read(next(name for name in archive.namelist() if '/documents/' in name)) == png()
+            [pdf_name]=archive.namelist()   # since d2673c7 the documents are pages of the signed PDF, not files beside it
+            assert pdf_name.endswith('_combined.pdf' if with_docs else '_Invoice.pdf')
+            assert archive.read(pdf_name) == b"%PDF-signed-unchanged"   # signed bytes kept exactly, the entry's deletion notwithstanding
         db.delete(db.get(EeeTaxiBatch,batch_id));db.commit()
     assert "deleted" in [event["action"] for event in client.get(f"{URL}/{ey['id']}/audit",headers=admin).json()["events"]]
 

@@ -10,13 +10,12 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from loguru import logger
 
-from app.config import settings
 from app.database import SessionLocal
 from app.services.auth import require_permission
 from app.models import EeeTaxiBatch, EeeTaxiBatchStatus, EeeTaxiInvoice, EeeTaxiInvoiceStatus, User
 from app.services import file_store
 from app.services.eee_taxi_files import set_invoice_file
-from app.services.eee_taxi_csv import financial_year, format_invoice_no, parse_eee_taxi_csv
+from app.services.eee_taxi_csv import financial_year
 from app.services.eee_taxi_fare_check import STATUS_OK, apply_card_fares, check_p2p_fares
 from app.services.eee_taxi_pipeline import (
     build_zip,
@@ -29,7 +28,7 @@ from app.services.eee_taxi_pipeline import (
     signed_pdf_bytes,
     unsigned_pdf_bytes,
 )
-from app.services.eee_taxi_rates import get_rate_card, rate_card_to_dict
+from app.services.eee_taxi_rates import get_rate_card
 from app.services.eee_taxi_profiles import rates_for_client, parse_trips, snapshot_rates, invoice_number, client_master_for, detect_client_profile
 from app.services.eee_taxi_client_master import snapshot_client_master
 from app.services.ey_rates import EyRateCard

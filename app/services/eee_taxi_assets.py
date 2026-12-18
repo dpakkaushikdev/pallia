@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -29,6 +29,7 @@ from app.models import EeeTaxiAssetDoc, EeeTaxiAssetItem, EeeTaxiAssetLine
 from app.services.eee_taxi_driver_entries import now_ist
 from app.services.eee_taxi_drivers import DriverRow
 from app.services.eee_taxi_mis import id_key
+from app.utils.clock import utcnow
 
 OPENING, BILL, ISSUE = "opening", "bill", "issue"
 KINDS = (OPENING, BILL, ISSUE)
@@ -150,7 +151,7 @@ def save_item(db, row: EeeTaxiAssetItem, data: ItemIn, editor: str) -> None:
     if clash is not None and clash.id != row.id:
         raise ValueError(f"There is an item named {clash.name} already.")
     row.name, row.category, row.low_stock, row.active = data.name, data.category, data.low_stock, data.active
-    row.updated_by, row.updated_at = editor, datetime.utcnow()
+    row.updated_by, row.updated_at = editor, utcnow()
 
 
 # ---------- the stock ----------
@@ -250,7 +251,7 @@ def set_opening(db, data: OpeningIn, editor: str) -> EeeTaxiAssetDoc:
             short = -(values["quantity"] + by_item.get(item_id, 0))
             raise ValueError(f"{items[item_id].name}: {short} more have been issued since than this count leaves.")
     doc.doc_date = data.doc_date
-    doc.updated_by, doc.updated_at = editor, datetime.utcnow()
+    doc.updated_by, doc.updated_at = editor, utcnow()
     _put_lines(db, doc, [(line.item_id, line.quantity, line.amount) for line in lines])
     db.flush()
     return doc
@@ -419,7 +420,7 @@ def import_history(db, found: list[dict], loader: str, real_after: date | None =
         elif any(getattr(doc, field) != value for field, value in values.items()) or sorted(old_lines[doc.id]) != lines:
             for field, value in values.items():
                 setattr(doc, field, value)
-            doc.updated_at = datetime.utcnow()
+            doc.updated_at = utcnow()
             _put_lines(db, doc, lines)
             updated += 1
         else:

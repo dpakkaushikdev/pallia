@@ -29,6 +29,7 @@ from app.services.eee_taxi_driver_entries import (BRANCHES, CASH, CASH_LINES, CR
 from app.services.eee_taxi_drivers import get_driver_rows
 from app.services.eee_taxi_earnings import number
 from app.services.eee_taxi_mis import id_key
+from app.utils.clock import utcnow
 
 LIVE_FROM = "2026-12"   # before it, the loaded report stands
 PERIOD_END_DAY = 6      # the 6th ends a salary month's period (the user, 8 Dec 2026)
@@ -167,12 +168,12 @@ def sync(db: Session, month: str) -> dict:
         wanted.add(source_id)
         if row is None:
             db.add(Entry(**values, source=SOURCE, source_id=source_id, created_by=EDITOR, updated_by=EDITOR,
-                         updated_at=datetime.utcnow()))
+                         updated_at=utcnow()))
             done["added"] += 1
         elif any(getattr(row, field) != value for field, value in values.items()):
             for field, value in values.items():
                 setattr(row, field, value)
-            row.updated_at = datetime.utcnow()
+            row.updated_at = utcnow()
             done["updated"] += 1
     for source_id, row in kept.items():
         if source_id not in wanted and not row.settled_in:

@@ -20,6 +20,7 @@ from app.api.eee_taxi_rates import check_edit_password
 from app.services.auth import require_permission
 from app.services import file_store
 from app.services.eee_taxi_files import document_bytes, document_keys, shrink_image, store_document
+from app.utils.clock import utcnow
 
 router = APIRouter(prefix="/api/eee-taxi/documents", tags=["eee-taxi-documents"])
 eee_user = require_permission("eee_taxi")
@@ -65,7 +66,7 @@ def authorize_edit(db, entry, password, user):
 
 
 def changed(db, entry, user, action, details=None):
-    entry.updated_at = datetime.utcnow()
+    entry.updated_at = utcnow()
     if entry.edit_protected:
         entry.edited_by = user.email
         entry.edited_at = entry.updated_at
@@ -200,7 +201,7 @@ def save_entry(entry_id: str, body: PasswordIn, user: User = Depends(eee_user), 
         raise HTTPException(400, "Attach at least one document before saving.")
     entry.is_saved = True
     entry.edit_protected = True
-    entry.updated_at = datetime.utcnow()
+    entry.updated_at = utcnow()
     audit(db, entry, "saved", user.email, {"revision": entry.revision})
     db.commit()
     return entry_dict(entry)

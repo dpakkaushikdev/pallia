@@ -6,13 +6,13 @@ not stored.
 from __future__ import annotations
 
 import re
-from datetime import datetime
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiDriverMaster
+from app.utils.clock import utcnow
 
 # Inactive and Deactive mean the same, so only two statuses are kept.
 DRIVER_STATUSES = {"active": "Active", "deactive": "Deactive", "inactive": "Deactive"}
@@ -121,5 +121,5 @@ def save_driver_rows(db: Session, rows: list[DriverRow], editor: str) -> None:
         db.add(stored)
     stored.rows = [row.model_dump() for row in rows]
     stored.updated_by = editor
-    stored.updated_at = datetime.utcnow()
+    stored.updated_at = utcnow()
     db.commit()

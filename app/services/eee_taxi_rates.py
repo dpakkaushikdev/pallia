@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiRateCard
+from app.utils.clock import utcnow
 
 AIRPORT_AREA = "Airport"
 
@@ -315,7 +316,7 @@ def save_rate_card(db: Session, card: RateCard, updated_by: str) -> None:
     row = _get_or_create_row(db)
     row.rates = rate_card_to_dict(card)
     row.updated_by = updated_by
-    row.updated_at = datetime.utcnow()
+    row.updated_at = utcnow()
     db.commit()
 
 

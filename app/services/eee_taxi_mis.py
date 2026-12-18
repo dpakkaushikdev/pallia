@@ -28,6 +28,7 @@ from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_mis_zones import OTHERS, PLATFORMS, canonical_company, canonical_zone, guess_zone
 from app.services.eee_taxi_vehicles import get_vehicle_rows
+from app.utils.clock import utcnow
 
 # (key, Excel header) in the order of the team's "Corp Trips Mis" month sheets.
 MIS_COLUMNS = [
@@ -667,7 +668,7 @@ def store_trip(row: EeeTaxiMisTrip, trip: MisTrip, editor: str) -> EeeTaxiMisTri
     row.route_no = trip.route_no or None
     row.trip_date = date.fromisoformat(trip.date)
     row.updated_by = editor
-    row.updated_at = datetime.utcnow()
+    row.updated_at = utcnow()
     if trip.status == "Closed":
         row.in_pipeline = False   # the pipeline lists trips still to be run
     return row

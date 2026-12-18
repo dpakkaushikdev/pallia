@@ -82,11 +82,11 @@ def test_changing_the_rate_card_changes_the_fare():
 
 def test_csv_detects_rental_by_rate_card_package_fares():
     csv = (
-        "Date,Car No,DS no/Route No,Guest Name,Pickup Location,Drop Location,"
-        "Pick up Time,Drop Time,Trip Duration,Total kms,Package,Trip Fare,Toll/MCD,Entity,Entity Gst\n"
-        "09/01/2026,DL1,R1,G,A,B,10:00 AM,2:00 PM,4:00,40,950,950,0,PRICE WATERHOUSE LLP,06AAEFP3641G1ZG\n"
-        "09/01/2026,DL1,R2,G,A,B,10:00 AM,6:00 PM,8:00,80,1900,1900,0,PRICE WATERHOUSE LLP,06AAEFP3641G1ZG\n"
-        "09/01/2026,DL1,R3,G,A,B,10:00 AM,11:00 AM,1:00,20,1050,1050,0,PRICE WATERHOUSE LLP,06AAEFP3641G1ZG\n"
+        "Date,Cab No,DS no/Route No,Guest Name,Pickup Address,Drop Location,"
+        "Pick up Time,Drop Time,Trip Duration,Total kms,Package,Trip Fare,MCD,Parking,Toll,Entity,Entity Gst\n"
+        "09/01/2026,DL1,R1,G,A,B,10:00 AM,2:00 PM,4:00,40,950,950,0,0,0,PRICE WATERHOUSE LLP,06AAEFP3641G1ZG\n"
+        "09/01/2026,DL1,R2,G,A,B,10:00 AM,6:00 PM,8:00,80,1900,1900,0,0,0,PRICE WATERHOUSE LLP,06AAEFP3641G1ZG\n"
+        "09/01/2026,DL1,R3,G,A,B,10:00 AM,11:00 AM,1:00,20,1050,1050,0,0,0,PRICE WATERHOUSE LLP,06AAEFP3641G1ZG\n"
     ).encode()
     _, rows = parse_eee_taxi_csv(csv, RATES)
     assert [r.booking_type for r in rows] == ["rental", "rental", "p2p"]
@@ -94,9 +94,9 @@ def test_csv_detects_rental_by_rate_card_package_fares():
 
 def test_old_package_values_are_no_longer_rentals():
     csv = (
-        "Date,Car No,DS no/Route No,Guest Name,Pickup Location,Drop Location,"
-        "Pick up Time,Drop Time,Trip Duration,Total kms,Package,Trip Fare,Toll/MCD,Entity,Entity Gst\n"
-        "09/01/2026,DL1,R1,G,A,B,10:00 AM,2:00 PM,4:00,40,920,920,0,PRICE WATERHOUSE LLP,06AAEFP3641G1ZG\n"
+        "Date,Cab No,DS no/Route No,Guest Name,Pickup Address,Drop Location,"
+        "Pick up Time,Drop Time,Trip Duration,Total kms,Package,Trip Fare,MCD,Parking,Toll,Entity,Entity Gst\n"
+        "09/01/2026,DL1,R1,G,A,B,10:00 AM,2:00 PM,4:00,40,920,920,0,0,0,PRICE WATERHOUSE LLP,06AAEFP3641G1ZG\n"
     ).encode()
     _, rows = parse_eee_taxi_csv(csv, RATES)
     assert rows[0].booking_type == "p2p"

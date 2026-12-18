@@ -25,6 +25,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiCostCentre
+from app.utils.clock import utcnow
 
 MAX_ROWS = 2_000
 
@@ -204,7 +205,7 @@ def get_cost_centre_state(db: Session) -> CostCentreState:
 
 def save_cost_centres(db: Session, rows: tuple[CostCentre, ...], updated_by: str) -> None:
     """Replace the whole list in one transaction."""
-    now = datetime.utcnow()
+    now = utcnow()
     db.execute(delete(EeeTaxiCostCentre))
     db.add_all([
         EeeTaxiCostCentre(vehicle_no=r.vehicle_no, cost_centre=r.cost_centre, updated_by=updated_by, updated_at=now)

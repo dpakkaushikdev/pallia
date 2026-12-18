@@ -7,7 +7,6 @@ row 3 (PWC uses row 1, EY row 2).
 from __future__ import annotations
 
 import re
-from datetime import datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -15,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiRateCard
 from app.services.eee_taxi_rates import get_edit_password_hash
+from app.utils.clock import utcnow
 
 MONGODB_RATE_ID = 3
 MAX_ZONES = 40
@@ -84,5 +84,5 @@ def save_mongodb_rates(db: Session, rates: MongoRateList, editor: str) -> None:
         db.add(row)
     row.rates = rates.model_dump(mode="json")
     row.updated_by = editor
-    row.updated_at = datetime.utcnow()
+    row.updated_at = utcnow()
     db.commit()

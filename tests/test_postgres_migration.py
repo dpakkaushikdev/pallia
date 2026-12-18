@@ -16,7 +16,6 @@ The test skips when it is not installed, so it never blocks a normal run.
 """
 from __future__ import annotations
 
-import os
 import tempfile
 from pathlib import Path
 

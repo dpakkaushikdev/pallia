@@ -18,3 +18,24 @@ os.environ["SUPABASE_KEY"] = ""
 os.environ["TRUEIN_SUBSCRIPTION_KEY"] = ""
 os.environ["TRUEIN_ACCESS_KEY_ID"] = ""
 os.environ["TRUEIN_SECRET_ACCESS_KEY"] = ""
+
+
+def make_user(email: str, password: str = "Password123", role: str = "admin", permissions: list | None = None) -> str:
+    """A user to sign in as, made or reset in the database (18 Dec 2026). The fixtures used to POST /api/auth/register,
+    which works only on a fresh database (the first user) or with an admin's token: a module passed alone and failed
+    after others. The app is imported here, not at the top, so the environment above is set first."""
+    from app.database import SessionLocal
+    from app.models import User, UserRole
+    from app.services.auth import get_password_hash
+    with SessionLocal() as db:
+        user = db.query(User).filter(User.email == email).first()
+        if user is None:
+            user = User(email=email)
+            db.add(user)
+        user.hashed_password = get_password_hash(password)
+        user.role = UserRole.ADMIN if role == "admin" else UserRole.USER
+        user.is_active = True
+        user.permissions = list(permissions) if permissions is not None else (["eee_taxi", "eee_hr"] if role == "admin" else ["eee_taxi"])
+        user.failed_logins, user.locked_until = 0, None
+        db.commit()
+    return email

@@ -7,7 +7,6 @@ values the code can actually produce, so the mismatch is caught here instead.
 """
 from __future__ import annotations
 
-import enum
 
 import pytest
 from sqlalchemy import Enum, String, Text, inspect

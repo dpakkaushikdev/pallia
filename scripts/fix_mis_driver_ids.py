@@ -21,7 +21,6 @@ import collections
 import json
 import re
 import sys
-from datetime import datetime
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -29,6 +28,7 @@ from app.database import SessionLocal
 from app.models import EeeTaxiMisTrip
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_mis import id_key
+from app.utils.clock import utcnow
 from scripts.import_mis_sheet import _month_range
 
 EDITOR = "driver-id-fix"
@@ -123,9 +123,9 @@ def main(argv: list[str]) -> None:
             say("Dry run, nothing written.\n")
             return
         BACKUPS.mkdir(parents=True, exist_ok=True)
-        backup = BACKUPS / f"mis_driver_ids_{label}_before_fix_{datetime.utcnow():%Y-%m-%d_%H%M}.json"
+        backup = BACKUPS / f"mis_driver_ids_{label}_before_fix_{utcnow():%Y-%m-%d_%H%M}.json"
         backup.write_text(json.dumps([{"id": row.id, "was": typed, "now": use} for row, typed, use in fixes]), encoding="utf-8")
-        now = datetime.utcnow()
+        now = utcnow()
         for row, _, use in fixes:
             row.data = {**(row.data or {}), "driver_id": use}
             row.updated_by, row.updated_at = EDITOR, now

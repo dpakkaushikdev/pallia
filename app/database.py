@@ -86,7 +86,7 @@ def _widen_varchar_columns(conn, inspector) -> None:
 
 def _migrate_existing_db() -> None:
     """Add columns introduced after initial deploy without dropping existing data."""
-    from sqlalchemy import JSON, Date, DateTime, LargeBinary, Numeric, inspect, text
+    from sqlalchemy import JSON, Date, DateTime, LargeBinary, inspect, text
 
     with engine.connect() as conn:
         inspector = inspect(conn)
@@ -102,6 +102,11 @@ def _migrate_existing_db() -> None:
                 conn.execute(text("CREATE INDEX IF NOT EXISTS ix_users_driver_id ON users (driver_id)"))
             if "driver_password" not in existing:
                 conn.execute(text("ALTER TABLE users ADD COLUMN driver_password VARCHAR(128)"))
+            # Wrong passwords in a row and the lock they earn (18 Dec 2026).
+            if "failed_logins" not in existing:
+                conn.execute(text("ALTER TABLE users ADD COLUMN failed_logins INTEGER NOT NULL DEFAULT 0"))
+            if "locked_until" not in existing:
+                conn.execute(text(f"ALTER TABLE users ADD COLUMN locked_until {DateTime().compile(dialect=engine.dialect)}"))
             conn.commit()
         if "external_api_events" in inspector.get_table_names():
             existing = {c["name"] for c in inspector.get_columns("external_api_events")}

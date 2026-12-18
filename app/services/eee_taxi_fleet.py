@@ -29,8 +29,9 @@ from app.config import settings
 from app.models import EeeTaxiMisTrip, EeeTaxiVehicleDay, EeeTaxiVehiclePoint, EeeTaxiVehicleState
 from app.services import intellicar
 from app.services.eee_taxi_cost_centres import normalize_vehicle_no
-from app.services.eee_taxi_mis_query import IST_OFFSET, ist_today
+from app.services.eee_taxi_mis_query import IST_OFFSET
 from app.services.eee_taxi_vehicles import VehicleRow, get_vehicle_rows
+from app.utils.clock import utcnow
 
 STATE_EVERY = timedelta(minutes=2)        # a cab's position is asked of Intellicar at most this often
 CAN_EVERY = timedelta(minutes=10)         # its battery figures, which change slowly
@@ -126,12 +127,12 @@ def _apply_gps(row: EeeTaxiVehicleState, data: dict, source: str) -> bool:
     row.speed = _num(data.get("speed"))
     row.heading = _num(data.get("heading"))
     row.ignition = _flag(data.get("ignstatus", data.get("ignition")))
-    row.seen_at = seen or row.seen_at or datetime.utcnow()
+    row.seen_at = seen or row.seen_at or utcnow()
     if (found := _num(data.get("devbattery"))) is not None:
         row.dev_battery = found
     if (found := _num(data.get("vehbattery"))) is not None:
         row.veh_battery = found
-    row.source, row.updated_at = source, datetime.utcnow()
+    row.source, row.updated_at = source, utcnow()
     return True
 
 
@@ -158,8 +159,8 @@ def _apply_can(row: EeeTaxiVehicleState, data: dict, source: str) -> bool:
     if (found := _num(data.get("battery_temp"))) is not None:
         row.battery_temp = found
     if taken:
-        row.can_at = _when(data, "soc", "time", "timestamp") or datetime.utcnow()
-        row.source, row.updated_at = source, datetime.utcnow()
+        row.can_at = _when(data, "soc", "time", "timestamp") or utcnow()
+        row.source, row.updated_at = source, utcnow()
     return taken
 
 
@@ -168,7 +169,7 @@ def _apply_can(row: EeeTaxiVehicleState, data: dict, source: str) -> bool:
 def refresh_state(db: Session, budget_seconds: float = 8.0, now: datetime | None = None) -> dict:
     """Ask Intellicar where the stalest cabs are, as many as fit in ``budget_seconds``. A cab is asked at most
     every STATE_EVERY, its battery every CAN_EVERY. Cabs Intellicar pushes are fresh and are left alone."""
-    now = now or datetime.utcnow()
+    now = now or utcnow()
     result = {"asked": 0, "updated": 0, "failed": 0, "remaining": 0, "skipped": "not configured"}
     if not intellicar.is_configured():
         return result
@@ -241,7 +242,7 @@ def push(db: Session, payload: object) -> dict:
         row = _state(db, cab)
         if kind == "gps":
             lat, lng = _num(data.get("lat")), _num(data.get("lng"))
-            at = _when(data, "time", "commtime", "timestamp") or datetime.utcnow()
+            at = _when(data, "time", "commtime", "timestamp") or utcnow()
             ignition = _flag(data.get("ignstatus", data.get("ignition")))
             if _apply_gps(row, data, "push"):
                 result["gps"] += 1
@@ -267,7 +268,7 @@ def push(db: Session, payload: object) -> dict:
 def sync_days(db: Session, now: datetime | None = None, force: bool = False) -> dict:
     """Today's and yesterday's distance for every cab, from Intellicar's fleet-wide call: today at most every
     SYNC_EVERY, yesterday once more after the day is over. Returns the days synced."""
-    now = now or datetime.utcnow()
+    now = now or utcnow()
     today = (now + IST_OFFSET).date()
     cabs = master_plates(db)
     synced: list[str] = []
@@ -301,7 +302,7 @@ def sync_days(db: Session, now: datetime | None = None, force: bool = False) -> 
 
 def prune(db: Session, now: datetime | None = None) -> int:
     """Trail points older than a week go; Intellicar keeps the year."""
-    cutoff = (now or datetime.utcnow()) - TRAIL_KEEP
+    cutoff = (now or utcnow()) - TRAIL_KEEP
     gone = db.query(EeeTaxiVehiclePoint).filter(EeeTaxiVehiclePoint.at < cutoff).delete(synchronize_session=False)
     db.commit()
     return gone
@@ -339,7 +340,7 @@ def trail(db: Session, vehicle_no: str, day: date) -> dict:
         return out
     out["from_store"] = False
     raw = []
-    for record in intellicar.gps_history(cab, start, min(end, datetime.utcnow())):
+    for record in intellicar.gps_history(cab, start, min(end, utcnow())):
         lat, lng, at = _num(record.get("lat")), _num(record.get("lng")), _when(record, "commtime", "time", "timestamp")
         if lat is None or lng is None or at is None or (lat == 0 and lng == 0):
             continue
@@ -440,7 +441,7 @@ def drivers_today(db: Session, today: date) -> dict[str, dict]:
 
 
 def page(db: Session, now: datetime | None = None) -> dict:
-    now = now or datetime.utcnow()
+    now = now or utcnow()
     today = (now + IST_OFFSET).date()
     cabs = master_plates(db)
     states = {row.vehicle_no: row for row in db.query(EeeTaxiVehicleState).filter(EeeTaxiVehicleState.vehicle_no.in_(list(cabs) or [""]))}

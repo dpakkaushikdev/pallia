@@ -58,6 +58,7 @@ from openpyxl.utils import get_column_letter
 
 from app.services.eee_taxi_drivers import PART_TIME_SHARE_DEFAULT, DriverRow
 from app.services.eee_taxi_mis import id_key
+from app.utils.clock import utcnow
 
 BASE_SALARY = 20000
 NIPS_BASE_SALARY = 21000
@@ -615,7 +616,7 @@ def salary_workbook(sheet: dict) -> bytes:
     page.auto_filter.ref = page.dimensions
     about = book.create_sheet("About")
     for line in (f"Salary for {sheet['from']} to {sheet['to']}, attendance read from Truein on "
-                 f"{datetime.utcnow():%d %b %Y %H:%M} UTC.",
+                 f"{utcnow():%d %b %Y %H:%M} UTC.",
                  "Pay per hour = monthly salary / (days to work in the month x the hours of the driver's category).",
                  "Pay for hours = hours worked x pay per hour, up to the hours of the days present (days present x the "
                  "category's hours, and never more than the month's own hours).",

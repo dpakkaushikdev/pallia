@@ -1,7 +1,8 @@
 from datetime import datetime, timedelta, timezone
 
-import pkcs11
 import pytest
+
+pkcs11 = pytest.importorskip("pkcs11")   # the USB token library is installed on the signing PC only
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa

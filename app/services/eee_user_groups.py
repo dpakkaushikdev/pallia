@@ -6,14 +6,13 @@ keeps on the Users page: more can be added, and changing a type changes every us
 """
 from __future__ import annotations
 
-from datetime import datetime
-
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiUserGroup, User
 from app.services import eee_rights as r
+from app.utils.clock import utcnow
 
 _ALL_BUT_HR = [key for key in r.PAGE_KEYS if key not in r.HR_PAGES]
 # What the old EEE-Taxi tick gave: everything but HR, removing only where it was not admin only.
@@ -105,7 +104,7 @@ def save(db: Session, data: GroupIn, by: str, group_id: str | None = None) -> Ee
     group.name = _name(db, data.name, group_id)
     group.note = (data.note or "").strip() or None
     group.rights = _kept(data.rights)
-    group.updated_by, group.updated_at = by, datetime.utcnow()
+    group.updated_by, group.updated_at = by, utcnow()
     db.add(group)
     db.flush()
     for user in _users_in(db, group.id):   # keep each member's stored list in step (the eee_hr marker)

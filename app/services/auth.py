@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
+
+from loguru import logger
 from typing import Any
 
 from fastapi import Depends, HTTPException, Request, status
@@ -13,6 +15,7 @@ from app.config import settings
 from app.database import get_db
 from app.models import User, UserRole
 from app.services import eee_rights
+from app.utils.clock import utcnow
 
 pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
@@ -31,7 +34,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 def create_access_token(data: dict[str, Any], expires_delta: timedelta | None = None) -> str:
     to_encode = data.copy()
-    expire = datetime.utcnow() + (expires_delta or timedelta(minutes=settings.auth_token_expire_minutes))
+    expire = utcnow() + (expires_delta or timedelta(minutes=settings.auth_token_expire_minutes))
     to_encode["exp"] = expire
     return jwt.encode(to_encode, settings.auth_jwt_secret, algorithm=ALGORITHM)
 
@@ -56,12 +59,39 @@ def get_user_by_email(db: Session, email: str) -> User | None:
     return db.query(User).filter(User.email == email).one_or_none()
 
 
+LOCK_AFTER = 8          # wrong passwords in a row that lock an account
+LOCK_MINUTES = 15
+
+
+class AccountLocked(Exception):
+    """The account has had LOCK_AFTER wrong passwords in a row; ``minutes`` is how long it stays locked."""
+
+    def __init__(self, minutes: int):
+        super().__init__(f"Too many wrong passwords. Try again in {minutes} minute{'s' if minutes != 1 else ''}.")
+        self.minutes = minutes
+
+
 def authenticate_user(db: Session, email: str, password: str) -> User | None:
+    """The user for a right password; None for a wrong one or an unknown or switched-off account. Wrong passwords
+    are counted on the account and LOCK_AFTER in a row lock it for LOCK_MINUTES (18 Dec 2026: the drivers' passwords
+    follow a known rule, so guessing had to be slowed down); a lock is told apart from a wrong password so the
+    person knows to wait, but an unknown e-mail still reads as wrong credentials."""
     user = get_user_by_email(db, email.lower().strip())
     if not user or not user.is_active:
         return None
+    now = utcnow()
+    if user.locked_until and user.locked_until > now:
+        raise AccountLocked(max(1, int((user.locked_until - now).total_seconds() + 59) // 60))
     if not verify_password(password, user.hashed_password):
+        user.failed_logins = (user.failed_logins or 0) + 1
+        if user.failed_logins >= LOCK_AFTER:
+            user.locked_until = now + timedelta(minutes=LOCK_MINUTES)
+            user.failed_logins = 0
+            logger.warning("Account {} locked for {} minutes after {} wrong passwords", user.email, LOCK_MINUTES, LOCK_AFTER)
+        db.commit()
         return None
+    if user.failed_logins or user.locked_until:
+        user.failed_logins, user.locked_until = 0, None
     return user
 
 

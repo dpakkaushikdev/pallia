@@ -8,12 +8,11 @@ a submitted month cannot be granted in or withdrawn from (an admin reopens it fi
 """
 from __future__ import annotations
 
-from datetime import datetime
-
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiSalaryAdjustment, EeeTaxiSalaryGrant
 from app.services.eee_taxi_mis import id_key
+from app.utils.clock import utcnow
 
 
 def grants_by_driver(db: Session, month: str) -> dict[str, dict]:
@@ -36,7 +35,7 @@ def grant(db: Session, month: str, truein_id: str, remark: str, by: str) -> EeeT
     if row is None:
         row = EeeTaxiSalaryGrant(month=month, truein_id=truein_id.strip())
         db.add(row)
-    row.remark, row.granted_by, row.granted_at = remark[:500], by, datetime.utcnow()
+    row.remark, row.granted_by, row.granted_at = remark[:500], by, utcnow()
     db.flush()
     return row
 
@@ -81,7 +80,7 @@ def adjust(db: Session, month: str, truein_id: str, amount: int, remark: str, by
     if row is None:
         row = EeeTaxiSalaryAdjustment(month=month, truein_id=truein_id.strip())
         db.add(row)
-    row.amount, row.remark, row.adjusted_by, row.adjusted_at = amount, remark[:500], by, datetime.utcnow()
+    row.amount, row.remark, row.adjusted_by, row.adjusted_at = amount, remark[:500], by, utcnow()
     db.flush()
     return row
 

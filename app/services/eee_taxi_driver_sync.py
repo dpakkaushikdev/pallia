@@ -23,6 +23,7 @@ from app.models import EeeTaxiDriverMaster
 from app.services.eee_taxi_drivers import DriverRow, DriverRows, get_driver_rows
 from app.services.eee_taxi_mis import id_key, name_key, normalize_phone
 from app.services.truein import TrueinError, fetch_punches, fetch_staff, is_configured
+from app.utils.clock import utcnow
 
 SYNC_EVERY = timedelta(minutes=30)
 ATTENDANCE_EVERY = timedelta(minutes=10)   # Truein allows one punches call every 40 seconds, shared with AppSheet
@@ -120,7 +121,7 @@ def sync_drivers(db: Session) -> dict:
     """Replace the master with Truein's list. A failed or empty reply leaves the master as it was."""
     stored = _stored(db)
     # The attempt is recorded first, so a second request arriving now does not also ask Truein.
-    stored.synced_at = datetime.utcnow()
+    stored.synced_at = utcnow()
     db.commit()
     old = get_driver_rows(db)
     try:
@@ -141,7 +142,7 @@ def sync_drivers(db: Session) -> dict:
     if result["added"] or result["removed"] or result["changed"]:
         stored.rows = [row.model_dump() for row in new]
         stored.updated_by = EDITOR
-        stored.updated_at = datetime.utcnow()
+        stored.updated_at = utcnow()
     stored.sync_error = None
     # A rental driver Truein has deactivated gives his cab back (app.services.eee_taxi_rental).
     from app.services.eee_taxi_rental import release_deactivated
@@ -155,7 +156,7 @@ def sync_if_stale(db: Session) -> None:
     if not is_configured():
         return
     stored = db.get(EeeTaxiDriverMaster, 1)
-    if stored is not None and stored.synced_at and datetime.utcnow() - stored.synced_at < SYNC_EVERY:
+    if stored is not None and stored.synced_at and utcnow() - stored.synced_at < SYNC_EVERY:
         return
     sync_drivers(db)
 
@@ -169,7 +170,7 @@ def attendance_today(db: Session) -> dict[str, dict[str, str]]:
     stored = db.get(EeeTaxiDriverMaster, 1)
     if stored is None:
         return {}
-    now = datetime.utcnow()
+    now = utcnow()
     today = now + IST_OFFSET
     saved = stored.attendance or {}
     fresh = stored.attendance_at and now - stored.attendance_at < ATTENDANCE_EVERY

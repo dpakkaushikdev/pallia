@@ -23,6 +23,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
 from app.config import settings
+from app.utils.clock import utcnow
 
 TIMEOUT_SECONDS = 30
 TOKEN_LIFE = timedelta(days=10)        # Intellicar says about 15 days; asked for again well before that
@@ -102,7 +103,7 @@ def token(force: bool = False) -> str:
     if not is_configured():
         raise IntellicarError("The Intellicar username and password are not set on the server.")
     with _token_lock:
-        if _token and not force and _token[1] > datetime.utcnow():
+        if _token and not force and _token[1] > utcnow():
             return _token[0]
         answer = _post("/api/standard/gettoken",
                        {"username": settings.intellicar_username, "password": settings.intellicar_password})
@@ -110,7 +111,7 @@ def token(force: bool = False) -> str:
         got = str(data.get("token") or "") if isinstance(data, dict) else ""
         if not got:
             raise IntellicarError("Intellicar did not give a token.")
-        _token = (got, datetime.utcnow() + TOKEN_LIFE)
+        _token = (got, utcnow() + TOKEN_LIFE)
         return got
 
 

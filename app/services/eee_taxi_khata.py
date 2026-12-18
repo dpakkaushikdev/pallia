@@ -13,7 +13,7 @@ PDF). Cash Collection's takings are not posted here (not asked for); they can be
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.orm import Session
@@ -24,6 +24,7 @@ from app.services.eee_taxi_driver_entries import BRANCHES
 from app.services.eee_taxi_drivers import DriverRow
 from app.services.eee_taxi_mis import id_key
 from app.services.eee_taxi_mis_query import ist_today
+from app.utils.clock import utcnow
 
 IN, OUT = "in", "out"
 OPENING, DEPOSIT, REFUND, EXPENSE = "opening", "deposit", "refund", "expense"   # ref_type of the entries the app posts itself
@@ -103,7 +104,7 @@ def set_opening(db: Session, data: OpeningIn, editor: str) -> Entry:
         db.add(entry)
     entry.entry_date, entry.amount = data.on, data.amount
     entry.remarks = "The cash in hand when the khata was started."
-    entry.updated_by, entry.updated_at = editor, datetime.utcnow()
+    entry.updated_by, entry.updated_at = editor, utcnow()
     db.flush()
     return entry
 
@@ -127,7 +128,7 @@ def update(db: Session, entry: Entry, data: KhataIn, drivers: dict[str, DriverRo
     entry.entry_date, entry.kind, entry.category, entry.amount, entry.branch = data.entry_date, data.kind, data.category, data.amount, data.branch
     entry.driver_id, entry.driver_name = (driver.truein_id, driver.name) if driver else ("", "")
     entry.vehicle_no, entry.remarks = data.vehicle_no, data.remarks
-    entry.updated_by, entry.updated_at = editor, datetime.utcnow()
+    entry.updated_by, entry.updated_at = editor, utcnow()
     db.flush()
     return entry
 
@@ -161,7 +162,7 @@ def post_rental(db: Session, record, editor: str) -> None:
         entry.entry_date, entry.amount = on, amount
         entry.driver_id, entry.driver_name, entry.vehicle_no = record.driver_id, record.driver_name, record.vehicle_no or entry.vehicle_no or ""
         entry.remarks = f"{'Security deposit of' if kind == IN else 'Deposit refunded to'} {record.driver_name}" + (f": {note}" if note else "")
-        entry.updated_by, entry.updated_at = editor, datetime.utcnow()
+        entry.updated_by, entry.updated_at = editor, utcnow()
     db.flush()
 
 
@@ -222,6 +223,6 @@ def post_expense(db: Session, expense, editor: str) -> Entry:
         db.add(entry)
     entry.entry_date, entry.category, entry.amount, entry.branch = expense.expense_date, expense.expense_type, expense.amount, expense.branch
     entry.remarks = f"Branch expense by {expense.entered_by}" + (f": {expense.remarks}" if expense.remarks else "")
-    entry.updated_by, entry.updated_at = editor, datetime.utcnow()
+    entry.updated_by, entry.updated_at = editor, utcnow()
     db.flush()
     return entry

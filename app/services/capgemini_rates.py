@@ -7,7 +7,6 @@ above 60 km the fare is typed by hand. A guard route adds 350. Stored in
 """
 from __future__ import annotations
 
-from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -16,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.models import EeeTaxiRateCard
 from app.services.eee_taxi_mis_zones import ZONES, canonical_zone
 from app.services.eee_taxi_rates import get_edit_password_hash
+from app.utils.clock import utcnow
 
 CAPGEMINI = "Capgemini"
 CAPGEMINI_RATE_ID = 4
@@ -97,5 +97,5 @@ def save_capgemini_rates(db: Session, rates: CapgeminiRates, editor: str) -> Non
         db.add(row)
     row.rates = rates.model_dump(mode="json")
     row.updated_by = editor
-    row.updated_at = datetime.utcnow()
+    row.updated_at = utcnow()
     db.commit()

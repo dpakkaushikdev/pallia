@@ -1,6 +1,5 @@
 """Driver master: a copy of Truein's staff list, with password-protected edits of the web app's own details, and
 each Daily Rental driver's security deposit and cab (``app.services.eee_taxi_rental``)."""
-from datetime import datetime
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -26,6 +25,7 @@ from app.services.eee_taxi_mis import id_key
 from app.services.truein import is_configured
 from app.services.eee_taxi_rates import get_edit_password_hash
 from app.services.file_store import FileStoreError
+from app.utils.clock import utcnow
 
 router = APIRouter(prefix="/api/eee-taxi/drivers", tags=["eee-taxi"])
 _eee_user = require_permission("eee_taxi")
@@ -156,7 +156,7 @@ def rental_proof_upload(driver_id: str, proof: UploadFile = File(...), user: Use
     stem = name.rsplit(".", 1)[0] if "." in name else name
     stale = store_proof(record, "rental-deposits", data, content_type, suffix)
     record.proof_name, record.proof_type = (stem or f"deposit-{driver.driver_id}")[:200] + suffix, content_type
-    record.updated_by, record.updated_at = user.email, datetime.utcnow()
+    record.updated_by, record.updated_at = user.email, utcnow()
     db.commit()
     file_store.delete(stale)
     return rental.response(db, driver, record)
