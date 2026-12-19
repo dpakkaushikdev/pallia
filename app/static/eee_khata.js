@@ -48,8 +48,7 @@ function khFillLists() {
   driverPick($("#khDriver"), { drivers: () => _kh.body.lookups.drivers, label: dcDriverText });
   $("#khOpeningBtn").classList.toggle("hidden", !isAdmin());
   const canAdd = eeeCan("accounts.khata", "a") && !!body.opening;
-  $("#khAddIn").classList.toggle("hidden", !canAdd);
-  $("#khAddOut").classList.toggle("hidden", !canAdd);
+  $("#khAddBtn").classList.toggle("hidden", !canAdd);
 }
 
 function khMonthText(month) {   // "2026-12" -> "December 2026"
@@ -81,24 +80,38 @@ function khRender() {
     </tr>`).join("") || `<tr><td colspan="13" class="hr-empty">${body.opening ? "No line matches." : "Set the opening balance to start the khata."}</td></tr>`;
   $("#khCount").textContent = `${rows.length.toLocaleString("en-IN")} line${rows.length === 1 ? "" : "s"}`;
   const t = body.totals, top = t.by_category.slice(0, 3).map(([name, amount]) => `${name} ${hrMoney(amount)}`).join(" · ");
-  $("#khCards").innerHTML = [
-    ["lead", "Cash in hand now", hrMoney(body.balance), body.opening ? `Started ${dcDayText(body.opening.entry_date)} with ${hrMoney(body.opening.amount)}` : "No opening balance yet"],
-    ["fare", `In, ${khMonthText(body.month)}`, hrMoney(t.in), "Deposits, cash in, rent and other income"],
-    ["avg", `Out, ${khMonthText(body.month)}`, hrMoney(t.out), top || "No expense this month"],
-    ["km", "Lines this month", String(t.entries), "In and out together"],
-  ].map(([tone, label, value, note]) => `<div class="mis-card ${tone}"><span>${hrEsc(label)}</span><b>${value}</b><small>${hrEsc(note)}</small></div>`).join("");
+  pgCards("#khCards", [
+    { key: "balance", tone: "lead", label: "Cash in hand now", value: hrMoney(body.balance),
+      note: body.opening ? `Started ${dcDayText(body.opening.entry_date)} with ${hrMoney(body.opening.amount)}` : "No opening balance yet" },
+    { key: "in", label: `In, ${khMonthText(body.month)}`, value: hrMoney(t.in), note: "Deposits, cash in, rent and other income" },
+    { key: "out", label: `Out, ${khMonthText(body.month)}`, value: hrMoney(t.out), note: top || "No expense this month" },
+    { key: "lines", label: "Lines this month", value: String(t.entries), note: "In and out together" },
+  ]);
+  $("#khSub").textContent = body.opening
+    ? `${hrMoney(body.balance)} in hand · ${t.entries} line${t.entries === 1 ? "" : "s"} in ${khMonthText(body.month)}`
+    : "No opening balance yet: set it from the ... menu to start the khata";
+  // A phone reads the book as cards: the day and what for, the amount, and the running balance under it.
+  $("#khList").innerHTML = rows.map(row => pgRow({
+    key: row.id,
+    main: `${hrEsc(row.category)}`,
+    meta: `${hrEsc(dcDayText(row.entry_date))}${row.branch ? " · " + hrEsc(row.branch) : ""}${row.driver_name ? " · " + hrEsc(row.driver_name) : ""}`,
+    side: `<span class="${row.kind === "in" ? "dc-credit" : "dc-debit"}">${row.kind === "in" ? "+" : "−"}${hrMoney(row.amount)}</span>`,
+    sideNote: `Balance ${hrMoney(row.balance)}`,
+    acts: canEdit && !row.locked ? `<button type="button" class="btn secondary xs" onclick="khOpen('${row.kind}', '${row.id}')">Edit</button>` : "",
+  })).join("") || `<div class="hr-empty">${body.opening ? "No line matches." : "Set the opening balance to start the khata."}</div>`;
 }
 
 // ---- a line ----
 
+// kind: "in", "out", or "" to let the form ask. A line being edited keeps the side it was saved on.
 function khOpen(kind, id) {
   const row = id ? _kh.body.rows.find(found => found.id === id) : null;
   _kh.editing = row || null;
-  _kh.kind = row ? row.kind : kind;
+  _kh.kind = row ? row.kind : (kind || "out");
   _kh.file = null;
-  $("#khModalTitle").textContent = row ? `${row.kind === "in" ? "Cash in" : "Expense"}: ${row.category}` : (kind === "in" ? "Cash in" : "Expense");
-  $("#khModalSub").textContent = kind === "in" || (row && row.kind === "in") ? "Cash that came into the khata." : "Cash paid out of the khata.";
-  $("#khCategory").innerHTML = '<option value="">What for</option>' + _kh.body.lookups.categories[_kh.kind].map(name => `<option>${hrEsc(name)}</option>`).join("");
+  // The choice shows for a new line and is locked on one being edited.
+  $("#khKindPick").classList.toggle("hidden", !!row);
+  khKindShow();
   $("#khCategory").value = row ? row.category : "";
   $("#khDate").value = row ? row.entry_date : _kh.body.today;
   $("#khDate").max = _kh.body.today;
@@ -115,6 +128,24 @@ function khOpen(kind, id) {
   $("#khFormMessage").textContent = "";
   $("#khModal").classList.remove("hidden");
   $("#khAmount").focus();
+}
+
+// The side of a new line: it sets the title, the words and the categories offered.
+function khKindPick(kind) {
+  if (_kh.editing) return;
+  _kh.kind = kind;
+  khKindShow();
+}
+
+function khKindShow() {
+  const row = _kh.editing, into = _kh.kind === "in";
+  $$("#khKindPick button").forEach(button => button.classList.toggle("on", button.dataset.kind === _kh.kind));
+  $("#khModalTitle").textContent = row ? `${into ? "Cash in" : "Expense"}: ${row.category}` : (into ? "Cash in" : "Expense");
+  $("#khModalSub").textContent = into ? "Cash that came into the khata." : "Cash paid out of the khata.";
+  const was = $("#khCategory").value;
+  $("#khCategory").innerHTML = '<option value="">What for</option>'
+    + _kh.body.lookups.categories[_kh.kind].map(name => `<option>${hrEsc(name)}</option>`).join("");
+  $("#khCategory").value = _kh.body.lookups.categories[_kh.kind].includes(was) ? was : "";
 }
 
 function khClose() {

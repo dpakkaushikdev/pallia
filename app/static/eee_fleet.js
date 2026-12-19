@@ -83,16 +83,24 @@ function flRender() {
   const body = _fl.body;
   if (!body) return;
   const t = body.totals;
-  $("#flCards").innerHTML = [
-    ["lead", "Cabs", String(t.cabs), body.as_of ? `Latest position ${flAgo(body.as_of)}` : "No position yet"],
-    ["fare", "On the road", String(t.moving + t.idling), `${t.moving} moving · ${t.idling} stopped, engine on`],
-    ["km", "Parked", String(t.parked), `${t.no_signal} with no signal`],
-    ["avg", "Km today", t.km_today.toLocaleString("en-IN"), `${body.today}, from the trackers`],
-    ["fare", "Charging", String(t.charging), `${t.ev} electric cabs report charge · ${t.low_charge} under ${20}%`],
-  ].map(([tone, label, value, note]) => `<div class="mis-card ${tone}"><span>${hrEsc(label)}</span><b>${value}</b><small>${hrEsc(note)}</small></div>`).join("");
+  // Each card filters the list, the same as the chip of that name (pg.js wires both).
+  pgCards("#flCards", [
+    { key: "", tone: "lead", label: "Cabs", value: String(t.cabs),
+      note: body.as_of ? `Latest position ${flAgo(body.as_of)}` : "No position yet" },
+    { key: "moving", label: "On the road", value: String(t.moving + t.idling),
+      note: `${t.moving} moving · ${t.idling} stopped, engine on` },
+    { key: "parked", label: "Parked", value: String(t.parked), note: `${t.no_signal} with no signal` },
+    { key: "", label: "Km today", value: t.km_today.toLocaleString("en-IN"), note: `${body.today}, from the trackers` },
+    { key: "charging", label: "Charging", value: String(t.charging),
+      note: `${t.ev} electric cabs report charge · ${t.low_charge} under 20%` },
+  ].map((card, n) => ({ ...card, key: card.key || `all${n}`, on: _fl.filter === card.key,
+                        onClick: () => flFilter(card.key) })));
   const counts = { "": body.cabs.length, moving: t.moving, idling: t.idling, parked: t.parked, no_signal: t.no_signal, charging: t.charging, ev: t.ev };
-  $("#flChips").innerHTML = [["", "All"], ["moving", "Moving"], ["idling", "Engine on"], ["parked", "Parked"], ["no_signal", "No signal"], ["ev", "Electric"], ["charging", "Charging"]]
-    .map(([key, label]) => `<button type="button" class="mis-chip${_fl.filter === key ? " on" : ""}" onclick="flFilter(this.dataset.key)" data-key="${key}">${label}<b>${counts[key] || 0}</b></button>`).join("");
+  pgChips("#flChips", [["", "All"], ["moving", "Moving"], ["idling", "Engine on"], ["parked", "Parked"],
+                       ["no_signal", "No signal"], ["ev", "Electric"], ["charging", "Charging"]]
+    .map(([key, label]) => ({ key, label, count: counts[key] || 0 })), _fl.filter, flFilter);
+  $("#flSub").textContent = `${t.cabs} cabs · ${t.moving + t.idling} on the road · `
+    + `${t.km_today.toLocaleString("en-IN")} km today`;
   const shown = flShown();
   $("#flCount").textContent = `${shown.length} of ${body.cabs.length} cabs`;
   $("#flList").innerHTML = shown.map(c => {

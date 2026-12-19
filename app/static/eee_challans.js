@@ -172,8 +172,7 @@ function chCards(rows) {
     ["km", "Paid", hrMoney(sum(paid)), `${count(paid.length)} challans`, noProof ? `${count(noProof)} with no proof attached` : "Each with its proof"],
     ["rate", "Debited from drivers", hrMoney(sum(debited)), `${count(debited.length)} challans`, "Taken from a submitted salary"],
     ["billed", "No driver named", count(noDriver.length), "", notInMaster.length ? `${count(notInMaster.length)} more named but not in the driver master` : "Count against nobody"],
-  ].map(([tone, label, value, line, note]) =>
-    `<div class="mis-card ${tone}"><span>${label}</span><b>${value}</b>${line ? `<em>${line}</em>` : ""}<small>${hrEsc(note)}</small></div>`).join("");
+  ].map(([tone, label, value, line, note]) => ({ key: label, tone, label, value, line, note }));
 }
 
 function chFilter() { _ch.page = 1; chRender(); }
@@ -181,7 +180,7 @@ function chFilterRender() { _ch.page = 1; chRender(); }
 
 function chRender() {
   const rows = chShown();
-  $("#chCards").innerHTML = chCards(rows);
+  pgCards("#chCards", chCards(rows));
   const pages = Math.max(1, Math.ceil(rows.length / CH_PAGE_SIZE));
   _ch.page = Math.min(Math.max(1, _ch.page), pages);
   const first = (_ch.page - 1) * CH_PAGE_SIZE, shown = rows.slice(first, first + CH_PAGE_SIZE);
@@ -190,6 +189,18 @@ function chRender() {
     : "";
   $("#chRows").innerHTML = shown.map(chRow).join("") || `<tr><td colspan="13" class="hr-empty">${_ch.rows.length
     ? "No challan matches. Press Clear filters to see them all." : "No challans yet. Add one, or upload the Excel list."}</td></tr>`;
+  // A phone reads the register as cards: the challan and its cab, the penalty, and where it stands.
+  $("#chList").innerHTML = shown.map(row => pgRow({
+    key: row.id,
+    main: hrEsc(row.challan_no || "(no number)"),
+    meta: `${hrEsc(row.vehicle_no || "")}${row.offence ? " · " + hrEsc(row.offence) : ""}${row.driver_name ? " · " + hrEsc(row.driver_name) : ""}`,
+    side: hrMoney(row.amount),
+    sideNote: row.paid ? "Paid" : "Not paid",
+    acts: `<button type="button" class="btn secondary xs" onclick="chOpen('${row.id}')">Edit</button>`,
+  })).join("") || `<div class="hr-empty">${_ch.rows.length ? "No challan matches." : "No challans yet."}</div>`;
+  const unpaid = rows.filter(row => !row.paid);
+  $("#chSub").textContent = `${rows.length.toLocaleString("en-IN")} challan${rows.length === 1 ? "" : "s"} · `
+    + `${hrMoney(unpaid.reduce((total, row) => total + row.amount, 0))} not paid`;
   chPager(pages);
   hrFilterMarks(FILTER_TABLES.ch);
 }

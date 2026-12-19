@@ -111,9 +111,11 @@ function hrSorted(rows, table = FILTER_TABLES.hr) {
   return [...rows].sort((a, b) => (hrIsBlank(by(a)) || hrIsBlank(by(b)) ? hrCompare(by(a), by(b)) : sort.dir * hrCompare(by(a), by(b))));
 }
 
+// A column marked `plain` is drawn with no filter arrow: it holds a summary rather than a value worth
+// filtering by (the Users page's Rights). hrPassesColumns never looks at it, because it never has a filter.
 function hrHead(table = FILTER_TABLES.hr) {
   $(table.head).innerHTML = table.columns.map(col => `<th${col.number ? ' class="num"' : ""}><span class="hr-th">${col.head || col.name}
-    <button type="button" class="hr-fbtn" data-col="${col.key}" onclick="hrFilterOpen('${table.name}', '${col.key}', this)" aria-haspopup="dialog" aria-expanded="false" aria-label="Filter or sort ${col.name}">${HR_FILTER_ICON}</button></span></th>`).join("")
+    ${col.plain ? "" : `<button type="button" class="hr-fbtn" data-col="${col.key}" onclick="hrFilterOpen('${table.name}', '${col.key}', this)" aria-haspopup="dialog" aria-expanded="false" aria-label="Filter or sort ${col.name}">${HR_FILTER_ICON}</button>`}</span></th>`).join("")
     + (table.tail || "");
 }
 

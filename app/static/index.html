@@ -620,7 +620,10 @@
     .pg-menu-list button:hover {background:var(--panel-3);}
     .pg-help {display:none;margin:0 0 12px;padding:10px 14px;border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:10px;background:var(--panel);font-size:13px;color:var(--text);}
     .pg-help.open {display:block;}
-    .pg-stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 12px;}
+    /* auto-FILL, not auto-fit: a page with three cards gets three cards of the same size as a page with
+       nine, instead of three stretched across the window (the user, 19 Dec 2026). */
+    .pg-stats {display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin:0 0 12px;}
+    .pg-stat {max-width:300px;}
     .pg-stat {display:flex;flex-direction:column;gap:2px;min-height:84px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--panel);box-shadow:var(--shadow);font:inherit;color:var(--text);text-align:left;cursor:pointer;transition:border-color .12s,transform .12s;}
     .pg-stat:hover {border-color:var(--accent);}
     .pg-stat.on {border-color:var(--accent);box-shadow:0 0 0 2px rgba(37,99,235,.18);}
@@ -1863,33 +1866,47 @@
 
     <div class="tab-pane" id="pane-eee-challans">
       <div id="chPane">
-        <div class="card" style="padding:18px 20px;">
-          <div class="hr-bar">
-            <button class="btn" onclick="chOpen()">Add challan</button>
-            <button class="btn secondary" onclick="document.getElementById('chFile').click()">Upload Excel list</button>
+        <div class="pg-head">
+          <div class="pg-title"><h1>Challans</h1><span class="pg-sub" id="chSub">Traffic challans on our cabs</span></div>
+          <div class="pg-acts">
+            <button type="button" class="btn" onclick="document.getElementById('chFile').click()">Upload Excel list</button>
             <input type="file" id="chFile" accept=".xlsx" hidden onchange="chPicked(this)" />
-            <span class="hr-grow"></span>
-            <button class="btn secondary" onclick="chLoad()">Refresh</button>
+            <button type="button" class="pg-ic" onclick="pgHelp('chHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
+            <div class="pg-menu" id="chMenu">
+              <button type="button" class="pg-ic" onclick="pgMenu('chMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
+              <div class="pg-menu-list" role="menu">
+                <button type="button" role="menuitem" onclick="pgMenu('chMenu'); chOpen()">Add challan</button>
+                <button type="button" role="menuitem" onclick="pgMenu('chMenu'); chLoad()">Refresh</button>
+                <button type="button" role="menuitem" onclick="pgMenu('chMenu'); hrColumnsOpen('ch')">Columns…</button>
+                <button type="button" role="menuitem" onclick="pgMenu('chMenu'); hrFilterClear('ch')">Clear filters</button>
+              </div>
+            </div>
           </div>
-          <p class="meta" id="chAbout">Traffic challans on our vehicles. The vehicle comes from the vehicle master and the driver from the driver master. An uploaded Excel list is checked first; nothing is added until you confirm. Paid is marked by hand, with the proof of payment attached.</p>
-          <div id="chMessage" role="alert"></div>
         </div>
-        <div class="hr-tools">
-          <select id="chYear" onchange="chFilter()" aria-label="Year of the offence"><option value="">All years</option></select>
-          <select id="chMonth" onchange="chFilter()" aria-label="Month of the offence"></select>
-          <input type="search" id="chSearch" placeholder="Search challan, vehicle, driver or offence" oninput="chFilter()" aria-label="Search challan, vehicle, driver or offence" />
+        <div class="pg-help" id="chHelp">Traffic challans on our vehicles. The vehicle comes from the vehicle master
+          and the driver from the driver master. An uploaded Excel list is checked first and nothing is added until
+          you confirm; uploading the same list again updates what is there and never un-pays anything. <b>Paid</b> is
+          marked by hand, with the proof of payment attached. <b>Debited from the driver</b> is never set here: it
+          happens when HR submits the salary of the challan's debit month. Use the arrow beside a column heading to
+          filter or sort as in Excel; with no sort, the last updated come first.</div>
+        <div id="chMessage" role="alert"></div>
+        <div class="pg-stats" id="chCards"></div>
+        <div class="pg-filters">
+          <label class="pg-pick">Year<select id="chYear" onchange="chFilter()" aria-label="Year of the offence"><option value="">All years</option></select></label>
+          <label class="pg-pick">Month<select id="chMonth" onchange="chFilter()" aria-label="Month of the offence"></select></label>
+          <input type="search" class="pg-search" id="chSearch" placeholder="Search challan, vehicle, driver or offence" oninput="chFilter()" aria-label="Search challan, vehicle, driver or offence" />
           <button class="mis-chip" id="chClear" onclick="hrFilterClear('ch')" hidden>Clear filters</button>
-          <span class="meta">Use the arrow beside a column heading to filter or sort, as in Excel. With no sort, the last updated come first.</span>
+          <span class="pg-count" id="chCount"></span>
+          <div class="mis-pager ch-pager" id="chPagerTop"></div>
         </div>
-        <div class="mis-cards ch-cards" id="chCards"></div>
-        <div class="ed-list-toolbar"><div class="meta" id="chCount"></div><div class="mis-pager ch-pager" id="chPagerTop"></div></div>
-        <div class="mis-tablebox">
+        <div class="pg-body">
           <div class="ed-table-wrap">
             <table class="data-table ch-table">
               <thead><tr id="chHead"></tr></thead>
               <tbody id="chRows"><tr><td colspan="13" class="hr-empty">Getting the challans.</td></tr></tbody>
             </table>
           </div>
+          <div class="pg-list" id="chList"></div>
           <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="chLoaderText" role="status"></span></div>
         </div>
         <div class="mis-pager ch-pager" id="chPagerBottom"></div>
@@ -2029,34 +2046,42 @@
     </div>
 
     <div class="tab-pane" id="pane-eee-khata">
-      <div id="khPane">
-        <div class="card" style="padding:18px 20px;">
-          <div class="hr-bar">
-            <button class="btn" id="khAddIn" onclick="khOpen('in')">Cash in</button>
-            <button class="btn" id="khAddOut" onclick="khOpen('out')">Expense</button>
-            <button class="btn secondary hidden" id="khOpeningBtn" onclick="khOpeningOpen()">Opening balance</button>
-            <span class="hr-grow"></span>
-            <button class="btn secondary" onclick="khLoad()">Refresh</button>
+      <div id="khPane" class="pg">
+        <div class="pg-head">
+          <div class="pg-title"><h1>Khata book</h1><span class="pg-sub" id="khSub">The cash in hand</span></div>
+          <div class="pg-acts">
+            <button type="button" class="btn" id="khAddBtn" onclick="khOpen('')">+ Add line</button>
+            <button type="button" class="pg-ic" onclick="pgHelp('khHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
+            <div class="pg-menu" id="khMenu">
+              <button type="button" class="pg-ic" onclick="pgMenu('khMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
+              <div class="pg-menu-list" role="menu">
+                <button type="button" role="menuitem" onclick="pgMenu('khMenu'); khLoad()">Refresh</button>
+                <button type="button" role="menuitem" class="hidden" id="khOpeningBtn" onclick="pgMenu('khMenu'); khOpeningOpen()">Opening balance…</button>
+              </div>
+            </div>
           </div>
-          <p class="meta" id="khAbout">The cash in hand: the opening balance, then every rupee in and out, day by day, with a running balance. A security deposit saved on the Driver master comes in here by itself, and its refund goes out.</p>
-          <div id="khMessage" role="alert"></div>
         </div>
-        <div class="mis-cards ch-cards" id="khCards" role="status" aria-label="Khata totals"></div>
-        <div class="hr-tools">
-          <label class="mis-pick">Month<select id="khMonth"><option value="">All months</option></select></label>
-          <label class="mis-pick">Branch<select id="khBranch"><option value="">All branches</option></select></label>
+        <div class="pg-help" id="khHelp">The cash in hand: the opening balance, then every rupee in and out, day by
+          day, with a running balance down the page. <b>Add line</b> takes money in (a security deposit, rent, a
+          recovery) or money out (fuel, parking, a repair, an office expense) — you pick which inside the form. A
+          security deposit saved on the Driver master comes in here by itself, and its refund goes out; those lines
+          are the app's and cannot be edited here. A branch expense the accounts side approves posts its own line too.</div>
+        <div id="khMessage" role="alert"></div>
+        <div class="pg-stats" id="khCards" role="status" aria-label="Khata totals"></div>
+        <div class="pg-filters">
+          <label class="pg-pick">Month<select id="khMonth"><option value="">All months</option></select></label>
+          <label class="pg-pick">Branch<select id="khBranch"><option value="">All branches</option></select></label>
+          <label class="pg-pick">Show<select id="khKind" onchange="khRender()"><option value="">In and out</option><option value="in">Cash in</option><option value="out">Cash out</option></select></label>
           <button class="btn" id="khGet" onclick="khLoad()">Get data</button>
-          <label class="mis-pick">Show<select id="khKind" onchange="khRender()"><option value="">In and out</option><option value="in">Cash in</option><option value="out">Cash out</option></select></label>
-          <input type="search" id="khSearch" placeholder="Search category, driver, cab or remarks" oninput="khRender()" aria-label="Search the khata" />
-          <span class="meta" id="khCount"></span>
+          <input type="search" class="pg-search" id="khSearch" placeholder="Search category, driver, cab or remarks" oninput="khRender()" aria-label="Search the khata" />
+          <span class="pg-count" id="khCount"></span>
         </div>
-        <div class="mis-tablebox" id="khTableBox">
-          <div class="ed-table-wrap">
-            <table class="data-table dc-table">
-              <thead><tr><th>Date</th><th>In / out</th><th>What for</th><th class="num">Cash in</th><th class="num">Cash out</th><th class="num">Balance</th><th>Branch</th><th>Driver</th><th>Cab</th><th>Remarks</th><th>Bill</th><th>By</th><th><span class="ch-hide">Edit</span></th></tr></thead>
-              <tbody id="khRows"><tr><td colspan="13" class="hr-empty">Getting the khata.</td></tr></tbody>
-            </table>
-          </div>
+        <div class="pg-body" id="khBody">
+          <table class="data-table dc-table">
+            <thead><tr><th>Date</th><th>In / out</th><th>What for</th><th class="num">Cash in</th><th class="num">Cash out</th><th class="num">Balance</th><th>Branch</th><th>Driver</th><th>Cab</th><th>Remarks</th><th>Bill</th><th>By</th><th><span class="ch-hide">Edit</span></th></tr></thead>
+            <tbody id="khRows"><tr><td colspan="13" class="hr-empty">Getting the khata.</td></tr></tbody>
+          </table>
+          <div class="pg-list" id="khList"></div>
           <div class="mis-loader"><span id="khLoaderText" role="status">Getting the khata.</span></div>
         </div>
       </div>
@@ -2064,21 +2089,32 @@
 
     <!-- Operations: Fleet. Where every cab is, from the Intellicar trackers (eee_fleet.js) -->
     <div class="tab-pane" id="pane-eee-fleet">
-      <div id="flPane">
-        <div class="card" style="padding:14px 20px;">
-          <div class="hr-bar">
-            <label>Trail for<input type="date" id="flDay" /></label>
-            <span class="hr-grow"></span>
-            <button class="btn secondary" onclick="flLoad()">Refresh now</button>
+      <div id="flPane" class="pg">
+        <div class="pg-head">
+          <div class="pg-title"><h1>Fleet</h1><span class="pg-sub" id="flSub">Where every cab is</span></div>
+          <div class="pg-acts">
+            <button type="button" class="btn" onclick="flLoad()">Refresh now</button>
+            <button type="button" class="pg-ic" onclick="pgHelp('flHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
+            <div class="pg-menu" id="flMenu">
+              <button type="button" class="pg-ic" onclick="pgMenu('flMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
+              <div class="pg-menu-list" role="menu">
+                <button type="button" role="menuitem" onclick="pgMenu('flMenu'); flLoad()">Refresh now</button>
+              </div>
+            </div>
           </div>
-          <p class="meta" id="flAbout">Every cab of the vehicle master, as its tracker last reported. A tap on a cab shows its details; Trail for the day draws where it went. The page refreshes itself every half minute while it is open.</p>
-          <div id="flMessage" role="alert"></div>
         </div>
-        <div class="mis-cards ch-cards" id="flCards" role="status" aria-label="Fleet totals"></div>
-        <div class="hr-tools">
-          <div class="hr-chips" id="flChips"></div>
-          <input type="search" id="flSearch" placeholder="Search a cab, a driver or a client" oninput="flRender()" aria-label="Search the fleet" />
-          <span class="meta" id="flCount"></span>
+        <div class="pg-help" id="flHelp">Every cab of the vehicle master, as its tracker last reported. A tap on a cab
+          shows its details — the driver on today's trip, the odometer, the charge and how long ago it was heard from
+          — and <b>Trail for</b> a day draws where it went. Nothing here asks Intellicar directly: the page reads a
+          store of our own, which a poll and Intellicar's push keep filled. It refreshes itself every half minute
+          while it is open.</div>
+        <div id="flMessage" role="alert"></div>
+        <div class="pg-stats" id="flCards" role="status" aria-label="Fleet totals"></div>
+        <div class="pg-filters">
+          <div class="pg-chips" id="flChips"></div>
+          <label class="pg-pick">Trail for<input type="date" id="flDay" /></label>
+          <input type="search" class="pg-search" id="flSearch" placeholder="Search a cab, a driver or a client" oninput="flRender()" aria-label="Search the fleet" />
+          <span class="pg-count" id="flCount"></span>
         </div>
         <div class="fl-wrap">
           <div id="flMap" class="fl-map" role="region" aria-label="Map of the fleet"></div>
@@ -2890,33 +2926,39 @@
 
     <!-- ───── ADMIN / USERS TAB ───── -->
     <div class="tab-pane" id="pane-admin">
-      <div class="page-hd">
-        <h1>User Management</h1>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn secondary" onclick="switchTab('user-rights')" title="The user types and what each may see, add, edit and delete">User Rights</button>
-          <button class="btn secondary" onclick="umLoginsOpen()" title="A login for every Active driver who has none, with the password rule">Driver logins…</button>
+      <div class="pg-head">
+        <div class="pg-title"><h1>Users</h1><span class="pg-sub" id="umSub">Every account of both businesses</span></div>
+        <div class="pg-acts">
           <button class="btn" onclick="openCreateUserModal()">+ Add User</button>
+          <button type="button" class="pg-ic" onclick="pgHelp('umHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
+          <div class="pg-menu" id="umMenu">
+            <button type="button" class="pg-ic" onclick="pgMenu('umMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
+            <div class="pg-menu-list" role="menu">
+              <button type="button" role="menuitem" onclick="pgMenu('umMenu'); switchTab('user-rights')">User Rights</button>
+              <button type="button" role="menuitem" onclick="pgMenu('umMenu'); umLoginsOpen()">Driver logins…</button>
+              <button type="button" role="menuitem" onclick="pgMenu('umMenu'); hrColumnsOpen('um')">Columns…</button>
+              <button type="button" role="menuitem" onclick="pgMenu('umMenu'); umClearAll()">Clear filters</button>
+            </div>
+          </div>
         </div>
       </div>
+      <div class="pg-help" id="umHelp">Every account that can sign in, of both businesses. <b>User Rights</b> keeps the
+        user types and what each may see, add, edit and delete; <b>Driver logins…</b> makes a login for every Active
+        driver who has none, by the password rule. A card lists those users, and the arrow beside a column heading
+        filters or sorts it as in Excel. A driver's row shows his Truein ID and his password; Edit changes it.</div>
       <div id="usersMessage" class="users-msg" role="status" style="display:none;"></div>
-
-      <!-- The dashboard: each card is a filter of one click (the user, 15 Dec 2026: "user tab should have dashboard better filtering and sorting options"). -->
-      <div class="mis-cards ch-cards" id="umCards" style="margin:0 0 14px;"></div>
-      <div class="card" style="padding:14px 20px;margin-bottom:14px;">
-        <div class="hr-bar">
-          <label>Search <input type="search" id="umFind" style="width:260px" placeholder="Name, e-mail, Truein ID or user type"></label>
-          <span class="hr-grow"></span>
-          <span class="meta" id="umCount"></span>
-          <button class="mis-chip" id="umClear" type="button" onclick="umClearAll()" hidden>Clear filters</button>
-        </div>
-        <p class="meta" style="margin:8px 0 0">Click a card to list those users, and the arrow beside a column heading to filter or sort it, as in Excel. A driver's row shows his Truein ID and his password; Edit changes it.</p>
+      <div class="pg-stats" id="umCards"></div>
+      <div class="pg-filters">
+        <input type="search" class="pg-search" id="umFind" placeholder="Name, e-mail, Truein ID or user type" aria-label="Search a user" />
+        <button class="mis-chip" id="umClear" type="button" onclick="umClearAll()" hidden>Clear filters</button>
+        <span class="pg-count" id="umCount"></span>
       </div>
-
-      <div class="ed-table-wrap">
+      <div class="pg-body" id="umBody">
         <table class="data-table" id="usersTable">
           <thead><tr id="umHead"></tr></thead>
           <tbody></tbody>
         </table>
+        <div class="pg-list" id="umList"></div>
       </div>
     </div>
 
@@ -3238,6 +3280,10 @@
   <form class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="khModalTitle" onclick="event.stopPropagation()" onsubmit="event.preventDefault(); khSave()" novalidate>
     <h3 id="khModalTitle">Cash in</h3>
     <p class="modal-sub" id="khModalSub">A line of the khata book.</p>
+    <div class="seg kh-kind" id="khKindPick" role="group" aria-label="Money in or money out">
+      <button type="button" data-kind="out" onclick="khKindPick('out')">Money out</button>
+      <button type="button" data-kind="in" onclick="khKindPick('in')">Money in</button>
+    </div>
     <fieldset><legend>The line</legend><div class="mis-grid">
       <label>Date<input type="date" id="khDate" /></label>
       <label>What for<select id="khCategory"></select></label>
@@ -3985,15 +4031,35 @@ function umDay(iso) { return iso ? String(iso).slice(0, 10) : ""; }
 function umDayText(iso) { const [y, m, d] = String(iso).split("-"); return d ? `${d}/${m}/${y}` : iso; }
 function umBusinessText(u) { return u.role === "admin" || u.business === "both" ? "Both" : u.business === "eee_taxi" ? "EEE-Taxi" : "Signing & API"; }
 function umTypeText(u) { return u.role === "admin" ? "Admin" : u.business === "eee_taxi" ? (u.group_name || "No type") : "Module user"; }
+// One array drives the heading, the filter popup, the row and the phone card (pg.js).
 const UM_COLUMNS = [
-  { key: "user", name: "User", values: u => [u.full_name || u.email.split("@")[0]] },
-  { key: "email", name: "E-mail", values: u => [u.email] },
-  { key: "business", name: "Business", values: u => [umBusinessText(u)] },
-  { key: "type", name: "User type", head: "User<br>type", values: u => [umTypeText(u)] },
-  { key: "status", name: "Status", values: u => [u.is_active ? "Active" : "Switched off"] },
-  { key: "last", name: "Last sign-in", head: "Last<br>sign-in", dates: true, values: u => [umDay(u.last_login)], text: umDayText, order: u => u.last_login || null },
-  { key: "created", name: "Created", dates: true, values: u => [umDay(u.created_at)], text: umDayText, order: u => u.created_at || null },
+  { key: "user", name: "User", card: "main", values: u => [u.full_name || u.email.split("@")[0]],
+    cell: u => `<div style="font-weight:600;">${rcEsc(u.full_name || u.email.split("@")[0])}</div>`
+      + (u.driver_id ? `<div class="meta">Driver ${rcEsc(u.driver_id)} · password <code>${rcEsc(u.driver_password || "(not kept)")}</code></div>` : ""),
+    cardCell: u => rcEsc(u.full_name || u.email.split("@")[0]) },
+  { key: "email", name: "E-mail", card: "meta", values: u => [u.email], cell: u => `<span class="meta">${rcEsc(u.email)}</span>`,
+    cardCell: u => rcEsc(u.email) },
+  { key: "business", name: "Business", values: u => [umBusinessText(u)], cell: u => rcEsc(umBusinessText(u)) },
+  { key: "type", name: "User type", head: "User<br>type", card: "side", values: u => [umTypeText(u)],
+    cell: u => (u.role === "admin" ? '<span class="badge admin">Admin</span>'
+      : `<span class="badge perm" style="text-transform:none;">${rcEsc(umTypeText(u))}</span>`),
+    cardCell: u => rcEsc(umTypeText(u)) },
+  { key: "status", name: "Status", card: "note", values: u => [u.is_active ? "Active" : "Switched off"],
+    cell: u => `<span class="badge ${u.is_active ? "active" : "inactive"}">${u.is_active ? "Active" : "Switched off"}</span>`,
+    cardCell: u => (u.is_active ? "" : "Switched off") },
+  { key: "last", name: "Last sign-in", head: "Last<br>sign-in", dates: true, values: u => [umDay(u.last_login)], text: umDayText, order: u => u.last_login || null,
+    cell: u => `<span class="meta" title="${u.last_login ? rcEsc(new Date(u.last_login).toLocaleString()) : ""}">${u.last_login ? umDayText(umDay(u.last_login)) : "Never"}</span>` },
+  { key: "created", name: "Created", dates: true, values: u => [umDay(u.created_at)], text: umDayText, order: u => u.created_at || null,
+    cell: u => `<span class="meta">${u.created_at ? umDayText(umDay(u.created_at)) : "–"}</span>` },
+  // Drawn, never filtered: it is a summary of the ticks, not a value to pick from a list.
+  { key: "rights", name: "Rights", plain: true, cell: u => `<div class="user-perms">${umRightsCell(u)}</div>` },
 ];
+
+function umRightsCell(u) {
+  if (u.role === "admin") return '<span class="badge admin">All (Admin)</span>';
+  if (u.business === "eee_taxi") return umRightsSummary(u);
+  return (u.permissions || []).map(p => `<span class="badge perm">${rcEsc(p)}</span>`).join(" ") || '<span class="meta">None</span>';
+}
 // The cards: each is a filter of one click (click it again for everyone).
 const UM_SHOWS = {
   all: () => true, off: u => !u.is_active, admins: u => u.role === "admin",
@@ -4005,15 +4071,10 @@ function umStart() {
   if (_um.started) return;
   _um.started = true;
   filterTable({ name: "um", state: _um, columns: UM_COLUMNS, searched: umShown, render: umRender, head: "#umHead",
-    clear: "#umClear", search: "#umFind", ready: () => _um.users.length > 0, tail: "<th>Rights</th><th>Actions</th>" });
+    clear: "#umClear", search: "#umFind", ready: () => _um.users.length > 0, tail: "<th></th>" });
   hrHead(FILTER_TABLES.um);
   filterListen();
   $("#umFind").oninput = umRender;
-  $("#umCards").onclick = event => { const card = event.target.closest("[data-show]"); if (card) umPick(card.dataset.show); };
-  $("#umCards").onkeydown = event => {
-    const card = event.target.closest("[data-show]");
-    if (card && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); umPick(card.dataset.show); }
-  };
 }
 function umPick(show) { _um.show = show === "all" || _um.show === show ? "all" : show; umRender(); }
 function umClearAll() { _um.show = "all"; hrFilterClear("um"); }
@@ -4047,41 +4108,24 @@ function umRender() {
       "Each sees his own pages only; Driver logins… makes the missing ones"],
     ["never", "avg", "Never signed in", n("never"), `${recent} signed in this week`, "Accounts not used yet"],
   ];
-  $("#umCards").innerHTML = cards.map(([show, ...card]) => {
-    const on = _um.show === show;
-    return dcCard(card).replace('<div class="mis-card', `<div role="button" tabindex="0" data-show="${show}" aria-pressed="${on}"
-      title="${show === "all" ? "Show every user" : "Show only these users"}" class="dh-pick${on ? " on" : ""} mis-card`);
-  }).join("");
-  const rows = hrSorted(umShown().filter(u => hrPassesColumns(u, "", FILTER_TABLES.um)), FILTER_TABLES.um);
+  // Each card a filter of one click; the same card again goes back to everyone (pg.js wires them).
+  pgCards("#umCards", cards.map(([show, tone, label, value, line, note]) => ({
+    key: show, tone, label, value, line, note, on: _um.show === show,
+    title: show === "all" ? "Show every user" : "Show only these users",
+    onClick: umPick,
+  })));
+  $("#umSub").textContent = `${all.length} account${all.length === 1 ? "" : "s"} · ${n("off")} switched off · ${n("admins")} admin${n("admins") === 1 ? "" : "s"}`;
+  const rows = pgRender({
+    name: "um", columns: UM_COLUMNS, body: "#umBody", table: "#usersTable tbody", list: "#umList",
+    rows: umShown, key: u => u.id, empty: all.length ? "No user fits." : "No users found.",
+    on: u => !u.is_active,
+    acts: u => `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn secondary xs" onclick="umEdit(this.dataset.id)" data-id="${rcEsc(u.id)}">Edit</button>
+        <button class="btn ${u.is_active ? "secondary" : "ghost"} xs" onclick="toggleUserActive('${u.id}', ${!u.is_active})">${u.is_active ? "Deactivate" : "Activate"}</button>
+        ${u.id !== currentUser.id ? `<button class="btn danger xs" onclick="deleteUser('${u.id}', '${u.email}')">Delete</button>` : ""}
+      </div>`,
+  });
   $("#umCount").textContent = `${rows.length} of ${all.length} users`;
-  $("#usersTable tbody").innerHTML = rows.map(u => {
-    const perms = u.role === "admin"
-      ? `<span class="badge admin">All (Admin)</span>`
-      : u.business === "eee_taxi" ? umRightsSummary(u)
-      : (u.permissions || []).map(p => `<span class="badge perm">${rcEsc(p)}</span>`).join(" ") || `<span class="meta">None</span>`;
-    const type = u.role === "admin" ? `<span class="badge admin">Admin</span>` : `<span class="badge perm" style="text-transform:none;">${rcEsc(umTypeText(u))}</span>`;
-    return `<tr${u.is_active ? "" : ' style="opacity:.6;"'}>
-      <td>
-        <div style="font-weight:600;">${rcEsc(u.full_name || u.email.split("@")[0])}</div>
-        ${u.driver_id ? `<div class="meta">Driver ${rcEsc(u.driver_id)} · password <code>${rcEsc(u.driver_password || "(not kept)")}</code></div>` : ""}
-      </td>
-      <td class="meta">${rcEsc(u.email)}</td>
-      <td>${umBusinessText(u)}</td>
-      <td>${type}</td>
-      <td><span class="badge ${u.is_active ? 'active' : 'inactive'}">${u.is_active ? 'Active' : 'Switched off'}</span></td>
-      <td class="meta" title="${u.last_login ? rcEsc(new Date(u.last_login).toLocaleString()) : ""}">${u.last_login ? umDayText(umDay(u.last_login)) : "Never"}</td>
-      <td class="meta">${u.created_at ? umDayText(umDay(u.created_at)) : "–"}</td>
-      <td><div class="user-perms">${perms}</div></td>
-      <td>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="btn secondary xs" onclick="umEdit(this.dataset.id)" data-id="${rcEsc(u.id)}">Edit</button>
-          <button class="btn ${u.is_active ? 'secondary' : 'ghost'} xs" onclick="toggleUserActive('${u.id}', ${!u.is_active})">${u.is_active ? 'Deactivate' : 'Activate'}</button>
-          ${u.id !== currentUser.id ? `<button class="btn danger xs" onclick="deleteUser('${u.id}', '${u.email}')">Delete</button>` : ''}
-        </div>
-      </td>
-    </tr>`;
-  }).join("") || `<tr><td colspan="9" class="hr-empty">${all.length ? "No user fits." : "No users found."}</td></tr>`;
-  hrFilterMarks(FILTER_TABLES.um);
   if (_um.show !== "all") $("#umClear").hidden = false;
 }
 function umEdit(id) {
