@@ -154,7 +154,9 @@
 
 /* what needs someone */
 .dash-attention { display: flex; flex-direction: column; }
-.dash-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-top: 7px; text-decoration: none;
+/* A row may be a link or a button; a button does not stretch on its own. */
+.dash-row { display: flex; width: 100%; box-sizing: border-box; text-align: left; font: inherit;
+  align-items: center; gap: 10px; padding: 10px 12px; margin-top: 7px; text-decoration: none; cursor: pointer;
   border: 1px solid var(--border); border-radius: 11px; background: var(--panel-2, #f8fafc); color: var(--text); }
 .dash-row:hover, .dash-row:focus-visible { text-decoration: none; outline: none; border-color: var(--row-tone); background: var(--panel); }
 .dash-row > i { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--row-tone); }

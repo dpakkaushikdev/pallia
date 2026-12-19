@@ -146,6 +146,74 @@ function vmCards() {
   values("customer").forEach(v => chips.push([`customer:${v}`, v, count(r => (r.customer || "").trim() === v)]));
   values("dispatcher").forEach(v => chips.push([`dispatcher:${v}`, `Dispatcher ${v}`, count(r => (r.dispatcher || "").trim() === v)]));
   $("#vmChips").innerHTML = chips.map(([key, label, total]) => `<button type="button" class="mis-chip${_vm.group === key ? " on" : ""}" onclick="vmGroup(this.dataset.key)" data-key="${vmEsc(key)}">${vmEsc(label)}<b>${total}</b></button>`).join("");
+  vmOverview(rows, { n, free, road, parked, charging, ev, low, expired, due, docs, required, lives, paper });
+}
+
+// ---- Overview: the fleet as it stands (UI-11; a master has no date filters, it is not a report) ----
+
+// A card or a bar opens Data with that group shown, so a figure is never a dead end.
+function vmDrill(group) {
+  _vm.group = group;
+  pgTab("vm", "data");
+  vmRender();
+}
+
+function vmGroupBars(sel, key, rows, label) {
+  const counts = new Map();
+  for (const row of rows) {
+    const value = (row[key] || "").trim();
+    counts.set(value || "Not set", (counts.get(value || "Not set") || 0) + 1);
+  }
+  const items = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({
+    key: `${key}:${name === "Not set" ? "" : name}`, label: name, value: count,
+    note: `${Math.round((count / Math.max(rows.length, 1)) * 100)}% of the fleet`,
+  }));
+  pgBreakdown(sel, { title: label, items, onPick: group => vmDrill(group) });
+}
+
+function vmOverview(rows, f) {
+  vmGroupBars("#vmByMake", "make", rows, "By make");
+  vmGroupBars("#vmByCustomer", "customer", rows, "By customer");
+  vmGroupBars("#vmByDispatcher", "dispatcher", rows, "By dispatcher");
+
+  // The papers, worst first: each row opens the cabs it counts.
+  const papers = VM_PAPERS.map(([key, name]) => ({ key, name, ...f.paper(key) }));
+  const missing = rows.filter(row => vmMissing(row).length).length;
+  const list = [
+    ...papers.filter(one => one.expired).map(one => ({ tone: "red", key: one.key, t: `${one.name} expired`,
+      s: `${one.due} more due within ${VM_DUE_DAYS} days · ${one.none} with no date`, n: one.expired })),
+    ...papers.filter(one => !one.expired && one.due).map(one => ({ tone: "amber", key: one.key,
+      t: `${one.name} due soon`, s: `within ${VM_DUE_DAYS} days`, n: one.due })),
+    ...(missing ? [{ tone: "amber", key: "docs", t: "No copy on file", s: "of a required paper", n: missing }] : []),
+    ...papers.filter(one => !one.expired && !one.due && one.none).map(one => ({ tone: "blue", key: one.key,
+      t: `${one.name} has no date`, s: "nobody has typed it in", n: one.none })),
+  ];
+  $("#vmPapersSub").textContent = list.length
+    ? "Worst first. Each one opens those cabs." : "Every paper on every cab is in date.";
+  $("#vmPapersList").innerHTML = list.length
+    ? list.map(one => `<button type="button" class="dash-row ${one.tone}" onclick="vmDrillCard('${vmEsc(one.key)}')">
+        <i></i><span class="t">${vmEsc(one.t)}<small>${vmEsc(one.s)}</small></span><b>${one.n}</b></button>`).join("")
+    : '<p class="dash-none">Nothing has run out and nothing is due in the next ' + VM_DUE_DAYS + ' days.</p>';
+
+  // What the trackers say right now.
+  const quiet = f.n - f.road - f.parked;
+  const live = [
+    { tone: "green", key: "road", t: "On the road", s: "moving or with the engine on", n: f.road },
+    { tone: "blue", key: "", t: "Parked", s: "engine off, tracker heard from", n: f.parked },
+    { tone: "amber", key: "", t: "No signal", s: "nothing from the tracker for 6 hours", n: quiet },
+    { tone: "green", key: "charging", t: "Charging", s: `${f.low} under ${VM_LOW_CHARGE}%`, n: f.charging },
+  ];
+  $("#vmLiveSub").textContent = `${f.n} cabs · ${f.free} available`;
+  $("#vmLiveList").innerHTML = live.map(one => `<button type="button" class="dash-row ${one.tone}"
+      onclick="vmDrillCard('${vmEsc(one.key)}')"><i></i><span class="t">${vmEsc(one.t)}<small>${vmEsc(one.s)}</small></span>
+      <b>${one.n}</b></button>`).join("");
+}
+
+// A papers or live row opens Data filtered by the card of the same name.
+function vmDrillCard(chip) {
+  _vm.chip = chip;
+  pgTab("vm", "data");
+  vmRender();
 }
 
 // ---- the list: a table on a computer, cards on a phone ----
@@ -436,6 +504,11 @@ function vmInit() {
       clear: "#vmClear", search: "#vmSearch", ready: () => _vm.rows.length > 0, tail: "<th><span class=\"ch-hide\">Actions</span></th>" });
     hrHead(FILTER_TABLES.vm);
     filterListen();
+    // Overview is the fleet as it stands; Data is the master itself. A master has no date filters: it is
+    // what the fleet is now, not a report of a period (the user, 19 Dec 2026).
+    pgTabs({ key: "vm", nav: "#vmTabs", start: "overview",
+             views: { overview: "#vmOverview", data: "#vmData" },
+             labels: { overview: "Overview", data: "Data" } });
     $("#vmRows").addEventListener("click", event => {
       if (event.target.closest("a, button")) return;
       const tr = event.target.closest("tr[data-plate]");
@@ -451,7 +524,8 @@ function vmInit() {
       + "Intellicar itself (Refresh live status runs the fleet's own poll). <b>Papers</b> on a cab's row opens its RC, insurance, fitness certificate and "
       + "road tax receipt to add, replace or remove (a photo or PDF, up to 4 MB); the dates beside them are typed on the cab, and clicking the row opens "
       + "everything about it. <b>Availability follows the hub gate</b>: a cab taken out at IN/OUT reads Not Available and is Available again when it comes "
-      + "in, so change it here only to put a cab right by hand. <b>Dispatcher</b> is picked from the list under the ... menu. Every card is a filter of one "
+      + "in, so change it here only to put a cab right by hand. <b>Dispatcher</b> is picked from the list under the ... menu. <b>Overview</b> is the fleet as it stands "
+      + "and every figure on it opens those cabs under <b>Data</b>, which is the master itself. Every card is a filter of one "
       + "click. <b>Add</b>, <b>Edit</b> and <b>Delete</b> show only to someone with that right on the page, and each is kept as soon as it is done.</p>";
   }
   vmLoad();

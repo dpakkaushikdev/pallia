@@ -2852,7 +2852,8 @@
       </section>
       <section id="mstVehicles" class="hidden pg">
         <div class="pg-head">
-          <div class="pg-title"><h1>Vehicle master</h1><span class="pg-sub" id="vmSub">Loading…</span></div>
+          <div class="pg-title"><h1>Vehicle master</h1><span class="pg-sub" id="vmSub">Loading…</span>
+            <div class="seg pg-tabs" id="vmTabs"></div></div>
           <div class="pg-acts">
             <button type="button" class="btn" id="vmPrimary" onclick="vmAddRow()">Add vehicle</button>
             <button type="button" class="pg-ic" onclick="pgHelp('vmHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
@@ -2873,6 +2874,36 @@
         <input type="file" id="vmCsv" accept=".csv,text/csv" class="hidden" onchange="vmImport()">
         <div id="vmMsg" class="hidden" aria-live="polite"></div>
         <div class="pg-stats" id="vmCards" role="status" aria-label="Vehicle master totals"></div>
+
+        <div id="vmOverview">
+          <div class="dash-main">
+            <section class="card dash-card">
+              <h3>What the fleet is made of</h3>
+              <p class="dash-sub">Every cab by its make, and who it is attached to</p>
+              <div id="vmByMake"></div>
+              <div id="vmByCustomer" style="margin-top:12px"></div>
+            </section>
+            <section class="card dash-card dash-attention">
+              <h3>Papers to put right</h3>
+              <p class="dash-sub" id="vmPapersSub">Each one opens those cabs</p>
+              <div id="vmPapersList"></div>
+            </section>
+          </div>
+          <div class="dash-main">
+            <section class="card dash-card">
+              <h3>Who the cabs are with</h3>
+              <p class="dash-sub">By dispatcher, as the master records it</p>
+              <div id="vmByDispatcher"></div>
+            </section>
+            <section class="card dash-card">
+              <h3>On the road now</h3>
+              <p class="dash-sub" id="vmLiveSub">From the trackers</p>
+              <div id="vmLiveList"></div>
+            </section>
+          </div>
+        </div>
+
+        <div id="vmData" class="hidden">
         <div class="pg-filters">
           <div class="pg-chips" id="vmChips"></div>
           <input type="search" class="pg-search" id="vmSearch" placeholder="Search a cab, make, driver or place" oninput="vmRender()" aria-label="Search the vehicle master">
@@ -2882,6 +2913,7 @@
         <div class="pg-body">
           <table class="data-table" id="vmTable"><thead id="vmHead"></thead><tbody id="vmRows"><tr><td colspan="17" class="hr-empty">Reading the cabs…</td></tr></tbody></table>
           <div class="pg-list" id="vmList"></div>
+        </div>
         </div>
       </section>
       <section id="mstDrivers" class="hidden">
