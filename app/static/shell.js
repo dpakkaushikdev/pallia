@@ -72,9 +72,14 @@ const shellMaint = name => ({ can: () => eeeCan(`maint.${name}`), open: () => ma
   tab: { master: "eee-rates", challan: "eee-challans", debit: "eee-operations" }[name], address: `eee-maintenance/${name}`, active: () => _maintPage === name });
 const shellHr = name => ({ can: () => eeeCan(`hr.${name}`), open: () => { _hr.tab = name; switchTab("eee-hr"); },
   tab: "eee-hr", address: `eee-hr/${name}`, active: () => _hr.tab === name });
+// The Masters pane has ten seg buttons but five pages: the six rate cards are one page. MST_FAMILY says
+// which page a seg belongs to, so each master has an address of its own (#eee-rates/vehicles) and
+// shellActivePage can tell them apart — comparing MST_RIGHT made four of the five look identical.
+const MST_FAMILY = { rates: "rates", ey: "rates", mongo: "rates", capgemini: "rates", dalmia: "rates", decathlon: "rates",
+  clients: "clients", cc: "cc", vehicles: "vehicles", drivers: "drivers" };
 const shellMaster = seg => ({ can: () => eeeCan(MST_RIGHT[seg]), open: () => { switchTab("eee-rates"); mstShow(seg); },
-  tab: "eee-rates", address: "eee-rates",
-  active: () => { const on = $("#pane-eee-rates .seg-btn[data-mst].active"); return !_maintPage && !!on && MST_RIGHT[on.dataset.mst] === MST_RIGHT[seg]; } });
+  tab: "eee-rates", address: `eee-rates/${seg}`,
+  active: () => { const on = $("#pane-eee-rates .seg-btn[data-mst].active"); return !_maintPage && !!on && MST_FAMILY[on.dataset.mst] === seg; } });
 
 // A driver's own login (eee_driver.js): his pages, and nothing else of the business.
 const shellMe = name => ({ can: () => typeof isDriverUser === "function" && isDriverUser(), open: () => { _dv.view = name; switchTab("eee-me"); },
@@ -149,6 +154,26 @@ function shellGroups() {
   return SHELL_GROUPS.map(group => ({ ...group, pages: group.pages.filter(page => page.can()) })).filter(group => group.pages.length);
 }
 function shellPage(id) { return SHELL_GROUPS.flatMap(group => group.pages).find(page => page.id === id); }
+function shellPages() { return SHELL_GROUPS.flatMap(group => group.pages); }
+
+// The page an #address names, and the first page of a pane this user may open (#eee-hr with no page, or an
+// address from before a page had one of its own). This is what openPageFromAddress reads: the list of pages
+// is SHELL_GROUPS, not the markup of the old sidebar.
+function shellByAddress(address) { return shellPages().find(page => page.address === address); }
+function shellFirstOf(tab) {
+  return shellPages().find(page => (page.address === tab || page.address.startsWith(`${tab}/`)) && page.can());
+}
+
+// The panes several pages share open on a page the user may see. This used to be a side effect of building
+// the old sidebar (addHrPages and addOpsPages in index.html).
+function shellDefaults() {
+  const seg = page => page.address.split("/")[1];
+  const group = id => (SHELL_GROUPS.find(one => one.id === id) || { pages: [] }).pages.filter(page => page.can());
+  const hr = group("hr");
+  if (hr.length && !hr.some(page => seg(page) === _hr.tab)) _hr.tab = seg(hr[0]);
+  const ops = group("ops").filter(page => page.address.startsWith("eee-operations/"));
+  if (ops.length && !ops.some(page => seg(page) === _opsPage)) _opsPage = seg(ops[0]);
+}
 
 // Opens a page from a tile or the rail. On a phone the phone's Back button then comes back home.
 function shellOpen(id) {
@@ -171,6 +196,7 @@ function shellLinkClicked(event) {
 
 function shellStart() {
   if (!$("#rail")) shellBuild();
+  shellDefaults();   // the shared panes open on a page this user may see
   railRender();
   $("#railUser").textContent = getInitials(currentUser);
   $("#railUser").title = currentUser.email;

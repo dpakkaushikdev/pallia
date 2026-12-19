@@ -3945,36 +3945,26 @@ function showApp() {
   shellLanding();   // home, or the one page the user has
 }
 
-// Each page has its own address (#eee-mis, #eee-hr/salary), so a sidebar entry can be opened in a new tab or
-// window, side by side with another page. Returns false when the address names no page this user can open.
+// Each page has its own address (#eee-mis, #eee-hr/salary, #eee-rates/vehicles), so it can be opened in a
+// new tab or window, side by side with another page, or bookmarked. The list of pages is SHELL_GROUPS
+// (shell.js); before 19 Dec 2026 this looked for a node of the hidden old sidebar instead, which is why
+// #eee-expenses could not be opened by its address at all. Returns false when the address names no page
+// this user can open, and the caller falls back to the home screen.
 function openPageFromAddress() {
-  const [tabId, hrPage] = decodeURIComponent(location.hash.slice(1)).split("/");
-  if (!tabId) return false;
-  if (tabId === "home") { homeOpen(); return true; }
-  if (tabId === "eee-me") {   // a driver's own pages (eee_driver.js)
-    if (!isDriverUser()) return false;
-    _dv.view = DV_VIEWS[hrPage] ? hrPage : "home";
-    switchTab("eee-me");
+  const address = decodeURIComponent(location.hash.slice(1));
+  if (!address) return false;
+  const [head, tail] = address.split("/");
+  if (head === "home") { homeOpen(); return true; }
+  if (head === "eee-challans") {   // the Challan register's address before Maintenance was a group
+    if (!eeeCan("maint.challan")) return false;
+    maintOpen("challan");
     return true;
   }
-  if (tabId === "eee-maintenance" || tabId === "eee-challans") {   // #eee-challans is the page's old address
-    if (!$("#maintGroupParent")) return false;
-    maintOpen(tabId === "eee-challans" ? "challan" : hrPage);
-    return true;
-  }
-  if (tabId === "eee-operations") {
-    if (!$("#opsGroupParent")) return false;
-    if (OPS_SECTIONS[hrPage] !== undefined) _opsPage = hrPage;
-    switchTab(tabId);
-    return true;
-  }
-  if (tabId === "eee-hr") {
-    if (!$("#hrGroupParent")) return false;
-    if (hrPage) _hr.tab = hrPage;
-  } else if (![...$$(".sb-item, .sb-sub-item")].some(item => item.dataset.tab === tabId)) {
-    return false;
-  }
-  switchTab(tabId);
+  // The exact page, else the first page of that pane this user may see (a bare #eee-hr, or an address from
+  // before the page had one of its own).
+  const page = shellByAddress(address) || shellFirstOf(head);
+  if (!page || !page.can()) return false;
+  page.open();
   return true;
 }
 
@@ -6983,6 +6973,9 @@ function mstShow(which) {
   $("#mstClients").classList.toggle("hidden", which !== "clients");
   $("#mstVehicles").classList.toggle("hidden", which !== "vehicles");
   $("#mstDrivers").classList.toggle("hidden", which !== "drivers");
+  // Each master has an address of its own, so the strip's buttons change it too (MST_FAMILY: the six rate
+  // cards are one page). Not while Maintenance is showing the vehicle master, which keeps its own address.
+  if (!_maintPage) pageAddress(`eee-rates/${MST_FAMILY[which] || which}`);
   railSync();   // each master is a page of its own on the rail and the home screen (shell.js)
 }
 
