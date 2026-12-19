@@ -659,6 +659,8 @@
     }
     .pg-filters > .pg-search {max-width:320px; flex:1 1 200px;}
     .pg-filters .pg-chips {display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+    /* An earnings-an-hour under the line, in the Driver Revenue dashboard's table. */
+    .dash-table td.dr-low {color:var(--err);font-weight:700;}
     .pg-chips {display:flex;gap:6px;flex-wrap:wrap;}
     .pg-chips .mis-chip.on {color:#fff;background:var(--accent);border-color:var(--accent);}
     .pg-chips .mis-chip b {font-weight:700;margin-left:4px;}
@@ -716,9 +718,10 @@
     .pg-break h4 {margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);}
     .pg-bar {position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 10px;width:100%;padding:7px 10px;border:0;border-radius:7px;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;}
     .pg-bar[disabled] {cursor:default;}
-    .pg-bar i {position:absolute;inset:0 auto 0 0;width:var(--w);border-radius:7px;background:var(--accent-soft);}
+    .pg-bar i {position:absolute;inset:0 auto 0 0;width:var(--w);border-radius:7px;background:var(--accent-soft);z-index:0;}
     .pg-bar:hover:not([disabled]) i {background:var(--accent-glow);}
-    .pg-bar span, .pg-bar b, .pg-bar small {position:relative;}
+    /* The label and the figure sit above the bar: <i> is absolute and comes after them in the markup. */
+    .pg-bar span, .pg-bar b, .pg-bar small {position:relative;z-index:1;}
     .pg-bar b {font-variant-numeric:tabular-nums;}
     .pg-bar small {grid-column:1 / -1;font-size:11.5px;color:var(--muted);}
     /* The column chooser (hrColumnsOpen in eee_hr_filter.js) */
@@ -1933,34 +1936,82 @@
     </div>
 
     <div class="tab-pane" id="pane-eee-revenue">
-      <div id="drPane">
-        <div class="card" style="padding:18px 20px;">
-          <div class="hr-bar">
+      <div id="drPane" class="pg">
+        <div class="pg-head">
+          <div class="pg-title">
+            <h1>Driver Revenue</h1>
+            <span class="pg-sub" id="drSub">What each driver earned</span>
+            <div class="seg pg-tabs" id="drTabs"></div>
+          </div>
+          <div class="pg-acts">
             <label>Month<input type="month" id="drMonth" /></label>
-            <button class="btn" id="drGet" onclick="drLoad()">Get data</button>
-            <label>Show<select id="drView" onchange="drRender()">
+            <button type="button" class="btn" id="drGet" onclick="drLoad()">Get data</button>
+            <button type="button" class="pg-ic" onclick="pgHelp('drHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
+            <div class="pg-menu" id="drMenu">
+              <button type="button" class="pg-ic" onclick="pgMenu('drMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
+              <div class="pg-menu-list" role="menu">
+                <button type="button" role="menuitem" onclick="pgMenu('drMenu'); drLoad()">Refresh</button>
+                <button type="button" role="menuitem" onclick="pgMenu('drMenu'); drDownload(this)">Download Excel</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="pg-help" id="drHelp">Every figure here is read from the MIS: <b>Uber</b> and <b>Rapido</b> are its
+          Uber and Rapido rows for the month, and <b>Corporate</b> is every other trip, by the driver on it. Hours are
+          the platforms' hours online plus pick-up to drop of the corporate trips; <b>EPH</b> is revenue over those
+          hours. Hired cabs are left out, because their driver is not ours. <b>Overview</b> is the month at a glance;
+          <b>Data</b> is the ops team's own sheet, one row a driver a day, and Download Excel sends exactly that.</div>
+        <div id="drMessage" role="alert"></div>
+
+        <div id="drOverview">
+          <div class="pg-stats" id="drSums"></div>
+          <div class="dash-main">
+            <section class="card dash-card" id="drChartCard">
+              <h3>Revenue, day by day</h3>
+              <p class="dash-sub" id="drChartSub">Corporate, Uber and Rapido together</p>
+              <div class="dash-bars" id="drBars"></div>
+              <div class="dash-foot" id="drChartFoot"></div>
+            </section>
+            <section class="card dash-card">
+              <h3>Where the money came from</h3>
+              <p class="dash-sub">The month's revenue by stream</p>
+              <div id="drStreams"></div>
+            </section>
+          </div>
+          <div class="dash-main">
+            <section class="card dash-card">
+              <h3>Who earned what <a href="#" onclick="event.preventDefault(); pgTab('dr', 'data')">All drivers &rsaquo;</a></h3>
+              <p class="dash-sub">The month's best earners, by total revenue</p>
+              <div class="dash-scroll">
+                <table class="dash-table" id="drTopTable"></table>
+              </div>
+            </section>
+            <section class="card dash-card dash-attention">
+              <h3>Drivers to look at</h3>
+              <p class="dash-sub" id="drWatchSub">By earnings an hour</p>
+              <div id="drWatch"></div>
+            </section>
+          </div>
+        </div>
+
+        <div id="drData" class="hidden">
+          <div class="pg-filters">
+            <label class="pg-pick">Show<select id="drView" onchange="drRender()">
               <option value="day">Day by day (as the revenue workbook)</option>
               <option value="driver">Month total for each driver</option>
             </select></label>
-            <span class="hr-grow"></span>
-            <button class="btn secondary" onclick="drLoad()">Refresh</button>
-            <button class="btn" onclick="drDownload(this)">Download Excel</button>
+            <input type="search" class="pg-search" id="drSearch" placeholder="Search driver, Driver Code, phone or date" oninput="drRender()" aria-label="Search driver, Driver Code, phone or date" />
+            <span class="pg-count" id="drCount"></span>
           </div>
-          <p class="meta" id="drAbout">Driver revenue for the month, all from the MIS: Uber and Rapido are its Uber and Rapido rows, Corporate every other trip.</p>
-          <div id="drMessage" role="alert"></div>
-        </div>
-        <div class="hr-sums" id="drSums"></div>
-        <div class="hr-tools">
-          <input type="search" id="drSearch" placeholder="Search driver, Driver Code, phone or date" oninput="drRender()" aria-label="Search driver, Driver Code, phone or date" />
-          <span class="meta" id="drCount"></span>
-        </div>
-        <div class="mis-tablebox">
-          <div class="ed-table-wrap">
-            <table class="data-table dr-table">
-              <thead id="drHead"><tr><th>Driver revenue</th></tr></thead>
-              <tbody id="drRows"><tr><td class="hr-empty">Getting the report.</td></tr></tbody>
-            </table>
+          <div class="pg-body pg-sheet">
+            <div class="ed-table-wrap">
+              <table class="data-table dr-table">
+                <thead id="drHead"><tr><th>Driver revenue</th></tr></thead>
+                <tbody id="drRows"><tr><td class="hr-empty">Getting the report.</td></tr></tbody>
+              </table>
+            </div>
           </div>
+          <p class="meta" id="drAbout"></p>
         </div>
       </div>
     </div>

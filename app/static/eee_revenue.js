@@ -6,7 +6,9 @@ const UE_API = "/api/eee-taxi/revenue";
 const _dr = { report: null, started: false };
 
 function ueLoader(pane) {   // the same waiting cab as the other pages, copied without its ids
-  const box = $(`${pane} .mis-tablebox`), loader = $("#chPane .mis-loader").cloneNode(true);
+  const box = $(`${pane} .mis-tablebox`) || $(`${pane} .pg-body`), source = $("#chPane .mis-loader");
+  if (!box || !source) return;
+  const loader = source.cloneNode(true);
   loader.querySelectorAll("[id]").forEach(node => { node.removeAttribute("id"); node.textContent = "Getting the data…"; });
   box.appendChild(loader);
 }
@@ -25,6 +27,10 @@ function drInit() {
   _dr.started = true;
   $("#drMonth").value = hrToday().slice(0, 7);
   $("#drMonth").max = hrToday().slice(0, 7);
+  // Overview is the month at a glance; Data is the ops team's own sheet, which the Excel copies.
+  pgTabs({ key: "dr", nav: "#drTabs", start: "overview",
+           views: { overview: "#drOverview", data: "#drData" },
+           labels: { overview: "Overview", data: "Data" } });
   ueLoader("#drPane");
   drLoad();
 }
@@ -79,12 +85,7 @@ function drRender() {
   const shown = { total_revenue: sum("total_revenue"), corporate_revenue: sum("corporate_revenue"), uber_earning: sum("uber_earning"),
                   rapido_earning: sum("rapido_earning"), total_hours: sum("total_hours") };
   const eph = shown.total_hours ? shown.total_revenue / shown.total_hours : 0;
-  const of = q ? `<small class="hr-sub">for the search: ${new Set(rows.map(row => row.driver_key)).size} of ${totals.drivers} drivers</small>` : "";
-  $("#drSums").innerHTML = [
-    ["Total revenue", hrMoney(Math.round(shown.total_revenue)), of], ["Corporate (MIS)", hrMoney(Math.round(shown.corporate_revenue))],
-    ["Uber", hrMoney(Math.round(shown.uber_earning))], ["Rapido", hrMoney(Math.round(shown.rapido_earning))],
-    ["Total hours", ueNum(shown.total_hours, 0)], ["Revenue an hour (EPH)", hrMoney(Math.round(eph))],
-  ].map(([label, value, note = ""]) => `<div class="hr-sum"><span>${label}</span><b>${value}</b>${note}</div>`).join("");
+  drOverview();
   const notes = [`${totals.drivers} drivers. Uber data for ${totals.uber_days} days and Rapido for ${totals.rapido_days} days of ${ueMonthText(_dr.month)}.`];
   if (report.hired_left_out.trips) notes.push(`${report.hired_left_out.trips} hired-cab trips (${hrMoney(Math.round(report.hired_left_out.fare))}) are left out: their driver is not ours.`);
   if (totals.no_code) notes.push(`${totals.no_code} rows have no Driver Code: the driver is not in the driver master.`);
@@ -93,6 +94,98 @@ function drRender() {
   $("#drHead").innerHTML = "<tr>" + report.columns.map(([key, label]) => `<th class="${DR_TEXT.includes(key) ? "" : "num"}">${hrEsc(byDriver && key === "date" ? "Days" : label)}</th>`).join("") + "</tr>";
   $("#drRows").innerHTML = rows.slice(0, 2500).map(row => `<tr>${report.columns.map(([key]) => drCell(row, key)).join("")}</tr>`).join("")
     || `<tr><td colspan="${report.columns.length}" class="hr-empty">${all.length ? "Nothing matches the search." : "No trips or earnings for this month."}</td></tr>`;
+}
+
+// ---- Overview: the month at a glance (the user, 19 Dec 2026: "Make complete dashboard") ----
+
+const DR_LOW_EPH = 200;      // the Day report's own red line for earnings an hour
+const DR_TOP = 10;
+
+// Everything here is worked out from the report already fetched: the dashboard costs no second request.
+function drOverview() {
+  const report = _dr.report, rows = report.rows, totals = report.totals;
+  const drivers = drByDriver(rows);
+  const ran = drivers.filter(driver => driver.total_revenue > 0);
+  const eph = totals.total_hours ? totals.total_revenue / totals.total_hours : 0;
+  const share = part => (totals.total_revenue ? `${Math.round((part / totals.total_revenue) * 100)}% of the month` : "");
+
+  pgCards("#drSums", [
+    { key: "revenue", tone: "lead", label: "Total revenue", value: hrMoney(Math.round(totals.total_revenue)),
+      note: `${ueMonthText(_dr.month)} · ${ran.length} drivers earned` },
+    { key: "corp", label: "Corporate", value: hrMoney(Math.round(totals.corporate_revenue)),
+      note: `${share(totals.corporate_revenue)} · ${ueNum(totals.corporate_trips, 0)} trips` },
+    { key: "uber", label: "Uber", value: hrMoney(Math.round(totals.uber_earning)), note: share(totals.uber_earning) },
+    { key: "rapido", label: "Rapido", value: hrMoney(Math.round(totals.rapido_earning)), note: share(totals.rapido_earning) },
+    { key: "hours", label: "Hours", value: ueNum(totals.total_hours, 0), note: "Online and on corporate trips" },
+    { key: "eph", label: "Earnings an hour", value: hrMoney(Math.round(eph)),
+      note: eph >= DR_LOW_EPH ? "Over the line" : `Under ${hrMoney(DR_LOW_EPH)}`, tone: eph >= DR_LOW_EPH ? "ok" : "bad" },
+  ]);
+
+  drChart(rows);
+  pgBreakdown("#drStreams", { money: true, items: [
+    { key: "corp", label: "Corporate", value: Math.round(totals.corporate_revenue), note: share(totals.corporate_revenue) },
+    { key: "uber", label: "Uber", value: Math.round(totals.uber_earning),
+      note: `${totals.uber_days} day${totals.uber_days === 1 ? "" : "s"} of data` },
+    { key: "rapido", label: "Rapido", value: Math.round(totals.rapido_earning),
+      note: `${totals.rapido_days} day${totals.rapido_days === 1 ? "" : "s"} of data` },
+  ] });
+
+  drTop(ran);
+  drWatch(drivers, ran);
+  $("#drSub").textContent = `${ueMonthText(_dr.month)} · ${hrMoney(Math.round(totals.total_revenue))} · `
+    + `${ran.length} of ${totals.drivers} drivers earned · ${hrMoney(Math.round(eph))} an hour`;
+}
+
+// Day by day: a bar a day of the month so far, so a quiet day is a gap and not a missing bar.
+function drChart(rows) {
+  const byDay = new Map();
+  for (const row of rows) byDay.set(row.date, (byDay.get(row.date) || 0) + row.total_revenue);
+  const days = [];
+  for (let when = new Date(_dr.report.from + "T00:00:00Z"); when <= new Date(_dr.report.to + "T00:00:00Z");
+       when.setUTCDate(when.getUTCDate() + 1)) {
+    const iso = when.toISOString().slice(0, 10);
+    days.push([iso, Math.round(byDay.get(iso) || 0)]);
+  }
+  if (!days.length) { $("#drBars").innerHTML = ""; $("#drChartFoot").textContent = "No day in this month yet."; return; }
+  const top = Math.max(...days.map(one => one[1]), 1);
+  const best = days.reduce((high, one) => (one[1] > high[1] ? one : high), days[0]);
+  const earning = days.filter(one => one[1] > 0);
+  const average = earning.length ? earning.reduce((sum, one) => sum + one[1], 0) / earning.length : 0;
+  $("#drBars").innerHTML = days.map(one =>
+    `<div style="height:${Math.max(3, Math.round((one[1] / top) * 100))}%" data-d="${Number(one[0].slice(8, 10))}"
+      title="${hrEsc(hrDayText(one[0]))}: ${hrEsc(hrMoney(one[1]))}"></div>`).join("");
+  $("#drChartFoot").innerHTML = `<span>Best day <b>${hrEsc(hrDayText(best[0]))} · ${hrEsc(hrMoney(best[1]))}</b></span>`
+    + `<span>Average of the ${earning.length} days with revenue <b>${hrEsc(hrMoney(Math.round(average)))}</b></span>`;
+}
+
+// Who earned what: the best of the month, with the whole list one click away under Data.
+function drTop(ran) {
+  const top = ran.slice(0, DR_TOP);
+  $("#drTopTable").innerHTML = top.length
+    ? `<thead><tr><th>Driver</th><th class="r">Days</th><th class="r">Revenue</th><th class="r">Hours</th><th class="r">An hour</th></tr></thead>`
+      + `<tbody>${top.map(driver => `<tr><td><b>${hrEsc(driver.driver_name)}</b></td>
+          <td class="r">${driver.days}</td><td class="r">${hrEsc(hrMoney(Math.round(driver.total_revenue)))}</td>
+          <td class="r">${ueNum(driver.total_hours, 0)}</td>
+          <td class="r${driver.eph < DR_LOW_EPH ? " dr-low" : ""}">${hrEsc(hrMoney(Math.round(driver.eph)))}</td></tr>`).join("")}</tbody>`
+    : '<tbody><tr><td class="hr-empty">Nobody earned this month yet.</td></tr></tbody>';
+}
+
+// Drivers to look at: who is earning least for the hours they are out, and who is out with nothing to show.
+function drWatch(drivers, ran) {
+  const low = ran.filter(driver => driver.total_hours >= 8 && driver.eph < DR_LOW_EPH)
+    .sort((a, b) => a.eph - b.eph).slice(0, 8);
+  const idle = drivers.filter(driver => driver.total_hours >= 8 && driver.total_revenue <= 0);
+  const rows = [
+    ...low.map(driver => ({ tone: "amber", t: driver.driver_name, s: `${ueNum(driver.total_hours, 0)} hours · ${hrMoney(Math.round(driver.total_revenue))}`,
+                            n: hrMoney(Math.round(driver.eph)) })),
+    ...idle.slice(0, 4).map(driver => ({ tone: "red", t: driver.driver_name, s: `${ueNum(driver.total_hours, 0)} hours, nothing earned`, n: "–" })),
+  ];
+  $("#drWatchSub").textContent = rows.length
+    ? `Under ${hrMoney(DR_LOW_EPH)} an hour, with 8 hours or more in the month`
+    : `Nobody is under ${hrMoney(DR_LOW_EPH)} an hour`;
+  $("#drWatch").innerHTML = rows.length
+    ? rows.map(one => `<div class="dash-row ${one.tone}"><i></i><span class="t">${hrEsc(one.t)}<small>${hrEsc(one.s)}</small></span><b>${hrEsc(one.n)}</b></div>`).join("")
+    : '<p class="dash-none">Every driver with hours this month is over the line.</p>';
 }
 
 async function drDownload(button) {
