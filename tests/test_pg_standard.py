@@ -72,3 +72,68 @@ def test_the_filters_dialog_fetches_only_when_search_is_pressed():
     assert code.count("spec.onSearch") == search.count("spec.onSearch")
     dirty = re.findall(r'box\.addEventListener\("(?:input|change)", \(\) => ([^)]+)\)', code)
     assert dirty and all("pgFiltersDirty" in one for one in dirty)
+
+
+# ── UI-4 icons (19 Dec 2026) ──────────────────────────────────────────────────
+
+def _shell_icons():
+    """Every page's and every group's glyph name, from SHELL_GROUPS in shell.js."""
+    code = _read("shell.js")
+    block = code[code.index("const SHELL_GROUPS = ["):code.index("\n];", code.index("const SHELL_GROUPS = ["))]
+    pages, groups = {}, {}
+    for line in block.splitlines():
+        found = re.search(r'\{ id: "([\w.-]+)", label: "[^"]*", title: "[^"]*", business: "[^"]*", icon: "([\w-]+)"', line)
+        if found:
+            groups[found.group(1)] = found.group(2)
+            continue
+        found = re.search(r'\{ id: "([\w.-]+)", label: "[^"]*", icon: "([\w-]+)"', line)
+        if found:
+            pages[found.group(1)] = found.group(2)
+    assert len(pages) > 35 and len(groups) == 10
+    return pages, groups
+
+
+def test_no_two_pages_wear_the_same_icon():
+    """UI-4: a tile is read by its glyph before its label, so two pages sharing one is two pages that look
+    like the same page. Six group glyphs exist only so a group is not its own page either."""
+    pages, groups = _shell_icons()
+    seen = {}
+    for page, icon in pages.items():
+        seen.setdefault(icon, []).append(page)
+    assert sorted(one for one in seen.values() if len(one) > 1) == []
+    code = _read("shell.js")
+    block = code[code.index("const SHELL_GROUPS = ["):]
+    for group, icon in groups.items():
+        inside = re.search(r'\{ id: "%s", label.*?\n  \] \}' % re.escape(group), block, re.S).group(0)
+        assert 'icon: "%s"' % icon not in inside.split("pages: [")[1], group
+
+
+def test_every_icon_a_page_names_is_drawn():
+    pages, groups = _shell_icons()
+    code = _read("shell.js")
+    drawn = set(re.findall(r"^  '?([\w-]+)'?: '", code, re.M))
+    missing = sorted({*pages.values(), *groups.values()} - drawn)
+    assert missing == []
+
+
+def test_the_app_has_one_icon_system_and_one_logo():
+    """UI-4 deleted the sidebar's own drawings (_ico, TAB_DEFS[].icon, the eeeSubs glyphs) and moved the
+    logo into shell.js as SHELL_BRAND, so shellBuild no longer reads it out of the hidden sidebar."""
+    page = _read("index.html")
+    assert "_ico" not in page
+    assert 'class="sb-icon"' not in page
+    assert '<div class="sb-logo">' not in page
+    shell = _read("shell.js")
+    assert "const SHELL_BRAND" in shell and "${SHELL_BRAND}" in shell
+    assert "#sidebar .sb-logo" not in shell
+
+
+def test_a_badge_is_drawn_once_and_shared():
+    """The five corner marks are SHELL_BADGE, so "added" or "done" looks the same on every icon that
+    carries it; shellSvg appends the one a glyph is registered for."""
+    shell = _read("shell.js")
+    badges = set(re.findall(r"^  (\w+): '", shell[shell.index("const SHELL_BADGE = {"):shell.index("};", shell.index("const SHELL_BADGE = {"))], re.M))
+    assert badges == {"plus", "check", "clock", "money", "wrench"}
+    worn = shell[shell.index("const SHELL_BADGED = {"):shell.index("};", shell.index("const SHELL_BADGED = {"))]
+    assert set(re.findall(r':\s*"(\w+)"', worn)) <= badges
+    assert "SHELL_BADGE[badge]" in shell

@@ -13,11 +13,21 @@
 .rail-nav::-webkit-scrollbar { display: none; }
 .rail-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; padding: 8px 2px 7px; border: 0; border-radius: 10px;
   background: transparent; color: var(--sb-text); font: inherit; cursor: pointer; transition: background .12s, color .12s; }
-.rail-btn svg { width: 22px; height: 22px; }
+/* The icon sits in a chip of the group's own colour, as it does on the home tiles. The rail is dark, so the
+   tone is mixed towards white for the glyph and kept dark behind it: a slate master and an amber ops stay
+   as legible as each other. A browser without color-mix falls back to the plain rail colours above. */
+.rail-btn i { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; transition: background .12s, color .12s; }
+.rail-btn svg { width: 21px; height: 21px; }
 .rail-btn span { font-size: 9.5px; font-weight: 600; letter-spacing: .02em; line-height: 1.1; text-align: center; white-space: nowrap; }
 .rail-btn:hover, .rail-btn.open { background: var(--sb-bg-2); color: #fff; }
-.rail-btn.active { background: var(--sb-bg-2); color: #fff; box-shadow: inset 3px 0 0 #60a5fa; }
+.rail-btn.active { background: var(--sb-bg-2); color: #fff; }
 .rail-btn:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+@supports (color: color-mix(in srgb, red, white)) {
+  .rail-btn[style] i { background: color-mix(in srgb, var(--tone) 22%, transparent); color: color-mix(in srgb, var(--tone) 42%, #fff); }
+  .rail-btn[style]:hover i, .rail-btn[style].open i, .rail-btn[style].active i { background: color-mix(in srgb, var(--tone) 42%, transparent); color: #fff; }
+  .rail-btn[style].active { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--tone) 45%, #fff); }
+}
+.rail-btn.active:not([style]) { box-shadow: inset 3px 0 0 #60a5fa; }
 .rail-foot { flex: none; padding-top: 8px; }
 .rail-user { width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--accent); color: #fff; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .rail-user:hover { background: var(--accent-2); }
@@ -25,11 +35,19 @@
 /* the pages of a group, beside the rail */
 #railFly { position: fixed; left: var(--sidebar-w); z-index: 60; min-width: 230px; max-width: 320px; padding: 8px; background: var(--sb-bg); color: var(--sb-text);
   border-radius: 0 12px 12px 0; box-shadow: 8px 0 28px rgba(15,23,42,.25); }
-#railFly h4 { margin: 0; padding: 8px 12px 10px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--sb-muted); }
-#railFly a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: var(--sb-text); font-size: 13.5px; font-weight: 500; text-decoration: none; }
-#railFly a svg { width: 17px; height: 17px; flex: none; opacity: .85; }
+#railFly h4 { display: flex; align-items: center; gap: 9px; margin: 0; padding: 8px 10px 10px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--sb-muted); }
+#railFly h4 i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; flex: none; }
+#railFly h4 svg { width: 16px; height: 16px; }
+#railFly a { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; color: var(--sb-text); font-size: 13.5px; font-weight: 500; text-decoration: none; }
+#railFly a i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; flex: none; }
+#railFly a svg { width: 16px; height: 16px; flex: none; }
 #railFly a:hover, #railFly a:focus-visible { background: var(--sb-bg-2); color: #fff; text-decoration: none; outline: none; }
 #railFly a.active { background: var(--sb-bg-2); color: #fff; font-weight: 600; box-shadow: inset 3px 0 0 #60a5fa; }
+@supports (color: color-mix(in srgb, red, white)) {
+  #railFly h4 i, #railFly a i { background: color-mix(in srgb, var(--tone) 20%, transparent); color: color-mix(in srgb, var(--tone) 40%, #fff); }
+  #railFly a:hover i, #railFly a:focus-visible i, #railFly a.active i { background: color-mix(in srgb, var(--tone) 40%, transparent); color: #fff; }
+  #railFly a.active { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--tone) 45%, #fff); }
+}
 
 /* the account */
 #railMenu { position: fixed; left: var(--sidebar-w); bottom: 10px; z-index: 60; min-width: 240px; padding: 8px; background: var(--sb-bg); color: var(--sb-text);
