@@ -12,6 +12,7 @@
 
 const SHELL_ICON = {
   home: '<path d="M3 11l9-8 9 8v9a2 2 0 01-2 2h-4v-7H9v7H5a2 2 0 01-2-2z"/>',
+  chevron: '<path d="m9 5 7 7-7 7"/>',   // the module card's arrow and, turned round in CSS, a landing's Back
   truck: '<path d="M1 4h14v12H1z"/><path d="M15 9h4l3 3v4h-7z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
   rupee: '<path d="M6 4h12M6 9h12M7 4c6 0 8 2 8 5s-2 5-8 5l8 6"/>',
   verify: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="m8 11 2 2 4-4"/>',
@@ -116,7 +117,10 @@ function shellEsc(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-const _shell = { home: false, fly: "" };   // fly: the group whose flyout is open on the rail
+const _shell = { home: false, mod: "", fly: "", sum: null, asking: null };
+// home: the home screen is up (a page is not) — eee_mobile.js reads it, so its meaning must not change.
+// mod: the module whose landing is up, "" for the hub of cards. fly: the group flown out on the rail.
+// sum: the figures of GET /api/eee-taxi/home/summary (UI-6), fetched once a sign-in; asking: that promise.
 
 // ---- the pages ----
 // Each page: can (the user may see it), open, tab (its pane), address (its #address), and for the panes several
@@ -144,7 +148,8 @@ const shellMe = name => ({ can: () => typeof isDriverUser === "function" && isDr
   tab: "eee-me", address: `eee-me/${name}`, active: () => _dv.view === name });
 
 const SHELL_GROUPS = [
-  { id: "me", label: "Mine", title: "My account", icon: "person", tone: "#2563eb", soft: "#eff4ff", pages: [
+  { id: "me", label: "Mine", title: "My account", icon: "person", tone: "#2563eb", soft: "#eff4ff",
+    blurb: "Your duty, your money and your slips", pages: [
     { id: "me.home", label: "Notifications", icon: "bell", ...shellMe("home") },
     { id: "me.cash", label: "My cash collections", icon: "cash", ...shellMe("cash") },
     { id: "me.entries", label: "My debits and credits", icon: "rupee-note", ...shellMe("entries") },
@@ -152,7 +157,10 @@ const SHELL_GROUPS = [
     { id: "me.kit", label: "My uniform and kit", icon: "kit", ...shellMe("kit") },
     { id: "me.pending", label: "My cash pending", icon: "clock", ...shellMe("pending") },
   ] },
-  { id: "ops", label: "Ops", title: "Operations", icon: "wheel", tone: "#d97706", soft: "#fffbeb", pages: [
+  { id: "ops", label: "Ops", title: "Operations", icon: "wheel", tone: "#d97706", soft: "#fffbeb",
+    blurb: "Cash, kit, the gate and the fleet",
+    stat: sum => [{ v: shellNum(sum.out_now), label: "Cabs out now" },
+                  { v: shellMoney(sum.cash_pending), label: "Cash pending" }], pages: [
     { id: "ops.debit_credit", label: "Driver Debit Credit", icon: "debit", ...shellOps("debit-credit") },
     { id: "ops.uniform_kit", label: "Uniform & Kit", icon: "hanger", ...shellOps("uniform-kit") },
     { id: "ops.cash_collection", label: "Cash Collection", icon: "cash-hand", ...shellOps("cash-collection") },
@@ -160,50 +168,72 @@ const SHELL_GROUPS = [
     { id: "ops.in_out", label: "IN/OUT", icon: "gate", ...shellOps("in-out") },
     { id: "ops.fleet", label: "Fleet", icon: "map-pin", ...shellEee("ops.fleet", "eee-fleet") },
   ] },
-  { id: "mis", label: "MIS", title: "MIS", icon: "dashboard", tone: "#2563eb", soft: "#eff4ff", pages: [
+  { id: "mis", label: "MIS", title: "MIS", icon: "dashboard", tone: "#2563eb", soft: "#eff4ff",
+    blurb: "Trips, revenue and the day",
+    stat: sum => [{ v: shellNum(sum.trips), label: "Trips this month" },
+                  { v: shellMoney(sum.fare), label: "Fare this month" }], pages: [
     { id: "mis.trips", label: "Trips", icon: "trips", ...shellEee("mis.trips", "eee-mis") },
     { id: "mis.revenue", label: "Driver Revenue", icon: "chart", ...shellEee("mis.revenue", "eee-revenue") },
     { id: "mis.day", label: "Day report", icon: "calendar", ...shellEee("mis.trips", "eee-day") },
   ] },
-  { id: "ebilling", label: "Billing", title: "Billing", icon: "stack", tone: "#0d9488", soft: "#f0fdfa", pages: [
+  { id: "ebilling", label: "Billing", title: "Billing", icon: "stack", tone: "#0d9488", soft: "#f0fdfa",
+    blurb: "Invoices, Tally and the documents",
+    stat: sum => [{ v: shellNum(sum.waiting), label: "Invoices to make" },
+                  { v: shellNum(sum.done), label: "Invoices made" }], pages: [
     { id: "billing.invoices", label: "Invoices", icon: "invoice", ...shellEee("billing.invoices", "eee-billing") },
     { id: "billing.history", label: "Invoice History", icon: "history", ...shellEee("billing.history", "eee-history") },
     { id: "billing.tally", label: "Tally Export", icon: "export", ...shellEee("billing.tally", "eee-tally") },
     { id: "billing.documents", label: "Documents", icon: "folder", ...shellEee("billing.documents", "eee-documents") },
     { id: "billing.document_history", label: "Document History", icon: "folder-clock", ...shellEee("billing.documents", "eee-document-history") },
   ] },
-  { id: "maint", label: "Maint.", title: "Maintenance", icon: "garage", tone: "#e11d48", soft: "#fff1f2", pages: [
+  { id: "maint", label: "Maint.", title: "Maintenance", icon: "garage", tone: "#e11d48", soft: "#fff1f2",
+    blurb: "The cabs, their challans and their debits",
+    stat: sum => [{ v: shellNum(sum.unpaid), label: "Challans unpaid" },
+                  { v: shellMoney(sum.penalty), label: "Penalty on them" }], pages: [
     { id: "maint.master", label: "Vehicle Master", icon: "wrench-car", ...shellMaint("master") },
     { id: "maint.challan", label: "Challan", icon: "challan", ...shellMaint("challan") },
     { id: "maint.debit", label: "Maintenance Debit", icon: "tool", ...shellMaint("debit") },
   ] },
-  { id: "hr", label: "HR", title: "HR", icon: "personnel", tone: "#7c3aed", soft: "#f5f3ff", pages: [
+  { id: "hr", label: "HR", title: "HR", icon: "personnel", tone: "#7c3aed", soft: "#f5f3ff",
+    blurb: "Salary, attendance and hiring",
+    stat: sum => [{ v: sum.month ? shellMoney(sum.net_pay) : undefined,
+                    label: `Paid for ${shellMonthName(sum.month)}` }], pages: [
     { id: "hr.salary", label: "Salary", icon: "payslip", ...shellHr("salary") },
     { id: "hr.attendance", label: "Attendance", icon: "calendar-check", ...shellHr("attendance") },
     { id: "hr.hiring", label: "Driver Hiring", icon: "user-plus", ...shellHr("hiring") },
   ] },
-  { id: "masters", label: "Masters", title: "Masters", icon: "master", tone: "#475569", soft: "#f1f5f9", pages: [
+  { id: "masters", label: "Masters", title: "Masters", icon: "master", tone: "#475569", soft: "#f1f5f9",
+    blurb: "Rates, clients, cabs and drivers",
+    stat: sum => [{ v: shellNum(sum.cabs), label: "Cabs" },
+                  { v: shellNum(sum.drivers), label: "Drivers" }], pages: [
     { id: "masters.rates", label: "Rate cards", icon: "tag", ...shellMaster("rates") },
     { id: "masters.clients", label: "Client entities", icon: "building", ...shellMaster("clients") },
     { id: "masters.cost_centres", label: "Cost centres", icon: "pie", ...shellMaster("cc") },
     { id: "masters.vehicles", label: "Vehicle master", icon: "car", ...shellMaster("vehicles") },
     { id: "masters.drivers", label: "Driver master", icon: "id-card", ...shellMaster("drivers") },
   ] },
-  { id: "accounts", label: "Accounts", title: "Accounts", icon: "safe", tone: "#0f766e", soft: "#f0fdfa", pages: [
+  { id: "accounts", label: "Accounts", title: "Accounts", icon: "safe", tone: "#0f766e", soft: "#f0fdfa",
+    blurb: "The cash book and the branch expenses",
+    stat: sum => [{ v: shellMoney(sum.balance), label: "Cash in hand" },
+                  { v: shellNum(sum.to_clear), label: "Expenses to clear" }], pages: [
     { id: "accounts.khata", label: "Khata book", icon: "ledger", ...shellEee("accounts.khata", "eee-khata") },
     { id: "accounts.expenses", label: "Branch expenses", icon: "receipt", ...shellEee("accounts.expenses", "eee-expenses") },
   ] },
-  { id: "admin", label: "Admin", title: "Administration", icon: "shield", tone: "#0369a1", soft: "#f0f9ff", pages: [
+  { id: "admin", label: "Admin", title: "Administration", icon: "shield", tone: "#0369a1", soft: "#f0f9ff",
+    blurb: "The accounts and what each may see", pages: [
     { id: "user-rights", label: "User Rights", icon: "lock", ...shellPallia("user-rights") },
     { id: "admin", label: "Users", icon: "users", ...shellPallia("admin") },
   ] },
-  { id: "sign-invoices", label: "Invoices", title: "Invoice Signing", icon: "sign", tone: "#4f46e5", soft: "#eef2ff", pages: [
+  { id: "sign-invoices", label: "Invoices", title: "Invoice Signing", icon: "sign", tone: "#4f46e5", soft: "#eef2ff",
+    blurb: "Sign a ZIP of invoices with the DSC token", pages: [
     { id: "billing", label: "Invoice Signing", icon: "sign", ...shellPallia("billing") },
   ] },
-  { id: "sign-accounts", label: "Accounts", title: "Accounts Signing", icon: "rupee", tone: "#0f766e", soft: "#f0fdfa", pages: [
+  { id: "sign-accounts", label: "Accounts", title: "Accounts Signing", icon: "rupee", tone: "#0f766e", soft: "#f0fdfa",
+    blurb: "Sign account PDFs with the DSC token", pages: [
     { id: "accounts", label: "Accounts Signing", icon: "rupee", ...shellPallia("accounts") },
   ] },
-  { id: "api", label: "API", title: "API", icon: "plug", tone: "#0369a1", soft: "#f0f9ff", pages: [
+  { id: "api", label: "API", title: "API", icon: "plug", tone: "#0369a1", soft: "#f0f9ff",
+    blurb: "Vehicle verification and what it has cost", pages: [
     { id: "pallia-verification", label: "Verification API", icon: "verify", ...shellPallia("pallia-verification") },
     { id: "pallia-master", label: "Verification Master", icon: "list", ...shellPallia("pallia-master") },
     { id: "api-dashboard", label: "API Dashboard", icon: "server", ...shellPallia("api-dashboard") },
@@ -236,6 +266,37 @@ function shellDefaults() {
   if (ops.length && !ops.some(page => seg(page) === _opsPage)) _opsPage = seg(ops[0]);
 }
 
+// ---- the module cards' figures (UI-6) ----
+
+// Indian money, short enough for a card: 42,300 as is, a lakh and over as 4.2L, a crore as 1.2Cr.
+function shellMoney(n) {
+  const value = Number(n) || 0, sign = value < 0 ? "-" : "", size = Math.abs(value);
+  if (size >= 1e7) return `${sign}\u20b9${(size / 1e7).toFixed(size >= 1e8 ? 0 : 1)}Cr`;
+  if (size >= 1e5) return `${sign}\u20b9${(size / 1e5).toFixed(size >= 1e6 ? 0 : 1)}L`;
+  return `${sign}\u20b9${Math.round(size).toLocaleString("en-IN")}`;
+}
+
+function shellNum(n) { return (Number(n) || 0).toLocaleString("en-IN"); }
+
+function shellMonthName(month) {
+  const [year, m] = String(month || "").split("-");
+  return m ? `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(m) - 1]} ${year}` : "";
+}
+
+// One read a sign-in, cached in _shell.sum. It never blocks the home: the cards draw at once and fill in
+// when it lands. A driver never calls it (his own figures come from dvDashboard), nor does a Pallia-only
+// user, whose modules have no figures and who would be refused anyway.
+function shellSummary() {
+  if (_shell.sum || _shell.asking) return _shell.asking || Promise.resolve(_shell.sum);
+  if (typeof isDriverUser === "function" && isDriverUser()) return Promise.resolve(null);
+  if (!shellGroups().some(group => group.stat)) return Promise.resolve(null);
+  _shell.asking = api("/api/eee-taxi/home/summary")
+    .then(data => { _shell.sum = data || {}; return _shell.sum; })
+    .catch(() => { _shell.sum = {}; return _shell.sum; })     // a figure nobody can read is no reason to break the home
+    .finally(() => { _shell.asking = null; });
+  return _shell.asking;
+}
+
 // Opens a page from a tile or the rail. On a phone the phone's Back button then comes back home.
 function shellOpen(id) {
   const page = shellPage(id);
@@ -247,10 +308,11 @@ function shellOpen(id) {
 
 // A link to a page: a plain click opens it here; a right-click, Ctrl+click or middle click is the browser's.
 function shellLinkClicked(event) {
-  const link = event.target.closest("a[data-page]");
+  const link = event.target.closest("a[data-page], a[data-module]");
   if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
   event.preventDefault();
-  shellOpen(link.dataset.page);
+  if ("module" in link.dataset) homeOpen(link.dataset.module);   // "" is the hub: a module's Back
+  else shellOpen(link.dataset.page);
 }
 
 // ---- built once ----
@@ -301,14 +363,20 @@ function shellLanding() {
 
 // ---- home ----
 
-function homeOpen() {
+// The home, either the hub of module cards (no argument) or one module's landing of pages. A module of one
+// page is not a landing worth opening: it opens the page, as the rail already does.
+function homeOpen(mod = "") {
+  const group = mod ? shellGroups().find(one => one.id === mod) : null;
+  if (mod && !group) return homeOpen();
+  if (group && group.pages.length === 1) { shellOpen(group.pages[0].id); return; }
   _shell.home = true;
+  _shell.mod = group ? group.id : "";
   railClose();
   $$(".tab-pane").forEach(pane => pane.classList.remove("active"));
   homeRender();
   $("#homePane").hidden = false;
-  $("#contentTitle").textContent = "Home";
-  pageAddress("home");
+  $("#contentTitle").textContent = group ? group.title : "Home";
+  pageAddress(group ? `home/${group.id}` : "home");
   railSync();
   if (typeof mHomeOpened === "function") mHomeOpened();   // the phone's bar (eee_mobile.js)
   window.scrollTo(0, 0);
@@ -317,6 +385,7 @@ function homeOpen() {
 // switchTab starts here: a page is opening, so the home screen goes.
 function homeLeave() {
   _shell.home = false;
+  _shell.mod = "";
   const home = $("#homePane");
   if (home) home.hidden = true;
 }
@@ -339,18 +408,67 @@ function homeRender() {
         <button type="button" class="home-act" onclick="pwOpen()" title="Change my password" aria-label="Change my password">${shellSvg("key")}</button>
         <button type="button" class="home-act" onclick="logout()" title="Sign out" aria-label="Sign out">${shellSvg("logout")}</button>
       </div></div>`;
-  let html = "";
-  groups.forEach(group => {
-    const heading = `<h3>${shellEsc(group.title)}</h3>`;
-    html += `<section class="home-group" style="${shellTone(group)}">${heading}<div class="home-tiles">${
-      group.pages.map(page => `<a class="home-tile" href="#${page.address}" data-page="${page.id}"><i>${shellSvg(page.icon)}</i><span>${shellEsc(page.label)}</span></a>`).join("")}</div></section>`;
-  });
+  const open = _shell.mod ? groups.find(one => one.id === _shell.mod) : null;
+  if (_shell.mod && !open) _shell.mod = "";
   // A driver's home is a dashboard first (today's duty, this month's attendance, his money, his location), the tiles after it.
   const dash = driver ? '<div id="dvDash" class="dv-dash"><div class="dv-empty">Getting your day…</div></div>' : "";
-  $("#homePane").innerHTML = hero + dash + (html || '<div class="home-empty">No page has been given to you yet. Ask an admin to set your rights.</div>');
-  if (driver && typeof dvDashboard === "function") dvDashboard();
+  const body = !groups.length ? '<div class="home-empty">No page has been given to you yet. Ask an admin to set your rights.</div>'
+    : open ? homeModule(open) : homeHub(groups, driver);
+  $("#homePane").innerHTML = (open ? "" : hero + dash) + body;
+  if (open) { $("#contentTitle").textContent = open.title; window.scrollTo(0, 0); }
+  if (!open && driver && typeof dvDashboard === "function") dvDashboard();
   // An office user's bell: the expenses to clear, or cleared (eee_expenses.js).
-  if (!driver && typeof bxBell === "function") bxBell();
+  if (!open && !driver && typeof bxBell === "function") bxBell();
+  // The figures fill in when they land; until then each card keeps its own height and shows nothing.
+  if (groups.some(group => group.stat)) shellSummary().then(() => { if (_shell.home) homeStats(); });
+}
+
+// The hub: a card a module, with what it is for, its live figures and its pages. A module of one page is
+// that page's own card, so a tap opens the page and there are no pills under it.
+function homeHub(groups, driver) {
+  return `<div class="mod-cards">${groups.map(group => {
+    const one = group.pages.length === 1 ? group.pages[0] : null;
+    const to = one ? `href="#${one.address}" data-page="${one.id}"` : `href="#home/${group.id}" data-module="${group.id}"`;
+    const pills = one ? "" : `<div class="mod-pills">${group.pages.map(page =>
+      `<a class="mod-pill" href="#${page.address}" data-page="${page.id}"><i>${shellSvg(page.icon)}</i>${shellEsc(page.label)}</a>`).join("")}</div>`;
+    return `<section class="mod-card" style="${shellTone(group)}">
+      <a class="mod-head" ${to}>
+        <i>${shellSvg(one ? one.icon : group.icon)}</i>
+        <span class="mod-name"><b>${shellEsc(group.title)}</b><small>${shellEsc(group.blurb || (one ? "" : `${group.pages.length} pages`))}</small></span>
+        <em class="mod-go" aria-hidden="true">${shellSvg("chevron")}</em>
+      </a>
+      <div class="mod-stats" data-stats="${group.id}">${homeStatHtml(group)}</div>
+      ${pills}</section>`;
+  }).join("")}</div>${driver ? "" : ""}`;
+}
+
+// One module: its figures large, then a tile a page, the same tiles as before.
+function homeModule(group) {
+  return `<div class="mod-top" style="${shellTone(group)}">
+      <a class="mod-back" href="#home" data-module="">${shellSvg("chevron")}<span>Home</span></a>
+      <h2><i>${shellSvg(group.icon)}</i>${shellEsc(group.title)}</h2>
+      ${group.blurb ? `<p>${shellEsc(group.blurb)}</p>` : ""}
+    </div>
+    <div class="mod-stats big" data-stats="${group.id}">${homeStatHtml(group)}</div>
+    <section class="home-group" style="${shellTone(group)}"><div class="home-tiles">${group.pages.map(page =>
+      `<a class="home-tile" href="#${page.address}" data-page="${page.id}"><i>${shellSvg(page.icon)}</i><span>${shellEsc(page.label)}</span></a>`).join("")}</div></section>`;
+}
+
+// A module's figures from the summary. Nothing is drawn until it lands, and a module with no figures of its
+// own (Administration, the Pallia modules, a driver's own pages) never has any.
+function homeStatHtml(group) {
+  if (!group.stat || !_shell.sum) return "";
+  const figures = group.stat(_shell.sum[group.id] || {}) || [];
+  return figures.filter(one => one && one.v !== undefined && one.v !== "").map(one =>
+    `<div class="mod-stat"><b>${shellEsc(String(one.v))}</b><span>${shellEsc(one.label)}</span></div>`).join("");
+}
+
+// Fills the figures in where they stand, without redrawing the cards under the pointer.
+function homeStats() {
+  $$("#homePane .mod-stats").forEach(box => {
+    const group = SHELL_GROUPS.find(one => one.id === box.dataset.stats);
+    if (group) box.innerHTML = homeStatHtml(group);
+  });
 }
 
 // ---- the rail (a computer) ----

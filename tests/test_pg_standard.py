@@ -74,6 +74,11 @@ def test_the_filters_dialog_fetches_only_when_search_is_pressed():
     assert dirty and all("pgFiltersDirty" in one for one in dirty)
 
 
+def _text(path):
+    """Any file of the project, for a test that spans the browser and the server."""
+    return (Path(__file__).resolve().parents[1] / path).read_text(encoding="utf-8")
+
+
 # ── UI-4 icons (19 Dec 2026) ──────────────────────────────────────────────────
 
 def _shell_icons():
@@ -121,6 +126,49 @@ def test_every_icon_a_page_names_is_drawn():
     drawn = set(re.findall(r"^  '?([\w-]+)'?: '", code, re.M))
     missing = sorted({*pages.values(), *groups.values()} - drawn)
     assert missing == []
+
+
+# ── UI-7 the module tier (19 Dec 2026) ───────────────────────────────────────
+
+def _shell_groups():
+    """Each group of SHELL_GROUPS as its source line, by id."""
+    code = _read("shell.js")
+    block = code[code.index("const SHELL_GROUPS = ["):code.index("\n];", code.index("const SHELL_GROUPS = ["))]
+    # A group's header runs from its id to its pages, over more than one line since UI-7.
+    found = dict(re.findall(r'\{ id: "([\w.-]+)", label: "[^"]*", title: "[^"]*", icon: "[\w-]+"(.*?)pages: \[',
+                            block, re.S))
+    return found, block
+
+
+def test_the_home_fills_the_window():
+    """The user, 19 Dec 2026: "half of my window is empty". #homePane was capped at 1180px, and the first
+    fix (margin-inline:auto) was worse: it is a flex item of #contentArea, where an auto cross-axis margin
+    cancels the stretch and shrinks the pane to its content (775px of 1298px). Width plus align-self is
+    what centres a flex item without narrowing it."""
+    css = _read("shell.css")
+    rule = re.search(r"#homePane \{[^}]*\}", css).group(0)
+    assert "width: 100%" in rule and "align-self: center" in rule
+    assert "margin-inline: auto" not in rule
+    assert "max-width: 2200px" in rule      # the same cap the pages use, so a line is never a monitor wide
+
+
+def test_every_module_says_what_it_is_for():
+    """A card is a module's whole introduction, so each one carries a line of its own."""
+    groups, _ = _shell_groups()
+    assert len(groups) == 12
+    assert sorted(id for id, rest in groups.items() if "blurb:" not in rest) == []
+
+
+def test_a_modules_figures_are_a_block_the_summary_sends():
+    """`stat` is a pure lookup into UI-6's reply, so every module that draws figures must be a block
+    eee_taxi_home_summary builds, and every block must have a module to show it."""
+    groups, block = _shell_groups()
+    drawing = {id for id, rest in groups.items() if "stat:" in rest}
+    service = _text("app/services/eee_taxi_home_summary.py")
+    sent = set(re.findall(r'^        "([\w-]+)": _', service, re.M))
+    assert drawing == sent, (drawing, sent)
+    # The figures are read off the block, never off the whole reply: a card cannot reach into another module.
+    assert "group.stat(_shell.sum[group.id] || {})" in _read("shell.js")
 
 
 def test_the_app_has_one_icon_system_and_one_logo():

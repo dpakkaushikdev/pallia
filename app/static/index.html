@@ -3716,7 +3716,7 @@ function openPageFromAddress() {
   const address = decodeURIComponent(location.hash.slice(1));
   if (!address) return false;
   const [head, tail] = address.split("/");
-  if (head === "home") { homeOpen(); return true; }
+  if (head === "home") { homeOpen(tail || ""); return true; }   // #home, or #home/ops for one module (UI-7)
   if (head === "eee-challans") {   // the Challan register's address before Maintenance was a group
     if (!eeeCan("maint.challan")) return false;
     maintOpen("challan");
