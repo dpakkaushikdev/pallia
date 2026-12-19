@@ -62,7 +62,15 @@ function hrHoursNumber(text) {   // "371:30" -> 371.5, so the column sorts by ti
 }
 
 const FILTER_TABLES = {};
-function filterTable(table) { FILTER_TABLES[table.name] = table; }
+
+// A table keeps every column it declares in table.all, and table.columns is what is drawn: the user's own
+// order with the hidden ones left out (hrViewLoad). A page passes its *_COLUMNS as before and need do
+// nothing; the chooser is one line in its Manage menu, hrColumnsOpen("<name>").
+function filterTable(table) {
+  table.all = table.columns;
+  FILTER_TABLES[table.name] = table;
+  hrViewLoad(table);
+}
 
 // The open popup: its table and column, the heading button it hangs under and where that button was, its
 // search text and the values on offer.
@@ -81,8 +89,10 @@ function hrValueText(col, value) {   // col.text shows a value kept in sortable 
   return col.text ? col.text(value) : col.money ? hrMoney(Number(value)) : value;
 }
 
+// Every column the page declares, not only the ones on show: hiding a column must not quietly drop its
+// filter and bring back rows the user had filtered away.
 function hrPassesColumns(row, exceptKey, table = FILTER_TABLES.hr) {
-  return table.columns.every(col => {
+  return (table.all || table.columns).every(col => {
     const allowed = table.state.filters[col.key];
     return !allowed || col.key === exceptKey || hrColumnValues(col, row).some(value => allowed.has(value));
   });
@@ -251,6 +261,7 @@ function hrFilterReset() {
 function hrFilterSort(dir) {
   const table = _hrf.table;
   table.state.sort = { key: _hrf.key, dir };
+  hrViewSave(table);   // how a sheet is read is a preference; what it is narrowed to is not (hrViewLoad)
   table.render();
   hrFilterClose(true);
 }
@@ -290,4 +301,125 @@ function hrFilterStart() {   // once, from hrInit
     clear: "#hrClear", search: "#hrSearch", ready: () => !!_hr.sheet });
   hrHead();
   filterListen();
+}
+
+// ── The columns a user keeps (19 Dec 2026) ───────────────────────────────────
+//
+// Which columns show, in which order, and how the sheet is sorted, kept per user on this device.
+// What the sheet is NARROWED to is deliberately not kept: a filter remembered from Friday is read on
+// Monday as a wrong total. The same reason a page waits for Get data — it must open in a state you can
+// trust at a glance. Clear filters stays the one escape hatch, and now never fights a stored state.
+//
+// localStorage, not the user's row: this is chrome for one device, it would otherwise cost a read on
+// every page open (Supabase egress), and losing it only brings back the default order.
+
+function hrViewKey(table) {
+  const who = (typeof currentUser !== "undefined" && currentUser && currentUser.id) || "x";
+  return `pg.view.${table.name}.${who}`;
+}
+
+function hrViewLoad(table) {
+  let held = null;
+  try { held = JSON.parse(pgStore(hrViewKey(table)) || "null"); } catch (_) { held = null; }
+  if (!held || held.v !== 1) return;
+  const known = new Set(table.all.map(col => col.key));
+  const hidden = new Set((held.hide || []).filter(key => known.has(key)));
+  const named = (held.cols || []).filter(key => known.has(key));
+  // A column added to the page since the layout was saved keeps its place at the end rather than vanishing.
+  const rest = table.all.filter(col => !named.includes(col.key)).map(col => col.key);
+  table.columns = [...named, ...rest].filter(key => !hidden.has(key)).map(key => table.all.find(col => col.key === key));
+  if (held.sort && known.has(held.sort.key)) table.state.sort = { key: held.sort.key, dir: held.sort.dir };
+}
+
+function hrViewSave(table) {
+  if (!table.all) return;
+  const shown = table.columns.map(col => col.key);
+  pgStore(hrViewKey(table), JSON.stringify({
+    v: 1, cols: shown, sort: table.state.sort || null,
+    hide: table.all.map(col => col.key).filter(key => !shown.includes(key)),
+  }));
+}
+
+function hrViewReset(table) {
+  table.columns = table.all;
+  table.state.sort = null;
+  pgStore(hrViewKey(table), null);
+  hrHead(table);
+  table.render();
+}
+
+// The chooser: a tick and a place for every column. Dragging is offered on a computer; the Up and Down
+// buttons are the keyboard's way and the phone's, where a grip cannot be dragged inside a scrolling sheet.
+function hrColumnsOpen(name) {
+  const table = FILTER_TABLES[name];
+  if (!table) return;
+  const shown = new Set(table.columns.map(col => col.key));
+  const order = [...table.columns.map(col => col.key), ...table.all.map(col => col.key).filter(key => !shown.has(key))];
+  const box = document.createElement("div");
+  box.className = "modal-backdrop";
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  box.innerHTML = `<div class="modal pg-cols" onclick="event.stopPropagation()">
+    <h3>Columns</h3>
+    <p class="modal-sub">Which columns show, and in what order. Kept for you on this device.</p>
+    <ol></ol>
+    <div class="modal-actions">
+      <button type="button" class="btn secondary" data-act="reset">Reset to default</button>
+      <button type="button" class="btn secondary" data-act="cancel">Cancel</button>
+      <button type="button" class="btn" data-act="apply">Apply</button>
+    </div></div>`;
+  const list = box.querySelector("ol");
+  const draw = () => {
+    list.innerHTML = order.map((key, at) => {
+      const col = table.all.find(one => one.key === key);
+      return `<li draggable="true" data-key="${key}">
+        <span class="pg-grip" aria-hidden="true">⠿</span>
+        <label><input type="checkbox"${shown.has(key) ? " checked" : ""} /> ${hrEsc(col.name)}</label>
+        <button type="button" class="pg-move" data-up="${at}" aria-label="Move ${hrEsc(col.name)} up"${at ? "" : " disabled"}>↑</button>
+        <button type="button" class="pg-move" data-down="${at}" aria-label="Move ${hrEsc(col.name)} down"${at === order.length - 1 ? " disabled" : ""}>↓</button></li>`;
+    }).join("");
+  };
+  const move = (from, to) => {
+    if (to < 0 || to >= order.length) return;
+    order.splice(to, 0, order.splice(from, 1)[0]);
+    draw();
+  };
+  draw();
+  list.addEventListener("click", event => {
+    const up = event.target.closest("[data-up]"), down = event.target.closest("[data-down]");
+    if (up) move(Number(up.dataset.up), Number(up.dataset.up) - 1);
+    if (down) move(Number(down.dataset.down), Number(down.dataset.down) + 1);
+  });
+  list.addEventListener("change", event => {
+    const row = event.target.closest("li");
+    if (row) { if (event.target.checked) shown.add(row.dataset.key); else shown.delete(row.dataset.key); }
+  });
+  let dragging = "";
+  list.addEventListener("dragstart", event => {
+    const row = event.target.closest("li");
+    if (row) { dragging = row.dataset.key; row.classList.add("drag"); }
+  });
+  list.addEventListener("dragover", event => {
+    event.preventDefault();
+    const over = event.target.closest("li");
+    if (over && dragging && over.dataset.key !== dragging) move(order.indexOf(dragging), order.indexOf(over.dataset.key));
+  });
+  list.addEventListener("dragend", () => { dragging = ""; draw(); });
+  const shut = () => box.remove();
+  box.addEventListener("click", event => { if (event.target === box) shut(); });
+  box.querySelector('[data-act="cancel"]').addEventListener("click", shut);
+  box.querySelector('[data-act="reset"]').addEventListener("click", () => { hrViewReset(table); shut(); });
+  box.querySelector('[data-act="apply"]').addEventListener("click", () => {
+    const picked = order.filter(key => shown.has(key));
+    if (!picked.length) return;   // a sheet with no column at all is not a state to leave anyone in
+    table.columns = picked.map(key => table.all.find(col => col.key === key));
+    hrViewSave(table);
+    hrHead(table);
+    table.render();
+    shut();
+  });
+  document.addEventListener("keydown", function away(event) {
+    if (event.key === "Escape") { shut(); document.removeEventListener("keydown", away); }
+  });
+  document.body.appendChild(box);
 }

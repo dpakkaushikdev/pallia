@@ -267,3 +267,14 @@ body.m-on .pg-body:not(.pg-sheet) table { display: none; }
 body.m-on .pg-body:not(.pg-sheet) .pg-list { display: block; }
 body.m-on .pg-body.pg-sheet { overflow-x: auto; }
 body.m-on .pg-kit { padding: 10px 12px; }
+
+/* ---- the shared page code (pg.js, 19 Dec 2026) on a phone: one column everywhere, thumb-sized controls ---- */
+body.m-on .pg-grid2, body.m-on .pg-fgrid { grid-template-columns: 1fr; }
+body.m-on .pg-break { padding: 10px 12px; }
+body.m-on .pg-bar { min-height: 40px; }
+body.m-on .pg-fexports .btn { flex: 1 1 140px; min-height: 44px; }
+body.m-on .pg-fbtn, body.m-on .pg-fgo { min-height: 44px; }
+body.m-on .pg-fsum { width: 100%; }
+body.m-on .pg-cols li { min-height: 44px; }
+body.m-on .pg-cols .pg-grip { display: none; }   /* a grip cannot be dragged in a scrolling sheet: Up/Down */
+body.m-on .pg-cols .pg-move { width: 36px; height: 36px; }
