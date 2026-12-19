@@ -47,8 +47,13 @@ function khFillLists() {
   $("#khBranchIn").innerHTML = '<option value="">Not for a branch</option>' + body.lookups.branches.map(b => `<option>${hrEsc(b)}</option>`).join("");
   driverPick($("#khDriver"), { drivers: () => _kh.body.lookups.drivers, label: dcDriverText });
   $("#khOpeningBtn").classList.toggle("hidden", !isAdmin());
-  const canAdd = eeeCan("accounts.khata", "a") && !!body.opening;
-  $("#khAddBtn").classList.toggle("hidden", !canAdd);
+  // Nothing can be entered before the opening balance (the service refuses it), so until the khata is
+  // started the page's one button is what starts it rather than nothing at all.
+  const started = !!body.opening, button = $("#khAddBtn");
+  const canAdd = eeeCan("accounts.khata", "a") && started;
+  button.textContent = started ? "+ Add line" : "Set opening balance";
+  button.onclick = () => (started ? khOpen("") : khOpeningOpen());
+  button.classList.toggle("hidden", started ? !canAdd : !isAdmin());
 }
 
 function khMonthText(month) {   // "2026-12" -> "December 2026"

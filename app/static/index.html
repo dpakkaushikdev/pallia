@@ -611,6 +611,11 @@
     .pg-tabs {margin:10px 0 0;}
     .pg-acts {display:flex;align-items:center;gap:8px;flex:none;padding-top:2px;}
     .pg-acts .btn {height:38px;}
+    /* A labelled box in the header (a month, a day) reads on one line and stands the same height as the
+       button beside it, instead of the label sitting above and pushing the box down. */
+    .pg-acts label {display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:12.5px;color:var(--muted);}
+    .pg-acts label :is(input, select) {height:38px;box-sizing:border-box;width:auto;min-width:150px;max-width:200px;
+      padding:0 8px;border:1px solid var(--input-border);border-radius:8px;background:var(--panel);font:inherit;font-size:13px;color:var(--text);}
     .pg-ic {width:38px;height:38px;display:grid;place-items:center;padding:0;border:1px solid var(--border);border-radius:10px;background:var(--panel);color:var(--muted);font:inherit;font-size:15px;font-weight:700;cursor:pointer;}
     .pg-ic:hover, .pg-ic[aria-expanded="true"] {color:var(--accent);border-color:var(--accent);background:var(--accent-soft);}
     .pg-menu {position:relative;}
@@ -639,7 +644,21 @@
     /* A small drop-down that belongs with the filters (which drivers, which month): the label and the
        box read as one control, the same height as a chip. */
     .pg-pick {display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);white-space:nowrap;}
-    .pg-pick select {height:32px;padding:0 8px;border:1px solid var(--input-border);border-radius:8px;background:var(--panel);font:inherit;font-size:12.5px;color:var(--text);}
+    /* One height for everything in the filter row. Without it the row mixes a 31px chip, a 33px bare
+       select, a 36px search box and a 38px button, and reads as ragged (the user, 19 Dec 2026). */
+    .pg-filters > :is(select, input, button, .btn, .mis-chip), .pg-filters .pg-pick select,
+    .pg-filters .pg-search, .pg-filters .pg-chips .mis-chip {
+      height:34px; box-sizing:border-box; align-self:center;
+    }
+    .pg-filters > :is(select, input), .pg-filters .pg-pick select {
+      padding:0 8px; border:1px solid var(--input-border); border-radius:8px; background:var(--panel);
+      font:inherit; font-size:12.5px; color:var(--text);
+      /* A select is full width in a form; in this row it sizes to itself, or it takes the whole line and
+         everything else wraps under it (the user, 19 Dec 2026). The search box is the one that grows. */
+      width:auto; min-width:120px; max-width:220px; flex:0 0 auto;
+    }
+    .pg-filters > .pg-search {max-width:320px; flex:1 1 200px;}
+    .pg-filters .pg-chips {display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
     .pg-chips {display:flex;gap:6px;flex-wrap:wrap;}
     .pg-chips .mis-chip.on {color:#fff;background:var(--accent);border-color:var(--accent);}
     .pg-chips .mis-chip b {font-weight:700;margin-left:4px;}
@@ -2050,7 +2069,7 @@
         <div class="pg-head">
           <div class="pg-title"><h1>Khata book</h1><span class="pg-sub" id="khSub">The cash in hand</span></div>
           <div class="pg-acts">
-            <button type="button" class="btn" id="khAddBtn" onclick="khOpen('')">+ Add line</button>
+            <button type="button" class="btn" id="khAddBtn">+ Add line</button>
             <button type="button" class="pg-ic" onclick="pgHelp('khHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
             <div class="pg-menu" id="khMenu">
               <button type="button" class="pg-ic" onclick="pgMenu('khMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
