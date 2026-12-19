@@ -9,7 +9,7 @@ body.m-on .content-header { display: none; }
 /* The rail stays on the LEFT on a phone (the user, 19 Dec 2026), narrower: every module is one thumb
    away in the same place as on a computer. It was hidden here while the home screen was the menu;
    the Control room is a dashboard, so the menu has to be the rail. */
-body.m-on #rail { width: var(--m-rail); padding: 8px 0 10px; }
+body.m-on #rail { width: var(--m-rail); top: var(--m-bar); padding: 8px 0 10px; z-index: 110; }
 body.m-on .rail-brand { display: none; }   /* the mark is in the bar, beside the name */
 body.m-on .rail-nav { gap: 1px; }
 body.m-on .rail-btn { padding: 6px 1px 5px; gap: 2px; border-radius: 8px; }
@@ -17,10 +17,9 @@ body.m-on .rail-btn i { width: 26px; height: 26px; }
 body.m-on .rail-btn svg { width: 15px; height: 15px; }
 body.m-on .rail-btn span { font-size: 8.5px; letter-spacing: 0; }
 body.m-on .rail-user { width: 30px; height: 30px; font-size: 11px; }
-body.m-on #railMenu { left: var(--m-rail); max-width: calc(100vw - var(--m-rail) - 12px); }
+body.m-on #railMenu { left: var(--m-rail); bottom: 8px; max-width: calc(100vw - var(--m-rail) - 12px); }
 body.m-on #contentArea { margin-left: var(--m-rail); padding-top: var(--m-bar); min-width: 0;
   width: calc(100% - var(--m-rail)); }
-body.m-on #mBar { left: var(--m-rail); }
 body.m-on .tab-pane { padding: 12px 12px 96px; overflow-x: hidden; }
 
 /* ── the Control room on a phone (19 Dec 2026) ── */
@@ -40,7 +39,7 @@ body.m-on .dash-chips { gap: 6px; }
 body.m-on .dash-chip { font-size: 11.5px; padding: 6px 11px 6px 8px; }
 
 /* ── the bar: back, the page's name, search, filter, refresh ── */
-body.m-on #mBar { display: flex; align-items: center; gap: 2px; position: fixed; inset: 0 0 auto var(--m-rail); height: var(--m-bar); z-index: 120;
+body.m-on #mBar { display: flex; align-items: center; gap: 2px; position: fixed; inset: 0 0 auto 0; height: var(--m-bar); z-index: 120;
   padding: 0 6px; background: var(--accent); color: #fff; box-shadow: 0 2px 10px rgba(15,23,42,.18); }
 .m-brand { flex: none; display: grid; place-items: center; width: 30px; height: 30px; margin-left: 2px;
   border-radius: 8px; background: rgba(255,255,255,.18); color: #fff; text-decoration: none; }
