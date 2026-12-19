@@ -23,18 +23,51 @@ function dhIso(text) {
 function dhDayText(iso) { const [y, m, d] = String(iso).split("-"); return d ? `${d}/${m}/${y}` : iso; }
 
 // Excel-like filter and sort on each heading (eee_hr_filter.js). Documents filters by what is missing.
+// One array drives the heading, the filter popup, the row on a computer and the card on a phone (pg.js):
+// values() is what the filter offers, cell() is the cell, card says where it lands on the phone card.
 const DH_COLUMNS = [
-  { key: "name", name: "Driver", values: row => [row.name] },
-  { key: "mobile", name: "Mobile", values: row => [row.mobile] },
-  { key: "department", name: "Department", values: row => [row.department] },
-  { key: "joined", name: "Joined", dates: true, values: row => [dhIso(row.date_of_joining)], text: dhDayText },
-  { key: "status", name: "Status", values: row => [row.status] },
+  { key: "name", name: "Driver", card: "main", values: row => [row.name], cell: row => dhNameCell(row),
+    cardCell: row => `${hrEsc(row.name)} <small class="hr-sub">${hrEsc(row.truein_id)}</small>` },
+  { key: "mobile", name: "Mobile", card: "meta", values: row => [row.mobile], cell: row => hrEsc(row.mobile || "–"),
+    cardCell: row => hrEsc(row.mobile || "") },
+  { key: "department", name: "Department", card: "meta", values: row => [row.department],
+    cell: row => hrEsc(row.department || "–"), cardCell: row => hrEsc(row.department || "") },
+  { key: "joined", name: "Joined", dates: true, values: row => [dhIso(row.date_of_joining)], text: dhDayText,
+    cell: row => hrEsc(row.date_of_joining || "–") },
+  { key: "status", name: "Status", card: "meta", values: row => [row.status], cell: row => hrEsc(row.status || "–"),
+    cardCell: row => hrEsc(row.status || "") },
   // Every document on the file, the optional ones and each additional one included.
-  { key: "attached", name: "Documents attached", head: "Documents<br>attached", number: true, values: row => [row.docs.length] },
-  { key: "docs", name: "Required documents", head: "Required documents (7)", values: row => (row.missing.length ? row.missing.map(key => `Missing ${dhNames()[key] || key}`) : [DH_COMPLETE]),
-    order: row => -row.missing.length },
-  { key: "details", name: "Details", values: row => [`${row.details_filled} of ${row.details_total}`], order: row => row.details_filled },
+  { key: "attached", name: "Documents attached", head: "Documents<br>attached", number: true,
+    values: row => [row.docs.length], cell: row => `<b>${row.docs.length}</b>` },
+  { key: "docs", name: "Required documents", head: "Required documents (7)", card: "side",
+    values: row => (row.missing.length ? row.missing.map(key => `Missing ${dhNames()[key] || key}`) : [DH_COMPLETE]),
+    order: row => -row.missing.length, cell: row => dhDocsCell(row),
+    // A card has no room for every missing document: the side is the figure, dhRender gives the note.
+    cardCell: row => {
+      const required = _dh.docs.filter(doc => doc.required).length;
+      return row.missing.length
+        ? `<span class="ch-no">${required - row.missing.length} of ${required}</span>`
+        : '<span class="ch-yes">Complete</span>';
+    } },
+  { key: "details", name: "Details", values: row => [`${row.details_filled} of ${row.details_total}`],
+    order: row => row.details_filled, cell: row => `${row.details_filled} of ${row.details_total}` },
 ];
+
+// The driver's photo and name, his Truein ID under it; the name opens him in the driver master.
+function dhNameCell(row) {
+  const name = eeeCan("masters.drivers")
+    ? `<a href="#" class="dh-master" data-id="${hrEsc(row.truein_id)}" title="Open in the driver master">${hrEsc(row.name)}</a>`
+    : hrEsc(row.name);
+  return `<div class="dh-who">${dhFace(row)}<div><b>${name}</b><span class="hr-sub">${hrEsc(row.truein_id)}</span></div></div>`;
+}
+
+function dhDocsCell(row) {
+  const required = _dh.docs.filter(doc => doc.required).length;
+  if (!row.missing.length) return '<b class="ch-yes">Complete</b>';
+  const names = dhNames();
+  return `<b class="ch-no">${required - row.missing.length} of ${required}</b>`
+    + `<span class="hr-sub dh-missing">Missing: ${hrEsc(row.missing.map(key => names[key]).join(", "))}</span>`;
+}
 
 function dhNames() { return Object.fromEntries(_dh.docs.map(doc => [doc.key, doc.name])); }
 function dhSay(text, ok = false) {
@@ -46,37 +79,50 @@ function dhSay(text, ok = false) {
 function dhInit() {
   if (!_dh.started) {
     _dh.started = true;
+    // The page standard (pg-*): the title and its one line of state, the cards, one filter row, one body.
+    // A driver is never added here (HR creates him in Truein), so the page has no primary button.
     $("#hrHiring").innerHTML = `
-      <div class="card" style="padding:18px 20px;">
-        <div class="hr-bar">
-          <label>Drivers <select id="dhStatus" style="width:130px">${["Active", "Deactive", "All"].map(s => `<option>${s}</option>`).join("")}</select></label>
-          <span class="hr-grow"></span>
-          <label>Search <input type="search" id="dhFind" style="width:230px" placeholder="Name, Truein ID or mobile"></label>
-          <button class="mis-chip" id="dhClear" type="button" onclick="dhClearAll()" hidden>Clear filters</button>
-          <button class="btn secondary" id="dhRefresh" type="button">Refresh</button>
+      <div class="pg-head">
+        <div class="pg-title"><h1>Driver Hiring</h1><span class="pg-sub" id="dhSub">The drivers' files</span></div>
+        <div class="pg-acts">
+          <button type="button" class="pg-ic" onclick="pgHelp('dhHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
+          <div class="pg-menu" id="dhMenu">
+            <button type="button" class="pg-ic" onclick="pgMenu('dhMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
+            <div class="pg-menu-list" role="menu">
+              <button type="button" role="menuitem" onclick="pgMenu('dhMenu'); dhLoad()">Refresh</button>
+              <button type="button" role="menuitem" onclick="pgMenu('dhMenu'); hrColumnsOpen('dh')">Columns…</button>
+              <button type="button" role="menuitem" onclick="pgMenu('dhMenu'); dhClearAll()">Clear filters</button>
+            </div>
+          </div>
         </div>
-        <p class="meta" style="margin:8px 0 0">The drivers come from Truein. A driver new in Truein shows here with his documents missing until they are added. Use the arrow beside a column heading to filter or sort, as in Excel; a driver's name opens him in the driver master. Click a card, or a document under the cards, to list those drivers.</p>
       </div>
-      <div class="mis-cards ch-cards" id="dhCards" style="margin:14px 0 6px;"></div>
-      <div class="dh-bydoc" id="dhByDoc"></div>
+      <div class="pg-help" id="dhHelp">The drivers come from Truein: a driver new there shows here at once, with his
+        documents missing until they are added, and one who has left keeps his file. Open a driver to fill in the
+        details Truein does not hold and to attach his documents. A card, or a document chip under the cards, lists
+        those drivers; the arrow beside a column heading filters and sorts as in Excel, and a driver's name opens him
+        in the driver master.</div>
       <p class="ch-error" id="dhMessage" role="alert"></p>
-      <div class="ed-list-toolbar"><div class="meta" id="dhCount"></div></div>
-      <div class="ed-table-wrap"><table class="data-table"><thead><tr id="dhHead"></tr></thead><tbody id="dhRows"></tbody></table></div>`;
-    $("#dhStatus").onchange = () => { _dh.status = $("#dhStatus").value; dhRender(); };
-    $("#dhCards").onclick = event => { const card = event.target.closest("[data-show]"); if (card) dhPick(card.dataset.show, ""); };
-    $("#dhCards").onkeydown = event => {
-      const card = event.target.closest("[data-show]");
-      if (card && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); dhPick(card.dataset.show, ""); }
-    };
-    $("#dhByDoc").onclick = event => { const chip = event.target.closest("[data-doc]"); if (chip) dhPick("missing", chip.dataset.doc); };
+      <div class="pg-stats" id="dhCards"></div>
+      <div class="pg-filters">
+        <label class="pg-pick">Drivers <select id="dhStatus">${["Active", "Deactive", "All"].map(s => `<option>${s}</option>`).join("")}</select></label>
+        <div class="pg-chips" id="dhByDoc"></div>
+        <input type="search" class="pg-search" id="dhFind" placeholder="Name, Truein ID or mobile" aria-label="Search a driver" />
+        <button class="mis-chip" id="dhClear" type="button" onclick="dhClearAll()" hidden>Clear filters</button>
+        <span class="pg-count" id="dhCount"></span>
+      </div>
+      <div class="pg-body" id="dhBody">
+        <table class="data-table"><thead><tr id="dhHead"></tr></thead><tbody id="dhRows"></tbody></table>
+        <div class="pg-list" id="dhList"></div>
+      </div>`;
     $("#dhFind").oninput = dhRender;
-    $("#dhRefresh").onclick = dhLoad;
-    $("#dhRows").onclick = event => {
+    // The cards and the chips are drawn by pgCards and pgChips, which wire themselves (pgOn).
+    ["#dhRows", "#dhList"].forEach(sel => { $(sel).onclick = event => {
       const master = event.target.closest(".dh-master");
       if (master) { event.preventDefault(); dhToMaster(master.dataset.id); return; }
-      const row = event.target.closest("tr[data-id]");
-      if (row) dhOpen(row.dataset.id);
-    };
+      const row = event.target.closest("[data-key]");
+      if (row) dhOpen(row.dataset.key);
+    }; });
+    $("#dhStatus").onchange = () => { _dh.status = $("#dhStatus").value; dhRender(); };
     filterTable({ name: "dh", state: _dh, columns: DH_COLUMNS, searched: dhShown, render: dhRender, head: "#dhHead",
       clear: "#dhClear", search: "#dhFind", ready: () => _dh.rows.length > 0, tail: "<th></th>" });
     hrHead(FILTER_TABLES.dh);
@@ -114,39 +160,33 @@ function dhRender() {
   const label = _dh.status === "All" ? "All drivers" : `${_dh.status} drivers`;
   const cards = [
     ["all", "lead", label, scope.length.toLocaleString("en-IN"), "", "From the driver master (Truein)"],
-    ["missing", "rate", "Documents missing", short.length.toLocaleString("en-IN"), `${none.length} with no document at all`,
+    ["missing", short.length ? "bad" : "", "Documents missing", short.length.toLocaleString("en-IN"),
+      none.length ? `${none.length} with no document at all` : "",
       `One of the ${required.length} required documents is not on the file`],
-    ["complete", "fare", "Documents complete", (scope.length - short.length).toLocaleString("en-IN"), "", `All ${required.length} required documents are there`],
+    ["complete", "ok", "Documents complete", (scope.length - short.length).toLocaleString("en-IN"), "",
+      `All ${required.length} required documents are there`],
   ];
-  // Each card is a filter: click it to list those drivers, click it again for everyone.
-  $("#dhCards").innerHTML = cards.map(([show, ...card]) => {
-    const on = _dh.show === show && !_dh.doc && show !== "all";
-    return dcCard(card).replace('<div class="mis-card', `<div role="button" tabindex="0" data-show="${show}" aria-pressed="${on}"
-      title="${show === "all" ? "Show every driver" : "Show only these drivers"}" class="dh-pick${on ? " on" : ""} mis-card`);
-  }).join("");
+  // Each card a filter of one click: the same card again goes back to everyone (pg.js wires them).
+  pgCards("#dhCards", cards.map(([show, tone, label, value, line, note]) => ({
+    key: show, tone, label, value, line, note,
+    on: _dh.show === show && !_dh.doc && show !== "all",
+    title: show === "all" ? "Show every driver" : "Show only these drivers",
+    onClick: key => dhPick(key, ""),
+  })));
   const counts = required.map(doc => [doc, scope.filter(row => row.missing.includes(doc.key)).length]).filter(([, n]) => n);
-  $("#dhByDoc").innerHTML = counts.length ? '<span class="meta">Missing:</span>' + counts.map(([doc, n]) => `<button type="button"
-    class="mis-chip${_dh.doc === doc.key ? " on" : ""}" data-doc="${hrEsc(doc.key)}" aria-pressed="${_dh.doc === doc.key}"
-    title="Show the drivers without ${hrEsc(doc.name)}">${hrEsc(doc.name)} <b>${n}</b></button>`).join("") : "";
-  const rows = hrSorted(dhShown().filter(row => hrPassesColumns(row, "", FILTER_TABLES.dh)), FILTER_TABLES.dh);
+  pgChips("#dhByDoc", counts.map(([doc, n]) => ({
+    key: doc.key, label: doc.name, count: n, title: `Show the drivers without ${doc.name}`,
+  })), _dh.doc, key => dhPick("missing", key));
+  $("#dhSub").textContent = `${scope.length} ${label.toLowerCase()} · ${short.length} with a document missing`;
+  const rows = pgRender({
+    name: "dh", columns: DH_COLUMNS, body: "#dhBody", table: "#dhRows", list: "#dhList",
+    rows: dhShown, key: row => row.truein_id, empty: "No driver fits.",
+    acts: () => '<button type="button" class="btn secondary xs">Open</button>',
+  });
   $("#dhCount").textContent = `${rows.length} of ${scope.length} drivers`;
-  const toMaster = eeeCan("masters.drivers");
-  $("#dhRows").innerHTML = rows.map(row => {
-    const have = required.length - row.missing.length;
-    const docs = row.missing.length
-      ? `<b class="ch-no">${have} of ${required.length}</b><span class="hr-sub dh-missing">Missing: ${hrEsc(row.missing.map(key => names[key]).join(", "))}</span>`
-      : '<b class="ch-yes">Complete</b>';
-    const name = toMaster
-      ? `<a href="#" class="dh-master" data-id="${hrEsc(row.truein_id)}" title="Open in the driver master">${hrEsc(row.name)}</a>` : hrEsc(row.name);
-    return `<tr data-id="${hrEsc(row.truein_id)}" class="dh-row"><td><div class="dh-who">${dhFace(row)}<div><b>${name}</b>
-      <span class="hr-sub">${hrEsc(row.truein_id)}</span></div></div></td>
-      <td>${hrEsc(row.mobile || "–")}</td><td>${hrEsc(row.department || "–")}</td><td>${hrEsc(row.date_of_joining || "–")}</td>
-      <td>${hrEsc(row.status || "–")}</td><td class="num"><b>${row.docs.length}</b></td><td>${docs}</td><td>${row.details_filled} of ${row.details_total}</td>
-      <td><button type="button" class="btn secondary xs">Open</button></td></tr>`;
-  }).join("") || '<tr><td colspan="9" class="hr-empty">No driver fits.</td></tr>';
-  hrFilterMarks(FILTER_TABLES.dh);
   if (_dh.show !== "all") $("#dhClear").hidden = false;
   facesWatch($("#dhRows"));
+  facesWatch($("#dhList"));
 }
 
 // A card or a document chip picks the drivers listed; the same one again goes back to everyone.

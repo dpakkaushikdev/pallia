@@ -105,11 +105,13 @@ function pgRow(row) {
 
 // A page declares one view and ends its render with pgRender(view):
 //   { name, body, table, list, count, foot, columns, key(row), rows(), total(), noun, empty,
-//     on(row), acts(row), click(row) }
+//     on(row), acts(row), click(row), note(row) }
+// note(row) is the line under a phone card, for a page whose note is not one of its columns.
 // name is the filterTable name ("" for a page with no column filters); body is the .pg-body element.
 // The columns are the page's own *_COLUMNS, which eee_hr_filter.js already uses: a column that is drawn
 // adds cell(row) (the <td> body), card ("main" | "meta" | "side" | "note" | "" to leave it off the phone
-// card) and, when it totals, foot ("sum" | "count" | rows => html).
+// card) and, when it totals, foot ("sum" | "count" | rows => html). A cell too rich for a 440px card adds
+// cardCell(row), which the card shows instead — the table keeps the whole of it.
 function pgRender(view) {
   const table = view.name ? FILTER_TABLES[view.name] : null;
   let rows = view.rows();
@@ -133,15 +135,16 @@ function pgTable(view, rows, total) {
     + (view.acts ? `<td class="pg-acts-cell">${view.acts(row)}</td>` : "") + "</tr>"
   ).join("") || `<tr><td colspan="${span}" class="hr-empty">${pgEsc(view.empty)}</td></tr>`;
 
+  const draw = col => col.cardCell || col.cell;
   const slot = name => cols.filter(col => col.card === name);
-  const first = name => (slot(name)[0] ? slot(name)[0].cell : null);
+  const first = name => (slot(name)[0] ? draw(slot(name)[0]) : null);
   $(view.list).innerHTML = rows.map(row => pgRow({
     key: view.key(row),
     on: view.on && view.on(row),
-    main: slot("main").map(col => col.cell(row)).join(" "),
-    meta: slot("meta").map(col => col.cell(row)).filter(Boolean).join(" · "),
+    main: slot("main").map(col => draw(col)(row)).join(" "),
+    meta: slot("meta").map(col => draw(col)(row)).filter(Boolean).join(" · "),
     side: first("side") ? first("side")(row) : "",
-    sideNote: first("note") ? first("note")(row) : "",
+    sideNote: view.note ? view.note(row) : (first("note") ? first("note")(row) : ""),
     acts: view.acts ? view.acts(row) : "",
   })).join("") || `<div class="hr-empty">${pgEsc(view.empty)}</div>`;
 

@@ -633,6 +633,10 @@
     .pg-stat.bad b {color:#dc2626;}
     .pg-stat.ok b {color:#16a34a;}
     .pg-filters {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;}
+    /* A small drop-down that belongs with the filters (which drivers, which month): the label and the
+       box read as one control, the same height as a chip. */
+    .pg-pick {display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);white-space:nowrap;}
+    .pg-pick select {height:32px;padding:0 8px;border:1px solid var(--input-border);border-radius:8px;background:var(--panel);font:inherit;font-size:12.5px;color:var(--text);}
     .pg-chips {display:flex;gap:6px;flex-wrap:wrap;}
     .pg-chips .mis-chip.on {color:#fff;background:var(--accent);border-color:var(--accent);}
     .pg-chips .mis-chip b {font-weight:700;margin-left:4px;}
