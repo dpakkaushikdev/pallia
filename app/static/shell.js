@@ -117,9 +117,9 @@ function shellEsc(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-const _shell = { home: false, mod: "", fly: "", sum: null, asking: null };
+const _shell = { home: false, mod: "", sum: null, asking: null };
 // home: the home screen is up (a page is not) — eee_mobile.js reads it, so its meaning must not change.
-// mod: the module whose landing is up, "" for the hub of cards. fly: the group flown out on the rail.
+// mod: the module whose page is up, "" for the dashboard itself.
 // sum: the figures of GET /api/eee-taxi/home/summary (UI-6), fetched once a sign-in; asking: that promise.
 
 // ---- the pages ----
@@ -301,7 +301,6 @@ function shellSummary() {
 function shellOpen(id) {
   const page = shellPage(id);
   if (!page || !page.can()) return;
-  railClose();
   if (typeof _m !== "undefined" && _m.on) history.pushState({ m: "page" }, "", location.href);
   page.open();
 }
@@ -332,24 +331,19 @@ function shellBuild() {
       <div class="rail-nav" id="railNav"></div>
       <div class="rail-foot"><button type="button" class="rail-user" id="railUser" onclick="railUserToggle()" aria-label="My account" aria-haspopup="true"></button></div>
     </nav>
-    <div id="railFly" hidden></div>
     <div id="railMenu" hidden></div>`);
   const home = document.createElement("section");
   home.id = "homePane";
   home.hidden = true;
   $("#contentArea").insertBefore(home, $("#contentArea .tab-pane"));
   home.addEventListener("click", shellLinkClicked);
-  $("#railFly").addEventListener("click", shellLinkClicked);
   document.addEventListener("mousedown", event => {
-    if (!event.target.closest("#railFly, #railNav .rail-btn")) railClose();
     if (!event.target.closest("#railMenu, #railUser")) $("#railMenu").hidden = true;
   });
-  document.addEventListener("keydown", event => { if (event.key === "Escape") { railClose(); $("#railMenu").hidden = true; } });
-  window.addEventListener("resize", railClose);
+  document.addEventListener("keydown", event => { if (event.key === "Escape") $("#railMenu").hidden = true; });
 }
 
 function shellSignedOut() {
-  railClose();
   $("#railMenu").hidden = true;
   _shell.home = false;
   $("#homePane").hidden = true;
@@ -371,7 +365,6 @@ function homeOpen(mod = "") {
   if (group && group.pages.length === 1) { shellOpen(group.pages[0].id); return; }
   _shell.home = true;
   _shell.mod = group ? group.id : "";
-  railClose();
   $$(".tab-pane").forEach(pane => pane.classList.remove("active"));
   homeRender();
   $("#homePane").hidden = false;
@@ -410,17 +403,130 @@ function homeRender() {
       </div></div>`;
   const open = _shell.mod ? groups.find(one => one.id === _shell.mod) : null;
   if (_shell.mod && !open) _shell.mod = "";
-  // A driver's home is a dashboard first (today's duty, this month's attendance, his money, his location), the tiles after it.
+  // A driver's home is his own dashboard (today's duty, this month's attendance, his money, his location).
   const dash = driver ? '<div id="dvDash" class="dv-dash"><div class="dv-empty">Getting your day…</div></div>' : "";
+  // The Control room is for a user with figures to show. A driver has his own, and a Pallia-only user has
+  // none at all, so both keep the plain hub of cards.
+  const control = !driver && groups.some(group => group.stat);
   const body = !groups.length ? '<div class="home-empty">No page has been given to you yet. Ask an admin to set your rights.</div>'
-    : open ? homeModule(open) : homeHub(groups, driver);
+    : open ? homeModule(open) : control ? homeDash(groups) : homeHub(groups, driver);
   $("#homePane").innerHTML = (open ? "" : hero + dash) + body;
   if (open) { $("#contentTitle").textContent = open.title; window.scrollTo(0, 0); }
   if (!open && driver && typeof dvDashboard === "function") dvDashboard();
   // An office user's bell: the expenses to clear, or cleared (eee_expenses.js).
   if (!open && !driver && typeof bxBell === "function") bxBell();
-  // The figures fill in when they land; until then each card keeps its own height and shows nothing.
-  if (groups.some(group => group.stat)) shellSummary().then(() => { if (_shell.home) homeStats(); });
+  // The figures fill in when they land, and the home is drawn once more to show them. Only while there
+  // is nothing to draw with: once _shell.sum is set shellSummary resolves at once, and re-rendering on
+  // that would ask again and spin the page until the tab died.
+  if (!_shell.sum && groups.some(group => group.stat)) {
+    shellSummary().then(() => { if (_shell.home) homeRender(); });
+  }
+}
+
+// ---- the Control room (the home of a user with figures) ----
+
+// Every figure the dashboard draws, each with the block it comes from, so one missing block costs its own
+// tiles and nothing else. The order is the order they are read in.
+function homeDash(groups) {
+  const sum = _shell.sum || {};
+  const mis = sum.mis || {}, ops = sum.ops || {}, maint = sum.maint || {}, hr = sum.hr || {},
+        masters = sum.masters || {}, accounts = sum.accounts || {}, billing = sum.ebilling || {};
+  const has = value => value !== undefined && value !== null;
+  const waiting = !_shell.sum;
+
+  const kpis = [
+    has(mis.fare) && { lead: true, v: shellMoney(mis.fare), l: "Fare this month", note: homeAgainst(mis.fare, mis.fare_before) },
+    has(mis.trips) && { v: shellNum(mis.trips), l: "Trips this month", note: has(mis.trips_today) ? `${shellNum(mis.trips_today)} today` : "" },
+    has(ops.out_now) && { v: shellNum(ops.out_now), l: "Cabs out now", note: has(masters.cabs) ? `of ${shellNum(masters.cabs)}` : "", tone: "flat" },
+    has(hr.present) && { v: shellNum(hr.present), l: "Drivers present", note: has(hr.active) ? `of ${shellNum(hr.active)} active` : "", tone: "flat" },
+    has(ops.cash_pending) && { v: shellMoney(ops.cash_pending), l: "Cash pending", note: has(ops.cash_drivers) ? `${shellNum(ops.cash_drivers)} drivers` : "", tone: ops.cash_pending > 0 ? "dn" : "flat" },
+    has(maint.unpaid) && { v: shellNum(maint.unpaid), l: "Challans unpaid", note: has(maint.penalty) ? `${shellMoney(maint.penalty)} penalty` : "", tone: maint.unpaid ? "dn" : "flat" },
+    has(accounts.balance) && { v: shellMoney(accounts.balance), l: "Cash in hand", note: "Khata book", tone: "flat" },
+    has(hr.net_pay) && { v: shellMoney(hr.net_pay), l: `Paid for ${shellMonthName(hr.month)}`, tone: "flat" },
+  ].filter(Boolean).slice(0, 6);
+
+  const attention = [
+    has(maint.insurance_expired) && maint.insurance_expired > 0 && { tone: "red", n: maint.insurance_expired, t: "Insurance expired", s: "Vehicle master", page: "masters.vehicles" },
+    has(maint.unpaid) && maint.unpaid > 0 && { tone: "red", n: maint.unpaid, t: "Challans unpaid", s: `${shellMoney(maint.penalty || 0)} · Maintenance`, page: "maint.challan" },
+    has(maint.fitness_expired) && maint.fitness_expired > 0 && { tone: "amber", n: maint.fitness_expired, t: "Fitness expired", s: "Vehicle master", page: "masters.vehicles" },
+    has(hr.docs_short) && hr.docs_short > 0 && { tone: "amber", n: hr.docs_short, t: "Drivers missing documents", s: "Driver Hiring", page: "hr.hiring" },
+    has(ops.cash_pending) && ops.cash_pending > 0 && { tone: "amber", n: ops.cash_drivers || "", t: "Cash pending", s: `${shellMoney(ops.cash_pending)} not handed in`, page: "ops.cash_pending" },
+    has(mis.open_before_today) && mis.open_before_today > 0 && { tone: "blue", n: mis.open_before_today, t: "Trips still open", s: "Yesterday and before", page: "mis.trips" },
+    has(billing.waiting) && billing.waiting > 0 && { tone: "blue", n: billing.waiting, t: "Invoices to make", s: "Billing", page: "billing.invoices" },
+    has(accounts.to_clear) && accounts.to_clear > 0 && { tone: "green", n: accounts.to_clear, t: "Expenses to clear", s: "Branch expenses", page: "accounts.expenses" },
+  ].filter(one => one && shellPage(one.page) && shellPage(one.page).can());
+
+  const kpiHtml = kpis.map(one => `<div class="dash-kpi${one.lead ? " lead" : ""}">
+      <b>${shellEsc(one.v)}</b><span>${shellEsc(one.l)}</span>${one.note ? `<em class="${one.tone || "up"}">${shellEsc(one.note)}</em>` : ""}</div>`).join("");
+
+  const attentionHtml = attention.length
+    ? attention.map(one => `<a class="dash-row ${one.tone}" href="#${shellPage(one.page).address}" data-page="${one.page}">
+        <i></i><span class="t">${shellEsc(one.t)}<small>${shellEsc(one.s)}</small></span>
+        <b>${shellEsc(String(one.n))}</b><em>${shellSvg("chevron")}</em></a>`).join("")
+    : `<p class="dash-none">${waiting ? "Looking…" : "Nothing is waiting. Everything on your pages is clear."}</p>`;
+
+  return `<div class="dash">
+    <div class="dash-kpis">${kpiHtml || `<div class="dash-kpi"><b>…</b><span>Getting your figures</span></div>`}</div>
+    <div class="dash-main">
+      ${homeChart(mis)}
+      <section class="card dash-card dash-attention">
+        <h3>Needs someone</h3>
+        <p class="dash-sub">Each one opens its page</p>
+        ${attentionHtml}
+      </section>
+    </div>
+    ${homeClients(mis)}
+    <h4 class="dash-label">All pages</h4>
+    <div class="dash-chips">${groups.flatMap(group => group.pages.map(page =>
+      `<a class="dash-chip" style="${shellTone(group)}" href="#${page.address}" data-page="${page.id}"><i>${shellSvg(page.icon)}</i>${shellEsc(page.label)}</a>`)).join("")}</div>
+  </div>`;
+}
+
+// "8% more than the same days of November", or nothing when there is nothing to compare with.
+function homeAgainst(now, before) {
+  if (!before) return "";
+  const change = Math.round(((now - before) / before) * 100);
+  const month = new Date(); month.setDate(0);
+  const name = month.toLocaleDateString("en-IN", { month: "long" });
+  return `${change >= 0 ? "▲" : "▼"} ${Math.abs(change)}% on ${name}`;
+}
+
+// The fortnight, as bars. Days with nothing are still drawn, so a quiet Sunday is visible as a gap.
+function homeChart(mis) {
+  const days = mis.days || [];
+  if (!days.length) return `<section class="card dash-card"><h3>Revenue, the last 14 days</h3>
+    <p class="dash-sub">${_shell.sum ? "No trips in the last fortnight." : "Getting the figures…"}</p></section>`;
+  const top = Math.max(...days.map(one => one[1]), 1);
+  const total = days.reduce((sum, one) => sum + one[1], 0);
+  const best = days.reduce((high, one) => (one[1] > high[1] ? one : high), days[0]);
+  const day = iso => String(Number(iso.slice(8, 10)));
+  return `<section class="card dash-card">
+    <h3>Revenue, the last 14 days <a href="#eee-mis" data-page="mis.trips">MIS ›</a></h3>
+    <p class="dash-sub">Corporate trips only · Uber and Rapido counted apart</p>
+    <div class="dash-bars">${days.map((one, n) => `<div style="height:${Math.max(3, Math.round((one[1] / top) * 100))}%"
+      class="${n === days.length - 1 ? "now" : ""}" title="${shellEsc(one[0])}: ${shellEsc(shellMoney(one[1]))}"
+      data-d="${day(one[0])}"></div>`).join("")}</div>
+    <div class="dash-foot">
+      <span>Best day <b>${day(best[0])} · ${shellEsc(shellMoney(best[1]))}</b></span>
+      <span>Average <b>${shellEsc(shellMoney(Math.round(total / days.length)))}</b></span>
+      <span>Today <b>${shellEsc(shellMoney(mis.fare_today || 0))}</b></span>
+    </div></section>`;
+}
+
+// Today, client by client. Nothing yet today is a line saying so, not an empty table.
+function homeClients(mis) {
+  const rows = mis.clients || [];
+  if (!mis.days) return "";
+  const total = rows.reduce((sum, one) => sum + one.fare, 0) || 1;
+  return `<section class="card dash-card dash-clients">
+    <h3>Today by client</h3>
+    ${rows.length ? `<div class="dash-scroll"><table class="dash-table">
+      <thead><tr><th>Client</th><th class="r">Trips</th><th class="r">Revenue</th><th class="r">Avg kms</th><th class="r">Share</th></tr></thead>
+      <tbody>${rows.map(one => `<tr><td><b>${shellEsc(one.name)}</b></td><td class="r">${shellNum(one.trips)}</td>
+        <td class="r">${shellEsc(shellMoney(one.fare))}</td><td class="r">${one.trips ? Math.round(one.kms / one.trips) : 0}</td>
+        <td class="r">${Math.round((one.fare / total) * 100)}%</td></tr>`).join("")}</tbody></table></div>`
+      : `<p class="dash-none">No trip has been entered for today yet.</p>`}
+  </section>`;
 }
 
 // The hub: a card a module, with what it is for, its live figures and its pages. A module of one page is
@@ -475,35 +581,17 @@ function homeStats() {
 
 function railRender() {
   $("#railNav").innerHTML = `<button type="button" class="rail-btn" data-group="home" onclick="homeOpen()" title="Home"><i>${shellSvg("home")}</i><span>Home</span></button>` +
-    shellGroups().map(group => `<button type="button" class="rail-btn" data-group="${group.id}" style="${shellTone(group)}" onclick="railPick('${group.id}', this)" title="${shellEsc(group.title)}" aria-haspopup="${group.pages.length > 1}"><i>${shellSvg(group.icon)}</i><span>${shellEsc(group.label)}</span></button>`).join("");
+    shellGroups().map(group => `<button type="button" class="rail-btn" data-group="${group.id}" style="${shellTone(group)}" onclick="railPick('${group.id}')" title="${shellEsc(group.title)}"><i>${shellSvg(group.icon)}</i><span>${shellEsc(group.label)}</span></button>`).join("");
 }
 
-// A group with one page opens it; with several, its pages fly out beside the rail.
-function railPick(id, button) {
+// A module opens its own page of cards (the user, 19 Dec 2026: "OPs will go to another page with the
+// card view for each module"). A module of one page has nothing to choose, so it opens the page itself.
+// The little flyout that used to appear beside the rail is gone with the Control room.
+function railPick(id) {
   const group = shellGroups().find(found => found.id === id);
   if (!group) return;
-  if (group.pages.length === 1) { shellOpen(group.pages[0].id); return; }
-  if (_shell.fly === id) { railClose(); return; }
-  const open = shellActivePage();
-  const fly = $("#railFly");
-  fly.innerHTML = `<h4><i>${shellSvg(group.icon)}</i>${shellEsc(group.title)}</h4>` +
-    group.pages.map(page => `<a href="#${page.address}" data-page="${page.id}" class="${open && open.id === page.id ? "active" : ""}"><i>${shellSvg(page.icon)}</i><span>${shellEsc(page.label)}</span></a>`).join("");
-  fly.setAttribute("style", shellTone(group));
-  fly.hidden = false;
-  const top = button.getBoundingClientRect().top;
-  fly.style.top = `${Math.max(8, Math.min(top, window.innerHeight - fly.offsetHeight - 8))}px`;
-  _shell.fly = id;
-  $$("#railNav .rail-btn").forEach(one => one.classList.toggle("open", one.dataset.group === id));
-  const first = fly.querySelector("a.active") || fly.querySelector("a");
-  if (first) first.focus();
-}
-
-function railClose() {
-  if (!_shell.fly) return;
-  _shell.fly = "";
-  const fly = $("#railFly");
-  if (fly) fly.hidden = true;
-  $$("#railNav .rail-btn.open").forEach(one => one.classList.remove("open"));
+  if (group.pages.length === 1) shellOpen(group.pages[0].id);
+  else homeOpen(group.id);
 }
 
 // The page the screen shows now, from the pane that is open and the page it is set to.
@@ -522,13 +610,13 @@ function shellActivePage() {
 function railSync() {
   if (!$("#railNav")) return;
   const page = shellActivePage();
-  const group = page ? SHELL_GROUPS.find(found => found.pages.includes(page)).id : (_shell.home ? "home" : "");
+  const group = page ? SHELL_GROUPS.find(found => found.pages.includes(page)).id
+    : _shell.mod || (_shell.home ? "home" : "");
   $$("#railNav .rail-btn").forEach(button => {
     const on = button.dataset.group === group;
     button.classList.toggle("active", on);
     if (on) button.setAttribute("aria-current", "page"); else button.removeAttribute("aria-current");
   });
-  $$("#railFly a").forEach(link => link.classList.toggle("active", !!page && link.dataset.page === page.id));
 }
 
 function railUserToggle() {

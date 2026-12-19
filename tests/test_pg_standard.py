@@ -165,7 +165,10 @@ def test_a_modules_figures_are_a_block_the_summary_sends():
     groups, block = _shell_groups()
     drawing = {id for id, rest in groups.items() if "stat:" in rest}
     service = _text("app/services/eee_taxi_home_summary.py")
-    sent = set(re.findall(r'^        "([\w-]+)": _', service, re.M))
+    # the keys of the blocks dict in summary(): "ops": _ops(...), "hr": {**_hr(...), **_people(...)}, ...
+    start = service.index("    blocks = {")
+    block = service[start:service.index("\n    }", start)]
+    sent = set(re.findall(r'"([\w-]+)":', block))
     assert drawing == sent, (drawing, sent)
     # The figures are read off the block, never off the whole reply: a card cannot reach into another module.
     assert "group.stat(_shell.sum[group.id] || {})" in _read("shell.js")

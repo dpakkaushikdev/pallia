@@ -1,4 +1,4 @@
-"""UI-6, 19 Dec 2026: the figures the home screen puts on its module cards, in one read a sign-in.
+"""UI-6 and the Control room, 19 Dec 2026: every figure the home screen shows, in one read a sign-in.
 
 One small dict keyed by the group ids of ``SHELL_GROUPS`` (``app/static/shell.js``), so the browser looks a
 figure up without knowing where it came from. Everything here is **rights-filtered**: a module the user may
@@ -17,7 +17,7 @@ Rules this file keeps to:
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Callable
 
 from loguru import logger
@@ -30,10 +30,16 @@ from app.models import EeeTaxiDriverEntry as Entry
 from app.models import EeeTaxiDriverMaster, EeeTaxiGateEntry, EeeTaxiInvoice, EeeTaxiVehicleMaster
 from app.models import EeeTaxiKhataEntry as Khata
 from app.models import EeeTaxiMisTrip as Trip
+from app.models import EeeTaxiDriverDoc as DriverDoc
 from app.models import EeeTaxiSalaryMonth as SalaryMonth
+from app.services.eee_taxi_driver_sync import attendance_today
+from app.services.eee_taxi_drivers import get_driver_rows
+from app.services.eee_taxi_hiring import REQUIRED
+from app.services.eee_taxi_mis import id_key
+from app.services.eee_taxi_vehicles import date_of, get_vehicle_rows
 from app.services.eee_taxi_driver_entries import CASH, DEBIT
 from app.services.eee_taxi_khata import IN as KHATA_IN
-from app.services.eee_taxi_mis_query import _amount, _is_platform, ist_today
+from app.services.eee_taxi_mis_query import _amount, _closed, _is_platform, ist_today
 from app.services.eee_taxi_salary_months import SUBMITTED
 
 # An invoice not finished with: the Invoices page's own work queue.
@@ -67,22 +73,61 @@ def _ops(db: Session, rights: dict[str, str]) -> dict:
         signed = func.sum(case((Entry.amount_type == DEBIT, Entry.amount), else_=-Entry.amount))
         out["cash_pending"] = _safe("cash pending", lambda: int(db.query(func.coalesce(signed, 0))
                                     .filter(Entry.section == CASH, Entry.settled_in.is_(None)).scalar() or 0))
+        out["cash_drivers"] = _safe("drivers owing cash", lambda: db.query(
+            func.count(func.distinct(Entry.driver_id)))
+            .filter(Entry.section == CASH, Entry.settled_in.is_(None)).scalar() or 0)
     return {key: value for key, value in out.items() if value is not None}
 
 
+def _corporate(db: Session, first: date, last: date):
+    """The count and Trip Fare of the corporate trips of a period. Uber and Rapido are driver-days, not
+    trips, and are left out, as the MIS dashboard's own Corp figures leave them out."""
+    return (db.query(func.count(Trip.id), _amount("trip_fare"))
+            .filter(Trip.trip_date >= first, Trip.trip_date <= last, ~_is_platform()).one())
+
+
 def _mis(db: Session, rights: dict[str, str], today: date) -> dict:
-    """The month so far: the corporate trips and their Trip Fare. Uber and Rapido are days, not trips, and
-    are left out, as the MIS dashboard's own Corp figures leave them out."""
+    """The month so far and the same stretch of last month to measure it against, today, the last fortnight
+    a day at a time for the chart, today's clients, and the trips of earlier days nobody has closed."""
     if not _sees(rights, "mis.trips"):
         return {}
 
     def month() -> dict:
-        trips, fare = (db.query(func.count(Trip.id), _amount("trip_fare"))
-                       .filter(Trip.trip_date >= today.replace(day=1), Trip.trip_date <= today, ~_is_platform())
-                       .one())
-        return {"trips": trips, "fare": round(float(fare or 0))}
+        trips, fare = _corporate(db, today.replace(day=1), today)
+        last_end = today.replace(day=1) - timedelta(days=1)
+        # The same stretch of last month, so the comparison is like for like on the 5th as on the 25th.
+        _, before = _corporate(db, last_end.replace(day=1), last_end.replace(day=min(today.day, last_end.day)))
+        return {"trips": trips, "fare": round(float(fare or 0)), "fare_before": round(float(before or 0))}
 
-    return _safe("MIS month", month, {})
+    def day() -> dict:
+        trips, fare = _corporate(db, today, today)
+        return {"trips_today": trips, "fare_today": round(float(fare or 0))}
+
+    def fortnight() -> list:
+        first = today - timedelta(days=13)
+        rows = (db.query(Trip.trip_date, _amount("trip_fare"))
+                .filter(Trip.trip_date >= first, Trip.trip_date <= today, ~_is_platform())
+                .group_by(Trip.trip_date).all())
+        got = {str(when): round(float(fare or 0)) for when, fare in rows}
+        days = [(first + timedelta(days=n)).isoformat() for n in range(14)]
+        return [[when, got.get(when, 0)] for when in days]
+
+    def clients() -> list:
+        rows = (db.query(Trip.company_name, func.count(Trip.id), _amount("trip_fare"), _amount("total_kms"))
+                .filter(Trip.trip_date == today).group_by(Trip.company_name)
+                .order_by(_amount("trip_fare").desc()).limit(8).all())
+        return [{"name": name or "(none)", "trips": trips, "fare": round(float(fare or 0)),
+                 "kms": round(float(kms or 0))} for name, trips, fare, kms in rows]
+
+    out: dict = {}
+    out.update(_safe("MIS month", month, {}))
+    out.update(_safe("MIS today", day, {}))
+    out["days"] = _safe("MIS fortnight", fortnight, [])
+    out["clients"] = _safe("MIS clients", clients, [])
+    out["open_before_today"] = _safe("MIS trips left open",
+                                     lambda: db.query(func.count(Trip.id))
+                                     .filter(Trip.trip_date < today, ~_closed()).scalar() or 0, 0)
+    return out
 
 
 def _billing(db: Session, rights: dict[str, str]) -> dict:
@@ -98,16 +143,32 @@ def _billing(db: Session, rights: dict[str, str]) -> dict:
     return _safe("invoices", by_status, {})
 
 
-def _maintenance(db: Session, rights: dict[str, str]) -> dict:
-    if not _sees(rights, "maint.challan"):
-        return {}
+EXPIRIES = (("insurance_expiry", "insurance_expired"), ("fitness_expiry", "fitness_expired"),
+            ("tax_expiry", "tax_expired"))
 
-    def unpaid() -> dict:
-        n, amount = (db.query(func.count(Challan.id), func.coalesce(func.sum(Challan.amount), 0))
-                     .filter(Challan.paid.is_(False)).one())
-        return {"unpaid": n, "penalty": int(amount or 0)}
 
-    return _safe("challans", unpaid, {})
+def _maintenance(db: Session, rights: dict[str, str], today: date) -> dict:
+    out: dict = {}
+    if _sees(rights, "maint.challan"):
+        def unpaid() -> dict:
+            n, amount = (db.query(func.count(Challan.id), func.coalesce(func.sum(Challan.amount), 0))
+                         .filter(Challan.paid.is_(False)).one())
+            return {"unpaid": n, "penalty": int(amount or 0)}
+        out.update(_safe("challans", unpaid, {}))
+    # The expiry dates live inside the vehicle master's one JSON row, so this is the only figure that reads
+    # it whole. It is asked for only by a user who may see that master, which keeps the read off most
+    # sign-ins; if the home ever feels slow, this is the line to move to a nightly count.
+    if _sees(rights, "masters.vehicles") or _sees(rights, "maint.master"):
+        def papers() -> dict:
+            gone = dict.fromkeys((key for _, key in EXPIRIES), 0)
+            for row in get_vehicle_rows(db):
+                for field, key in EXPIRIES:
+                    when = date_of(getattr(row, field, ""))
+                    if when and when < today:
+                        gone[key] += 1
+            return gone
+        out.update(_safe("papers expired", papers, {}))
+    return out
 
 
 def _hr(db: Session, rights: dict[str, str]) -> dict:
@@ -122,6 +183,34 @@ def _hr(db: Session, rights: dict[str, str]) -> dict:
         return {} if row is None else {"month": row.month, "net_pay": int(row.net_pay or 0)}
 
     return _safe("last salary", last, {})
+
+
+def _people(db: Session, rights: dict[str, str]) -> dict:
+    """Who is on duty today, and whose hiring file is short of a required document. Both need the driver
+    master's rows, so they are read once and shared."""
+    wants_present = _sees(rights, "hr.attendance") or _sees(rights, "mis.trips")
+    wants_files = _sees(rights, "hr.hiring")
+    if not (wants_present or wants_files):
+        return {}
+    out: dict = {}
+    drivers = _safe("the driver master", lambda: get_driver_rows(db), [])
+    active = [id_key(driver.truein_id) for driver in drivers
+              if driver.status == "Active" and id_key(driver.truein_id)]
+    out["active"] = len(active)
+    if wants_present:
+        # Truein's own punches, through the ten-minute copy the master row keeps. Truein being down costs
+        # this figure and nothing else.
+        punched = _safe("attendance", lambda: attendance_today(db), {})
+        if punched:
+            out["present"] = sum(1 for key in active if key in punched)
+    if wants_files:
+        def short() -> int:
+            held: dict[str, set] = {}
+            for key, kind in db.query(DriverDoc.driver_key, DriverDoc.kind):
+                held.setdefault(key, set()).add(kind)
+            return sum(1 for key in active if not set(REQUIRED) <= held.get(key, set()))
+        out["docs_short"] = _safe("files short of a document", short, 0)
+    return out
 
 
 def _count_json(db: Session, model) -> int:
@@ -159,9 +248,10 @@ def summary(db: Session, rights: dict[str, str]) -> dict:
         "ops": _ops(db, rights),
         "mis": _mis(db, rights, today),
         "ebilling": _billing(db, rights),
-        "maint": _maintenance(db, rights),
-        "hr": _hr(db, rights),
+        "maint": _maintenance(db, rights, today),
+        "hr": {**_hr(db, rights), **_people(db, rights)},
         "masters": _masters(db, rights),
         "accounts": _accounts(db, rights),
     }
-    return {"month": today.isoformat()[:7], **{key: value for key, value in blocks.items() if value}}
+    return {"month": today.isoformat()[:7], "today": today.isoformat(),
+            **{key: value for key, value in blocks.items() if value}}

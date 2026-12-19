@@ -99,7 +99,7 @@ def test_a_user_sees_only_the_modules_they_may_see(client):
     _fill()
     headers = _user(client, "khata@home.test.com", {"accounts.khata": "s"})
     body = client.get(API, headers=headers).json()
-    assert set(body) == {"month", "accounts"}
+    assert set(body) == {"month", "today", "accounts"}
     assert body["accounts"] == {"balance": 48000}        # 50,000 opening less 2,000 fuel
     assert body["month"] == ist_today().isoformat()[:7]
 
@@ -118,20 +118,44 @@ def test_each_figure_needs_its_own_page_not_the_module(client):
 def test_an_admin_gets_every_block(client):
     _fill()
     body = client.get(API, headers=_user(client, "boss@home.test.com", None, role=UserRole.ADMIN)).json()
-    assert body["ops"] == {"out_now": 1, "cash_pending": 800}     # 900 debit - 100 credit; the settled 5,000 is out
-    assert body["maint"] == {"unpaid": 1, "penalty": 1500}        # the paid 500 is out
-    assert body["hr"] == {"month": "2026-11", "net_pay": 1455764}  # the last submitted month, not the first
+    assert body["ops"] == {"out_now": 1, "cash_pending": 800, "cash_drivers": 1}   # 900 debit - 100 credit;
+    # the settled 5,000 is out of both, and the two entries are one driver
+    # the paid 500 is out of the penalty; the three cabs here have no expiry dates, so nothing expired
+    assert body["maint"] == {"unpaid": 1, "penalty": 1500, "insurance_expired": 0,
+                             "fitness_expired": 0, "tax_expired": 0}
+    # the last submitted month, not the first, with the people figures beside it (Truein is blank in
+    # the tests, so "present" is absent and the two active drivers are both short of their documents)
+    assert body["hr"] == {"month": "2026-11", "net_pay": 1455764, "active": 2, "docs_short": 2}
     assert body["masters"] == {"cabs": 3, "drivers": 2}
     assert body["accounts"] == {"balance": 48000, "to_clear": 0}
     assert "trips" in body["mis"] and "fare" in body["mis"]
     assert "waiting" in body["ebilling"]
 
 
+def test_the_control_room_gets_its_own_figures(client):
+    """The dashboard reads more than the module cards did: today beside the month, the fortnight for the
+    chart, today's clients for the table, and the counts behind "Needs someone"."""
+    _fill()
+    body = client.get(API, headers=_user(client, "room@home.test.com", None, role=UserRole.ADMIN)).json()
+    mis = body["mis"]
+    assert {"trips", "fare", "fare_before", "trips_today", "fare_today", "days", "clients",
+            "open_before_today"} <= set(mis)
+    assert len(mis["days"]) == 14                       # a bar a day, empty days included
+    assert mis["days"][-1][0] == ist_today().isoformat()
+    assert all(len(one) == 2 for one in mis["days"])
+    # Needs someone: the two cabs' papers are undated here, so nothing has expired; the files are short.
+    assert body["hr"]["active"] == 2 and body["hr"]["docs_short"] == 2
+    assert body["ops"]["cash_drivers"] == 1
+    assert body["today"] == ist_today().isoformat()
+
+
 def test_the_whole_reply_stays_small(client):
-    """It is read on every sign-in, so it is a few hundred bytes of scalars and must not grow into a page."""
+    """It is read on every sign-in, so it must not grow into a page of its own. UI-6's cap was 400 bytes of
+    pure scalars; the Control room added the fortnight (14 pairs) and today's clients (8 at most), which on
+    the real data is about 1.5 KB. Anything approaching this cap is a list that belongs on a page."""
     _fill()
     raw = client.get(API, headers=_user(client, "small@home.test.com", None, role=UserRole.ADMIN)).content
-    assert len(raw) < 400, raw
+    assert len(raw) < 3000, len(raw)
 
 
 def test_a_user_with_no_eee_taxi_right_is_refused(client):

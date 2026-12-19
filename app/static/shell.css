@@ -30,22 +30,8 @@
 .rail-user { width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--accent); color: #fff; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .rail-user:hover { background: var(--accent-2); }
 
-/* the pages of a group, beside the rail */
-#railFly { position: fixed; left: var(--sidebar-w); z-index: 60; min-width: 230px; max-width: 320px; padding: 8px; background: var(--sb-bg); color: var(--sb-text);
-  border-radius: 0 12px 12px 0; box-shadow: 8px 0 28px rgba(15,23,42,.25); }
-#railFly h4 { display: flex; align-items: center; gap: 9px; margin: 0; padding: 8px 10px 10px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--sb-muted); }
-#railFly h4 i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; flex: none; }
-#railFly h4 svg { width: 16px; height: 16px; }
-#railFly a { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; color: var(--sb-text); font-size: 13.5px; font-weight: 500; text-decoration: none; }
-#railFly a i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; flex: none; }
-#railFly a svg { width: 16px; height: 16px; flex: none; }
-#railFly a:hover, #railFly a:focus-visible { background: var(--sb-bg-2); color: #fff; text-decoration: none; outline: none; }
-#railFly a.active { background: var(--sb-bg-2); color: #fff; font-weight: 600; box-shadow: inset 3px 0 0 #60a5fa; }
-@supports (color: color-mix(in srgb, red, white)) {
-  #railFly h4 i, #railFly a i { background: color-mix(in srgb, var(--tone) 20%, transparent); color: color-mix(in srgb, var(--tone) 40%, #fff); }
-  #railFly a:hover i, #railFly a:focus-visible i, #railFly a.active i { background: color-mix(in srgb, var(--tone) 40%, transparent); color: #fff; }
-  #railFly a.active { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--tone) 45%, #fff); }
-}
+/* The flyout of a group's pages went with the Control room (19 Dec 2026): a rail icon
+   now opens that module's own page. */
 
 /* the account */
 #railMenu { position: fixed; left: var(--sidebar-w); bottom: 10px; z-index: 60; min-width: 240px; padding: 8px; background: var(--sb-bg); color: var(--sb-text);
@@ -132,6 +118,75 @@
 .mod-stats.big .mod-stat { padding: 14px 16px; background: var(--panel); border: 1px solid var(--border); }
 .mod-stats.big .mod-stat b { font-size: 24px; }
 .mod-stats.big .mod-stat span { font-size: 12.5px; }
+
+/* ══ The Control room: the home of a user with figures (the user's choice of 19 Dec 2026) ══
+   Figures across the top, the fortnight and what needs someone side by side, today's clients, then every
+   page as a chip. The grid is the window's: nothing here is capped at a column. */
+.dash { display: flex; flex-direction: column; gap: 14px; }
+.dash-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.dash-kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 13px; padding: 12px 14px; min-width: 0; }
+.dash-kpi b { display: block; font-size: 22px; font-weight: 700; letter-spacing: -.025em; line-height: 1.1;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-kpi span { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-kpi em { display: block; margin-top: 6px; font-size: 11.5px; font-weight: 600; font-style: normal; }
+.dash-kpi em.up { color: #15803d; } .dash-kpi em.dn { color: #dc2626; } .dash-kpi em.flat { color: var(--faint); }
+.dash-kpi.lead { background: linear-gradient(135deg, #2563eb, #6d28d9); border-color: transparent; color: #fff; }
+.dash-kpi.lead span { color: rgba(255,255,255,.86); }
+.dash-kpi.lead em, .dash-kpi.lead em.up, .dash-kpi.lead em.dn, .dash-kpi.lead em.flat { color: rgba(255,255,255,.92); }
+
+.dash-main { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; align-items: start; }
+.dash-card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 15px 16px; min-width: 0; }
+.dash-card h3 { margin: 0; font-size: 14px; font-weight: 650; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dash-card h3 a { font-size: 12px; font-weight: 500; color: var(--accent); text-decoration: none; }
+.dash-card h3 a:hover { text-decoration: underline; }
+.dash-sub { margin: 3px 0 12px; font-size: 12px; color: var(--muted); }
+.dash-none { margin: 12px 0 2px; font-size: 12.5px; color: var(--muted); }
+
+/* the fortnight */
+.dash-bars { display: flex; align-items: flex-end; gap: 6px; height: 140px; }
+.dash-bars div { flex: 1; min-width: 0; border-radius: 5px 5px 2px 2px; position: relative;
+  background: linear-gradient(180deg, #60a5fa, #2563eb); }
+.dash-bars div.now { background: linear-gradient(180deg, #cbd5e1, #94a3b8); }
+.dash-bars div::after { content: attr(data-d); position: absolute; bottom: -17px; left: 0; right: 0;
+  text-align: center; font-size: 10px; color: var(--faint); }
+.dash-foot { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12px; color: var(--muted); }
+.dash-foot b { color: var(--text); font-weight: 650; }
+
+/* what needs someone */
+.dash-attention { display: flex; flex-direction: column; }
+.dash-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-top: 7px; text-decoration: none;
+  border: 1px solid var(--border); border-radius: 11px; background: var(--panel-2, #f8fafc); color: var(--text); }
+.dash-row:hover, .dash-row:focus-visible { text-decoration: none; outline: none; border-color: var(--row-tone); background: var(--panel); }
+.dash-row > i { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--row-tone); }
+.dash-row .t { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; }
+.dash-row .t small { display: block; font-weight: 400; font-size: 11.5px; color: var(--muted); }
+.dash-row > b { font-size: 15px; font-weight: 700; color: var(--row-tone); }
+.dash-row > em { color: var(--faint); display: grid; place-items: center; }
+.dash-row > em svg { width: 16px; height: 16px; }
+.dash-row.red { --row-tone: #dc2626; } .dash-row.amber { --row-tone: #b45309; }
+.dash-row.blue { --row-tone: #2563eb; } .dash-row.green { --row-tone: #15803d; }
+
+/* today's clients */
+.dash-scroll { overflow-x: auto; max-width: 100%; }
+.dash-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 10px; }
+.dash-table th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--faint); font-weight: 650; padding: 0 14px 7px 0; white-space: nowrap; }
+.dash-table td { padding: 7px 14px 7px 0; border-top: 1px solid var(--border); white-space: nowrap; }
+.dash-table th.r, .dash-table td.r { text-align: right; padding-right: 0; }
+.dash-table th.r + th, .dash-table td.r + td { padding-left: 14px; }
+
+/* every page, quietly, at the foot */
+.dash-label { margin: 4px 0 0; font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--faint); font-weight: 650; }
+.dash-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.dash-chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 9px; border: 1px solid var(--border);
+  border-radius: 999px; background: var(--panel); color: var(--muted); font-size: 12px; text-decoration: none; }
+.dash-chip:hover, .dash-chip:focus-visible { text-decoration: none; outline: none; border-color: var(--tone); color: var(--tone); background: var(--tone-soft); }
+.dash-chip i { display: grid; place-items: center; color: var(--tone); }
+.dash-chip svg { width: 15px; height: 15px; }
+
+@media (max-width: 900px) {
+  .dash-main { grid-template-columns: 1fr; }
+}
 
 .home-empty { padding: 40px 16px; text-align: center; color: var(--muted); border: 1px dashed var(--border-2); border-radius: 14px; background: var(--panel); }
 
