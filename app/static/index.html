@@ -3825,7 +3825,11 @@ async function api(path, opts = {}) {
   if (!res.ok) {
     const detail = body && body.detail;
     const msg = Array.isArray(detail) ? detail.map(d => d.msg).join("; ") : detail;
-    const error = new Error(msg || res.statusText);
+    // HTTP/2 carries no status text, so on Vercel res.statusText is always "". Without the status code a
+    // refusal that is not the app's own JSON — a gateway timeout, a request too large, a crash — reached the
+    // user as an empty message and there was nothing to report (19 Dec 2026, an Uber upload that said
+    // "This file cannot be added" and nothing else).
+    const error = new Error(msg || res.statusText || `The server answered ${res.status}, with no reason given.`);
     error.status = res.status;   // callers that offer a way round a refusal need to know which one it was
     throw error;
   }

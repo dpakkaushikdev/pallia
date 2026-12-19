@@ -1,4 +1,5 @@
 """MIS tab: MMT upload mapping, master checks, manual edits and Excel export."""
+import re
 import io
 import itertools
 
@@ -500,7 +501,10 @@ def test_upload_check_lists_drivers_and_cabs_to_fix_and_adds_nothing(client, hea
     twice = {"file": ("mmt.xlsx", _mmt_file([_mmt_row("NC9"), _mmt_row("NC9")]), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}
     doubled = client.post(f"{ENDPOINT}/upload-mmt", files=twice, data={"dispatcher_name": "Desk One"}, headers=headers).json()
     assert (doubled["added"], doubled["repeated_in_file"], doubled["skipped_existing"]) == (1, 1, 0)
-    assert client.get(f"{ENDPOINT}/lookups", headers=headers).json()["page_version"].startswith("20")
+    # page_version is the ?v= the browser's own script tag carries, which is a hash of eee_mis.js and not the
+    # date placeholder index.html keeps (19 Dec 2026): asserting "20..." here was asserting the bug that made
+    # the "This page has been updated" banner permanent. test_index_versions.py checks the two sides agree.
+    assert re.fullmatch(r"[0-9a-f]{10}", client.get(f"{ENDPOINT}/lookups", headers=headers).json()["page_version"])
 
 
 def test_a_trip_whose_driver_is_deactive_in_the_master_is_marked_open_or_closed(client, headers):

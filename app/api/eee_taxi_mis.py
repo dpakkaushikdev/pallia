@@ -5,8 +5,6 @@ from __future__ import annotations
 import json
 import re
 from datetime import date, datetime, timedelta
-from functools import lru_cache
-from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile
@@ -19,6 +17,7 @@ from app.models import EeeTaxiMisClient, EeeTaxiMisTrip, User
 from app.services import eee_rights
 from app.services.auth import require_permission
 from app.services.eee_user_groups import rights_for
+from app.utils.assets import script_version
 from app.services.capgemini_rates import (
     CAPGEMINI, CapgeminiRates, capgemini_rate_response, get_capgemini_rates, save_capgemini_rates,
 )
@@ -238,12 +237,15 @@ def read_summary(group: Literal["company_name", "date", "dispatcher_name", "driv
     return {"groups": grouped(db, MasterIndex.build(db), chosen, group)}
 
 
-@lru_cache(maxsize=1)
 def _page_version() -> str:
-    """The MIS script version the server is serving; an open tab compares it with its own to see it is out of date."""
-    page = (Path(__file__).resolve().parents[1] / "static" / "index.html").read_text(encoding="utf-8")
-    found = re.search(r"eee_mis\.js\?v=([\w-]+)", page)
-    return found[1] if found else ""
+    """The MIS script version the server is serving; an open tab compares it with its own to see it is out of date.
+
+    It must be worked out exactly as ``/`` works out the tag it serves, which is why both call
+    ``script_version`` (app/utils/assets.py). Until 19 Dec 2026 this read the ``?v=`` out of index.html, but
+    that is only a placeholder: ``_versioned_index`` replaces it with a hash of the file before the page goes
+    out, so the two never matched and "This page has been updated" could not be cleared by reloading.
+    """
+    return script_version("eee_mis.js")
 
 
 @router.get("/lookups")

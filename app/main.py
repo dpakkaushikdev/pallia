@@ -10,7 +10,6 @@ button. We'll re-enable it when we wire that path.
 """
 from __future__ import annotations
 
-import hashlib
 import mimetypes
 import re
 from concurrent.futures import ThreadPoolExecutor
@@ -25,6 +24,7 @@ from loguru import logger
 
 from app import __version__
 from app.services.auth import check_eee_right
+from app.utils.assets import script_version
 from app.api import auth as auth_api
 from app.api import dashboard as dashboard_api
 from app.api import eee_taxi as eee_taxi_api
@@ -205,7 +205,9 @@ def _versioned_index() -> bytes:
     stamp = (source.stat().st_mtime_ns, *(path.stat().st_mtime_ns if path.is_file() else 0 for path in files))
     if _index_cache.get("stamp") == stamp:
         return _index_cache["html"]
-    versions = {name: hashlib.sha1(path.read_bytes()).hexdigest()[:10].encode() for name, path in zip(names, files) if path.is_file()}
+    # script_version is what anything else asking "which version is this browser running?" must use, so the
+    # answers agree: the MIS compares its own tag with /mis/lookups' page_version (app/utils/assets.py).
+    versions = {name: script_version(name, STATIC_DIR).encode() for name, path in zip(names, files) if path.is_file()}
     out = _VERSION_TAG.sub(lambda m: m.group(1) + versions[m.group(2).decode()] if m.group(2).decode() in versions else m.group(0), html)
     _index_cache.update(stamp=stamp, html=out)
     return out
