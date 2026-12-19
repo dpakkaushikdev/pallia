@@ -1,7 +1,7 @@
 // EEE-Taxi -> Masters -> Vehicle master, also Maintenance -> Master, on the page standard (18 Dec 2026; the user:
 // "check the vehicle master in appsheet and improve this web app's master, also use intellicar for status of charging,
 // location, each master should have a dashboard"). The rows are the master's (app/services/eee_taxi_vehicles.py, saved
-// as a whole with the masters password); Live, Charge, Location, Km today and Driver today come from the fleet store
+// as a whole; a row's Edit or Delete saves the list at once); Live, Charge, Location, Km today and Driver today come from the fleet store
 // Intellicar fills (eee_taxi_fleet.py: nothing here asks Intellicar; Refresh runs the fleet page's budgeted poll); the
 // papers are eee_taxi_vehicle_docs.py. Prefix vm.
 const VM_API = "/api/eee-taxi/vehicles";
@@ -24,7 +24,7 @@ const VM_PAPERS = [["insurance_expiry", "Insurance"], ["fitness_expiry", "Fitnes
 const VM_LIVE = { moving: ["Moving", "ok"], idling: ["Engine on", "warn"], parked: ["Parked", ""], no_signal: ["No signal", "bad"] };
 const VM_DUE_DAYS = 30;
 const VM_LOW_CHARGE = 20;
-let _vm = { saved: [], rows: [], editing: false, password: null, live: {}, docs: {}, kinds: [], rental: {}, dispatchers: [], asOf: null, configured: null,
+let _vm = { rows: [], live: {}, docs: {}, kinds: [], rental: {}, dispatchers: [], asOf: null, configured: null,
   meta: "", chip: "", group: "", filters: {}, sort: null, wired: false, open: "" };
 
 function vmEsc(value) { return rcEsc(value == null ? "" : String(value)); }
@@ -172,9 +172,11 @@ function vmDeskRow(row) {
     ...VM_PAPERS.map(([key]) => { const e = vmExpiry(row[key]); return `<td>${vmPill(e)}${e.iso ? `<div class="meta">${vmEsc(row[key])}</div>` : ""}</td>`; }),
     `<td>${vmPapersCell(row)}</td>`,
   ];
-  // The papers are what this page is kept for, so every row carries the button; Edit and Delete join it while editing.
+  // The papers are what this page is kept for, so every row carries the button; Edit and Delete show to
+  // whoever has that right on the page, as they do on every other list.
   const acts = `<td class="vm-acts"><button type="button" class="ch-quick" onclick="vmPapers('${vmEsc(row.vehicle_no)}')">${vmCan("a") ? "Papers" : "View papers"}</button>`
-    + (_vm.editing ? ` <button type="button" class="ch-quick" onclick="vmEditRow(${index})">Edit</button> <button type="button" class="ch-quick" onclick="vmDeleteRow(${index})">Delete</button>` : "") + "</td>";
+    + (vmCan("e") ? ` <button type="button" class="ch-quick" onclick="vmEditRow(${index})">Edit</button>` : "")
+    + (vmCan("d") ? ` <button type="button" class="ch-quick danger" onclick="vmDeleteRow(${index})">Delete</button>` : "") + "</td>";
   return `<tr class="vm-row" data-plate="${vmEsc(row.vehicle_no)}">${cells.join("")}${acts}</tr>`;
 }
 function vmCard(row) {
@@ -187,7 +189,7 @@ function vmCard(row) {
       ${missing.length ? `<span class="meta vm-warn">Missing ${vmEsc(missing.join(", "))}</span>` : ""}</div>
     <div class="pg-row-side"><span class="pg-pill ${tone}">${live}</span>${vmCharge(l) ? `<small class="meta">${vmEsc(vmCharge(l))}</small>` : ""}${l && l.km_today != null ? `<small class="meta">${l.km_today} km today</small>` : ""}</div>
     <div class="pg-row-acts"><button type="button" class="ch-quick" onclick="vmDetails('${vmEsc(row.vehicle_no)}')">View</button>
-      <button type="button" class="ch-quick" onclick="vmPapers('${vmEsc(row.vehicle_no)}')">${vmCan("a") ? "Papers" : "View papers"} ${vmPapersCount(row)}</button>${_vm.editing ? ` <button type="button" class="ch-quick" onclick="vmEditRow(${_vm.rows.indexOf(row)})">Edit</button>` : ""}</div></div>`;
+      <button type="button" class="ch-quick" onclick="vmPapers('${vmEsc(row.vehicle_no)}')">${vmCan("a") ? "Papers" : "View papers"} ${vmPapersCount(row)}</button>${vmCan("e") ? ` <button type="button" class="ch-quick" onclick="vmEditRow(${_vm.rows.indexOf(row)})">Edit</button>` : ""}${vmCan("d") ? ` <button type="button" class="ch-quick danger" onclick="vmDeleteRow(${_vm.rows.indexOf(row)})">Delete</button>` : ""}</div></div>`;
 }
 
 // ---- the papers of one cab, opened straight from the list (18 Dec 2026) ----
@@ -255,7 +257,7 @@ function vmDetails(plate) {
       <fieldset><legend>Vehicle</legend><dl class="dm-facts">${vehicle}</dl></fieldset>
       <fieldset><legend>Papers' validity</legend><dl class="dm-facts">${papers}</dl></fieldset>
       <fieldset><legend>Documents</legend><div id="vmDocs">${vmDocsHtml(plate)}</div></fieldset>
-      <div class="modal-actions">${_vm.editing ? '<button type="button" class="btn secondary" data-edit>Edit</button>' : ""}<button type="button" class="btn" data-close>Close</button></div>
+      <div class="modal-actions">${vmCan("e") ? '<button type="button" class="btn secondary" data-edit>Edit</button>' : ""}<button type="button" class="btn" data-close>Close</button></div>
     </div>`;
   document.body.appendChild(wrap);
   const close = () => { wrap.remove(); _vm.open = ""; };
@@ -349,61 +351,49 @@ function vmRemoveDoc(plate, docId) {
   });
 }
 
-// ---- editing the rows, with the masters password, as the driver master does ----
+// ---- editing the rows ----
+//
+// A row is edited where it is, and the change is kept at once (the user, 19 Dec 2026: "as edit delete, add all
+// are permission based why you giving this edit button at top use some standard approch like other erp do").
+// Until then the page had a mode: "Edit vehicles" at the top turned the whole table editable, the row buttons
+// appeared, and nothing was kept until "Save vehicle master" — so a change could be lost by navigating away,
+// and a user with no Edit right still saw a button that did nothing for them. Now Add, Edit and Delete each
+// show only to someone with that right, and each saves on its own.
 function vmButtons() {
-  const editing = _vm.editing, primary = $("#vmPrimary");
-  primary.textContent = editing ? "Save vehicle master" : "Edit vehicles";
-  primary.classList.toggle("hidden", !editing && !vmCan("e"));
-  $("#vmAdd").classList.toggle("hidden", !editing);
-  $("#vmCancel").classList.toggle("hidden", !editing);
-  $("#vmImportBtn").classList.toggle("hidden", editing || !vmCan("e"));
-  $("#vmDownload").classList.toggle("hidden", editing);
-}
-function vmPrimary() { if (_vm.editing) vmSave(); else vmStartEdit(); }
-function vmStartEdit() {
-  mstUnlock(password => { _vm.password = password; _vm.editing = true; vmRender(); vmMessage("Editing. Change the rows, then Save vehicle master.", true); });
-}
-function vmCancel() {
-  _vm.rows = structuredClone(_vm.saved);
-  _vm.editing = false;
-  _vm.password = null;
-  vmRender();
-  vmMessage("Changes discarded.", true);
+  $("#vmPrimary").classList.toggle("hidden", !vmCan("a"));
+  $("#vmImportBtn").classList.toggle("hidden", !vmCan("e"));
 }
 function vmEditRow(index) {
-  mstRowForm("Edit vehicle", VM_FIELDS, _vm.rows[index], values => {
+  if (!vmCan("e")) return;
+  mstRowForm("Edit vehicle", VM_FIELDS, _vm.rows[index], async values => {
     if (!values.vehicle_no || !values.make) throw new Error("Vehicle registration and make are required.");
-    _vm.rows[index] = { ..._vm.rows[index], ...values };
-    vmRender();
-    vmMessage("Vehicle updated. Click Save vehicle master to keep the change.", true);
+    const rows = _vm.rows.map((row, at) => (at === index ? { ...row, ...values } : row));
+    await vmSaveRows(rows, `${values.vehicle_no} saved.`);
   }, vmChoices(_vm.rows[index]), VM_SECTIONS);
 }
 function vmAddRow() {
-  mstRowForm("Add vehicle", VM_FIELDS, {}, values => {
+  if (!vmCan("a")) return;
+  mstRowForm("Add vehicle", VM_FIELDS, {}, async values => {
     if (!values.vehicle_no || !values.make) throw new Error("Vehicle registration and make are required.");
-    _vm.rows.unshift(values);
-    vmRender();
-    vmMessage("Vehicle added. Click Save vehicle master to keep the change.", true);
+    if (_vm.rows.some(row => (row.vehicle_no || "").toUpperCase() === values.vehicle_no.toUpperCase())) {
+      throw new Error(`${values.vehicle_no} is already in the vehicle master.`);
+    }
+    await vmSaveRows([values, ..._vm.rows], `${values.vehicle_no} added.`);
   }, vmChoices(null), VM_SECTIONS);
 }
 function vmDeleteRow(index) {
-  mstConfirmDelete(`Delete vehicle ${_vm.rows[index].vehicle_no}?`, () => {
-    _vm.rows.splice(index, 1);
-    vmRender();
-    vmMessage("Vehicle removed. Click Save vehicle master to keep the change.", true);
-  });
+  if (!vmCan("d")) return;
+  const gone = _vm.rows[index].vehicle_no;
+  mstConfirmDelete(`Delete vehicle ${gone}?`, () => vmSaveRows(_vm.rows.filter((_, at) => at !== index), `${gone} removed.`));
 }
-async function vmSave() {
-  const button = $("#vmPrimary");
-  button.disabled = true;
-  try {
-    await api(VM_API, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rows: _vm.rows, edit_password: _vm.password }) });
-    await vmLoad();
-    vmMessage("Vehicle master saved. New PDFs and Tally exports will use these makes.", true);
-  } catch (error) { vmMessage(error.message); }
-  finally { button.disabled = false; }
+// The master is one row of JSON, so a change to one cab saves the whole list, as the old Save did. The form
+// stays open and shows the reason if the server refuses, because mstRowForm waits for this to settle.
+async function vmSaveRows(rows, said) {
+  await api(VM_API, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rows }) });
+  await vmLoad();
+  vmMessage(said, true);
 }
-// The dispatchers a cab can be assigned to: one name a line, kept on the master with the masters password.
+// The dispatchers a cab can be assigned to: one name a line, kept on the master.
 function vmDispatchersOpen() {
   rcModal({
     title: "Dispatchers",
@@ -412,15 +402,11 @@ function vmDispatchersOpen() {
     okText: "Save dispatchers",
     onOk: async values => {
       const names = (values.names || "").split("\n").map(n => n.trim()).filter(Boolean);
-      const send = async password => {
-        const got = await api(`${VM_API}/dispatchers`, { method: "PUT", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ names, edit_password: password }) });
-        _vm.dispatchers = got.dispatchers;
-        vmRender();
-        vmMessage(`${got.dispatchers.length} dispatchers kept.`, true);
-      };
-      if (_vm.password) return send(_vm.password);
-      mstUnlock(password => { _vm.password = password; send(password).catch(error => vmMessage(error.message)); });
+      const got = await api(`${VM_API}/dispatchers`, { method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ names }) });
+      _vm.dispatchers = got.dispatchers;
+      vmRender();
+      vmMessage(`${got.dispatchers.length} dispatchers kept.`, true);
     },
   });
 }
@@ -431,11 +417,9 @@ async function vmImport() {
     const body = new FormData();
     body.append("file", file);
     const data = await api(`${VM_API}/import-csv`, { method: "POST", body });
-    mstUnlock(password => {
-      _vm.password = password; _vm.editing = true; _vm.rows = data.rows;
-      vmRender();
-      vmMessage(`${data.rows.length} vehicles read. Review the list, then Save vehicle master to replace the current one.`, true);
-    });
+    // The file replaces every cab, so this one asks first: it is the only change here that is not one row.
+    mstConfirmDelete(`Replace all ${_vm.rows.length} vehicles with the ${data.rows.length} in this file?`,
+      () => vmSaveRows(data.rows, `${data.rows.length} vehicles imported.`).catch(error => vmMessage(error.message)));
   } catch (error) { vmMessage(error.message); }
   finally { $("#vmCsv").value = ""; }
 }
@@ -464,14 +448,14 @@ function vmInit() {
       + "road tax receipt to add, replace or remove (a photo or PDF, up to 4 MB); the dates beside them are typed on the cab, and clicking the row opens "
       + "everything about it. <b>Availability follows the hub gate</b>: a cab taken out at IN/OUT reads Not Available and is Available again when it comes "
       + "in, so change it here only to put a cab right by hand. <b>Dispatcher</b> is picked from the list under the ... menu. Every card is a filter of one "
-      + "click. Edit vehicles asks the masters password and Save keeps the whole list.</p>";
+      + "click. <b>Add</b>, <b>Edit</b> and <b>Delete</b> show only to someone with that right on the page, and each is kept as soon as it is done.</p>";
   }
   vmLoad();
 }
 async function vmLoad() {
   try {
     const data = await api(`${VM_API}?full=1`);
-    Object.assign(_vm, { saved: data.rows, rows: structuredClone(data.rows), editing: false, password: null, live: data.live || {}, docs: data.docs || {},
+    Object.assign(_vm, { rows: data.rows, live: data.live || {}, docs: data.docs || {},
       kinds: data.kinds || [], rental: data.rental || {}, dispatchers: data.dispatchers || [], asOf: data.as_of || null, configured: data.configured,
       meta: data.updated_by ? ` · last saved by ${data.updated_by}` : " · from Vehicle Master.csv" });
     _mstHasPassword = data.has_edit_password;

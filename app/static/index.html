@@ -598,7 +598,11 @@
        Header: title, a line under it, the tabs; on the right the primary action, the "i" and the Manage menu.
        Then the stat strip (equal cards, one figure each, each a filter), one filter row, one content block
        (a table on a computer, .pg-list cards on a phone; a .pg-sheet table stays a table), and a detail block. */
-    .pg {max-width:1240px;}
+    /* A page uses the window (the user, 19 Dec 2026: "half of my window is empty"). It was capped at 1240px and
+       left-aligned, so on a wide screen the right half stood blank while a 16-column table scrolled sideways
+       inside the left. Centred past 2200px so a line of text never runs the width of an ultra-wide monitor. */
+    .pg {max-width:2200px;margin-inline:auto;}
+    .pg-help {max-width:92ch;}
     .pg-head {display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 14px;}
     .pg-title {min-width:0;}
     .pg-title h1 {margin:0;font-size:22px;font-weight:700;letter-spacing:-.01em;line-height:1.2;}
@@ -710,6 +714,10 @@
     .vm-papers:hover .pg-pill {outline:2px solid var(--accent);outline-offset:1px;}
     /* The papers are the point of the page and the table scrolls sideways, so the action column is pinned
        to the right as the MIS status column is (18 Dec 2026). */
+    /* .ch-quick is a block elsewhere, so the three would stack and make every row three lines tall. */
+    #vmTable td.vm-acts {display:flex;gap:10px;align-items:flex-start;}
+    #vmTable td.vm-acts .ch-quick {display:inline;margin-top:0;}
+    #vmTable td.vm-acts .ch-quick.danger {color:var(--err);}
     #vmTable td.vm-acts, #vmTable thead th:last-child {position:sticky;right:0;z-index:2;white-space:nowrap;background:var(--panel);box-shadow:-8px 0 10px -10px rgba(15,23,42,.45);}
     #vmTable thead th:last-child {z-index:3;background:var(--panel-2);}
     #vmTable tr.vm-row:hover td.vm-acts {background:var(--panel-2);}
@@ -2706,7 +2714,7 @@
       <div class="page-hd">
         <div>
           <h1>EEE-Taxi — Masters</h1>
-          <div class="meta">Rates and Tally details used for every invoice. Changes need the masters edit password.</div>
+          <div class="meta">Rates and Tally details used for every invoice. Add, Edit and Delete show to whoever has that right on the master.</div>
         </div>
       </div>
       <div class="seg" role="tablist" aria-label="Masters">
@@ -2977,17 +2985,15 @@
         <div class="pg-head">
           <div class="pg-title"><h1>Vehicle master</h1><span class="pg-sub" id="vmSub">Loading…</span></div>
           <div class="pg-acts">
-            <button type="button" class="btn" id="vmPrimary" onclick="vmPrimary()">Edit vehicles</button>
+            <button type="button" class="btn" id="vmPrimary" onclick="vmAddRow()">Add vehicle</button>
             <button type="button" class="pg-ic" onclick="pgHelp('vmHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
             <div class="pg-menu" id="vmMenu">
               <button type="button" class="pg-ic" onclick="pgMenu('vmMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
               <div class="pg-menu-list" role="menu">
                 <button type="button" role="menuitem" onclick="pgMenu('vmMenu'); vmRefresh()">Refresh live status</button>
-                <button type="button" role="menuitem" id="vmAdd" class="hidden" onclick="pgMenu('vmMenu'); vmAddRow()">Add vehicle</button>
                 <button type="button" role="menuitem" id="vmDispatchers" onclick="pgMenu('vmMenu'); vmDispatchersOpen()">Dispatchers…</button>
                 <button type="button" role="menuitem" id="vmImportBtn" onclick="pgMenu('vmMenu'); $('#vmCsv').click()">Import vehicle CSV</button>
                 <button type="button" role="menuitem" id="vmDownload" onclick="pgMenu('vmMenu'); mstDownload('vehicles', this, vmMessage)">Download Excel</button>
-                <button type="button" role="menuitem" id="vmCancel" class="hidden" onclick="pgMenu('vmMenu'); vmCancel()">Cancel editing</button>
               </div>
             </div>
           </div>
