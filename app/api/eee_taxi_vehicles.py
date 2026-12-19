@@ -95,11 +95,24 @@ def read(full: bool = False, _: User = Depends(_eee_user), db: Session = Depends
 
 
 @router.get("/export")
-def export(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
-    """The whole vehicle master as an Excel file, in the columns Import vehicle CSV reads."""
-    content = build_master_workbook("Vehicles", VEHICLE_COLUMNS, [row.model_dump() for row in get_vehicle_rows(db)])
+def export(only: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """The vehicle master as an Excel file, in the columns Import vehicle CSV reads.
+
+    ``only``: "" every cab, "available" the cabs in service, "unavailable" the cabs out of it (with a
+    repair, or out of the hub: the gate writes this column). The file says which it is.
+    """
+    rows = [row.model_dump() for row in get_vehicle_rows(db)]
+    free = lambda row: (row.get("availability") or "").strip().lower() == "available"   # noqa: E731
+    if only == "available":
+        rows = [row for row in rows if free(row)]
+    elif only == "unavailable":
+        rows = [row for row in rows if not free(row)]
+    elif only:
+        raise HTTPException(422, "Download which cabs: leave it out for every one, or ask for 'available' or 'unavailable'.")
+    name = {"available": "Vehicle available", "unavailable": "Vehicle not available"}.get(only, "Vehicle")
+    content = build_master_workbook("Vehicles", VEHICLE_COLUMNS, rows)
     return Response(content, media_type=XLSX_MEDIA_TYPE,
-                    headers={"Content-Disposition": f'attachment; filename="{download_name("Vehicle")}"'})
+                    headers={"Content-Disposition": f'attachment; filename="{download_name(name)}"'})
 
 
 @router.post("/import-csv")

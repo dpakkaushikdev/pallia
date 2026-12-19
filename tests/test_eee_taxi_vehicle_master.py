@@ -202,3 +202,24 @@ def test_the_dispatchers_are_a_list_kept_on_the_master_and_offered_on_a_cab(clie
     assert kept.status_code == 200 and kept.json()["rows"][0]["dispatcher"] == "Munesh Singh"
     seer = _user(client, "seer@vm.test.com", {"masters.vehicles": "s"})
     assert client.put(f"{API}/dispatchers", json=body, headers=seer).status_code == 403
+
+def test_the_download_takes_every_cab_or_only_those_in_service(client):
+    """The user, 19 Dec 2026: "there should be a option to download excel for active inactiver vehicles".
+    It used to send the whole master whatever the page was showing."""
+    head = _user(client, "exp@vm.test.com", None, role=UserRole.ADMIN)
+
+    def plates(only=""):
+        answer = client.get(f"{API}/export" + (f"?only={only}" if only else ""), headers=head)
+        assert answer.status_code == 200, answer.text
+        sheet = load_workbook(io.BytesIO(answer.content)).active
+        titles = [cell.value for cell in sheet[1]]
+        column = titles.index("Vehicle No") if "Vehicle No" in titles else 0
+        return {row[column].value for row in sheet.iter_rows(min_row=2) if row[column].value}
+
+    assert plates() == {ONE, TWO}
+    assert plates("available") == {ONE}            # ONE is Available, TWO is Not Available
+    assert plates("unavailable") == {TWO}
+    # The file is named for what is in it, so two downloads do not overwrite each other.
+    named = client.get(f"{API}/export?only=unavailable", headers=head).headers["content-disposition"]
+    assert "not available" in named.lower()
+    assert client.get(f"{API}/export?only=nonsense", headers=head).status_code == 422

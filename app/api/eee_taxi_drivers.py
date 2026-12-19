@@ -82,11 +82,23 @@ def photo(doc_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_d
 
 
 @router.get("/export")
-def export(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
-    """The whole driver master as an Excel file, every detail of every driver."""
-    content = build_master_workbook("Drivers", DRIVER_COLUMNS, [row.model_dump() for row in get_driver_rows(db)])
+def export(only: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """The driver master as an Excel file, every detail of every driver.
+
+    ``only``: "" everyone, "active" those working, "deactive" those who have left. The status is Truein's.
+    """
+    rows = [row.model_dump() for row in get_driver_rows(db)]
+    working = lambda row: (row.get("status") or "").strip().lower() == "active"   # noqa: E731
+    if only == "active":
+        rows = [row for row in rows if working(row)]
+    elif only == "deactive":
+        rows = [row for row in rows if not working(row)]
+    elif only:
+        raise HTTPException(422, "Download which drivers: leave it out for everyone, or ask for 'active' or 'deactive'.")
+    name = {"active": "Driver active", "deactive": "Driver deactive"}.get(only, "Driver")
+    content = build_master_workbook("Drivers", DRIVER_COLUMNS, rows)
     return Response(content, media_type=XLSX_MEDIA_TYPE,
-                    headers={"Content-Disposition": f'attachment; filename="{download_name("Driver")}"'})
+                    headers={"Content-Disposition": f'attachment; filename="{download_name(name)}"'})
 
 
 @router.post("/sync")

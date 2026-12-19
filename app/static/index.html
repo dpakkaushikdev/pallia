@@ -2756,7 +2756,9 @@
                 <button type="button" role="menuitem" onclick="pgMenu('vmMenu'); vmRefresh()">Refresh live status</button>
                 <button type="button" role="menuitem" id="vmDispatchers" onclick="pgMenu('vmMenu'); vmDispatchersOpen()">Dispatchers…</button>
                 <button type="button" role="menuitem" id="vmImportBtn" onclick="pgMenu('vmMenu'); $('#vmCsv').click()">Import vehicle CSV</button>
-                <button type="button" role="menuitem" id="vmDownload" onclick="pgMenu('vmMenu'); mstDownload('vehicles', this, vmMessage)">Download Excel</button>
+                <button type="button" role="menuitem" id="vmDownload" onclick="pgMenu('vmMenu'); mstDownload('vehicles', this, vmMessage)">Download Excel &mdash; every cab</button>
+                <button type="button" role="menuitem" onclick="pgMenu('vmMenu'); mstDownload('vehicles', this, vmMessage, 'available')">Download Excel &mdash; available only</button>
+                <button type="button" role="menuitem" onclick="pgMenu('vmMenu'); mstDownload('vehicles', this, vmMessage, 'unavailable')">Download Excel &mdash; not available only</button>
               </div>
             </div>
           </div>
@@ -2782,6 +2784,8 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn secondary sm hidden" id="dmSync" onclick="dmSync()" title="The list is also refreshed by itself when this page or the MIS is opened and the last check is more than 30 minutes old">Sync from Truein now</button>
             <button class="btn secondary sm" id="dmDownload" onclick="mstDownload('drivers', this, dmMessage)" title="Every driver in the master, with all their details">Download Excel</button>
+            <button class="btn secondary sm" onclick="mstDownload('drivers', this, dmMessage, 'active')" title="The drivers working now, with all their details">Active only</button>
+            <button class="btn secondary sm" onclick="mstDownload('drivers', this, dmMessage, 'deactive')" title="The drivers who have left, with all their details">Deactive only</button>
             <button class="btn sm" id="dmEdit" onclick="dmStartEdit()">Edit drivers</button>
             <button class="btn secondary sm hidden" id="dmAdd" onclick="dmAddRow()">Add driver</button>
             <button class="btn secondary sm hidden" id="dmCancel" onclick="dmCancel()">Cancel</button>
@@ -6568,10 +6572,13 @@ function mstExpiry(rows, key) {
   return found;
 }
 // Saves the master as it is stored (not edits still unsaved, so the button is hidden while editing).
-async function mstDownload(master, button, message) {
+// master: "vehicles" or "drivers"; only: "" every row, or which ones (available / unavailable,
+// active / deactive). The file is named for what is in it.
+async function mstDownload(master, button, message, only = "") {
   button.disabled = true;
   try {
-    const resp = await fetch(`/api/eee-taxi/${master}/export`, { headers: { Authorization: `Bearer ${authToken}` } });
+    const where = `/api/eee-taxi/${master}/export${only ? `?only=${encodeURIComponent(only)}` : ""}`;
+    const resp = await fetch(where, { headers: { Authorization: `Bearer ${authToken}` } });
     if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || resp.statusText);
     const url = URL.createObjectURL(await resp.blob());
     const link = document.createElement("a");

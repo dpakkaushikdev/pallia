@@ -181,7 +181,9 @@ function dhRender() {
   const rows = pgRender({
     name: "dh", columns: DH_COLUMNS, body: "#dhBody", table: "#dhRows", list: "#dhList",
     rows: dhShown, key: row => row.truein_id, empty: "No driver fits.",
-    acts: () => '<button type="button" class="btn secondary xs">Open</button>',
+    // The row says what this user may do: Edit with the right, else Open to read the file. No Delete
+    // here — the file is the driver's, who comes from Truein; one document is removed inside it.
+    acts: () => `<button type="button" class="btn secondary xs">${eeeCan(DH_PAGE, "e") ? "Edit" : "Open"}</button>`,
   });
   $("#dhCount").textContent = `${rows.length} of ${scope.length} drivers`;
   if (_dh.show !== "all") $("#dhClear").hidden = false;
