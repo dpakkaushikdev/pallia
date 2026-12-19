@@ -609,7 +609,7 @@
     .pg-sub {display:block;margin-top:3px;font-size:12.5px;color:var(--muted);}
     .pg-sub:empty {display:none;}
     .pg-tabs {margin:10px 0 0;}
-    .pg-acts {display:flex;align-items:center;gap:8px;flex:none;padding-top:2px;}
+    .pg-acts {display:flex;align-items:center;gap:8px;flex:none;padding-top:2px;flex-wrap:wrap;justify-content:flex-end;}
     .pg-acts .btn {height:38px;}
     /* A labelled box in the header (a month, a day) reads on one line and stands the same height as the
        button beside it, instead of the label sitting above and pushing the box down. */
@@ -1376,6 +1376,11 @@
     .dy-eph.fair {background:var(--warn-bg);color:var(--warn);}
     .dy-eph.poor {background:var(--err-bg);color:var(--err);}
     .dy-filters {align-items:center;}
+    /* A group a line: Client, Model and Team each keep their own row, however many chips they have. */
+    #drPicks {display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;align-items:center;}
+    #drPicks > .pg-chips {margin:0;}
+    #drPicks > button {grid-column:2;justify-self:start;}
+    @media (max-width:720px) {#drPicks {grid-template-columns:minmax(0,1fr);} #drPicks > button {grid-column:1;}}
     .dy-label {font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);}
     .dy-filters .mis-chip.on, #pane-eee-day .hr-chips .mis-chip.on {background:var(--accent);border-color:var(--accent);color:#fff;}
     .dy-grid {display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;margin-bottom:14px;}
@@ -1954,7 +1959,8 @@
             <div class="seg pg-tabs" id="drTabs"></div>
           </div>
           <div class="pg-acts">
-            <label>Month<input type="month" id="drMonth" /></label>
+            <label>From<input type="date" id="drFrom" onchange="drDatesTyped()" /></label>
+            <label>To<input type="date" id="drTo" onchange="drDatesTyped()" /></label>
             <button type="button" class="btn" id="drGet" onclick="drLoad()">Get data</button>
             <button type="button" class="pg-ic" onclick="pgHelp('drHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
             <div class="pg-menu" id="drMenu">
@@ -1970,8 +1976,23 @@
           Uber and Rapido rows for the month, and <b>Corporate</b> is every other trip, by the driver on it. Hours are
           the platforms' hours online plus pick-up to drop of the corporate trips; <b>EPH</b> is revenue over those
           hours. Hired cabs are left out, because their driver is not ours. <b>Overview</b> is the month at a glance;
-          <b>Data</b> is the ops team's own sheet, one row a driver a day, and Download Excel sends exactly that.</div>
+          <b>Data</b> is the ops team's own sheet, one row a driver a day, and Download Excel sends exactly
+          what is on screen, narrowed the same way. The <b>period chips</b> fetch at once; typing a <b>From</b> and
+          <b>To</b> needs <b>Get data</b>. <b>Client</b>, <b>Model</b> and <b>Team</b> then narrow what was fetched
+          without asking again: picking a client shows that client's money alone, so Uber and Rapido fall to zero
+          unless they are picked too. <b>Model</b> is the cab's make in the vehicle master; a hired cab (BYD, MGZS)
+          has none here, as a hired trip is left out.</div>
         <div id="drMessage" role="alert"></div>
+
+        <div class="pg-filters dy-days">
+          <div class="pg-chips" id="drDays" role="group" aria-label="Quick periods"></div>
+        </div>
+        <div class="pg-filters dy-filters" id="drPicks">
+          <span class="dy-label">Client</span><div class="pg-chips" id="drClients"></div>
+          <span class="dy-label">Model</span><div class="pg-chips" id="drModels"></div>
+          <span class="dy-label">Team</span><div class="pg-chips" id="drTeams"></div>
+          <button type="button" class="mis-chip" id="drClearPicks" onclick="drClearPicks()" hidden>Clear filters</button>
+        </div>
 
         <div id="drOverview">
           <div class="pg-stats" id="drSums"></div>
@@ -1984,14 +2005,14 @@
             </section>
             <section class="card dash-card">
               <h3>Where the money came from</h3>
-              <p class="dash-sub">The month's revenue by stream</p>
+              <p class="dash-sub">The period's revenue by stream</p>
               <div id="drStreams"></div>
             </section>
           </div>
           <div class="dash-main">
             <section class="card dash-card">
               <h3>Who earned what <a href="#" onclick="event.preventDefault(); pgTab('dr', 'data')">All drivers &rsaquo;</a></h3>
-              <p class="dash-sub">The month's best earners, by total revenue</p>
+              <p class="dash-sub">The best earners of the period, by total revenue</p>
               <div class="dash-scroll">
                 <table class="dash-table" id="drTopTable"></table>
               </div>
@@ -2008,7 +2029,7 @@
           <div class="pg-filters">
             <label class="pg-pick">Show<select id="drView" onchange="drRender()">
               <option value="day">Day by day (as the revenue workbook)</option>
-              <option value="driver">Month total for each driver</option>
+              <option value="driver">The period's total for each driver</option>
             </select></label>
             <input type="search" class="pg-search" id="drSearch" placeholder="Search driver, Driver Code, phone or date" oninput="drRender()" aria-label="Search driver, Driver Code, phone or date" />
             <span class="pg-count" id="drCount"></span>

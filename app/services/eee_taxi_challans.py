@@ -155,6 +155,8 @@ class Masters:
 
     def __init__(self, drivers: list[DriverRow], vehicles: list[VehicleRow]):
         self.plates = {normalize_vehicle_no(vehicle.vehicle_no) for vehicle in vehicles}
+        # The make of each cab, for a report that groups by the model of car (Driver Revenue).
+        self.makes = {normalize_vehicle_no(vehicle.vehicle_no): (vehicle.make or '').strip() for vehicle in vehicles}
         self.by_id = {id_key(driver.truein_id): driver for driver in drivers if id_key(driver.truein_id)}
         self.by_name: dict[str, list[DriverRow]] = defaultdict(list)
         self.by_phone: dict[str, list[DriverRow]] = defaultdict(list)

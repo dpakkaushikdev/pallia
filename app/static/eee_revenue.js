@@ -3,7 +3,8 @@
 // Uses $, api, authToken from index.html and hrEsc, hrMoney, hrToday, hrDayText from the salary script.
 
 const UE_API = "/api/eee-taxi/revenue";
-const _dr = { report: null, started: false };
+const _dr = { report: null, started: false, period: "month",
+              clients: new Set(), models: new Set(), teams: new Set() };
 
 function ueLoader(pane) {   // the same waiting cab as the other pages, copied without its ids
   const box = $(`${pane} .mis-tablebox`) || $(`${pane} .pg-body`), source = $("#chPane .mis-loader");
@@ -15,6 +16,9 @@ function ueLoader(pane) {   // the same waiting cab as the other pages, copied w
 
 function ueNum(value, digits = 2) { return Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: digits }); }
 function ueMonthText(month) { return hrDayText(month + "-01").replace(/^1 /, ""); }
+function drShiftDay(iso, days) { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); }
+function drMonthStart(iso) { return `${iso.slice(0, 7)}-01`; }
+function drMonthEnd(iso) { return drShiftDay(drMonthStart(drShiftDay(drMonthStart(iso), 32)), -1); }
 
 // ---- Driver Revenue: the month's report ----
 
@@ -22,12 +26,23 @@ const DR_TEXT = ["date", "driver_name", "driver_phone", "driver_code", "updated_
 const DR_EMPTY = ["bench", "ot", "bench_hour", "truein_hours", "ot_after"];
 const DR_RATES = ["earnings_per_hour", "trips_per_hour", "confirmation_rate", "cancellation_rate", "eph"];   // not added up over days
 
+// The fixed periods (the user, 19 Dec 2026: "today, yesterday, This Month, Last Month fixed filter over
+// that, Date range based filter"). A chip is a deliberate press, so it fetches at once; typing a From and To
+// by hand waits for Get data, as every other page does.
+const DR_PERIODS = [
+  ["today", "Today", () => [hrToday(), hrToday()]],
+  ["yesterday", "Yesterday", () => [drShiftDay(hrToday(), -1), drShiftDay(hrToday(), -1)]],
+  ["month", "This month", () => [drMonthStart(hrToday()), hrToday()]],
+  ["last", "Last month", () => { const back = drShiftDay(drMonthStart(hrToday()), -1); return [drMonthStart(back), back]; }],
+];
+
 function drInit() {
   if (_dr.started) return;
   _dr.started = true;
-  $("#drMonth").value = hrToday().slice(0, 7);
-  $("#drMonth").max = hrToday().slice(0, 7);
-  // Overview is the month at a glance; Data is the ops team's own sheet, which the Excel copies.
+  $("#drFrom").max = hrToday();
+  $("#drTo").max = hrToday();
+  drPeriod("month", false);
+  // Overview is the period at a glance; Data is the ops team's own sheet, which the Excel copies.
   pgTabs({ key: "dr", nav: "#drTabs", start: "overview",
            views: { overview: "#drOverview", data: "#drData" },
            labels: { overview: "Overview", data: "Data" } });
@@ -35,19 +50,141 @@ function drInit() {
   drLoad();
 }
 
+function drPeriod(key, load = true) {
+  const found = DR_PERIODS.find(one => one[0] === key);
+  if (!found) return;
+  const [from, to] = found[2]();
+  _dr.period = key;
+  $("#drFrom").value = from;
+  $("#drTo").value = to;
+  drDays();
+  if (load) drLoad();
+}
+function drDays() {
+  $("#drDays").innerHTML = DR_PERIODS.map(([key, label]) =>
+    `<button type="button" class="mis-chip${_dr.period === key ? " on" : ""}" onclick="drPeriod(this.dataset.k)" data-k="${key}">${hrEsc(label)}</button>`).join("");
+}
+// A date typed by hand is nobody's fixed period until Get data says what it is.
+function drDatesTyped() { _dr.period = ""; drDays(); }
+
 function drSay(text) { $("#drMessage").textContent = text || ""; }
 
+function drQuery() {
+  const parts = [`date_from=${$("#drFrom").value}`, `date_to=${$("#drTo").value}`];
+  for (const [kind, set] of [["clients", _dr.clients], ["models", _dr.models], ["teams", _dr.teams]]) {
+    for (const value of set) parts.push(`${kind}=${encodeURIComponent(value)}`);
+  }
+  return parts.join("&");
+}
+
+// Get data: the one request. The chips under it work on what it brings, so none of them fetches again.
 async function drLoad() {
-  const month = $("#drMonth").value;
-  if (!month) { drSay("Pick a month."); return; }
+  const from = $("#drFrom").value, to = $("#drTo").value;
+  if (!from || !to) { drSay("Give a From and a To date."); return; }
+  if (to < from) { drSay("To is before From."); return; }
   $("#drPane").classList.add("mis-loading");
+  $("#drGet").disabled = true;
   try {
-    _dr.report = await api(`${UE_API}/report?month=${month}`);
-    _dr.month = month;
+    _dr.report = await api(`${UE_API}/report?date_from=${from}&date_to=${to}`);
+    drDropGone();
+    drChips();
     drRender();
     drSay("");
   } catch (error) { drSay(error.message); }
-  finally { $("#drPane").classList.remove("mis-loading"); }
+  finally { $("#drPane").classList.remove("mis-loading"); $("#drGet").disabled = false; }
+}
+
+// ---- the chips: client, cab model and team, each a set, all worked out in the browser ----
+
+// A period of its own has its own clients: anything picked that this period has none of is dropped, or the
+// page would show nothing with no way to see why.
+function drDropGone() {
+  const has = kind => new Set(_dr.report.choices[kind].map(one => one[0]));
+  for (const [kind, set] of [["clients", _dr.clients], ["models", _dr.models], ["teams", _dr.teams]]) {
+    const there = has(kind);
+    for (const value of [...set]) if (!there.has(value)) set.delete(value);
+  }
+}
+function drModelName(model) { return model || "No cab of ours"; }
+function drChips() {
+  const choices = _dr.report.choices;
+  const chip = (set, kind, value, label, note) =>
+    `<button type="button" class="mis-chip${set.has(value) ? " on" : ""}" onclick="drPick('${kind}', this.dataset.v)"`
+    + ` data-v="${hrEsc(value)}" aria-pressed="${set.has(value)}">${hrEsc(label)}${note ? `<b>${hrEsc(note)}</b>` : ""}</button>`;
+  const all = (set, kind) => `<button type="button" class="mis-chip${set.size ? "" : " on"}" onclick="drPick('${kind}', '')">All</button>`;
+  $("#drClients").innerHTML = all(_dr.clients, "clients")
+    + choices.clients.map(([name, money]) => chip(_dr.clients, "clients", name, name || "No client", hrMoney(Math.round(money)))).join("");
+  $("#drModels").innerHTML = all(_dr.models, "models")
+    + choices.models.map(([name, money]) => chip(_dr.models, "models", name, drModelName(name), hrMoney(Math.round(money)))).join("");
+  $("#drTeams").innerHTML = all(_dr.teams, "teams")
+    + choices.teams.map(([name, drivers]) => chip(_dr.teams, "teams", name, name || "No team", String(drivers))).join("");
+  $("#drClearPicks").hidden = !(_dr.clients.size || _dr.models.size || _dr.teams.size);
+}
+function drPick(kind, value) {
+  const set = _dr[kind];
+  if (!value) set.clear(); else if (set.has(value)) set.delete(value); else set.add(value);
+  drChips();
+  drRender();
+}
+function drClearPicks() {
+  _dr.clients.clear(); _dr.models.clear(); _dr.teams.clear();
+  drChips();
+  drRender();
+}
+
+// The rows the chips let through, with only the picked clients' and models' money on them. This is the
+// server's own rule (_narrowed in eee_taxi_revenue_report.py); the keys it drops come with the report.
+function drNarrow(rows) {
+  const { clients, models, teams } = _dr, keys = _dr.report.narrow_keys;
+  if (!clients.size && !models.size && !teams.size) return rows;
+  const platforms = new Set(keys.platforms), out = [];
+  for (const row of rows) {
+    if (teams.size && !teams.has(row.team)) continue;
+    const kept = row.splits.filter(one => (!clients.size || clients.has(one[0])) && (!models.size || models.has(one[1])));
+    if (!kept.length) continue;
+    if (kept.length === row.splits.length) { out.push(row); continue; }
+    const names = new Set(kept.map(one => one[0])), corp = kept.filter(one => !platforms.has(one[0]));
+    const made = { ...row, splits: kept,
+      corporate_revenue: corp.reduce((total, one) => total + one[2], 0),
+      corporate_trips: corp.reduce((total, one) => total + one[3], 0),
+      corporate_hour: corp.reduce((total, one) => total + one[4], 0) };
+    if (!names.has(keys.uber_name)) for (const key of keys.uber) made[key] = 0;
+    if (!names.has(keys.rapido_name)) for (const key of keys.rapido) made[key] = 0;
+    made.total_hours = made.rapido_hours + made.hours_online + made.corporate_hour;
+    made.total_revenue = made.rapido_earning + made.uber_earning + made.corporate_revenue;
+    made.eph = made.total_hours ? made.total_revenue / made.total_hours : 0;
+    out.push(made);
+  }
+  return out;
+}
+
+// The totals of whatever is shown, in the shape the server sends for the whole period.
+function drTotals(rows) {
+  const sum = key => rows.reduce((total, row) => total + (row[key] || 0), 0);
+  const days = { uber: new Set(), rapido: new Set() };
+  for (const row of rows) {
+    if (row.uber_earning) days.uber.add(row.date);
+    if (row.rapido_earning) days.rapido.add(row.date);
+  }
+  const totals = { rapido_earning: sum("rapido_earning"), uber_earning: sum("uber_earning"),
+                   corporate_revenue: sum("corporate_revenue"), total_revenue: sum("total_revenue"),
+                   total_hours: sum("total_hours"), corporate_trips: sum("corporate_trips") };
+  return { ...totals, eph: totals.total_hours ? totals.total_revenue / totals.total_hours : 0,
+           drivers: new Set(rows.map(row => row.driver_key)).size,
+           uber_days: days.uber.size, rapido_days: days.rapido.size,
+           no_code: rows.filter(row => !row.driver_code).length };
+}
+
+// "December 2026", "1 Dec - 19 Dec 2026", or the chip's own word when one is on.
+function drPeriodText() {
+  const report = _dr.report;
+  if (!report) return "";
+  const chip = DR_PERIODS.find(one => one[0] === _dr.period);
+  if (chip && ["today", "yesterday"].includes(chip[0])) return chip[1];
+  if (report.from === report.to) return hrDayText(report.from);
+  if (report.from === drMonthStart(report.from)
+      && (report.to === drMonthEnd(report.from) || report.to === hrToday())) return ueMonthText(report.from.slice(0, 7));
+  return `${hrDayText(report.from)} - ${hrDayText(report.to)}`;
 }
 
 // A driver's month: the days added up; a rate is worked out again from the month's own totals.
@@ -75,25 +212,36 @@ function drCell(row, key) {
   return `<td class="num${key === "total_revenue" ? " dr-strong" : ""}">${value ? ueNum(value) : '<span class="ch-no">0</span>'}</td>`;
 }
 
+function drPicked() { return _dr.clients.size || _dr.models.size || _dr.teams.size; }
+function drPickedText() {
+  const parts = [];
+  for (const [label, set, name] of [["Client", _dr.clients, one => one || "No client"],
+                                    ["Model", _dr.models, drModelName], ["Team", _dr.teams, one => one || "No team"]]) {
+    if (set.size) parts.push(`${label}: ${[...set].map(name).join(", ")}`);
+  }
+  return parts.join(" · ");
+}
+
 function drRender() {
-  const report = _dr.report, totals = report.totals, byDriver = $("#drView").value === "driver";
+  const report = _dr.report;
+  if (!report) return;
+  // The chips narrow here, once; the cards, the chart, the sheet and the Excel all read the same rows.
+  const kept = drNarrow(report.rows), totals = drTotals(kept);
+  const byDriver = $("#drView").value === "driver";
   const q = $("#drSearch").value.trim().toLowerCase();
-  const all = byDriver ? drByDriver(report.rows) : report.rows;
+  const all = byDriver ? drByDriver(kept) : kept;
   const rows = all.filter(row => !q || [row.driver_name, row.driver_code, row.driver_phone, row.date].some(text => String(text).toLowerCase().includes(q)));
-  // The cards add up the rows the search shows, so a driver searched for has his own totals.
-  const sum = key => rows.reduce((total, row) => total + (row[key] || 0), 0);
-  const shown = { total_revenue: sum("total_revenue"), corporate_revenue: sum("corporate_revenue"), uber_earning: sum("uber_earning"),
-                  rapido_earning: sum("rapido_earning"), total_hours: sum("total_hours") };
-  const eph = shown.total_hours ? shown.total_revenue / shown.total_hours : 0;
-  drOverview();
-  const notes = [`${totals.drivers} drivers. Uber data for ${totals.uber_days} days and Rapido for ${totals.rapido_days} days of ${ueMonthText(_dr.month)}.`];
+  drOverview(kept, totals);
+  const notes = [`${totals.drivers} drivers. Uber data for ${totals.uber_days} days and Rapido for ${totals.rapido_days} days of ${drPeriodText()}.`];
+  if (drPicked()) notes.push(`Narrowed to ${drPickedText()}; a client picked shows that client's money alone.`);
   if (report.hired_left_out.trips) notes.push(`${report.hired_left_out.trips} hired-cab trips (${hrMoney(Math.round(report.hired_left_out.fare))}) are left out: their driver is not ours.`);
   if (totals.no_code) notes.push(`${totals.no_code} rows have no Driver Code: the driver is not in the driver master.`);
   $("#drAbout").textContent = notes.join(" ");
   $("#drCount").textContent = `${rows.length} of ${all.length} rows`;
   $("#drHead").innerHTML = "<tr>" + report.columns.map(([key, label]) => `<th class="${DR_TEXT.includes(key) ? "" : "num"}">${hrEsc(byDriver && key === "date" ? "Days" : label)}</th>`).join("") + "</tr>";
   $("#drRows").innerHTML = rows.slice(0, 2500).map(row => `<tr>${report.columns.map(([key]) => drCell(row, key)).join("")}</tr>`).join("")
-    || `<tr><td colspan="${report.columns.length}" class="hr-empty">${all.length ? "Nothing matches the search." : "No trips or earnings for this month."}</td></tr>`;
+    || `<tr><td colspan="${report.columns.length}" class="hr-empty">${all.length ? "Nothing matches the search."
+       : drPicked() ? "Nothing matches these chips." : "No trips or earnings in this period."}</td></tr>`;
 }
 
 // ---- Overview: the month at a glance (the user, 19 Dec 2026: "Make complete dashboard") ----
@@ -102,16 +250,15 @@ const DR_LOW_EPH = 200;      // the Day report's own red line for earnings an ho
 const DR_TOP = 10;
 
 // Everything here is worked out from the report already fetched: the dashboard costs no second request.
-function drOverview() {
-  const report = _dr.report, rows = report.rows, totals = report.totals;
+function drOverview(rows, totals) {
   const drivers = drByDriver(rows);
   const ran = drivers.filter(driver => driver.total_revenue > 0);
   const eph = totals.total_hours ? totals.total_revenue / totals.total_hours : 0;
-  const share = part => (totals.total_revenue ? `${Math.round((part / totals.total_revenue) * 100)}% of the month` : "");
+  const share = part => (totals.total_revenue ? `${Math.round((part / totals.total_revenue) * 100)}% of the period` : "");
 
   pgCards("#drSums", [
     { key: "revenue", tone: "lead", label: "Total revenue", value: hrMoney(Math.round(totals.total_revenue)),
-      note: `${ueMonthText(_dr.month)} · ${ran.length} drivers earned` },
+      note: `${drPeriodText()} · ${ran.length} drivers earned` },
     { key: "corp", label: "Corporate", value: hrMoney(Math.round(totals.corporate_revenue)),
       note: `${share(totals.corporate_revenue)} · ${ueNum(totals.corporate_trips, 0)} trips` },
     { key: "uber", label: "Uber", value: hrMoney(Math.round(totals.uber_earning)), note: share(totals.uber_earning) },
@@ -132,8 +279,9 @@ function drOverview() {
 
   drTop(ran);
   drWatch(drivers, ran);
-  $("#drSub").textContent = `${ueMonthText(_dr.month)} · ${hrMoney(Math.round(totals.total_revenue))} · `
-    + `${ran.length} of ${totals.drivers} drivers earned · ${hrMoney(Math.round(eph))} an hour`;
+  $("#drSub").textContent = `${drPeriodText()} · ${hrMoney(Math.round(totals.total_revenue))} · `
+    + `${ran.length} of ${totals.drivers} drivers earned · ${hrMoney(Math.round(eph))} an hour`
+    + (drPicked() ? ` · ${drPickedText()}` : "");
 }
 
 // Day by day: a bar a day of the month so far, so a quiet day is a gap and not a missing bar.
@@ -146,7 +294,7 @@ function drChart(rows) {
     const iso = when.toISOString().slice(0, 10);
     days.push([iso, Math.round(byDay.get(iso) || 0)]);
   }
-  if (!days.length) { $("#drBars").innerHTML = ""; $("#drChartFoot").textContent = "No day in this month yet."; return; }
+  if (!days.length) { $("#drBars").innerHTML = ""; $("#drChartFoot").textContent = "No day in this period yet."; return; }
   const top = Math.max(...days.map(one => one[1]), 1);
   const best = days.reduce((high, one) => (one[1] > high[1] ? one : high), days[0]);
   const earning = days.filter(one => one[1] > 0);
@@ -167,7 +315,7 @@ function drTop(ran) {
           <td class="r">${driver.days}</td><td class="r">${hrEsc(hrMoney(Math.round(driver.total_revenue)))}</td>
           <td class="r">${ueNum(driver.total_hours, 0)}</td>
           <td class="r${driver.eph < DR_LOW_EPH ? " dr-low" : ""}">${hrEsc(hrMoney(Math.round(driver.eph)))}</td></tr>`).join("")}</tbody>`
-    : '<tbody><tr><td class="hr-empty">Nobody earned this month yet.</td></tr></tbody>';
+    : '<tbody><tr><td class="hr-empty">Nobody earned in this period yet.</td></tr></tbody>';
 }
 
 // Drivers to look at: who is earning least for the hours they are out, and who is out with nothing to show.
@@ -181,11 +329,11 @@ function drWatch(drivers, ran) {
     ...idle.slice(0, 4).map(driver => ({ tone: "red", t: driver.driver_name, s: `${ueNum(driver.total_hours, 0)} hours, nothing earned`, n: "–" })),
   ];
   $("#drWatchSub").textContent = rows.length
-    ? `Under ${hrMoney(DR_LOW_EPH)} an hour, with 8 hours or more in the month`
+    ? `Under ${hrMoney(DR_LOW_EPH)} an hour, with 8 hours or more in the period`
     : `Nobody is under ${hrMoney(DR_LOW_EPH)} an hour`;
   $("#drWatch").innerHTML = rows.length
     ? rows.map(one => `<div class="dash-row ${one.tone}"><i></i><span class="t">${hrEsc(one.t)}<small>${hrEsc(one.s)}</small></span><b>${hrEsc(one.n)}</b></div>`).join("")
-    : '<p class="dash-none">Every driver with hours this month is over the line.</p>';
+    : '<p class="dash-none">Every driver with hours in this period is over the line.</p>';
 }
 
 async function drDownload(button) {
@@ -193,14 +341,14 @@ async function drDownload(button) {
   button.disabled = true;
   drSay("");
   try {
-    const resp = await fetch(`${UE_API}/report/export?month=${_dr.month}`, { headers: { Authorization: `Bearer ${authToken}` } });
+    const resp = await fetch(`${UE_API}/report/export?${drQuery()}`, { headers: { Authorization: `Bearer ${authToken}` } });
     if (!resp.ok) {
       const body = await resp.json().catch(() => ({}));
       throw new Error(body.detail || "The Excel could not be made.");
     }
     const link = document.createElement("a");
     link.href = URL.createObjectURL(await resp.blob());
-    link.download = `Driver_Revenue_${_dr.month}.xlsx`;
+    link.download = `Driver_Revenue_${_dr.report.from}_${_dr.report.to}.xlsx`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 4000);
   } catch (error) { drSay(error.message); }

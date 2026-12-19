@@ -522,3 +522,150 @@ def test_a_row_the_mis_cannot_take_is_named_with_its_reason_and_the_rest_still_g
     assert _upload(client, headers, content=content).json()["added"] == 2       # and adding them really works
     rows = client.get(MIS, headers=headers, params={"company_name": "Uber"}).json()["trips"]
     assert "SACHIN KUMAR" not in {row["driver_name"] for row in rows}
+
+
+# ── The period and the chips (the user, 19 Dec 2026) ─────────────────────────
+
+def _corp(number, driver_id, fare, company, day="2026-11-02", **more):
+    """A corporate trip of a named client: _trip puts all it is given into the trip's data."""
+    trip = _trip(number, driver_id, fare, day=day, **more)
+    trip.company_name = company
+    return trip
+
+
+def _fleet(db, cabs):
+    db.query(EeeTaxiVehicleMaster).delete()
+    db.add(EeeTaxiVehicleMaster(id=1, rows=[{"vehicle_no": plate, "make": make} for plate, make in cabs]))
+
+
+def _picked(client, headers, **more):
+    """The report for 2 to 3 November, narrowed as the page's chips would be."""
+    return client.get(f"{API}/report", headers=headers,
+                      params={"date_from": "2026-11-02", "date_to": "2026-11-03", **more}).json()
+
+
+def _ready(client, headers):
+    """One Uber day, one Rapido day and four corporate trips over two cabs and two clients."""
+    _upload(client, headers)
+    client.post(MIS, json=_rapido(), headers=headers)
+    with SessionLocal() as db:
+        _fleet(db, [("HR55ZZ0001", "TIGOR-EV"), ("HR55ZZ0002", "CITREON -EC3")])
+        db.add_all([
+            _corp(11, "EEED/VK/9001", "1000", "MMT", pickup_time="09:00", drop_time="11:00", cab_no="HR55ZZ0001"),
+            _corp(12, "EEED/VK/9001", "400", "PWC", pickup_time="12:00", drop_time="13:00", cab_no="HR55ZZ0002"),
+            _corp(13, "EEED/VK/9002", "600", "MMT", day="2026-11-03", pickup_time="08:00", drop_time="09:00",
+                  cab_no="HR55ZZ0002"),
+            _corp(14, "EEED/VK/9002", "250", "MMT", day="2026-11-03", pickup_time="10:00", drop_time="11:00",
+                  cab_no="HR99ZZ9999"),       # a plate the master does not have: no model of ours
+        ])
+        db.commit()
+
+
+def test_the_report_takes_a_date_range_as_well_as_a_month(client):
+    headers = _headers(client)
+    _ready(client, headers)
+
+    whole = client.get(f"{API}/report?month=2026-11", headers=headers).json()
+    ranged = _picked(client, headers)
+    assert (ranged["from"], ranged["to"]) == ("2026-11-02", "2026-11-03")
+    assert ranged["totals"]["total_revenue"] == whole["totals"]["total_revenue"]   # the month has nothing else
+
+    one_day = client.get(f"{API}/report", headers=headers,
+                         params={"date_from": "2026-11-03", "date_to": "2026-11-03"}).json()
+    assert {row["date"] for row in one_day["rows"]} == {"2026-11-03"}
+    assert one_day["totals"]["corporate_revenue"] == 850      # the two trips of the 3rd
+
+    assert client.get(f"{API}/report", headers=headers,
+                      params={"date_from": "2026-11-03", "date_to": "2026-11-02"}).status_code == 400
+    assert client.get(f"{API}/report", headers=headers, params={"date_from": "2026-11-02"}).status_code == 400
+    assert client.get(f"{API}/report", headers=headers,
+                      params={"date_from": "2020-01-01", "date_to": "2026-11-02"}).status_code == 400
+    assert client.get(f"{API}/report", headers=headers).status_code == 400
+
+
+def test_a_client_picked_shows_that_clients_money_alone(client):
+    """The user, 19 Dec 2026: picking a client narrows the figures, so Uber and Rapido fall to zero."""
+    headers = _headers(client)
+    _ready(client, headers)
+
+    everything = _picked(client, headers)
+    assert {name for name, _money, _trips in everything["choices"]["clients"]} == {"MMT", "PWC", "Uber", "Rapido"}
+
+    pwc = _picked(client, headers, clients="PWC")
+    assert pwc["picked"]["clients"] == ["PWC"]
+    assert (pwc["totals"]["corporate_revenue"], pwc["totals"]["uber_earning"], pwc["totals"]["rapido_earning"]) == (400, 0, 0)
+    assert pwc["totals"]["total_revenue"] == 400 and pwc["totals"]["corporate_trips"] == 1
+    assert [row["driver_name"] for row in pwc["rows"]] == ["TEST DRIVER"]
+    kept = pwc["rows"][0]
+    assert (kept["hours_online"], kept["trips_taken"], kept["cash_collected"]) == (0, 0, 0)   # the Uber columns go with Uber
+    assert kept["corporate_hour"] == 1 and kept["eph"] == 400
+
+    both = _picked(client, headers, clients=["PWC", "Uber"])
+    assert both["totals"]["uber_earning"] == 1065.8 and both["totals"]["corporate_revenue"] == 400
+
+
+def test_a_cab_model_is_the_makes_of_the_vehicle_master(client):
+    """The user, 19 Dec 2026: "Master just have two Tigor and Citeron"; BYD and MGZS are hired cabs, and a
+    hired trip is left out of this report, so a plate the master does not hold has no model here."""
+    headers = _headers(client)
+    _ready(client, headers)
+
+    choices = _picked(client, headers)["choices"]["models"]
+    assert {name for name, _money, _trips in choices} == {"TIGOR-EV", "CITREON -EC3", ""}
+
+    # The Rapido day was driven in the Tigor too, so picking that model keeps its earnings with the trip's.
+    tigor = _picked(client, headers, models="TIGOR-EV")
+    assert (tigor["totals"]["corporate_revenue"], tigor["totals"]["rapido_earning"]) == (1000, 937)
+    assert tigor["totals"]["uber_earning"] == 0          # the Uber day names no cab
+    citroen = _picked(client, headers, models="CITREON -EC3")
+    assert citroen["totals"]["corporate_revenue"] == 1000      # 400 on the 2nd and 600 on the 3rd
+    assert {row["driver_name"] for row in citroen["rows"]} == {"TEST DRIVER", "SECOND DRIVER"}
+
+    # A client and a model together are both asked of the same trip.
+    assert _picked(client, headers, clients="PWC", models="TIGOR-EV")["rows"] == []
+
+
+def test_a_team_is_the_drivers_department_in_truein(client):
+    headers = _headers(client)
+    with SessionLocal() as db:
+        db.query(EeeTaxiDriverMaster).delete()
+        db.add(EeeTaxiDriverMaster(id=1, rows=[
+            {**DRIVERS[0].model_dump(), "department": "ETS"},
+            {**DRIVERS[1].model_dump(), "department": "ADHOC"},
+        ]))
+        db.commit()
+    _ready(client, headers)
+
+    assert {name for name, _drivers in _picked(client, headers)["choices"]["teams"]} >= {"ETS", "ADHOC"}
+    ets = _picked(client, headers, teams="ETS")
+    assert {row["driver_name"] for row in ets["rows"]} == {"TEST DRIVER"}
+    assert ets["totals"]["corporate_revenue"] == 1400          # his two trips, both clients
+
+
+def test_the_excel_follows_the_chips_and_says_so(client):
+    headers = _headers(client)
+    _ready(client, headers)
+
+    got = client.get(f"{API}/report/export", headers=headers,
+                     params={"date_from": "2026-11-02", "date_to": "2026-11-03", "clients": "PWC"})
+    assert got.status_code == 200
+    assert "Driver_Revenue_2026-11-02_2026-11-03.xlsx" in got.headers["content-disposition"]
+    whole = client.get(f"{API}/report/export", headers=headers, params={"month": "2026-11"})
+    assert "Driver_Revenue_Nov-26.xlsx" in whole.headers["content-disposition"]     # a whole month keeps its name
+    book = load_workbook(io.BytesIO(got.content))
+    page = book[book.sheetnames[0]]
+    assert page.max_row == 2                                   # the heading and the one driver left
+    about = " ".join(str(row[0].value) for row in book["About"].iter_rows())
+    assert "Clients: PWC" in about
+
+
+def test_the_page_is_told_which_columns_go_with_a_platform(client):
+    """The page narrows in the browser; it must drop exactly the columns the server would."""
+    headers = _headers(client)
+    _ready(client, headers)
+    keys = _picked(client, headers)["narrow_keys"]
+    assert keys["uber_name"] == "Uber" and keys["rapido_name"] == "Rapido"
+    assert set(keys["platforms"]) == {"Uber", "Rapido"}
+    assert "uber_earning" in keys["uber"] and "hours_online" in keys["uber"] and "cash_collected" in keys["uber"]
+    assert keys["rapido"] == ["rapido_earning", "rapido_hours"]
+    assert "corporate_revenue" not in keys["uber"]

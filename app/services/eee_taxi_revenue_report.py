@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiMisTrip as Trip
 from app.services.eee_taxi_challans import Masters, _digits
+from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.services.eee_taxi_earnings import PLATFORM_NAMES, RAPIDO, UBER, UBER_DETAILS, driver_key, number, place
 from app.services.eee_taxi_mis import id_key, trip_duration
 from app.services.eee_taxi_mis_platforms import CASH, MIS_CASH, hours_number
@@ -36,15 +37,32 @@ REPORT_COLUMNS = (
     ("updated_by", "Updated By"),
 )
 EMPTY_KEYS = ("bench", "ot", "bench_hour", "truein_hours", "ot_after")
+# The columns that belong to the Uber day alone, so they go when Uber is filtered out.
+UBER_KEYS = ("uber_earning", "hours_online", "trips_taken", CASH) + tuple(key for key, _ in UBER_DETAILS if key != CASH)
+RAPIDO_KEYS = ("rapido_earning", "rapido_hours")
+CORP_KEYS = ("corporate_revenue", "corporate_trips", "corporate_hour")
+NO_MODEL = ""          # a trip with no cab of ours: Uber and Rapido days, and a plate not in the master
 NUMBER_KEYS = tuple(key for key, _ in REPORT_COLUMNS[4:19]) + ("total_hours", "total_revenue", "eph")
 NOT_NAMED = "Driver not named"
 MAX_TRIP_HOURS = 7 * 24   # a longer pick-up to drop is a mistyped date, not a duty
 
 
-def _blank(day: date, key: str, name: str, phone: str, code: str) -> dict:
+def _blank(day: date, key: str, name: str, phone: str, code: str, team: str) -> dict:
     row = {key_: 0 for key_ in NUMBER_KEYS}
+    # splits: one [client, cab model, revenue, trips, hours] a pair, so the page can narrow by either without
+    # asking again. team is the driver's department in Truein, as the Day report names it.
     return {**row, **{key_: None for key_ in EMPTY_KEYS}, "date": day.isoformat(), "driver_key": key, "driver_name": name,
-            "driver_phone": phone, "driver_code": code, "updated_by": ""}
+            "driver_phone": phone, "driver_code": code, "team": team, "splits": [], "updated_by": ""}
+
+
+def _split(row: dict, client: str, model: str, revenue: float, trips: float, hours: float) -> None:
+    for one in row["splits"]:
+        if one[0] == client and one[1] == model:
+            one[2] += revenue
+            one[3] += trips
+            one[4] += hours
+            return
+    row["splits"].append([client, model, revenue, trips, hours])
 
 
 def _trip_hours(day: date, pickup: str, end_date: str, drop: str) -> float:
@@ -79,8 +97,15 @@ class _Rows:
         key, found_name, found_id = self.who(driver_id, name, phone)
         if (day, key) not in self.rows:
             master = self.masters.by_id.get(id_key(found_id))
-            self.rows[(day, key)] = _blank(day, key, found_name, _digits(master.mobile if master else phone), found_id)
+            self.rows[(day, key)] = _blank(day, key, found_name, _digits(master.mobile if master else phone), found_id,
+                                           (master.department if master else "").strip())
         return self.rows[(day, key)]
+
+    def model(self, cab_no: str) -> str:
+        """The cab's make in the vehicle master (TIGOR-EV, CITREON -EC3). A plate the master does not hold is a
+        hired cab or a typing slip and has no model here (the user, 19 Dec 2026: the master holds only Tigor and
+        Citroen; BYD and MGZS are hired on a client's ask, and a hired trip is left out of this report anyway)."""
+        return self.masters.makes.get(normalize_vehicle_no(cab_no or ""), NO_MODEL)
 
 
 def _add_platform_days(rows: _Rows, db: Session, start: date, end: date) -> None:
@@ -89,6 +114,8 @@ def _add_platform_days(rows: _Rows, db: Session, start: date, end: date) -> None
         data = trip.data or {}
         row = rows.row(trip.trip_date, data.get("driver_id", ""), data.get("driver_name", ""), data.get("driver_contact", ""))
         earned, hours = number(data.get("trip_fare")), hours_number(data.get("driver_hours"))
+        _split(row, trip.company_name.strip(), rows.model(data.get("cab_no", "")), earned,
+               number(data.get("no_of_trips")), hours)
         if trip.company_name == PLATFORM_NAMES[RAPIDO]:
             row["rapido_earning"] += earned
             row["rapido_hours"] += hours
@@ -109,18 +136,21 @@ def _add_platform_days(rows: _Rows, db: Session, start: date, end: date) -> None
 def _add_trips(rows: _Rows, db: Session, start: date, end: date) -> dict:
     """Adds the MIS trips that are not Uber or Rapido as Corporate; returns what was left out as hired."""
     hired = {"trips": 0, "fare": 0.0}
-    trips = db.query(Trip.trip_date, field("driver_id"), field("driver_name"), field("driver_contact"), field("trip_fare"),
-                     field("pickup_time"), field("trip_end_date"), field("drop_time"), field("hired")).filter(
+    trips = db.query(Trip.trip_date, Trip.company_name, field("driver_id"), field("driver_name"), field("driver_contact"),
+                     field("trip_fare"), field("pickup_time"), field("trip_end_date"), field("drop_time"), field("hired"),
+                     field("cab_no")).filter(
         Trip.trip_date >= start, Trip.trip_date <= end, Trip.company_name.notin_(PLATFORMS))
-    for day, driver_id, name, phone, fare, pickup, end_date, drop, is_hired in trips:
+    for day, company, driver_id, name, phone, fare, pickup, end_date, drop, is_hired, cab_no in trips:
         if is_hired.strip().lower() == "yes":
             hired["trips"] += 1
             hired["fare"] += number(fare)
             continue
         row = rows.row(day, driver_id, name, phone)
+        hours = _trip_hours(day, pickup, end_date, drop)
         row["corporate_revenue"] += number(fare)
         row["corporate_trips"] += 1
-        row["corporate_hour"] += _trip_hours(day, pickup, end_date, drop)
+        row["corporate_hour"] += hours
+        _split(row, (company or "").strip(), rows.model(cab_no), number(fare), 1, hours)
     return {"trips": hired["trips"], "fare": round(hired["fare"], 2)}
 
 
@@ -131,11 +161,58 @@ def _finished(row: dict) -> dict:
     return {key: round(value, 2) if key in NUMBER_KEYS else value for key, value in done.items()}
 
 
-def revenue_report(db: Session, start: date, end: date, masters: Masters) -> dict:
+PLATFORM_SET = {name.strip() for name in PLATFORMS}
+
+
+def _choices(rows: list[dict]) -> dict:
+    """What there is to pick, counted over the whole period so a chip does not vanish once it is on."""
+    clients: dict[str, list] = {}
+    models: dict[str, list] = {}
+    teams: dict[str, set] = {}
+    for row in rows:
+        for client, model, revenue, trips, _hours in row["splits"]:
+            for found, key in ((clients, client), (models, model)):
+                got = found.setdefault(key, [0.0, 0])
+                got[0] += revenue
+                got[1] += trips
+        teams.setdefault(row["team"], set()).add(row["driver_key"])
+    order = lambda found: sorted(([name, round(money, 2), round(trips, 2)] for name, (money, trips) in found.items()),
+                                 key=lambda one: -one[1])
+    return {"clients": order(clients), "models": order(models),
+            "teams": sorted(([name, len(keys)] for name, keys in teams.items()), key=lambda one: -one[1])}
+
+
+def _narrowed(row: dict, clients: set[str], models: set[str]) -> dict | None:
+    """The row with only the picked clients' and models' money on it, or None when nothing of it is left.
+    A column of the Uber day (hours online, trips taken, the rates) goes with its own split."""
+    kept = [one for one in row["splits"] if (not clients or one[0] in clients) and (not models or one[1] in models)]
+    if not kept:
+        return None
+    if len(kept) == len(row["splits"]):
+        return row
+    names = {one[0] for one in kept}
+    corporate = [one for one in kept if one[0] not in PLATFORM_SET]
+    narrowed = {**row, "splits": kept,
+                "corporate_revenue": sum(one[2] for one in corporate),
+                "corporate_trips": sum(one[3] for one in corporate),
+                "corporate_hour": sum(one[4] for one in corporate)}
+    for name, keys in ((PLATFORM_NAMES[UBER], UBER_KEYS), (PLATFORM_NAMES[RAPIDO], RAPIDO_KEYS)):
+        if name not in names:
+            narrowed.update({key: 0 for key in keys})
+    return narrowed
+
+
+def revenue_report(db: Session, start: date, end: date, masters: Masters, clients: set[str] | None = None,
+                   models: set[str] | None = None, teams: set[str] | None = None) -> dict:
     rows = _Rows(masters)
     _add_platform_days(rows, db, start, end)
     hired = _add_trips(rows, db, start, end)
     done = sorted((_finished(row) for row in rows.rows.values()), key=lambda row: (row["date"], row["driver_name"].lower()))
+    choices = _choices(done)
+    clients, models, teams = set(clients or ()), set(models or ()), set(teams or ())
+    if clients or models or teams:
+        done = [_finished(found) for row in done if not teams or row["team"] in teams
+                if (found := _narrowed(row, clients, models)) is not None]
     totals = {key: round(sum(row[key] for row in done), 2) for key in ("rapido_earning", "uber_earning", "corporate_revenue",
                                                                          "total_revenue", "total_hours", "corporate_trips")}
     days: dict[str, set] = defaultdict(set)
@@ -144,6 +221,10 @@ def revenue_report(db: Session, start: date, end: date, masters: Masters) -> dic
             if row[key]:
                 days[source].add(row["date"])
     return {"from": start.isoformat(), "to": end.isoformat(), "columns": [list(column) for column in REPORT_COLUMNS], "rows": done,
+            "choices": choices, "picked": {"clients": sorted(clients), "models": sorted(models), "teams": sorted(teams)},
+            # The one rule for narrowing, so the page's chips drop exactly the columns the server would.
+            "narrow_keys": {"uber": list(UBER_KEYS), "rapido": list(RAPIDO_KEYS), "platforms": sorted(PLATFORM_SET),
+                            "uber_name": PLATFORM_NAMES[UBER], "rapido_name": PLATFORM_NAMES[RAPIDO]},
             "totals": {**totals, "eph": round(totals["total_revenue"] / totals["total_hours"], 2) if totals["total_hours"] else 0,
                        "drivers": len({row["driver_key"] for row in done}), "uber_days": len(days[UBER]),
                        "rapido_days": len(days[RAPIDO]),
@@ -153,10 +234,12 @@ def revenue_report(db: Session, start: date, end: date, masters: Masters) -> dic
 
 def revenue_workbook(report: dict) -> bytes:
     """The report as Excel, in the workbook's columns: one sheet named like the workbook's ('Nov-26')."""
-    start = date.fromisoformat(report["from"])
+    start, finish = date.fromisoformat(report["from"]), date.fromisoformat(report["to"])
     book = Workbook()
     page = book.active
-    page.title = f"{start:%b-%y}"
+    # The workbook's own tab is a month ("Nov-26"); a period inside one keeps that name, any other says its days.
+    one_month = start.day == 1 and (start.year, start.month) == (finish.year, finish.month) and finish.day >= 28
+    page.title = f"{start:%b-%y}" if one_month else f"{start:%d %b}-{finish:%d %b %y}"
     page.append([heading for _, heading in REPORT_COLUMNS])
     for cell in page[1]:
         cell.font = Font(bold=True)
@@ -175,7 +258,10 @@ def revenue_workbook(report: dict) -> bytes:
     page.freeze_panes = "E2"
     page.auto_filter.ref = page.dimensions
     about = book.create_sheet("About")
+    picked = report.get("picked") or {}
+    narrowed = [f"{kind.title()}: {', '.join(names)}" for kind, names in picked.items() if names]
     for line in (f"Driver revenue for {report['from']} to {report['to']}, made on {utcnow():%d %b %Y %H:%M} UTC.",
+                 *( [f"Narrowed to -- {'; '.join(narrowed)}"] if narrowed else [] ),
                  "Uber and Rapido: their rows in the MIS, one a driver's day (Trip Fare is the day's earnings).",
                  "Corporate: the other MIS trips. Revenue is the Trip Fare, No. of Trips the trips of the day, Corporate Hour the time "
                  "from pick-up to drop. Hired cabs are left out.",
