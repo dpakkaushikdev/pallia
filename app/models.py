@@ -155,11 +155,11 @@ class ApiUsageEvent(Base):
 # ---------- External API Event ----------
 
 class ExternalApiEvent(Base):
-    """One row per call made to an external AI/API service (Gemini, Ollama, etc.)."""
+    """One row per call made to an external AI/API service (Gemini, the verification APIs)."""
     __tablename__ = "external_api_events"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    api_name: Mapped[str] = mapped_column(String(32), nullable=False, index=True)   # "gemini", "ollama", "easyocr"
+    api_name: Mapped[str] = mapped_column(String(32), nullable=False, index=True)   # "gemini", "easyocr"; older rows also hold "ollama_llm"
     model: Mapped[str | None] = mapped_column(String(64), nullable=True)             # e.g. "gemini-2.5-flash"
     success: Mapped[bool] = mapped_column(Boolean, nullable=False)
     user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)

@@ -55,7 +55,6 @@ from app.services.gemini_extractor import GeminiUnavailable, extract_lr_fields_g
 from app.services.invoice_numbering import suggest_next_suffix
 from app.services.excel_filler import _to_decimal, build_rows
 from app.services.invoice_pdf import MAX_ROWS, generate_invoice_pdf
-from app.services.llm_extractor import LLMExtractorUnavailable, extract_lr_fields_llm
 from app.services.ocr import run_ocr
 from app.services.pdf_processor import PDFProcessingError, extract_gcns_from_pdf
 from app.services.auth import get_current_active_user
@@ -243,22 +242,6 @@ async def upload_lr(
                 db.add(ExternalApiEvent(api_name="gemini", model=settings.gemini_model, success=False, error_message=str(exc), duration_ms=duration, lr_id=lr.id, invoice_id=invoice_id))
                 db.commit()
                 logger.warning("Gemini unavailable ({}), falling back to regex", exc)
-                ocr_text = run_ocr(dest)
-                fields = extract_lr_fields(ocr_text)
-        elif settings.extraction_engine == "llm":
-            t0 = time.monotonic()
-            try:
-                fields, ocr_text = extract_lr_fields_llm(dest)
-                duration = int((time.monotonic() - t0) * 1000)
-                extraction_note = f"Extracted by OCR + LLM ({settings.ollama_text_model})"
-                db.add(ExternalApiEvent(api_name="ollama_llm", model=settings.ollama_text_model, success=True, duration_ms=duration, lr_id=lr.id, invoice_id=invoice_id))
-                db.commit()
-            except LLMExtractorUnavailable as exc:
-                duration = int((time.monotonic() - t0) * 1000)
-                extraction_note = f"LLM failed: {exc} — fell back to EasyOCR"
-                db.add(ExternalApiEvent(api_name="ollama_llm", model=settings.ollama_text_model, success=False, error_message=str(exc), duration_ms=duration, lr_id=lr.id, invoice_id=invoice_id))
-                db.commit()
-                logger.warning("LLM unavailable ({}), falling back to regex", exc)
                 ocr_text = run_ocr(dest)
                 fields = extract_lr_fields(ocr_text)
         else:

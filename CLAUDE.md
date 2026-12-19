@@ -10,7 +10,7 @@ Python-first FastAPI app that automates billing-document data entry for **Pallia
 
 1. User opens **Billing** tab → starts a new Invoice draft (auto-suggested suffix, today's date).
 2. User uploads one or more **LR (Lorry Receipt / Goods Consignment Note)** images. Each LR is an image of a Mahindra Logistics consignment note.
-3. Bot extracts structured fields from each LR (currently EasyOCR + regex — being upgraded to Ollama vision).
+3. Bot extracts structured fields from each LR (Gemini, with EasyOCR + regex behind it).
 4. User confirms / edits fields per LR. **Each Delivery Order Number on the LR becomes its own row** in the final Excel, with its own Total Amount.
 5. User clicks "Generate Excel + PDF". The bot fills a Mahindra-Gujarat Excel template and converts it to PDF via LibreOffice headless.
 6. User downloads the PDF (or future: submits it to the Pallia TMS portal — that button is currently disabled).
@@ -42,38 +42,21 @@ The user's broader goal is also an **LLM agent that talks to the TMS database** 
 
 ---
 
-## Next priority (per user, not yet built)
+## Extraction: Gemini, with EasyOCR behind it
 
-**Replace the OCR+regex extractor with an Ollama vision-LLM call.** User chose **Ollama + Llama 3.2 Vision 11B** for fully offline, $0, local extraction.
+An LR image or PDF page is read by **Gemini** (`app/services/gemini_extractor.py`, model in `.env` as
+`GEMINI_MODEL`); when Gemini is unreachable or out of quota the old **EasyOCR + regex** path runs instead,
+so the Billing flow never stops. `EXTRACTION_ENGINE` in `.env` is `gemini` (the default) or `easyocr`.
 
-Required work:
-1. Add `app/services/ollama_extractor.py` — POST to `http://localhost:11434/api/generate` with `format: "json"`, base64-encoded image, and a prompt asking for the canonical field schema (see below).
-2. In `app/api/billing.py::upload_lr`, call Ollama first. On `OllamaUnavailable` (connection refused / model not pulled), fall back to existing EasyOCR + regex path so the bot still functions if Ollama isn't running.
-3. Add config knobs: `OLLAMA_BASE_URL` (default `http://localhost:11434`), `OLLAMA_MODEL` (default `llama3.2-vision`), `EXTRACTION_ENGINE` (`ollama` | `easyocr`, default `ollama`).
-4. Add Ollama install instructions to README:
-   - Install from https://ollama.com/download (Windows installer)
-   - `ollama pull llama3.2-vision` (~6 GB download)
-   - Service auto-runs at localhost:11434
-5. The expected JSON schema from the model should match `LRConfirmedFields` in `app/schemas.py`:
-   ```json
-   {
-     "vehicle_no": "NL01AK0496",
-     "gcn_no": "112032145",
-     "gcn_date": "07-Apr-2026",
-     "from_city": "Rajkot",
-     "destination": "Gabhana",
-     "delivery_date": "15/04/2026",
-     "qty": "9 Units",
-     "do_rows": [
-       {"delivery_order_no": "7412304508", "total_amount": ""},
-       {"delivery_order_no": "7412304561", "total_amount": ""}
-     ]
-   }
-   ```
+**The Ollama engine was deleted on 19 Dec 2026** (the user: "delete that ollama"). It was the 2026 plan
+for a local, free, offline vision model, but the app has run on Vercel since, where `localhost:11434`
+does not exist, and Gemini had taken over every extraction path. Gone with it: `app/services/llm_extractor.py`,
+the `extraction_engine == "llm"` branch of `app/api/billing.py`, and the `OLLAMA_BASE_URL` / `OLLAMA_MODEL`
+settings. `ExternalApiEvent.api_name` keeps the column as it was, because rows written before that day
+still read `ollama_llm`.
 
-After Ollama vision works, the longer-term direction is a **tool-using agent** (Claude Agent SDK or LangGraph) that orchestrates extract → validate → fill → convert → optionally portal-submit, with the LLM as the controller. User is open to this once Level 1 (vision extraction) is proven.
-
----
+The longer-term direction the user named is still a **tool-using agent** that orchestrates extract →
+validate → fill → convert, with the LLM as the controller. Not started.
 
 ## Architecture
 
@@ -89,7 +72,7 @@ app/
 │   ├── upload.py, jobs.py        Deprecated stubs, kept so legacy imports don't break
 ├── services/
 │   ├── ocr.py                    EasyOCR wrapper (lazy-loaded)
-│   ├── extraction.py             Regex extractor — OCR-tolerant, to be superseded by Ollama
+│   ├── extraction.py             Regex extractor — OCR-tolerant, the fallback behind Gemini
 │   ├── excel_filler.py           openpyxl fill of the Swaraj Gujarat template
 │   ├── pdf_converter.py          LibreOffice headless subprocess
 │   ├── amount_words.py           Indian-format Rupees-in-words (num2words en_IN)
@@ -593,13 +576,15 @@ Operations is a sidebar group like HR (EEE-Taxi, Operations, Driver Debit Credit
 - **Local-first, then VM.** User explicitly said: build and verify on their PC first, only then deploy to a GCP VM. Don't bundle deployment work (Docker, docker-compose, systemd, GCP) until they ask for it.
 - **Python-first.** Most business logic in Python; UI stays lightweight (vanilla HTML + JS, no React/build step).
 - **Step-by-step verification.** When something doesn't work, give one concrete next step and ask them to paste output. Don't dump a wall of options.
-- **Cost-conscious about cloud services.** They chose Ollama specifically to avoid recurring API costs. Default to free/local when proposing solutions.
+- **Cost-conscious about cloud services.** They first chose Ollama to avoid recurring API costs, and settled on Gemini's free tier when the app moved to Vercel. Default to free tiers and to what is already paid for, and say what a proposal would cost.
 
 **Things they want next (in their words):**
 
-1. Vision-LLM extraction (Ollama + Llama 3.2 Vision) — most important next step.
-2. A real "AI agent" workflow eventually — LLM as orchestrator, tools for extract/fill/convert/submit. They're open to Level 2 once Level 1 works.
-3. LLM-over-DB agent (separate future track, not started).
+1. A real "AI agent" workflow eventually — LLM as orchestrator, tools for extract/fill/convert/submit.
+2. LLM-over-DB agent (separate future track, not started).
+
+(Vision-LLM extraction, once item 1 on this list, is done: Gemini reads the LR. See the extraction
+section above.)
 
 ---
 

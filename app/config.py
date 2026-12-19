@@ -42,10 +42,9 @@ class Settings(BaseSettings):
     # --- OCR / Extraction ---
     ocr_languages: str = "en"
     ocr_use_gpu: bool = False
-    # "gemini" | "ollama" | "llm" | "easyocr"
+    # "gemini" | "easyocr". The local Ollama engine was deleted on 19 Dec 2026: it had not been
+    # reachable from Vercel, where the app runs, and Gemini had replaced it everywhere.
     extraction_engine: str = "gemini"
-    ollama_base_url: str = "http://localhost:11434"
-    ollama_text_model: str = "llama3.2:3b"
 
     # --- Gemini ---
     gemini_api_key: str = ""
