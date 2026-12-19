@@ -85,38 +85,64 @@ REPEAT_DAYS = 2   # an upload is checked against the rows of this many days befo
 FIGURES = ("trip_fare", "driver_hours", "no_of_trips", MIS_CASH, "platform_details")
 
 
-def repeated_rows(db: Session, items: list[Found], masters: Masters) -> list[str]:
-    """The file's drivers whose every figure (earnings, hours, rides, cash and Uber's other columns) is exactly
-    that of their row on one of the two days before: the sign of an earlier day's file uploaded again."""
+def row_problems(db: Session, items: list[Found], masters: Masters) -> dict[int, str]:
+    """Why each row of a file cannot go in the MIS, by its place in the file; a row with no entry is fine.
+
+    One bad row must never stop the rest (the user, 19 Dec 2026: "just bcos a driver had a negative amount you
+    stopped whole upload isnt right way to do it. show user that this is the issue and let him accept or
+    cancel"). Two things stop a row:
+
+    * the figures are not ones a trip can hold — Uber's file of 18 Dec 2026 had a driver on -15.00 earnings,
+      a clawback, and ``parse_trip`` refuses a negative amount (this used to reach the browser as a bare 500);
+    * every figure is exactly that driver's row on one of the two days before, which is the sign of an
+      earlier day's file uploaded again.
+    """
     days = {item.day for item in items}
     if not days:
-        return []
+        return {}
     earliest, latest = min(days) - timedelta(days=REPEAT_DAYS), max(days) - timedelta(days=1)
     before: dict[tuple, list[Trip]] = defaultdict(list)
     for row in db.query(Trip).filter(Trip.company_name.in_(PLATFORMS), Trip.trip_date >= earliest, Trip.trip_date <= latest):
         before[(row.company_name, row.trip_date)].append(row)
-    found = []
-    for item in items:
+    problems: dict[int, str] = {}
+    for at, item in enumerate(items):
         driver_id, name = place(masters, item.driver_id, item.name, item.phone)
-        new = parse_trip(day_values(item, driver_id, name, masters)).model_dump()
+        try:
+            new = parse_trip(day_values(item, driver_id, name, masters)).model_dump()
+        except ValueError as exc:
+            problems[at] = str(exc)
+            continue
         for back in range(1, REPEAT_DAYS + 1):
             day = item.day - timedelta(days=back)
             for row in before[(PLATFORM_NAMES[item.platform], day)]:
                 old = MisTrip(**row.data).model_dump()
                 if same_driver(row.data or {}, new) and all(new.get(key) == old.get(key) for key in FIGURES):
-                    found.append(f"{name or item.phone} (as on {day:%d %b %Y})")
+                    problems[at] = f"Every figure is the same as on {day:%d %b %Y}, so this looks like that day's file."
                     break
             else:
                 continue
             break
-    return found
+    return problems
 
 
-def save_days(db: Session, items: list[Found], masters: Masters, editor: str, source: str) -> dict:
-    """Adds the days that are new to the MIS and updates those that changed; nothing is removed. The caller commits."""
+def row_driver(item: Found, masters: Masters) -> str:
+    """The name to show a person beside a row's problem."""
+    _, name = place(masters, item.driver_id, item.name, item.phone)
+    return name or item.name or _digits(item.phone) or "A driver with no name"
+
+
+def save_days(db: Session, items: list[Found], masters: Masters, editor: str, source: str,
+              skip: set[int] | frozenset[int] = frozenset()) -> dict:
+    """Adds the days that are new to the MIS and updates those that changed; nothing is removed. The caller commits.
+
+    ``skip`` is the places in ``items`` to leave out — the rows ``row_problems`` could not take. The rest go in,
+    so one bad row costs its own day and not the file's (the user, 19 Dec 2026).
+    """
     wanted: dict[tuple, tuple[Found, str, str]] = {}
     repeated = 0
-    for item in items:
+    for at, item in enumerate(items):
+        if at in skip:
+            continue
         driver_id, name = place(masters, item.driver_id, item.name, item.phone)
         key = (item.platform, item.day, driver_key(driver_id, name, item.phone))
         if key in wanted:   # the same driver twice in one file is one day
@@ -129,7 +155,8 @@ def save_days(db: Session, items: list[Found], masters: Masters, editor: str, so
         db.flush()   # the session does not flush by itself: rows added a moment ago must be found, not added twice
         for row in db.query(Trip).filter(Trip.company_name.in_(PLATFORMS), Trip.trip_date >= min(days), Trip.trip_date <= max(days)):
             stored[(row.company_name, row.trip_date)].append(row)
-    report = {"read": len(items), "added": 0, "updated": 0, "same": 0, "repeated_in_file": repeated, "amount": 0.0, "not_in_master": []}
+    report = {"read": len(items), "added": 0, "updated": 0, "same": 0, "repeated_in_file": repeated,
+              "skipped": len(skip), "amount": 0.0, "not_in_master": []}
     for item, driver_id, name in wanted.values():
         values = day_values(item, driver_id, name, masters)
         report["amount"] += item.earnings

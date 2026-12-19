@@ -795,6 +795,7 @@ async function misUberPicked(input) {
 }
 function misUberReport(report, file) {
   _mis.uberFile = report.dry_run ? file : null;
+  const rejected = report.rejected || [];
   const lines = [
     ["Drivers online in the file", report.read],
     ["Uber earnings in the file", misMoney(report.amount)],
@@ -802,13 +803,23 @@ function misUberReport(report, file) {
     [report.dry_run ? "Already in the MIS for this day, to be updated" : "Rows updated", report.updated],
     ["Already in the MIS and the same", report.same],
     ["Driver not found in the driver master", report.not_in_master.length],
+    ["Rows that cannot be added", rejected.length],
   ];
   $("#ueUploadTitle").textContent = report.dry_run ? "Check before adding" : "Uber added to the MIS";
   _mis.uberDay = report.day;
   $("#ueUploadBody").innerHTML = `<p class="ue-day">Trips of <b>${misDmy(report.day)}</b> <span class="meta">(the first date of the file's name; trips up to 4 am the next morning count on this day)</span></p>
     <p class="meta">One MIS row a driver for the day, with Uber as the client: Trip Fare is the day's earnings, Driver Hours the hours online, No of Trips the rides, and Cash to be Collected the cash Uber says the driver took.</p>
     <ul class="ch-report">${lines.map(([label, value]) => `<li><span>${label}</span><b>${rcEsc(String(value))}</b></li>`).join("")}</ul>`
-    + (report.not_in_master.length ? `<p class="meta">Not in the driver master (matched by phone): ${rcEsc(report.not_in_master.join(", "))}. They are still added, without a Driver ID, and show under Needs fixing.</p>` : "");
+    + (report.not_in_master.length ? `<p class="meta">Not in the driver master (matched by phone): ${rcEsc(report.not_in_master.join(", "))}. They are still added, without a Driver ID, and show under Needs fixing.</p>` : "")
+    // A row the MIS cannot take is named with its reason and left out; the rest still go in (the user,
+    // 19 Dec 2026). Add or cancel, fix the row in Uber's file and upload it again.
+    + (rejected.length ? `<div class="ue-rejected"><p class="ch-error" role="alert">${rejected.length === 1
+        ? "One row cannot be added:" : `${rejected.length} rows cannot be added:`}</p>
+      <ul class="ch-report">${rejected.map(one =>
+        `<li><span>${rcEsc(one.driver)}</span><b>${rcEsc(one.reason)}</b></li>`).join("")}</ul>
+      <p class="meta">${report.dry_run
+        ? "The other rows are added as usual. To bring these in too, put the figure right in Uber's file and upload it again."
+        : "These were left out. Put the figure right in Uber's file and upload it again."}</p></div>` : "");
   $("#ueUploadAdd").classList.toggle("hidden", !report.dry_run || !(report.added + report.updated));
   $("#ueUploadAdd").textContent = `Add for ${misDmy(report.day)}`;
   $("#ueUploadModal").classList.remove("hidden");

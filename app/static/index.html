@@ -1148,6 +1148,11 @@
     #uePane .ch-table td {vertical-align:middle;}
     .ue-day {margin:0 0 10px;font-size:14px;}
     .ue-day b {font-size:16px;color:var(--text);}
+    /* The rows an upload cannot take, named with the reason; the rest still go in (19 Dec 2026). */
+    .ue-rejected {margin-top:12px;padding:10px 12px;border:1px solid var(--err);border-radius:10px;background:var(--err-bg);}
+    .ue-rejected > .ch-error {margin:0 0 6px;font-weight:600;}
+    .ue-rejected .ch-report li b {font-weight:500;color:var(--text);text-align:right;}
+    .ue-rejected > .meta {margin:8px 0 0;}
     .dr-table th, .dr-table td {padding:7px 9px;font-size:12.5px;white-space:nowrap;}
     .dr-table thead th {white-space:normal;min-width:64px;line-height:1.25;vertical-align:bottom;}
     .dr-table thead th:nth-child(2) {min-width:150px;}

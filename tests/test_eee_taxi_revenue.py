@@ -479,7 +479,10 @@ def test_ubers_day_is_the_first_date_of_the_files_name_and_no_date_is_asked(clie
     assert (check["day"], check["added"]) == ("2026-11-02", 2)   # the 2nd's trips, those up to 4 am on the 3rd included
 
 
-def test_a_file_with_the_same_figures_as_one_of_the_two_days_before_is_refused(client):
+def test_a_row_with_the_same_figures_as_one_of_the_two_days_before_is_left_out_and_named(client):
+    """A repeat is the row's problem, not the file's (the user, 19 Dec 2026: "just bcos a driver had a negative
+    amount you stopped whole upload isnt right way to do it ... he can accept and upload all rows except the
+    one with error"). Until then any repeat refused the whole upload with a 409."""
     headers = _headers(client)
     _upload(client, headers)   # the 2nd
 
@@ -490,9 +493,32 @@ def test_a_file_with_the_same_figures_as_one_of_the_two_days_before_is_refused(c
                       content=UBER_FILE.replace(b"785.87", b"800.00"))
     same_day = _upload(client, headers)
 
-    assert next_day.status_code == 409 and "02 Nov 2026" in next_day.json()["detail"]
-    assert "TEST DRIVER" in next_day.json()["detail"] and "2 of the file's drivers" in next_day.json()["detail"]
-    assert two_on.status_code == 409
-    assert three_on.status_code == 200   # only the two days before are checked
-    assert changed.status_code == 409 and "1 of the file's drivers" in changed.json()["detail"]   # SOMEONE is still the same
+    assert next_day.status_code == 200
+    out = next_day.json()
+    assert (out["added"], len(out["rejected"])) == (0, 2)       # both drivers repeat, so nothing is left to add
+    assert {one["driver"] for one in out["rejected"]} == {"TEST DRIVER", "SOMEONE"}
+    assert "02 Nov 2026" in out["rejected"][0]["reason"]
+    assert two_on.json()["rejected"] and not three_on.json()["rejected"]   # only the two days before are checked
+    moved = changed.json()
+    assert (moved["added"], [one["driver"] for one in moved["rejected"]]) == (1, ["SOMEONE"])   # the changed row goes in
     assert same_day.status_code == 200 and same_day.json()["same"] == 2   # the day itself again is an update, as before
+
+
+def test_a_row_the_mis_cannot_take_is_named_with_its_reason_and_the_rest_still_go_in(client):
+    """Uber's file of 18 Dec 2026 had SACHIN KUMAR on -15.00 earnings — a clawback, where they took back more
+    than he made. parse_trip refuses a negative amount, and nothing caught it, so the upload answered 500 with
+    no reason at all. The row is now named and left out, and the day's other drivers are added."""
+    headers = _headers(client)
+    content = UBER_FILE + b"\nSACHIN,KUMAR,four@test.com,9444444444,-15.00,-64.59,0.00,0.00,0.23,0.00,0.00,0,0.00,0.00"
+
+    check = _upload(client, headers, dry_run=True, content=content)
+
+    assert check.status_code == 200, check.text
+    body = check.json()
+    # read is the drivers who were online: the file's all-zero row is dropped before this, so 3 of the 4.
+    assert body["read"] == 3 and body["added"] == 2 and body["skipped"] == 1
+    assert [one["driver"] for one in body["rejected"]] == ["SACHIN KUMAR"]
+    assert "-15" in body["rejected"][0]["reason"]
+    assert _upload(client, headers, content=content).json()["added"] == 2       # and adding them really works
+    rows = client.get(MIS, headers=headers, params={"company_name": "Uber"}).json()["trips"]
+    assert "SACHIN KUMAR" not in {row["driver_name"] for row in rows}

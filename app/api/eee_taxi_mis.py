@@ -45,7 +45,7 @@ from app.services.eee_taxi_mis_fares import (
 from app.services.eee_taxi_day_report import day_report, day_workbook
 from app.services.eee_taxi_mis_excel import build_mis_workbook, parse_mmt_export
 from app.services.eee_taxi_mis_mongodb import COMPANY as MONGODB, merge_file_values, parse_mongodb_report
-from app.services.eee_taxi_mis_platforms import find_platform_day, repeated_rows, save_days
+from app.services.eee_taxi_mis_platforms import find_platform_day, row_problems, row_driver, save_days
 from app.services.eee_taxi_mis_query import (
     FILTER_KEYS, TripFilter, column_values, dashboard, grouped, ist_today, list_page, view_total,
 )
@@ -690,7 +690,8 @@ def upload_uber(file: UploadFile = File(...), day: str = Form(""), dry_run: bool
 
     The file has no dates inside: the day is the first date of its name (``_uber_day``; ``day`` is no longer
     asked and is ignored). A file whose rows repeat those of the two days before is refused as the same file
-    uploaded again (``repeated_rows``). The same day again updates the rows already there and removes nothing.
+    uploaded again, or whose figures a trip cannot hold, is listed with its reason and left out; the rest go in
+    (``row_problems``). The same day again updates the rows already there and removes nothing.
     ``dry_run`` reads the file and reports what would happen.
     """
     name = file.filename or ""
@@ -710,12 +711,12 @@ def upload_uber(file: UploadFile = File(...), day: str = Form(""), dry_run: bool
         raise HTTPException(400, "No driver in this file was online.")
     sync_if_stale(db)
     masters = Masters.build(db)
-    repeated = repeated_rows(db, found, masters)
-    if repeated:
-        shown = "; ".join(repeated[:8]) + (f"; and {len(repeated) - 8} more" if len(repeated) > 8 else "")
-        raise HTTPException(409, f"{len(repeated)} of the file's drivers have exactly the same figures as on a day before, "
-                                 f"so this looks like an earlier day's file uploaded again: {shown}. Check that it is the "
-                                 f"file of {the_day:%d %b %Y}.")
-    report = save_days(db, found, masters, user.email, "uber_upload")
+    # A row the MIS cannot take is listed with its reason and left out; the rest go in. The person sees the
+    # whole picture at the check step and decides (the user, 19 Dec 2026: "show user that this is the issue
+    # and let him accept or cancel. he can accept and upload all rows except the one with error or cancel and
+    # fix the row which has issue and reupload").
+    problems = row_problems(db, found, masters)
+    report = save_days(db, found, masters, user.email, "uber_upload", skip=set(problems))
     db.rollback() if dry_run else db.commit()
-    return {**report, "dry_run": dry_run, "day": the_day.isoformat()}
+    return {**report, "dry_run": dry_run, "day": the_day.isoformat(),
+            "rejected": [{"driver": row_driver(found[at], masters), "reason": reason} for at, reason in sorted(problems.items())]}
