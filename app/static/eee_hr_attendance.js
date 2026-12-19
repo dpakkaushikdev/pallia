@@ -24,15 +24,9 @@ const AT_FLAGS = { fix: "To fix in Truein", check: "To check" };
 // triedAt: when it was last asked, so a refresh that fails waits its five minutes too.
 const _at = { sheet: null, month: "", loadSeq: 0, started: false, loading: false, readAt: 0, triedAt: 0, kind: "fix" };
 
-// HR's two pages, Salary and Attendance, are picked under HR in the sidebar (see addHrPages in index.html).
 function hrTab(name) {
   const titles = { salary: "Salary", attendance: "Attendance", hiring: "Driver Hiring" };
   _hr.tab = titles[name] ? name : "salary";
-  $$(".sb-hr-item").forEach(button => {
-    const on = button.dataset.hr === _hr.tab;
-    button.classList.toggle("active", on);
-    if (on) button.setAttribute("aria-current", "page"); else button.removeAttribute("aria-current");
-  });
   $("#hrSalary").hidden = _hr.tab !== "salary";
   $("#hrAttendance").hidden = _hr.tab !== "attendance";
   $("#hrHiring").hidden = _hr.tab !== "hiring";

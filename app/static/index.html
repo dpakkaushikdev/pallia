@@ -1492,32 +1492,6 @@
 <!-- ═══════════════════════════════ APP SHELL ═══════════════════════════════ -->
 <div id="appShell">
 
-  <!-- Sidebar -->
-  <aside id="sidebar">
-    <div class="sb-brand">
-      <div class="sb-brand-text">
-        <div class="sb-title">Pallia Trans</div>
-        <div class="sb-sub">Billing Automation</div>
-      </div>
-    </div>
-
-    <nav class="sb-nav" id="sbNav">
-      <!-- Items injected by JS based on permissions -->
-    </nav>
-
-    <div class="sb-footer">
-      <div class="sb-user-row">
-        <div class="user-avatar" id="sbAvatar" title="">PT</div>
-        <div class="sb-user-info">
-          <div class="sb-user-name" id="sbUserName">–</div>
-          <div class="sb-user-role" id="sbUserRole">–</div>
-        </div>
-        <button class="sb-logout" onclick="pwOpen()" title="Change my password" aria-label="Change my password"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/></svg></button>
-        <button class="sb-logout" onclick="logout()" title="Sign out">⏏</button>
-      </div>
-    </div>
-  </aside>
-
   <!-- Content area -->
   <div id="contentArea">
     <div class="content-header">
@@ -3942,7 +3916,6 @@ function showLoginPage() {
 function showApp() {
   $("#loginPage").style.display = "none";
   $("#appShell").classList.add("visible");
-  buildSidebar();   // not shown: the page registry behind the rail and the home screen (shell.js)
   shellStart();     // the rail and the home screen of tiles
   mStart();         // a phone-width screen gets the phone's bar and cards (eee_mobile.js)
   if (openPageFromAddress()) return;
@@ -3974,20 +3947,6 @@ function openPageFromAddress() {
 
 function pageAddress(address) {
   if (location.hash !== `#${address}`) history.replaceState(null, "", `#${address}`);
-}
-
-// A sidebar entry as a link to its page: a plain click opens it here, while a right-click, Ctrl+click or a
-// middle click is left to the browser (open in a new tab or window).
-function sidebarLink(className, address, onOpen) {
-  const link = document.createElement("a");
-  link.className = className;
-  link.href = `#${address}`;
-  link.addEventListener("click", event => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
-    event.preventDefault();
-    onOpen();
-  });
-  return link;
 }
 
 // ── Sidebar ──────────────────────────────────────────────────────────────────
@@ -4042,11 +4001,6 @@ function pgMenu(id) {
   }), 0);
 }
 function eeeCanAny(prefix) { return EEE_PAGES.some(([key]) => key.startsWith(prefix) && eeeCan(key)); }
-const EEE_TAB_PAGES = { "eee-mis": "mis.trips", "eee-revenue": "mis.revenue", "eee-day": "mis.trips", "eee-billing": "billing.invoices",
-  "eee-history": "billing.history", "eee-tally": "billing.tally", "eee-documents": "billing.documents",
-  "eee-document-history": "billing.documents", "eee-operations": "ops.", "eee-challans": "maint.", "eee-hr": "hr.", "eee-rates": "masters.",
-  "eee-khata": "accounts.khata", "eee-expenses": "accounts.expenses", "eee-fleet": "ops.fleet" };
-function eeeTabOpen(tabId) { const page = EEE_TAB_PAGES[tabId]; return !page || (page.endsWith(".") ? eeeCanAny(page) : eeeCan(page)); }
 const OPS_RIGHT = name => `ops.${name.replace("-", "_")}`;
 const MST_RIGHT = { rates: "masters.rates", ey: "masters.rates", mongo: "masters.rates", capgemini: "masters.rates", dalmia: "masters.rates", decathlon: "masters.rates",
   clients: "masters.clients", cc: "masters.cost_centres", vehicles: "masters.vehicles", drivers: "masters.drivers" };
@@ -4062,178 +4016,12 @@ function canAccessHr() {
   return isAdmin() || eeeCanAny("hr.");
 }
 
-function visibleTabs() {
-  if (isDriverUser()) return ["eee-me"];
-  const tabs = TAB_DEFS.filter(canAccess).map(t => t.id);
-  if (canAccessEee()) tabs.push(...["eee-billing", "eee-documents", "eee-document-history", "eee-challans", "eee-revenue", "eee-day", "eee-khata", "eee-fleet"].filter(eeeTabOpen));
-  if (canAccessHr()) tabs.push("eee-hr");
-  return tabs;
-}
-
-function buildSidebar() {
-  const initials = getInitials(currentUser);
-  $("#sbAvatar").textContent = initials;
-  $("#sbAvatar").title = currentUser.email;
-  $("#sbUserName").textContent = currentUser.full_name || currentUser.email.split("@")[0];
-  $("#sbUserRole").textContent = currentUser.role.charAt(0).toUpperCase() + currentUser.role.slice(1);
-
-  const nav = $("#sbNav");
-  nav.innerHTML = "";
-
-  // Main section
-  if (TAB_DEFS.some(canAccess)) {
-    const mainLabel = document.createElement("div");
-    mainLabel.className = "sb-section-label";
-    mainLabel.textContent = "Pallia Trans";
-    nav.appendChild(mainLabel);
-  }
-
-  TAB_DEFS.forEach(tab => {
-    // Verification API lives under the expandable Others group below.
-    if (tab.id === "pallia-verification" || tab.id === "others") return;
-    if (!canAccess(tab)) return;
-    const btn = sidebarLink("sb-item", tab.id, () => switchTab(tab.id));
-    btn.dataset.tab = tab.id;
-    btn.textContent = tab.label;
-    nav.appendChild(btn);
-  });
-
-  // Others collapsible group
-  const verificationTab = TAB_DEFS.find(tab => tab.id === "pallia-verification");
-  const othersTab = TAB_DEFS.find(tab => tab.id === "others");
-  if (canAccess(othersTab)) {
-    const othersParent = document.createElement("button");
-    othersParent.className = "sb-group-parent";
-    othersParent.id = "othersGroupParent";
-    othersParent.innerHTML = `Others<span class="sb-group-arrow">â–¶</span>`;
-    nav.appendChild(othersParent);
-
-    const othersSubNav = document.createElement("div");
-    othersSubNav.className = "sb-sub-nav";
-    othersSubNav.id = "othersSubNav";
-    if (canAccess(verificationTab)) {
-      const verificationItem = sidebarLink("sb-sub-item", verificationTab.id, () => switchTab(verificationTab.id));
-      verificationItem.dataset.tab = verificationTab.id;
-      verificationItem.textContent = verificationTab.label;
-      othersSubNav.appendChild(verificationItem);
-    }
-    nav.appendChild(othersSubNav);
-
-    othersParent.addEventListener("click", () => {
-      const open = othersParent.classList.toggle("open");
-      othersSubNav.classList.toggle("open", open);
-    });
-  }
-
-  // EEE-Taxi collapsible group
-  if (!canAccessEee() && !canAccessHr()) return;
-  const eeeLabel = document.createElement("div");
-  eeeLabel.className = "sb-section-label";
-  eeeLabel.textContent = "EEE-Taxi";
-  nav.appendChild(eeeLabel);
-
-  const eeeParent = document.createElement("button");
-  eeeParent.className = "sb-group-parent";
-  eeeParent.id = "eeeGroupParent";
-  eeeParent.innerHTML = `EEE-Taxi<span class="sb-group-arrow">▶</span>`;
-  nav.appendChild(eeeParent);
-
-  const eeeSubNav = document.createElement("div");
-  eeeSubNav.className = "sb-sub-nav";
-  eeeSubNav.id = "eeeSubNav";
-
-  const eeeSubs = [
-    { id: "eee-mis",        label: "MIS" },
-    { id: "eee-billing",    label: "Billing" },
-    { id: "eee-operations", label: "Operations" },
-    { id: "eee-history",    label: "Invoice History" },
-    { id: "eee-tally",      label: "Tally Export" },
-    { id: "eee-rates",      label: "Masters" },
-    { id: "eee-documents", label: "Document" },
-    { id: "eee-document-history", label: "Document History" },
-    { id: "eee-revenue", label: "Driver Revenue" },
-    { id: "eee-day", label: "Day report" },
-    { id: "eee-hr", label: "HR" },
-    { id: "eee-challans", label: "Maintenance" },
-    { id: "eee-khata", label: "Khata book" },
-    { id: "eee-fleet", label: "Fleet" },
-  ];
-  eeeSubs.filter(sub => eeeTabOpen(sub.id)).forEach(sub => {
-    // HR opens and closes its own two pages, so it stays a button; they are the links.
-    const grouped = sub.id === "eee-hr" || sub.id === "eee-operations" || sub.id === "eee-challans";
-    const subBtn = grouped ? document.createElement("button") : sidebarLink("sb-sub-item", sub.id, () => switchTab(sub.id));
-    subBtn.className = "sb-sub-item";
-    subBtn.textContent = sub.label;
-    eeeSubNav.appendChild(subBtn);
-    if (sub.id === "eee-hr") { addHrPages(subBtn, eeeSubNav); return; }
-    if (sub.id === "eee-operations") { addOpsPages(subBtn, eeeSubNav); return; }
-    if (sub.id === "eee-challans") { addMaintPages(subBtn, eeeSubNav); return; }
-    subBtn.dataset.tab = sub.id;
-  });
-  nav.appendChild(eeeSubNav);
-
-  eeeParent.addEventListener("click", () => {
-    const open = eeeParent.classList.toggle("open");
-    eeeSubNav.classList.toggle("open", open);
-  });
-}
-
-// HR has two pages of its own, Salary and Attendance, listed under it in the sidebar.
-function addHrPages(parent, nav) {
-  parent.id = "hrGroupParent";
-  parent.classList.add("sb-group-sub");
-  parent.setAttribute("aria-expanded", "false");
-  parent.insertAdjacentHTML("beforeend", '<span class="sb-group-arrow">▶</span>');
-  const pages = document.createElement("div");
-  pages.className = "sb-sub-nav sb-hr-nav";
-  pages.id = "hrSubNav";
-  const hrPages = [["salary", "Salary"], ["attendance", "Attendance"], ["hiring", "Driver Hiring"]].filter(([name]) => eeeCan(`hr.${name}`));
-  if (!eeeCan(`hr.${_hr.tab}`) && hrPages.length) _hr.tab = hrPages[0][0];
-  hrPages.forEach(([name, label]) => {
-    const page = sidebarLink("sb-sub-item sb-hr-item", `eee-hr/${name}`, () => { _hr.tab = name; switchTab("eee-hr"); });
-    page.dataset.hr = name;
-    page.textContent = label;
-    pages.appendChild(page);
-  });
-  nav.appendChild(pages);
-  parent.addEventListener("click", () => {
-    const open = !pages.classList.contains("open");
-    hrPagesOpen(open);
-    if (open && !$("#pane-eee-hr").classList.contains("active")) switchTab("eee-hr");
-  });
-}
-
 // Operations has pages of its own too, listed under it in the sidebar as HR's are. Each opens the Operations
 // pane; with one page so far, the pane is that page.
 const OPS_PAGES = [["debit-credit", "Driver Debit Credit"], ["uniform-kit", "Uniform & Kit"], ["cash-collection", "Cash Collection"], ["cash-pending", "Cash Pending"], ["in-out", "IN/OUT"]];
 // Cash Collection has a page of its own (eee_cash.js): null, it shows no entries of the debit credit kind.
 const OPS_SECTIONS = { "debit-credit": "", "uniform-kit": "uniform", "cash-collection": null, "cash-pending": "cash", "in-out": null };   // the entries each page shows (eee_ops.js)
 let _opsPage = OPS_PAGES[0][0];
-function addOpsPages(parent, nav) {
-  parent.id = "opsGroupParent";
-  parent.classList.add("sb-group-sub");
-  parent.setAttribute("aria-expanded", "false");
-  parent.insertAdjacentHTML("beforeend", '<span class="sb-group-arrow">▶</span>');
-  const pages = document.createElement("div");
-  pages.className = "sb-sub-nav sb-hr-nav";
-  pages.id = "opsSubNav";
-  const mine = OPS_PAGES.filter(([name]) => eeeCan(OPS_RIGHT(name)));
-  if (mine.length && !mine.some(([name]) => name === _opsPage)) _opsPage = mine[0][0];   // open on a page the user may see
-  mine.forEach(([name, label]) => {
-    const page = sidebarLink("sb-sub-item sb-hr-item", `eee-operations/${name}`, () => { _opsPage = name; switchTab("eee-operations"); });
-    page.dataset.ops = name;
-    page.textContent = label;
-    pages.appendChild(page);
-  });
-  nav.appendChild(pages);
-  parent.addEventListener("click", () => {
-    const open = !pages.classList.contains("open");
-    opsPagesOpen(open);
-    // The pane may be showing Maintenance Debit: then it is not Operations that is open.
-    if (open && (_maintPage || !$("#pane-eee-operations").classList.contains("active"))) switchTab("eee-operations");
-  });
-}
-
 // Maintenance (the Challans tab until 7 Dec 2026) has three pages. Each opens a pane that already exists: Master
 // is the vehicle master of the Masters page, Challan the challan register, Maintenance Debit the Debit Credit
 // page in its maintenance mode.
@@ -4245,52 +4033,6 @@ function maintOpen(name) {
   if (!eeeCan(`maint.${page}`)) return;
   switchTab(MAINT_TABS[page], page);
 }
-function addMaintPages(parent, nav) {
-  parent.id = "maintGroupParent";
-  parent.classList.add("sb-group-sub");
-  parent.setAttribute("aria-expanded", "false");
-  parent.insertAdjacentHTML("beforeend", '<span class="sb-group-arrow">▶</span>');
-  const pages = document.createElement("div");
-  pages.className = "sb-sub-nav sb-hr-nav";
-  pages.id = "maintSubNav";
-  MAINT_PAGES.filter(([name]) => eeeCan(`maint.${name}`)).forEach(([name, label]) => {
-    const page = sidebarLink("sb-sub-item sb-hr-item", `eee-maintenance/${name}`, () => maintOpen(name));
-    page.dataset.maint = name;
-    page.textContent = label;
-    pages.appendChild(page);
-  });
-  nav.appendChild(pages);
-  parent.addEventListener("click", () => {
-    const open = !pages.classList.contains("open");
-    maintPagesOpen(open);
-    if (open && !_maintPage) maintOpen(eeeCan("maint.challan") ? "challan" : (MAINT_PAGES.find(([name]) => eeeCan(`maint.${name}`)) || ["challan"])[0]);
-  });
-}
-
-function maintPagesOpen(open) {
-  const parent = $("#maintGroupParent"), pages = $("#maintSubNav");
-  if (!parent || !pages) return;
-  parent.classList.toggle("open", open);
-  parent.setAttribute("aria-expanded", open ? "true" : "false");
-  pages.classList.toggle("open", open);
-}
-
-function opsPagesOpen(open) {
-  const parent = $("#opsGroupParent"), pages = $("#opsSubNav");
-  if (!parent || !pages) return;
-  parent.classList.toggle("open", open);
-  parent.setAttribute("aria-expanded", open ? "true" : "false");
-  pages.classList.toggle("open", open);
-}
-
-function hrPagesOpen(open) {
-  const parent = $("#hrGroupParent"), pages = $("#hrSubNav");
-  if (!parent || !pages) return;
-  parent.classList.toggle("open", open);
-  parent.setAttribute("aria-expanded", open ? "true" : "false");
-  pages.classList.toggle("open", open);
-}
-
 const EEE_SUB_DEFS = [
   { id: "eee-mis",        label: "EEE-Taxi — MIS" },
   { id: "eee-billing",    label: "EEE-Taxi — Billing" },
@@ -4331,26 +4073,6 @@ function switchTab(tabId, maintPage = null) {
   else if (def) $("#contentTitle").textContent = def.label;
   else if (eeeDef) $("#contentTitle").textContent = eeeDef.label;
 
-  // Auto-expand EEE-Taxi group when a sub-tab is active
-  if (tabId.startsWith("eee-")) {
-    const parent = $("#eeeGroupParent");
-    const subNav = $("#eeeSubNav");
-    if (parent && !parent.classList.contains("open")) {
-      parent.classList.add("open");
-      subNav && subNav.classList.add("open");
-    }
-  }
-
-  // Auto-expand Others when one of its sub-tabs is active.
-  if (tabId === "pallia-verification") {
-    const parent = $("#othersGroupParent");
-    const subNav = $("#othersSubNav");
-    if (parent && !parent.classList.contains("open")) {
-      parent.classList.add("open");
-      subNav && subNav.classList.add("open");
-    }
-  }
-
   if (tabId === "billing") { showBillingDashboard(); }
   if (tabId === "dashboard") refreshDashboard();
   if (tabId === "api-dashboard") initApiDashboard();
@@ -4362,16 +4084,14 @@ function switchTab(tabId, maintPage = null) {
   // Maintenance -> Master is the vehicle master alone, without the other masters' buttons.
   $("#pane-eee-rates").classList.toggle("maint-master", maintPage === "master");
   if (maintPage === "master") mstShow("vehicles");
-  if (maintPage) maintPagesOpen(true);
   if (tabId === "eee-mis") misInit();
   if (tabId === "eee-history") historyLoad();
   if (tabId === "eee-tally") txLoad();
   if (tabId === "eee-documents") edLoad();
   if (tabId === "eee-document-history") edHistoryLoad();
-  if (tabId === "eee-hr") { hrInit(); hrPagesOpen(true); hrTab(_hr.tab); }
+  if (tabId === "eee-hr") { hrInit(); hrTab(_hr.tab); }
   if (tabId === "eee-challans") chInit();
   if (tabId === "eee-operations") {
-    if (!maintPage) opsPagesOpen(true);
     const cash = !maintPage && _opsPage === "cash-collection", kit = !maintPage && _opsPage === "uniform-kit";
     const inOut = !maintPage && _opsPage === "in-out";   // the guard's hub gate (eee_gate.js)
     $("#dcPane").classList.toggle("hidden", cash || inOut);

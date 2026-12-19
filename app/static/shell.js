@@ -3,8 +3,7 @@
 // The same list drives three things: the home screen (a tile a page, by group, shown only with the right to see
 // it) on a computer and a phone alike; the rail down the left of a computer screen (an icon a group, a flyout
 // with the group's pages); and which page is marked as open. The phone's bar, cards and + button are in
-// eee_mobile.js. The old sidebar (#sidebar, buildSidebar in index.html) is still built but not shown: the pages
-// mark themselves open in it, and openPageFromAddress reads it.
+// eee_mobile.js. The sidebar this replaced was deleted on 19 Dec 2026 (UI-5): nothing reads it any more.
 // Uses $, $$, currentUser, isAdmin, canAccess, TAB_DEFS, eeeCan, OPS_RIGHT, MST_RIGHT, switchTab,
 // maintOpen, mstShow, pageAddress, getInitials, pwOpen, logout, _opsPage, _maintPage from index.html, _hr from
 // eee_hr.js, and _m from eee_mobile.js.
@@ -220,7 +219,7 @@ function shellFirstOf(tab) {
 }
 
 // The panes several pages share open on a page the user may see. This used to be a side effect of building
-// the old sidebar (addHrPages and addOpsPages in index.html).
+// the sidebar this replaced.
 function shellDefaults() {
   const seg = page => page.address.split("/")[1];
   const group = id => (SHELL_GROUPS.find(one => one.id === id) || { pages: [] }).pages.filter(page => page.can());
@@ -299,7 +298,6 @@ function homeOpen() {
   _shell.home = true;
   railClose();
   $$(".tab-pane").forEach(pane => pane.classList.remove("active"));
-  $$(".sb-item, .sb-sub-item").forEach(item => item.classList.remove("active"));
   homeRender();
   $("#homePane").hidden = false;
   $("#contentTitle").textContent = "Home";

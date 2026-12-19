@@ -177,6 +177,9 @@ def test_page_is_registered():
     from pathlib import Path
     static = Path(__file__).resolve().parents[1] / "app" / "static"
     page = (static / "index.html").read_text(encoding="utf-8")
-    for needle in ('id="pane-eee-day"', '"eee-day": "mis.trips"', 'eee_day.js', 'tabId === "eee-day"', 'id="dyHead"', 'id="dyRows"', 'id="dyCards"'):
+    for needle in ('id="pane-eee-day"', 'eee_day.js', 'tabId === "eee-day"', 'id="dyHead"', 'id="dyRows"', 'id="dyCards"'):
         assert needle in page, needle
-    assert '"eee-day"' in (static / "shell.js").read_text(encoding="utf-8")
+    # Since UI-5 (19 Dec 2026) the one list of pages is SHELL_GROUPS; the hidden sidebar and its
+    # EEE_TAB_PAGES map of tab -> right are gone, so the page's right is named there.
+    shell = (static / "shell.js").read_text(encoding="utf-8")
+    assert '...shellEee("mis.trips", "eee-day")' in shell

@@ -137,3 +137,25 @@ def test_a_badge_is_drawn_once_and_shared():
     worn = shell[shell.index("const SHELL_BADGED = {"):shell.index("};", shell.index("const SHELL_BADGED = {"))]
     assert set(re.findall(r':\s*"(\w+)"', worn)) <= badges
     assert "SHELL_BADGE[badge]" in shell
+
+
+# ── UI-5: the hidden sidebar is gone (19 Dec 2026) ────────────────────────────
+
+def test_the_hidden_sidebar_and_its_machinery_are_gone():
+    """The rail and the home screen replaced the sidebar on 14 Dec 2026, but it was still built on every
+    sign-in because four things read it. All four are rehomed — the logo to SHELL_BRAND (UI-4), deep links
+    to shellByAddress and the defaults to shellDefaults (UI-3), the open mark to railSync — so it went."""
+    page = _read("index.html")
+    for gone in ('<aside id="sidebar">', "function buildSidebar(", "function sidebarLink(",
+                 "function addHrPages(", "function addOpsPages(", "function addMaintPages(",
+                 "hrPagesOpen", "opsPagesOpen", "maintPagesOpen",
+                 "function eeeTabOpen(", "EEE_TAB_PAGES", "function visibleTabs(", "eeeSubs"):
+        assert gone not in page, gone
+    for kept in ("const TAB_DEFS", "function canAccess(", "function eeeCan(", "function canAccessEee(",
+                 "function canAccessHr(", "const OPS_PAGES", "const OPS_SECTIONS", "const MAINT_PAGES",
+                 "const MAINT_TABS", "function maintOpen(", "const EEE_SUB_DEFS", "const EEE_PAGES",
+                 "const OPS_RIGHT", "const MST_RIGHT"):
+        assert kept in page, kept
+    # and nothing marks a page open in it any more
+    assert ".sb-item" not in _read("shell.js") and "sb-hr-item" not in _read("eee_hr_attendance.js")
+    assert "#sidebar" not in _read("shell.css")

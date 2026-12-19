@@ -1,8 +1,6 @@
 /* The shell (shell.js): the icon rail down the left of a computer screen, and the home screen of tiles.
    The phone's own layout of the home is in eee_mobile.css, under body.m-on. */
 
-#sidebar { display: none; }   /* kept as the page registry (buildSidebar); the rail is what is shown */
-
 /* ── the rail: an icon a group, Home on top, the account at the bottom ── */
 #rail { position: fixed; left: 0; top: 0; bottom: 0; width: var(--sidebar-w); z-index: 50; display: flex; flex-direction: column; align-items: center;
   padding: 10px 0 10px; background: var(--sb-bg); color: var(--sb-text); }
