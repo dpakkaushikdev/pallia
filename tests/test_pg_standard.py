@@ -133,7 +133,7 @@ def test_every_icon_a_page_names_is_drawn():
 # What each page called its own copy of pgStat before UI-9 retired them.
 RETIRED_CARDS = ("akStat", "akPlainStat", "gtStat", "bxStat", "vmStat", "mstDashCard", "dyCard")
 CARD_PAGES = ("eee_assets.js", "eee_gate.js", "eee_expenses.js", "eee_vehicles.js", "eee_masters.js",
-              "eee_day.js")
+              "eee_day.js", "eee_driver_master.js")
 
 
 def test_no_page_writes_its_own_stat_card():
@@ -257,3 +257,62 @@ def test_the_hidden_sidebar_and_its_machinery_are_gone():
     # and nothing marks a page open in it any more
     assert ".sb-item" not in _read("shell.js") and "sb-hr-item" not in _read("eee_hr_attendance.js")
     assert "#sidebar" not in _read("shell.css")
+
+
+# ── UI-11 Overview and Data (19 Dec 2026) ────────────────────────────────────
+
+# A master on the standard: Overview is what it is now, Data is the list. The user: "the master doesnt
+# change so rapidly with time, so the dashboard dont need date filters just a static dashboard".
+UI11_MASTERS = (("eee_vehicles.js", "vm"), ("eee_driver_master.js", "dm"))
+
+
+def test_a_master_has_overview_and_data():
+    page = _read("index.html")
+    for name, prefix in UI11_MASTERS:
+        code = _read(name)
+        assert f'pgTabs({{ key: "{prefix}"' in code, name
+        for part in (f"#{prefix}Tabs", f"#{prefix}Overview", f"#{prefix}Data"):
+            assert f'id="{part[1:]}"' in page, (name, part)
+
+
+def test_a_masters_dashboard_has_no_date_filter():
+    """A master is what the fleet or the team is now, not a report of a period, so no period chips and no
+    From/To boxes here. The dates belong on Cash Collection, Debit Credit, Attendance, Salary and the MIS."""
+    page = _read("index.html")
+    for name, prefix in UI11_MASTERS:
+        section = re.search(rf'<section id="mst[A-Za-z]+" class="hidden pg">.*?id="{prefix}Data".*?</section>',
+                            page, re.S)
+        assert section, name
+        assert 'type="date"' not in section.group(0), name
+        assert 'type="month"' not in section.group(0), name
+
+
+def test_every_figure_on_a_masters_overview_opens_the_rows_behind_it():
+    """A number that cannot be opened is a dead end: every bar and every row of the Overview switches to
+    Data with those rows shown."""
+    for name, prefix in UI11_MASTERS:
+        code = _read(name)
+        assert f'pgTab("{prefix}", "data")' in code, name
+        assert "pgBreakdown(" in code, name
+
+
+# The driver master was the last page written inline in index.html, and the last caller of these.
+RETIRED_MASTER_HELPERS = ("mstCards", "mstFillFilter", "mstBreakdown", "mstExpiry", "mstRowActions")
+
+
+def test_the_driver_masters_own_card_and_filters_are_gone():
+    page = _read("index.html")
+    for gone in RETIRED_MASTER_HELPERS:
+        assert f"function {gone}(" not in page, gone
+    assert "function dmRender" not in page, "the driver master has its own file now"
+    assert 'src="/static/eee_driver_master.js' in page
+
+
+def test_a_master_saves_a_row_at_once_with_no_edit_mode():
+    """The user, 19 Dec 2026: "as edit delete, add all are permission based ... use some standard approch
+    like other erp do". No page-wide Edit button, and nothing waits for a Save."""
+    for name, prefix in UI11_MASTERS:
+        code = _read(name)
+        assert f"{prefix}SaveRows(" in code, name
+        assert f"function {prefix}StartEdit" not in code, name
+        assert f"_{prefix}.editing" not in code, name

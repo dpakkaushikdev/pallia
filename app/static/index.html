@@ -666,7 +666,9 @@
     .pg-chips .mis-chip b {font-weight:700;margin-left:4px;}
     .pg-search {flex:1 1 200px;max-width:320px;}
     .pg-count {margin-left:auto;font-size:12.5px;color:var(--muted);white-space:nowrap;}
-    .pg-body {border:1px solid var(--border);border-radius:12px;background:var(--panel);overflow:hidden;}
+    /* position:relative so overflow:hidden also clips an absolutely positioned descendant (.ch-hide),
+       which otherwise widens the window on a table that scrolls sideways. */
+    .pg-body {position:relative;border:1px solid var(--border);border-radius:12px;background:var(--panel);overflow-x:auto;overflow-y:hidden;}
     .pg-body table {width:100%;}
     .pg-body .hr-empty {padding:28px 16px;text-align:center;color:var(--muted);}
     .pg-list {display:none;}
@@ -744,6 +746,14 @@
     /* The papers are the point of the page and the table scrolls sideways, so the action column is pinned
        to the right as the MIS status column is (18 Dec 2026). */
     /* .ch-quick is a block elsewhere, so the three would stack and make every row three lines tall. */
+    /* The driver master's 14 columns scroll sideways, so its actions stay in view, as the vehicle
+       master's and the MIS's do. */
+    #dmTable td.pg-acts-cell, #dmTable thead th:last-child {position:sticky;right:0;z-index:2;white-space:nowrap;background:var(--panel);box-shadow:-8px 0 10px -10px rgba(15,23,42,.45);}
+    #dmTable tbody tr:hover td.pg-acts-cell {background:var(--panel-2);}
+    #dmTable td.pg-acts-cell {white-space:nowrap;}
+    #dmTable td.pg-acts-cell .ch-quick {display:inline;margin:0 10px 0 0;}
+    #dmTable td.pg-acts-cell .ch-quick.danger {color:var(--err);}
+    #dmTable .dm-who {display:flex;align-items:center;gap:8px;}
     #vmTable td.vm-acts {display:flex;gap:10px;align-items:flex-start;}
     #vmTable td.vm-acts .ch-quick {display:inline;margin-top:0;}
     #vmTable td.vm-acts .ch-quick.danger {color:var(--err);}
@@ -2916,31 +2926,69 @@
         </div>
         </div>
       </section>
-      <section id="mstDrivers" class="hidden">
-        <div class="sec-hd">
-          <div class="meta" id="dmMeta">Loading...</div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn secondary sm hidden" id="dmSync" onclick="dmSync()" title="The list is also refreshed by itself when this page or the MIS is opened and the last check is more than 30 minutes old">Sync from Truein now</button>
-            <button class="btn secondary sm" id="dmDownload" onclick="mstDownload('drivers', this, dmMessage)" title="Every driver in the master, with all their details">Download Excel</button>
-            <button class="btn secondary sm" onclick="mstDownload('drivers', this, dmMessage, 'active')" title="The drivers working now, with all their details">Active only</button>
-            <button class="btn secondary sm" onclick="mstDownload('drivers', this, dmMessage, 'deactive')" title="The drivers who have left, with all their details">Deactive only</button>
-            <button class="btn sm" id="dmEdit" onclick="dmStartEdit()">Edit drivers</button>
-            <button class="btn secondary sm hidden" id="dmAdd" onclick="dmAddRow()">Add driver</button>
-            <button class="btn secondary sm hidden" id="dmCancel" onclick="dmCancel()">Cancel</button>
-            <button class="btn sm hidden" id="dmSave" onclick="dmSave()">Save driver master</button>
+      <section id="mstDrivers" class="hidden pg">
+        <div class="pg-head">
+          <div class="pg-title"><h1>Driver master</h1><span class="pg-sub" id="dmSub">Loading…</span>
+            <div class="seg pg-tabs" id="dmTabs"></div></div>
+          <div class="pg-acts">
+            <button type="button" class="btn hidden" id="dmPrimary">Sync from Truein now</button>
+            <button type="button" class="pg-ic" onclick="pgHelp('dmHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
+            <div class="pg-menu" id="dmMenu">
+              <button type="button" class="pg-ic" onclick="pgMenu('dmMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
+              <div class="pg-menu-list" role="menu">
+                <button type="button" role="menuitem" onclick="pgMenu('dmMenu'); dmLoad()">Refresh</button>
+                <button type="button" role="menuitem" onclick="pgMenu('dmMenu'); mstDownload('drivers', this, dmMessage)">Download Excel &mdash; every driver</button>
+                <button type="button" role="menuitem" onclick="pgMenu('dmMenu'); mstDownload('drivers', this, dmMessage, 'active')">Download Excel &mdash; active only</button>
+                <button type="button" role="menuitem" onclick="pgMenu('dmMenu'); mstDownload('drivers', this, dmMessage, 'deactive')">Download Excel &mdash; deactive only</button>
+                <button type="button" role="menuitem" onclick="pgMenu('dmMenu'); hrColumnsOpen('dm')">Columns…</button>
+              </div>
+            </div>
           </div>
         </div>
-        <p class="meta" id="dmHelp">EEE-Taxi drivers with their Truein ID and contact details. Unlock with the masters password to add, edit or delete a driver, then save.</p>
-        <div id="dmMsg" class="hidden" style="margin-bottom:12px;" aria-live="polite"></div>
-        <div class="mis-cards mst-cards" id="dmCards" role="status" aria-label="Driver master totals"></div>
-        <div class="card" style="overflow:auto;">
-          <div class="ed-filters" style="margin:0 0 12px;">
-            <label>Search<input type="search" id="dmSearch" placeholder="Search name, Truein ID or mobile" oninput="dmRender()"></label>
-            <label>Status<select id="dmFilterStatus" onchange="dmRender()"><option value="">All statuses</option><option value="Active" selected>Active</option></select></label>
-            <label>Department<select id="dmFilterDepartment" onchange="dmRender()"><option value="">All departments</option></select></label>
-            <label>Branch<select id="dmFilterBranch" onchange="dmRender()"><option value="">All branches</option></select></label>
+        <div class="pg-help" id="dmHelp"></div>
+        <div id="dmMsg" class="hidden" aria-live="polite"></div>
+        <div class="pg-stats" id="dmCards" role="status" aria-label="Driver master totals"></div>
+
+        <div id="dmOverview">
+          <div class="dash-main">
+            <section class="card dash-card">
+              <h3>Who the drivers are</h3>
+              <p class="dash-sub">The active drivers, by department and by branch</p>
+              <div id="dmByDepartment"></div>
+              <div id="dmByBranch" style="margin-top:12px"></div>
+            </section>
+            <section class="card dash-card dash-attention">
+              <h3>Needs someone</h3>
+              <p class="dash-sub" id="dmFixSub">Each one opens those drivers</p>
+              <div id="dmFixList"></div>
+            </section>
           </div>
-          <table class="data-table" id="dmTable"><thead><tr></tr></thead><tbody></tbody></table>
+          <div class="dash-main">
+            <section class="card dash-card">
+              <h3>Hours and shift</h3>
+              <p class="dash-sub">The categories the salary sheet pays by</p>
+              <div id="dmByCategory"></div>
+              <div id="dmByShift" style="margin-top:12px"></div>
+            </section>
+            <section class="card dash-card">
+              <h3>On duty today</h3>
+              <p class="dash-sub" id="dmDutySub">From Truein</p>
+              <div id="dmDutyList"></div>
+            </section>
+          </div>
+        </div>
+
+        <div id="dmData" class="hidden">
+          <div class="pg-filters">
+            <div class="pg-chips" id="dmChips"></div>
+            <input type="search" class="pg-search" id="dmSearch" placeholder="Search a name, Truein ID, mobile or e-mail" oninput="dmRender()" aria-label="Search the driver master">
+            <button type="button" class="ch-quick" id="dmClear" onclick="hrFilterClear('dm')" hidden>Clear filters</button>
+            <span class="pg-count" id="dmCount"></span>
+          </div>
+          <div class="pg-body" id="dmBody">
+            <table class="data-table" id="dmTable"><thead id="dmHead"></thead><tbody id="dmRows"><tr><td colspan="15" class="hr-empty">Reading the drivers…</td></tr></tbody></table>
+            <div class="pg-list" id="dmList"></div>
+          </div>
         </div>
       </section>
       <section id="mstCc" class="hidden">
@@ -3635,6 +3683,7 @@
 <script src="/static/eee_expenses.js?v=20261218-1"></script>
 <script src="/static/eee_fleet.js?v=20261216-1"></script>
 <script src="/static/eee_vehicles.js?v=20261218-1"></script>
+<script src="/static/eee_driver_master.js?v=20261219"></script>
 <script src="/static/eee_masters.js?v=20261218-1"></script>
 <script src="/static/eee_driver.js?v=20261215-1"></script>
 <script src="/static/eee_ops.js?v=20261215-1"></script>
@@ -4010,7 +4059,7 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "pallia-master") pMasterLoad();
   if (tabId === "admin") refreshUsers();
   if (tabId === "user-rights") urLoad();
-  if (tabId === "eee-rates") { rcLoad(); ccLoad(); eyLoad(); mgLoad(); cgLoad(); dlLoad(); dtLoad(); cmLoad(); vmInit(); dmLoad(); mstRights(); mstDashLoad(); }
+  if (tabId === "eee-rates") { rcLoad(); ccLoad(); eyLoad(); mgLoad(); cgLoad(); dlLoad(); dtLoad(); cmLoad(); vmInit(); dmInit(); mstRights(); mstDashLoad(); }
   // Maintenance -> Master is the vehicle master alone, without the other masters' buttons.
   $("#pane-eee-rates").classList.toggle("maint-master", maintPage === "master");
   if (maintPage === "master") mstShow("vehicles");
@@ -6662,18 +6711,6 @@ function eetChosenCardFareRows() {
 }
 
 // Row-at-a-time editing shared by the vehicle and driver masters.
-// Rebuilds a filter dropdown from the values in the rows, keeps the current choice, and returns it.
-function mstFillFilter(selector, rows, key) {
-  const select = $(selector);
-  const chosen = select.value;
-  const values = [...new Set(rows.map(row => (row[key] || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  select.innerHTML = select.options[0].outerHTML + values.map(v => `<option value="${rcEsc(v)}">${rcEsc(v)}</option>`).join("");
-  select.value = values.includes(chosen) ? chosen : "";
-  return select.value;
-}
-function mstRowActions(prefix, index) {
-  return `<td style="white-space:nowrap;"><button class="btn secondary sm" onclick="${prefix}EditRow(${index})">Edit</button> <button class="btn secondary sm" onclick="${prefix}DeleteRow(${index})">Delete</button></td>`;
-}
 // One row's form: a wide dialog with the fields side by side under headings, so nothing needs scrolling.
 function mstRowForm(title, fields, row, onSave, choices = {}, sections = [["Details", Object.keys(fields)]], locked = []) {
   const control = id => locked.includes(id) ? `<input type="text" data-f="${id}" value="${rcEsc(row[id] || "")}" readonly tabindex="-1">` : choices[id]
@@ -6698,25 +6735,6 @@ function mstRowForm(title, fields, row, onSave, choices = {}, sections = [["Deta
   wrap.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
   (wrap.querySelector("[data-f]:not([readonly])") || wrap.querySelector("[data-cancel]")).focus();
 }
-// Totals shown above a master's table: [tone, label, value, note] per card.
-function mstCards(selector, cards) {
-  $(selector).innerHTML = cards.map(([tone, label, value, note]) => `<div class="mis-card ${tone}"><span>${rcEsc(label)}</span><b>${rcEsc(String(value))}</b><small>${rcEsc(note)}</small></div>`).join("");
-}
-// "Ad-hoc 164 · ETS 65 · not set 79": how the rows split on one column, largest first.
-function mstBreakdown(rows, key) {
-  const counts = new Map();
-  rows.forEach(row => { const name = (row[key] || "").trim() || "not set"; counts.set(name, (counts.get(name) || 0) + 1); });
-  return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, n]) => `${name} ${n}`).join(" · ");
-}
-// A DD/MM/YYYY column counted against today: already expired, due within 30 days, or no date.
-function mstExpiry(rows, key) {
-  const today = misIstToday(), soon = misShift(today, 30), found = { expired: 0, due: 0, none: 0 };
-  rows.forEach(row => {
-    const iso = misParseDmy(row[key] || "");
-    if (!iso) found.none += 1; else if (iso < today) found.expired += 1; else if (iso <= soon) found.due += 1;
-  });
-  return found;
-}
 // Saves the master as it is stored (not edits still unsaved, so the button is hidden while editing).
 // master: "vehicles" or "drivers"; only: "" every row, or which ones (available / unavailable,
 // active / deactive). The file is named for what is in it.
@@ -6738,360 +6756,6 @@ async function mstDownload(master, button, message, only = "") {
 }
 function mstConfirmDelete(title, onDelete) {
   rcModal({ title, sub: "The row is removed when you save the master.", okText: "Delete", onOk: () => onDelete() });
-}
-
-// Driver master: add, edit or delete one driver at a time, then save with the masters password.
-const DM_FIELDS = { name: "Name", truein_id: "Truein ID", mobile: "Mobile", alternate_mobile: "Alternate mobile", father_name: "Father name", email: "Email", status: "Status", availability: "Availability", branch: "Branch", department: "Department", designation: "Designation", date_of_joining: "Date of joining (DD/MM/YYYY)", gender: "Gender", shift: "Shift", category: "Hours category", staff_type: "Staff type", contractor: "Contractor", date_of_birth: "Date of birth", blood_group: "Blood group", marital_status: "Marital status", qualification: "Qualification", dl_number: "DL number", dl_expiry: "DL expiry (DD/MM/YYYY)", id_type: "ID type in Truein", id_number: "ID number (when not the licence)", deactive_reason: "Deactive reason", last_working_day: "Last working day", emergency_contact_name: "Emergency contact name", emergency_contact_number: "Emergency contact number", emergency_contact_relationship: "Emergency contact relationship", part_time_share: "Part time share (% of Trip Fare)", room_charge: "Driver Room Charge (Rs a month, empty if not in the room)", uber_name: "Uber name (only when Uber shows another name)", rental_vehicle: "Rental cab" };
-// The table shows what matters at a glance (the user, 15 Dec 2026); a click on a row opens every detail (dmDetails).
-const DM_COLUMNS = ["name", "truein_id", "mobile", "status", "department", "designation", "branch", "date_of_joining", "email", "rental_vehicle"];
-const DM_DETAIL_SECTIONS = [
-  ["Contact", ["mobile", "alternate_mobile", "email", "father_name"]],
-  ["Work", ["truein_id", "status", "availability", "department", "designation", "branch", "date_of_joining", "shift", "category", "staff_type", "contractor", "gender"]],
-  ["Personal", ["date_of_birth", "blood_group", "marital_status", "qualification"]],
-  ["Licence and ID", ["dl_number", "dl_expiry", "id_type", "id_number"]],
-  ["Left", ["deactive_reason", "last_working_day"]],
-  ["Emergency contact", ["emergency_contact_name", "emergency_contact_number", "emergency_contact_relationship"]],
-  ["Kept in the web app", ["part_time_share", "room_charge", "uber_name"]],
-];
-// A Part Time driver is paid this per cent of his Trip Fare in the MIS; 35 unless set otherwise.
-const DM_SHARE_CHOICES = Array.from({ length: 31 }, (_, i) => String(20 + i));
-const DM_CHOICES = { status: ["Active", "Deactive"], part_time_share: DM_SHARE_CHOICES };
-// With Truein connected the list is a copy of Truein's staff: nobody is added or deleted here, and only
-// the details Truein does not hold can be edited. attendance is today's clock-in per Truein ID.
-// photos: the id of each driver's photo in HR -> Driver Hiring, by Truein ID (the picture is fetched when shown).
-// locations: where each driver's phone last was, by Truein ID, sent by his own login (shown in the details).
-let _dm = { saved: [], rows: [], editing: false, password: null, fromTruein: false, attendance: {}, photos: {}, rental: {}, locations: {}, vehicles: null };
-const DM_TRUEIN_FIELDS = ["name", "truein_id", "mobile", "father_name", "email", "status", "department", "designation", "date_of_joining", "gender", "shift", "category", "staff_type", "contractor", "date_of_birth", "blood_group", "marital_status", "qualification", "dl_number", "id_type", "id_number", "deactive_reason", "last_working_day"];
-const DM_TRUEIN_SECTIONS = [
-  ["From Truein (change these in Truein)", DM_TRUEIN_FIELDS],
-  ["Kept in the web app", ["alternate_mobile", "availability", "branch", "dl_expiry", "part_time_share", "room_charge", "uber_name"]],
-  ["Emergency contact", ["emergency_contact_name", "emergency_contact_number", "emergency_contact_relationship"]],
-];
-// Every detail of one driver: his photo (the hiring file's, else Truein's own), then the sections above.
-function dmDetails(index) {
-  const row = _dm.rows[index];
-  if (!row) return;
-  const photo = _dm.photos[row.truein_id];
-  const face = photo ? driverFace(row.name, photo, "lg") : row.truein_photo ? `<span class="drv-face lg has" style="background-image:url('${rcEsc(row.truein_photo)}')" aria-hidden="true"></span>` : driverFace(row.name, "", "lg");
-  const value = key => key === "part_time_share" ? `${row.part_time_share ?? 35}%` : key === "room_charge" ? (row.room_charge ? `Rs ${row.room_charge} a month` : "Not in the driver room") : (row[key] || "");
-  const sections = DM_DETAIL_SECTIONS.filter(([heading]) => heading !== "Left" || row.status === "Deactive").map(([heading, keys]) =>
-    `<fieldset><legend>${rcEsc(heading)}</legend><dl class="dm-facts">${keys.map(key => `<div><dt>${rcEsc(DM_FIELDS[key].replace(/ \(.*\)$/, ""))}</dt><dd>${rcEsc(value(key)) || '<span class="meta">–</span>'}</dd></div>`).join("")}</dl></fieldset>`).join("");
-  const wrap = document.createElement("div");
-  wrap.className = "modal-backdrop";
-  wrap.innerHTML = `<div class="modal mis-form dm-details" role="dialog" aria-modal="true" aria-labelledby="dmDetailsTitle">
-      <div class="dm-head">${face}<div><h3 id="dmDetailsTitle">${rcEsc(row.name)}</h3><p class="modal-sub">${rcEsc(row.truein_id || "No Truein ID")} · ${rcEsc(row.status || "")}${_dm.fromTruein ? ` · ${dmToday(row).replace(/<[^>]+>/g, "") || "No punch today"}` : ""}</p></div></div>
-      ${dmIsRental(row) ? dmRentalSection(row) : ""}
-      ${dmLocationSection(row)}
-      ${isAdmin() ? dmLoginSection(row) : ""}
-      ${sections}
-      <div class="modal-actions">${_dm.editing ? '<button type="button" class="btn secondary" data-edit>Edit</button>' : ""}<button type="button" class="btn" data-close>Close</button></div>
-    </div>`;
-  document.body.appendChild(wrap);
-  const close = () => wrap.remove();
-  wrap.querySelector("[data-close]").onclick = close;
-  wrap.addEventListener("click", event => { if (event.target === wrap) close(); });
-  wrap.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
-  const edit = wrap.querySelector("[data-edit]");
-  if (edit) edit.onclick = () => { close(); dmEditRow(index); };
-  const rentalButton = wrap.querySelector("[data-rental]");
-  if (rentalButton) rentalButton.onclick = () => { close(); dmRentalEdit(index); };
-  const loginButton = wrap.querySelector("[data-login]");
-  if (loginButton) loginButton.onclick = () => { close(); dmLoginEdit(index); };
-  facesWatch(wrap);
-  wrap.querySelector("[data-close]").focus();
-  if (isAdmin()) dmLoginFill(row);
-}
-
-// ---- Daily Rental: the security deposit and the cab assigned (app/services/eee_taxi_rental.py) ----
-// A Daily Rental driver (his department in Truein) gives a deposit and is assigned one cab; the cab comes back
-// by itself when Truein deactivates him. Kept apart from the master's rows, so no masters password: Edit on the
-// Driver master page is the right.
-function dmIsRental(row) { return /daily\s*rental/i.test(row.department || ""); }
-function dmRentalOf(row) { return _dm.rental[row.truein_id] || null; }
-function dmDate(iso) { return iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : ""; }
-function dmRentalCell(row) {
-  if (!dmIsRental(row)) return "<td></td>";
-  const r = dmRentalOf(row);
-  return `<td>${r && r.vehicle_no ? `<b>${rcEsc(r.vehicle_no)}</b>` : '<span class="meta">No cab</span>'}</td>`;
-}
-function dmRentalSection(row) {
-  const r = dmRentalOf(row);
-  const facts = [
-    ["Security deposit", r && r.deposit_amount ? `Rs ${Number(r.deposit_amount).toLocaleString("en-IN")}` : ""],
-    ["Paid on", r ? dmDate(r.deposit_paid_on) : ""],
-    ["Proof of payment", r && r.has_proof ? `<button type="button" class="ch-quick" onclick="dmRentalProof('${rcEsc(row.driver_id)}', this)">Open ${rcEsc(r.proof_name)}</button>` : ""],
-    ["Cab assigned", r && r.vehicle_no ? `<b>${rcEsc(r.vehicle_no)}</b>` : row.status === "Deactive" ? "None (Deactive)" : "None"],
-    ["Since", r ? dmDate(r.assigned_on) : ""],
-    ["Note", r ? rcEsc(r.deposit_note) : ""],
-    ["Refunded", r && r.refund_amount ? `Rs ${Number(r.refund_amount).toLocaleString("en-IN")} on ${dmDate(r.refunded_on)}${r.refund_note ? ` (${rcEsc(r.refund_note)})` : ""}` : ""],
-    ["Deposit held", r && r.deposit_amount ? `Rs ${Number(r.held).toLocaleString("en-IN")}` : ""],
-  ];
-  return `<fieldset><legend>Daily Rental</legend><dl class="dm-facts">${facts.map(([name, html]) => `<div><dt>${name}</dt><dd>${html || '<span class="meta">–</span>'}</dd></div>`).join("")}</dl>
-    ${eeeCan("masters.drivers", "e") ? '<div class="row-actions"><button type="button" class="btn secondary sm" data-rental>Deposit and cab…</button></div>' : ""}</fieldset>`;
-}
-async function dmRentalEdit(index) {
-  const row = _dm.rows[index];
-  let current;
-  try {
-    current = await api(`/api/eee-taxi/drivers/${encodeURIComponent(row.driver_id)}/rental`);
-    if (!_dm.vehicles) _dm.vehicles = (await api("/api/eee-taxi/vehicles")).rows.map(vehicle => vehicle.vehicle_no);
-  } catch (error) { dmMessage(error.message); return; }
-  const taken = {};
-  Object.entries(_dm.rental).forEach(([id, r]) => { if (r.vehicle_no && id !== row.truein_id) taken[r.vehicle_no] = id; });
-  const cabs = _dm.vehicles.map(cab => `<option value="${rcEsc(cab)}"${cab === current.vehicle_no ? " selected" : ""}${taken[cab] ? " disabled" : ""}>${rcEsc(cab)}${taken[cab] ? ` (with ${rcEsc(taken[cab])})` : ""}</option>`).join("");
-  const history = current.history.length ? `<h4>Cabs so far</h4><table class="data-table"><thead><tr><th>Cab</th><th>From</th><th>To</th><th>Why it ended</th></tr></thead><tbody>${
-    current.history.map(spell => `<tr><td>${rcEsc(spell.vehicle_no)}</td><td>${dmDate(spell.from_date)}</td><td>${spell.to_date ? dmDate(spell.to_date) : "<b>Now</b>"}</td><td>${rcEsc(spell.reason || "")}</td></tr>`).join("")}</tbody></table>` : "";
-  const wrap = document.createElement("div");
-  wrap.className = "modal-backdrop";
-  wrap.innerHTML = `<form class="modal mis-form" role="dialog" aria-modal="true" aria-labelledby="dmRentalTitle" novalidate style="max-width:640px;">
-      <h3 id="dmRentalTitle">Daily Rental: ${rcEsc(row.name)}</h3>
-      <p class="modal-sub">${rcEsc(row.truein_id)} · ${rcEsc(row.status)}. A cab is with one rental driver at a time and comes back by itself when Truein deactivates the driver.</p>
-      <fieldset><legend>Security deposit</legend><div class="mis-grid">
-        <label>Amount (Rs)<input type="number" data-f="deposit_amount" min="0" step="1" inputmode="numeric" value="${current.deposit_amount || ""}"></label>
-        <label>Paid on<input type="date" data-f="deposit_paid_on" value="${current.deposit_paid_on || ""}"></label>
-        <label class="wide">Note<input type="text" data-f="deposit_note" maxlength="200" value="${rcEsc(current.deposit_note || "")}"></label>
-        <label class="wide">Proof of payment (photo or PDF)<input type="file" data-proof accept=".pdf,application/pdf,image/*"><span class="meta">${current.has_proof ? `Attached: ${rcEsc(current.proof_name)}. Choose another to replace it.` : "Nothing attached yet."}</span></label>
-      </div></fieldset>
-      <fieldset><legend>Refund (when the driver leaves)</legend><div class="mis-grid">
-        <label>Refunded (Rs)<input type="number" data-f="refund_amount" min="0" step="1" inputmode="numeric" value="${current.refund_amount || ""}"></label>
-        <label>Refunded on<input type="date" data-f="refunded_on" value="${current.refunded_on || ""}"></label>
-        <label class="wide">Refund note<input type="text" data-f="refund_note" maxlength="200" value="${rcEsc(current.refund_note || "")}"></label>
-      </div><p class="meta">The deposit goes into the khata book as cash in, and the refund comes out of it.</p></fieldset>
-      <fieldset><legend>Cab</legend><div class="mis-grid">
-        <label class="wide">Cab assigned<select data-f="vehicle_no"><option value="">No cab</option>${cabs}</select></label>
-        <label>Since<input type="date" data-f="assigned_on" value="${current.assigned_on || ""}"></label>
-      </div>${history}</fieldset>
-      <div class="text-err" data-err style="min-height:18px;margin-top:10px;" aria-live="assertive"></div>
-      <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">Save</button></div>
-    </form>`;
-  document.body.appendChild(wrap);
-  const close = () => wrap.remove();
-  wrap.querySelector("[data-cancel]").onclick = close;
-  wrap.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
-  wrap.querySelector("form").addEventListener("submit", async event => {
-    event.preventDefault();
-    const err = wrap.querySelector("[data-err]"), button = wrap.querySelector("[type=submit]");
-    const values = Object.fromEntries([...wrap.querySelectorAll("[data-f]")].map(input => [input.dataset.f, input.value.trim()]));
-    const body = { deposit_amount: Number(values.deposit_amount || 0), deposit_paid_on: values.deposit_paid_on || null, deposit_note: values.deposit_note,
-      vehicle_no: values.vehicle_no, assigned_on: values.assigned_on || null,
-      refund_amount: Number(values.refund_amount || 0), refunded_on: values.refunded_on || null, refund_note: values.refund_note };
-    button.disabled = true;
-    err.textContent = "";
-    try {
-      await api(`/api/eee-taxi/drivers/${encodeURIComponent(row.driver_id)}/rental`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const picked = wrap.querySelector("[data-proof]").files[0];
-      if (picked) {
-        const file = picked.type.startsWith("image/") ? await dcShrink(picked) : picked;
-        const form = new FormData();
-        form.append("proof", file, file.name || picked.name);
-        await api(`/api/eee-taxi/drivers/${encodeURIComponent(row.driver_id)}/rental/proof`, { method: "POST", body: form });
-      }
-      close();
-      await dmLoad();
-      dmMessage(`Daily Rental details of ${row.name} saved.`, true);
-      const again = _dm.rows.findIndex(found => found.truein_id === row.truein_id);
-      if (again >= 0) dmDetails(again);
-    } catch (error) { err.textContent = error.message; button.disabled = false; }
-  });
-  wrap.querySelector("[data-f]").focus();
-}
-// ---- a driver's own login (the user, 15 Dec 2026): an admin makes it, sets the password and can always see it ----
-function dmLoginSection(row) {
-  return `<fieldset><legend>Driver's login</legend><p class="meta" id="dmLoginText">Checking…</p>
-    <div class="row-actions"><button type="button" class="btn secondary sm" data-login>Login…</button></div></fieldset>`;
-}
-async function dmLoginFill(row) {
-  const text = $("#dmLoginText");
-  if (!text) return;
-  try {
-    const login = await api(`/api/eee-taxi/drivers/${encodeURIComponent(row.driver_id)}/login`);
-    text.innerHTML = login.exists ? `<b>${rcEsc(login.email)}</b> · password <code>${rcEsc(login.password || "(not kept)")}</code> · ${login.is_active ? "on" : "switched off"}${login.last_login ? ` · last signed in ${rcEsc(dmDate(login.last_login.slice(0, 10)))}` : " · never signed in"}`
-      : "No login yet. The driver signs in with his e-mail and the password you set; he sees his cash collections, debits and credits, salary slips, kit and cash pending, and nothing else.";
-  } catch (error) { text.textContent = error.message; }
-}
-async function dmLoginEdit(index) {
-  const row = _dm.rows[index];
-  let login;
-  try { login = await api(`/api/eee-taxi/drivers/${encodeURIComponent(row.driver_id)}/login`); } catch (error) { dmMessage(error.message); return; }
-  const wrap = document.createElement("div");
-  wrap.className = "modal-backdrop";
-  wrap.innerHTML = `<form class="modal mis-form" role="dialog" aria-modal="true" aria-labelledby="dmLoginTitle" novalidate style="max-width:520px;">
-      <h3 id="dmLoginTitle">Login of ${rcEsc(row.name)}</h3>
-      <p class="modal-sub">${login.exists ? "Change the e-mail or the password, or switch the login off." : "A login of the Driver type: his own pages only."} The password stays readable here.</p>
-      <fieldset><legend>Login</legend><div class="mis-grid">
-        <label class="wide">E-mail<input type="email" data-f="email" value="${rcEsc(login.email || "")}" autocomplete="off"></label>
-        <label class="wide">Password (6 or more characters)<input type="text" data-f="password" value="${rcEsc(login.password || login.suggested || "")}" autocomplete="off" minlength="6">
-          <span class="hr-sub">${login.suggested ? `By the rule (first three letters of the name in capitals, @, date of birth as ddmmyy): ${rcEsc(login.suggested)}` : "No date of birth in Truein, so the rule gives no password: type one."}</span></label>
-        <label class="mis-tick"><input type="checkbox" data-f="is_active"${login.is_active ? " checked" : ""}> Login is on</label>
-      </div></fieldset>
-      <div class="text-err" data-err style="min-height:18px;margin-top:10px;" aria-live="assertive"></div>
-      <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">${login.exists ? "Save" : "Create login"}</button></div>
-    </form>`;
-  document.body.appendChild(wrap);
-  const close = () => wrap.remove();
-  wrap.querySelector("[data-cancel]").onclick = close;
-  wrap.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
-  wrap.querySelector("form").addEventListener("submit", async event => {
-    event.preventDefault();
-    const err = wrap.querySelector("[data-err]"), button = wrap.querySelector("[type=submit]");
-    const body = { email: wrap.querySelector("[data-f=email]").value.trim(), password: wrap.querySelector("[data-f=password]").value, is_active: wrap.querySelector("[data-f=is_active]").checked };
-    if (!body.email) { err.textContent = "Enter the e-mail."; return; }
-    if (body.password.length < 6) { err.textContent = "The password needs 6 or more characters."; return; }
-    button.disabled = true;
-    try {
-      await api(`/api/eee-taxi/drivers/${encodeURIComponent(row.driver_id)}/login`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      close();
-      dmMessage(`Login of ${row.name} saved: ${body.email}.`, true);
-      dmDetails(index);
-    } catch (error) { err.textContent = error.message; button.disabled = false; }
-  });
-  wrap.querySelector("[data-f=email]").focus();
-}
-// The proof is fetched with the sign-in token, then shown in a new tab (opened first, so no pop-up blocker stops it).
-async function dmRentalProof(driverId, button) {
-  const tab = window.open("", "_blank");
-  button.disabled = true;
-  try {
-    const response = await fetch(`/api/eee-taxi/drivers/${encodeURIComponent(driverId)}/rental/proof?inline=true`, { headers: authHeaders() });
-    if (!response.ok) throw new Error("Could not open the proof. Refresh and try again.");
-    const url = URL.createObjectURL(await response.blob());
-    if (tab) tab.location.href = url; else window.location.assign(url);
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } catch (error) { if (tab) tab.close(); dmMessage(error.message); }
-  finally { button.disabled = false; }
-}
-// Where the driver's phone last was, sent by his own login when he opens the app (eee_driver.js, dvShareLocation).
-function dmLocationSection(row) {
-  const spot = _dm.locations[row.truein_id];
-  if (!spot) return "";
-  const when = new Date(spot.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  return `<fieldset><legend>Last location</legend><div class="meta">From his phone, ${rcEsc(when)}${spot.accuracy_m ? ` · within ${spot.accuracy_m} m` : ""} · <a href="${rcEsc(spot.map_url)}" target="_blank" rel="noopener">Open in Google Maps</a></div></fieldset>`;
-}
-function dmToday(row) {
-  const punch = _dm.attendance[row.truein_id];
-  if (!punch || !punch.in) return row.status === "Deactive" ? "" : '<span class="meta">Not in</span>';
-  return punch.out ? `<span class="meta">Out ${rcEsc(punch.out)}</span>` : `<span class="badge generated">In since ${rcEsc(punch.in)}</span>`;
-}
-// The rent a month of a driver living in the driver room (1,500); empty for one who does not.
-function dmRoomCharge(text) {
-  const amount = Number(String(text || "").replace(/[^0-9.]/g, ""));
-  if (!Number.isInteger(amount) || amount < 0 || amount > 100000) throw new Error("Driver Room Charge is a whole amount in rupees, like 1500. Leave it empty for a driver not living in the room.");
-  return amount;
-}
-function dmIsPartTime(row) { return /part\s*time/i.test(row.department || ""); }
-function dmShareCell(row) {
-  const share = row.part_time_share ?? 35;
-  if (!dmIsPartTime(row)) return share == 35 ? "" : `<span class="meta">${rcEsc(String(share))}%</span>`;
-  return share == 35 ? "35%" : `<b>${rcEsc(String(share))}%</b>`;
-}
-function dmMessage(text, ok = false) {
-  $("#dmMsg").className = text ? "extraction-note " + (ok ? "ok" : "err") : "hidden";
-  $("#dmMsg").textContent = text;
-}
-function dmRender() {
-  const query = $("#dmSearch").value.trim().toLowerCase();
-  const filters = { status: mstFillFilter("#dmFilterStatus", _dm.rows, "status"), department: mstFillFilter("#dmFilterDepartment", _dm.rows, "department"), branch: mstFillFilter("#dmFilterBranch", _dm.rows, "branch") };
-  const heading = key => `<th>${rcEsc(DM_FIELDS[key].replace(/ \(.*\)$/, ""))}</th>` + (key === "status" && _dm.fromTruein ? "<th>Today</th>" : "");
-  const cell = (row, key) => key === "name" ? `<td><div class="dm-who">${driverFace(row.name, _dm.photos[row.truein_id], "sm")}<span>${rcEsc(row.name || "")}</span></div></td>` : key === "rental_vehicle" ? dmRentalCell(row) : key === "part_time_share" ? `<td>${dmShareCell(row)}</td>` : key === "room_charge" ? `<td>${row.room_charge ? rcEsc(String(row.room_charge)) : ""}</td>` : `<td>${rcEsc(row[key] || "")}</td>` + (key === "status" && _dm.fromTruein ? `<td>${dmToday(row)}</td>` : "");
-  // A list copied from Truein has no Delete: the next sync would bring the driver back.
-  const actions = index => _dm.fromTruein ? `<td><button class="btn secondary sm" onclick="event.stopPropagation(); dmEditRow(${index})">Edit</button></td>` : mstRowActions("dm", index);
-  $("#dmTable thead tr").innerHTML = DM_COLUMNS.map(heading).join("") + (_dm.editing ? "<th>Actions</th>" : "");
-  $("#dmTable tbody").innerHTML = _dm.rows.map((row, index) => {
-    if (query && !`${row.name} ${row.truein_id} ${row.mobile} ${row.email}`.toLowerCase().includes(query)) return "";
-    if (Object.entries(filters).some(([key, value]) => value && (row[key] || "").trim() !== value)) return "";
-    return `<tr class="dm-row" onclick="dmDetails(${index})" title="Click for every detail">${DM_COLUMNS.map(key => cell(row, key)).join("")}${_dm.editing ? actions(index) : ""}</tr>`;
-  }).join("") || `<tr><td colspan="${DM_COLUMNS.length + 2}" class="meta">${_dm.rows.length ? "No matching drivers." : "No drivers."}</td></tr>`;
-  facesWatch($("#dmTable tbody"));
-  const active = _dm.rows.filter(d => d.status !== "Deactive"), licence = mstExpiry(active, "dl_expiry");
-  const free = active.filter(d => d.availability === "Available").length;
-  const punches = _dm.rows.map(d => _dm.attendance[d.truein_id]).filter(p => p && p.in), onDuty = punches.filter(p => !p.out).length;
-  mstCards("#dmCards", [
-    ["lead", "Total drivers", _dm.rows.length, `${active.length} active · ${_dm.rows.length - active.length} deactive`],
-    _dm.fromTruein ? ["fare", "On duty now", onDuty, `Clocked in on Truein today · ${punches.length - onDuty} clocked out`]
-      : ["fare", "Active drivers", active.length, `${free} available · ${active.length - free} not available`],
-    _dm.fromTruein ? ["km", "Active drivers", active.length, "Active in Truein"]
-      : ["rate", "Active without Truein ID", active.filter(d => !d.truein_id).length, "The MIS cannot match these by Driver ID"],
-    ["billed", "Deactive drivers", _dm.rows.length - active.length, "Flagged only on a trip still to be run"],
-    ["avg", "Licence expired", licence.expired, `Active drivers · ${licence.due} more expire within 30 days`],
-    ["rate", "Departments", new Set(active.map(d => d.department || "")).size, mstBreakdown(active, "department")],
-  ]);
-  $("#dmEdit").classList.toggle("hidden", _dm.editing);
-  $("#dmDownload").classList.toggle("hidden", _dm.editing);
-  $("#dmSync").classList.toggle("hidden", !_dm.fromTruein || _dm.editing);
-  $("#dmAdd").classList.toggle("hidden", !_dm.editing || _dm.fromTruein);
-  ["#dmCancel", "#dmSave"].forEach(id => $(id).classList.toggle("hidden", !_dm.editing));
-}
-async function dmLoad() {
-  try {
-    const data = await api("/api/eee-taxi/drivers");
-    _dm = { saved: data.rows, rows: structuredClone(data.rows), editing: false, password: null, fromTruein: !!data.from_truein, attendance: data.attendance || {}, photos: data.photos || {}, rental: data.rental || {}, locations: data.locations || {}, vehicles: null };
-    _mstHasPassword = data.has_edit_password;
-    const checked = data.synced_at ? new Date(data.synced_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "not yet";
-    $("#dmMeta").textContent = `${data.rows.length} drivers` + (data.from_truein ? `; copied from Truein, last checked ${checked}` : data.updated_by ? `; last saved by ${data.updated_by}` : "");
-    if (data.from_truein) $("#dmHelp").textContent = "This list is a copy of the staff in Truein and keeps itself up to date: a driver added or made inactive in Truein shows here by itself. Edit drivers only changes the details Truein does not hold (licence expiry, alternate mobile, availability, branch, emergency contact).";
-    dmMessage(data.sync_error ? "The last check with Truein did not work, so the list is as it was before: " + data.sync_error : "");
-    dmRender();
-  } catch (error) { dmMessage("Could not load driver master: " + error.message); }
-}
-function dmStartEdit() {
-  mstUnlock(password => { _dm.password = password; _dm.editing = true; dmRender(); });
-}
-function dmCancel() {
-  _dm.rows = structuredClone(_dm.saved);
-  _dm.editing = false;
-  _dm.password = null;
-  dmRender();
-  dmMessage("Changes discarded.", true);
-}
-const DM_SECTIONS = [
-  ["Personal details", ["name", "father_name", "mobile", "alternate_mobile", "email", "date_of_birth", "blood_group", "marital_status", "qualification"]],
-  ["Work details", ["truein_id", "status", "availability", "branch", "department", "designation", "date_of_joining", "gender", "shift", "category", "staff_type", "contractor", "part_time_share", "room_charge", "uber_name"]],
-  ["Licence and ID", ["dl_number", "dl_expiry", "id_type", "id_number"]],
-  ["Left", ["deactive_reason", "last_working_day"]],
-  ["Emergency contact", ["emergency_contact_name", "emergency_contact_number", "emergency_contact_relationship"]],
-];
-function dmEditRow(index) {
-  const current = { ..._dm.rows[index], part_time_share: String(_dm.rows[index].part_time_share ?? 35), room_charge: String(_dm.rows[index].room_charge || "") };
-  mstRowForm("Edit driver", DM_FIELDS, current, values => {
-    if (!values.name) throw new Error("Name is required.");
-    _dm.rows[index] = { ..._dm.rows[index], ...values, part_time_share: Number(values.part_time_share) || 35, room_charge: dmRoomCharge(values.room_charge) };
-    dmRender(); dmMessage("Driver updated. Click Save driver master to keep the change.", true);
-  }, DM_CHOICES, _dm.fromTruein ? DM_TRUEIN_SECTIONS : DM_SECTIONS, _dm.fromTruein ? DM_TRUEIN_FIELDS : []);
-}
-async function dmSync() {
-  const button = $("#dmSync");
-  button.disabled = true;
-  button.textContent = "Asking Truein…";
-  try {
-    const data = await api("/api/eee-taxi/drivers/sync", { method: "POST" });
-    await dmLoad();
-    const s = data.sync;
-    dmMessage(s.added || s.removed || s.changed ? `Copied from Truein: ${s.drivers} drivers. ${s.added} added, ${s.changed} updated, ${s.removed} removed.` : `Checked with Truein: all ${s.drivers} drivers are already up to date.`, true);
-  } catch (error) { dmMessage(error.message); }
-  finally { button.disabled = false; button.textContent = "Sync from Truein now"; }
-}
-function dmAddRow() {
-  mstRowForm("Add driver", DM_FIELDS, { part_time_share: "35" }, values => {
-    if (!values.name) throw new Error("Name is required.");
-    _dm.rows.unshift({ driver_id: "", ...values, part_time_share: Number(values.part_time_share) || 35, room_charge: dmRoomCharge(values.room_charge) });
-    dmRender(); dmMessage("Driver added. Click Save driver master to keep the change.", true);
-  }, DM_CHOICES, DM_SECTIONS);
-}
-function dmDeleteRow(index) {
-  mstConfirmDelete(`Delete driver ${_dm.rows[index].name}?`, () => {
-    _dm.rows.splice(index, 1);
-    dmRender(); dmMessage("Driver removed. Click Save driver master to keep the change.", true);
-  });
-}
-async function dmSave() {
-  const button = $("#dmSave");
-  button.disabled = true;
-  try {
-    await api("/api/eee-taxi/drivers", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rows: _dm.rows, edit_password: _dm.password }) });
-    await dmLoad();
-    dmMessage("Driver master saved.", true);
-  } catch (error) { dmMessage(error.message); }
-  finally { button.disabled = false; }
 }
 
 // Buyer entity masters are separate for PWC and EY and share the masters password.
