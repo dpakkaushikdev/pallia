@@ -66,7 +66,10 @@ function mBuild() {
   if ($("#mBar")) return;
   const bar = document.createElement("header");
   bar.id = "mBar";
+  // The brand sits with the name on a phone, not at the top of the rail: the rail there is 48px of
+  // module icons, and the mark read as one more of them (the user, 19 Dec 2026).
   bar.innerHTML = `<button type="button" class="m-ic" id="mNav" onclick="homeOpen()" aria-label="Back to the home screen">${mSvg("back")}</button>
+    <a class="m-brand" href="#home" onclick="event.preventDefault(); homeOpen()" aria-label="Home">${typeof SHELL_BRAND === "string" ? SHELL_BRAND : ""}</a>
     <h1 id="mTitle">Home</h1>
     <button type="button" class="m-ic m-listonly" id="mSearchBtn" onclick="mSearchToggle()" aria-label="Search">${mSvg("search")}</button>
     <button type="button" class="m-ic m-listonly m-dot" id="mFilterBtn" onclick="mSheetOpen()" aria-label="Filter">${mSvg("filter")}</button>
