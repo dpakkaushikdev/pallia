@@ -44,10 +44,6 @@ function gtShown() {
   return (_gt.page ? _gt.page.entries : []).filter(e => (_gt.chip === "all" || e.status === "out")
     && (!q || [e.vehicle_no, e.driver_name, e.driver_id].some(v => (v || "").toLowerCase().includes(q))));
 }
-function gtStat(chip, label, value, note, tone = "") {
-  const on = _gt.chip === chip;
-  return `<button type="button" class="pg-stat${on ? " on" : ""}${tone ? " " + tone : ""}" onclick="gtChip('${chip}')"><span>${gtEsc(label)}</span><b>${value}</b><small>${gtEsc(note)}</small></button>`;
-}
 function gtPill(entry) { return `<span class="gt-pill ${entry.status}">${entry.status === "out" ? "OUT" : "IN"}</span>`; }
 function gtChecks(entry) {
   const out = entry.missing_out.length ? `<span class="gt-miss">Out: ${gtEsc(entry.missing_out.join(", "))}</span>` : "";
@@ -93,12 +89,18 @@ function gtRender() {
   if (!p) return;
   const c = p.cards, rows = gtShown();
   $("#gtSub").textContent = `${hrDayText(p.day)} · ${c.out_now} out now · the last ${p.days} days`;
-  $("#gtCards").innerHTML = [
-    gtStat("out", "Out now", gtNum(c.out_now), c.out_now ? "cabs away from the hub" : "every cab is in", "lead"),
-    gtStat("all", "Out today", gtNum(c.out_today), "went out today"),
-    gtStat("all", "Back today", gtNum(c.in_today), c.avg_hours != null ? `${c.avg_hours} h a trip on average` : "trips completed"),
-    gtStat("all", "Km today", gtNum(c.run_today), "by the guard's readings, cabs back"),
-  ].join("");
+  // Each card a filter of one click (pg.js): a key of its own, and the chip it picks decided here.
+  pgCards("#gtCards", [
+    { key: "out", label: "Out now", value: gtNum(c.out_now), tone: "lead", on: _gt.chip === "out",
+      note: c.out_now ? "cabs away from the hub" : "every cab is in", onClick: () => gtChip("out") },
+    { key: "out_today", label: "Out today", value: gtNum(c.out_today), note: "went out today",
+      on: _gt.chip === "all", onClick: () => gtChip("all") },
+    { key: "in_today", label: "Back today", value: gtNum(c.in_today), on: _gt.chip === "all",
+      note: c.avg_hours != null ? `${c.avg_hours} h a trip on average` : "trips completed",
+      onClick: () => gtChip("all") },
+    { key: "km_today", label: "Km today", value: gtNum(c.run_today), on: _gt.chip === "all",
+      note: "by the guard's readings, cabs back", onClick: () => gtChip("all") },
+  ]);
   $("#gtChips").innerHTML = [["out", "Out now"], ["all", `All of ${p.days} days`]].map(([chip, label]) =>
     `<button type="button" class="mis-chip${_gt.chip === chip ? " on" : ""}" onclick="gtChip('${chip}')">${gtEsc(label)}</button>`).join("");
   $("#gtRows").innerHTML = rows.map(gtRow).join("") || `<tr><td colspan="12" class="hr-empty">${_gt.chip === "out" ? "No cab is out." : "Nothing in these days."}</td></tr>`;

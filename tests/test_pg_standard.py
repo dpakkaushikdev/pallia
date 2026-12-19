@@ -128,6 +128,46 @@ def test_every_icon_a_page_names_is_drawn():
     assert missing == []
 
 
+# ── UI-9 one stat card (19 Dec 2026) ─────────────────────────────────────────
+
+# What each page called its own copy of pgStat before UI-9 retired them.
+RETIRED_CARDS = ("akStat", "akPlainStat", "gtStat", "bxStat", "vmStat", "mstDashCard", "dyCard")
+CARD_PAGES = ("eee_assets.js", "eee_gate.js", "eee_expenses.js", "eee_vehicles.js", "eee_masters.js",
+              "eee_day.js")
+
+
+def test_no_page_writes_its_own_stat_card():
+    """Six pages each hand-wrote the same card, so they drifted: one was clickable and another was not, one
+    had a corner radius the next lacked, and a fix to one fixed none of the others. pgCards is the card."""
+    for name in CARD_PAGES:
+        code = _read(name)
+        for gone in RETIRED_CARDS:
+            assert f"function {gone}(" not in code, (name, gone)
+        assert "pgCards(" in code, name
+
+
+# The strip of stat cards at the top of each page. (#akItemCards is the phone's list of item rows, and
+# #ccDash and the rate masters' #*Dash strips are drawn by the same call.)
+CARD_STRIPS = ("#akCards", "#akBillCards", "#akIssueCards", "#gtCards", "#bxCards", "#vmCards", "#dyCards")
+
+
+def test_the_cards_of_a_page_are_drawn_by_pgcards_not_by_innerhtml():
+    """A card wired with its own inline onclick puts the key in an HTML attribute, which is what pgOn was
+    built to stop. No stat strip may have its innerHTML assigned any more."""
+    for name in CARD_PAGES:
+        code = _read(name)
+        for strip in CARD_STRIPS:
+            assert f'$("{strip}").innerHTML' not in code, (name, strip)
+    drawn = "".join(_read(name) for name in CARD_PAGES)
+    for strip in CARD_STRIPS:
+        assert f'pgCards("{strip}"' in drawn, strip
+
+
+def test_the_day_report_is_on_the_one_card_too():
+    """.mis-card was a second card standard living only on the Day report."""
+    assert "mis-card" not in _read("eee_day.js")
+
+
 # ── UI-7 the module tier (19 Dec 2026) ───────────────────────────────────────
 
 def _shell_groups():

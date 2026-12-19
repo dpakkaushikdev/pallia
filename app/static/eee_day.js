@@ -151,10 +151,6 @@ function dyRender() {
   $("#dyClear").hidden = !dyFiltered();
 }
 
-function dyCard([tone, label, value, line, note]) {
-  return `<div class="mis-card ${tone}"><span>${label}</span><b>${value}</b>${line ? `<em>${line}</em>` : ""}${note ? `<small>${hrEsc(note)}</small>` : ""}</div>`;
-}
-
 function dyCards(trips, rows) {
   const r = _dy.report, add = (list, pick) => list.reduce((s, x) => s + pick(x), 0);
   const corp = trips.filter(t => !t.platform), uber = trips.filter(t => t.company === "Uber"), rapido = trips.filter(t => t.company === "Rapido");
@@ -169,15 +165,30 @@ function dyCards(trips, rows) {
   const closed = corp.filter(t => t.closed).length, open = corp.length - closed;
   const share = part => revenue ? `${(part / revenue * 100).toFixed(1)}%` : "–";
   const filtered = dyFiltered() ? " (filtered)" : "";
-  $("#dyCards").innerHTML = [
-    ["lead", "Corporate trips", dyNum(corp.length), `${closed} closed${open ? ` · ${open} open` : ""}`, `${hrDayText(r.date)}${filtered}. Every trip but Uber and Rapido`],
-    ["total", "Revenue", hrMoney(revenue), `${dyNum(corp.length + uberRides + rapidoRides)} trips in all`, `Corporate ${hrMoney(corpRev)} (${share(corpRev)}) · Uber ${hrMoney(uberRev)} (${share(uberRev)}) · Rapido ${hrMoney(rapidoRev)} (${share(rapidoRev)}). Before GST, MCD, parking and toll`],
-    ["fare", "Drivers present", present === null ? "–" : dyNum(present), present === null ? r.attendance.reason : `${dyNum(executed)} ran a corporate trip`, present === null ? "" : `${presentNoTrip} present with no trip${noPunch ? ` · ${noPunch} ran with no punch` : ""}`],
-    ["avg", "Trips a driver", executed ? dyNum(corp.length / executed, 2) : "–", `${dyNum(corp.length)} trips / ${dyNum(executed)} drivers`, "Corporate trips over the drivers who ran one"],
-    ["rate", "Average fare", corp.length ? hrMoney(corpRev / corp.length) : "–", "a corporate trip", `Uber ${uberRides ? hrMoney(uberRev / uberRides) : "–"} a ride · Rapido ${rapidoRides ? hrMoney(rapidoRev / rapidoRides) : "–"} a ride`],
-    ["km", "Average kms", kmsTrips.length ? dyNum(kms / kmsTrips.length, 1) : "–", `a corporate trip · ${dyNum(kms)} km in all`, kmsTrips.length < corp.length ? `${corp.length - kmsTrips.length} trips with no kms yet` : "Every trip has its kms"],
-    ["billed", "Earnings an hour", trueinHours ? hrMoney(revenue / trueinHours) : corpHours ? hrMoney(revenue / corpHours) : "–", trueinHours ? `${dyNum(trueinHours, 1)} Truein hours` : `${dyNum(corpHours, 1)} trip hours`, trueinHours ? `Revenue over the drivers' Truein hours · ${dyNum(corpHours, 1)} hours on corporate trips` : "Revenue over pick-up to drop of the corporate trips"],
-  ].map(dyCard).join("");
+  pgCards("#dyCards", [
+    { key: "trips", tone: "lead", label: "Corporate trips", value: dyNum(corp.length),
+      line: `${closed} closed${open ? ` · ${open} open` : ""}`,
+      note: `${hrDayText(r.date)}${filtered}. Every trip but Uber and Rapido` },
+    { key: "revenue", label: "Revenue", value: hrMoney(revenue),
+      line: `${dyNum(corp.length + uberRides + rapidoRides)} trips in all`,
+      note: `Corporate ${hrMoney(corpRev)} (${share(corpRev)}) · Uber ${hrMoney(uberRev)} (${share(uberRev)}) · Rapido ${hrMoney(rapidoRev)} (${share(rapidoRev)}). Before GST, MCD, parking and toll` },
+    { key: "present", label: "Drivers present", value: present === null ? "–" : dyNum(present),
+      line: present === null ? r.attendance.reason : `${dyNum(executed)} ran a corporate trip`,
+      note: present === null ? "" : `${presentNoTrip} present with no trip${noPunch ? ` · ${noPunch} ran with no punch` : ""}` },
+    { key: "per_driver", label: "Trips a driver", value: executed ? dyNum(corp.length / executed, 2) : "–",
+      line: `${dyNum(corp.length)} trips / ${dyNum(executed)} drivers`,
+      note: "Corporate trips over the drivers who ran one" },
+    { key: "avg_fare", label: "Average fare", value: corp.length ? hrMoney(corpRev / corp.length) : "–",
+      line: "a corporate trip",
+      note: `Uber ${uberRides ? hrMoney(uberRev / uberRides) : "–"} a ride · Rapido ${rapidoRides ? hrMoney(rapidoRev / rapidoRides) : "–"} a ride` },
+    { key: "avg_kms", label: "Average kms", value: kmsTrips.length ? dyNum(kms / kmsTrips.length, 1) : "–",
+      line: `a corporate trip · ${dyNum(kms)} km in all`,
+      note: kmsTrips.length < corp.length ? `${corp.length - kmsTrips.length} trips with no kms yet` : "Every trip has its kms" },
+    { key: "eph", label: "Earnings an hour",
+      value: trueinHours ? hrMoney(revenue / trueinHours) : corpHours ? hrMoney(revenue / corpHours) : "–",
+      line: trueinHours ? `${dyNum(trueinHours, 1)} Truein hours` : `${dyNum(corpHours, 1)} trip hours`,
+      note: trueinHours ? `Revenue over the drivers' Truein hours · ${dyNum(corpHours, 1)} hours on corporate trips` : "Revenue over pick-up to drop of the corporate trips" },
+  ]);
 }
 
 function dyClientTable(trips) {

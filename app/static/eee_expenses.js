@@ -48,9 +48,6 @@ function bxShown() {
     && (!branch || e.branch === branch)
     && (!q || [e.expense_type, e.remarks, e.entered_by, e.decision_note].some(v => (v || "").toLowerCase().includes(q))));
 }
-function bxStat(chip, label, value, note, tone = "") {
-  return `<button type="button" class="pg-stat${_bx.chip === chip ? " on" : ""}${tone ? " " + tone : ""}" onclick="bxChip('${chip}')"><span>${bxEsc(label)}</span><b>${value}</b><small>${bxEsc(note)}</small></button>`;
-}
 function bxPill(e) { return `<span class="bx-pill ${e.status}">${e.status === "pending" ? "Pending" : e.status === "approved" ? "Approved" : "Rejected"}</span>`; }
 function bxBill(e) {
   if (e.has_bill) return `<button type="button" class="ch-quick" onclick="bxBillOpen('${bxEsc(e.id)}')">Open</button>`;
@@ -88,12 +85,13 @@ function bxRender() {
   const c = p.cards, rows = bxShown();
   $("#bxSub").textContent = `${bxMonthText(p.month)} · ${c.pending} pending · ${hrMoney(c.amount)} this month${p.khata_open ? "" : " · the khata has no opening balance yet"}`;
   const top = c.by_type.length ? c.by_type.map(([kind, amount]) => `${kind} ${hrMoney(amount)}`).join(" · ") : "nothing approved yet";
-  $("#bxCards").innerHTML = [
-    bxStat("pending", "Pending", c.pending, `${hrMoney(c.pending_amount)} waiting for Accounts`, "lead"),
-    bxStat("approved", "Approved", c.approved, `${hrMoney(c.approved_amount)} this month`),
-    bxStat("rejected", "Rejected", c.rejected, "this month"),
-    bxStat("all", "This month", c.entries, top),
-  ].join("");
+  pgCards("#bxCards", [
+    { key: "pending", label: "Pending", value: c.pending, tone: "lead",
+      note: `${hrMoney(c.pending_amount)} waiting for Accounts` },
+    { key: "approved", label: "Approved", value: c.approved, note: `${hrMoney(c.approved_amount)} this month` },
+    { key: "rejected", label: "Rejected", value: c.rejected, note: "this month" },
+    { key: "all", label: "This month", value: c.entries, note: top },
+  ].map(card => ({ ...card, on: _bx.chip === card.key, onClick: bxChip })));
   $("#bxChips").innerHTML = [["pending", "Pending"], ["approved", "Approved"], ["rejected", "Rejected"], ["all", "All"]].map(([chip, label]) =>
     `<button type="button" class="mis-chip${_bx.chip === chip ? " on" : ""}" onclick="bxChip('${chip}')">${label}</button>`).join("");
   $("#bxRows").innerHTML = rows.map(bxRow).join("") || '<tr><td colspan="9" class="hr-empty">No expense matches.</td></tr>';

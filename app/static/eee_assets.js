@@ -107,12 +107,6 @@ function akRender() {
 
 function akNum(value) { return Number(value).toLocaleString("en-IN"); }
 function akRupees(value) { return `Rs ${Number(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
-function akStat(key, label, value, note, tone = "") {
-  return `<button type="button" class="pg-stat${_ak.filter === key ? " on" : ""}${tone ? " " + tone : ""}" onclick="akStockPick(this.dataset.key)" data-key="${hrEsc(key)}"><span>${hrEsc(label)}</span><b>${value}</b><small>${hrEsc(note)}</small></button>`;
-}
-function akPlainStat(label, value, note, tone = "") {
-  return `<div class="pg-stat${tone ? " " + tone : ""}" style="cursor:default"><span>${hrEsc(label)}</span><b>${value}</b><small>${hrEsc(note)}</small></div>`;
-}
 
 // ---- Stock: the stat strip (each card a filter), the chips, the list, an item's movements ----
 
@@ -124,13 +118,21 @@ function akStockPick(key) {
 function akCards() {
   const body = _ak.body, items = body.items.filter(item => item.active), sum = pick => items.reduce((total, item) => total + pick(item), 0);
   const low = items.filter(item => item.low), fresh = body.docs.filter(doc => !doc.history);
-  $("#akCards").innerHTML = [
-    akStat("", "Stock value", hrMoney(Math.round(sum(item => item.value))), `${akNum(sum(item => Math.max(item.quantity, 0)))} pieces in ${items.length} items`, "lead"),
-    akStat("Uniform", "Uniform", hrMoney(Math.round(sum(item => item.category === "Uniform" ? item.value : 0))), `${akNum(sum(item => item.category === "Uniform" ? Math.max(item.quantity, 0) : 0))} pieces`),
-    akStat("Car kit", "Car kit", hrMoney(Math.round(sum(item => item.category === "Car kit" ? item.value : 0))), `${akNum(sum(item => item.category === "Car kit" ? Math.max(item.quantity, 0) : 0))} pieces`),
-    akStat("low", "Low stock", akNum(low.length), low.length ? "items at or below their level" : "none at or below its level", low.length ? "bad" : "ok"),
-    akPlainStat("Since the count", akNum(fresh.length), `bill${fresh.filter(d => d.kind === "bill").length === 1 ? "" : "s"} and issues · ${akNum(body.docs.length - fresh.length)} from AppSheet as history`),
-  ].join("");
+  const inCategory = name => sum(item => item.category === name ? item.value : 0);
+  const piecesIn = name => sum(item => item.category === name ? Math.max(item.quantity, 0) : 0);
+  pgCards("#akCards", [
+    { key: "", label: "Stock value", value: hrMoney(Math.round(sum(item => item.value))), tone: "lead",
+      note: `${akNum(sum(item => Math.max(item.quantity, 0)))} pieces in ${items.length} items`, onClick: akStockPick },
+    { key: "Uniform", label: "Uniform", value: hrMoney(Math.round(inCategory("Uniform"))),
+      note: `${akNum(piecesIn("Uniform"))} pieces`, onClick: akStockPick },
+    { key: "Car kit", label: "Car kit", value: hrMoney(Math.round(inCategory("Car kit"))),
+      note: `${akNum(piecesIn("Car kit"))} pieces`, onClick: akStockPick },
+    { key: "low", label: "Low stock", value: akNum(low.length), tone: low.length ? "bad" : "ok",
+      note: low.length ? "items at or below their level" : "none at or below its level", onClick: akStockPick },
+    // Not a filter: it says how much of the book is ours rather than AppSheet's history.
+    { key: "fresh", label: "Since the count", value: akNum(fresh.length),
+      note: `bill${fresh.filter(d => d.kind === "bill").length === 1 ? "" : "s"} and issues · ${akNum(body.docs.length - fresh.length)} from AppSheet as history` },
+  ].map(card => ({ ...card, on: card.onClick ? _ak.filter === card.key : false })));
   $("#akStockChips").innerHTML = AK_STOCK_CHIPS.map(([key, label]) => {
     const count = key === "" ? items.length : key === "low" ? low.length : key === "off" ? body.items.length - items.length : items.filter(item => item.category === key).length;
     return `<button type="button" class="mis-chip${_ak.filter === key ? " on" : ""}" onclick="akStockPick(this.dataset.key)" data-key="${hrEsc(key)}">${hrEsc(label)}<b>${count}</b></button>`;
@@ -219,15 +221,19 @@ function akDocStats(kind, docs) {
   const amount = rows => rows.reduce((sum, doc) => sum + doc.amount, 0), pieces = rows => rows.reduce((sum, doc) => sum + doc.quantity, 0);
   const word = kind === "bill" ? "bill" : "issue";
   return [
-    akPlainStat(`${kind === "bill" ? "Bought" : "Issued"} this month`, hrMoney(Math.round(amount(thisMonth))), `${thisMonth.length} ${word}${thisMonth.length === 1 ? "" : "s"} · ${akNum(pieces(thisMonth))} pieces`, "lead"),
-    akPlainStat("Since the count", hrMoney(Math.round(amount(fresh))), `${fresh.length} ${word}${fresh.length === 1 ? "" : "s"} counted in the stock`),
-    akPlainStat("All time", hrMoney(Math.round(amount(docs))), `${docs.length} ${word}${docs.length === 1 ? "" : "s"} · ${akNum(docs.length - fresh.length)} from AppSheet`),
-  ].join("");
+    { key: "month", label: `${kind === "bill" ? "Bought" : "Issued"} this month`, tone: "lead",
+      value: hrMoney(Math.round(amount(thisMonth))),
+      note: `${thisMonth.length} ${word}${thisMonth.length === 1 ? "" : "s"} · ${akNum(pieces(thisMonth))} pieces` },
+    { key: "fresh", label: "Since the count", value: hrMoney(Math.round(amount(fresh))),
+      note: `${fresh.length} ${word}${fresh.length === 1 ? "" : "s"} counted in the stock` },
+    { key: "all", label: "All time", value: hrMoney(Math.round(amount(docs))),
+      note: `${docs.length} ${word}${docs.length === 1 ? "" : "s"} · ${akNum(docs.length - fresh.length)} from AppSheet` },
+  ];
 }
 
 function akBillRows() {
   const all = _ak.body.docs.filter(doc => doc.kind === "bill"), rows = akList("bill", "#akBillSearch");
-  $("#akBillCards").innerHTML = akDocStats("bill", all);
+  pgCards("#akBillCards", akDocStats("bill", all));
   akCount("#akBillCount", rows, "bills");
   const copy = doc => doc.has_proof ? `<button type="button" class="ch-quick" onclick="akBillCopy(this)" data-id="${hrEsc(doc.id)}">Open bill</button>` : `<span class="ch-no">${doc.in_appsheet ? "Bill in AppSheet" : "No copy"}</span>`;
   $("#akBillRows").innerHTML = rows.slice(0, AK_LIST_MAX).map(doc => `<tr>
@@ -242,7 +248,7 @@ function akBillRows() {
 
 function akIssueRows() {
   const all = _ak.body.docs.filter(doc => doc.kind === "issue"), rows = akList("issue", "#akIssueSearch");
-  $("#akIssueCards").innerHTML = akDocStats("issue", all);
+  pgCards("#akIssueCards", akDocStats("issue", all));
   akCount("#akIssueCount", rows, "issues");
   const face = doc => driverFace(doc.driver_name, (_ak.body.lookups.drivers.find(d => d.id === doc.driver_id) || {}).photo, "sm");
   $("#akIssueRows").innerHTML = rows.slice(0, AK_LIST_MAX).map(doc => `<tr class="${doc.in_master ? "" : "hr-flag"}">

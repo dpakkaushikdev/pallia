@@ -184,10 +184,14 @@ The user (19 Dec 2026): "i need a complete UI upgradation ... make pages as same
   **A bug worth remembering:** `homeRender` asked for the summary and re-rendered when it landed, but once `_shell.sum` is set `shellSummary` resolves at once, so the re-render asked again — the page span until Chromium killed the tab. It is guarded by `if (!_shell.sum && ...)`. A browser check caught it; the tests could not have.
   **A driver and a Pallia-only user keep the plain hub of cards** (they have no figures, and a driver has his own dashboard). Checked with Playwright at 1366, 1920 and 440px (iPhone emulation): the rail opens Operations as a page, Back returns, a one-page module opens its page, the phone keeps the rail on the left, and no console error at any width.
 
+- [x] **UI-9 Cards** — **one stat card for the whole app.** Six pages each hand-wrote the same thing — `akStat` and `akPlainStat` (Uniform & Kit), `gtStat` (the gate), `bxStat` (Branch expenses), `vmStat` (the vehicle master), `mstDashCard` (the masters' dashboards) and `dyCard` (the Day report) — so they drifted: some were clickable and some were not, and the Day report drew `.mis-card`, a second card standard of its own. All six are deleted; every strip is now `pgCards(selector, stats)` from `pg.js`.
+  **The keys left the HTML.** Each copy wired its own `onclick="xChip('...')"`, which is what `pgOn` was built to stop (a vendor's or a driver's apostrophe in a key breaks the page). The checked pages now have **0 inline onclicks** on a card.
+  **The masters' cards are drill-throughs** (`mstToMis`): a rate card's *trips* and *revenue* are that client's MIS trips of the month, so clicking one opens **MIS Trips with the client ticked** (`shellOpen("mis.trips")` then `misClientsSet([client])`), with a tooltip saying so. It is offered only with See on MIS Trips. The other cards on those dashboards stay plain, because there is nothing to open.
+  Guards in `tests/test_pg_standard.py`: the six names cannot come back, no stat strip may have its `innerHTML` assigned, and `.mis-card` is gone from the Day report. Checked with Playwright at 1400px: all seven strips draw (5, 4, 4, 9, 7, 4, 4 cards), none with an inline onclick; the vehicle master's **Papers expired** still filters 90 rows to 1 and marks itself; the PWC card lands on the MIS with PWC ticked. Nothing else on screen moved.
+
 **Left, in order**
 
 - [x] **UI-8 Bottom bar — dropped, not built** (the user, 19 Dec 2026): he asked for the module icons to stay in the left side bar on a phone, so the rail is the phone's navigation and a bottom bar would be the same thing twice. `--m-rail` in `eee_mobile.css` is what UI-8's `--m-tabs` would have been.
-- [ ] **UI-9 Cards** — retire the five stat-card copies — `akStat`/`akPlainStat`, `gtStat`, `bxStat`, `vmStat`, `mstDashCard` → `pgCards`; the masters' cards become drill-throughs; fold in the `eee_day.js` fix (`dyCard` still emits `.mis-card`, and the page has no `.pg-list`).
 - [ ] **UI-10 Eight pages** — the cheap conversions — Driver Hiring (the template; kills the first `dcCard().replace()` hack) → Users (kills the second, then `index.html:834-846` goes) → Khata (first `pgFilters`) → Branch expenses → IN/OUT gate → Driver Revenue → Challans → Fleet.
 - [ ] **UI-11 Overview** — Overview/Data and the hard pages — the five masters → Cash Collection → Driver Debit Credit (budget separately for pulling the `cxd*` cash report out of `eee_ops.js:241-357`, a second page smuggled inside the first) → HR Attendance → Salary → Documents → **MIS last** (`.mis-dash`/`.mis-nine` is a parallel dashboard standard and four toolbars must become one).
 - [x] **UI-12 Driver portal** — left as it is (the user, 19 Dec 2026). It is already card-first and phone-first, and `.dv-stat`'s value-on-top was his own request; changing it would satisfy a rule, not a driver.
@@ -491,7 +495,7 @@ Operations is a sidebar group like HR (EEE-Taxi, Operations, Driver Debit Credit
 
 **Things they want next (in their words):**
 
-1. **The UI upgrade, UI-9 to UI-11** — the running checklist above is the live list of what is left. One step at a time, stopping after each.
+1. **The UI upgrade, UI-10 and UI-11** — the running checklist above is the live list of what is left. One step at a time, stopping after each.
 2. An **LLM agent that talks to the database** for natural-language questions. Not started; the idea predates the deletion of the LR bot and is the only piece of that plan still wanted.
 
 ---

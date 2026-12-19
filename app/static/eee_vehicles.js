@@ -115,9 +115,6 @@ function vmShown() {
 }
 
 // ---- the cards, each a filter of one click, and the group chips ----
-function vmStat(chip, label, value, note, tone = "") {
-  return `<button type="button" class="pg-stat${_vm.chip === chip ? " on" : ""}${tone ? " " + tone : ""}" onclick="vmChip('${chip}')"><span>${vmEsc(label)}</span><b>${value}</b><small>${vmEsc(note)}</small></button>`;
-}
 function vmChip(chip) { _vm.chip = _vm.chip === chip ? "" : chip; vmRender(); }
 function vmGroup(group) { _vm.group = _vm.group === group ? "" : group; vmRender(); }
 function vmCards() {
@@ -128,14 +125,21 @@ function vmCards() {
   const paper = key => { const s = rows.map(r => vmExpiry(r[key]).state); return { expired: s.filter(x => x === "expired").length, due: s.filter(x => x === "due").length, none: s.filter(x => x === "none").length }; };
   const expired = count(r => VM_PAPERS.some(([k]) => vmExpiry(r[k]).state === "expired")), due = count(r => VM_PAPERS.some(([k]) => vmExpiry(r[k]).state === "due"));
   const required = _vm.kinds.filter(k => k.required), docs = count(r => vmMissing(r).length);
-  $("#vmCards").innerHTML = [
-    vmStat("", "Cabs", n, `${free} available · ${n - free} not available`, "lead"),
-    vmStat("road", "On the road", road, `${parked} parked · ${n - road - parked} with no signal`),
-    vmStat("charging", "Charging", charging, ev ? `${ev} report their charge · ${low} under ${VM_LOW_CHARGE}%` : "No charge reported yet"),
-    vmStat("expired", "Papers expired", expired, `${due} more cabs have a paper due in ${VM_DUE_DAYS} days`, expired ? "bad" : ""),
-    ...VM_PAPERS.map(([key, name]) => { const p = paper(key); return vmStat(key, name, p.expired, `expired · ${p.due} due in ${VM_DUE_DAYS} days · ${p.none} with no date`); }),
-    vmStat("docs", "Papers missing", docs, required.length ? `cabs without a copy of ${required.map(k => k.name).join(", ")}` : ""),
-  ].join("");
+  pgCards("#vmCards", [
+    { key: "", label: "Cabs", value: n, note: `${free} available · ${n - free} not available`, tone: "lead" },
+    { key: "road", label: "On the road", value: road, note: `${parked} parked · ${n - road - parked} with no signal` },
+    { key: "charging", label: "Charging", value: charging,
+      note: ev ? `${ev} report their charge · ${low} under ${VM_LOW_CHARGE}%` : "No charge reported yet" },
+    { key: "expired", label: "Papers expired", value: expired, tone: expired ? "bad" : "",
+      note: `${due} more cabs have a paper due in ${VM_DUE_DAYS} days` },
+    ...VM_PAPERS.map(([key, name]) => {
+      const p = paper(key);
+      return { key, label: name, value: p.expired,
+               note: `expired · ${p.due} due in ${VM_DUE_DAYS} days · ${p.none} with no date` };
+    }),
+    { key: "docs", label: "Papers missing", value: docs,
+      note: required.length ? `cabs without a copy of ${required.map(k => k.name).join(", ")}` : "" },
+  ].map(card => ({ ...card, on: _vm.chip === card.key, onClick: vmChip })));
   const values = key => [...new Set(rows.map(r => (r[key] || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const chips = [["", "All", n]];
   values("make").forEach(v => chips.push([`make:${v}`, v, count(r => (r.make || "").trim() === v)]));
