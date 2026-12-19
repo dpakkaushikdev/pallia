@@ -3,7 +3,7 @@
 # when one exists at the root, which on 18 Dec 2026 took the live app down (it found no dependencies there).
 line-length = 200
 target-version = "py312"
-extend-exclude = ["build", "data", "logs", "android", "app/api/_dormant", "app/services/_dormant", "app/workers/_dormant"]
+extend-exclude = ["build", "data", "logs", "android"]
 
 [lint]
 select = ["E", "F", "W"]

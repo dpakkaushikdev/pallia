@@ -82,20 +82,24 @@ def _shell_icons():
     block = code[code.index("const SHELL_GROUPS = ["):code.index("\n];", code.index("const SHELL_GROUPS = ["))]
     pages, groups = {}, {}
     for line in block.splitlines():
-        found = re.search(r'\{ id: "([\w.-]+)", label: "[^"]*", title: "[^"]*", business: "[^"]*", icon: "([\w-]+)"', line)
+        found = re.search(r'\{ id: "([\w.-]+)", label: "[^"]*", title: "[^"]*", icon: "([\w-]+)"', line)
         if found:
             groups[found.group(1)] = found.group(2)
             continue
         found = re.search(r'\{ id: "([\w.-]+)", label: "[^"]*", icon: "([\w-]+)"', line)
         if found:
             pages[found.group(1)] = found.group(2)
-    assert len(pages) > 35 and len(groups) == 10
+    # A group line carries title: and no address of its own; 19 Dec 2026 took business: off it,
+    # as every group is now a module in its own right.
+    assert len(pages) > 35 and len(groups) == 12
     return pages, groups
 
 
 def test_no_two_pages_wear_the_same_icon():
     """UI-4: a tile is read by its glyph before its label, so two pages sharing one is two pages that look
-    like the same page. Six group glyphs exist only so a group is not its own page either."""
+    like the same page. The group glyphs exist so that a group of several pages is not also one of
+    them; a group of one page IS that page on the rail (railPick opens it, with no flyout), so it
+    wears that page's glyph."""
     pages, groups = _shell_icons()
     seen = {}
     for page, icon in pages.items():
@@ -105,7 +109,10 @@ def test_no_two_pages_wear_the_same_icon():
     block = code[code.index("const SHELL_GROUPS = ["):]
     for group, icon in groups.items():
         inside = re.search(r'\{ id: "%s", label.*?\n  \] \}' % re.escape(group), block, re.S).group(0)
-        assert 'icon: "%s"' % icon not in inside.split("pages: [")[1], group
+        inside = inside.split("pages: [")[1]
+        if inside.count("{ id:") == 1:
+            continue
+        assert 'icon: "%s"' % icon not in inside, group
 
 
 def test_every_icon_a_page_names_is_drawn():

@@ -40,7 +40,7 @@ def admin(client):
 def user(client, admin):
     client.post(
         "/api/auth/register",
-        json={"email": "user@test.com", "password": "Password123", "role": "user", "permissions": ["others"]},
+        json={"email": "user@test.com", "password": "Password123", "role": "user", "permissions": ["api"]},
         headers=admin,
     )
     return _login(client, "user@test.com", "Password123")

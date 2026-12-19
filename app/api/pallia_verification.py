@@ -22,13 +22,15 @@ from app.config import settings
 from app.database import get_db
 from app.models import ExternalApiEvent, PalliaVehicleMaster, User
 from app.api.eee_taxi_rates import check_edit_password
-from app.services.auth import require_any_permission, require_permission
+from app.services.auth import require_permission
 from app.services.eee_taxi_rates import get_edit_password_hash
 from app.utils.clock import utcnow
 
 router = APIRouter(prefix="/api/pallia", tags=["pallia-verification"])
-pallia_user = require_any_permission(["billing", "tracking", "accounts", "others"])
-verification_user = require_permission("others")
+# The vehicle list and the API rates are the verification API's own masters, so they need the same
+# module: before 19 Dec 2026 any user of any Pallia module could edit both.
+pallia_user = require_permission("api")
+verification_user = require_permission("api")
 SUREPASS_RC_URL = "https://kyc-api.surepass.app/api/v1/rc/rc-v2"
 SUREPASS_BANK_URL = "https://kyc-api.surepass.app/api/v1/bank-verification"
 SUREPASS_COMPANY_URL = "https://kyc-api.surepass.app/api/v1/corporate/company-details"

@@ -128,6 +128,10 @@ def require_admin(current_user: User = Depends(get_current_active_user)) -> User
     return current_user
 
 
+# The three modules that are not EEE-Taxi (app/api/auth.py keeps the same list).
+PALLIA_MODULES = {"billing", "accounts", "api"}
+
+
 def require_permission(module: str):
     """Dependency factory: allow admins through unconditionally; check permissions list for regular users."""
     def _check(current_user: User = Depends(get_current_active_user)) -> User:
@@ -135,8 +139,8 @@ def require_permission(module: str):
             return current_user
         if module == "eee_taxi" and current_user.business != "eee_taxi":
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account belongs to Pallia, not EEE-Taxi.")
-        if module in {"billing", "tracking", "accounts", "others"} and current_user.business == "eee_taxi":
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account belongs to EEE-Taxi, not Pallia.")
+        if module in PALLIA_MODULES and current_user.business == "eee_taxi":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account has no module of that kind.")
         perms = current_user.permissions or []
         if module == "eee_hr" and "eee_taxi" in perms and eee_rights.has_own_rights(perms):
             return current_user   # rights by page: check_eee_right decides, page by page (a type can gain HR later)
@@ -149,24 +153,6 @@ def require_permission(module: str):
     return _check
 
 
-def require_any_permission(modules: list[str]):
-    """Allow admins or users who belong to at least one listed business module."""
-    allowed = set(modules)
-
-    def _check(current_user: User = Depends(get_current_active_user)) -> User:
-        if current_user.role == UserRole.ADMIN:
-            return current_user
-        if current_user.business == "eee_taxi":
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account belongs to EEE-Taxi, not Pallia.")
-        if allowed.intersection(current_user.permissions or []):
-            return current_user
-        names = " or ".join(f"'{module}'" for module in modules)
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"You do not have access to {names}.",
-        )
-
-    return _check
 
 
 def check_eee_right(request: Request, current_user: User = Depends(get_current_active_user),

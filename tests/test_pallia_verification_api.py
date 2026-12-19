@@ -31,13 +31,17 @@ def test_pallia_vehicle_master_keeps_csv_details_and_legacy_strings(monkeypatch)
                 original_edit_row = EeeTaxiRateCard(id=1, rates={}, edit_password_hash=None)
                 db.add(original_edit_row)
             original_edit_row.edit_password_hash = get_password_hash("MasterEdit123")
-            user, headers = _user_headers(db, role=UserRole.USER, permissions=["tracking"])
+            user, headers = _user_headers(db, role=UserRole.USER, permissions=["api"])
+            # Since 19 Dec 2026 the vehicle list is the verification API's own master, so it takes the same
+            # module as the verification itself: a user of another Pallia module is refused all three.
+            _, billing_headers = _user_headers(db, role=UserRole.USER, permissions=["billing"])
             db.commit()
         try:
             assert client.get("/api/pallia/vehicle-master", headers=headers).status_code == 200
-            assert client.post("/api/pallia/vehicle-verification", headers=headers,
+            assert client.get("/api/pallia/vehicle-master", headers=billing_headers).status_code == 403
+            assert client.post("/api/pallia/vehicle-verification", headers=billing_headers,
                                json={"vehicles": ["NL01AA1234"]}).status_code == 403
-            assert client.put("/api/pallia/vehicle-master", headers=headers,
+            assert client.put("/api/pallia/vehicle-master", headers=billing_headers,
                               json={"vehicles": ["DL10CY2147"]}).status_code == 403
             response = client.put("/api/pallia/vehicle-master", headers=headers, json={
                 "edit_password": "MasterEdit123",
@@ -100,7 +104,7 @@ def test_surepass_verification_logs_each_vehicle_by_user_and_returns_csv(monkeyp
         with SessionLocal() as db:
             db.query(ExternalApiEvent).filter(ExternalApiEvent.api_name == "surepass").delete()
             db.query(PalliaVehicleMaster).delete()
-            user, headers = _user_headers(db, role=UserRole.USER, permissions=["others"])
+            user, headers = _user_headers(db, role=UserRole.USER, permissions=["api"])
             admin, admin_headers = _user_headers(db)
             db.add(PalliaVehicleMaster(id=1, vehicles=["NL01AH6556", "DL10CY2147"]))
             db.commit()
@@ -170,7 +174,7 @@ def test_surepass_batch_keeps_successes_and_failure_rows_in_csv(monkeypatch):
         with SessionLocal() as db:
             db.query(ExternalApiEvent).filter(ExternalApiEvent.api_name == "surepass").delete()
             db.query(PalliaVehicleMaster).delete()
-            user, headers = _user_headers(db, role=UserRole.USER, permissions=["others"])
+            user, headers = _user_headers(db, role=UserRole.USER, permissions=["api"])
             db.add(PalliaVehicleMaster(id=1, vehicles=vehicles + extra_vehicles))
             db.commit()
         response = client.post("/api/pallia/vehicle-verification", headers=headers, json={"vehicles": vehicles})
@@ -248,7 +252,7 @@ def test_surepass_bank_verification_derives_ifsc_details_and_keeps_csv_rows(monk
     with TestClient(app) as client:
         with SessionLocal() as db:
             db.query(ExternalApiEvent).filter(ExternalApiEvent.api_name == "surepass").delete()
-            user, headers = _user_headers(db, role=UserRole.USER, permissions=["others"])
+            user, headers = _user_headers(db, role=UserRole.USER, permissions=["api"])
             db.commit()
         response = client.post("/api/pallia/bank-verification", headers=headers, json={"accounts": accounts})
         assert response.status_code == 200, response.text
@@ -310,7 +314,7 @@ def test_surepass_company_and_gstin_endpoints_return_per_input_csv_and_log_calls
     monkeypatch.setattr(settings, "auth_token_surepass", "test-token")
     with TestClient(app) as client:
         with SessionLocal() as db:
-            user, headers = _user_headers(db, role=UserRole.USER, permissions=["others"])
+            user, headers = _user_headers(db, role=UserRole.USER, permissions=["api"])
             db.commit()
         company = client.post("/api/pallia/company-details", headers=headers, json={
             "requests": [{"id_number": "U65999MH1995PLC123456"}, {"id_number": "BAD-CIN"}, {"id_number": ""}]

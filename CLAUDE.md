@@ -1,4 +1,4 @@
-# Pallia Trans Billing Automation Bot
+# Pallia webapp: EEE-Taxi operations, Pallia Trans signing and verification
 
 This file briefs Claude (in VSCode / Claude Code) on the state, decisions, and conventions of this project. Read it fully before making any change.
 
@@ -6,174 +6,77 @@ This file briefs Claude (in VSCode / Claude Code) on the state, decisions, and c
 
 ## What this project does
 
-Python-first FastAPI app that automates billing-document data entry for **Pallia Trans Logistics Private Limited**. The flow:
+A Python-first FastAPI app, deployed on Vercel, that runs **EEE-Taxi's operations** — MIS trips, the driver and vehicle masters, HR and salary, debit credit, cash collection, maintenance, the khata book, the drivers' own login, the trackers in the cabs — and, beside it, three small **Pallia Trans** modules. Nearly every section below is EEE-Taxi. What there is of Pallia Trans is this:
 
-1. User opens **Billing** tab → starts a new Invoice draft (auto-suggested suffix, today's date).
-2. User uploads one or more **LR (Lorry Receipt / Goods Consignment Note)** images. Each LR is an image of a Mahindra Logistics consignment note.
-3. Bot extracts structured fields from each LR (Gemini, with EasyOCR + regex behind it).
-4. User confirms / edits fields per LR. **Each Delivery Order Number on the LR becomes its own row** in the final Excel, with its own Total Amount.
-5. User clicks "Generate Excel + PDF". The bot fills a Mahindra-Gujarat Excel template and converts it to PDF via LibreOffice headless.
-6. User downloads the PDF (or future: submits it to the Pallia TMS portal — that button is currently disabled).
+- **Invoice Signing** (`#billing`) and **Accounts Signing** (`#accounts`): the user picks a ZIP of PDFs and signs each with the USB DSC token. It runs **entirely in the browser against PalliaSignHelper on that PC** — the PDFs and the PIN never reach the server. There is no server code behind these two pages.
+- **Verification API** (`#pallia-verification`), its **Verification Master** (`#pallia-master`) and the **API Dashboard** (`#api-dashboard`): Surepass vehicle verification, the vehicle list it runs against, and the usage figures. `app/api/pallia_verification.py`, `app/api/dashboard.py`, `app/static/pallia_verification.js`.
 
-The user's broader goal is also an **LLM agent that talks to the TMS database** for natural-language queries. That's a separate future track — the current project is a foundation for it.
+### The LR billing bot was deleted on 19 Dec 2026
 
----
+The app began as a bot that read a Mahindra **LR (Lorry Receipt / goods consignment note)** image with Gemini (EasyOCR + regex behind it), filled the `swaraj_invoice_gujarat.xlsx` Gujarat template with openpyxl, converted it to PDF with LibreOffice headless, and was one day to submit it to the Pallia TMS portal with Playwright. EEE-Taxi's own billing took over, the bot went unused, and it was deleted whole — on the same day as the Ollama extraction engine.
 
-## Current state (as of handoff)
+**Gone:** `app/api/billing.py`; in `app/services/` `ocr.py`, `extraction.py`, `gemini_extractor.py`, `pdf_processor.py`, `excel_filler.py`, `pdf_converter.py`, `invoice_numbering.py`, `invoice_pdf.py`, `pdf_signer.py`, `tms_automation.py`; both workbooks in `app/templates/` (the folder stays: `vehicle_master.csv` in it seeds the EEE-Taxi vehicle master); the dormant `app/api/_dormant/`, `app/services/_dormant/` and `app/workers/`; the `Invoice`, `InvoiceStatus` and `LR` models, the billing half of `app/api/dashboard.py` and its schemas; the `BILLING_MODULE_ENABLED`, OCR, extraction-engine and Gemini settings in `app/config.py`; the Billing, Tracking and Others tabs of `index.html`. Five test files went with them.
 
-**Working end-to-end:**
-- Tabbed UI (Billing / Tracking / Accounts / Others) — only Billing is implemented; the other tabs are placeholders.
-- New-invoice draft creation with auto-suggested suffix (looks at last `GENERATED` invoice, increments).
-- LR image upload, runs OCR + regex extraction inline.
-- User confirmation screen with editable fields and dynamic Delivery Order rows.
-- Excel template fill (openpyxl) — verified against the real template, multi-row + multi-LR works.
-- LibreOffice headless PDF conversion.
-- Indian-format amount-in-words (num2words, en_IN locale) replaces the template's external `=[1]!SpellCurr(L41)` macro.
-- Backup of all generated files under `data/uploads/invoices/<invoice_id>/`.
+**Kept on purpose:** the `invoices` and `lrs` tables are **left in the database untouched** — nothing reads them, and `create_all` simply no longer makes them on a new database. `ExternalApiEvent` stays: it is what the API Dashboard counts, and its `api_name` column still holds `gemini`, `easyocr` and `ollama_llm` on rows written before that day. The browser-side DSC signing stays, as above.
 
-**Stubbed / disabled:**
-- "Submit to TMS Portal" button — returns 501. The Playwright skeleton in `app/services/tms_automation.py` has TODO selectors waiting for a `playwright codegen` session on the real portal.
-- Tracking / Accounts / Others tabs.
-
-**Known weak spots:**
-- **OCR + regex extraction is fragile.** EasyOCR mangles digits as letters (O/U/Q→0, I/L→1), reads "G.C.N." as "GChNo", drops leading digits ("7412304508" → "12304508"). Current regexes are tolerant but the user has explicitly said this approach is too brittle and wants vision-LLM extraction instead. See **"Next priority"** below.
-- Handwritten POD delivery date is intentionally left blank for the user to type.
-- "To" city (destination) is intentionally left blank — OCR doesn't preserve the To-label adjacency on this LR layout.
+**So:** nothing in this app now does OCR, reads an image for its contents, talks to Gemini, or needs LibreOffice. If document extraction is ever wanted again, it starts from nothing.
 
 ---
 
-## Extraction: Gemini, with EasyOCR behind it
+## The three Pallia modules (19 Dec 2026)
 
-An LR image or PDF page is read by **Gemini** (`app/services/gemini_extractor.py`, model in `.env` as
-`GEMINI_MODEL`); when Gemini is unreachable or out of quota the old **EasyOCR + regex** path runs instead,
-so the Billing flow never stops. `EXTRACTION_ENGINE` in `.env` is `gemini` (the default) or `easyocr`.
+The user, 19 Dec 2026: "all are just modules". There is no Pallia-versus-EEE-Taxi tier in the UI any more. A Pallia account is granted **`billing`** (Invoice Signing), **`accounts`** (Accounts Signing) and **`api`** (Verification API, Verification Master, API Dashboard) one at a time, like any other right.
 
-**The Ollama engine was deleted on 19 Dec 2026** (the user: "delete that ollama"). It was the 2026 plan
-for a local, free, offline vision model, but the app has run on Vercel since, where `localhost:11434`
-does not exist, and Gemini had taken over every extraction path. Gone with it: `app/services/llm_extractor.py`,
-the `extraction_engine == "llm"` branch of `app/api/billing.py`, and the `OLLAMA_BASE_URL` / `OLLAMA_MODEL`
-settings. `ExternalApiEvent.api_name` keeps the column as it was, because rows written before that day
-still read `ollama_llm`.
+- The list lives in three places and they must stay the same: `PALLIA_MODULES` in `app/api/auth.py`, `PALLIA_MODULES` in `app/services/auth.py`, and `USER_PALLIA_MODULES` / `PALLIA_MODULES` / `MODULE_LABELS` in `app/static/index.html`.
+- **`others` became `api`** — it had been named after the empty Others tab it came from. **`tracking`** and **`api_dashboard`** went with the pages they stood for.
+- **The vehicle list and the API rates are the verification API's own masters, so both now need `api`.** Until that day any user of any Pallia module could read the list and, with the masters password, edit it.
+- `SHELL_GROUPS` in `shell.js` has no `business:` key any more: every group is a module in its own right, the home screen prints no business heading, and the rail's tooltip is the group's title. The old Pallia group became three — Invoice Signing, Accounts Signing, API. **A group of one page wears that page's glyph** (`railPick` opens it with no flyout), which is the one exception to the UI-4 one-glyph-a-page rule (`test_no_two_pages_wear_the_same_icon`).
+- **Not done: no live account's `permissions` was migrated.** An account still holding `others`, `tracking` or `api_dashboard` holds a slug nothing grants any more, so it loses those pages until an admin re-ticks them on the Users page. A one-line UPDATE mapping `others` to `api` would do it — **ask the user before writing to live.**
 
-The longer-term direction the user named is still a **tool-using agent** that orchestrates extract →
-validate → fill → convert, with the LLM as the controller. Not started.
+---
 
 ## Architecture
 
 ```
 app/
-├── main.py                       FastAPI app, lifespan, mounts /api/billing + static UI
+├── main.py                       FastAPI app, lifespan, security headers, routers, static UI, /sw.js
 ├── config.py                     Pydantic-settings, reads .env
-├── database.py                   SQLAlchemy engine, session, Base
-├── models.py                     Invoice + LR ORM models (replaced old Job model)
+├── database.py                   SQLAlchemy engine, session, Base, and the ALTER TABLE checks (no Alembic)
+├── models.py                     Every ORM model
 ├── schemas.py                    Pydantic request/response schemas
-├── api/
-│   ├── billing.py                Invoice + LR endpoints (the only live router)
-│   ├── upload.py, jobs.py        Deprecated stubs, kept so legacy imports don't break
-├── services/
-│   ├── ocr.py                    EasyOCR wrapper (lazy-loaded)
-│   ├── extraction.py             Regex extractor — OCR-tolerant, the fallback behind Gemini
-│   ├── excel_filler.py           openpyxl fill of the Swaraj Gujarat template
-│   ├── pdf_converter.py          LibreOffice headless subprocess
-│   ├── amount_words.py           Indian-format Rupees-in-words (num2words en_IN)
-│   ├── invoice_numbering.py      Suggest next invoice suffix
-│   ├── queue.py                  Dormant; reserved for future TMS portal submission
-│   ├── tms_automation.py         Playwright skeleton; selectors are TODO
-├── workers/
-│   └── job_worker.py             Dormant; future portal-submission worker
-├── templates/
-│   └── swaraj_invoice_gujarat.xlsx   Mahindra-Gujarat invoice template (the source of truth)
-├── static/
-│   └── index.html                Single-page tabbed UI
-├── utils/logging_config.py       loguru setup
-data/                             Runtime artifacts (SQLite DB, uploaded images, generated files) — gitignored
+├── api/                          One router a feature: auth, dashboard, pallia_verification,
+│                                 and eee_taxi_*.py for everything EEE-Taxi
+├── services/                     The business logic behind those routers, same naming
+├── static/                       index.html (the single page) + one .js a feature + shell.js / pg.js
+├── templates/                    vehicle_master.csv, the seed of the EEE-Taxi vehicle master
+├── utils/                        clock.py (utcnow), logging_config.py
+data/                             Runtime artifacts (the SQLite DB when not on Supabase) — gitignored
 logs/                             Rotating logs — gitignored
-tests/test_extraction.py         Regex tests; not pytest-compatible without deps; useful as reference
+scripts/                          One-off and repeatable loaders (AppSheet, Truein, MIS, ...)
+tests/                            pytest; run with -p no:randomly
 ```
-
-The async worker (`app/workers/job_worker.py`) and queue (`app/services/queue.py`) are intentionally dormant. They were built for the original async portal-submission flow and will come back when "Submit to TMS Portal" is enabled.
-
----
-
-## Excel template — cell map (critical reference)
-
-Template: `app/templates/swaraj_invoice_gujarat.xlsx`
-Sheet name: **`Gujarat sawraj`** (note the typo in the original — do NOT correct it).
-
-**Header cells the bot writes:**
-
-| Cell  | Value                                                  |
-|-------|--------------------------------------------------------|
-| I14   | `Invoice No : PTLM-2627SWM-{suffix}`                   |
-| I15   | `Invoice Date : DD/MM/YYYY`                            |
-
-**Data rows (one per Delivery Order No., starting row 27, max row 38 — 12 rows max):**
-
-| Col   | Header                  | Source                                                       |
-|-------|-------------------------|--------------------------------------------------------------|
-| B     | S.No.                   | Already in template, do not touch                            |
-| C     | Invoice No.             | Delivery Order No. from LR                                   |
-| D     | LR No.                  | G.C.N. No. from LR                                           |
-| E     | LR Date                 | G.C.N. Date from LR                                          |
-| F     | Vehicle No.             | Vehicle No. from LR                                          |
-| G     | Place of Destination    | "To" city from LR's BA-code box                              |
-| H     | Delivery Date           | Hand-written POD date — user types in                        |
-| I     | Qty.                    | "9 Units" style — kept as text                               |
-| J     | Rate Per Tractor        | **Literal text `"Fixed"`** (merged with K)                   |
-| L     | Total Amount            | User input per DO row                                        |
-
-**Template-driven cells (don't touch except L39):**
-
-- `L39` = template ships with `=+L27`. We REPLACE this with `=SUM(L27:L{last_used_row})` when multi-row.
-- `L40` = `=+L39*18%` (IGST)
-- `L41` = `=+L39+L40` (Grand total)
-- `B41` = template formula `=[1]!SpellCurr(L41)` references external macro that LibreOffice cannot resolve. We **overwrite** this cell with the Python-computed Indian-format amount-in-words.
-
-**Merged ranges to be aware of** (openpyxl writes to top-left of merge): `J27:K27`, `J28:K28`, …, `J38:K38` for "Rate Per Tractor" rows; `B25:B26` and other header cells span rows 25–26.
-
----
-
-## Data model
-
-```
-Invoice (id, suffix, invoice_date, status, excel_path, pdf_path, error_message, created_at, updated_at)
-  └── LR (id, invoice_id, status, image_path, ocr_text, extracted_fields, confirmed_fields, ...)
-        confirmed_fields shape:
-          {
-            "vehicle_no", "gcn_no", "gcn_date",
-            "from_city", "destination",
-            "delivery_date", "qty",
-            "do_rows": [{"delivery_order_no", "total_amount"}, ...]
-          }
-```
-
-`InvoiceStatus`: draft | generated | submitted | failed
-`LRStatus`: uploaded | ocr_processing | awaiting_confirmation | confirmed | failed
-
-Cascade-delete is on Invoice → LR. Deleting an Invoice removes all its LRs and their image files.
-
----
 
 ## Run it locally (Windows)
 
-User's machine: Windows 11, Python 3.12.10 via `py -3.12`, project in `C:\Users\Admin\Documents\Claude\Projects\Biling Automation Bot`.
+User's machine: Windows 11, Python 3.12.10 via `py -3.12`, project in `C:\Users\Admin\Desktop\pallia_webapp`.
 
 ```powershell
-cd "C:\Users\Admin\Documents\Claude\Projects\Biling Automation Bot"
 # First-time setup:
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip setuptools wheel
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m playwright install chromium
+.\.venv\Scripts\python.exe -m playwright install chromium   # only for the browser checks
 copy .env.example .env
-
-# Every run:
-.\.venv\Scripts\python.exe run.py
 ```
 
-LibreOffice required for PDF generation: install from libreoffice.org. Bot auto-finds `C:\Program Files\LibreOffice\program\soffice.exe`.
+**Starting the server with no override reaches the live Supabase database** (`.env` sets `SUPABASE_DB_URL`, and startup runs the `ALTER TABLE` checks against whatever it reaches). PowerShell deletes an environment variable when it is assigned an empty string, so it cannot do the override: start a throwaway run from the Bash tool with an inline prefix instead.
 
-To wipe state and start fresh: `Remove-Item data\app.db` (and optionally `Remove-Item -Recurse data\uploads`).
+```bash
+SUPABASE_DB_URL= SUPABASE_URL= SUPABASE_KEY= TRUEIN_SUBSCRIPTION_KEY= \
+  DATABASE_URL=sqlite:///./data/scratch.db .venv/Scripts/python.exe run.py
+```
+
+LibreOffice is no longer needed: nothing converts a document on the server.
 
 ---
 
@@ -181,21 +84,21 @@ To wipe state and start fresh: `Remove-Item data\app.db` (and optionally `Remove
 
 All tokens live only in `.env` (gitignored). Some lines have spaces around `=` (e.g. `VERCEL_TOKEN = ...`), so always read a key with the `envget` helper below, never `grep '^KEY='`. **Never print, echo, commit or paste a token value**, and never write one into this file, git config, a URL saved in a remote, or a log. Read it from `.env` into a shell variable for the one command that needs it. Never `cat`/`sed`/`grep` lines of `.env` to the output: short values such as the DB password show up even when long ones are masked. List key names only: `grep -oE '^[A-Za-z_][A-Za-z0-9_]*\s*=' .env`. Pushing code is standing-approved (see **Push after every code change** below). Anything else that deploys or changes production data still needs the user to ask.
 
-**Push after every code change (standing instruction from the user).** When a code change is done and its tests pass, commit it right away (conventional message, see Conventions) and push `main` to the `pallia` remote using the command below. Don't wait to be asked. A push to `pallia/main` **deploys to production on Vercel**. After pushing, check that the deployment for your commit reaches `READY` (command below) and tell the user if it fails. Don't push if tests that passed before your change now fail; fix them first. Never stage `.env`, `build/`, `data/` or `logs/`.
+**Push after every code change (standing instruction from the user).** When a code change is done and its tests pass, commit it right away (conventional message, see Conventions) and push `main` to the **`origin`** remote using the command below. Don't wait to be asked. A push to `origin/main` **deploys to production on Vercel**. After pushing, check that the deployment for your commit reaches `READY` (command below) and tell the user if it fails. Don't push if tests that passed before your change now fail; fix them first. Never stage `.env`, `build/`, `data/` or `logs/`.
 
 | Service  | Where                                                                 | `.env` keys                                                        |
 |----------|-----------------------------------------------------------------------|--------------------------------------------------------------------|
-| GitHub   | https://github.com/dpakkaushikdev/pallia (git remote `pallia`)         | `GITHUB_PALLIA_TOKEN`                                              |
+| GitHub   | https://github.com/dpakkaushikdev/pallia (git remote `origin`)         | `GITHUB_PALLIA_TOKEN`                                              |
 | Supabase | https://supabase.com/dashboard/project/gwbaysnqswoiqhfqcial           | `SUPABASE_DB_URL`, `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_ANALYTICS_TABLE` |
 | Vercel   | https://vercel.com/dpakkaushikdev, project `pallia-eee-billing` (`prj_OqoD2E43o0zOo9Vl9Q6BlK1PgWFG`), live at https://pallia-eee-billing.vercel.app | `VERCEL_TOKEN` |
 
-**GitHub.** `pallia` is the repo the app is deployed from; `origin` (`dpakkaushik/freight-billing-automation`) is the original source repo. `gh` is not installed, so use `git` and the REST API. Push without storing the token anywhere (Git Bash):
+**GitHub.** `origin` is `dpakkaushikdev/pallia`, the repo the app is deployed from, and the only remote in the `Desktop\pallia_webapp` checkout. (An older checkout had it as `pallia`, with `origin` pointing at the original `dpakkaushik/freight-billing-automation`; a push to `pallia` here fails.) `gh` is not installed, so use `git` and the REST API. Push without storing the token anywhere (Git Bash):
 
 ```bash
 envget() { grep -E "^$1\s*=" .env | head -1 | sed -E 's/^[^=]*=\s*//' | tr -d '\r" '; }
 TOKEN=$(envget GITHUB_PALLIA_TOKEN)
 AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
-git -c credential.helper= -c "http.https://github.com/.extraheader=Authorization: Basic $AUTH" push pallia main
+git -c credential.helper= -c "http.https://github.com/.extraheader=Authorization: Basic $AUTH" push origin main
 # REST API: curl -H "Authorization: Bearer $TOKEN" https://api.github.com/repos/dpakkaushikdev/pallia
 ```
 
@@ -274,7 +177,7 @@ The user (19 Dec 2026): "i need a complete UI upgradation ... make pages as same
 **Left, in order**
 
 - [ ] **UI-6 Figures** — the home summary endpoint — `app/services/eee_taxi_home_summary.py`, `app/api/eee_taxi_home.py` (`GET /api/eee-taxi/home/summary`), one `_RULES` line (`("GET", r"/home/summary", OPEN, None)`), rights-filtered by `eee_user_groups.rights_for` so a module the user cannot see runs no query. Master counts by `json_array_length`, never `db.get`.
-- [ ] **UI-7 Modules** — the module tier — `_shell.mod`, `homeOpen(mod)`, `homeHub`/`homeModule`/`homeTiles`/`homeStats`, `shellSummary`, `blurb` and `stat` on the ten groups, `#home/<module>` addresses. 38 tiles become 8 module cards. **The user sees this one.**
+- [ ] **UI-7 Modules** — the module tier — `_shell.mod`, `homeOpen(mod)`, `homeHub`/`homeModule`/`homeTiles`/`homeStats`, `shellSummary`, `blurb` and `stat` on the ten groups, `#home/<module>` addresses. The 40 tiles of the 12 groups become module cards. **The user sees this one.**
 - [ ] **UI-8 Bottom bar** — the phone's tab bar — `#mTabs`, `mTabsPick`/`mTabsRender`/`mTabsGo`/`mTabsSync`/`mMoreOpen`, the `--m-tabs` token so the bar never covers a pager or the FAB, hierarchical Back. **The user sees this one.**
 - [ ] **UI-9 Cards** — retire the five stat-card copies — `akStat`/`akPlainStat`, `gtStat`, `bxStat`, `vmStat`, `mstDashCard` → `pgCards`; the masters' cards become drill-throughs; fold in the `eee_day.js` fix (`dyCard` still emits `.mis-card`, and the page has no `.pg-list`).
 - [ ] **UI-10 Eight pages** — the cheap conversions — Driver Hiring (the template; kills the first `dcCard().replace()` hack) → Users (kills the second, then `index.html:834-846` goes) → Khata (first `pgFilters`) → Branch expenses → IN/OUT gate → Driver Revenue → Challans → Fleet.
@@ -360,11 +263,11 @@ The user: "what is the standard approach ... make the best use of this api. make
 The user, 18 Dec 2026: "review full app code make sure it is standard and using best knowledge". What the review put in place; the open recommendations were given to the user in the session's report.
 
 - **Lint:** `python -m ruff check app scripts tests` must pass (config in **`ruff.toml`**, and pytest's in `pytest.ini`: pyflakes and pycodestyle, 200-column lines, long lines and a few style choices the code already makes ignored; `tests/*` may import fixtures). **Never put a `pyproject.toml` at the root**: Vercel's Python builder then installs dependencies from it instead of `requirements.txt`, which took the live app down for ten minutes on 18 Dec 2026 (the build reads "Installing required dependencies from pyproject.toml" and every import fails at runtime). `ruff` is in `requirements-dev.txt`. **CI is written but not in place**: the GitHub token in `.env` has no `workflow` scope, so a workflow file cannot be pushed. The file is ready (ruff, then the suite, on Python 3.12, SQLite, every external key blank) and goes in as `.github/workflows/ci.yml` once the token has that scope or someone adds it through GitHub's web editor.
-- **The tests are order-independent and green** (916 pass, 13 skip on 18 Dec 2026): fixtures make their users with `tests.conftest.make_user` (`POST /api/auth/register` works only on a fresh database, so modules used to pass alone and fail after others); the USB-token tests skip without `pkcs11`; the OCR regex tests are skipped as reference (the LLM extraction superseded them); every test that a rule change had left behind was brought up to the rule (the 16 Dec admin delete, the protected `/calculate`, the CSV headers of today, the Excel columns, documents appended before DSC signing, Tally's `&#4;` marker). Run with `-p no:randomly` (set in `pytest.ini`).
+- **The tests are order-independent and green** (905 pass, 3 skip on 19 Dec 2026, after the LR bot's five test files went with it): fixtures make their users with `tests.conftest.make_user` (`POST /api/auth/register` works only on a fresh database, so modules used to pass alone and fail after others); the three skips are the USB-token tests, which need `pkcs11`; every test that a rule change had left behind was brought up to the rule (the 16 Dec admin delete, the protected `/calculate`, the CSV headers of today, the Excel columns, documents appended before DSC signing, Tally's `&#4;` marker). Run with `-p no:randomly` (set in `pytest.ini`).
 - **Time:** `app.utils.clock.utcnow()` everywhere in `app/` and `scripts/` (naive UTC, the shape every table keeps); `datetime.utcnow()` is deprecated in Python 3.12 and is not to come back.
 - **Security:** every answer carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN` and `Referrer-Policy: strict-origin-when-cross-origin` (`security_headers` in `app/main.py`; Vercel adds HSTS); **eight wrong passwords in a row lock an account for fifteen minutes** (`LOCK_AFTER`, `LOCK_MINUTES` in `app/services/auth.py`; `failed_logins`, `locked_until` on `users`; the login answers 429 with `Retry-After`; an unknown e-mail still reads as wrong credentials; the drivers' passwords follow a known rule, which is why); the Intellicar push secret is compared in constant time.
 - **Scripts' versions:** `_versioned_index` in `app/main.py` replaces each `?v=` in `index.html` with a hash of the file when `/` is served (the tags keep a date as a placeholder). Nobody bumps a version by hand any more.
-- **Dormant code** lives under `app/api/_dormant/`, `app/services/_dormant/` and `app/workers/_dormant/` (the old Billing upload and job routes, the queue, the worker), excluded from lint; the Architecture tree above predates that move.
+- **There is no dormant code any more.** `app/api/_dormant/`, `app/services/_dormant/` and `app/workers/` held the old Billing upload and job routes, the queue and the worker; they were deleted with the LR bot on 19 Dec 2026, and `ruff.toml` no longer excludes them.
 
 ## No password on the masters (18 Dec 2026)
 
@@ -576,74 +479,53 @@ Operations is a sidebar group like HR (EEE-Taxi, Operations, Driver Debit Credit
 - **Local-first, then VM.** User explicitly said: build and verify on their PC first, only then deploy to a GCP VM. Don't bundle deployment work (Docker, docker-compose, systemd, GCP) until they ask for it.
 - **Python-first.** Most business logic in Python; UI stays lightweight (vanilla HTML + JS, no React/build step).
 - **Step-by-step verification.** When something doesn't work, give one concrete next step and ask them to paste output. Don't dump a wall of options.
-- **Cost-conscious about cloud services.** They first chose Ollama to avoid recurring API costs, and settled on Gemini's free tier when the app moved to Vercel. Default to free tiers and to what is already paid for, and say what a proposal would cost.
+- **Cost-conscious about cloud services.** Default to free tiers and to what is already paid for, and say what a proposal would cost. Every byte read from Supabase or its storage is egress, which is why a list endpoint never pulls a file and why a page fetches nothing until Get data is pressed.
 
 **Things they want next (in their words):**
 
-1. A real "AI agent" workflow eventually — LLM as orchestrator, tools for extract/fill/convert/submit.
-2. LLM-over-DB agent (separate future track, not started).
-
-(Vision-LLM extraction, once item 1 on this list, is done: Gemini reads the LR. See the extraction
-section above.)
+1. **The UI upgrade, UI-6 to UI-11** — the running checklist above is the live list of what is left. One step at a time, stopping after each.
+2. An **LLM agent that talks to the database** for natural-language questions. Not started; the idea predates the deletion of the LR bot and is the only piece of that plan still wanted.
 
 ---
 
 ## Gotchas & non-obvious decisions
 
-1. **Sheet name has a typo (`Gujarat sawraj`).** Don't "fix" it — the template is user-owned and renaming the sheet would break callers.
+The eleven gotchas that stood here were all the LR billing bot's (the Gujarat template's sheet-name
+typo, the DO rows, the OCR plate fixes, the Gemini free-tier quotas, the dormant worker). They went
+with it on 19 Dec 2026. What is left that is not obvious from the code:
 
-2. **DO Rows are 1:1 with Excel rows.** If a single LR has 3 Delivery Order Numbers, that LR contributes 3 rows to the Excel. All other fields (vehicle, GCN, etc.) are duplicated across those rows. Total Amount is **per DO row** — the user decided this explicitly. Don't change to "one total per LR" without re-asking.
-
-3. **Invoice suffix auto-numbering only considers `GENERATED` invoices.** Drafts that get abandoned don't bump the counter — `app/services/invoice_numbering.py`.
-
-4. **B41 amount-in-words is computed on the **grand total** (L41 = L39 + 18% IGST), not the pre-tax subtotal.** This matches what the user expects.
-
-5. **The template's `L39 = =+L27` only covers row 27.** `excel_filler.fill_invoice()` rewrites this to `=SUM(L27:L{last_used_row})` when more than one row is used.
-
-6. **OCR-error tolerance is hard-coded in `_normalize_plate()`.** It only fixes O/U/Q→0 and I/L→1 in *known digit positions* (chars 2–3 and last 4) of the vehicle plate. Don't blanket-replace — would corrupt the letter portions.
-
-7. **Playwright TMS automation is intentionally a skeleton.** Filling in real selectors requires `playwright codegen` on the live portal with valid credentials. The user will do that interactively when they're ready — don't try to guess selectors from the public URL.
-
-8. **The async worker and queue are dormant by design.** They aren't imported by `main.py`. Don't start them up "just in case" — they'll re-enter the picture only when TMS portal submission is enabled.
-
-9. **`api/upload.py` and `api/jobs.py` are deprecated stubs.** Don't import them. The live router is `api/billing.py`.
-
-10. **EasyOCR's first run downloads ~64 MB of model weights** into `~/.EasyOCR/model/`. This is normal; mention it to the user if they see a 30-second pause on the first upload.
-
-11. **Gemini model is `gemini-2.5-flash-lite` in `.env`.** Free tier quotas (as of mid-2026): `gemini-2.5-flash-lite` = 1,000 RPD (best for free use), `gemini-2.5-flash` = 250 RPD, `gemini-2.5-pro` = 0 free, `gemini-2.0-flash` = removed from free tier, `gemini-1.5-flash` = 404 on v1beta API. If extraction fails with 429, the daily quota is exhausted — it resets at **midnight Pacific Time (PT) = 12:30 PM IST** (in summer/PDT). NOT midnight UTC. The `.env` line must read: `GEMINI_MODEL=gemini-2.5-flash-lite`.
-
----
+1. **There is no Alembic.** A new model column needs an `ALTER TABLE` check in `app/database.py`, or
+   Postgres will not have it. `create_all` only ever adds tables.
+2. **`tests/conftest.py` blanks the Supabase and external keys** so the suite can never reach live.
+   Keep it that way, and run with `-p no:randomly`.
+3. **No background threads on Vercel**, and the disk is per-instance and temporary. That is why files
+   live in Supabase Storage and uploads in the database, and why the browser drives long jobs a
+   request at a time.
+4. **`ExternalApiEvent.api_name` still holds `gemini`, `easyocr` and `ollama_llm`** on rows from before
+   those engines were deleted. The API Dashboard groups by it; do not tidy the old values away.
+5. **`edit_password` is accepted and ignored** on every master's request model, so a page still open in
+   someone's browser keeps working. The masters have had no password since 18 Dec 2026.
 
 ## How to verify any change
 
-Minimum smoke test before declaring done:
+Minimum before declaring done:
 
-1. `pip install -r requirements.txt` (or just the new pkg) in the venv — succeeds.
-2. `python run.py` — server boots, prints "Application startup complete".
-3. http://localhost:8000/ loads. The Billing tab is active by default.
-4. Create new invoice → upload `LR1.png` (use the sample from the user's earlier chat or any Mahindra LR) → verify fields extract.
-5. Confirm fields → Generate Excel + PDF → open the PDF and verify:
-   - Row 27/28 layout matches cell map above
-   - L39, L40, L41 totals correct
-   - B41 has Indian Rupees-in-words
-   - Header I14, I15 strings correct
-
-If extraction doesn't work, the `"Show raw OCR text"` toggle in the LR card exposes whatever the extractor produced — used heavily during debugging.
-
----
-
-## Open issues / things the user has flagged
-
-- Truncated DO numbers on noisy LR scans (e.g. `7412304508` → `12304508`). Will be solved by switching to vision-LLM.
-- "To" city not extracted; user types manually. Will be solved by vision-LLM.
-- Handwritten POD date never extracted; user types manually. Vision-LLM may catch some, not all handwriting.
+1. `.\.venv\Scripts\python.exe -m ruff check app scripts tests` — passes.
+2. `.\.venv\Scripts\python.exe -m pytest -p no:randomly -q` — green (905 passed, 3 skipped on
+   19 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`). A failure here is a real
+   regression, not environment noise.
+3. For anything on screen, open the page in Playwright at **1400px and 390px** against a throwaway
+   SQLite database, with every external key blanked. A hash `goto` no longer activates a pane: open
+   the page through `shellOpen` / the rail, as the shell does.
+4. `tests/test_static_page_ids.py` and `tests/test_pg_standard.py` are the cheap guards for a new page:
+   every element a script looks up must exist, and the page standard's rules must hold.
 
 ---
 
 ## Conventions
 
 - **No emojis in code or commit messages** unless explicitly asked.
-- **Commit and push to `pallia` after every code change** once tests pass (see "Hosting" above for the push command).
+- **Commit and push after every code change** once tests pass (see "Hosting" above for the push command). In the `Desktop\pallia_webapp` checkout the deployed repo is the **`origin`** remote; there is no `pallia` remote here.
 - **Conservative file changes** — prefer `Edit` over `Write` for existing files.
 - **Don't add Docker / docker-compose / GCP artifacts** until the user asks. They are deliberately deferred per the "local-first" preference.
 - **When proposing changes, default to one clear option** with the trade-off explained, not a multi-choice menu, unless the choice is genuinely meaningful.
@@ -654,21 +536,15 @@ If extraction doesn't work, the `"Show raw OCR text"` toggle in the LR card expo
 ## Useful commands reference
 
 ```powershell
-# Run the app
+# Run the app (reaches the LIVE database unless overridden -- see "Run it locally")
 .\.venv\Scripts\python.exe run.py
 
-# Reset state
-Remove-Item data\app.db
-Remove-Item -Recurse data\uploads
+# Lint and tests
+.\.venv\Scripts\python.exe -m ruff check app scripts tests
+.\.venv\Scripts\python.exe -m pytest -p no:randomly -q
 
-# Install Playwright browsers (if you ever wipe .venv)
-.\.venv\Scripts\python.exe -m playwright install chromium
-
-# Quick OCR sanity check on a single image
-.\.venv\Scripts\python.exe -c "from app.services.ocr import run_ocr; print(run_ocr(r'path\to\image.png'))"
-
-# Quick extraction sanity check
-.\.venv\Scripts\python.exe -c "from app.services.extraction import extract_lr_fields; from app.services.ocr import run_ocr; print(extract_lr_fields(run_ocr(r'path\to\image.png')))"
+# Reset the local throwaway state
+Remove-Item data\scratch.db
 ```
 
 ---
@@ -677,4 +553,4 @@ Remove-Item -Recurse data\uploads
 
 - Read this file first. If something here contradicts what you'd guess from the code, this file wins — it captures decisions that aren't visible in code alone.
 - Ask the user one targeted question rather than guessing. They prefer step-by-step verification.
-- Keep the Billing flow working end-to-end at every commit. Don't refactor large surfaces without verifying the LR → Excel → PDF path still produces a correct PDF.
+- Keep the app working end-to-end at every commit: the suite green, and the page you touched opened in a browser at both widths before you call it done.

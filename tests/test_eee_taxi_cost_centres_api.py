@@ -58,7 +58,7 @@ def admin(client):
 def outsider(client, admin):
     client.post(
         "/api/auth/register",
-        json={"email": "cc-outsider@test.com", "password": "Password123", "role": "user", "permissions": ["others"]},
+        json={"email": "cc-outsider@test.com", "password": "Password123", "role": "user", "permissions": ["api"]},
         headers=admin,
     )
     return _login(client, "cc-outsider@test.com", "Password123")

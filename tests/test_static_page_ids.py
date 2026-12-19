@@ -24,6 +24,17 @@ def test_every_element_a_script_looks_up_is_in_the_page(script):
     assert sorted(set(LOOKUP.findall(code)) - in_page - own - MADE_BY_SCRIPT) == []
 
 
+def test_every_dsc_pin_box_the_signing_script_names_is_in_the_page():
+    """19 Dec 2026: deleting the Pallia billing pipeline took the single-PDF form's `pinInput` box with it,
+    but `dscFields` still named it, so `getElementById(inputId).after(row)` threw on every sign-in."""
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    in_page = set(re.findall(r'\bid="([^"]+)"', page))
+    block = re.search(r"const dscFields = \{(.*?)\};", page, re.S).group(1)
+    block = re.sub(r"//[^\n]*", "", block)          # a comment in the map names no box
+    named = re.findall(r"([A-Za-z]\w*)\s*:", block)
+    assert named and sorted(set(named) - in_page) == []
+
+
 def test_no_id_is_used_twice_in_the_operations_panes():
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     ids = re.findall(r'\bid="((?:cx|dc|ak|io)[A-Z][^"]*)"', page)

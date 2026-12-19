@@ -90,11 +90,6 @@ async def security_headers(request, call_next):
 _EEE_RIGHTS = [Depends(check_eee_right)]
 
 app.include_router(auth_api.router)
-if settings.billing_module_enabled:
-    # Imported only when enabled: it pulls in OCR dependencies at import time.
-    from app.api import billing as billing_api
-
-    app.include_router(billing_api.router)
 app.include_router(dashboard_api.router)
 app.include_router(eee_taxi_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_documents_api.router, dependencies=_EEE_RIGHTS)

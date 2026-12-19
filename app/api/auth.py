@@ -23,7 +23,11 @@ from app.services.auth import (
 from app.utils.clock import utcnow
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
-PALLIA_MODULES = {"billing", "tracking", "accounts", "others", "api_dashboard"}
+# The three modules that are not EEE-Taxi, each granted on its own (the user, 19 Dec 2026: "all are
+# just modules"). "api" was "others" until that day, after the empty Others tab it was named for;
+# "tracking" and "api_dashboard" went with the pages they stood for. Keep this list and
+# USER_PALLIA_MODULES in app/static/index.html the same.
+PALLIA_MODULES = {"billing", "accounts", "api"}
 EEE_MODULES = {"eee_taxi", "eee_hr"}
 
 

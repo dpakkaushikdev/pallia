@@ -61,7 +61,7 @@ def upload(client, admin, entry, category="ds", data=None, name="screenshot.png"
 def test_documents_require_eee_permission(client, admin):
     assert client.get(URL).status_code == 401
     client.post("/api/auth/register", json={"email": "document-outsider@test.com", "password": "Password123",
-                "role": "user", "permissions": ["others"]}, headers=admin)
+                "role": "user", "permissions": ["api"]}, headers=admin)
     login = client.post("/api/auth/login", json={"email": "document-outsider@test.com", "password": "Password123"}).json()
     headers = {"Authorization": f"Bearer {login['access_token']}"}
     assert client.get(URL, headers=headers).status_code == 403

@@ -33,59 +33,6 @@ def _new_id() -> str:
 
 # ---------- Invoice ----------
 
-class InvoiceStatus(str, enum.Enum):
-    DRAFT = "draft"              # being filled out
-    GENERATED = "generated"      # Excel + PDF produced
-    SUBMITTED = "submitted"      # (future) sent to portal
-    FAILED = "failed"
-
-
-class Invoice(Base):
-    __tablename__ = "invoices"
-
-    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
-    suffix: Mapped[str] = mapped_column(String(16), index=True)  # e.g. "039"
-    invoice_date: Mapped[date] = mapped_column(Date, default=date.today)
-    status: Mapped[InvoiceStatus] = mapped_column(
-        Enum(InvoiceStatus, native_enum=False, length=16),
-        default=InvoiceStatus.DRAFT,
-        index=True,
-    )
-
-    excel_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    pdf_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
-
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=utcnow, onupdate=utcnow
-    )
-
-    lrs: Mapped[list["LR"]] = relationship(
-        back_populates="invoice",
-        cascade="all, delete-orphan",
-        order_by="LR.created_at",
-    )
-
-    @property
-    def invoice_no_full(self) -> str:
-        """The full invoice number that goes on the document."""
-        return f"PTLM-2627SWM-{self.suffix}"
-
-    @property
-    def signed_pdf_path(self) -> str | None:
-        """Return path to signed PDF if it exists on disk, else None."""
-        if not self.pdf_path:
-            return None
-        from pathlib import Path
-        p = Path(self.pdf_path)
-        signed = p.parent / f"{p.stem}_signed.pdf"
-        return str(signed) if signed.exists() else None
-
-    def __repr__(self) -> str:  # pragma: no cover
-        return f"<Invoice {self.id} suffix={self.suffix} status={self.status}>"
-
-
 # ---------- Users / Auth ----------
 
 class UserRole(str, enum.Enum):
@@ -106,7 +53,7 @@ class User(Base):
         nullable=False,
         index=True,
     )
-    # List of module slugs the user can access, e.g. ["billing", "tracking"].
+    # List of module slugs the user can access, e.g. ["billing", "api"].
     # Admins bypass this check entirely — any non-null list applies to regular users.
     permissions: Mapped[list | None] = mapped_column(JSON, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -166,63 +113,14 @@ class ExternalApiEvent(Base):
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     charge_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
-    lr_id: Mapped[str | None] = mapped_column(ForeignKey("lrs.id", ondelete="SET NULL"), nullable=True, index=True)
-    invoice_id: Mapped[str | None] = mapped_column(ForeignKey("invoices.id", ondelete="SET NULL"), nullable=True, index=True)
+    # Two columns of the Pallia invoice pipeline, deleted on 19 Dec 2026. They are kept, without their
+    # foreign keys, because the rows written before that day still carry them; nothing writes them now.
+    lr_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    invoice_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
 
 # ---------- LR ----------
-
-class LRStatus(str, enum.Enum):
-    UPLOADED = "uploaded"
-    OCR_PROCESSING = "ocr_processing"
-    AWAITING_CONFIRMATION = "awaiting_confirmation"
-    CONFIRMED = "confirmed"
-    FAILED = "failed"
-
-
-class LR(Base):
-    __tablename__ = "lrs"
-
-    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
-    invoice_id: Mapped[str] = mapped_column(ForeignKey("invoices.id", ondelete="CASCADE"), index=True)
-    status: Mapped[LRStatus] = mapped_column(
-        Enum(LRStatus, native_enum=False, length=32),
-        default=LRStatus.UPLOADED,
-        index=True,
-    )
-
-    original_filename: Mapped[str] = mapped_column(String(255))
-    image_path: Mapped[str] = mapped_column(String(512))
-
-    ocr_text: Mapped[str | None] = mapped_column(Text, nullable=True)
-    extracted_fields: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    # confirmed_fields shape:
-    # {
-    #   "vehicle_no": "NL01AK0496",
-    #   "gcn_no": "112032145",
-    #   "gcn_date": "07-Apr-2026",
-    #   "destination": "Gabhana",       # "To" city
-    #   "delivery_date": "15/04/2026",
-    #   "qty": "9 Units",
-    #   "do_rows": [
-    #       {"delivery_order_no": "7412304508", "total_amount": "12500"},
-    #       {"delivery_order_no": "7412304561", "total_amount": "13000"}
-    #   ]
-    # }
-    confirmed_fields: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-
-    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=utcnow, onupdate=utcnow
-    )
-
-    invoice: Mapped[Invoice] = relationship(back_populates="lrs")
-
-    def __repr__(self) -> str:  # pragma: no cover
-        return f"<LR {self.id} invoice={self.invoice_id} status={self.status}>"
-
 
 # ---------- EEE-Taxi Batch ----------
 

@@ -1,5 +1,7 @@
 // The shell: one list of every page, the home screen of icon tiles, and the icon rail of the computer.
 //
+// Since 19 Dec 2026 there is no Pallia / EEE-Taxi bifurcation: every group here is a module of its own, shown
+// only to a user who may see one of its pages.
 // The same list drives three things: the home screen (a tile a page, by group, shown only with the right to see
 // it) on a computer and a phone alike; the rail down the left of a computer screen (an icon a group, a flyout
 // with the group's pages); and which page is marked as open. The phone's bar, cards and + button are in
@@ -72,6 +74,8 @@ const SHELL_ICON = {
   stack: '<rect x="3" y="8" width="13" height="13" rx="2"/><path d="M7 8V5.5A2.5 2.5 0 0 1 9.5 3h9A2.5 2.5 0 0 1 21 5.5v9a2.5 2.5 0 0 1-2.5 2.5H16"/>',
   garage: '<path d="M3 21V9.5L12 3l9 6.5V21"/><path d="M7 21v-7.5h10V21M7 17h10"/>',
   safe: '<rect x="2.5" y="3.5" width="19" height="17" rx="2"/><circle cx="10.5" cy="12" r="3.6"/><path d="M10.5 6.5v1.9M10.5 15.6v1.9M4.9 12h1.9M14.2 12h1.9M18 9v6"/>',
+  sign: '<path d="M3 19.5c2.6.6 4.4-.3 5.4-2.7 1-2.4-.1-4-1.4-3.8-1.6.3-1.6 3.4-.3 6 1 2 2.6 2.9 4.6 2.2"/><path d="M12 15.6c2.6-.6 5-2 7-4.3"/><path d="m14.5 9.3 5.1-5.1a1.6 1.6 0 0 1 2.3 2.3l-5.1 5.1-3 .7z"/>',
+  plug: '<path d="M9 2v6M15 2v6"/><path d="M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v5"/>',
   route: '<circle cx="6" cy="19" r="2.6"/><circle cx="18" cy="5" r="2.6"/><path d="M9 19h7a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7"/>',
 };
 
@@ -140,7 +144,7 @@ const shellMe = name => ({ can: () => typeof isDriverUser === "function" && isDr
   tab: "eee-me", address: `eee-me/${name}`, active: () => _dv.view === name });
 
 const SHELL_GROUPS = [
-  { id: "me", label: "Mine", title: "My account", business: "EEE-Taxi", icon: "person", tone: "#2563eb", soft: "#eff4ff", pages: [
+  { id: "me", label: "Mine", title: "My account", icon: "person", tone: "#2563eb", soft: "#eff4ff", pages: [
     { id: "me.home", label: "Notifications", icon: "bell", ...shellMe("home") },
     { id: "me.cash", label: "My cash collections", icon: "cash", ...shellMe("cash") },
     { id: "me.entries", label: "My debits and credits", icon: "rupee-note", ...shellMe("entries") },
@@ -148,7 +152,7 @@ const SHELL_GROUPS = [
     { id: "me.kit", label: "My uniform and kit", icon: "kit", ...shellMe("kit") },
     { id: "me.pending", label: "My cash pending", icon: "clock", ...shellMe("pending") },
   ] },
-  { id: "ops", label: "Ops", title: "Operations", business: "EEE-Taxi", icon: "wheel", tone: "#d97706", soft: "#fffbeb", pages: [
+  { id: "ops", label: "Ops", title: "Operations", icon: "wheel", tone: "#d97706", soft: "#fffbeb", pages: [
     { id: "ops.debit_credit", label: "Driver Debit Credit", icon: "debit", ...shellOps("debit-credit") },
     { id: "ops.uniform_kit", label: "Uniform & Kit", icon: "hanger", ...shellOps("uniform-kit") },
     { id: "ops.cash_collection", label: "Cash Collection", icon: "cash-hand", ...shellOps("cash-collection") },
@@ -156,50 +160,53 @@ const SHELL_GROUPS = [
     { id: "ops.in_out", label: "IN/OUT", icon: "gate", ...shellOps("in-out") },
     { id: "ops.fleet", label: "Fleet", icon: "map-pin", ...shellEee("ops.fleet", "eee-fleet") },
   ] },
-  { id: "mis", label: "MIS", title: "MIS", business: "EEE-Taxi", icon: "dashboard", tone: "#2563eb", soft: "#eff4ff", pages: [
+  { id: "mis", label: "MIS", title: "MIS", icon: "dashboard", tone: "#2563eb", soft: "#eff4ff", pages: [
     { id: "mis.trips", label: "Trips", icon: "trips", ...shellEee("mis.trips", "eee-mis") },
     { id: "mis.revenue", label: "Driver Revenue", icon: "chart", ...shellEee("mis.revenue", "eee-revenue") },
     { id: "mis.day", label: "Day report", icon: "calendar", ...shellEee("mis.trips", "eee-day") },
   ] },
-  { id: "ebilling", label: "Billing", title: "Billing", business: "EEE-Taxi", icon: "stack", tone: "#0d9488", soft: "#f0fdfa", pages: [
+  { id: "ebilling", label: "Billing", title: "Billing", icon: "stack", tone: "#0d9488", soft: "#f0fdfa", pages: [
     { id: "billing.invoices", label: "Invoices", icon: "invoice", ...shellEee("billing.invoices", "eee-billing") },
     { id: "billing.history", label: "Invoice History", icon: "history", ...shellEee("billing.history", "eee-history") },
     { id: "billing.tally", label: "Tally Export", icon: "export", ...shellEee("billing.tally", "eee-tally") },
     { id: "billing.documents", label: "Documents", icon: "folder", ...shellEee("billing.documents", "eee-documents") },
     { id: "billing.document_history", label: "Document History", icon: "folder-clock", ...shellEee("billing.documents", "eee-document-history") },
   ] },
-  { id: "maint", label: "Maint.", title: "Maintenance", business: "EEE-Taxi", icon: "garage", tone: "#e11d48", soft: "#fff1f2", pages: [
+  { id: "maint", label: "Maint.", title: "Maintenance", icon: "garage", tone: "#e11d48", soft: "#fff1f2", pages: [
     { id: "maint.master", label: "Vehicle Master", icon: "wrench-car", ...shellMaint("master") },
     { id: "maint.challan", label: "Challan", icon: "challan", ...shellMaint("challan") },
     { id: "maint.debit", label: "Maintenance Debit", icon: "tool", ...shellMaint("debit") },
   ] },
-  { id: "hr", label: "HR", title: "HR", business: "EEE-Taxi", icon: "personnel", tone: "#7c3aed", soft: "#f5f3ff", pages: [
+  { id: "hr", label: "HR", title: "HR", icon: "personnel", tone: "#7c3aed", soft: "#f5f3ff", pages: [
     { id: "hr.salary", label: "Salary", icon: "payslip", ...shellHr("salary") },
     { id: "hr.attendance", label: "Attendance", icon: "calendar-check", ...shellHr("attendance") },
     { id: "hr.hiring", label: "Driver Hiring", icon: "user-plus", ...shellHr("hiring") },
   ] },
-  { id: "masters", label: "Masters", title: "Masters", business: "EEE-Taxi", icon: "master", tone: "#475569", soft: "#f1f5f9", pages: [
+  { id: "masters", label: "Masters", title: "Masters", icon: "master", tone: "#475569", soft: "#f1f5f9", pages: [
     { id: "masters.rates", label: "Rate cards", icon: "tag", ...shellMaster("rates") },
     { id: "masters.clients", label: "Client entities", icon: "building", ...shellMaster("clients") },
     { id: "masters.cost_centres", label: "Cost centres", icon: "pie", ...shellMaster("cc") },
     { id: "masters.vehicles", label: "Vehicle master", icon: "car", ...shellMaster("vehicles") },
     { id: "masters.drivers", label: "Driver master", icon: "id-card", ...shellMaster("drivers") },
   ] },
-  { id: "accounts", label: "Accounts", title: "Accounts", business: "EEE-Taxi", icon: "safe", tone: "#0f766e", soft: "#f0fdfa", pages: [
+  { id: "accounts", label: "Accounts", title: "Accounts", icon: "safe", tone: "#0f766e", soft: "#f0fdfa", pages: [
     { id: "accounts.khata", label: "Khata book", icon: "ledger", ...shellEee("accounts.khata", "eee-khata") },
     { id: "accounts.expenses", label: "Branch expenses", icon: "receipt", ...shellEee("accounts.expenses", "eee-expenses") },
   ] },
-  { id: "admin", label: "Admin", title: "Administration", business: "Administration", icon: "shield", tone: "#0369a1", soft: "#f0f9ff", pages: [
-    { id: "api-dashboard", label: "API Dashboard", icon: "server", ...shellPallia("api-dashboard") },
+  { id: "admin", label: "Admin", title: "Administration", icon: "shield", tone: "#0369a1", soft: "#f0f9ff", pages: [
     { id: "user-rights", label: "User Rights", icon: "lock", ...shellPallia("user-rights") },
     { id: "admin", label: "Users", icon: "users", ...shellPallia("admin") },
   ] },
-  { id: "pallia", label: "Pallia", title: "Pallia Trans", business: "Pallia Trans", icon: "route", tone: "#4f46e5", soft: "#eef2ff", pages: [
-    { id: "billing", label: "Billing", icon: "doc", ...shellPallia("billing") },
-    { id: "tracking", label: "Tracking", icon: "truck", ...shellPallia("tracking") },
-    { id: "accounts", label: "Accounts", icon: "rupee", ...shellPallia("accounts") },
+  { id: "sign-invoices", label: "Invoices", title: "Invoice Signing", icon: "sign", tone: "#4f46e5", soft: "#eef2ff", pages: [
+    { id: "billing", label: "Invoice Signing", icon: "sign", ...shellPallia("billing") },
+  ] },
+  { id: "sign-accounts", label: "Accounts", title: "Accounts Signing", icon: "rupee", tone: "#0f766e", soft: "#f0fdfa", pages: [
+    { id: "accounts", label: "Accounts Signing", icon: "rupee", ...shellPallia("accounts") },
+  ] },
+  { id: "api", label: "API", title: "API", icon: "plug", tone: "#0369a1", soft: "#f0f9ff", pages: [
     { id: "pallia-verification", label: "Verification API", icon: "verify", ...shellPallia("pallia-verification") },
-    { id: "pallia-master", label: "Pallia Master", icon: "list", ...shellPallia("pallia-master") },
+    { id: "pallia-master", label: "Verification Master", icon: "list", ...shellPallia("pallia-master") },
+    { id: "api-dashboard", label: "API Dashboard", icon: "server", ...shellPallia("api-dashboard") },
   ] },
 ];
 
@@ -323,20 +330,18 @@ function homeRender() {
   const name = user.full_name || user.email.split("@")[0];
   const role = isAdmin() ? "Admin" : (user.group_name || "User");
   const groups = shellGroups();
-  const businesses = [...new Set(groups.map(group => group.business))].filter(business => business !== "Administration");
   const driver = typeof isDriverUser === "function" && isDriverUser();
   // A driver's card carries his photo (eee_driver.js fills it from /api/eee-taxi/me/photo) and what the dashboard says of him.
   const hero = `<div class="home-hero">
       <div class="home-avatar" id="homeAvatar" aria-hidden="true">${shellEsc(getInitials(user))}</div>
-      <div class="home-who"><b>${shellEsc(name)}</b><span id="homeWho">${shellEsc([role, ...businesses].join(" · "))}</span><small id="homeWhen">${shellEsc(shellToday())}</small></div>
+      <div class="home-who"><b>${shellEsc(name)}</b><span id="homeWho">${shellEsc(role)}</span><small id="homeWhen">${shellEsc(shellToday())}</small></div>
       <div class="home-acts">
         <button type="button" class="home-act" onclick="pwOpen()" title="Change my password" aria-label="Change my password">${shellSvg("key")}</button>
         <button type="button" class="home-act" onclick="logout()" title="Sign out" aria-label="Sign out">${shellSvg("logout")}</button>
       </div></div>`;
-  let business = "", html = "";
+  let html = "";
   groups.forEach(group => {
-    if (group.business !== business) { business = group.business; html += `<h2 class="home-biz">${shellEsc(business)}</h2>`; }
-    const heading = group.title === group.business ? "" : `<h3>${shellEsc(group.title)}</h3>`;   // not "Pallia Trans" twice over
+    const heading = `<h3>${shellEsc(group.title)}</h3>`;
     html += `<section class="home-group" style="${shellTone(group)}">${heading}<div class="home-tiles">${
       group.pages.map(page => `<a class="home-tile" href="#${page.address}" data-page="${page.id}"><i>${shellSvg(page.icon)}</i><span>${shellEsc(page.label)}</span></a>`).join("")}</div></section>`;
   });
@@ -352,7 +357,7 @@ function homeRender() {
 
 function railRender() {
   $("#railNav").innerHTML = `<button type="button" class="rail-btn" data-group="home" onclick="homeOpen()" title="Home"><i>${shellSvg("home")}</i><span>Home</span></button>` +
-    shellGroups().map(group => `<button type="button" class="rail-btn" data-group="${group.id}" style="${shellTone(group)}" onclick="railPick('${group.id}', this)" title="${shellEsc(group.business === group.title ? group.title : `${group.business} · ${group.title}`)}" aria-haspopup="${group.pages.length > 1}"><i>${shellSvg(group.icon)}</i><span>${shellEsc(group.label)}</span></button>`).join("");
+    shellGroups().map(group => `<button type="button" class="rail-btn" data-group="${group.id}" style="${shellTone(group)}" onclick="railPick('${group.id}', this)" title="${shellEsc(group.title)}" aria-haspopup="${group.pages.length > 1}"><i>${shellSvg(group.icon)}</i><span>${shellEsc(group.label)}</span></button>`).join("");
 }
 
 // A group with one page opens it; with several, its pages fly out beside the rail.
@@ -363,7 +368,7 @@ function railPick(id, button) {
   if (_shell.fly === id) { railClose(); return; }
   const open = shellActivePage();
   const fly = $("#railFly");
-  fly.innerHTML = `<h4><i>${shellSvg(group.icon)}</i>${shellEsc(group.business === group.title ? group.title : `${group.business} · ${group.title}`)}</h4>` +
+  fly.innerHTML = `<h4><i>${shellSvg(group.icon)}</i>${shellEsc(group.title)}</h4>` +
     group.pages.map(page => `<a href="#${page.address}" data-page="${page.id}" class="${open && open.id === page.id ? "active" : ""}"><i>${shellSvg(page.icon)}</i><span>${shellEsc(page.label)}</span></a>`).join("");
   fly.setAttribute("style", shellTone(group));
   fly.hidden = false;

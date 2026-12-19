@@ -7,7 +7,6 @@ environment (dev, staging, prod) without code changes.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import List
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -30,24 +29,9 @@ class Settings(BaseSettings):
 
     # --- Storage ---
     database_url: str = "sqlite:///./data/app.db"
-    upload_dir: Path = Path("./data/uploads")
     log_dir: Path = Path("./logs")
 
-    # --- Modules ---
-    # The Mahindra/LR Billing module needs OCR (EasyOCR/OpenCV) and LibreOffice.
-    # Set BILLING_MODULE_ENABLED=false where those aren't installed (Vercel);
-    # EEE-Taxi billing, auth and the dashboard work without them.
-    billing_module_enabled: bool = True
-
-    # --- OCR / Extraction ---
-    ocr_languages: str = "en"
-    ocr_use_gpu: bool = False
-    # "gemini" | "easyocr". The local Ollama engine was deleted on 19 Dec 2026: it had not been
-    # reachable from Vercel, where the app runs, and Gemini had replaced it everywhere.
-    extraction_engine: str = "gemini"
-
-    # --- Gemini ---
-    gemini_api_key: str = ""
+    # --- Truein ---
     # Truein (attendance system) "API Access Key"; the EEE-Taxi driver master is copied from its staff list.
     truein_subscription_key: str = ""
     # Truein's second key pair, for its token APIs: the attendance summary behind the HR salary sheet.
@@ -63,18 +47,6 @@ class Settings(BaseSettings):
     # The secret Intellicar's data push sends in the X-Intellicar-Secret header (POST /api/intellicar/push);
     # empty means the push is refused. Set it on Vercel as well, and give Intellicar the URL and the header.
     intellicar_push_secret: str = ""
-    gemini_model: str = "gemini-2.0-flash"
-
-    # --- TMS ---
-    tms_base_url: str = "https://pallia.tmslive.in/"
-    tms_username: str = "changeme"
-    tms_password: str = "changeme"
-    tms_headless: bool = True
-    tms_slow_mo_ms: int = 0
-
-    # --- Queue ---
-    worker_concurrency: int = 1
-    job_max_retries: int = 2
 
     # --- EEE-Taxi ---
     eee_taxi_output_dir: Path = Path("./data/eee_taxi")
@@ -98,14 +70,10 @@ class Settings(BaseSettings):
     # replaces DATABASE_URL, so the app stores everything in Supabase.
     supabase_db_url: str = ""
 
-    @field_validator("upload_dir", "log_dir", mode="before")
+    @field_validator("log_dir", mode="before")
     @classmethod
     def _expand_path(cls, v) -> Path:
         return Path(v).expanduser().resolve()
-
-    @property
-    def ocr_lang_list(self) -> List[str]:
-        return [code.strip() for code in self.ocr_languages.split(",") if code.strip()]
 
     @property
     def uses_supabase_db(self) -> bool:
@@ -124,7 +92,6 @@ class Settings(BaseSettings):
 
     def ensure_dirs(self) -> None:
         """Create runtime directories if missing. Called once on startup."""
-        self.upload_dir.mkdir(parents=True, exist_ok=True)
         self.log_dir.mkdir(parents=True, exist_ok=True)
         self.eee_taxi_output_dir.mkdir(parents=True, exist_ok=True)
         # SQLite file directory
