@@ -44,6 +44,7 @@ from app.api import eee_taxi_home as eee_taxi_home_api
 from app.api import eee_taxi_masters as eee_taxi_masters_api
 from app.api import eee_taxi_notifications as eee_taxi_notifications_api
 from app.api import eee_taxi_driver_portal as eee_taxi_driver_portal_api
+from app.api import eee_taxi_app_attendance as eee_taxi_app_attendance_api
 from app.api import eee_taxi_driver_entries as eee_taxi_driver_entries_api
 from app.api import eee_taxi_cash_collection as eee_taxi_cash_collection_api
 from app.api import eee_taxi_assets as eee_taxi_assets_api
@@ -114,6 +115,7 @@ app.include_router(eee_taxi_fleet_api.router, dependencies=_EEE_RIGHTS)
 # Intellicar's data push: no user behind it, a shared secret in a header instead (app/api/eee_taxi_fleet.py).
 app.include_router(eee_taxi_fleet_api.push_router)
 app.include_router(eee_taxi_driver_portal_api.router, dependencies=_EEE_RIGHTS)
+app.include_router(eee_taxi_app_attendance_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_driver_entries_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_cash_collection_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_assets_api.router, dependencies=_EEE_RIGHTS)

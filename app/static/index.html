@@ -996,6 +996,15 @@
     .dv-loc.on, .dv-loc:hover {border-color:var(--accent);color:var(--text);}
     .dv-loc svg {width:16px;height:16px;}
     .dv-trip {align-items:center;}
+    /* The driver's punch bar on his home: one big button, the selfie goes with it. */
+    .dv-punch {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:var(--panel);}
+    .dv-punch .btn {min-height:44px;padding:0 22px;font-weight:700;}
+    .dv-punch .btn.out {background:#dc2626;border-color:#dc2626;}
+    .dv-punch small {color:var(--muted);}
+    .dv-punch .dv-warn {color:#b45309;}
+    .am-spot {display:block;font-size:12.5px;color:var(--muted);}
+    .ap-differs td {background:#fff7ed;}
+    .ap-selfie {width:34px;height:34px;border-radius:8px;object-fit:cover;background:#e2e8f0;cursor:pointer;}
     .dv-stat {display:flex;flex-direction:column;gap:2px;min-height:96px;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:var(--panel);box-shadow:var(--shadow);font:inherit;color:var(--text);text-align:left;cursor:pointer;transition:border-color .12s,transform .12s;}
     .dv-stat:hover {border-color:var(--accent);}
     .dv-stat.on {border-color:var(--accent);box-shadow:0 0 0 2px rgba(37,99,235,.18);}
@@ -1883,6 +1892,17 @@
             </table>
           </div>
         </details>
+        <details class="card at-fixcard" id="apCard">
+          <summary><span class="at-fixarrow" aria-hidden="true">&#9654;</span><h3>App punches, beside Truein</h3><span class="meta" id="apCount"></span><span class="at-fixopen"></span></summary>
+          <p class="meta" id="apAbout">Drivers punching in and out in this app, read beside Truein’s register for the month. Nothing here moves the salary yet: this is the parallel run. A day differs when one side has a punch the other has not, or the times are more than 15 minutes apart.</p>
+          <div class="hr-chips" id="apKinds"></div>
+          <div class="at-fixwrap">
+            <table class="data-table">
+              <thead><tr><th>Day</th><th>Driver</th><th>Truein</th><th>App</th><th>Where</th><th>Selfie</th><th>Standing</th></tr></thead>
+              <tbody id="apRows"><tr><td colspan="7" class="hr-empty">Press Get data.</td></tr></tbody>
+            </table>
+          </div>
+        </details>
         <div class="hr-tools">
           <input type="search" id="atSearch" placeholder="Search name or Truein ID" oninput="atRender()" aria-label="Search name or Truein ID" />
           <select id="atGroup" onchange="atRender()" aria-label="Group"><option value="">All groups</option></select>
@@ -2634,6 +2654,7 @@
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="cc" onclick="mstShow('cc')">Cost centres</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="vehicles" onclick="mstShow('vehicles')">Vehicle master</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="drivers" onclick="mstShow('drivers')">Driver master</button>
+        <button class="seg-btn" role="tab" aria-selected="false" data-mst="attendance" onclick="mstShow('attendance')">Attendance master</button>
       </div>
 
       <section id="mstRates">
@@ -3016,6 +3037,43 @@
             <table class="data-table" id="dmTable"><thead id="dmHead"></thead><tbody id="dmRows"><tr><td colspan="15" class="hr-empty">Reading the drivers…</td></tr></tbody></table>
             <div class="pg-list" id="dmList"></div>
           </div>
+        </div>
+      </section>
+      <section id="mstAttendance" class="hidden pg">
+        <div class="pg-head">
+          <div class="pg-title"><h1>Attendance master</h1><span class="pg-sub" id="amSub">Loading…</span></div>
+          <div class="pg-acts">
+            <button type="button" class="btn hidden" id="amPrimary" onclick="amBranchForm(-1)">Add branch</button>
+            <button type="button" class="pg-ic" onclick="pgHelp('amHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
+            <div class="pg-menu" id="amMenu">
+              <button type="button" class="pg-ic" onclick="pgMenu('amMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
+              <div class="pg-menu-list" role="menu">
+                <button type="button" role="menuitem" id="amAddShift" onclick="pgMenu('amMenu'); amShiftForm(-1)">Add shift</button>
+                <button type="button" role="menuitem" onclick="pgMenu('amMenu'); amLoad()">Refresh</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="pg-help" id="amHelp"></div>
+        <div id="amMsg" class="hidden" aria-live="polite"></div>
+        <div class="pg-stats" id="amCards" role="status" aria-label="Attendance master totals"></div>
+        <div class="dash-main">
+          <section class="card dash-card">
+            <h3>Branches and where a punch counts</h3>
+            <p class="dash-sub" id="amBranchSub">Up to two locations a branch, each a point and a radius</p>
+            <div class="pg-body pg-sheet" id="amBranchBody">
+              <table class="data-table" id="amBranchTable"><thead><tr><th>Branch</th><th>Locations</th><th>Radius</th><th><span class="ch-hide">Actions</span></th></tr></thead>
+                <tbody id="amBranchRows"><tr><td colspan="4" class="hr-empty">Reading…</td></tr></tbody></table>
+            </div>
+          </section>
+          <section class="card dash-card">
+            <h3>Shifts, the roster</h3>
+            <p class="dash-sub" id="amShiftSub">The hours a day and the weekly offs the salary sheet pays by</p>
+            <div class="pg-body pg-sheet" id="amShiftBody">
+              <table class="data-table" id="amShiftTable"><thead><tr><th>Shift</th><th>From</th><th>To</th><th class="num">Hours</th><th class="num">Offs a month</th><th><span class="ch-hide">Actions</span></th></tr></thead>
+                <tbody id="amShiftRows"><tr><td colspan="6" class="hr-empty">Reading…</td></tr></tbody></table>
+            </div>
+          </section>
         </div>
       </section>
       <section id="mstCc" class="hidden">
@@ -3711,6 +3769,7 @@
 <script src="/static/eee_fleet.js?v=20261216-1"></script>
 <script src="/static/eee_vehicles.js?v=20261218-1"></script>
 <script src="/static/eee_driver_master.js?v=20261219"></script>
+<script src="/static/eee_attendance_master.js?v=20261220"></script>
 <script src="/static/eee_masters.js?v=20261218-1"></script>
 <script src="/static/eee_driver.js?v=20261215-1"></script>
 <script src="/static/eee_ops.js?v=20261215-1"></script>
@@ -4011,7 +4070,8 @@ function pgMenu(id) {
 function eeeCanAny(prefix) { return EEE_PAGES.some(([key]) => key.startsWith(prefix) && eeeCan(key)); }
 const OPS_RIGHT = name => `ops.${name.replace("-", "_")}`;
 const MST_RIGHT = { rates: "masters.rates", ey: "masters.rates", mongo: "masters.rates", capgemini: "masters.rates", dalmia: "masters.rates", decathlon: "masters.rates",
-  clients: "masters.clients", cc: "masters.cost_centres", vehicles: "masters.vehicles", drivers: "masters.drivers" };
+  clients: "masters.clients", cc: "masters.cost_centres", vehicles: "masters.vehicles", drivers: "masters.drivers",
+  attendance: "masters.attendance" };
 
 function canAccessEee() {
   if (!currentUser) return false;
@@ -4086,7 +4146,7 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "pallia-master") pMasterLoad();
   if (tabId === "admin") refreshUsers();
   if (tabId === "user-rights") urLoad();
-  if (tabId === "eee-rates") { rcLoad(); ccLoad(); eyLoad(); mgLoad(); cgLoad(); dlLoad(); dtLoad(); cmLoad(); vmInit(); dmInit(); mstRights(); mstDashLoad(); }
+  if (tabId === "eee-rates") { rcLoad(); ccLoad(); eyLoad(); mgLoad(); cgLoad(); dlLoad(); dtLoad(); cmLoad(); vmInit(); dmInit(); amInit(); mstRights(); mstDashLoad(); }
   // Maintenance -> Master is the vehicle master alone, without the other masters' buttons.
   $("#pane-eee-rates").classList.toggle("maint-master", maintPage === "master");
   if (maintPage === "master") mstShow("vehicles");
@@ -4377,7 +4437,7 @@ const EEE_PAGES = [
   ["hr.salary", "HR", "Salary"], ["hr.attendance", "HR", "Attendance"], ["hr.hiring", "HR", "Driver Hiring"],
   ["masters.rates", "Masters", "Rate cards"], ["masters.clients", "Masters", "Client entities"],
   ["masters.cost_centres", "Masters", "Cost centres"], ["masters.vehicles", "Masters", "Vehicle master"],
-  ["masters.drivers", "Masters", "Driver master"],
+  ["masters.drivers", "Masters", "Driver master"], ["masters.attendance", "Masters", "Attendance master"],
   ["accounts.khata", "Accounts", "Khata book"], ["accounts.expenses", "Accounts", "Branch expenses"],
 ];
 const EEE_ACTIONS = [["s", "See"], ["a", "Add"], ["e", "Edit"], ["d", "Delete"]];
@@ -5809,6 +5869,7 @@ function mstShow(which) {
   $("#mstClients").classList.toggle("hidden", which !== "clients");
   $("#mstVehicles").classList.toggle("hidden", which !== "vehicles");
   $("#mstDrivers").classList.toggle("hidden", which !== "drivers");
+  $("#mstAttendance").classList.toggle("hidden", which !== "attendance");
   // Each master has an address of its own, so the strip's buttons change it too (MST_FAMILY: the six rate
   // cards are one page). Not while Maintenance is showing the vehicle master, which keeps its own address.
   if (!_maintPage) pageAddress(`eee-rates/${MST_FAMILY[which] || which}`);

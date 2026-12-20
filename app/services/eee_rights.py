@@ -42,6 +42,7 @@ PAGES = (
     ("masters.cost_centres", "Masters", "Cost centres"),
     ("masters.vehicles", "Masters", "Vehicle master"),
     ("masters.drivers", "Masters", "Driver master"),
+    ("masters.attendance", "Masters", "Attendance master"),   # branches with their locations, and the shifts (20 Dec 2026)
     ("accounts.khata", "Accounts", "Khata book"),   # the cash in hand (the user, 15 Dec 2026)
     ("accounts.expenses", "Accounts", "Branch expenses"),   # a branch's cash expenses, cleared by the accounts side (18 Dec 2026)
 )
@@ -198,6 +199,10 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("*", r"/drivers(/sync)?", ("masters.drivers",), EDIT),
     # HR
     ("GET", r"/hr/attendance", ("hr.attendance",), SEE),
+    # Attendance in this app: our punches beside Truein's (See on Attendance); the master of branches and shifts.
+    ("GET", r"/hr/app-punches(/.*)?", ("hr.attendance",), SEE),
+    ("GET", r"/attendance-master", ("masters.attendance",), SEE),
+    ("PUT", r"/attendance-master/(branches|shifts)", ("masters.attendance",), EDIT),
     ("GET", r"/hr/salary(/.*)?", ("hr.salary",), SEE),
     ("POST", r"/hr/salary/.+", ("hr.salary",), EDIT),
     ("*", r"/hr/hiring(/.*)?", ("hr.hiring",), None),   # GET see, POST a new document, PUT change, DELETE remove

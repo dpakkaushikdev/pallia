@@ -1087,3 +1087,81 @@ class EeeTaxiBranchExpense(Base):
     source_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class EeeTaxiBranch(Base):
+    """A branch of EEE-Taxi as the attendance master keeps it (the user, 20 Dec 2026): where a punch counts.
+    Up to two spots a branch -- an office and a hub or parking -- each a point and a radius
+    (``app.services.eee_taxi_app_attendance``)."""
+    __tablename__ = "eee_taxi_branches"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    order: Mapped[int] = mapped_column(Integer, default=0)
+    updated_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    spots: Mapped[list["EeeTaxiBranchSpot"]] = relationship(back_populates="branch", cascade="all, delete-orphan")
+
+
+class EeeTaxiBranchSpot(Base):
+    """One place of a branch a punch counts at: a point and a radius in metres."""
+    __tablename__ = "eee_taxi_branch_spots"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    branch_id: Mapped[str] = mapped_column(String(32), ForeignKey("eee_taxi_branches.id", ondelete="CASCADE"), index=True)
+    label: Mapped[str] = mapped_column(String(60), default="Main")
+    lat: Mapped[float] = mapped_column(Float)
+    lng: Mapped[float] = mapped_column(Float)
+    radius_m: Mapped[int] = mapped_column(Integer, default=150)
+    order: Mapped[int] = mapped_column(Integer, default=0)
+    branch: Mapped["EeeTaxiBranch"] = relationship(back_populates="spots")
+
+
+class EeeTaxiShift(Base):
+    """The roster: a shift with its hours a day and weekly offs a month, the categories the salary sheet pays
+    by. Seeded from what Truein holds on the driver master; owned here once Truein goes."""
+    __tablename__ = "eee_taxi_shifts"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    start: Mapped[str] = mapped_column(String(5), default="")     # "08:00", or "" until an admin types it
+    end: Mapped[str] = mapped_column(String(5), default="")
+    hours: Mapped[int] = mapped_column(Integer, default=12)
+    weekly_offs: Mapped[int] = mapped_column(Integer, default=4)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    order: Mapped[int] = mapped_column(Integer, default=0)
+    updated_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class EeeTaxiAppPunch(Base):
+    """A driver's punch in or out on his own phone (the parallel run beside Truein, 20 Dec 2026). ``punched_at``
+    is when the server took it (UTC), ``device_at`` the phone's time, ``day`` India's day it belongs to (an Out
+    after midnight belongs to its In). The position, the nearest spot and whether it was within the geofence
+    are kept with it; the selfie like a challan's proof, with a small picture beside it."""
+    __tablename__ = "eee_taxi_app_punches"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    driver_key: Mapped[str] = mapped_column(String(40), index=True)
+    driver_id: Mapped[str] = mapped_column(String(40))
+    driver_name: Mapped[str] = mapped_column(String(120), default="")
+    kind: Mapped[str] = mapped_column(String(3))
+    day: Mapped[date] = mapped_column(Date, index=True)
+    punched_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    device_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lng: Mapped[float | None] = mapped_column(Float, nullable=True)
+    accuracy_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    branch_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    branch_name: Mapped[str] = mapped_column(String(80), default="")
+    spot_label: Mapped[str] = mapped_column(String(60), default="")
+    distance_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    within: Mapped[bool] = mapped_column(Boolean, default=False)
+    late: Mapped[bool] = mapped_column(Boolean, default=False)
+    note: Mapped[str] = mapped_column(String(200), default="")
+    proof_name: Mapped[str] = mapped_column(String(240), default="")
+    proof_type: Mapped[str] = mapped_column(String(40), default="")
+    proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

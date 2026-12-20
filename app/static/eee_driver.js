@@ -47,6 +47,7 @@ async function dvDashboard() {
   box.innerHTML = `<div id="dvGrid">${dvSections()}</div><div class="dv-detail" id="dvDetail" hidden></div>`;
   dvAttendance();
   dvShareLocation();
+  dvFlushQueue();
 }
 
 // The bell on the card: the unseen count on it, a tap opens the Notifications page.
@@ -89,7 +90,7 @@ function dvSections() {
   const trips = h.trips_today || [], next = trips.find(one => !one.closed && !one.platform);
   const dl = dvLicence(d), inc = dvIncentives(month, a);
   const section = (title, cards) => `<div class="dv-section"><h4>${title}</h4><div class="dv-grid">${cards.join("")}</div></div>`;
-  return section("Today", [
+  return dvPunchBar() + section("Today", [
     dvCard("today", on ? "On duty" : over ? "Duty over" : "Not in", "Attendance", on ? `In at ${t.in}` : over ? `In ${t.in} · Out ${t.out}` : "No punch in Truein yet", on ? "ok" : over ? "" : "dim"),
     dvCard("trips", String(trips.length), "Trips today", trips.length ? (next ? `Next ${next.pickup_time || "–"} · ${next.company}` : "All closed") : "No duty booked yet", trips.length ? "" : "dim"),
   ]) + section("This month", [
@@ -109,6 +110,76 @@ function dvSections() {
     dvCard("licence", dl.value, "Driving licence", dl.line, dl.cls),
   ]) + dvLocationLine();
 }
+// ---- attendance in this app (20 Dec 2026): punch in and out on his own phone, beside Truein ----
+const DV_QUEUE = "eee-punch-queue-v1";
+function dvPunchBar() {
+  const t = _dv.home.app_today || { open: false, in: null, out: null, geofence: false };
+  const open = t.open, last = open ? t.in : t.out;
+  const waiting = dvQueue().length;
+  const said = last ? `${open ? "In" : "Out"} ${hrEsc(last.time)}${last.branch ? ` at ${hrEsc(last.branch)}` : ""}${last.within ? "" : ` <span class="dv-warn">· ${hrEsc(last.note || "outside the geofence")}</span>`}` : "No punch in the app today";
+  return `<div class="dv-punch" id="dvPunch"><button type="button" class="btn${open ? " out" : ""}" onclick="dvPunch('${open ? "out" : "in"}')" ${_dv.punching ? "disabled" : ""}>${_dv.punching ? "Sending…" : open ? "Punch out" : "Punch in"}</button>
+    <span><b>${said}</b><br><small>${waiting ? `${waiting} punch${waiting === 1 ? "" : "es"} waiting to be sent · ` : ""}${t.geofence ? "Counts within a branch location; a selfie goes with it." : "A selfie goes with it."}${_dv.punchNote ? ` <span class="dv-warn">${hrEsc(_dv.punchNote)}</span>` : ""}</small></span>
+    <input type="file" accept="image/*" capture="user" id="dvSelfie" hidden></div>`;
+}
+function dvQueue() { try { return JSON.parse(localStorage.getItem(DV_QUEUE) || "[]"); } catch (error) { return []; } }
+function dvQueueSet(items) { try { localStorage.setItem(DV_QUEUE, JSON.stringify(items)); } catch (error) { /* a full store: the punch is lost, the next one tries again */ } }
+function dvPosition() {
+  return new Promise(resolve => {
+    if (!navigator.geolocation) { resolve(null); return; }
+    navigator.geolocation.getCurrentPosition(p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy_m: Math.round(p.coords.accuracy) }),
+      () => resolve(null), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  });
+}
+// The button: the camera opens for the selfie, the phone says where it is, and both go with the punch.
+function dvPunch(kind) {
+  const input = $("#dvSelfie");
+  if (!input) return;
+  input.value = "";
+  input.onchange = async () => {
+    const picked = input.files[0];
+    if (!picked) return;
+    _dv.punching = true; _dv.punchNote = ""; dvGrid();
+    const where = await dvPosition();
+    const item = { kind, ...(where || {}), device_at: new Date().toISOString() };
+    try {
+      const file = await dcShrink(picked);
+      item.selfie = await dvDataUrl(file);
+    } catch (error) { _dv.punching = false; _dv.punchNote = "The selfie could not be read. Try again."; dvGrid(); return; }
+    await dvSendPunch(item, true);
+  };
+  input.click();
+}
+function dvDataUrl(blob) { return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); }); }
+async function dvSendPunch(item, fresh) {
+  const form = new FormData();
+  for (const key of ["kind", "lat", "lng", "accuracy_m", "device_at"]) if (item[key] != null) form.append(key, item[key]);
+  try {
+    const blob = await (await fetch(item.selfie)).blob();
+    form.append("selfie", blob, "selfie.jpg");
+    const body = await api(`${DV_API}/punch`, { method: "POST", body: form });
+    _dv.home.app_today = body.today;
+    _dv.punchNote = "";       // the bar reads the last punch's own note; nothing to say twice
+  } catch (error) {
+    // Refused by the server: say why. Not reached at all: keep it and send it on the next open.
+    if (error.status && error.status < 500) _dv.punchNote = error.message;
+    else if (fresh) { dvQueueSet([...dvQueue(), item]); _dv.punchNote = "No network: the punch is kept on the phone and goes when you next open the app."; }
+    else return false;
+  } finally { _dv.punching = false; dvGrid(); }
+  return true;
+}
+// What the phone could not send before goes now, oldest first, with the time it was pressed.
+async function dvFlushQueue() {
+  const items = dvQueue();
+  if (!items.length) return;
+  const left = [];
+  for (const item of items) {
+    const sent = await dvSendPunch(item, false);
+    if (!sent) { left.push(item); continue; }
+  }
+  dvQueueSet(left);
+  dvGrid();
+}
+
 function dvLocationLine() {
   const loc = _dv.home.location;
   return `<button type="button" class="dv-loc${_dv.detail === "location" ? " on" : ""}" onclick="dvShow('location')">${shellSvg("map-pin")}<span>${loc ? `Location shared ${hrEsc(dvWhen(loc.at))}` : "Location not shared — allow it on the phone"}</span></button>`;

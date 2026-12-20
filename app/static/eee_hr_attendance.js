@@ -88,6 +88,7 @@ async function atLoad(quiet) {   // quiet: a refresh by itself, which must not b
     atFillGroups();
     atRender();
     atSay("");
+    apLoad(sheet.month);
   } catch (error) {
     // A refresh by itself that fails leaves the last reading on screen and says how old it is.
     if (request !== _at.loadSeq) return;
@@ -211,4 +212,74 @@ function atRender() {
   $("#atHead").innerHTML = atHead();
   $("#atRows").innerHTML = rows.map(atRow).join("") || `<tr><td colspan="${sheet.days.length + 6}" class="hr-empty">Nobody matches.</td></tr>`;
   $("#atDetail").textContent = "Click a box to see that day's punches.";
+}
+
+// ---- App punches beside Truein's (attendance in this app, 20 Dec 2026): the parallel run ----
+// Our punches of the month come once the register has; a day differs when one side has a punch the other
+// has not, or their times are more than AP_MINUTES apart. Nothing here moves the salary: HR reads and decides.
+const AP_MINUTES = 15;
+const _ap = { month: "", body: null, kind: "all" };
+
+function apMinutes(text) { const [h, m] = String(text || "").split(":").map(Number); return Number.isFinite(h) ? h * 60 + (m || 0) : null; }
+function apDiffers(truein, app) {
+  const sides = [["in", truein.in, app.in && app.in.time], ["out", truein.out, app.out && app.out.time]];
+  return sides.some(([, a, b]) => (a && !b) || (!a && b) || (a && b && Math.abs(apMinutes(a) - apMinutes(b)) > AP_MINUTES));
+}
+async function apLoad(month) {
+  _ap.month = month;
+  try { _ap.body = await api(`/api/eee-taxi/hr/app-punches?month=${month}`); }
+  catch (error) { $("#apRows").innerHTML = `<tr><td colspan="7" class="hr-empty">${hrEsc(error.message)}</td></tr>`; return; }
+  apRender();
+}
+function apRows() {
+  const body = _ap.body, sheet = _at.sheet;
+  if (!body || !sheet) return [];
+  const byId = {};
+  for (const row of sheet.rows) byId[row.truein_id.toUpperCase().replace(/[^A-Z0-9]/g, "")] = row;   // id_key, as the server keys
+  const out = [];
+  for (const [key, days] of Object.entries(body.rows)) {
+    const row = byId[key];
+    for (const [day, cell] of Object.entries(days)) {
+      const n = Number(day.slice(8)), known = row ? (row.info[String(n)] || {}) : {};
+      out.push({ day, n, key, name: row ? row.name : body.names[key] || key, truein: { in: known.in || "", out: known.out || "" }, app: cell,
+                 differs: apDiffers({ in: known.in || "", out: known.out || "" }, cell), outside: cell.outside > 0, late: cell.late > 0, inTruein: !!row });
+    }
+  }
+  return out.sort((a, b) => b.day.localeCompare(a.day) || a.name.localeCompare(b.name));
+}
+function apPick(kind) { _ap.kind = kind; apRender(); }
+function apRender() {
+  const all = apRows();
+  const counts = { all: all.length, differs: all.filter(r => r.differs).length, outside: all.filter(r => r.outside).length, late: all.filter(r => r.late).length };
+  const rows = all.filter(r => _ap.kind === "all" || r[_ap.kind]);
+  $("#apCount").textContent = _ap.body ? `${_ap.body.punches} punch${_ap.body.punches === 1 ? "" : "es"} · ${counts.differs} day${counts.differs === 1 ? "" : "s"} differ` : "";
+  $("#apKinds").innerHTML = [["all", "All days"], ["differs", "Differs from Truein"], ["outside", "Outside the geofence"], ["late", "Sent late"]]
+    .map(([kind, label]) => `<button type="button" class="mis-chip${_ap.kind === kind ? " on" : ""}" onclick="apPick('${kind}')">${label}<b>${counts[kind]}</b></button>`).join("");
+  const punch = p => p ? `${hrEsc(p.time)}${p.late ? ' <span class="pg-pill warn" title="Sent late from the phone">late</span>' : ""}` : "–";
+  const where = cell => { const p = cell.in || cell.out; if (!p) return "–"; return p.branch ? `${hrEsc(p.branch)} · ${hrEsc(p.spot)} · ${p.distance_m} m` : hrEsc(p.note || "No position"); };
+  const selfie = cell => { const p = cell.in || cell.out; return p && p.has_selfie ? `<img class="ap-selfie" alt="Selfie" loading="lazy" data-id="${p.id}" title="Open the selfie">` : "–"; };
+  $("#apRows").innerHTML = rows.map(r => `<tr${r.differs ? ' class="ap-differs"' : ""}><td>${hrEsc(atDayText(r.day))}</td><td><b>${hrEsc(r.name)}</b>${r.inTruein ? "" : ' <span class="meta">not in Truein this month</span>'}</td>
+      <td>${r.truein.in ? `In ${hrEsc(r.truein.in)}` : "–"}${r.truein.out ? ` · Out ${hrEsc(r.truein.out)}` : ""}</td>
+      <td>In ${punch(r.app.in)} · Out ${punch(r.app.out)}${r.app.extra ? ` <span class="meta">+${r.app.extra} more</span>` : ""}</td>
+      <td>${where(r.app)}${r.outside ? ' <span class="pg-pill bad">outside</span>' : ""}</td><td>${selfie(r.app)}</td>
+      <td>${r.differs ? '<span class="pg-pill warn">Differs</span>' : '<span class="pg-pill ok">Agrees</span>'}</td></tr>`).join("")
+    || `<tr><td colspan="7" class="hr-empty">${all.length ? "Nothing of that kind." : "No punch in this app this month yet."}</td></tr>`;
+  if (_ap.body && !_ap.body.geofence) $("#apAbout").textContent = "No branch location is set up yet (Masters, Attendance master), so every punch counts wherever it was made. " + $("#apAbout").textContent.replace(/^No branch location[^.]*\. /, "");
+  $$("#apRows img.ap-selfie").forEach(img => { apThumb(img); img.onclick = () => apOpen(img.dataset.id); });
+}
+async function apThumb(img) {
+  try {
+    const response = await fetch(`/api/eee-taxi/hr/app-punches/${img.dataset.id}/thumb`, { headers: authHeaders() });
+    if (response.ok) img.src = URL.createObjectURL(await response.blob());
+  } catch (error) { /* the grey box stays */ }
+}
+async function apOpen(id) {
+  const tab = window.open("", "_blank");
+  try {
+    const response = await fetch(`/api/eee-taxi/hr/app-punches/${id}/selfie`, { headers: authHeaders() });
+    if (!response.ok) throw new Error("Could not open the selfie.");
+    const url = URL.createObjectURL(await response.blob());
+    if (tab) tab.location.href = url; else window.location.assign(url);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (error) { if (tab) tab.close(); atSay(error.message); }
 }

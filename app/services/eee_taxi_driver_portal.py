@@ -16,6 +16,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiAssetDoc, EeeTaxiAssetLine, EeeTaxiCashCollection, EeeTaxiCashFile, EeeTaxiDriverEntry, EeeTaxiSalaryMonth
+from app.services import eee_taxi_app_attendance as app_attendance
 from app.services import eee_taxi_driver_locations as locations
 from app.services import eee_taxi_notifications as notes
 from app.services import truein
@@ -72,6 +73,8 @@ def home(db: Session, driver: DriverRow) -> dict:
                        "date_of_joining": driver.date_of_joining, "dl_number": driver.dl_number, "dl_expiry": driver.dl_expiry,
                        "cab": record.vehicle_no if record else None, "deposit_held": rental_summary(record)["held"] if record else 0},
             "today": {"date": today.isoformat(), **(attendance_today(db).get(key) or {"in": "", "out": ""})},
+            # His punch in this app today, run beside Truein's (eee_taxi_app_attendance).
+            "app_today": app_attendance.today_of(db, driver),
             # His duties of today, newest booking last, as the MIS has them (eee_taxi_mis_query.trips_of_driver).
             "trips_today": trips_of_driver(db, key, today),
             # What he earned the company this month: Trip Fare of his corporate trips and his Uber and Rapido

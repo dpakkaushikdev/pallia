@@ -1,20 +1,23 @@
 """A driver's own pages (``/api/eee-taxi/me``): what a driver signed in with his own login sees, and only his
 own rows (``app.services.eee_taxi_driver_portal``). An account with no driver behind it gets 403 here, and a
 driver's account is refused everywhere else (``check_eee_right``)."""
+from datetime import datetime
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import EeeTaxiCashFile, EeeTaxiDriverDoc, EeeTaxiDriverEntry, User
+from app.api.eee_taxi_documents import validate_file
+from app.services import eee_taxi_app_attendance as att
 from app.services import eee_taxi_driver_locations as locations
 from app.services import eee_taxi_driver_portal as portal
 from app.services import eee_taxi_notifications as notes
 from app.services.auth import get_current_active_user
-from app.services.eee_taxi_files import THUMB_TYPE, proof_bytes, proof_thumb
+from app.services.eee_taxi_files import THUMB_TYPE, proof_bytes, proof_thumb, shrink_image, store_proof
 from app.services.eee_taxi_mis import id_key
 from app.services.file_store import FileStoreError
 
@@ -57,6 +60,70 @@ def location(body: LocationIn, driver=Depends(_me), db: Session = Depends(get_db
         raise HTTPException(422, str(exc)) from exc
     db.commit()
     return {"location": locations.response(row)}
+
+
+# ---- attendance in this app: punch in and out on his own phone (the user, 20 Dec 2026) ----
+MAX_SELFIE_BYTES = 4 * 1024 * 1024
+
+
+def _device_at(text: str) -> datetime | None:
+    """The phone's own time of the punch, as ISO; wrong or missing is None (the server's time stands)."""
+    text = (text or "").strip()
+    if not text:
+        return None
+    try:
+        when = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return when.astimezone(tz=None).replace(tzinfo=None) if when.tzinfo is None else (when - when.utcoffset()).replace(tzinfo=None)
+
+
+@router.get("/punch/today")
+def punch_today(driver=Depends(_me), db: Session = Depends(get_db)):
+    return att.today_of(db, driver)
+
+
+@router.post("/punch")
+async def punch(kind: str = Form(...), lat: float | None = Form(default=None), lng: float | None = Form(default=None),
+                accuracy_m: float | None = Form(default=None), device_at: str = Form(default=""),
+                selfie: UploadFile | None = File(default=None), driver=Depends(_me), db: Session = Depends(get_db)):
+    """An In or an Out with where the phone is and a selfie for HR to look at (no face matching, the user's
+    choice). Outside every branch location it is kept and marked, not refused. Nothing of it reaches the
+    salary while Truein is the record: HR sees it beside Truein's on the Attendance page."""
+    data = await selfie.read() if selfie is not None else b""
+    if not data:
+        raise HTTPException(422, "Take the selfie: it goes with the punch.")
+    if len(data) > MAX_SELFIE_BYTES:
+        raise HTTPException(413, "The selfie is over 4 MB.")
+    content_type, suffix = validate_file(data)
+    if not content_type.startswith("image/"):
+        raise HTTPException(422, "The selfie is a photo.")
+    data, content_type, suffix = shrink_image(data, content_type, suffix)
+    try:
+        row = att.punch(db, driver, kind.strip().lower(), lat, lng, accuracy_m, _device_at(device_at))
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(422, str(exc)) from exc
+    row.proof_name, row.proof_type = f"{row.kind}-{row.day.isoformat()}{suffix}", content_type
+    try:
+        store_proof(row, "punches", data, content_type, suffix, thumb=True)
+    except FileStoreError as exc:
+        db.rollback()
+        raise HTTPException(502, f"The selfie could not be kept: {exc}") from exc
+    db.commit()
+    return {"punch": att.punch_response(row), "today": att.today_of(db, driver)}
+
+
+@router.get("/punch/{punch_id}/selfie")
+def punch_selfie(punch_id: str, driver=Depends(_me), db: Session = Depends(get_db)):
+    row = db.get(att.Punch, punch_id)
+    if row is None or row.driver_key != id_key(driver.truein_id) or not (row.proof_key or row.proof_name):
+        raise HTTPException(404, "No selfie with that punch.")
+    try:
+        data = proof_bytes(row)
+    except FileStoreError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    return Response(data, media_type=row.proof_type or "application/octet-stream", headers=NO_STORE)
 
 
 @router.post("/notifications/seen")

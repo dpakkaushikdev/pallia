@@ -60,6 +60,8 @@ const SHELL_ICON = {
   hanger: '<path d="M12 7a2 2 0 1 1 2-2c0 1.4-2 1.3-2 2.6"/><path d="M12 9.6 3.4 15.8A1.2 1.2 0 0 0 4.1 18h15.8a1.2 1.2 0 0 0 .7-2.2z"/>',
   hourglass: '<path d="M7 2h10M7 22h10"/><path d="M7 2v4.5c0 2 5 3.2 5 5.5 0-2.3 5-3.5 5-5.5V2"/><path d="M7 22v-4.5c0-2 5-3.2 5-5.5 0 2.3 5 3.5 5 5.5V22"/>',
   'map-pin': '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
+  // The attendance master: a pin inside its geofence (20 Dec 2026).
+  geofence: '<circle cx="12" cy="12" r="9.5" stroke-dasharray="3 2.5"/><path d="M12 6.5a3.2 3.2 0 0 1 3.2 3.2c0 2.6-3.2 5.8-3.2 5.8s-3.2-3.2-3.2-5.8A3.2 3.2 0 0 1 12 6.5z"/>',
   'rupee-note': '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M9 9h6M9 11.2h6M10.3 9c2.6 0 3.5.9 3.5 2.1s-.9 2.1-3.5 2.1l3.5 2.8"/>',
   'id-card': '<rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="8.5" cy="11" r="2.5"/><path d="M4.5 17a4.3 4.3 0 0 1 8 0M15 9.5h4M15 13h4"/>',
   invoice: '<path d="M5 2.5h14v19l-2.3-1.5-2.4 1.5-2.3-1.5L9.3 21.5 7 20 5 21.5z"/><path d="M8.5 7h7M8.5 10.5h7M8.5 14h4"/>',
@@ -138,7 +140,7 @@ const shellHr = name => ({ can: () => eeeCan(`hr.${name}`), open: () => { _hr.ta
 // which page a seg belongs to, so each master has an address of its own (#eee-rates/vehicles) and
 // shellActivePage can tell them apart — comparing MST_RIGHT made four of the five look identical.
 const MST_FAMILY = { rates: "rates", ey: "rates", mongo: "rates", capgemini: "rates", dalmia: "rates", decathlon: "rates",
-  clients: "clients", cc: "cc", vehicles: "vehicles", drivers: "drivers" };
+  clients: "clients", cc: "cc", vehicles: "vehicles", drivers: "drivers", attendance: "attendance" };
 const shellMaster = seg => ({ can: () => eeeCan(MST_RIGHT[seg]), open: () => { switchTab("eee-rates"); mstShow(seg); },
   tab: "eee-rates", address: `eee-rates/${seg}`,
   active: () => { const on = $("#pane-eee-rates .seg-btn[data-mst].active"); return !_maintPage && !!on && MST_FAMILY[on.dataset.mst] === seg; } });
@@ -211,6 +213,7 @@ const SHELL_GROUPS = [
     { id: "masters.cost_centres", label: "Cost centres", icon: "pie", ...shellMaster("cc") },
     { id: "masters.vehicles", label: "Vehicle master", icon: "car", ...shellMaster("vehicles") },
     { id: "masters.drivers", label: "Driver master", icon: "id-card", ...shellMaster("drivers") },
+    { id: "masters.attendance", label: "Attendance master", icon: "geofence", ...shellMaster("attendance") },
   ] },
   { id: "accounts", label: "Accounts", title: "Accounts", icon: "safe", tone: "#0f766e", soft: "#f0fdfa",
     blurb: "The cash book and the branch expenses",
