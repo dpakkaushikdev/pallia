@@ -14,13 +14,15 @@ LOOKUP = re.compile(r'\$\("#([A-Za-z][\w-]*)"\)')
 MADE_BY_SCRIPT = {"cxMobile", "dcMobile"}
 
 
-@pytest.mark.parametrize("script", ["eee_cash.js", "eee_ops.js", "eee_mobile.js", "shell.js", "eee_dalmia.js", "eee_decathlon.js", "eee_fleet.js", "eee_gate.js", "eee_expenses.js", "eee_vehicles.js", "eee_driver_master.js", "eee_masters.js", "eee_revenue.js"])
+@pytest.mark.parametrize("script", ["eee_cash.js", "eee_ops.js", "eee_mobile.js", "shell.js", "eee_dalmia.js", "eee_decathlon.js", "eee_fleet.js", "eee_gate.js", "eee_expenses.js", "eee_vehicles.js", "eee_driver_master.js", "eee_masters.js", "eee_revenue.js", "eee_driver.js"])
 def test_every_element_a_script_looks_up_is_in_the_page(script):
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     in_page = set(re.findall(r'\bid="([^"]+)"', page))
     code = (STATIC / script).read_text(encoding="utf-8")
     # Elements the script writes into the page itself: id="..." in its markup, or element.id = "...".
     own = set(re.findall(r'\bid\s*=\s*"([A-Za-z][\w-]*)"', code))
+    # The shell draws the home for everyone (the driver's card, #dvDash), so what it draws is in the page too.
+    own |= set(re.findall(r'\bid\s*=\s*"([A-Za-z][\w-]*)"', (STATIC / "shell.js").read_text(encoding="utf-8")))
     assert sorted(set(LOOKUP.findall(code)) - in_page - own - MADE_BY_SCRIPT) == []
 
 

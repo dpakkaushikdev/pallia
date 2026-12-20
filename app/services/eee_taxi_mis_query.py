@@ -395,3 +395,23 @@ def fare_by_driver(db: Session, date_from: date, date_to: date) -> dict[str, dic
         found["fare"] += float(fare or 0)
         found["trips"] += int(trips or 0)
     return totals
+
+
+def trips_of_driver(db: Session, key: str, day: date) -> list[dict]:
+    """One driver's duties of a day, for his own home (eee_taxi_driver_portal): the pick-up time, the client,
+    the guest, where from and to, the cab, and whether the duty is closed. By ``id_key`` of the Driver ID, so
+    any spelling of it finds him; a day is a couple of hundred trips, so they are read once and his picked out."""
+    from app.services.eee_taxi_mis import id_key   # the MIS imports this module's helpers
+    rows = db.query(Trip.company_name, Trip.in_pipeline, _closed().label("closed"), field("driver_id"), field("pickup_time"),
+                    field("guest_name"), field("pickup_zone"), field("drop_zone"), field("pickup_address"), field("drop_location"),
+                    field("cab_no"), field("trip_fare"), field("drop_time")).filter(Trip.trip_date == day)
+    mine = []
+    for company, pipeline, closed, driver_id, pickup, guest, from_zone, to_zone, from_addr, to_addr, cab, fare, drop in rows:
+        if id_key(driver_id) != key:
+            continue
+        mine.append({"company": company or "", "pickup_time": pickup, "drop_time": drop, "guest": guest,
+                     "from": from_zone or from_addr, "to": to_zone or to_addr, "cab": cab,
+                     "closed": bool(closed), "in_pipeline": bool(pipeline), "platform": company in PLATFORMS,
+                     "fare": fare})
+    mine.sort(key=lambda one: (one["pickup_time"] or "99:99", one["company"]))
+    return mine

@@ -44,7 +44,7 @@ async function dvDashboard() {
   if (who) who.textContent = ["Driver", d.department, d.branch, d.cab ? `Cab ${d.cab}` : ""].filter(Boolean).join(" · ");
   dvHeroFace(d.photo);
   dvBell();
-  box.innerHTML = `<div class="dv-grid" id="dvGrid">${dvCards()}</div><div class="dv-detail" id="dvDetail" hidden></div>`;
+  box.innerHTML = `<div id="dvGrid">${dvSections()}</div><div class="dv-detail" id="dvDetail" hidden></div>`;
   dvAttendance();
   dvShareLocation();
 }
@@ -77,24 +77,69 @@ function dvCard(key, value, label, small, cls) {
   return `<button type="button" class="dv-stat${_dv.detail === key ? " on" : ""}${cls ? " " + cls : ""}" onclick="dvShow('${key}')"><b>${value}</b><span>${hrEsc(label)}</span><small>${small ? hrEsc(small) : "&nbsp;"}</small></button>`;
 }
 
-function dvCards() {
-  const h = _dv.home, t = h.today, m = h.money, a = _dv.attend, slip = h.last_slip, loc = h.location;
+// The four questions a driver asks, in order (the user, 20 Dec 2026, "driver dashboard changes, yes go"):
+// Today (his punch and his duties), This month (days, hours, his revenue, where the incentives stand), My money
+// (pending, debits, the last slip, the deposit), My things (kit, licence). Location is a line, not a figure.
+function dvSections() {
+  const h = _dv.home, t = h.today, m = h.money, a = _dv.attend, slip = h.last_slip, d = h.driver;
+  // A reply from a server not yet carrying the month (a deploy half-way): the home still draws.
+  h.month = h.month || { revenue: 0, trips: 0, from: t.date, to: t.date };
   const on = t.in && !t.out, over = t.in && t.out;
   const month = a && a.available ? a.months[0] : null;
-  return [
-    dvCard("today", on ? "On duty" : over ? "Duty over" : "Not in", "Today", on ? `In at ${t.in}` : over ? `In ${t.in} · Out ${t.out}` : "No punch in Truein yet", on ? "ok" : over ? "" : "dim"),
-    dvCard("month", month ? `${month.present}<i>/${month.days_to_work}</i>` : a ? "–" : "…", "Days this month",
-      month ? `${month.absent} absent · OT ${dvHours(month.ot_hours)}${month.missed.length ? ` · ${month.missed.length} no punch-out` : ""}` : a ? "Truein not read" : "Reading Truein…"),
+  const trips = h.trips_today || [], next = trips.find(one => !one.closed && !one.platform);
+  const dl = dvLicence(d), inc = dvIncentives(month, a);
+  const section = (title, cards) => `<div class="dv-section"><h4>${title}</h4><div class="dv-grid">${cards.join("")}</div></div>`;
+  return section("Today", [
+    dvCard("today", on ? "On duty" : over ? "Duty over" : "Not in", "Attendance", on ? `In at ${t.in}` : over ? `In ${t.in} · Out ${t.out}` : "No punch in Truein yet", on ? "ok" : over ? "" : "dim"),
+    dvCard("trips", String(trips.length), "Trips today", trips.length ? (next ? `Next ${next.pickup_time || "–"} · ${next.company}` : "All closed") : "No duty booked yet", trips.length ? "" : "dim"),
+  ]) + section("This month", [
+    dvCard("month", month ? `${month.present}<i>/${month.days_to_work}</i>` : a ? "–" : "…", "Days present",
+      month ? `${month.absent} absent${month.missed.length ? ` · ${month.missed.length} no punch-out` : ""}` : a ? "Truein not read" : "Reading Truein…"),
+    dvCard("hours", month ? dvHours(month.hours_worked) : a ? "–" : "…", "Hours worked",
+      month ? (month.ot_hours ? `Overtime ${dvHours(month.ot_hours)}` : `${dvHours(month.hours_due)} owed for the days present`) : a ? "Truein not read" : "Reading Truein…"),
+    dvCard("revenue", dvMoney(h.month.revenue), "My revenue", `${h.month.trips} trip${h.month.trips === 1 ? "" : "s"} · ${dvShort(h.month.from)} to ${dvShort(h.month.to)}`),
+    dvCard("incentives", inc.value, "Incentives", inc.line, inc.cls),
+  ]) + section("My money", [
     dvCard("pending", dvMoney(m.cash_pending), "Cash pending", m.cash_pending > 0 ? "To hand in at the branch" : "Nothing pending", m.cash_pending > 0 ? "bad" : ""),
     dvCard("entries", dvMoney(m.open_debit), "Debits not taken", m.open_credit ? `Credits due ${dvMoney(m.open_credit)}` : m.recoverable ? `To be recovered ${dvMoney(m.recoverable)}` : "Against you, not yet taken", m.open_debit > 0 ? "bad" : ""),
     dvCard("salary", slip ? dvMoney(slip.net_pay) : "–", "Last salary slip", slip ? `${slip.month_text} · net pay` : "No slip submitted yet"),
+    d.deposit_held ? dvCard("deposit", dvMoney(d.deposit_held), "Deposit held", "Rental security deposit") : "",
+  ]) + section("My things", [
     dvCard("kit", String(h.kit_pieces), "Kit pieces with you", "Uniform and kit issued"),
-    dvCard("location", loc ? "Shared" : "Not shared", "My location", loc ? dvWhen(loc.at) : "Allow it on the phone", loc ? "" : "dim"),
-    h.driver.deposit_held ? dvCard("deposit", dvMoney(h.driver.deposit_held), "Deposit held", "Rental security deposit") : "",
-  ].join("");
+    dvCard("licence", dl.value, "Driving licence", dl.line, dl.cls),
+  ]) + dvLocationLine();
+}
+function dvLocationLine() {
+  const loc = _dv.home.location;
+  return `<button type="button" class="dv-loc${_dv.detail === "location" ? " on" : ""}" onclick="dvShow('location')">${shellSvg("map-pin")}<span>${loc ? `Location shared ${hrEsc(dvWhen(loc.at))}` : "Location not shared — allow it on the phone"}</span></button>`;
+}
+// The licence against today, the same reading as a cab's papers (vmExpiry, eee_vehicles.js).
+function dvLicence(d) {
+  const e = vmExpiry(d.dl_expiry);
+  if (e.state === "none") return { value: "No date", line: d.dl_number ? `DL ${d.dl_number} · ask HR to add the expiry` : "No licence on your file", cls: "dim" };
+  if (e.state === "expired") return { value: "Expired", line: `${e.label} · ${d.dl_expiry}`, cls: "bad" };
+  if (e.state === "due") return { value: e.days === 0 ? "Today" : `${e.days} day${e.days === 1 ? "" : "s"}`, line: `Renew before ${d.dl_expiry}`, cls: "bad" };
+  return { value: "Valid", line: `Till ${d.dl_expiry}`, cls: "ok" };
+}
+// Where the incentives stand, in the salary sheet's own words. Never an amount: pay is on a submitted slip.
+const DV_INCENTIVES = [["attendance", "Attendance"], ["quality", "Quality"], ["senior", "Senior driver"], ["top", "Top revenue"]];
+function dvIncentiveState(word) {
+  const w = String(word || "").toLowerCase();
+  if (!w || /not known/.test(w)) return "unknown";
+  if (/not earned|missed/.test(w)) return "lost";
+  if (/earned|granted/.test(w)) return "earned";
+  return "open";
+}
+function dvIncentives(month, a) {
+  if (!month) return { value: a ? "–" : "…", line: a ? "Truein not read" : "Reading Truein…", cls: "dim" };
+  const states = DV_INCENTIVES.map(([key, name]) => [name, dvIncentiveState(month.incentives[key]), month.incentives[key]]);
+  const earned = states.filter(one => one[1] === "earned").length, lost = states.filter(one => one[1] === "lost");
+  const left = Math.max(0, month.days_to_work - month.present);
+  if (!month.full) return { value: left ? `${left} day${left === 1 ? "" : "s"}` : "On track", line: left ? `more for the attendance incentive${lost.length ? ` · ${lost[0][0]} at risk` : ""}` : "Days to work complete", cls: lost.length ? "bad" : left ? "" : "ok" };
+  return { value: `${earned} of ${states.length}`, line: lost.length ? `${lost.map(one => one[0]).join(", ")} not earned` : "earned this month", cls: lost.length ? "bad" : "ok" };
 }
 
-function dvGrid() { const grid = $("#dvGrid"); if (grid) grid.innerHTML = dvCards(); }
+function dvGrid() { const grid = $("#dvGrid"); if (grid) grid.innerHTML = dvSections(); }
 
 // A card tapped: its details in the panel under the grid; the same card again closes it.
 async function dvShow(key) {
@@ -105,8 +150,9 @@ async function dvShow(key) {
   if (!_dv.detail) { panel.hidden = true; panel.innerHTML = ""; return; }
   panel.hidden = false;
   panel.innerHTML = '<div class="meta">Getting the details…</div>';
-  const html = await ({ today: dvAttendancePanel, month: dvAttendancePanel, pending: dvPendingPanel, entries: dvEntriesPanel, salary: dvSalaryPanel,
-    kit: dvKitPanel, location: dvLocationPanel, deposit: dvDepositPanel })[key]();
+  const html = await ({ today: dvAttendancePanel, month: dvAttendancePanel, hours: dvAttendancePanel, pending: dvPendingPanel, entries: dvEntriesPanel,
+    salary: dvSalaryPanel, kit: dvKitPanel, location: dvLocationPanel, deposit: dvDepositPanel, trips: dvTripsPanel,
+    revenue: dvRevenuePanel, incentives: dvIncentivesPanel, licence: dvLicencePanel })[key]();
   if (_dv.detail === key) { panel.innerHTML = html; if (window.innerWidth <= 760) panel.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
 }
 function dvPanel(title, body, page, pageLabel) {
@@ -124,7 +170,8 @@ async function dvAttendance() {
   _dv.attend = body;
   dvGrid();
   const panel = $("#dvDetail");
-  if (panel && (_dv.detail === "today" || _dv.detail === "month")) panel.innerHTML = dvAttendancePanel();
+  if (panel && ["today", "month", "hours"].includes(_dv.detail)) panel.innerHTML = dvAttendancePanel();
+  if (panel && _dv.detail === "incentives") panel.innerHTML = dvIncentivesPanel();
 }
 function dvPickMonth(ix) { _dv.monthIx = ix; const panel = $("#dvDetail"); if (panel) panel.innerHTML = dvAttendancePanel(); }
 function dvAttendancePanel() {
@@ -193,6 +240,35 @@ function dvLocationPanel() {
   return dvPanel("My location", `<div class="meta">${loc ? `Shared ${hrEsc(dvWhen(loc.at))}${loc.accuracy_m ? ` · within ${loc.accuracy_m} m` : ""}` : "Not shared yet"}${_dv.locationNote ? ` · <span class="dv-warn">${hrEsc(_dv.locationNote)}</span>` : ""}</div>
     ${loc ? `<div class="dv-acts"><a class="ch-quick" href="${hrEsc(loc.map_url)}" target="_blank" rel="noopener">Open map</a></div>` : ""}
     <div class="meta">Your phone's location is sent to the office each time you open the app.</div>`);
+}
+// ---- today's duties, the month's revenue, the incentives and the licence ----
+function dvTripsPanel() {
+  const trips = _dv.home.trips_today || [];
+  const pill = one => one.platform ? '<span class="pg-pill off">Day</span>' : one.closed ? '<span class="pg-pill ok">Closed</span>' : one.in_pipeline ? '<span class="pg-pill warn">Pipeline</span>' : '<span class="pg-pill warn">Open</span>';
+  return dvPanel(`Trips today · ${hrEsc(dvDay(_dv.home.today.date))}`, trips.length
+    ? trips.map(one => `<div class="dv-line dv-trip"><b>${hrEsc(one.pickup_time || "–")} · ${hrEsc(one.company)}${one.guest ? ` · ${hrEsc(one.guest)}` : ""}<small class="meta">${one.platform ? "Your day on the platform" : `${hrEsc(one.from || "?")} → ${hrEsc(one.to || "?")}`}${one.cab ? ` · ${hrEsc(one.cab)}` : ""}</small></b>${pill(one)}</div>`).join("")
+    : '<div class="meta">No duty booked for you today. A trip the dispatcher opens for you shows here.</div>');
+}
+function dvRevenuePanel() {
+  const m = _dv.home.month;
+  return dvPanel("My revenue this month", `<div class="dv-days"><b>${dvMoney(m.revenue)}</b><span>${m.trips} trip${m.trips === 1 ? "" : "s"} · ${hrEsc(dvShort(m.from))} to ${hrEsc(dvShort(m.to))}</span></div>
+    <div class="meta">The Trip Fare of your corporate trips and your Uber and Rapido days in the MIS, as the office has entered them. This is what the senior driver and top revenue incentives are decided on.</div>`);
+}
+function dvIncentivesPanel() {
+  const a = _dv.attend, month = a && a.available ? a.months[0] : null;
+  if (!month) return dvPanel("Incentives", `<div class="meta">${a ? hrEsc(a.reason || "Truein not read") : "Reading this month from Truein…"}</div>`);
+  const left = Math.max(0, month.days_to_work - month.present);
+  const tone = { earned: "ok", lost: "bad", open: "warn", unknown: "off" };
+  return dvPanel(`Incentives · ${hrEsc(month.month_text)}`, `<div class="dv-facts dv-kit">${DV_INCENTIVES.map(([key, name]) => {
+      const word = month.incentives[key] || "Not known";
+      return `<div><span>${name}</span><b><span class="pg-pill ${tone[dvIncentiveState(word)]}">${hrEsc(word)}</span></b></div>`; }).join("")}</div>
+    <div class="meta">${month.full ? "Decided on the whole month." : left ? `${left} more day${left === 1 ? "" : "s"} present completes the days to work for the attendance incentive. The rest are decided when the month is over.` : "Days to work complete. The rest are decided when the month is over."}</div>
+    <div class="meta">A challan or a penalty in the month costs the quality incentive; the senior and top revenue incentives go by your revenue.</div>`);
+}
+function dvLicencePanel() {
+  const d = _dv.home.driver, dl = dvLicence(d);
+  return dvPanel("Driving licence", `<div class="dv-facts dv-kit"><div><span>DL number</span><b>${hrEsc(d.dl_number || "–")}</b></div><div><span>Valid till</span><b>${hrEsc(d.dl_expiry || "–")}</b></div><div><span>Standing</span><b>${hrEsc(dl.value)}</b></div></div>
+    <div class="meta">${dl.cls === "bad" ? "Renew it and give HR the new licence, or you cannot be put on a duty." : "The expiry is what HR holds in Truein or on your file. Tell HR if it is wrong."}</div>`);
 }
 function dvDepositPanel() {
   const d = _dv.home.driver;

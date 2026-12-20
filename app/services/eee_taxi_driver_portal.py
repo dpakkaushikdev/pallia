@@ -26,7 +26,7 @@ from app.services.eee_taxi_driver_sync import IST_OFFSET, attendance_today
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_hiring import photo_ids
 from app.services.eee_taxi_mis import id_key
-from app.services.eee_taxi_mis_query import ist_today
+from app.services.eee_taxi_mis_query import fare_by_driver, ist_today, trips_of_driver
 from app.services.eee_taxi_punches import missed_punch_outs, punch_days
 from app.services.eee_taxi_rental import record_of, summary as rental_summary
 from app.services.eee_taxi_salary import EXCEL_COLUMNS as COLUMNS, _hours_worked, salary_sheet
@@ -34,6 +34,9 @@ from app.services.eee_taxi_salary_months import SUBMITTED
 from app.utils.clock import utcnow
 
 MAX_ROWS = 500
+# What is sent of the incentives: the word only. The amount is pay, and a driver sees pay on a submitted slip.
+INCENTIVE_STATUS = (("attendance", "incentive_status"), ("quality", "quality_status"),
+                    ("senior", "senior_status"), ("top", "top_status"))
 # The slip shows the sheet's columns a driver should read, in the sheet's order; the notes for HR are left out.
 SLIP_SKIP = {"to_check", "missed_punch_days", "incentive_grant_text", "adjustment_text", "top_note", "mis_trips", "share_percent",
              "challan_debit_list", "debit_list", "salary_advance_list", "maintenance_debit_list", "uniform_debit_list", "arrear_list",
@@ -53,19 +56,28 @@ def _mine(db: Session, driver: DriverRow):
 
 
 def home(db: Session, driver: DriverRow) -> dict:
-    """The driver's home: who he is, today's punch, where his money stands, what he holds, where his phone last
-    was, and his notifications. Nothing of the running salary: his last **submitted** slip only."""
+    """The driver's home: who he is, today's punch and **today's duties**, how the month is going, where his
+    money stands, what he holds, where his phone last was, and his notifications. Nothing of the running
+    salary: his last **submitted** slip only, and the incentives as a word, never an amount."""
     key = id_key(driver.truein_id)
     record = record_of(db, key)
     slips = salary_months(db, driver)
     owed = entries(db, driver)["totals"]
     kit = assets(db, driver)["pieces"]
+    today = ist_today()
+    mine = fare_by_driver(db, today.replace(day=1), today).get(key) or {}
     return {"driver": {"name": driver.name, "truein_id": driver.truein_id, "department": driver.department, "branch": driver.branch,
                        "status": driver.status, "mobile": driver.mobile, "photo": photo_ids(db).get(key),
                        "designation": driver.designation, "category": driver.category, "shift": driver.shift,
-                       "date_of_joining": driver.date_of_joining,
+                       "date_of_joining": driver.date_of_joining, "dl_number": driver.dl_number, "dl_expiry": driver.dl_expiry,
                        "cab": record.vehicle_no if record else None, "deposit_held": rental_summary(record)["held"] if record else 0},
-            "today": {"date": ist_today().isoformat(), **(attendance_today(db).get(key) or {"in": "", "out": ""})},
+            "today": {"date": today.isoformat(), **(attendance_today(db).get(key) or {"in": "", "out": ""})},
+            # His duties of today, newest booking last, as the MIS has them (eee_taxi_mis_query.trips_of_driver).
+            "trips_today": trips_of_driver(db, key, today),
+            # What he earned the company this month: Trip Fare of his corporate trips and his Uber and Rapido
+            # days, the same figure the senior and the top revenue incentives are decided on.
+            "month": {"revenue": mine.get("fare", 0), "trips": mine.get("trips", 0),
+                      "from": today.replace(day=1).isoformat(), "to": today.isoformat()},
             "money": {"cash_pending": cash_pending(db, driver)["total"], "open_debit": owed["open_debit"],
                       "open_credit": owed["open_credit"], "recoverable": owed["recoverable"]},
             "last_slip": slips[0] if slips else None,
@@ -98,7 +110,11 @@ def _month_attendance(driver: DriverRow, summary: list[dict], shifts: list[dict]
         else:
             state = "today" if day == today else "none"
         cells.append({"date": day.isoformat(), "in": punch.get("in", ""), "out": punch.get("out", ""), "state": state})
-    return {"month": start.isoformat()[:7], "month_text": notes.month_text(start.isoformat()[:7]), "from": start.isoformat(),
+    # Where each incentive stands, in the sheet's own words ("Earned", "Not earned", "Full month needed"):
+    # the rule is the salary sheet's, so the driver and HR can never read two different answers.
+    standing = {name: row.get(key_) or "" for name, key_ in INCENTIVE_STATUS}
+    return {"incentives": standing,
+            "month": start.isoformat()[:7], "month_text": notes.month_text(start.isoformat()[:7]), "from": start.isoformat(),
             "to": end.isoformat(), "full": sheet["full_month"], "present": row["present_days"] or 0, "absent": row["absent_days"] or 0,
             "days_to_work": row["target_days"], "days_so_far": row["days_in_range"], "shift_hours": row["shift_hours"],
             "weekly_offs": row["weekly_offs"], "hours_worked": float(_hours_worked(row["worked_hours"])),

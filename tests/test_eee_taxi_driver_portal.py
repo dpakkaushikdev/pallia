@@ -185,3 +185,60 @@ def test_the_driver_home_has_his_day_his_attendance_and_his_location(db, monkeyp
         spots = client.get(DRIVERS, headers=admin).json()["locations"]
         assert spots[DRIVER.truein_id]["lng"] == 77.1855 and OTHER.truein_id not in spots
         assert client.post(f"{ME}/location", json={"lat": 1, "lng": 1}, headers=admin).status_code == 403   # not a driver's login
+
+
+def test_the_driver_home_has_his_trips_his_revenue_his_licence_and_his_incentives(db, monkeypatch):
+    """The user, 20 Dec 2026 ("driver dashboard changes, yes go"): the home answers what he is driving today
+    and how his month is going. Never a rupee of the running salary: the incentives come as the sheet's words."""
+
+    from app.models import EeeTaxiMisTrip
+
+    today = ist_today()
+    rows = [EeeTaxiMisTrip(id="portal-trip-1", company_name="PWC", trip_date=today, source="manual", created_by="test",
+                           data={"driver_id": "eeed-vk-9821", "trip_fare": "1500", "pickup_time": "09:30", "guest_name": "A Guest",
+                                 "pickup_zone": "Gurgaon", "drop_zone": "Airport", "cab_no": "DL52GD3001", "drop_time": ""}),
+            EeeTaxiMisTrip(id="portal-trip-2", company_name="Uber", trip_date=today, source="manual", created_by="test",
+                           data={"driver_id": DRIVER.truein_id, "trip_fare": "820.50", "no_of_trips": "6", "driver_hours": "5"}),
+            EeeTaxiMisTrip(id="portal-trip-3", company_name="EY", trip_date=today.replace(day=1), source="manual", created_by="test",
+                           data={"driver_id": DRIVER.truein_id, "trip_fare": "900"}),
+            EeeTaxiMisTrip(id="portal-trip-4", company_name="EY", trip_date=today, source="manual", created_by="test",
+                           data={"driver_id": OTHER.truein_id, "trip_fare": "5000"})]        # another driver's
+    db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.id.like("portal-trip-%")).delete(synchronize_session=False)
+    db.add_all(rows)
+    licence = {**DRIVER.model_dump(), "dl_number": "DL-0420110012345", "dl_expiry": (today.replace(year=today.year + 1)).strftime("%d/%m/%Y")}
+    save_driver_rows(db, [DriverRow(**licence), OTHER], "test")
+    db.commit()
+    try:
+        with TestClient(app) as client:
+            admin = _login(client, "portal-admin@test.com", "Password123")
+            client.put(f"{DRIVERS}/p1/login", json={"email": "portal9821@example.com", "password": "Driver@9821"}, headers=admin)
+            driver = _login(client, "portal9821@example.com", "Driver@9821")
+            home = client.get(f"{ME}/home", headers=driver).json()
+
+            # His duties today, his own only, the typed id in any spelling, pick-up order.
+            trips = home["trips_today"]
+            assert [(t["company"], t["pickup_time"], t["closed"], t["platform"]) for t in trips] == [("PWC", "09:30", False, False), ("Uber", "", True, True)]
+            assert (trips[0]["guest"], trips[0]["from"], trips[0]["to"], trips[0]["cab"]) == ("A Guest", "Gurgaon", "Airport", "DL52GD3001")
+            # His revenue this month: corporate plus the Uber day, by the salary sheet's own reading; EY of the 1st is in, the other driver's is not.
+            assert home["month"]["revenue"] == 3220.5 and home["month"]["trips"] == 8   # 1 PWC + 6 Uber rides + 1 EY
+            assert (home["month"]["from"], home["month"]["to"]) == (today.replace(day=1).isoformat(), today.isoformat())
+            assert home["driver"]["dl_number"] == "DL-0420110012345" and home["driver"]["dl_expiry"] == licence["dl_expiry"]
+
+            # The incentives ride on the attendance month, as words only.
+            summary = lambda start, end: [{"emp_id": DRIVER.truein_id, "name": DRIVER.name, "present_days": 10, "absent_days": 2,
+                                           "worked_hours": "122:30", "category": "12 hours", "department": "ETS"}]
+            monkeypatch.setattr(truein, "has_timesheet_keys", lambda: True)
+            monkeypatch.setattr(truein, "fetch_shifts", lambda: [])
+            monkeypatch.setattr(truein, "fetch_timesheet_summary", summary)
+            monkeypatch.setattr(truein, "fetch_punch_log", lambda start, end: [])
+            months = client.get(f"{ME}/attendance", headers=driver).json()["months"]
+            words = months[0]["incentives"]
+            assert set(words) == {"attendance", "quality", "senior", "top"}
+            assert all(isinstance(word, str) for word in words.values())
+            # Whatever the sheet says is what he sees: with 2 absent of 12 days gone it already reads Missed.
+            assert words["attendance"] in {"Earned", "Not earned", "On track", "Missed", "Full month needed", "Not known"}
+            for month in months:
+                assert not {"incentive", "quality", "senior", "top", "net_pay"} & set(month)   # the amounts never leave
+    finally:
+        db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.id.like("portal-trip-%")).delete(synchronize_session=False)
+        db.commit()
