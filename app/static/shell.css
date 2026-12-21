@@ -119,6 +119,43 @@
 .mod-stats.big .mod-stat b { font-size: 24px; }
 .mod-stats.big .mod-stat span { font-size: 12.5px; }
 
+/* ══ A module's page: a square a page, the colour band carrying its glyph (the user, 21 Dec 2026) ══
+   The figure is the page's own, from the summary; a page with nothing to count shows its glyph large and
+   faint instead, which is why no page needs an image of its own. */
+.mod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 228px)); gap: 14px; }
+.mod-sq { position: relative; aspect-ratio: 1 / 1; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 16px; color: inherit; text-decoration: none;
+  transition: transform .12s, box-shadow .12s, border-color .12s; }
+.mod-sq:hover, .mod-sq:focus-visible { text-decoration: none; outline: none; transform: translateY(-2px);
+  border-color: var(--tone); box-shadow: 0 10px 24px rgba(16,24,40,.12); }
+.mod-band { height: 38%; flex: none; display: grid; place-items: center; color: #fff;
+  background: var(--tone);
+  background: linear-gradient(135deg, var(--tone) 0%, color-mix(in srgb, var(--tone) 72%, #000) 100%); }
+.mod-band i { display: grid; place-items: center; }
+.mod-band svg { width: 40px; height: 40px; }
+.mod-sq-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 13px 15px 12px; }
+.mod-val { font-size: 27px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mod-val.dn { color: #dc2626; } .mod-val.up { color: #15803d; } .mod-val.quiet { color: var(--faint); }
+.mod-lab { display: block; margin-top: 2px; font-size: 12px; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Nothing to count on this page: the band takes the figure's room, so the drawing is the card. */
+.mod-sq.plain .mod-band { height: 66%; }
+.mod-sq.plain .mod-band svg { width: 54px; height: 54px; }
+.mod-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 650; }
+/* The name is one line: a square has a fixed height, and a wrapped name eats the figure above it. */
+.mod-foot > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mod-foot em { color: var(--faint); display: grid; place-items: center; }
+.mod-foot svg { width: 15px; height: 15px; }
+.mod-sq:hover .mod-foot em { color: var(--tone); }
+.mod-badge { position: absolute; top: 11px; right: 12px; padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 650; background: rgba(255,255,255,.92); color: var(--text); }
+.mod-badge.red { background: #fee2e2; color: #b91c1c; }
+.mod-badge.amber { background: #fef3c7; color: #92400e; }
+.mod-badge.green { background: #d1fae5; color: #047857; }
+.mod-badge.grey { background: rgba(255,255,255,.92); color: #475569; }
+
 /* ══ The Control room: the home of a user with figures (the user's choice of 19 Dec 2026) ══
    Figures across the top, the fortnight and what needs someone side by side, today's clients, then every
    page as a chip. The grid is the window's: nothing here is capped at a column. */

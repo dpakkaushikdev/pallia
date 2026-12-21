@@ -27,7 +27,9 @@ from sqlalchemy.orm import Session
 from app.models import EeeTaxiBranchExpense as Expense
 from app.models import EeeTaxiChallan as Challan
 from app.models import EeeTaxiDriverEntry as Entry
-from app.models import EeeTaxiDriverMaster, EeeTaxiGateEntry, EeeTaxiInvoice, EeeTaxiJobCard, EeeTaxiMaintRequest, EeeTaxiVehicleMaster
+from app.models import (EeeTaxiAssetDoc, EeeTaxiAssetItem, EeeTaxiAssetLine, EeeTaxiCashCollection, EeeTaxiDriverMaster,
+                        EeeTaxiGateEntry, EeeTaxiInvoice, EeeTaxiJobCard, EeeTaxiMaintRequest, EeeTaxiVehicleDay,
+                        EeeTaxiVehicleState, EeeTaxiVehicleMaster)
 from app.models import EeeTaxiKhataEntry as Khata
 from app.models import EeeTaxiMisTrip as Trip
 from app.models import EeeTaxiDriverDoc as DriverDoc
@@ -41,6 +43,7 @@ from app.services.eee_taxi_driver_entries import CASH, DEBIT
 from app.services.eee_taxi_khata import IN as KHATA_IN
 from app.services.eee_taxi_mis_query import _amount, _closed, _is_platform, ist_today
 from app.services.eee_taxi_salary_months import SUBMITTED
+from app.utils.clock import utcnow
 
 # An invoice not finished with: the Invoices page's own work queue.
 WAITING = ("pending", "generating", "awaiting_signature")
@@ -76,6 +79,61 @@ def _ops(db: Session, rights: dict[str, str]) -> dict:
         out["cash_drivers"] = _safe("drivers owing cash", lambda: db.query(
             func.count(func.distinct(Entry.driver_id)))
             .filter(Entry.section == CASH, Entry.settled_in.is_(None)).scalar() or 0)
+    # Each page of the module carries its own figure on its card (the user, 21 Dec 2026), so each is read
+    # only for a user who may see that page and each is _safe on its own.
+    if _sees(rights, "ops.debit_credit"):
+        month = ist_today().replace(day=1)
+
+        def debits() -> dict:
+            # The Driver Debit Credit page's own section (maintenance and kit have pages of their own).
+            n, amount = (db.query(func.count(Entry.id), func.coalesce(func.sum(Entry.amount), 0))
+                         .filter(Entry.amount_type == DEBIT, Entry.entry_at >= month,
+                                 func.coalesce(Entry.section, "") == "").one())
+            waiting = (db.query(func.count(Entry.id))
+                       .filter(func.coalesce(Entry.section, "").notin_((CASH,)), Entry.settled_in.is_(None),
+                               Entry.settled_as.is_(None), Entry.entry_at >= month).scalar() or 0)
+            return {"debits_month": int(amount or 0), "debit_entries": n, "debits_waiting": waiting}
+        out.update(_safe("debits this month", debits, {}))
+    if _sees(rights, "ops.uniform_kit"):
+        def kit() -> dict:
+            # Stock is the opening count plus the bills less the issues, history left out, as the page counts it.
+            sign = case((EeeTaxiAssetDoc.kind == "issue", -1), else_=1)
+            rows = (db.query(EeeTaxiAssetLine.item_id,
+                             func.sum(sign * EeeTaxiAssetLine.quantity),
+                             func.sum(sign * EeeTaxiAssetLine.amount))
+                    .join(EeeTaxiAssetDoc, EeeTaxiAssetDoc.id == EeeTaxiAssetLine.doc_id)
+                    .filter(EeeTaxiAssetDoc.history.is_(False)).group_by(EeeTaxiAssetLine.item_id).all())
+            held = {item_id: (int(quantity or 0), float(value or 0)) for item_id, quantity, value in rows}
+            low = 0
+            for item in db.query(EeeTaxiAssetItem).filter(EeeTaxiAssetItem.active.is_(True)):
+                if item.low_stock and held.get(item.id, (0, 0))[0] <= item.low_stock:
+                    low += 1
+            return {"kit_value": int(sum(value for _, value in held.values())), "kit_low": low}
+        out.update(_safe("kit in stock", kit, {}))
+    if _sees(rights, "ops.cash_collection"):
+        def collected() -> dict:
+            day = ist_today()
+            paid = sum((getattr(EeeTaxiCashCollection, f"{client}_{kind}")
+                        for client in ("uber", "mmt", "rapido", "rental") for kind in ("cash", "online")),
+                       EeeTaxiCashCollection.parking_toll + EeeTaxiCashCollection.misc_expense)
+            n, amount = (db.query(func.count(EeeTaxiCashCollection.id), func.coalesce(func.sum(paid), 0))
+                         .filter(func.date(EeeTaxiCashCollection.collected_at) == day).one())
+            return {"collected_today": int(amount or 0), "collections_today": n}
+        out.update(_safe("collected today", collected, {}))
+    if _sees(rights, "ops.fleet"):
+        def fleet() -> dict:
+            # On the road is the Fleet page's own rule: the ignition on, and the tracker heard from today.
+            fresh = utcnow() - timedelta(hours=6)
+            on_road = (db.query(func.count(EeeTaxiVehicleState.vehicle_no))
+                       .filter(EeeTaxiVehicleState.ignition.is_(True), EeeTaxiVehicleState.seen_at >= fresh).scalar() or 0)
+            km = (db.query(func.coalesce(func.sum(EeeTaxiVehicleDay.distance_km), 0))
+                  .filter(EeeTaxiVehicleDay.day == ist_today()).scalar() or 0)
+            return {"on_road": on_road, "km_today": int(round(float(km)))}
+        out.update(_safe("the fleet now", fleet, {}))
+    if _sees(rights, "ops.in_out"):
+        out["back_today"] = _safe("cabs back today", lambda: db.query(func.count(EeeTaxiGateEntry.id))
+                                  .filter(EeeTaxiGateEntry.status == "in",
+                                          func.date(EeeTaxiGateEntry.in_at) == ist_today()).scalar() or 0)
     return {key: value for key, value in out.items() if value is not None}
 
 

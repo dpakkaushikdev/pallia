@@ -11,7 +11,9 @@ from fastapi.testclient import TestClient
 
 from app.database import SessionLocal
 from app.main import app
-from app.models import (EeeTaxiChallan, EeeTaxiDriverEntry, EeeTaxiDriverMaster, EeeTaxiGateEntry,
+from app.models import (EeeTaxiAssetDoc, EeeTaxiAssetItem, EeeTaxiAssetLine, EeeTaxiCashCollection,
+                        EeeTaxiChallan, EeeTaxiDriverEntry, EeeTaxiDriverMaster, EeeTaxiGateEntry,
+                        EeeTaxiVehicleDay, EeeTaxiVehicleState,
                         EeeTaxiKhataEntry, EeeTaxiSalaryMonth, EeeTaxiVehicleMaster, User, UserRole)
 from app.services import eee_taxi_home_summary as home
 from app.services.auth import get_password_hash
@@ -27,7 +29,11 @@ CABS = [VehicleRow(vehicle_no="DL01HS0001", make="TIGOR-EV"), VehicleRow(vehicle
         VehicleRow(vehicle_no="DL01HS0003", make="CITREON -EC3")]
 DRIVERS = [DriverRow(driver_id="h1", name="Home One", truein_id="EEED/VK/7001", mobile="9000007001", status="Active"),
            DriverRow(driver_id="h2", name="Home Two", truein_id="EEED/VK/7002", mobile="9000007002", status="Active")]
-MODELS = (EeeTaxiGateEntry, EeeTaxiDriverEntry, EeeTaxiKhataEntry, EeeTaxiChallan, EeeTaxiSalaryMonth)
+# Everything the summary counts, emptied before and after: the module squares of 21 Dec 2026 count the kit,
+# the collections and the trackers too, and another suite's rows would read as this one's figures.
+MODELS = (EeeTaxiGateEntry, EeeTaxiDriverEntry, EeeTaxiKhataEntry, EeeTaxiChallan, EeeTaxiSalaryMonth,
+          EeeTaxiAssetLine, EeeTaxiAssetDoc, EeeTaxiAssetItem, EeeTaxiCashCollection, EeeTaxiVehicleDay,
+          EeeTaxiVehicleState)
 
 
 @pytest.fixture()
@@ -47,6 +53,11 @@ def _wipe():
         for model in MODELS:
             db.query(model).delete()
         db.query(User).filter(User.email.like(MINE)).delete(synchronize_session=False)
+        # The master row keeps Truein's punches of the day for ten minutes, and another suite's copy would
+        # give this one a "present" figure it never seeded. The rule here is order independence.
+        master = db.get(EeeTaxiDriverMaster, 1)
+        if master is not None:
+            master.attendance, master.attendance_at = None, None
         db.commit()
 
 
@@ -118,8 +129,13 @@ def test_each_figure_needs_its_own_page_not_the_module(client):
 def test_an_admin_gets_every_block(client):
     _fill()
     body = client.get(API, headers=_user(client, "boss@home.test.com", None, role=UserRole.ADMIN)).json()
-    assert body["ops"] == {"out_now": 1, "cash_pending": 800, "cash_drivers": 1}   # 900 debit - 100 credit;
-    # the settled 5,000 is out of both, and the two entries are one driver
+    # 900 debit - 100 credit; the settled 5,000 is out of both, and the two entries are one driver. The rest
+    # is a figure a page, for the module cards of 21 Dec 2026: nothing of the kit, the collections or the
+    # trackers is seeded here, so those read 0 and only the gate and the cash entries carry anything.
+    assert body["ops"] == {"out_now": 1, "back_today": 1, "cash_pending": 800, "cash_drivers": 1,
+                           "debits_month": 0, "debit_entries": 0, "debits_waiting": 0,
+                           "kit_value": 0, "kit_low": 0, "collected_today": 0, "collections_today": 0,
+                           "on_road": 0, "km_today": 0}
     # the paid 500 is out of the penalty; the three cabs here have no expiry dates, so nothing expired
     assert body["maint"] == {"unpaid": 1, "penalty": 1500, "insurance_expired": 0,
                              "fitness_expired": 0, "tax_expired": 0, "issues": 0, "jobs_open": 0}

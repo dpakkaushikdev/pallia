@@ -139,6 +139,10 @@ The user (9 Dec 2026): each EEE-Taxi user is given, page by page, **See, Add, Ed
 
 The user (14 Dec 2026): one app for the phone and the computer, and icon-based navigation instead of the side tabs (an HRM app's home of icon tiles was the suggestion; the design is mine). My call, agreed: **one app, one set of pages, two layouts by screen width**, not a separate mobile site. Code: `app/static/shell.js` and `shell.css`; the phone's layout of it in `eee_mobile.css`.
 
+- **A module's page is a square a page** since 21 Dec 2026 (UI-13 in the checklist below): the module's colour band
+  with the page's glyph, the page's own live figure under it, its name at the foot. `homeSquare` draws it and a page
+  opts in with one line, `kpi: sum => ({ v, label, tone, badge })`, reading the module's block of the home summary.
+  A page with no `kpi` shows a taller band and no figure, which is deliberate: there are no page images anywhere.
 - **One list of pages, `SHELL_GROUPS`** in `shell.js`: every page of both businesses (Pallia Trans, EEE-Taxi by group, Administration) with its icon, right (`can`), `open`, pane and `#address`. The logo is `SHELL_BRAND` in the same file. It drives the **home screen** (`#homePane`, `homeOpen`: the account card, then a tile a page by group, only with See on it), the **rail** on a computer (`#rail`, 68px, an icon a group; a group of one page opens it, of several flies out its pages beside the rail; the account at the bottom with Change my password and Sign out) and which page is marked open (`railSync`, called at the end of `switchTab`, `hrTab` and `mstShow`). **A new page is one line in `SHELL_GROUPS`** (`M_TILES` is gone).
 - **The old sidebar is still built but not shown** (`#sidebar {display:none}` in `shell.css`): `buildSidebar` runs, the pages mark themselves open in it and `openPageFromAddress` reads it. Removing it means rewriting those; not done.
 - **After sign-in the app opens on the home** (`shellLanding`; a user with one page lands on it); `#home` is its address. On a phone the bar's left button is Back to the home; the home is the menu (the drawer is gone), and the phone's Back button closes a pop-up, then goes home.
@@ -214,6 +218,30 @@ The user (19 Dec 2026): "i need a complete UI upgradation ... make pages as same
     **Data** is the list with the Excel-like filter on all 14 columns (`DM_COLUMNS` now carries `cell`, `card` and `cardCell`, so one array draws the heading, the popup, the row and the phone card), chips a department, search, and **View / Edit / Delete on the row by right** &mdash; the edit mode is gone (`dmStartEdit`, `dmSave`, `dmCancel` and `_dm.editing` with it), each change saving at once through `dmSaveRows`. **A Truein-copied list still has no Delete and no Add** (the next sync would bring the driver back), and the primary button is then **Sync from Truein now**; without Truein it is **Add driver**.
     **Two CSS faults found by measuring at 1400px**, both older than this page: `.pg-body` is `overflow:hidden` but was `position:static`, so it was **not the containing block of an absolutely positioned descendant and did not clip one** &mdash; `.ch-hide`, the visually-hidden label on an actions heading, escaped and made the **whole window slide sideways** (the grey strip the user saw on the home). `position:relative` fixes it for every `pg` page. And `overflow:hidden` meant a table wider than its card was simply **cut off with no way to reach the rest**; it is now `overflow-x:auto`, so a wide sheet scrolls inside its card. The driver master's actions column is pinned right like the vehicle master's and the MIS's.
   - **UI-11.1 Vehicle master** (done). **Overview** is the fleet as it stands: *What the fleet is made of* (`pgBreakdown` bars by make and by customer), *Papers to put right* (worst first — expired, then due within `VM_DUE_DAYS`, then no copy on file, then no date typed in), *Who the cabs are with* (by dispatcher) and *On the road now* from the fleet store (on the road, parked, no signal, charging). Every bar and every row calls `vmDrill`/`vmDrillCard`, which switches to **Data** and sets the page's own group chip or stat card, so the table's filters, search and column filters keep working on top of it. **Data** is the master exactly as it was. Code: `vmOverview`, `vmGroupBars`, `vmDrill`, `vmDrillCard` in `app/static/eee_vehicles.js`; `#vmTabs`, `#vmOverview`, `#vmData` in `index.html`. A `.dash-row` may now be a `<button>` as well as an `<a>`, so it stretches to its card. Checked at 1400px and 440px: the bars, the paper rows and the drill-through (Insurance expired opens its 23 cabs), no console error.
+- [x] **UI-13 Module squares** — **a module's page is a square a page, with that page's own live figure on it**
+  (the user, 21 Dec 2026, on the Operations screenshot: "now each module has the icon based tabs inside instead can we
+  have cards with some KPIs on top, square sized card where we dont need kpi we can keep image"; he was shown Option A
+  (one figure a card) against Option B (two), chose A, then was shown four ways to make the glyph carry and chose
+  **the colour band**). The mockups are `data/design/ops-cards.html` and `data/design/ops-card-icons.html`.
+  **The square:** the top 38% is the module's own colour with the page's glyph in white, then the figure, its one-line
+  label, and the page's name at the foot with a chevron. A corner pill carries the second fact when there is one
+  ("3 drivers", "2 low"). **A page with no figure gives the band the room instead** (`.mod-sq.plain`, band 66%), which
+  is what stands in for the picture the user asked about: **no image is fetched and the drawing tints with the module**,
+  where 35 page images would have been 35 files on every open and could not be tinted.
+  **The strip of module stats above the tiles is gone** (`mod-stats big`): "Cabs out now" and "Cash pending" are now on
+  the IN/OUT and Cash Pending squares, so a number is never in two places. Code: `homeModule` and `homeSquare` in
+  `shell.js`, `kpi: sum => ...` on each Operations page of `SHELL_GROUPS` (one line a page, reading the module's own
+  block of the summary), `.mod-grid` / `.mod-sq` / `.mod-band` in `shell.css`, two squares a row under `body.m-on`.
+  **The figures** are UI-6's one summary request widened a page at a time, each rights-filtered and each `_safe`
+  (`_ops` in `eee_taxi_home_summary.py`): debits this month and how many are still to take, the kit's stock value and
+  how many items are low, what was handed in today, cash pending and its drivers, cabs out and back today, and the
+  fleet's km today with how many are on the road. **Only Operations has figures so far**; every other module's pages
+  draw the plain band until their own line is added.
+  **Two faults found in the browser:** the Debit Credit glyph was a **dollar sign**, unnoticed at 16px in the rail and
+  plainly wrong at 40px white on the band, so it is now a rupee with a down arrow; and a page name that wrapped
+  ("Driver Debit Credit" at 154px on a phone) ate the figure above it, so the name is one line with an ellipsis.
+  Checked at 1400px and 390px: six squares with real figures, no stat strip left, no sideways scroll, every other
+  module drawing plain bands, the home dashboard untouched, no console error.
 - [x] **UI-12 Driver portal** — left on its own card (the user, 19 Dec 2026): it is card-first and phone-first, and `.dv-stat`'s value-on-top was his own request. **Regrouped and widened on 20 Dec 2026** at his word (see the driver portal section: Today / This month / My money / My things, with his trips, his revenue, his incentives' standing and his licence added).
 
 **The user's choices of 19 Dec 2026 on how to run this:**

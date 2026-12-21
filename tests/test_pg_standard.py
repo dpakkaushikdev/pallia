@@ -340,3 +340,36 @@ def test_a_lit_chip_has_one_rule_for_every_page():
     page = _read("index.html")
     rules = re.findall(r"^\s*([^{\n]*\.mis-chip\.on[^{\n]*)\{", page, re.M)
     assert rules == [".mis-chip.on, .mis-chip.on:hover "], rules
+
+
+# ── A module's page of squares (21 Dec 2026) ────────────────────────────────
+
+OPS_PAGES_WITH_A_FIGURE = ("ops.debit_credit", "ops.uniform_kit", "ops.cash_collection",
+                           "ops.cash_pending", "ops.in_out", "ops.fleet")
+
+
+def test_a_module_page_is_squares_with_the_pages_own_figure():
+    """The user, 21 Dec 2026: "can we have cards with some KPIs on top, square sized card", then "3 color
+    band is ok". Each Operations page carries its own figure, so the strip of module stats that used to sit
+    above the tiles is gone: a number is never in two places."""
+    code = _read("shell.js")
+    block = code[code.index('{ id: "ops",'):code.index('{ id: "mis",')]
+    for page in OPS_PAGES_WITH_A_FIGURE:
+        where = block.index(f'id: "{page}"')
+        assert "kpi: sum =>" in block[where:where + 420], page
+    assert 'class="mod-sq' in code and 'class="mod-band"' in code
+    assert "mod-stats big" not in code       # the strip the squares replaced
+    assert "mod-art" not in code             # a page with no figure gives the band the room instead
+
+
+def test_a_square_keeps_its_shape_whatever_it_holds():
+    """A square has a fixed height, so a wrapped page name would eat the figure above it, and a page with
+    no figure must not leave the drawing stranded above a gap."""
+    css = _read("shell.css")
+    assert ".mod-sq {" in css and "aspect-ratio: 1 / 1" in css
+    assert ".mod-foot > span { white-space: nowrap" in css
+    assert ".mod-sq.plain .mod-band { height:" in css
+    # The band falls back to the flat tone where color-mix is not understood.
+    band = css[css.index(".mod-band {"):css.index(".mod-band i {")]
+    assert "background: var(--tone);" in band and "color-mix" in band
+

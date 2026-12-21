@@ -24,7 +24,7 @@ const SHELL_ICON = {
   trips: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>',
   chart: '<path d="M3 3v18h18"/><path d="M7 15l4-5 4 3 5-7"/>',
   cash: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 10v4M18 10v4"/>',
-  debit: '<path d="M12 3v18M17 7H9.5a2.5 2.5 0 000 5h5a2.5 2.5 0 010 5H6"/>',
+  debit: '<path d="M4 4.5h8M4 8h8M5 4.5c4.3 0 5.7 1.7 5.7 3.9s-1.4 3.9-5.7 3.9l6 6.7"/><path d="M18 7v9m0 0 2.6-2.7M18 16l-2.6-2.7"/>',
   kit: '<path d="M8 4l4 3 4-3 5 4-3 3v9H6v-9L3 8z"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   gate: '<path d="M4 21V5l8-2v18M12 7l8 2v12M4 21h16"/><path d="M9 12v1"/>',
@@ -167,12 +167,25 @@ const SHELL_GROUPS = [
     blurb: "Cash, kit, the gate and the fleet",
     stat: sum => [{ v: shellNum(sum.out_now), label: "Cabs out now" },
                   { v: shellMoney(sum.cash_pending), label: "Cash pending" }], pages: [
-    { id: "ops.debit_credit", label: "Driver Debit Credit", icon: "debit", ...shellOps("debit-credit") },
-    { id: "ops.uniform_kit", label: "Uniform & Kit", icon: "hanger", ...shellOps("uniform-kit") },
-    { id: "ops.cash_collection", label: "Cash Collection", icon: "cash-hand", ...shellOps("cash-collection") },
-    { id: "ops.cash_pending", label: "Cash Pending", icon: "hourglass", ...shellOps("cash-pending") },
-    { id: "ops.in_out", label: "IN/OUT", icon: "gate", ...shellOps("in-out") },
-    { id: "ops.fleet", label: "Fleet", icon: "map-pin", ...shellEee("ops.fleet", "eee-fleet") },
+    // kpi(sum): the one figure this page's square carries, from the module's own block of the summary.
+    { id: "ops.debit_credit", label: "Driver Debit Credit", icon: "debit", ...shellOps("debit-credit"),
+      kpi: sum => ({ v: shellMoney(sum.debits_month), label: "Debits this month", tone: sum.debits_month ? "dn" : "",
+                     badge: sum.debits_waiting ? { text: `${shellNum(sum.debits_waiting)} to take`, tone: "amber" } : null }) },
+    { id: "ops.uniform_kit", label: "Uniform & Kit", icon: "hanger", ...shellOps("uniform-kit"),
+      kpi: sum => ({ v: shellMoney(sum.kit_value), label: "Kit in stock",
+                     badge: sum.kit_low ? { text: `${shellNum(sum.kit_low)} low`, tone: "red" } : null }) },
+    { id: "ops.cash_collection", label: "Cash Collection", icon: "cash-hand", ...shellOps("cash-collection"),
+      kpi: sum => ({ v: shellMoney(sum.collected_today), label: "Handed in today", tone: sum.collected_today ? "up" : "",
+                     badge: sum.collections_today ? { text: `${shellNum(sum.collections_today)} today`, tone: "grey" } : null }) },
+    { id: "ops.cash_pending", label: "Cash Pending", icon: "hourglass", ...shellOps("cash-pending"),
+      kpi: sum => ({ v: shellMoney(sum.cash_pending), label: "Cash not handed in", tone: sum.cash_pending ? "dn" : "",
+                     badge: sum.cash_drivers ? { text: `${shellNum(sum.cash_drivers)} drivers`, tone: "red" } : null }) },
+    { id: "ops.in_out", label: "IN/OUT", icon: "gate", ...shellOps("in-out"),
+      kpi: sum => ({ v: shellNum(sum.out_now), label: "Cabs out of the hub now", tone: sum.out_now ? "" : "quiet",
+                     badge: sum.back_today ? { text: `${shellNum(sum.back_today)} back today`, tone: "grey" } : null }) },
+    { id: "ops.fleet", label: "Fleet", icon: "map-pin", ...shellEee("ops.fleet", "eee-fleet"),
+      kpi: sum => ({ v: `${shellNum(sum.km_today)} km`, label: "Run today",
+                     badge: sum.on_road ? { text: `${shellNum(sum.on_road)} on road`, tone: "green" } : null }) },
   ] },
   { id: "mis", label: "MIS", title: "MIS", icon: "dashboard", tone: "#2563eb", soft: "#eff4ff",
     blurb: "Trips, revenue and the day",
@@ -428,7 +441,7 @@ function homeRender() {
   // The figures fill in when they land, and the home is drawn once more to show them. Only while there
   // is nothing to draw with: once _shell.sum is set shellSummary resolves at once, and re-rendering on
   // that would ask again and spin the page until the tab died.
-  if (!_shell.sum && groups.some(group => group.stat)) {
+  if (!_shell.sum && groups.some(group => group.stat || group.pages.some(page => page.kpi))) {
     shellSummary().then(() => { if (_shell.home) homeRender(); });
   }
 }
@@ -560,16 +573,35 @@ function homeHub(groups, driver) {
   }).join("")}</div>${driver ? "" : ""}`;
 }
 
-// One module: its figures large, then a tile a page, the same tiles as before.
+// One module: a square a page, the module's colour band carrying the page's glyph and the page's own live
+// figure under it (the user, 21 Dec 2026). The module's figures are on the squares of the pages they belong
+// to, so the strip of stats that used to sit above them is gone: a number is never in two places.
 function homeModule(group) {
+  const sum = (_shell.sum || {})[group.id] || {};
   return `<div class="mod-top" style="${shellTone(group)}">
       <a class="mod-back" href="#home" data-module="">${shellSvg("chevron")}<span>Home</span></a>
       <h2><i>${shellSvg(group.icon)}</i>${shellEsc(group.title)}</h2>
       ${group.blurb ? `<p>${shellEsc(group.blurb)}</p>` : ""}
     </div>
-    <div class="mod-stats big" data-stats="${group.id}">${homeStatHtml(group)}</div>
-    <section class="home-group" style="${shellTone(group)}"><div class="home-tiles">${group.pages.map(page =>
-      `<a class="home-tile" href="#${page.address}" data-page="${page.id}"><i>${shellSvg(page.icon)}</i><span>${shellEsc(page.label)}</span></a>`).join("")}</div></section>`;
+    <div class="mod-grid" style="${shellTone(group)}">${group.pages.map(page => homeSquare(page, sum)).join("")}</div>`;
+}
+
+// One square. A page with a figure shows it under the band; a page with none gives the band the room the
+// figure would have taken, so the drawing is the card. That is what stands in for a picture: nothing is
+// fetched, and the glyph tints with the module.
+function homeSquare(page, sum) {
+  const kpi = page.kpi ? (page.kpi(sum) || {}) : null;
+  const waiting = kpi && !_shell.sum;
+  const badge = kpi && kpi.badge && !waiting
+    ? `<span class="mod-badge ${shellEsc(kpi.badge.tone || "grey")}">${shellEsc(kpi.badge.text)}</span>` : "";
+  const figure = !kpi ? ""
+    : `<b class="mod-val ${shellEsc(waiting ? "quiet" : (kpi.tone || ""))}">${shellEsc(waiting ? "…" : String(kpi.v))}</b>
+       <span class="mod-lab">${shellEsc(waiting ? "Getting the figure" : (kpi.label || ""))}</span>`;
+  return `<a class="mod-sq${kpi ? "" : " plain"}" href="#${page.address}" data-page="${page.id}">
+      <span class="mod-band"><i>${shellSvg(page.icon)}</i></span>${badge}
+      <span class="mod-sq-body">${figure}
+        <span class="mod-foot"><span>${shellEsc(page.label)}</span><em aria-hidden="true">${shellSvg("chevron")}</em></span>
+      </span></a>`;
 }
 
 // A module's figures from the summary. Nothing is drawn until it lands, and a module with no figures of its
