@@ -5,7 +5,7 @@
 // Uses $, api, authHeaders, hrEsc, hrMoney, pageAddress, switchTab from the page; the shell lists the pages.
 const DV_API = "/api/eee-taxi/me";
 const DV_VIEWS = { home: "Notifications", cash: "My cash collections", entries: "My debits and credits", salary: "My salary slips",
-  kit: "My uniform and kit", pending: "My cash pending" };
+  kit: "My uniform and kit", pending: "My cash pending", issues: "Report a problem" };
 const _dv = { view: "home", month: "", slip: "", unseen: 0, location: null };
 
 function dvDay(iso) { return iso ? new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : ""; }
@@ -21,7 +21,7 @@ function dvInit() {
   pane.innerHTML = `<div class="dv-nav">${Object.entries(DV_VIEWS).map(([key, label]) =>
     `<button type="button" class="mis-chip${key === _dv.view ? " on" : ""}" onclick="dvGo('${key}')">${hrEsc(label)}</button>`).join("")}</div>
     <div id="dvBody"><p class="meta">Getting your details…</p></div>`;
-  ({ home: dvHome, cash: dvCash, entries: dvEntries, salary: dvSalary, kit: dvKit, pending: dvPending })[_dv.view]();
+  ({ home: dvHome, cash: dvCash, entries: dvEntries, salary: dvSalary, kit: dvKit, pending: dvPending, issues: dvIssues })[_dv.view]();
 }
 function dvGo(view) { _dv.view = view; _dv.slip = ""; dvInit(); }
 function dvSay(text) { $("#dvBody").innerHTML = `<div class="dv-empty">${hrEsc(text)}</div>`; }
@@ -377,7 +377,7 @@ async function dvHome() {
     ${notes.length ? notes.map(n => `<div class="dv-card dv-note${n.seen ? "" : " unread"}">
         <div class="dv-top"><span class="hr-pill ${n.kind === "debit" ? "missed" : n.kind === "credit" || n.kind === "salary" ? "earned" : "on-track"}">${hrEsc(n.what)}</span><span class="meta">${hrEsc(dvWhen(n.at))}</span></div>
         <b>${hrEsc(n.title)}</b>${n.text ? `<div class="meta">${hrEsc(n.text)}</div>` : ""}
-        ${n.kind === "debit" || n.kind === "credit" ? '<button type="button" class="ch-quick" onclick="dvGo(\'entries\')">See the entry</button>' : n.kind === "cash_collection" ? '<button type="button" class="ch-quick" onclick="dvGo(\'cash\')">See the collection</button>' : n.kind === "salary" ? '<button type="button" class="ch-quick" onclick="dvGo(\'salary\')">See the slip</button>' : n.kind === "asset" ? '<button type="button" class="ch-quick" onclick="dvGo(\'kit\')">See the kit</button>' : ""}
+        ${n.kind === "debit" || n.kind === "credit" ? '<button type="button" class="ch-quick" onclick="dvGo(\'entries\')">See the entry</button>' : n.kind === "cash_collection" ? '<button type="button" class="ch-quick" onclick="dvGo(\'cash\')">See the collection</button>' : n.kind === "salary" ? '<button type="button" class="ch-quick" onclick="dvGo(\'salary\')">See the slip</button>' : n.kind === "asset" ? '<button type="button" class="ch-quick" onclick="dvGo(\'kit\')">See the kit</button>' : n.kind === "maint_decision" ? '<button type="button" class="ch-quick" onclick="dvGo(\'issues\')">See the issue</button>' : ""}
       </div>`).join("") : '<div class="dv-empty">Nothing yet. You will see here every cash collection recorded for you, every debit or credit against you, kit issued to you and your salary slips.</div>'}`;
   dvFace(d.photo);
   if (home.unseen) {
@@ -493,4 +493,47 @@ async function dvPending() {
     <p class="meta">Cash collected on MMT, Uber or Rapido and not handed in yet; a minus is cash handed in beyond what was collected.</p>
     ${body.rows.length ? body.rows.map(r => `<div class="dv-card"><div class="dv-top"><b>${hrEsc(r.reason)}</b><b class="dv-amt ${r.amount_type === "Debit" ? "dc-debit" : "dc-credit"}">${r.amount_type === "Credit" ? "-" : ""}${dvMoney(r.amount)}</b></div>
         <div class="meta">${hrEsc(dvDay(r.entry_at))} · ${hrEsc(dvState(r))}${r.remarks ? " · " + hrEsc(r.remarks) : ""}</div></div>`).join("") : '<div class="dv-empty">No cash pending.</div>'}`;
+}
+
+// ---- a problem with the cab (Maintenance, Job cards; 21 Dec 2026) ----
+// The driver reports it with photos; the maintenance manager approves it into a job card or declines it with
+// a reason, and he is told either way. His own issues are listed under the form with what became of each.
+async function dvIssues() {
+  let body;
+  try { body = await api(`${DV_API}/issues`); } catch (error) { dvSay(error.message); return; }
+  const pill = r => `<span class="hr-pill ${r.status === "approved" ? "earned" : r.status === "declined" ? "missed" : "on-track"}">${r.status === "pending" ? "Waiting" : r.status === "approved" ? "Taken up" : "Declined"}</span>`;
+  $("#dvBody").innerHTML = `<form class="dv-card dv-issue" id="dvIssueForm" novalidate>
+      <b>Report a problem with the cab</b>
+      <p class="meta">Say what is wrong and add photos. The maintenance manager decides and you are told here.</p>
+      <label class="field">Cab<select id="dvIssueCab"><option value="">Pick the cab</option>${body.cabs.map(c => `<option value="${hrEsc(c)}">${hrEsc(c)}</option>`).join("")}</select></label>
+      <label class="field">What kind<select id="dvIssueKind"><option value="">–</option>${body.categories.map(c => `<option value="${hrEsc(c)}">${hrEsc(c)}</option>`).join("")}</select></label>
+      <label class="field">What is wrong<textarea id="dvIssueText" rows="3" maxlength="1000" placeholder="Brakes, AC, a noise, a light…"></textarea></label>
+      <label class="field">Photos<input type="file" id="dvIssuePhotos" accept="image/*" multiple capture="environment"></label>
+      <div class="mis-foot"><span id="dvIssueErr"></span></div>
+      <button type="submit" class="btn">Send to maintenance</button>
+    </form>
+    <h3 class="dv-h">My issues</h3>
+    ${body.issues.length ? body.issues.map(r => `<div class="dv-card">
+        <div class="dv-top"><b>${hrEsc(r.vehicle_no)}${r.category ? " · " + hrEsc(r.category) : ""}</b>${pill(r)}</div>
+        <div class="meta">${hrEsc(dvWhen(r.created_at))}</div>
+        <div>${hrEsc(r.complaint)}</div>
+        ${r.status !== "pending" ? `<div class="meta">${r.status === "approved" ? "Taken up" : "Declined"} by ${hrEsc(r.decided_by || "")}${r.decision_note ? ": " + hrEsc(r.decision_note) : ""}</div>` : ""}
+        ${r.job ? `<div class="meta">Job card ${hrEsc(r.job.number)} · ${hrEsc(r.job.status_label)}${r.job.workshop_name ? " · " + hrEsc(r.job.workshop_name) : ""}</div>` : ""}
+        ${r.photos.length ? `<div class="meta">${r.photos.length} photo${r.photos.length === 1 ? "" : "s"}</div>` : ""}
+      </div>`).join("") : '<div class="dv-empty">Nothing reported yet.</div>'}`;
+  $("#dvIssueForm").onsubmit = async event => {
+    event.preventDefault();
+    const err = $("#dvIssueErr");
+    const data = { vehicle_no: $("#dvIssueCab").value, category: $("#dvIssueKind").value, complaint: $("#dvIssueText").value.trim() };
+    if (!data.vehicle_no || data.complaint.length < 3) { err.textContent = "Pick the cab and say what is wrong."; return; }
+    const form = new FormData();
+    form.append("data", JSON.stringify(data));
+    for (const file of Array.from($("#dvIssuePhotos").files || [])) {
+      const small = file.type.startsWith("image/") && typeof dcShrink === "function" ? await dcShrink(file) : file;
+      form.append("photos", small, file.name);
+    }
+    err.textContent = "Sending…";
+    try { await api(`${DV_API}/issues`, { method: "POST", body: form }); dvIssues(); }
+    catch (error) { err.textContent = error.message; }
+  };
 }

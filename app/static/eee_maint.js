@@ -1,0 +1,515 @@
+// Maintenance: issues and job cards (EEE-Taxi -> Maintenance -> Job cards; the user, 21 Dec 2026: "A driver or
+// dispatcher can file an issue, Maintenance Manager Chandra Mandal is the incharge of maintenance he will approve
+// or decline the request"). An issue waits for whoever has Edit on this page; approving it opens a job card,
+// declining it needs a reason, and whoever filed it is told. A card moves Open -> At workshop -> Ready -> Closed,
+// with its lines (parts, labour, other), the vendor's bill and its photos. On the page standard (pg.js).
+// Uses $, $$, api, authHeaders, rcEsc, rcModal, eeeCan, hrMoney, hrDayText, hrToday, driverPick, driverPicked,
+// facesWatch, driverFace, dcShrink, filterTable, hrHead, hrSorted, pgCards, pgTabs, pgRender from the other scripts.
+const MJ_API = "/api/eee-taxi/maint";
+const MJ_RIGHT = "maint.jobs";
+const MJ_JOB_CHIPS = [["active", "Not closed"], ["open", "Open"], ["workshop", "At workshop"], ["ready", "Ready"], ["closed", "Closed"], ["all", "All"]];
+const MJ_ISSUE_CHIPS = [["pending", "To decide"], ["approved", "Approved"], ["declined", "Declined"], ["all", "All"]];
+// The two tables keep their own column filters and sort (eee_hr_filter.js reads state.filters / state.sort),
+// so narrowing the job cards never narrows the issues beside them.
+const _mj = { page: null, lookups: null, chip: "active", ichip: "pending", pictures: new Map(), files: [], wired: false };
+const _mjJobs = { filters: {}, sort: null };
+const _mjIssues = { filters: {}, sort: null };
+
+function mjEsc(text) { return rcEsc(text == null ? "" : String(text)); }
+function mjSay(text, ok = false) {
+  const box = $("#mjMessage");
+  box.className = text ? "extraction-note " + (ok ? "ok" : "err") : "";
+  box.textContent = text || "";
+}
+function mjCan(act) { return eeeCan(MJ_RIGHT, act); }
+function mjWhen(iso) {
+  if (!iso) return "–";
+  return new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+function mjDay(iso) { return iso ? hrDayText(iso.slice(0, 10)) : "–"; }
+function mjDriverText(d) { return `${d.name} (${d.truein_id})`; }
+function mjPill(status, label) { return `<span class="mj-pill ${mjEsc(status)}">${mjEsc(label)}</span>`; }
+function mjStatusLabel(key) { const found = (_mj.page ? _mj.page.statuses : []).find(([k]) => k === key); return found ? found[1] : key; }
+
+// ---- the columns: one array a table draws the heading, the filter popup, the row and the phone card ----
+const MJ_JOB_COLUMNS = [
+  { key: "number", name: "Card", values: r => [r.number], cell: r => `<b>${mjEsc(r.number)}</b>`, card: "main" },
+  { key: "vehicle_no", name: "Cab", values: r => [r.vehicle_no], cell: r => `<b>${mjEsc(r.vehicle_no)}</b>`, card: "main" },
+  { key: "opened_at", name: "Opened", values: r => [mjDay(r.opened_at)], order: r => r.opened_at || "", cell: r => mjWhen(r.opened_at), card: "meta" },
+  { key: "driver_name", name: "Driver", values: r => [r.driver_name || "(Blank)"], cell: r => mjEsc(r.driver_name || "–"), card: "meta" },
+  { key: "category", name: "Category", values: r => [r.category || "(Blank)"], cell: r => mjEsc(r.category || "–"), card: "meta" },
+  { key: "complaint", name: "Complaint", values: r => [r.complaint], cell: r => `<span class="cut" title="${mjEsc(r.complaint)}">${mjEsc(r.complaint)}</span>`,
+    cardCell: r => mjEsc(r.complaint.length > 90 ? r.complaint.slice(0, 88) + "…" : r.complaint), card: "note" },
+  { key: "where", name: "Where", values: r => [r.type === "Outside" ? r.workshop_name || "Outside" : "In-House"],
+    cell: r => r.type === "Outside" ? mjEsc(r.workshop_name || "Outside, workshop not named") : "In-House", card: "meta" },
+  { key: "status", name: "Status", values: r => [mjStatusLabel(r.status)], cell: r => mjPill(r.status, r.status_label), card: "side" },
+  { key: "cost_total", name: "Cost", number: true, money: true, values: r => [r.cost_total], cell: r => r.cost_total ? hrMoney(r.cost_total) : "–", foot: "sum", card: "" },
+  { key: "bill", name: "Bill", values: r => [r.bill_no ? (r.bill_standing === "paid" ? "Paid" : r.bill_standing === "warranty" ? "Warranty" : "Not paid") : "No bill"],
+    cell: r => r.bill_no ? `${mjEsc(r.bill_no)} · ${hrMoney(r.bill_amount)}<div class="meta">${r.bill_standing === "paid" ? "Paid" : r.bill_standing === "warranty" ? "Under warranty" : "Not paid"}${r.has_bill_copy ? " · copy" : ""}</div>` : "–", card: "" },
+  { key: "days_off_road", name: "Days", number: true, values: r => [r.days_off_road], cell: r => String(r.days_off_road), card: "" },
+  { key: "photos", name: "Photos", number: true, values: r => [r.photos.length], cell: r => r.photos.length ? String(r.photos.length) : "–", card: "" },
+];
+const MJ_ISSUE_COLUMNS = [
+  { key: "created_at", name: "Filed", values: r => [mjDay(r.created_at)], order: r => r.created_at || "", cell: r => mjWhen(r.created_at), card: "meta" },
+  { key: "vehicle_no", name: "Cab", values: r => [r.vehicle_no], cell: r => `<b>${mjEsc(r.vehicle_no)}</b>`, card: "main" },
+  { key: "driver_name", name: "Driver", values: r => [r.driver_name || "(Blank)"], cell: r => mjEsc(r.driver_name || "–"), card: "meta" },
+  { key: "category", name: "Category", values: r => [r.category || "(Blank)"], cell: r => mjEsc(r.category || "–"), card: "meta" },
+  { key: "complaint", name: "Complaint", values: r => [r.complaint], cell: r => `<span class="cut" title="${mjEsc(r.complaint)}">${mjEsc(r.complaint)}</span>`,
+    cardCell: r => mjEsc(r.complaint.length > 90 ? r.complaint.slice(0, 88) + "…" : r.complaint), card: "note" },
+  { key: "odometer", name: "Odometer", number: true, values: r => [r.odometer == null ? "(Blank)" : r.odometer], cell: r => r.odometer == null ? "–" : `${pgNum(r.odometer)} km`, card: "" },
+  { key: "raised_by", name: "Filed by", values: r => [r.raised_by], cell: r => mjEsc(r.raised_by), card: "meta" },
+  { key: "status", name: "Status", values: r => [r.status === "pending" ? "To decide" : r.status === "approved" ? "Approved" : "Declined"], card: "side",
+    cell: r => mjPill(r.status, r.status === "pending" ? "To decide" : r.status === "approved" ? "Approved" : "Declined")
+      + (r.status === "pending" ? "" : `<div class="meta">${mjEsc(r.decided_by || "")}${r.decision_note ? ": " + mjEsc(r.decision_note) : ""}</div>`) },
+  { key: "photos", name: "Photos", number: true, values: r => [r.photos.length], cell: r => r.photos.length ? String(r.photos.length) : "–", card: "" },
+];
+
+// ---- the page ----
+function mjInit() {
+  if (!$("#mjFrom").value) {
+    const today = hrToday();
+    $("#mjFrom").value = today.slice(0, 8) + "01";
+    $("#mjTo").value = today;
+  }
+  $("#mjAddBtn").classList.toggle("hidden", !mjCan("a"));
+  $("#mjWorkshopsBtn").classList.toggle("hidden", !mjCan("e"));
+  $("#mjCategoriesBtn").classList.toggle("hidden", !mjCan("e"));
+  if (!_mj.wired) {
+    _mj.wired = true;
+    filterTable({ name: "mjJobs", state: _mjJobs, columns: MJ_JOB_COLUMNS, searched: mjJobsShown, render: mjRender, head: "#mjJobHead",
+      clear: "#mjJobClear", search: "#mjJobSearch", ready: () => !!_mj.page, tail: '<th><span class="ch-hide">Actions</span></th>' });
+    filterTable({ name: "mjIssues", state: _mjIssues, columns: MJ_ISSUE_COLUMNS, searched: mjIssuesShown, render: mjRender, head: "#mjIssueHead",
+      clear: "#mjIssueClear", search: "#mjIssueSearch", ready: () => !!_mj.page, tail: '<th><span class="ch-hide">Actions</span></th>' });
+    hrHead(FILTER_TABLES.mjJobs);
+    hrHead(FILTER_TABLES.mjIssues);
+    filterListen();
+    pgTabs({ key: "mj", nav: "#mjTabs", views: { jobs: "#mjJobs", issues: "#mjIssues" }, labels: { jobs: "Job cards", issues: "Issues" }, start: "jobs" });
+  }
+  mjLoad();
+}
+async function mjLoad() {
+  $("#mjPane").classList.add("mis-loading");
+  try {
+    const query = new URLSearchParams({ date_from: $("#mjFrom").value, date_to: $("#mjTo").value });
+    _mj.page = await api(`${MJ_API}?${query}`);
+    mjRender();
+    mjSay("");
+  } catch (error) { mjSay("Could not load the job cards: " + error.message); }
+  finally { $("#mjPane").classList.remove("mis-loading"); }
+}
+async function mjLookups() {
+  if (!_mj.lookups) _mj.lookups = await api(`${MJ_API}/lookups`);
+  return _mj.lookups;
+}
+function mjChip(chip) { _mj.chip = chip; pgTab("mj", "jobs"); mjRender(); }
+function mjIssueChip(chip) { _mj.ichip = chip; pgTab("mj", "issues"); mjRender(); }
+function mjJobsShown() {
+  const q = $("#mjJobSearch").value.trim().toLowerCase();
+  return (_mj.page ? _mj.page.jobs : []).filter(j => (_mj.chip === "all" || (_mj.chip === "active" ? j.status !== "closed" : j.status === _mj.chip))
+    && (!q || [j.number, j.vehicle_no, j.driver_name, j.category, j.complaint, j.workshop_name, j.bill_no, j.remarks].some(v => (v || "").toLowerCase().includes(q))));
+}
+function mjIssuesShown() {
+  const q = $("#mjIssueSearch").value.trim().toLowerCase();
+  return (_mj.page ? _mj.page.requests : []).filter(r => (_mj.ichip === "all" || r.status === _mj.ichip)
+    && (!q || [r.vehicle_no, r.driver_name, r.category, r.complaint, r.raised_by].some(v => (v || "").toLowerCase().includes(q))));
+}
+function mjJobActs(j) {
+  const acts = [`<button type="button" class="ch-quick" onclick="event.stopPropagation(); mjDetails('${mjEsc(j.id)}')">View</button>`];
+  if (mjCan("e")) {
+    if (j.status === "open" && j.type === "Outside") acts.push(`<button type="button" class="ch-quick" onclick="event.stopPropagation(); mjStatus('${mjEsc(j.id)}', 'workshop')">To workshop</button>`);
+    if (j.status === "open" || j.status === "workshop") acts.push(`<button type="button" class="ch-quick" onclick="event.stopPropagation(); mjStatus('${mjEsc(j.id)}', 'ready')">Ready</button>`);
+    if (j.status !== "closed") acts.push(`<button type="button" class="ch-quick" onclick="event.stopPropagation(); mjStatus('${mjEsc(j.id)}', 'closed')">Close card</button>`);
+    else acts.push(`<button type="button" class="ch-quick" onclick="event.stopPropagation(); mjStatus('${mjEsc(j.id)}', 'open')">Reopen</button>`);
+  }
+  if (mjCan("d")) acts.push(`<button type="button" class="ch-quick danger" onclick="event.stopPropagation(); mjRemoveJob('${mjEsc(j.id)}')">Delete</button>`);
+  return acts.join(" ");
+}
+function mjIssueActs(r) {
+  const acts = [];
+  if (r.photos.length) acts.push(`<button type="button" class="ch-quick" onclick="mjGallery('${mjEsc(r.id)}', 'request')">Photos</button>`);
+  if (r.status === "pending" && mjCan("e")) {
+    acts.push(`<button type="button" class="btn sm" onclick="mjApprove('${mjEsc(r.id)}')">Approve</button>`);
+    acts.push(`<button type="button" class="btn secondary xs" onclick="mjDecline('${mjEsc(r.id)}')">Decline</button>`);
+  }
+  if (r.status === "approved" && r.job_card_id) acts.push(`<button type="button" class="ch-quick" onclick="mjDetails('${mjEsc(r.job_card_id)}')">Job card</button>`);
+  if (r.status !== "approved" && mjCan("d")) acts.push(`<button type="button" class="ch-quick danger" onclick="mjRemoveIssue('${mjEsc(r.id)}')">Delete</button>`);
+  return acts.join(" ");
+}
+function mjRender() {
+  const p = _mj.page;
+  if (!p) return;
+  const jobs = p.jobs, pending = p.requests.filter(r => r.status === "pending").length;
+  const by = status => jobs.filter(j => j.status === status).length;
+  const inPeriod = jobs.filter(j => j.opened_at && j.opened_at.slice(0, 10) >= p.from && j.opened_at.slice(0, 10) <= p.to);
+  const cost = inPeriod.reduce((sum, j) => sum + (j.cost_total || 0), 0);
+  const closed = inPeriod.filter(j => j.status === "closed");
+  const offRoad = closed.length ? closed.reduce((sum, j) => sum + j.days_off_road, 0) / closed.length : null;
+  const live = jobs.filter(j => j.status !== "closed").length;
+  $("#mjSub").textContent = `${hrDayText(p.from)} to ${hrDayText(p.to)} · ${pending} issue${pending === 1 ? "" : "s"} to decide · ${live} card${live === 1 ? "" : "s"} not closed`;
+  pgCards("#mjCards", [
+    { key: "issues", label: "Issues to decide", value: pgNum(pending), tone: pending ? "lead" : "", on: _mj.ichip === "pending" && _pgTabs.mj.now === "issues",
+      note: pending ? "waiting for the maintenance manager" : "nothing waiting", onClick: () => mjIssueChip("pending") },
+    { key: "open", label: "Open", value: pgNum(by("open")), on: _mj.chip === "open" && _pgTabs.mj.now === "jobs", note: "not yet at a workshop", onClick: () => mjChip("open") },
+    { key: "workshop", label: "At workshop", value: pgNum(by("workshop")), on: _mj.chip === "workshop" && _pgTabs.mj.now === "jobs", note: "cabs away for repair", onClick: () => mjChip("workshop") },
+    { key: "ready", label: "Ready", value: pgNum(by("ready")), on: _mj.chip === "ready" && _pgTabs.mj.now === "jobs", note: "to collect and close", onClick: () => mjChip("ready") },
+    { key: "closed", label: "Closed", value: pgNum(closed.length), on: _mj.chip === "closed" && _pgTabs.mj.now === "jobs",
+      note: offRoad == null ? "opened in the period" : `${offRoad.toFixed(1)} days off road on average`, onClick: () => mjChip("closed") },
+    { key: "cost", label: "Cost", value: hrMoney(cost), note: `${pgNum(inPeriod.length)} card${inPeriod.length === 1 ? "" : "s"} opened in the period` },
+  ]);
+  $("#mjJobChips").innerHTML = MJ_JOB_CHIPS.map(([chip, label]) => `<button type="button" class="mis-chip${_mj.chip === chip ? " on" : ""}" onclick="mjChip('${chip}')">${label}</button>`).join("");
+  $("#mjIssueChips").innerHTML = MJ_ISSUE_CHIPS.map(([chip, label]) => `<button type="button" class="mis-chip${_mj.ichip === chip ? " on" : ""}" onclick="mjIssueChip('${chip}')">${label}</button>`).join("");
+  pgRender({ name: "mjJobs", body: "#mjJobBody", table: "#mjJobRows", list: "#mjJobList", count: "#mjJobCount", foot: "#mjJobFoot", noun: "job cards",
+    columns: MJ_JOB_COLUMNS, rows: mjJobsShown, total: () => jobs.length, empty: "No job card matches.", key: j => j.id,
+    click: j => mjDetails(j.id), acts: mjJobActs });
+  pgRender({ name: "mjIssues", body: "#mjIssueBody", table: "#mjIssueRows", list: "#mjIssueList", count: "#mjIssueCount", noun: "issues",
+    columns: MJ_ISSUE_COLUMNS, rows: mjIssuesShown, total: () => p.requests.length, empty: "No issue matches.", key: r => r.id, acts: mjIssueActs });
+}
+
+// ---- modals ----
+function mjModal(html, cls = "") {
+  const wrap = document.createElement("div");
+  wrap.className = "modal-backdrop";
+  wrap.innerHTML = `<form class="modal mis-form mj-form ${cls}" role="dialog" aria-modal="true" novalidate>${html}</form>`;
+  document.body.appendChild(wrap);
+  const form = wrap.querySelector("form"), err = wrap.querySelector("[data-err]");
+  const close = () => wrap.remove();
+  form.querySelectorAll("[data-cancel]").forEach(b => { b.onclick = close; });
+  wrap.addEventListener("keydown", event => { if (event.key === "Escape" && document.body.lastElementChild === wrap) close(); });
+  return { wrap, form, err, close };
+}
+function mjOptions(list, chosen, blank = "") {
+  return (blank ? `<option value="">${mjEsc(blank)}</option>` : "") + list.map(([value, label]) => `<option value="${mjEsc(value)}"${value === chosen ? " selected" : ""}>${mjEsc(label)}</option>`).join("");
+}
+// One driver box for the forms (only one modal is open at a time), the shared picker with photos (eee_driver_pick.js).
+function mjDriverBox(chosen) {
+  return `<div class="drv-pick"><input type="text" id="mjDriver" placeholder="Type a name, then pick from the list" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="mjDriverList" value="${mjEsc(chosen ? chosen.name : "")}"${chosen ? ` data-driver-id="${mjEsc(chosen.truein_id)}"` : ""} /><ul class="drv-list hidden" id="mjDriverList" role="listbox" aria-label="Drivers"></ul></div>`;
+}
+function mjWireDriver(drivers) {
+  const box = $("#mjDriver");
+  driverPick(box, { drivers: () => drivers, label: mjDriverText });
+  return box;
+}
+async function mjPickFiles(input) {
+  const picked = Array.from(input.files || []);
+  _mj.files = [];
+  for (const file of picked) _mj.files.push(file.type.startsWith("image/") && typeof dcShrink === "function" ? await dcShrink(file) : file);
+  const text = input.closest("label").querySelector("[data-files]");
+  if (text) text.textContent = picked.length ? `${picked.length} photo${picked.length === 1 ? "" : "s"} chosen` : "Nothing chosen yet.";
+}
+
+// Anyone of the office reports an issue with a cab; the maintenance manager decides.
+async function mjIssueForm() {
+  let look;
+  try { look = await mjLookups(); } catch (error) { mjSay("Could not get the cabs: " + error.message); return; }
+  _mj.files = [];
+  const { form, err, close } = mjModal(`
+    <h3>Report an issue with a cab</h3>
+    <p class="modal-sub">It waits for the maintenance manager, who approves it into a job card or declines it with a reason. You are told either way.</p>
+    <div class="mis-grid">
+      <label class="field">Cab *<select data-mj="vehicle_no">${mjOptions(look.cabs.map(c => [c.vehicle_no, `${c.vehicle_no} · ${c.make}`]), "", "Pick the cab")}</select></label>
+      <label class="field">Category<select data-mj="category">${mjOptions(look.categories.map(c => [c, c]), "", "–")}</select></label>
+      <label class="field wide">Driver${mjDriverBox(null)}</label>
+      <label class="field">Odometer (km)<input type="number" data-mj="odometer" min="0" step="1" inputmode="numeric" placeholder="from the tracker when blank"></label>
+      <label class="field wide">What is wrong *<textarea data-mj="complaint" rows="3" maxlength="1000" placeholder="As the driver describes it"></textarea></label>
+      <label class="field wide">Photos<input type="file" accept="image/*" multiple onchange="mjPickFiles(this)"><span class="meta" data-files>Nothing chosen yet.</span></label>
+    </div>
+    <div class="mis-foot"><span data-err></span></div>
+    <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">File the issue</button></div>`);
+  mjWireDriver(look.drivers);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const get = key => form.querySelector(`[data-mj="${key}"]`).value.trim();
+    const driver = driverPicked($("#mjDriver"));
+    const body = { vehicle_no: get("vehicle_no"), category: get("category"), complaint: get("complaint"), driver_id: driver ? driver.truein_id : "",
+      odometer: get("odometer") === "" ? null : Number(get("odometer")) };
+    if (!body.vehicle_no || !body.complaint) { err.textContent = "Pick the cab and say what is wrong."; return; }
+    const data = new FormData();
+    data.append("data", JSON.stringify(body));
+    _mj.files.forEach(file => data.append("photos", file, file.name));
+    try {
+      const saved = await api(`${MJ_API}/requests`, { method: "POST", body: data });
+      close();
+      if (_mj.page) await mjLoad();
+      mjSay(`Issue filed.${saved.told ? ` The maintenance side has been told (${saved.told}).` : " Nobody to tell yet: give the maintenance manager Edit on Job cards."}`, true);
+    } catch (error) { err.textContent = error.message; }
+  };
+}
+function mjApprove(id) {
+  const r = _mj.page.requests.find(x => x.id === id);
+  rcModal({ title: `Approve the issue on ${r.vehicle_no}?`, sub: `${r.category || "Issue"}: ${r.complaint}. A job card opens with it; whoever filed it is told.`, okText: "Approve",
+    fields: [{ id: "note", label: "A word for the filer (optional)", type: "text" }],
+    onOk: async ({ note }) => {
+      const got = await api(`${MJ_API}/requests/${encodeURIComponent(id)}/approve`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ note: note || "" }) });
+      await mjLoad();
+      mjSay(`Job card ${got.job.number} opened.`, true);
+    } });
+}
+function mjDecline(id) {
+  const r = _mj.page.requests.find(x => x.id === id);
+  rcModal({ title: `Decline the issue on ${r.vehicle_no}?`, sub: "Say why: whoever filed it reads this.", okText: "Decline",
+    fields: [{ id: "note", label: "Reason", type: "text" }],
+    onOk: async ({ note }) => {
+      if (!(note || "").trim()) throw new Error("Say why it is declined.");
+      await api(`${MJ_API}/requests/${encodeURIComponent(id)}/decline`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ note }) });
+      await mjLoad();
+      mjSay("Declined.", true);
+    } });
+}
+function mjRemoveIssue(id) {
+  const r = _mj.page.requests.find(x => x.id === id);
+  rcModal({ title: `Delete the issue on ${r.vehicle_no}?`, sub: "It goes with its photos.", okText: "Delete",
+    onOk: async () => { await api(`${MJ_API}/requests/${encodeURIComponent(id)}`, { method: "DELETE" }); await mjLoad(); mjSay("Deleted.", true); } });
+}
+
+// ---- the job card ----
+async function mjJobForm(id) {
+  let look;
+  try { look = await mjLookups(); } catch (error) { mjSay("Could not get the cabs: " + error.message); return; }
+  const j = id ? _mj.page.jobs.find(x => x.id === id) : null;
+  const chosen = j && j.driver_id ? look.drivers.find(d => d.truein_id === j.driver_id) || { name: j.driver_name, truein_id: j.driver_id } : null;
+  const { form, err, close } = mjModal(`
+    <h3>${j ? `Edit ${mjEsc(j.number)}` : "Open a job card"}</h3>
+    <p class="modal-sub">${j ? "What the card is for and where the work is done. The lines, the bill and the photos are on the card itself." : "A card opened here needs no issue first. The odometer comes from the tracker when it is left blank."}</p>
+    <div class="mis-grid">
+      <label class="field">Cab *<select data-mj="vehicle_no">${mjOptions(look.cabs.map(c => [c.vehicle_no, `${c.vehicle_no} · ${c.make}`]), j ? j.vehicle_no : "", "Pick the cab")}</select></label>
+      <label class="field">Category<select data-mj="category">${mjOptions(look.categories.map(c => [c, c]), j ? j.category : "", "–")}</select></label>
+      <label class="field wide">Driver${mjDriverBox(chosen)}</label>
+      <label class="field">Work<select data-mj="type" onchange="this.closest('form').querySelector('[data-shop]').classList.toggle('hidden', this.value !== 'Outside')">${mjOptions(look.types.map(t => [t, t]), j ? j.type : "Outside")}</select></label>
+      <label class="field${(j ? j.type : "Outside") === "Outside" ? "" : " hidden"}" data-shop>Workshop<select data-mj="workshop_id">${mjOptions(look.workshops.map(w => [w.id, w.name]), j ? j.workshop_id || "" : "", "Not named yet")}</select></label>
+      <label class="field">Odometer (km)<input type="number" data-mj="odometer" min="0" step="1" inputmode="numeric" value="${j && j.odometer != null ? j.odometer : ""}"></label>
+      <label class="field wide">What the card is for *<textarea data-mj="complaint" rows="3" maxlength="1000">${mjEsc(j ? j.complaint : "")}</textarea></label>
+      <label class="field wide">Remarks<textarea data-mj="remarks" rows="2" maxlength="1000">${mjEsc(j ? j.remarks : "")}</textarea></label>
+    </div>
+    <div class="mis-foot"><span data-err></span></div>
+    <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">${j ? "Save" : "Open the card"}</button></div>`);
+  mjWireDriver(look.drivers);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const get = key => form.querySelector(`[data-mj="${key}"]`).value.trim();
+    const driver = driverPicked($("#mjDriver"));
+    const body = { vehicle_no: get("vehicle_no"), category: get("category"), complaint: get("complaint"), driver_id: driver ? driver.truein_id : "",
+      odometer: get("odometer") === "" ? null : Number(get("odometer")), type: get("type"), workshop_id: get("type") === "Outside" ? get("workshop_id") : "", remarks: get("remarks") };
+    if (!body.vehicle_no || !body.complaint) { err.textContent = "Pick the cab and say what the card is for."; return; }
+    try {
+      const saved = await api(j ? `${MJ_API}/jobs/${encodeURIComponent(j.id)}` : `${MJ_API}/jobs`, { method: j ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      close();
+      await mjLoad();
+      mjSay(j ? `${saved.number} saved.` : `${saved.number} opened.`, true);
+      if (!j) mjDetails(saved.id);
+    } catch (error) { err.textContent = error.message; }
+  };
+}
+function mjStatus(id, status) {
+  const j = _mj.page.jobs.find(x => x.id === id);
+  if (!j) return;
+  const label = mjStatusLabel(status);
+  if (status === "closed") {
+    rcModal({ title: `Close ${j.number}?`, sub: `${j.vehicle_no}: ${j.complaint}. The card's end stamps the days off road.`, okText: "Close the card",
+      fields: [{ id: "verdict", label: "Verdict: good or bad", type: "text", value: "good" }, { id: "note", label: "A closing note (optional)", type: "text" }],
+      onOk: async ({ verdict, note }) => { await mjSendStatus(id, status, (verdict || "").trim().toLowerCase(), note || ""); } });
+    return;
+  }
+  rcModal({ title: `${j.number}: ${label}?`, sub: j.vehicle_no + (status === "workshop" ? ` to ${j.workshop_name || "the workshop"}.` : status === "open" ? ". The card opens again and can be changed." : "."),
+    okText: label, fields: [{ id: "note", label: "A note (optional)", type: "text" }],
+    onOk: async ({ note }) => { await mjSendStatus(id, status, "", note || ""); } });
+}
+async function mjSendStatus(id, status, verdict, note) {
+  await api(`${MJ_API}/jobs/${encodeURIComponent(id)}/status`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status, verdict, note }) });
+  await mjLoad();
+  mjSay(`Now ${mjStatusLabel(status).toLowerCase()}.`, true);
+  if (document.querySelector(".mj-detail")) { document.querySelector(".mj-detail").closest(".modal-backdrop").remove(); mjDetails(id); }
+}
+function mjRemoveJob(id) {
+  const j = _mj.page.jobs.find(x => x.id === id);
+  rcModal({ title: `Delete ${j.number}?`, sub: "The lines, the bill copy and the card's own photos go with it; an issue it came from waits again.", okText: "Delete",
+    onOk: async () => { await api(`${MJ_API}/jobs/${encodeURIComponent(id)}`, { method: "DELETE" }); await mjLoad(); mjSay("Deleted.", true); } });
+}
+function mjLinesHtml(j) {
+  if (!j.lines.length) return '<p class="meta">No lines yet.</p>';
+  return `<table class="data-table mj-lines"><thead><tr><th>Kind</th><th>Description</th><th class="num">Qty</th><th class="num">Amount</th></tr></thead><tbody>${j.lines.map(l =>
+    `<tr><td>${mjEsc(l.kind === "part" ? "Part" : l.kind === "labour" ? "Labour" : "Other")}</td><td>${mjEsc(l.description)}</td><td class="num">${pgNum(l.quantity, 2)}</td><td class="num">${hrMoney(l.amount)}</td></tr>`).join("")}
+    <tr class="mj-total"><td colspan="3">Total</td><td class="num"><b>${hrMoney(j.cost_total)}</b></td></tr></tbody></table>`;
+}
+function mjDetails(id) {
+  const j = _mj.page.jobs.find(x => x.id === id);
+  if (!j) return;
+  const row = (label, value) => `<div class="mj-field"><span>${label}</span><b>${value}</b></div>`;
+  const bill = j.bill_no || j.bill_amount ? `${mjEsc(j.bill_no || "no number")} · ${hrMoney(j.bill_amount)}${j.bill_gst ? " · GST" : ""} · ${j.bill_standing === "paid" ? "Paid" : j.bill_standing === "warranty" ? "Under warranty" : "Not paid"}${j.bill_date ? ` · ${hrDayText(j.bill_date)}` : ""}` : "None yet";
+  const gallery = j.photos.map(ph => `<figure><img alt="photo" data-pic="${MJ_API}/photos/${ph.id}/thumb" onclick="mjPhotoFull('${ph.id}')"><figcaption>${mjEsc(mjDay(ph.at))}${mjCan("d") ? ` <button type="button" class="ch-quick danger" onclick="mjPhotoRemove('${ph.id}', '${mjEsc(j.id)}')">Remove</button>` : ""}</figcaption></figure>`).join("");
+  const { form } = mjModal(`
+    <div class="mj-detail">
+    <h3>${mjEsc(j.number)} · ${mjEsc(j.vehicle_no)} ${mjPill(j.status, j.status_label)}</h3>
+    <p class="modal-sub">${mjEsc(j.category || "Job card")} · opened ${mjWhen(j.opened_at)} by ${mjEsc(j.created_by)} · ${j.days_off_road} day${j.days_off_road === 1 ? "" : "s"} off road${j.closed_at ? ` · closed ${mjWhen(j.closed_at)} (${mjEsc(j.verdict || "no verdict")})` : ""}</p>
+    <div class="mj-fields">
+      ${row("Complaint", mjEsc(j.complaint))}
+      ${row("Driver", mjEsc(j.driver_name || "–"))}
+      ${row("Work", j.type === "Outside" ? mjEsc(j.workshop_name ? `Outside · ${j.workshop_name}` : "Outside, workshop not named") : "In-House")}
+      ${row("Odometer", j.odometer == null ? "–" : `${pgNum(j.odometer)} km`)}
+      ${j.at_workshop_at ? row("At workshop", mjWhen(j.at_workshop_at)) : ""}
+      ${j.ready_at ? row("Ready", mjWhen(j.ready_at)) : ""}
+      ${j.remarks ? row("Remarks", mjEsc(j.remarks).replace(/\n/g, "<br>")) : ""}
+    </div>
+    <fieldset><legend>Parts and labour</legend>${mjLinesHtml(j)}
+      ${mjCan("e") && j.status !== "closed" ? `<button type="button" class="ch-quick" onclick="mjLinesOpen('${mjEsc(j.id)}')">Edit lines</button>` : ""}</fieldset>
+    <fieldset><legend>Vendor bill</legend><p class="meta">${bill}</p>
+      ${j.has_bill_copy ? `<button type="button" class="ch-quick" onclick="mjBillOpen('${mjEsc(j.id)}')">Open the copy</button> ` : ""}
+      ${mjCan("e") ? `<button type="button" class="ch-quick" onclick="mjBillForm('${mjEsc(j.id)}')">${j.bill_no || j.bill_amount ? "Edit bill" : "Add bill"}</button>` : ""}</fieldset>
+    <fieldset><legend>Photos</legend><div class="gt-gallery">${gallery || '<p class="meta">No photos.</p>'}</div>
+      ${mjCan("a") ? `<label class="ch-quick mj-upload">Add photos<input type="file" accept="image/*" multiple hidden onchange="mjPhotosAdd('${mjEsc(j.id)}', this)"></label>` : ""}</fieldset>
+    <div class="mis-foot"><span data-err></span></div>
+    <div class="modal-actions">
+      <button type="button" class="btn secondary" data-cancel>Back</button>
+      ${mjCan("e") && j.status !== "closed" ? `<button type="button" class="btn secondary" onclick="this.closest('.modal-backdrop').remove(); mjJobForm('${mjEsc(j.id)}')">Edit</button>` : ""}
+      ${mjJobActs(j).replace(/class="ch-quick"/g, 'class="btn secondary"').replace(/<button[^>]*>View<\/button>\s*/, "")}
+    </div></div>`, "mj-wide");
+  form.querySelectorAll("img[data-pic]").forEach(img => mjPictureUrl(img.dataset.pic).then(url => { img.src = url; }).catch(() => { img.alt = "Could not load"; }));
+}
+function mjLinesOpen(id) {
+  const j = _mj.page.jobs.find(x => x.id === id);
+  const kinds = [["part", "Part"], ["labour", "Labour"], ["other", "Other"]];
+  const line = l => `<tr><td><select data-k>${mjOptions(kinds, l ? l.kind : "part")}</select></td><td><input type="text" data-d maxlength="200" value="${mjEsc(l ? l.description : "")}" placeholder="Brake pads, labour, towing…"></td>
+    <td><input type="number" data-q min="0" step="0.01" inputmode="decimal" value="${l ? l.quantity : 1}"></td><td><input type="number" data-a min="0" step="0.01" inputmode="decimal" value="${l ? l.amount : ""}"></td>
+    <td><button type="button" class="ch-quick danger" onclick="this.closest('tr').remove()">x</button></td></tr>`;
+  const { form, err, close } = mjModal(`
+    <h3>${mjEsc(j.number)}: parts and labour</h3>
+    <p class="modal-sub">One line a part, a labour charge or anything else; the amount is the line's total. The card's cost is their sum.</p>
+    <table class="data-table mj-lines-edit"><thead><tr><th>Kind</th><th>Description</th><th>Qty</th><th>Amount (Rs)</th><th></th></tr></thead><tbody data-lines>${j.lines.map(line).join("") || line(null)}</tbody></table>
+    <button type="button" class="ch-quick" onclick="this.previousElementSibling.querySelector('[data-lines]').insertAdjacentHTML('beforeend', mjLineRow())">+ Add line</button>
+    <div class="mis-foot"><span data-err></span></div>
+    <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">Save lines</button></div>`, "mj-wide");
+  window.mjLineRow = () => line(null);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const lines = Array.from(form.querySelectorAll("[data-lines] tr")).map(tr => ({ kind: tr.querySelector("[data-k]").value, description: tr.querySelector("[data-d]").value.trim(),
+      quantity: Number(tr.querySelector("[data-q]").value || 0), amount: Number(tr.querySelector("[data-a]").value || 0) })).filter(l => l.description);
+    try {
+      await api(`${MJ_API}/jobs/${encodeURIComponent(id)}/lines`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lines }) });
+      close();
+      await mjLoad();
+      document.querySelectorAll(".mj-detail").forEach(d => d.closest(".modal-backdrop").remove());
+      mjDetails(id);
+    } catch (error) { err.textContent = error.message; }
+  };
+}
+function mjBillForm(id) {
+  const j = _mj.page.jobs.find(x => x.id === id);
+  _mj.files = [];
+  const { form, err, close } = mjModal(`
+    <h3>${mjEsc(j.number)}: vendor bill</h3>
+    <p class="modal-sub">The workshop's bill as it stands; its copy is a photo or a PDF.</p>
+    <div class="mis-grid">
+      <label class="field">Bill no.<input type="text" data-mj="bill_no" maxlength="60" value="${mjEsc(j.bill_no)}"></label>
+      <label class="field">Bill date<input type="date" data-mj="bill_date" value="${mjEsc(j.bill_date || "")}"></label>
+      <label class="field">Amount (Rs)<input type="number" data-mj="bill_amount" min="0" step="0.01" inputmode="decimal" value="${j.bill_amount || ""}"></label>
+      <label class="field">Standing<select data-mj="standing">${mjOptions([["", "Not paid"], ["paid", "Paid"], ["warranty", "Under warranty"]], j.bill_standing)}</select></label>
+      <label class="field mj-check"><input type="checkbox" data-mj="gst"${j.bill_gst ? " checked" : ""}> GST bill</label>
+      <label class="field wide">Copy (photo or PDF)<input type="file" accept="image/*,application/pdf" onchange="mjPickFiles(this)"><span class="meta" data-files>${j.has_bill_copy ? "A copy is attached. Choose another to replace it." : "Nothing chosen yet."}</span></label>
+    </div>
+    <div class="mis-foot"><span data-err></span></div>
+    <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">Save bill</button></div>`);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const get = key => form.querySelector(`[data-mj="${key}"]`);
+    const body = { bill_no: get("bill_no").value.trim(), bill_date: get("bill_date").value || null, bill_amount: Number(get("bill_amount").value || 0),
+      gst: get("gst").checked, standing: get("standing").value };
+    const data = new FormData();
+    data.append("data", JSON.stringify(body));
+    if (_mj.files[0]) data.append("bill_copy", _mj.files[0], _mj.files[0].name);
+    try {
+      await api(`${MJ_API}/jobs/${encodeURIComponent(id)}/bill`, { method: "PUT", body: data });
+      close();
+      await mjLoad();
+      document.querySelectorAll(".mj-detail").forEach(d => d.closest(".modal-backdrop").remove());
+      mjDetails(id);
+    } catch (error) { err.textContent = error.message; }
+  };
+}
+async function mjBillOpen(id) {
+  try { window.open(await mjPictureUrl(`${MJ_API}/jobs/${encodeURIComponent(id)}/bill?inline=true`), "_blank"); }
+  catch (error) { mjSay(error.message); }
+}
+async function mjPhotosAdd(id, input) {
+  await mjPickFiles(input);
+  if (!_mj.files.length) return;
+  const data = new FormData();
+  _mj.files.forEach(file => data.append("photos", file, file.name));
+  try {
+    await api(`${MJ_API}/jobs/${encodeURIComponent(id)}/photos`, { method: "POST", body: data });
+    await mjLoad();
+    document.querySelectorAll(".mj-detail").forEach(d => d.closest(".modal-backdrop").remove());
+    mjDetails(id);
+  } catch (error) { mjSay(error.message); }
+}
+function mjPhotoRemove(fileId, jobId) {
+  rcModal({ title: "Remove this photo?", okText: "Remove", onOk: async () => {
+    await api(`${MJ_API}/photos/${fileId}`, { method: "DELETE" });
+    await mjLoad();
+    document.querySelectorAll(".mj-detail").forEach(d => d.closest(".modal-backdrop").remove());
+    if (jobId) mjDetails(jobId);
+  } });
+}
+function mjGallery(id, kind) {
+  const r = kind === "request" ? _mj.page.requests.find(x => x.id === id) : _mj.page.jobs.find(x => x.id === id);
+  if (!r) return;
+  const { form } = mjModal(`
+    <h3>${mjEsc(r.vehicle_no)} · photos</h3>
+    <p class="modal-sub">${mjEsc(r.complaint)}. Tap a photo for the full picture.</p>
+    <div class="gt-gallery">${r.photos.map(ph => `<figure><img alt="photo" data-pic="${MJ_API}/photos/${ph.id}/thumb" onclick="mjPhotoFull('${ph.id}')"><figcaption>${mjEsc(mjDay(ph.at))}</figcaption></figure>`).join("")}</div>
+    <div class="mis-foot"><span data-err></span></div>
+    <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Close</button></div>`);
+  form.querySelectorAll("img[data-pic]").forEach(img => mjPictureUrl(img.dataset.pic).then(url => { img.src = url; }).catch(() => { img.alt = "Could not load"; }));
+}
+function mjPictureUrl(address) {
+  if (_mj.pictures.has(address)) return _mj.pictures.get(address);
+  const promise = fetch(address, { headers: authHeaders() }).then(response => {
+    if (!response.ok) throw new Error("The file could not be opened.");
+    return response.blob();
+  }).then(blob => URL.createObjectURL(blob));
+  _mj.pictures.set(address, promise);
+  promise.catch(() => _mj.pictures.delete(address));
+  return promise;
+}
+async function mjPhotoFull(fileId) {
+  try { window.open(await mjPictureUrl(`${MJ_API}/photos/${fileId}?inline=true`), "_blank"); }
+  catch (error) { mjSay(error.message); }
+}
+
+// ---- the two masters, kept on the page by Edit ----
+async function mjWorkshopsOpen() {
+  const shops = _mj.page ? _mj.page.workshops : [];
+  const line = w => `<tr data-id="${mjEsc(w ? w.id : "")}"><td><input type="text" data-n maxlength="80" value="${mjEsc(w ? w.name : "")}" placeholder="Name"></td><td><input type="text" data-p maxlength="20" value="${mjEsc(w ? w.phone : "")}" placeholder="Phone"></td>
+    <td><input type="text" data-ad maxlength="200" value="${mjEsc(w ? w.address : "")}" placeholder="Where"></td><td><input type="checkbox" data-ac${!w || w.active ? " checked" : ""}></td>
+    <td><button type="button" class="ch-quick danger" onclick="this.closest('tr').remove()">x</button></td></tr>`;
+  const { form, err, close } = mjModal(`
+    <h3>Workshops</h3>
+    <p class="modal-sub">The workshops a card can name. One on a card cannot be removed: untick Active instead and the forms stop offering it.</p>
+    <table class="data-table mj-lines-edit"><thead><tr><th>Workshop</th><th>Phone</th><th>Address</th><th>Active</th><th></th></tr></thead><tbody data-lines>${shops.map(line).join("")}</tbody></table>
+    <button type="button" class="ch-quick" onclick="this.previousElementSibling.querySelector('[data-lines]').insertAdjacentHTML('beforeend', mjShopRow())">+ Add workshop</button>
+    <div class="mis-foot"><span data-err></span></div>
+    <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">Save workshops</button></div>`, "mj-wide");
+  window.mjShopRow = () => line(null);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const items = Array.from(form.querySelectorAll("[data-lines] tr")).map(tr => ({ id: tr.dataset.id, name: tr.querySelector("[data-n]").value.trim(), phone: tr.querySelector("[data-p]").value.trim(),
+      address: tr.querySelector("[data-ad]").value.trim(), active: tr.querySelector("[data-ac]").checked })).filter(w => w.name || w.id);
+    try {
+      await api(`${MJ_API}/workshops`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items }) });
+      _mj.lookups = null;
+      close();
+      await mjLoad();
+      mjSay("Workshops saved.", true);
+    } catch (error) { err.textContent = error.message; }
+  };
+}
+function mjCategoriesOpen() {
+  const names = _mj.page ? _mj.page.categories : [];
+  rcModal({ title: "Categories of work", sub: "One a line, as the forms offer them. Blanks and repeats are dropped.", okText: "Save",
+    bodyHtml: `<textarea id="mjCategories" rows="8" style="width:100%;margin-top:8px">${mjEsc(names.join("\n"))}</textarea>`,
+    onOk: async () => {
+      const list = $("#mjCategories").value.split("\n").map(line => line.trim()).filter(Boolean);
+      await api(`${MJ_API}/categories`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ names: list }) });
+      _mj.lookups = null;
+      await mjLoad();
+      mjSay("Categories saved.", true);
+    } });
+}

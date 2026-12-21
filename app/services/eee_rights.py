@@ -34,6 +34,7 @@ PAGES = (
     ("maint.master", "Maintenance", "Master"),
     ("maint.challan", "Maintenance", "Challan"),
     ("maint.debit", "Maintenance", "Maintenance Debit"),
+    ("maint.jobs", "Maintenance", "Job cards"),   # issues with a cab and the work orders they become (21 Dec 2026)
     ("hr.salary", "HR", "Salary"),
     ("hr.attendance", "HR", "Attendance"),
     ("hr.hiring", "HR", "Driver Hiring"),
@@ -225,6 +226,14 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("POST", rf"/gate(/{_ID}/(in|photos/.+))?", ("ops.in_out",), ADD),
     ("PUT", rf"/gate/{_ID}", ("ops.in_out",), EDIT),
     ("DELETE", rf"/gate/{_ID}", ("ops.in_out",), DELETE),
+    # Maintenance: issues and job cards (21 Dec 2026). Anyone of the office may file an issue with a cab (a driver
+    # files his from /me/issues); deciding one is the maintenance manager's: Edit on the page.
+    ("GET", r"/maint/lookups", OPEN, None),
+    ("POST", r"/maint/requests", OPEN, None),
+    ("POST", rf"/maint/requests/{_ID}/(approve|decline)", ("maint.jobs",), EDIT),
+    ("POST", rf"/maint/jobs/{_ID}/status", ("maint.jobs",), EDIT),
+    ("PUT", r"/maint/(workshops|categories)", ("maint.jobs",), EDIT),
+    ("*", r"/maint(/.*)?", ("maint.jobs",), None),
     # Accounts: branch expenses (18 Dec 2026). Clearing one (approve, reject) is the accounts side's: Edit on the
     # Khata book, where the cash goes out. The expense types list is admin only in the endpoint as well.
     ("GET", r"/expenses(/.*)?", ("accounts.expenses", "accounts.khata"), SEE),

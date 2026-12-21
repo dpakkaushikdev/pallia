@@ -1176,3 +1176,122 @@ class EeeTaxiAppPunch(Base):
     removed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     remove_reason: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class EeeTaxiMaintSettings(Base):
+    """One row (id 1): the categories of maintenance work the page offers (EEE-Taxi -> Maintenance -> Job cards,
+    21 Dec 2026). A master, so nothing is a list in code; seeded with AppSheet's five and Other."""
+    __tablename__ = "eee_taxi_maint_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    categories: Mapped[list] = mapped_column(JSON, default=list)
+    updated_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class EeeTaxiWorkshop(Base):
+    """A workshop the cabs go to (the master behind a job card's Outside work), kept on the Job cards page."""
+    __tablename__ = "eee_taxi_workshops"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    phone: Mapped[str] = mapped_column(String(20), default="")
+    address: Mapped[str] = mapped_column(String(200), default="")
+    note: Mapped[str] = mapped_column(String(200), default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    order: Mapped[int] = mapped_column(Integer, default=0)
+    updated_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class EeeTaxiMaintRequest(Base):
+    """An issue with a cab, as filed by a driver from his app or by anyone of the office from the page. It waits
+    for the maintenance manager (Edit on the Job cards page), who approves it into a job card or declines it
+    with a reason; whoever filed it is told either way."""
+    __tablename__ = "eee_taxi_maint_requests"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    vehicle_no: Mapped[str] = mapped_column(String(20), index=True)
+    category: Mapped[str] = mapped_column(String(60), default="")
+    complaint: Mapped[str] = mapped_column(Text, default="")
+    driver_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    driver_name: Mapped[str] = mapped_column(String(120), default="")
+    odometer: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    raised_by: Mapped[str] = mapped_column(String(120), default="")
+    raised_user_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default="pending", index=True)
+    decided_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    decision_note: Mapped[str] = mapped_column(String(300), default="")
+    job_card_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class EeeTaxiJobCard(Base):
+    """A work order on a cab: Open, At workshop, Ready, Closed, with the odometer when it opened, in-house or at
+    a workshop of the master, its lines (parts, labour, other) and the vendor's bill on the card (the copy kept
+    like a challan's proof under ``jobs/``). Numbered JC-<year>-<n>."""
+    __tablename__ = "eee_taxi_job_cards"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    number: Mapped[str] = mapped_column(String(20), unique=True)
+    vehicle_no: Mapped[str] = mapped_column(String(20), index=True)
+    driver_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    driver_name: Mapped[str] = mapped_column(String(120), default="")
+    category: Mapped[str] = mapped_column(String(60), default="")
+    complaint: Mapped[str] = mapped_column(Text, default="")
+    odometer: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    type: Mapped[str] = mapped_column(String(10), default="Outside")
+    workshop_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    workshop_name: Mapped[str] = mapped_column(String(80), default="")
+    status: Mapped[str] = mapped_column(String(10), default="open", index=True)
+    opened_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    at_workshop_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    ready_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    closed_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    verdict: Mapped[str] = mapped_column(String(10), default="")
+    remarks: Mapped[str] = mapped_column(Text, default="")
+    bill_no: Mapped[str] = mapped_column(String(60), default="")
+    bill_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    bill_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    bill_gst: Mapped[bool] = mapped_column(Boolean, default=False)
+    bill_standing: Mapped[str] = mapped_column(String(10), default="")
+    proof_name: Mapped[str] = mapped_column(String(240), default="")
+    proof_type: Mapped[str] = mapped_column(String(40), default="")
+    proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    cost_total: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    request_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(120), default="")
+    updated_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class EeeTaxiJobCardLine(Base):
+    """One line of a job card: a part, labour or another charge, with its quantity and amount."""
+    __tablename__ = "eee_taxi_job_card_lines"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    job_card_id: Mapped[str] = mapped_column(String(32), ForeignKey("eee_taxi_job_cards.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(10), default="part")
+    description: Mapped[str] = mapped_column(String(200))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=1)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    order: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class EeeTaxiMaintFile(Base):
+    """A photo of an issue (``ref_kind`` request) or of a job card's work (``ref_kind`` job), kept like a challan's
+    proof under ``maint/`` with a small picture; an issue's photos become its job card's too (``job_card_id``)."""
+    __tablename__ = "eee_taxi_maint_files"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    ref_kind: Mapped[str] = mapped_column(String(10))
+    ref_id: Mapped[str] = mapped_column(String(32), index=True)
+    job_card_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    proof_name: Mapped[str] = mapped_column(String(240), default="")
+    proof_type: Mapped[str] = mapped_column(String(40), default="")
+    proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

@@ -122,7 +122,7 @@ def test_an_admin_gets_every_block(client):
     # the settled 5,000 is out of both, and the two entries are one driver
     # the paid 500 is out of the penalty; the three cabs here have no expiry dates, so nothing expired
     assert body["maint"] == {"unpaid": 1, "penalty": 1500, "insurance_expired": 0,
-                             "fitness_expired": 0, "tax_expired": 0}
+                             "fitness_expired": 0, "tax_expired": 0, "issues": 0, "jobs_open": 0}
     # the last submitted month, not the first, with the people figures beside it (Truein is blank in
     # the tests, so "present" is absent and the two active drivers are both short of their documents)
     assert body["hr"] == {"month": "2026-11", "net_pay": 1455764, "active": 2, "docs_short": 2}

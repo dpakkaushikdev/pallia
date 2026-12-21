@@ -61,6 +61,8 @@ const SHELL_ICON = {
   hourglass: '<path d="M7 2h10M7 22h10"/><path d="M7 2v4.5c0 2 5 3.2 5 5.5 0-2.3 5-3.5 5-5.5V2"/><path d="M7 22v-4.5c0-2 5-3.2 5-5.5 0 2.3 5 3.5 5 5.5V22"/>',
   'map-pin': '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
   // The attendance master: a pin inside its geofence (20 Dec 2026).
+  'job-card': '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.5h6v3H9z"/><path d="M8.5 11h7M8.5 15h4"/>',
+  flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
   geofence: '<circle cx="12" cy="12" r="9.5" stroke-dasharray="3 2.5"/><path d="M12 6.5a3.2 3.2 0 0 1 3.2 3.2c0 2.6-3.2 5.8-3.2 5.8s-3.2-3.2-3.2-5.8A3.2 3.2 0 0 1 12 6.5z"/>',
   'rupee-note': '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M9 9h6M9 11.2h6M10.3 9c2.6 0 3.5.9 3.5 2.1s-.9 2.1-3.5 2.1l3.5 2.8"/>',
   'id-card': '<rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="8.5" cy="11" r="2.5"/><path d="M4.5 17a4.3 4.3 0 0 1 8 0M15 9.5h4M15 13h4"/>',
@@ -133,7 +135,7 @@ const shellOps = name => ({ can: () => eeeCan(OPS_RIGHT(name)), open: () => { _o
   tab: "eee-operations", address: `eee-operations/${name}`, active: () => !_maintPage && _opsPage === name });
 // The panes of Maintenance are MAINT_TABS in index.html, which is declared after this script runs.
 const shellMaint = name => ({ can: () => eeeCan(`maint.${name}`), open: () => maintOpen(name),
-  tab: { master: "eee-rates", challan: "eee-challans", debit: "eee-operations" }[name], address: `eee-maintenance/${name}`, active: () => _maintPage === name });
+  tab: { master: "eee-rates", challan: "eee-challans", debit: "eee-operations", jobs: "eee-maint-jobs" }[name], address: `eee-maintenance/${name}`, active: () => _maintPage === name });
 const shellHr = name => ({ can: () => eeeCan(`hr.${name}`), open: () => { _hr.tab = name; switchTab("eee-hr"); },
   tab: "eee-hr", address: `eee-hr/${name}`, active: () => _hr.tab === name });
 // The Masters pane has ten seg buttons but five pages: the six rate cards are one page. MST_FAMILY says
@@ -158,6 +160,7 @@ const SHELL_GROUPS = [
     { id: "me.salary", label: "My salary slips", icon: "wallet", ...shellMe("salary") },
     { id: "me.kit", label: "My uniform and kit", icon: "kit", ...shellMe("kit") },
     { id: "me.pending", label: "My cash pending", icon: "clock", ...shellMe("pending") },
+    { id: "me.issues", label: "Report a problem", icon: "flag", ...shellMe("issues") },
   ] },
   { id: "ops", label: "Ops", title: "Operations", icon: "wheel", tone: "#d97706", soft: "#fffbeb",
     blurb: "Cash, kit, the gate and the fleet",
@@ -195,6 +198,7 @@ const SHELL_GROUPS = [
     { id: "maint.master", label: "Vehicle Master", icon: "wrench-car", ...shellMaint("master") },
     { id: "maint.challan", label: "Challan", icon: "challan", ...shellMaint("challan") },
     { id: "maint.debit", label: "Maintenance Debit", icon: "tool", ...shellMaint("debit") },
+    { id: "maint.jobs", label: "Job cards", icon: "job-card", ...shellMaint("jobs") },
   ] },
   { id: "hr", label: "HR", title: "HR", icon: "personnel", tone: "#7c3aed", soft: "#f5f3ff",
     blurb: "Salary, attendance and hiring",
@@ -401,6 +405,7 @@ function homeRender() {
       <div class="home-avatar" id="homeAvatar" aria-hidden="true">${shellEsc(getInitials(user))}</div>
       <div class="home-who"><b>${shellEsc(name)}</b><span id="homeWho">${shellEsc(role)}</span><small id="homeWhen">${shellEsc(shellToday())}</small></div>
       <div class="home-acts">
+        ${!driver && canAccessEee() && typeof mjIssueForm === "function" ? `<button type="button" class="home-act" onclick="mjIssueForm()" title="Report a cab issue" aria-label="Report a cab issue">${shellSvg("flag")}</button>` : ""}
         <button type="button" class="home-act" onclick="pwOpen()" title="Change my password" aria-label="Change my password">${shellSvg("key")}</button>
         <button type="button" class="home-act" onclick="logout()" title="Sign out" aria-label="Sign out">${shellSvg("logout")}</button>
       </div></div>`;
@@ -452,6 +457,8 @@ function homeDash(groups) {
     has(maint.insurance_expired) && maint.insurance_expired > 0 && { tone: "red", n: maint.insurance_expired, t: "Insurance expired", s: "Vehicle master", page: "masters.vehicles" },
     has(maint.unpaid) && maint.unpaid > 0 && { tone: "red", n: maint.unpaid, t: "Challans unpaid", s: `${shellMoney(maint.penalty || 0)} · Maintenance`, page: "maint.challan" },
     has(maint.fitness_expired) && maint.fitness_expired > 0 && { tone: "amber", n: maint.fitness_expired, t: "Fitness expired", s: "Vehicle master", page: "masters.vehicles" },
+    has(maint.issues) && maint.issues > 0 && { tone: "amber", n: maint.issues, t: "Cab issues to decide", s: "Job cards", page: "maint.jobs" },
+    has(maint.jobs_open) && maint.jobs_open > 0 && { tone: "blue", n: maint.jobs_open, t: "Cabs under repair", s: "Job cards open", page: "maint.jobs" },
     has(hr.docs_short) && hr.docs_short > 0 && { tone: "amber", n: hr.docs_short, t: "Drivers missing documents", s: "Driver Hiring", page: "hr.hiring" },
     has(ops.cash_pending) && ops.cash_pending > 0 && { tone: "amber", n: ops.cash_drivers || "", t: "Cash pending", s: `${shellMoney(ops.cash_pending)} not handed in`, page: "ops.cash_pending" },
     has(mis.open_before_today) && mis.open_before_today > 0 && { tone: "blue", n: mis.open_before_today, t: "Trips still open", s: "Yesterday and before", page: "mis.trips" },

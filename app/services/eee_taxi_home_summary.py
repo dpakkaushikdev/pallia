@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from app.models import EeeTaxiBranchExpense as Expense
 from app.models import EeeTaxiChallan as Challan
 from app.models import EeeTaxiDriverEntry as Entry
-from app.models import EeeTaxiDriverMaster, EeeTaxiGateEntry, EeeTaxiInvoice, EeeTaxiVehicleMaster
+from app.models import EeeTaxiDriverMaster, EeeTaxiGateEntry, EeeTaxiInvoice, EeeTaxiJobCard, EeeTaxiMaintRequest, EeeTaxiVehicleMaster
 from app.models import EeeTaxiKhataEntry as Khata
 from app.models import EeeTaxiMisTrip as Trip
 from app.models import EeeTaxiDriverDoc as DriverDoc
@@ -155,6 +155,10 @@ def _maintenance(db: Session, rights: dict[str, str], today: date) -> dict:
                          .filter(Challan.paid.is_(False)).one())
             return {"unpaid": n, "penalty": int(amount or 0)}
         out.update(_safe("challans", unpaid, {}))
+    if _sees(rights, "maint.jobs"):
+        out.update(_safe("issues to decide", lambda: {
+            "issues": db.query(func.count(EeeTaxiMaintRequest.id)).filter(EeeTaxiMaintRequest.status == "pending").scalar() or 0,
+            "jobs_open": db.query(func.count(EeeTaxiJobCard.id)).filter(EeeTaxiJobCard.status != "closed").scalar() or 0}, {}))
     # The expiry dates live inside the vehicle master's one JSON row, so this is the only figure that reads
     # it whole. It is asked for only by a user who may see that master, which keeps the read off most
     # sign-ins; if the home ever feels slow, this is the line to move to a nightly count.

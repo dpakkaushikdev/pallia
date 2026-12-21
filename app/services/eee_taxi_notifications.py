@@ -13,7 +13,8 @@ from app.services.eee_taxi_mis import id_key
 from app.utils.clock import utcnow
 
 KINDS = {"cash_collection": "Cash collection", "debit": "Debit", "credit": "Credit", "asset": "Kit issued", "salary": "Salary slip",
-         "expense": "Expense to clear", "expense_decision": "Expense cleared"}
+         "expense": "Expense to clear", "expense_decision": "Expense cleared",
+         "maint_request": "Cab issue to decide", "maint_decision": "Cab issue decided"}
 KEPT = 200   # the notes a driver sees, newest first
 
 

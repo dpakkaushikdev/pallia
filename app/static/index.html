@@ -1372,6 +1372,29 @@
     .gt-gallery figure {margin:0;font-size:11.5px;color:var(--muted);text-align:center;}
     .gt-gallery img {display:block;width:100%;height:110px;object-fit:cover;border-radius:8px;margin-bottom:4px;cursor:zoom-in;}
     .gt-reading {font-size:11.5px;color:var(--muted);}
+    /* Maintenance: Job cards (eee_maint.js), 21 Dec 2026. */
+    .mj-pill {display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;}
+    .mj-pill.open, .mj-pill.pending {background:var(--warn-bg);color:var(--warn);}
+    .mj-pill.workshop {background:var(--accent-soft);color:var(--accent-2);}
+    .mj-pill.ready {background:#ede9fe;color:#6d28d9;}
+    .mj-pill.closed, .mj-pill.approved {background:var(--ok-bg);color:var(--ok);}
+    .mj-pill.declined {background:var(--err-bg);color:var(--err);}
+    .mj-form.mj-wide {max-width:860px;}
+    .mj-fields {display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 16px;margin:8px 0 12px;}
+    .mj-field span {display:block;font-size:11.5px;color:var(--muted);}
+    .mj-field b {font-weight:600;}
+    .mj-lines, .mj-lines-edit {width:100%;margin:6px 0 8px;}
+    .mj-lines td, .mj-lines th, .mj-lines-edit td, .mj-lines-edit th {padding:5px 8px;font-size:13px;}
+    .mj-lines-edit input, .mj-lines-edit select {width:100%;min-width:60px;margin:0;}
+    .mj-total td {border-top:1px solid var(--line);}
+    .mj-check {flex-direction:row;align-items:center;gap:8px;}
+    .mj-check input {width:auto;margin:0;}
+    .mj-upload {cursor:pointer;}
+    /* The table scrolls sideways, so the row's actions are pinned right, as on the vehicle and driver masters. */
+    #mjJobTable td.pg-acts-cell, #mjJobTable thead th:last-child, #mjIssueTable td.pg-acts-cell, #mjIssueTable thead th:last-child {position:sticky;right:0;z-index:2;white-space:nowrap;background:var(--panel);box-shadow:-8px 0 10px -10px rgba(15,23,42,.45);}
+    #mjJobTable tbody tr:hover td.pg-acts-cell, #mjIssueTable tbody tr:hover td.pg-acts-cell {background:var(--panel-2);}
+    #mjJobTable td.pg-acts-cell .ch-quick, #mjIssueTable td.pg-acts-cell .ch-quick {display:inline;margin:0 9px 0 0;}
+    #mjJobTable td.pg-acts-cell .ch-quick.danger, #mjIssueTable td.pg-acts-cell .ch-quick.danger {color:var(--err);}
     /* MIS: Day report (eee_day.js), on the page standard since 18 Dec 2026. Cards, two panels side by side,
        bars by hour, the driver table. */
     #dyPane .dy-day {display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:600;letter-spacing:.04em;
@@ -2169,6 +2192,59 @@
             <tbody id="bxRows"><tr><td colspan="9" class="hr-empty">Getting the expenses.</td></tr></tbody>
           </table>
           <div class="pg-list" id="bxList"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-pane" id="pane-eee-maint-jobs">
+      <div id="mjPane" class="pg">
+        <div class="pg-head">
+          <div class="pg-title"><h1>Job cards</h1><span class="pg-sub" id="mjSub">Issues with the cabs and the work orders they become</span></div>
+          <div class="pg-acts">
+            <label class="dy-day">From<input type="date" id="mjFrom" /></label>
+            <label class="dy-day">To<input type="date" id="mjTo" /></label>
+            <button type="button" class="btn secondary" id="mjGet" onclick="mjLoad()">Get data</button>
+            <button type="button" class="btn secondary" id="mjIssueBtn" onclick="mjIssueForm()">Report an issue</button>
+            <button type="button" class="btn" id="mjAddBtn" onclick="mjJobForm()">Open job card</button>
+            <button type="button" class="pg-ic" onclick="pgHelp('mjHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
+            <div class="pg-menu" id="mjMenu">
+              <button type="button" class="pg-ic" onclick="pgMenu('mjMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
+              <div class="pg-menu-list" role="menu">
+                <button type="button" role="menuitem" onclick="pgMenu('mjMenu'); mjLoad()">Refresh</button>
+                <button type="button" role="menuitem" id="mjWorkshopsBtn" class="hidden" onclick="pgMenu('mjMenu'); mjWorkshopsOpen()">Workshops&hellip;</button>
+                <button type="button" role="menuitem" id="mjCategoriesBtn" class="hidden" onclick="pgMenu('mjMenu'); mjCategoriesOpen()">Categories&hellip;</button>
+                <button type="button" role="menuitem" onclick="pgMenu('mjMenu'); hrColumnsOpen('mjJobs')">Columns&hellip;</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="pg-help" id="mjHelp">A driver reports a problem from his own app, anyone of the office from <b>Report an issue</b>; it waits under <b>Issues</b> for the maintenance manager (whoever may change this page), who is told at once. <b>Approve</b> opens a job card with the complaint, the photos and the cab's odometer from the tracker; <b>Decline</b> keeps the issue with the reason. Whoever filed it is told either way. A job card moves <b>Open</b>, <b>At workshop</b>, <b>Ready</b>, <b>Closed</b>; on it go the parts and labour as lines, the workshop's bill with its copy, and the photos. The days off road run from opening to closing. The workshops and the categories are lists kept from the menu.</div>
+        <div id="mjMessage" role="alert"></div>
+        <div class="pg-stats" id="mjCards"></div>
+        <nav id="mjTabs" class="seg pg-tabs" aria-label="Job cards or issues"></nav>
+        <div id="mjJobs">
+          <div class="pg-filters">
+            <div class="pg-chips" id="mjJobChips"></div>
+            <input type="search" class="pg-search" id="mjJobSearch" placeholder="Search a card, a cab, a driver, a workshop" oninput="mjRender()" aria-label="Search job cards" />
+            <button type="button" class="btn secondary xs hidden" id="mjJobClear" onclick="hrClearFilters('mjJobs')">Clear filters</button>
+            <span class="pg-count" id="mjJobCount"></span>
+          </div>
+          <div class="pg-body" id="mjJobBody">
+            <table class="data-table" id="mjJobTable"><thead id="mjJobHead"></thead><tbody id="mjJobRows"><tr><td colspan="13" class="hr-empty">Press Get data.</td></tr></tbody><tfoot id="mjJobFoot"></tfoot></table>
+            <div class="pg-list" id="mjJobList"></div>
+          </div>
+        </div>
+        <div id="mjIssues" class="hidden">
+          <div class="pg-filters">
+            <div class="pg-chips" id="mjIssueChips"></div>
+            <input type="search" class="pg-search" id="mjIssueSearch" placeholder="Search a cab, a driver, a complaint" oninput="mjRender()" aria-label="Search issues" />
+            <button type="button" class="btn secondary xs hidden" id="mjIssueClear" onclick="hrClearFilters('mjIssues')">Clear filters</button>
+            <span class="pg-count" id="mjIssueCount"></span>
+          </div>
+          <div class="pg-body" id="mjIssueBody">
+            <table class="data-table" id="mjIssueTable"><thead id="mjIssueHead"></thead><tbody id="mjIssueRows"><tr><td colspan="10" class="hr-empty">Press Get data.</td></tr></tbody></table>
+            <div class="pg-list" id="mjIssueList"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -3771,6 +3847,7 @@
 <script src="/static/eee_vehicles.js?v=20261218-1"></script>
 <script src="/static/eee_driver_master.js?v=20261219"></script>
 <script src="/static/eee_attendance_master.js?v=20261220"></script>
+<script src="/static/eee_maint.js?v=20261221"></script>
 <script src="/static/eee_masters.js?v=20261218-1"></script>
 <script src="/static/eee_driver.js?v=20261215-1"></script>
 <script src="/static/eee_ops.js?v=20261215-1"></script>
@@ -4094,8 +4171,8 @@ let _opsPage = OPS_PAGES[0][0];
 // Maintenance (the Challans tab until 7 Dec 2026) has three pages. Each opens a pane that already exists: Master
 // is the vehicle master of the Masters page, Challan the challan register, Maintenance Debit the Debit Credit
 // page in its maintenance mode.
-const MAINT_PAGES = [["master", "Master"], ["challan", "Challan"], ["debit", "Maintenance Debit"]];
-const MAINT_TABS = { master: "eee-rates", challan: "eee-challans", debit: "eee-operations" };
+const MAINT_PAGES = [["master", "Master"], ["challan", "Challan"], ["debit", "Maintenance Debit"], ["jobs", "Job cards"]];
+const MAINT_TABS = { master: "eee-rates", challan: "eee-challans", debit: "eee-operations", jobs: "eee-maint-jobs" };
 let _maintPage = null;   // the Maintenance page open now, null on any other page
 function maintOpen(name) {
   const page = MAINT_TABS[name] ? name : "challan";
@@ -4118,6 +4195,7 @@ const EEE_SUB_DEFS = [
   { id: "eee-khata", label: "EEE-Taxi — Accounts — Khata book" },
   { id: "eee-fleet", label: "EEE-Taxi — Operations — Fleet" },
   { id: "eee-me", label: "EEE-Taxi — My account" },
+  { id: "eee-maint-jobs", label: "EEE-Taxi — Maintenance — Job cards" },
 ];
 
 function switchTab(tabId, maintPage = null) {
@@ -4174,6 +4252,7 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "eee-khata") khInit();   // Accounts: the khata book (eee_khata.js)
   if (tabId === "eee-expenses") bxInit();   // Accounts: branch expenses (eee_expenses.js)
   if (tabId === "eee-fleet") flInit();   // Operations: the Fleet map (eee_fleet.js)
+  if (tabId === "eee-maint-jobs") mjInit();   // Maintenance: issues and job cards (eee_maint.js)
   if (tabId === "eee-me") dvInit();      // a driver's own pages (eee_driver.js)
   mPageOpened();   // the phone view's bar follows the page (eee_mobile.js)
   railSync();      // the rail marks the page's group (shell.js)
@@ -4435,6 +4514,7 @@ const EEE_PAGES = [
   ["ops.cash_collection", "Operations", "Cash Collection"], ["ops.cash_pending", "Operations", "Cash Pending"],
   ["ops.in_out", "Operations", "IN/OUT"], ["ops.fleet", "Operations", "Fleet"],
   ["maint.master", "Maintenance", "Master"], ["maint.challan", "Maintenance", "Challan"], ["maint.debit", "Maintenance", "Maintenance Debit"],
+  ["maint.jobs", "Maintenance", "Job cards"],
   ["hr.salary", "HR", "Salary"], ["hr.attendance", "HR", "Attendance"], ["hr.hiring", "HR", "Driver Hiring"],
   ["masters.rates", "Masters", "Rate cards"], ["masters.clients", "Masters", "Client entities"],
   ["masters.cost_centres", "Masters", "Cost centres"], ["masters.vehicles", "Masters", "Vehicle master"],

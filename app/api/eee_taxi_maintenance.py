@@ -1,0 +1,406 @@
+"""Maintenance: issues and job cards (EEE-Taxi -> Maintenance -> Job cards; ``app.services.eee_taxi_maintenance``).
+Anyone of the office files an issue (open to every EEE-Taxi user; a driver files his from ``/me/issues``);
+deciding it, moving a card, its lines and its bill are Edit on the page; opening a card and adding a photo are
+Add; removing is Delete (app/services/eee_rights.py)."""
+import json
+from datetime import date, timedelta
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import Response
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy.orm import Session
+
+from app.api.eee_taxi_documents import validate_file
+from app.database import get_db
+from app.models import User
+from app.services import eee_taxi_maintenance as maint
+from app.services import file_store
+from app.services.auth import require_permission
+from app.services.eee_taxi_drivers import get_driver_rows
+from app.services.eee_taxi_files import THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_keys, proof_thumb, shrink_image, store_proof
+from app.services.eee_taxi_hiring import photo_ids
+from app.services.eee_taxi_mis import id_key
+from app.services.eee_taxi_vehicles import get_vehicle_rows
+from app.services.file_store import FileStoreError
+
+router = APIRouter(prefix="/api/eee-taxi/maint", tags=["eee-taxi"])
+_eee_user = require_permission("eee_taxi")
+MAX_FILE_BYTES = 4 * 1024 * 1024
+MAX_PHOTOS = 6
+NO_STORE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+
+
+class NoteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    note: str = Field(default="", max_length=300)
+
+
+class StatusIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: str = Field(max_length=10)
+    verdict: str = Field(default="", max_length=10)
+    note: str = Field(default="", max_length=300)
+
+
+class LinesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lines: list[maint.LineIn] = Field(max_length=maint.MAX_LINES + 1)
+
+
+class WorkshopsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    items: list[dict] = Field(max_length=200)
+
+
+class CategoriesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    names: list[str] = Field(max_length=41)
+
+
+def plates(db: Session) -> set[str]:
+    return {row.vehicle_no for row in get_vehicle_rows(db)}
+
+
+def drivers(db: Session) -> dict:
+    return {id_key(row.truein_id): row for row in get_driver_rows(db) if row.truein_id}
+
+
+def _request(db: Session, request_id: str) -> maint.Request:
+    row = db.get(maint.Request, request_id)
+    if row is None:
+        raise HTTPException(404, "No such issue.")
+    return row
+
+
+def _job(db: Session, job_id: str) -> maint.JobCard:
+    row = db.get(maint.JobCard, job_id)
+    if row is None:
+        raise HTTPException(404, "No such job card.")
+    return row
+
+
+def _parse(model, data: str):
+    try:
+        return model.model_validate(json.loads(data))
+    except (ValueError, ValidationError) as exc:
+        raise HTTPException(422, "The form could not be read: " + str(exc).splitlines()[0]) from exc
+
+
+async def _photo_bytes(file: UploadFile) -> tuple[bytes, str, str]:
+    data = await file.read()
+    if not data:
+        raise HTTPException(400, "The photo is empty.")
+    if len(data) > MAX_FILE_BYTES:
+        raise HTTPException(413, "A photo is at most 4 MB.")
+    content_type, suffix = validate_file(data)
+    if not content_type.startswith("image/"):
+        raise HTTPException(400, "A photo of the cab is a picture, not a PDF.")
+    return shrink_image(data, content_type, suffix)
+
+
+async def keep_photos(db: Session, kind: str, ref_id: str, job_card_id: str | None, photos: list[UploadFile]) -> list[maint.File]:
+    """Keeps up to MAX_PHOTOS pictures on an issue or a card, each shrunk with a small picture beside it."""
+    if len(photos) > MAX_PHOTOS:
+        raise HTTPException(400, f"Up to {MAX_PHOTOS} photos at a time.")
+    kept = []
+    for photo in photos:
+        if not photo or not photo.filename:
+            continue
+        data, content_type, suffix = await _photo_bytes(photo)
+        row = maint.File(ref_kind=kind, ref_id=ref_id, job_card_id=job_card_id, proof_name=(photo.filename or f"photo{suffix}")[:240],
+                         proof_type=content_type)
+        db.add(row)
+        db.flush()
+        try:
+            store_proof(row, "maint", data, content_type, suffix, thumb=True)
+        except FileStoreError as exc:
+            raise HTTPException(502, f"The photo could not be kept: {exc}") from exc
+        kept.append(row)
+    return kept
+
+
+def _period(date_from: str, date_to: str) -> tuple[date, date]:
+    today = maint.ist_day()
+    try:
+        start = date.fromisoformat(date_from) if date_from else today.replace(day=1)
+        end = date.fromisoformat(date_to) if date_to else today
+    except ValueError as exc:
+        raise HTTPException(400, "Give the dates as YYYY-MM-DD.") from exc
+    if end < start:
+        raise HTTPException(400, "The To date is before the From date.")
+    if end - start > timedelta(days=400):
+        raise HTTPException(400, "At most 400 days at a time.")
+    return start, end
+
+
+@router.get("")
+def read(date_from: str = "", date_to: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    start, end = _period(date_from, date_to)
+    if maint.seed_workshops(db):
+        db.commit()
+    return maint.page(db, start, end)
+
+
+@router.get("/lookups")
+def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """What the forms offer: the cabs of the vehicle master, the active drivers, the workshops and the categories."""
+    if maint.seed_workshops(db):
+        db.commit()
+    faces = photo_ids(db)
+    return {"cabs": [{"vehicle_no": row.vehicle_no, "make": row.make} for row in sorted(get_vehicle_rows(db), key=lambda row: row.vehicle_no)],
+            "drivers": [{"name": row.name, "truein_id": row.truein_id, "mobile": row.mobile, "status": row.status, "photo": faces.get(id_key(row.truein_id))}
+                        for row in get_driver_rows(db) if row.truein_id and row.status != "Deactive"],
+            "workshops": [maint.workshop_response(row) for row in maint.workshops(db) if row.active],
+            "categories": maint.categories(db), "statuses": [[key, maint.STATUS_LABELS[key]] for key in maint.JOB_STATUSES],
+            "types": list(maint.TYPES), "line_kinds": list(maint.LINE_KINDS)}
+
+
+# ---- issues ----
+
+@router.post("/requests", status_code=201)
+async def file_request(data: str = Form(...), photos: list[UploadFile] = File(default=[]), user: User = Depends(_eee_user),
+                       db: Session = Depends(get_db)):
+    body = _parse(maint.RequestIn, data)
+    try:
+        row = maint.file_request(db, body, plates(db), drivers(db), user)
+        kept = await keep_photos(db, "request", row.id, None, photos)
+        told = maint.announce(db, row)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return {**maint.request_response(row, kept), "told": told}
+
+
+@router.post("/requests/{request_id}/approve")
+def approve(request_id: str, body: NoteIn | None = None, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    row = _request(db, request_id)
+    try:
+        card = maint.approve(db, row, user, body.note if body else "")
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return {"request": maint.request_response(row), "job": maint.job_response(card)}
+
+
+@router.post("/requests/{request_id}/decline")
+def decline(request_id: str, body: NoteIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    row = _request(db, request_id)
+    try:
+        maint.decline(db, row, user, body.note)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return maint.request_response(row)
+
+
+@router.delete("/requests/{request_id}", status_code=204)
+def remove_request(request_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    row = _request(db, request_id)
+    if row.status == maint.APPROVED:
+        raise HTTPException(400, "That issue became a job card: remove the card instead.")
+    stale = []
+    for photo in db.query(maint.File).filter(maint.File.ref_kind == "request", maint.File.ref_id == row.id).all():
+        stale.extend(proof_keys(photo))
+        db.delete(photo)
+    db.delete(row)
+    db.commit()
+    file_store.delete(stale)
+    return Response(status_code=204)
+
+
+# ---- job cards ----
+
+def _one(db: Session, card: maint.JobCard) -> dict:
+    lines = db.query(maint.Line).filter(maint.Line.job_card_id == card.id).order_by(maint.Line.order).all()
+    files = db.query(maint.File).filter(maint.File.job_card_id == card.id).order_by(maint.File.created_at).all()
+    return maint.job_response(card, lines, files)
+
+
+@router.post("/jobs", status_code=201)
+def open_job(body: maint.JobIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    try:
+        card = maint.open_job(db, body, plates(db), drivers(db), user)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return _one(db, card)
+
+
+@router.put("/jobs/{job_id}")
+def update_job(job_id: str, body: maint.JobIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    card = _job(db, job_id)
+    try:
+        maint.update_job(db, card, body, plates(db), drivers(db), user)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return _one(db, card)
+
+
+@router.post("/jobs/{job_id}/status")
+def set_status(job_id: str, body: StatusIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    card = _job(db, job_id)
+    try:
+        maint.set_status(db, card, body.status, user, body.verdict, body.note)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return _one(db, card)
+
+
+@router.put("/jobs/{job_id}/lines")
+def put_lines(job_id: str, body: LinesIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    card = _job(db, job_id)
+    try:
+        maint.put_lines(db, card, body.lines, user)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return _one(db, card)
+
+
+@router.put("/jobs/{job_id}/bill")
+async def set_bill(job_id: str, data: str = Form(...), bill_copy: UploadFile | None = File(None), user: User = Depends(_eee_user),
+                   db: Session = Depends(get_db)):
+    """The vendor's bill on the card, with its copy (a photo or PDF) when one is given."""
+    card = _job(db, job_id)
+    body = _parse(maint.BillIn, data)
+    stale: list[str] = []
+    try:
+        maint.set_bill(db, card, body, user)
+        if bill_copy is not None and bill_copy.filename:
+            raw = await bill_copy.read()
+            if len(raw) > MAX_FILE_BYTES:
+                raise HTTPException(413, "The bill copy is over 4 MB.")
+            if raw:
+                content_type, suffix = validate_file(raw)
+                if content_type.startswith("image/"):
+                    raw, content_type, suffix = shrink_image(raw, content_type, suffix)
+                stale = store_proof(card, "jobs", raw, content_type, suffix)
+                card.proof_name, card.proof_type = (bill_copy.filename or f"bill{suffix}")[:240], content_type
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    file_store.delete(stale)
+    return _one(db, card)
+
+
+@router.get("/jobs/{job_id}/bill")
+def bill_copy(job_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    card = _job(db, job_id)
+    if not (card.proof_key or card.proof_name):
+        raise HTTPException(404, "This card has no bill copy.")
+    disposition = "inline" if inline else "attachment"
+    try:
+        data = proof_bytes(card)
+    except FileStoreError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    return Response(data, media_type=card.proof_type or "application/octet-stream", headers={
+        "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(card.proof_name or 'bill', safe='')}", **NO_STORE})
+
+
+@router.post("/jobs/{job_id}/photos", status_code=201)
+async def add_job_photos(job_id: str, photos: list[UploadFile] = File(...), _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    card = _job(db, job_id)
+    await keep_photos(db, "job", card.id, card.id, photos)
+    db.commit()
+    return _one(db, card)
+
+
+@router.delete("/jobs/{job_id}", status_code=204)
+def remove_job(job_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """The card goes with its lines, its photos and its bill copy; the issue it came from reads pending again."""
+    card = _job(db, job_id)
+    stale = list(proof_keys(card))
+    for photo in db.query(maint.File).filter(maint.File.job_card_id == card.id).all():
+        if photo.ref_kind == "request":
+            photo.job_card_id = None     # the issue keeps its own photos
+            continue
+        stale.extend(proof_keys(photo))
+        db.delete(photo)
+    for line in db.query(maint.Line).filter(maint.Line.job_card_id == card.id).all():
+        db.delete(line)
+    if card.request_id:
+        request = db.get(maint.Request, card.request_id)
+        if request is not None:
+            request.status, request.job_card_id, request.decided_by, request.decided_at, request.decision_note = maint.PENDING, None, None, None, ""
+    db.delete(card)
+    db.commit()
+    file_store.delete(stale)
+    return Response(status_code=204)
+
+
+# ---- photos ----
+
+def _file(db: Session, file_id: str) -> maint.File:
+    row = db.get(maint.File, file_id)
+    if row is None:
+        raise HTTPException(404, "That photo is no longer kept.")
+    return row
+
+
+@router.get("/photos/{file_id}/thumb")
+def photo_thumb(file_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    row = _file(db, file_id)
+    try:
+        small = proof_thumb(row)
+    except FileStoreError as exc:
+        raise HTTPException(503, "The photo could not be read just now. Try again.") from exc
+    if small is None:
+        raise HTTPException(404, "That file is not a photo.")
+    return Response(small, media_type=THUMB_TYPE, headers=THUMB_HEADERS)
+
+
+@router.get("/photos/{file_id}")
+def photo_file(file_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    row = _file(db, file_id)
+    disposition = "inline" if inline else "attachment"
+    try:
+        data = proof_bytes(row)
+    except FileStoreError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    return Response(data, media_type=row.proof_type or "application/octet-stream", headers={
+        "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(row.proof_name or 'photo', safe='')}", **NO_STORE})
+
+
+@router.delete("/photos/{file_id}", status_code=204)
+def remove_photo(file_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    row = _file(db, file_id)
+    stale = proof_keys(row)
+    db.delete(row)
+    db.commit()
+    file_store.delete(stale)
+    return Response(status_code=204)
+
+
+# ---- the two masters ----
+
+@router.put("/workshops")
+def put_workshops(body: WorkshopsIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    try:
+        rows = maint.save_workshops(db, body.items, user.email)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return {"workshops": [maint.workshop_response(row) for row in rows]}
+
+
+@router.put("/categories")
+def put_categories(body: CategoriesIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    try:
+        names = maint.save_categories(db, body.names, user.email)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return {"categories": names}

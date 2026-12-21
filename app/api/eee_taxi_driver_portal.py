@@ -11,13 +11,15 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import EeeTaxiCashFile, EeeTaxiDriverDoc, EeeTaxiDriverEntry, User
+from app.api.eee_taxi_maintenance import keep_photos, plates
 from app.api.eee_taxi_documents import validate_file
 from app.services import eee_taxi_app_attendance as att
 from app.services import eee_taxi_driver_locations as locations
 from app.services import eee_taxi_driver_portal as portal
+from app.services import eee_taxi_maintenance as maint
 from app.services import eee_taxi_notifications as notes
 from app.services.auth import get_current_active_user
-from app.services.eee_taxi_files import THUMB_TYPE, proof_bytes, proof_thumb, shrink_image, store_proof
+from app.services.eee_taxi_files import THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_thumb, shrink_image, store_proof
 from app.services.eee_taxi_mis import id_key
 from app.services.file_store import FileStoreError
 
@@ -205,3 +207,45 @@ def salary_slip(month: str, driver=Depends(_me), db: Session = Depends(get_db)):
 @router.get("/assets")
 def assets(driver=Depends(_me), db: Session = Depends(get_db)):
     return portal.assets(db, driver)
+
+
+# ---- a problem with the cab (Maintenance, Job cards; 21 Dec 2026) ----
+
+@router.get("/issues")
+def issues(driver=Depends(_me), db: Session = Depends(get_db)):
+    """The driver's own issues, newest first, with what became of each; and what the form offers."""
+    return {"issues": maint.own_requests(db, driver), "cabs": sorted(plates(db)), "categories": maint.categories(db)}
+
+
+@router.post("/issues", status_code=201)
+async def file_issue(data: str = Form(...), photos: list[UploadFile] = File(default=[]), driver=Depends(_me),
+                     user: User = Depends(get_current_active_user), db: Session = Depends(get_db)):
+    """The driver reports a problem with a cab, with photos; the maintenance manager is told and decides."""
+    try:
+        body = maint.RequestIn.model_validate_json(data)
+    except ValueError as exc:
+        raise HTTPException(422, "The form could not be read: " + str(exc).splitlines()[0]) from exc
+    try:
+        row = maint.file_request(db, body, plates(db), {}, user, driver=driver)
+        kept = await keep_photos(db, "request", row.id, None, photos)
+        told = maint.announce(db, row)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(422, str(exc)) from exc
+    db.commit()
+    return {**maint.request_response(row, kept), "told": told}
+
+
+@router.get("/issues/{request_id}/photos/{file_id}/thumb")
+def issue_photo_thumb(request_id: str, file_id: str, driver=Depends(_me), db: Session = Depends(get_db)):
+    row = db.get(maint.File, file_id)
+    request = db.get(maint.Request, request_id)
+    if row is None or request is None or row.ref_id != request.id or request.driver_id != driver.truein_id:
+        raise HTTPException(404, "No such photo.")
+    try:
+        small = proof_thumb(row)
+    except FileStoreError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    if small is None:
+        raise HTTPException(404, "That file is not a photo.")
+    return Response(small, media_type=THUMB_TYPE, headers=THUMB_HEADERS)
