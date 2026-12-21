@@ -118,7 +118,7 @@ function dvPunchBar() {
   const waiting = dvQueue().length;
   const said = last ? `${open ? "In" : "Out"} ${hrEsc(last.time)}${last.branch ? ` at ${hrEsc(last.branch)}` : ""}${last.within ? "" : ` <span class="dv-warn">· ${hrEsc(last.note || "outside the geofence")}</span>`}` : "No punch in the app today";
   return `<div class="dv-punch" id="dvPunch"><button type="button" class="btn${open ? " out" : ""}" onclick="dvPunch('${open ? "out" : "in"}')" ${_dv.punching ? "disabled" : ""}>${_dv.punching ? "Sending…" : open ? "Punch out" : "Punch in"}</button>
-    <span><b>${said}</b><br><small>${waiting ? `${waiting} punch${waiting === 1 ? "" : "es"} waiting to be sent · ` : ""}${t.geofence ? "Counts within a branch location; a selfie goes with it." : "A selfie goes with it."}${_dv.punchNote ? ` <span class="dv-warn">${hrEsc(_dv.punchNote)}</span>` : ""}</small></span>
+    <span><b>${said}</b><br><small>${waiting ? `${waiting} punch${waiting === 1 ? "" : "es"} waiting to be sent · ` : ""}<b>Trial beside Truein — punch on Truein as usual.</b> ${t.geofence ? "Counts within a branch location; a selfie goes with it." : "A selfie goes with it."}${_dv.punchNote ? ` <span class="dv-warn">${hrEsc(_dv.punchNote)}</span>` : ""}</small></span>
     <input type="file" accept="image/*" capture="user" id="dvSelfie" hidden></div>`;
 }
 function dvQueue() { try { return JSON.parse(localStorage.getItem(DV_QUEUE) || "[]"); } catch (error) { return []; } }
