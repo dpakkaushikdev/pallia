@@ -235,8 +235,12 @@ The user (19 Dec 2026): "i need a complete UI upgradation ... make pages as same
   **The figures** are UI-6's one summary request widened a page at a time, each rights-filtered and each `_safe`
   (`_ops` in `eee_taxi_home_summary.py`): debits this month and how many are still to take, the kit's stock value and
   how many items are low, what was handed in today, cash pending and its drivers, cabs out and back today, and the
-  fleet's km today with how many are on the road. **Only Operations has figures so far**; every other module's pages
-  draw the plain band until their own line is added.
+  fleet's km today with how many are on the road. **Operations and HR have figures** (HR on the user's
+  word, "HR you can do on your own will": the last submitted month's net pay, the drivers present today against the
+  active count, and the drivers missing documents, all three already in the summary, so HR cost no new query). Every
+  other module's pages draw the plain band until their own line is added. **A figure that cannot be read says so**
+  rather than printing a zero: HR's Attendance square reads "Truein not read" when Truein is down, and Salary reads
+  "No month submitted yet".
   **Two faults found in the browser:** the Debit Credit glyph was a **dollar sign**, unnoticed at 16px in the rail and
   plainly wrong at 40px white on the band, so it is now a rupee with a down arrow; and a page name that wrapped
   ("Driver Debit Credit" at 154px on a phone) ate the figure above it, so the name is one line with an ellipsis.

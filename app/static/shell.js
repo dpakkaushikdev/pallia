@@ -219,9 +219,22 @@ const SHELL_GROUPS = [
     blurb: "Salary, attendance and hiring",
     stat: sum => [{ v: sum.month ? shellMoney(sum.net_pay) : undefined,
                     label: `Paid for ${shellMonthName(sum.month)}` }], pages: [
-    { id: "hr.salary", label: "Salary", icon: "payslip", ...shellHr("salary") },
-    { id: "hr.attendance", label: "Attendance", icon: "calendar-check", ...shellHr("attendance") },
-    { id: "hr.hiring", label: "Driver Hiring", icon: "user-plus", ...shellHr("hiring") },
+    // The HR figures the summary already carries: nothing new is read for these squares.
+    { id: "hr.salary", label: "Salary", icon: "payslip", ...shellHr("salary"),
+      kpi: sum => (sum.month
+        ? { v: shellMoney(sum.net_pay), label: `Paid for ${shellMonthName(sum.month)}`,
+            badge: { text: "submitted", tone: "green" } }
+        : { v: "–", label: "No month submitted yet", tone: "quiet" }) },
+    { id: "hr.attendance", label: "Attendance", icon: "calendar-check", ...shellHr("attendance"),
+      kpi: sum => (sum.present == null
+        // Truein down costs this figure and nothing else, so the square says so rather than reading zero.
+        ? { v: "–", label: "Truein not read", tone: "quiet" }
+        : { v: shellNum(sum.present), label: "Drivers present today", tone: sum.present ? "" : "quiet",
+            badge: sum.active ? { text: `of ${shellNum(sum.active)}`, tone: "grey" } : null }) },
+    { id: "hr.hiring", label: "Driver Hiring", icon: "user-plus", ...shellHr("hiring"),
+      kpi: sum => ({ v: shellNum(sum.docs_short), label: "Drivers missing documents",
+                     tone: sum.docs_short ? "dn" : "up",
+                     badge: sum.active ? { text: `of ${shellNum(sum.active)}`, tone: "grey" } : null }) },
   ] },
   { id: "masters", label: "Masters", title: "Masters", icon: "master", tone: "#475569", soft: "#f1f5f9",
     blurb: "Rates, clients, cabs and drivers",

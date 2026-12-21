@@ -18,7 +18,7 @@ from app.services.eee_taxi_mis_query import ist_today
 ENDPOINT = "/api/eee-taxi/mis"
 DAY = ist_today() - timedelta(days=1)
 DRIVERS = [
-    {"driver_id": "d1", "name": "ETS DRIVER", "truein_id": "EEED/VK/9001", "mobile": "9000000001", "department": "ETS", "shift": "ETS MORNING 8AM", "status": "Active"},
+    {"driver_id": "d1", "name": "ETS DRIVER", "truein_id": "EEED/VK/9001", "mobile": "9000000001", "department": "ETS", "shift": "ETS MORNING 8AM", "status": "Active", "branch": "Vasant Kunj"},
     {"driver_id": "d2", "name": "NIGHT ADHOC", "truein_id": "EEED/VK/9002", "mobile": "9000000002", "department": "ADHOC", "shift": "ADHOC NIGHT 8PM", "status": "Active"},
     {"driver_id": "d3", "name": "RENTAL MAN", "truein_id": "EEED/VK/9003", "mobile": "9000000003", "department": "Daily Rental", "shift": "", "status": "Active"},
     {"driver_id": "d4", "name": "PRESENT IDLE", "truein_id": "EEED/VK/9004", "mobile": "9000000004", "department": "ETS", "shift": "ETS DAY", "status": "Active"},
@@ -99,7 +99,9 @@ def test_the_day_report_has_the_trips_the_drivers_and_the_punches(client, header
     uber = next(t for t in body["trips"] if t["company"] == "Uber")
     assert uber["platform"] and uber["rides"] == 4 and uber["fare"] == 1500 and uber["hours"] == 0 and uber["online_hours"] == 6
     first = next(t for t in body["trips"] if t["route_no"] == "R1")
-    assert (first["team"], first["shift"], first["hours"], first["kms"], first["closed"]) == ("ETS", "Day", 1.5, 20, True)
+    # The hours of a corporate trip are the trip's own Driver Hours (2), not its 1.5 from pick-up to drop
+    # (the user, 21 Dec 2026: "instead of duration we need to pick driver hour").
+    assert (first["team"], first["shift"], first["hours"], first["kms"], first["closed"]) == ("ETS", "Day", 2.0, 20, True)
     rental = next(t for t in body["trips"] if t["route_no"] == "R4")
     assert rental["team"] == "Rental"
     by_id = {d["id"]: d for d in body["drivers"]}
@@ -141,23 +143,35 @@ def test_the_excel_has_the_summary_the_drivers_and_the_trips(client, headers):
     assert summary["E4"].value == 3 and summary["F4"].value == 3                     # present in Truein; ran a corporate trip (rental included)
     clients = {row[0]: row for row in summary.iter_rows(min_row=7, values_only=True) if row[0]}
     assert clients["B2C"][1] == 3 and clients["B2C"][2] == 2300 and clients["Uber"][1] == 4
-    # The Drivers sheet is the team's own Daily Driver Revenue sheet (the user, 18 Dec 2026).
+    # The Drivers sheet is the team's own Daily Driver Revenue sheet, in their own column order (the user,
+    # 21 Dec 2026, with his sheet beside ours): Location first, Team and Shift last, no Mobile, no Present.
     people = book["Drivers"]
     heads = [cell.value for cell in people[1]]
-    assert heads == ["Driver", "Truein ID", "Mobile", "Team", "Shift", "Present (Truein)", "Corp trips", "Corp revenue",
-                     "Corp hours", "Uber", "Uber hours", "Rapido", "Rapido hours", "Total working hours",
-                     "Truein hours", "Total revenue", "EPH"]
-    drivers = {row[0]: dict(zip(heads, row)) for row in people.iter_rows(min_row=2, values_only=True)}
+    assert heads == ["Location", "Driver Id", "Driver Name", "Corp Trips", "Corp Revenue", "Corp Hours", "Uber",
+                     "Uber Hour", "Rapido Earning", "Rapido Hours", "Total Working Hours", "Truein Hours",
+                     "Total Revenue", "EPH", "Team", "Shift"]
+    rows = list(people.iter_rows(min_row=2, values_only=True))
+    drivers = {row[2]: dict(zip(heads, row)) for row in rows if row[0] != "Total"}
     ets = drivers["ETS DRIVER"]
-    assert (ets["Corp trips"], ets["Corp revenue"], ets["Uber"], ets["Total revenue"]) == (2, 1800, 1500, 3300)
+    assert (ets["Corp Trips"], ets["Corp Revenue"], ets["Uber"], ets["Total Revenue"]) == (2, 1800, 1500, 3300)
+    assert (ets["Location"], ets["Team"], ets["Shift"]) == ("VK", "ETS", "Day")   # Vasant Kunj in short
+    # Both corporate trips carry Driver Hours 2, so four hours of duty, not the 2.5 of pick-up to drop.
+    assert ets["Corp Hours"] == 4
     # Uber's hours online come from the MIS row's Driver Hours; the working hours are the corporate ones plus them.
-    assert ets["Uber hours"] == 6 and ets["Total working hours"] == round(ets["Corp hours"] + 6, 2)
-    assert ets["Truein hours"] == 10.5
-    # EPH is the team's formula, revenue over the Truein hours less the two-hour break, so it stays live in the file.
-    assert ets["EPH"] == '=IF(O2>2,P2/(O2-2),"")'
-    assert drivers["PRESENT IDLE"]["Corp trips"] == 0 and drivers["PRESENT IDLE"]["Present (Truein)"] == "Yes"
-    # Its colours: 250 and over green, 200 to 249 yellow, under 200 red.
-    rules = people.conditional_formatting["Q2:Q" + str(people.max_row)]
+    assert ets["Uber Hour"] == 6 and ets["Total Working Hours"] == round(ets["Corp Hours"] + 6, 2)
+    assert ets["Truein Hours"] == 10.5
+    # EPH is the team's formula, revenue over the Truein hours less the two-hour break (their own =M/(L-2)),
+    # so it stays live in the file, and it is shown to one decimal place.
+    assert ets["EPH"] == '=IF(L2>2,M2/(L2-2),"")'
+    assert people.cell(row=2, column=14).number_format == "0.0"
+    assert drivers["PRESENT IDLE"]["Corp Trips"] == 0 and drivers["PRESENT IDLE"]["Truein Hours"] == 9
+    # The foot adds the columns up, as their sheet does, and carries no EPH of its own.
+    total = dict(zip(heads, rows[-1]))
+    assert total["Location"] == "Total" and total["Corp Trips"] == 4 and total["Total Revenue"] == 4400
+    assert total["EPH"] in ("", None)
+    # Its colours: 250 and over green, 200 to 249 yellow, under 200 red, and never on the total line.
+    span = "N2:N" + str(people.max_row - 1)
+    rules = people.conditional_formatting[span]
     assert [(r.operator, r.formula) for r in rules] == [
         ("greaterThanOrEqual", ["250"]), ("between", ["200", "249"]), ("lessThan", ["200"])]
     assert book["Trips"].max_row == 6
@@ -183,3 +197,13 @@ def test_page_is_registered():
     # EEE_TAB_PAGES map of tab -> right are gone, so the page's right is named there.
     shell = (static / "shell.js").read_text(encoding="utf-8")
     assert '...shellEee("mis.trips", "eee-day")' in shell
+
+
+def test_a_trip_with_no_driver_hours_falls_back_to_pick_up_to_drop(client):
+    """Driver Hours has been required to close a trip only since 8 Dec 2026, so a trip saved before it has
+    nothing else to go on (``_corp_hours``)."""
+    from app.services.eee_taxi_day_report import _corp_hours
+    data = {"pickup_time": "09:00", "drop_time": "10:30", "trip_end_date": DAY.isoformat(), "driver_hours": "3"}
+    assert _corp_hours(DAY, data) == 3.0
+    assert _corp_hours(DAY, {**data, "driver_hours": ""}) == 1.5
+    assert _corp_hours(DAY, {**data, "driver_hours": "0"}) == 1.5
