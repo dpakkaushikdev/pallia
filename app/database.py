@@ -228,6 +228,14 @@ def _migrate_existing_db() -> None:
             existing = {c["name"] for c in inspector.get_columns("eee_taxi_notifications")}
             if "user_id" not in existing:   # notes to office users (18 Dec 2026): an expense to clear, an expense cleared
                 conn.execute(text("ALTER TABLE eee_taxi_notifications ADD COLUMN user_id VARCHAR(32)"))
+        # App punches (20 Dec 2026): HR's corrections, additions and removals with their reason (21 Dec 2026).
+        if "eee_taxi_app_punches" in inspector.get_table_names():
+            existing = {c["name"] for c in inspector.get_columns("eee_taxi_app_punches")}
+            for name, kind in (("source", "VARCHAR(10) DEFAULT 'phone'"), ("original_at", "TIMESTAMP"), ("edited_by", "VARCHAR(120)"),
+                               ("edited_at", "TIMESTAMP"), ("edit_reason", "VARCHAR(200) DEFAULT ''"), ("removed", "BOOLEAN DEFAULT FALSE"),
+                               ("removed_by", "VARCHAR(120)"), ("removed_at", "TIMESTAMP"), ("remove_reason", "VARCHAR(200) DEFAULT ''")):
+                if name not in existing:
+                    conn.execute(text(f"ALTER TABLE eee_taxi_app_punches ADD COLUMN {name} {kind}"))
         if "eee_taxi_driver_entries" in inspector.get_table_names():
             existing = {c["name"] for c in inspector.get_columns("eee_taxi_driver_entries")}
             if "section" not in existing:

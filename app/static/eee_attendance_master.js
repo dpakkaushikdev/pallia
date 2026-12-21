@@ -128,9 +128,9 @@ function amShiftForm(at) {
     title: at >= 0 ? "Edit shift" : "Add shift",
     sub: "The hours a day and the weekly offs a month are what the salary sheet pays by: 15 hours has 8 offs, 11 and 12 hours have 4.",
     fields: [
-      { id: "name", label: "Shift", value: shift.name },
-      { id: "start", label: "Starts (HH:MM)", value: shift.start, placeholder: "08:00" },
-      { id: "end", label: "Ends (HH:MM)", value: shift.end, placeholder: "20:00" },
+      { id: "name", label: "Shift", value: shift.name, type: "text" },
+      { id: "start", label: "Starts (HH:MM)", value: shift.start, type: "text" },
+      { id: "end", label: "Ends (HH:MM)", value: shift.end, type: "text" },
       { id: "hours", label: "Hours a day", value: String(shift.hours), type: "number" },
       { id: "weekly_offs", label: "Weekly offs a month", value: String(shift.weekly_offs), type: "number" },
     ],

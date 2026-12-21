@@ -215,3 +215,75 @@ def test_hr_reads_the_months_app_punches_one_a_driver_a_day(db):
 def app_for(db):
     from app.main import app
     return app
+
+
+# ---- HR corrects, adds and removes, each with a reason (21 Dec 2026) ----
+
+def test_hr_corrects_a_punch_and_the_original_stays(db):
+    with TestClient(app_for(db)) as client:
+        admin = _login(client, "punch-admin@test.com")
+        me = _login(client, "punch9701@example.com")
+        first = _punch(client, me, "in").json()["punch"]
+        month = (utcnow() + IST_OFFSET).strftime("%Y-%m")
+        hr = _login(client, "punch-hr@test.com")        # See only: reads, cannot change
+        assert client.put(f"{HR}/{first['id']}", json={"time": "07:45", "reason": "Guard saw him in at 7:45"}, headers=hr).status_code == 403
+
+        assert "why" in client.put(f"{HR}/{first['id']}", json={"time": "07:45", "reason": ""}, headers=admin).json()["detail"].lower()
+        assert "HH:MM" in client.put(f"{HR}/{first['id']}", json={"time": "7.45", "reason": "typed wrong"}, headers=admin).json()["detail"]
+        got = client.put(f"{HR}/{first['id']}", json={"time": "07:45", "reason": "Guard saw him in at 7:45"}, headers=admin)
+        assert got.status_code == 200, got.text
+        fixed = got.json()["punch"]
+        assert (fixed["time"], fixed["original_time"], fixed["edited_by"], fixed["edit_reason"]) == ("07:45", first["time"], "punch-admin@test.com", "Guard saw him in at 7:45")
+        # Corrected again: the first original is the one kept.
+        again = client.put(f"{HR}/{first['id']}", json={"time": "07:50", "reason": "7:50 on the gate log"}, headers=admin).json()["punch"]
+        assert (again["time"], again["original_time"]) == ("07:50", first["time"])
+        # The driver sees the corrected time and that it was HR's doing; HR's month shows what it was.
+        today = client.get(f"{ME}/punch/today", headers=me).json()
+        assert today["in"]["time"] == "07:50" and today["in"]["edited_by"] == "punch-admin@test.com"
+        cell = next(iter(client.get(f"{HR}?month={month}", headers=hr).json()["rows"]["EEEDVK9701"].values()))
+        assert cell["in"]["original_time"] == first["time"] and cell["edited"] == 1
+
+
+def test_hr_adds_a_punch_the_driver_could_not_make(db):
+    with TestClient(app_for(db)) as client:
+        admin = _login(client, "punch-admin@test.com")
+        me = _login(client, "punch9701@example.com")
+        _punch(client, me, "in")
+        today = (utcnow() + IST_OFFSET).date()
+        body = {"driver_id": "eeed/vk/9701", "day": today.isoformat(), "kind": "out", "time": "20:05", "reason": "Phone died; guard logged him out"}
+        got = client.post(HR, json=body, headers=admin)
+        assert got.status_code == 200, got.text
+        added = got.json()["punch"]
+        assert (added["kind"], added["time"], added["source"], added["within"], added["has_selfie"]) == ("out", "20:05", "hr", True, False)
+        assert added["note"].startswith("Added by HR:")
+        # It closes the day for the driver like his own Out would.
+        assert client.get(f"{ME}/punch/today", headers=me).json()["open"] is False
+        # A second Out the same day is refused and points at the one there; an unknown driver, a day to come, a bad time.
+        assert "already" in client.post(HR, json=body, headers=admin).json()["detail"]
+        assert client.post(HR, json={**body, "driver_id": "EEED/VK/0000"}, headers=admin).status_code == 404
+        assert client.post(HR, json={**body, "day": (today + timedelta(days=1)).isoformat()}, headers=admin).status_code == 422
+        assert client.post(HR, json={**body, "kind": "in", "time": "25:00"}, headers=admin).status_code == 422
+        hr = _login(client, "punch-hr@test.com")
+        assert client.post(HR, json={**body, "kind": "in"}, headers=hr).status_code == 403
+
+
+def test_hr_removes_a_wrong_punch_and_the_record_keeps_it(db):
+    with TestClient(app_for(db)) as client:
+        admin = _login(client, "punch-admin@test.com")
+        me = _login(client, "punch9701@example.com")
+        first = _punch(client, me, "in").json()["punch"]
+        month = (utcnow() + IST_OFFSET).strftime("%Y-%m")
+        got = client.post(f"{HR}/{first['id']}/remove", json={"reason": "Pressed by mistake, he was off"}, headers=admin)
+        assert got.status_code == 200, got.text
+        gone = got.json()["punch"]
+        assert gone["removed"] is True and gone["removed_by"] == "punch-admin@test.com" and gone["remove_reason"].startswith("Pressed")
+        # Counts for nothing: the driver can punch in again, HR's month lists it struck through.
+        assert client.get(f"{ME}/punch/today", headers=me).json()["open"] is False
+        assert _punch(client, me, "in").status_code == 200
+        body = client.get(f"{HR}?month={month}", headers=admin).json()
+        cell = next(iter(body["rows"]["EEEDVK9701"].values()))
+        assert body["punches"] == 1 and [p["id"] for p in cell["removed"]] == [first["id"]] and cell["in"]["id"] != first["id"]
+        assert "already" in client.post(f"{HR}/{first['id']}/remove", json={"reason": "again"}, headers=admin).json()["detail"]
+        assert "removed" in client.put(f"{HR}/{first['id']}", json={"time": "08:00", "reason": "late fix"}, headers=admin).json()["detail"]
+        hr = _login(client, "punch-hr@test.com")
+        assert client.post(f"{HR}/{cell['in']['id']}/remove", json={"reason": "no right"}, headers=hr).status_code == 403

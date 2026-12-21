@@ -242,12 +242,21 @@ def punch_response(row: Punch) -> dict:
             "device_time": local(row.device_at), "late": row.late, "within": row.within,
             "branch": row.branch_name, "spot": row.spot_label, "distance_m": row.distance_m, "accuracy_m": row.accuracy_m,
             "lat": row.lat, "lng": row.lng, "has_selfie": bool(row.proof_key or row.proof_name),
-            "note": row.note, "punched_at": row.punched_at.isoformat() + "Z"}
+            "note": row.note, "punched_at": row.punched_at.isoformat() + "Z",
+            # HR's hand on it: what it was, who changed it and why; a removed punch is shown struck through.
+            "source": row.source or "phone", "original_time": local(row.original_at), "edited_by": row.edited_by,
+            "edit_reason": row.edit_reason or "", "removed": bool(row.removed), "removed_by": row.removed_by,
+            "remove_reason": row.remove_reason or ""}
+
+
+def _live(query):
+    """Only the punches that stand: a removed one is kept for the audit and counts for nothing."""
+    return query.filter(Punch.removed.is_(False))
 
 
 def last_punch(db: Session, key: str, now: datetime) -> Punch | None:
     """The driver's last punch of the last 20 hours: what an In or an Out is judged against."""
-    return (db.query(Punch).filter(Punch.driver_key == key, Punch.punched_at >= now - PAIR_WITHIN)
+    return (_live(db.query(Punch).filter(Punch.driver_key == key, Punch.punched_at >= now - PAIR_WITHIN))
             .order_by(Punch.punched_at.desc()).first())
 
 
@@ -289,7 +298,7 @@ def today_of(db: Session, driver: DriverRow, now: datetime | None = None) -> dic
     key = id_key(driver.truein_id)
     last = last_punch(db, key, now)
     day = last.day if last is not None else (now + IST_OFFSET).date()
-    rows = db.query(Punch).filter(Punch.driver_key == key, Punch.day == day).order_by(Punch.punched_at).all()
+    rows = _live(db.query(Punch).filter(Punch.driver_key == key, Punch.day == day)).order_by(Punch.punched_at).all()
     first_in = next((row for row in rows if row.kind == IN), None)
     last_out = next((row for row in reversed(rows) if row.kind == OUT), None)
     return {"day": day.isoformat(), "open": bool(last is not None and last.kind == IN),
@@ -305,8 +314,13 @@ def month_rows(db: Session, start: date, end: date) -> dict:
     for row in rows:
         names.setdefault(row.driver_key, row.driver_name)
         days = by_driver.setdefault(row.driver_key, {})
-        cell = days.setdefault(row.day.isoformat(), {"in": None, "out": None, "extra": 0, "outside": 0, "late": 0})
+        cell = days.setdefault(row.day.isoformat(), {"in": None, "out": None, "extra": 0, "outside": 0, "late": 0, "removed": [],
+                                                     "edited": 0})
         shown = punch_response(row)
+        if row.removed:
+            cell["removed"].append(shown)
+            continue
+        cell["edited"] += 1 if (row.edited_by or row.source == "hr") else 0
         if cell[row.kind] is None:
             cell[row.kind] = shown
         else:
@@ -315,5 +329,64 @@ def month_rows(db: Session, start: date, end: date) -> dict:
                 cell[row.kind] = shown        # the last Out of the day closes it
         cell["outside"] += 0 if row.within else 1
         cell["late"] += 1 if row.late else 0
-    return {"from": start.isoformat(), "to": end.isoformat(), "rows": by_driver, "names": names, "punches": len(rows),
-            "geofence": any_spots(db)}
+    return {"from": start.isoformat(), "to": end.isoformat(), "rows": by_driver, "names": names,
+            "punches": sum(1 for row in rows if not row.removed), "geofence": any_spots(db)}
+
+
+# ---- HR's hand: correct a time, add a punch the driver could not make, remove a wrong one ----
+# Every change needs a reason and keeps what was there: the register is going to decide pay one day, and a
+# figure that moved with no trace is one nobody can defend to a driver.
+
+def _reason(text: str) -> str:
+    reason = " ".join(str(text or "").split())[:200]
+    if len(reason) < 3:
+        raise ValueError("Say why, in a few words: it is kept with the punch.")
+    return reason
+
+
+def _at_ist(day: date, clock: str) -> datetime:
+    """A day and a time as India reads them, as the UTC moment the table keeps."""
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(clock or "").strip()):
+        raise ValueError("The time is HH:MM, like 08:30.")
+    hours, minutes = (int(part) for part in clock.strip().split(":"))
+    return datetime.combine(day, datetime.min.time()).replace(hour=hours, minute=minutes) - IST_OFFSET
+
+
+def correct(db: Session, row: Punch, clock: str, reason: str, who: str) -> Punch:
+    """A new time for a punch; the first correction keeps the original. The day stays the day."""
+    if row.removed:
+        raise ValueError("That punch was removed. Add a new one instead.")
+    reason = _reason(reason)
+    when = _at_ist(row.day, clock)
+    if row.original_at is None:
+        row.original_at = row.punched_at
+    row.punched_at, row.edited_by, row.edited_at, row.edit_reason = when, who, utcnow(), reason
+    db.flush()
+    return row
+
+
+def add_by_hr(db: Session, driver: DriverRow, day: date, kind: str, clock: str, reason: str, who: str) -> Punch:
+    """A punch the driver could not make -- a forgotten punch-out, a phone that died. No position and no
+    selfie: it says it was HR's, and HR's reason is on it. Counts like any other."""
+    if kind not in KINDS:
+        raise ValueError("A punch is in or out.")
+    reason = _reason(reason)
+    when = _at_ist(day, clock)
+    same = _live(db.query(Punch).filter(Punch.driver_key == id_key(driver.truein_id), Punch.day == day, Punch.kind == kind)).first()
+    if same is not None:
+        raise ValueError(f"There is already an {kind.capitalize()} on {day:%d %b} at {(same.punched_at + IST_OFFSET):%H:%M}. Correct that one instead.")
+    row = Punch(driver_key=id_key(driver.truein_id), driver_id=driver.truein_id, driver_name=driver.name, kind=kind, day=day,
+                punched_at=when, device_at=None, within=True, late=False, source="hr",
+                note=f"Added by HR: {reason}", edited_by=who, edited_at=utcnow(), edit_reason=reason)
+    db.add(row)
+    db.flush()
+    return row
+
+
+def remove(db: Session, row: Punch, reason: str, who: str) -> Punch:
+    """Marked removed, never deleted: it counts for nothing and the audit still reads."""
+    if row.removed:
+        raise ValueError("That punch is already removed.")
+    row.removed, row.removed_by, row.removed_at, row.remove_reason = True, who, utcnow(), _reason(reason)
+    db.flush()
+    return row

@@ -18,7 +18,9 @@ from app.database import get_db
 from app.models import EeeTaxiAppPunch, User
 from app.services import eee_taxi_app_attendance as att
 from app.services.auth import get_current_active_user, require_permission
+from app.services.eee_taxi_driver_entries import drivers_by_id
 from app.services.eee_taxi_drivers import get_driver_rows
+from app.services.eee_taxi_mis import id_key
 from app.services.eee_taxi_files import THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_thumb
 from app.services.eee_taxi_mis_query import ist_today
 from app.services.file_store import FileStoreError
@@ -96,6 +98,72 @@ def _punch(db: Session, punch_id: str) -> EeeTaxiAppPunch:
     if row is None or not (row.proof_key or row.proof_name):
         raise HTTPException(404, "No selfie with that punch.")
     return row
+
+
+# ---- HR's hand on a punch: correct, add, remove -- each with a reason, the original kept ----
+
+class CorrectIn(BaseModel):
+    time: str = Field(max_length=5)
+    reason: str = Field(max_length=200)
+
+
+class AddIn(BaseModel):
+    driver_id: str = Field(max_length=40)
+    day: date
+    kind: str = Field(max_length=3)
+    time: str = Field(max_length=5)
+    reason: str = Field(max_length=200)
+
+
+class RemoveIn(BaseModel):
+    reason: str = Field(max_length=200)
+
+
+def _row(db: Session, punch_id: str) -> EeeTaxiAppPunch:
+    row = db.get(EeeTaxiAppPunch, punch_id)
+    if row is None:
+        raise HTTPException(404, "No such punch.")
+    return row
+
+
+@router.put("/hr/app-punches/{punch_id}")
+def correct_punch(punch_id: str, body: CorrectIn, user: User = Depends(get_current_active_user), db: Session = Depends(get_db)):
+    row = _row(db, punch_id)
+    try:
+        att.correct(db, row, body.time, body.reason, user.email)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(422, str(exc)) from exc
+    db.commit()
+    return {"punch": att.punch_response(row)}
+
+
+@router.post("/hr/app-punches")
+def add_punch(body: AddIn, user: User = Depends(get_current_active_user), db: Session = Depends(get_db)):
+    driver = drivers_by_id(get_driver_rows(db)).get(id_key(body.driver_id))
+    if driver is None:
+        raise HTTPException(404, "That driver is not in the driver master.")
+    if body.day > ist_today():
+        raise HTTPException(422, "That day has not come.")
+    try:
+        row = att.add_by_hr(db, driver, body.day, body.kind.strip().lower(), body.time, body.reason, user.email)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(422, str(exc)) from exc
+    db.commit()
+    return {"punch": att.punch_response(row)}
+
+
+@router.post("/hr/app-punches/{punch_id}/remove")
+def remove_punch(punch_id: str, body: RemoveIn, user: User = Depends(get_current_active_user), db: Session = Depends(get_db)):
+    row = _row(db, punch_id)
+    try:
+        att.remove(db, row, body.reason, user.email)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(422, str(exc)) from exc
+    db.commit()
+    return {"punch": att.punch_response(row)}
 
 
 @router.get("/hr/app-punches/{punch_id}/thumb")

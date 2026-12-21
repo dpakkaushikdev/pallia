@@ -1164,4 +1164,15 @@ class EeeTaxiAppPunch(Base):
     proof_type: Mapped[str] = mapped_column(String(40), default="")
     proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    # HR's hand on it (21 Dec 2026): "phone" is the driver's own punch, "hr" one HR added; a corrected time keeps
+    # the original in original_at; a removed punch stays as a row marked removed, so the audit reads.
+    source: Mapped[str] = mapped_column(String(10), default="phone")
+    original_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    edited_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    edit_reason: Mapped[str] = mapped_column(String(200), default="")
+    removed: Mapped[bool] = mapped_column(Boolean, default=False)
+    removed_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    remove_reason: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

@@ -201,6 +201,9 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("GET", r"/hr/attendance", ("hr.attendance",), SEE),
     # Attendance in this app: our punches beside Truein's (See on Attendance); the master of branches and shifts.
     ("GET", r"/hr/app-punches(/.*)?", ("hr.attendance",), SEE),
+    ("PUT", r"/hr/app-punches/[^/]+", ("hr.attendance",), EDIT),         # HR corrects a punch's time, with a reason
+    ("POST", r"/hr/app-punches", ("hr.attendance",), ADD),                # HR adds a punch the driver could not make
+    ("POST", r"/hr/app-punches/[^/]+/remove", ("hr.attendance",), DELETE),  # a wrong punch: kept, marked removed
     ("GET", r"/attendance-master", ("masters.attendance",), SEE),
     ("PUT", r"/attendance-master/(branches|shifts)", ("masters.attendance",), EDIT),
     ("GET", r"/hr/salary(/.*)?", ("hr.salary",), SEE),

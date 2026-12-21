@@ -255,15 +255,23 @@ function apRender() {
   $("#apCount").textContent = _ap.body ? `${_ap.body.punches} punch${_ap.body.punches === 1 ? "" : "es"} · ${counts.differs} day${counts.differs === 1 ? "" : "s"} differ` : "";
   $("#apKinds").innerHTML = [["all", "All days"], ["differs", "Differs from Truein"], ["outside", "Outside the geofence"], ["late", "Sent late"]]
     .map(([kind, label]) => `<button type="button" class="mis-chip${_ap.kind === kind ? " on" : ""}" onclick="apPick('${kind}')">${label}<b>${counts[kind]}</b></button>`).join("");
-  const punch = p => p ? `${hrEsc(p.time)}${p.late ? ' <span class="pg-pill warn" title="Sent late from the phone">late</span>' : ""}` : "–";
+  // A punch with HR's hand on it says so: the original time struck through, HR's reason in the tooltip.
+  const punch = p => p ? `${p.original_time ? `<span class="ap-was"><s>${hrEsc(p.original_time)}</s></span> ` : ""}${hrEsc(p.time)}`
+    + `${p.late ? ' <span class="pg-pill warn" title="Sent late from the phone">late</span>' : ""}`
+    + `${p.source === "hr" ? ` <span class="pg-pill off" title="${hrEsc(p.edit_reason)}">by HR</span>` : p.edited_by ? ` <span class="pg-pill off" title="${hrEsc(p.edit_reason)}">corrected</span>` : ""}` : "–";
+  const gone = cell => (cell.removed || []).map(p => `<div class="ap-gone" title="${hrEsc(p.remove_reason)}">${hrEsc(p.kind === "in" ? "In" : "Out")} ${hrEsc(p.time)} removed by ${hrEsc((p.removed_by || "").split("@")[0])}</div>`).join("");
+  const canEdit = eeeCan("hr.attendance", "e"), canDelete = eeeCan("hr.attendance", "d");
+  const acts = cell => [cell.in, cell.out].filter(Boolean).map(p => (canEdit ? `<button type="button" class="ch-quick" onclick="apCorrect('${p.id}')">Correct ${p.kind}</button>` : "")
+    + (canDelete ? `<button type="button" class="ch-quick danger" onclick="apRemove('${p.id}')">Remove ${p.kind}</button>` : "")).join("");
   const where = cell => { const p = cell.in || cell.out; if (!p) return "–"; return p.branch ? `${hrEsc(p.branch)} · ${hrEsc(p.spot)} · ${p.distance_m} m` : hrEsc(p.note || "No position"); };
   const selfie = cell => { const p = cell.in || cell.out; return p && p.has_selfie ? `<img class="ap-selfie" alt="Selfie" loading="lazy" data-id="${p.id}" title="Open the selfie">` : "–"; };
   $("#apRows").innerHTML = rows.map(r => `<tr${r.differs ? ' class="ap-differs"' : ""}><td>${hrEsc(atDayText(r.day))}</td><td><b>${hrEsc(r.name)}</b>${r.inTruein ? "" : ' <span class="meta">not in Truein this month</span>'}</td>
       <td>${r.truein.in ? `In ${hrEsc(r.truein.in)}` : "–"}${r.truein.out ? ` · Out ${hrEsc(r.truein.out)}` : ""}</td>
-      <td>In ${punch(r.app.in)} · Out ${punch(r.app.out)}${r.app.extra ? ` <span class="meta">+${r.app.extra} more</span>` : ""}</td>
+      <td>In ${punch(r.app.in)} · Out ${punch(r.app.out)}${r.app.extra ? ` <span class="meta">+${r.app.extra} more</span>` : ""}${gone(r.app)}<div>${acts(r.app)}</div></td>
       <td>${where(r.app)}${r.outside ? ' <span class="pg-pill bad">outside</span>' : ""}</td><td>${selfie(r.app)}</td>
       <td>${r.differs ? '<span class="pg-pill warn">Differs</span>' : '<span class="pg-pill ok">Agrees</span>'}</td></tr>`).join("")
     || `<tr><td colspan="7" class="hr-empty">${all.length ? "Nothing of that kind." : "No punch in this app this month yet."}</td></tr>`;
+  $("#apAddBtn").hidden = !eeeCan("hr.attendance", "a");
   if (_ap.body && !_ap.body.geofence) $("#apAbout").textContent = "No branch location is set up yet (Masters, Attendance master), so every punch counts wherever it was made. " + $("#apAbout").textContent.replace(/^No branch location[^.]*\. /, "");
   $$("#apRows img.ap-selfie").forEach(img => { apThumb(img); img.onclick = () => apOpen(img.dataset.id); });
 }
@@ -282,4 +290,80 @@ async function apOpen(id) {
     if (tab) tab.location.href = url; else window.location.assign(url);
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch (error) { if (tab) tab.close(); atSay(error.message); }
+}
+
+// ---- HR's hand on a punch (21 Dec 2026): a time corrected, a punch added, a wrong one removed, each with a reason ----
+function apFind(id) {
+  for (const days of Object.values(_ap.body.rows)) for (const cell of Object.values(days)) for (const p of [cell.in, cell.out]) if (p && p.id === id) return p;
+  return null;
+}
+async function apSend(path, method, body, said) {
+  await api(`/api/eee-taxi/hr/app-punches${path}`, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  atSay(said);
+  await apLoad(_ap.month);
+}
+function apCorrect(id) {
+  const p = apFind(id);
+  if (!p) return;
+  rcModal({
+    title: `Correct the ${p.kind === "in" ? "In" : "Out"} of ${hrEsc(atDayText(p.day))}`,
+    sub: `It reads ${p.time} now${p.original_time ? ` (first ${p.original_time})` : ""}. The time it was is kept with your reason.`,
+    fields: [{ id: "time", label: "Time (HH:MM)", value: p.time, type: "text" }, { id: "reason", label: "Why", value: "", type: "text" }],
+    okText: "Correct",
+    onOk: values => apSend(`/${id}`, "PUT", { time: values.time.trim(), reason: values.reason }, "Punch corrected."),
+  });
+}
+function apRemove(id) {
+  const p = apFind(id);
+  if (!p) return;
+  rcModal({
+    title: `Remove the ${p.kind === "in" ? "In" : "Out"} of ${hrEsc(atDayText(p.day))} at ${p.time}?`,
+    sub: "It stays on the record as removed, with your reason, and counts for nothing.",
+    fields: [{ id: "reason", label: "Why", value: "", type: "text" }],
+    okText: "Remove",
+    onOk: values => apSend(`/${id}/remove`, "POST", { reason: values.reason }, "Punch removed."),
+  });
+}
+// A punch the driver could not make: a forgotten punch-out, a phone that died. The driver from the master.
+async function apAddForm() {
+  let drivers;
+  try { drivers = (await api("/api/eee-taxi/drivers")).rows.filter(d => d.status !== "Deactive"); }
+  catch (error) { atSay(error.message); return; }
+  const wrap = document.createElement("div");
+  wrap.className = "modal-backdrop";
+  wrap.innerHTML = `<form class="modal mis-form" role="dialog" aria-modal="true" aria-labelledby="apAddTitle" novalidate style="max-width:560px;">
+      <h3 id="apAddTitle">Add a punch for a driver</h3>
+      <p class="modal-sub">For a punch he could not make. It is marked as HR's, with your reason, and counts like any other.</p>
+      <fieldset><legend>Punch</legend><div class="mis-grid">
+        <label class="wide">Driver${driverPickMarkup('<input type="text" data-f="driver" placeholder="Type a name" autocomplete="off" />', "apDriverList")}</label>
+        <label>Day<input type="date" data-f="day" value="${hrToday()}" max="${hrToday()}"></label>
+        <label>In or out<select data-f="kind"><option value="in">In</option><option value="out">Out</option></select></label>
+        <label>Time (HH:MM)<input type="text" data-f="time" placeholder="08:30" inputmode="numeric"></label>
+        <label class="wide">Why<input type="text" data-f="reason" maxlength="200" placeholder="Phone died at the hub; seen in by the guard"></label>
+      </div></fieldset>
+      <div class="text-err" data-err style="min-height:18px;margin-top:10px;" aria-live="assertive"></div>
+      <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">Add punch</button></div>
+    </form>`;
+  document.body.appendChild(wrap);
+  const close = () => wrap.remove();
+  wrap.querySelector("[data-cancel]").onclick = close;
+  wrap.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
+  const box = wrap.querySelector('[data-f="driver"]');
+  // The shared list wants a function and an id (as the Users page hands it); the master's rows carry truein_id.
+  driverPick(box, { drivers: () => drivers.map(d => ({ id: d.truein_id, name: d.name, mobile: d.mobile, active: d.status !== "Deactive" })),
+                    label: d => `${d.name} (${d.id})` });
+  wrap.querySelector("form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const err = wrap.querySelector("[data-err]"), button = wrap.querySelector("[type=submit]");
+    const driver = driverPicked(box);
+    if (!driver) { err.textContent = "Pick the driver from the list."; return; }
+    const value = f => wrap.querySelector(`[data-f="${f}"]`).value.trim();
+    button.disabled = true;
+    err.textContent = "";
+    try {
+      await apSend("", "POST", { driver_id: driver.id, day: value("day"), kind: value("kind"), time: value("time"), reason: value("reason") }, `Punch added for ${driver.name}.`);
+      close();
+    } catch (error) { err.textContent = error.message; button.disabled = false; }
+  });
+  box.focus();
 }
