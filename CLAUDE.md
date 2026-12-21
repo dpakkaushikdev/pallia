@@ -21,6 +21,18 @@ The app began as a bot that read a Mahindra **LR (Lorry Receipt / goods consignm
 
 **So:** nothing in this app now does OCR, reads an image for its contents, talks to Gemini, or needs LibreOffice. If document extraction is ever wanted again, it starts from nothing.
 
+**What it broke, found 21 Dec 2026:** the deleted Pallia billing block held **`_arrayBufferToBase64`**, the helper that
+turns a PDF into base64 for PalliaSignHelper, and **four callers stayed behind** -- the EEE-Taxi invoice signing (two)
+and the Accounts and Invoice Signing pages (two). So from 19 Dec every **EEE-Taxi invoice signed with the USB DSC
+failed** with "_arrayBufferToBase64 is not defined", while **Dummy (Test) mode kept working**, because that stamps on
+the server and never touches the browser helper -- which is why no test and no check caught it. It cost one batch of
+**45 invoices on 21 Dec 2026, HR/HO/26-27/1576 to 1620**, all failed, each holding its number until someone deletes
+it on Invoice History (a failed row counts in `_taken_numbers`, so the next batch is refused as a duplicate).
+The helper is back beside `SIGN_HELPER_URL` in `index.html`, and the guard is
+`test_every_helper_the_page_calls_is_defined` in `tests/test_static_page_ids.py`: **every `_name(` the static code
+calls must be defined somewhere in it**. The lesson for the next deletion: a block of HTML can hold a function the
+rest of the app calls, and grep for the names, not only the tab.
+
 ---
 
 ## The three Pallia modules (19 Dec 2026)

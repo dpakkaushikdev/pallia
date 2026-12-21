@@ -4993,6 +4993,21 @@ async function deleteUser(id, email) {
 
 const SIGN_HELPER_URL = "http://127.0.0.1:7777";
 
+// Every PDF goes to PalliaSignHelper as base64, so this turns the bytes into a string in 8 KB runs
+// (String.fromCharCode on a whole megabyte-long array blows the call stack).
+// It lived in the Pallia billing block and went out with the LR bot on 19 Dec 2026 while four callers
+// stayed behind, so from that day **every EEE-Taxi invoice signed with the DSC failed** with
+// "_arrayBufferToBase64 is not defined", and the numbers of the failed batch were spent.
+// tests/test_static_page_ids.py::test_every_helper_the_page_calls_is_defined is the guard.
+function _arrayBufferToBase64(buffer) {
+  let binary = "";
+  const bytes = new Uint8Array(buffer);
+  for (let i = 0; i < bytes.length; i += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + 8192, bytes.length)));
+  }
+  return btoa(binary);
+}
+
 const dscFields = {
   // pinInput was the deleted single-PDF Pallia billing form's box; its row threw on every load.
   zipSignPin: "pallia-billing",
