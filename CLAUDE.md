@@ -103,7 +103,7 @@ All tokens live only in `.env` (gitignored). Some lines have spaces around `=` (
 | Service  | Where                                                                 | `.env` keys                                                        |
 |----------|-----------------------------------------------------------------------|--------------------------------------------------------------------|
 | GitHub   | https://github.com/dpakkaushikdev/pallia (git remote `origin`)         | `GITHUB_PALLIA_TOKEN`                                              |
-| Supabase | https://supabase.com/dashboard/project/gwbaysnqswoiqhfqcial           | `SUPABASE_DB_URL`, `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_ANALYTICS_TABLE` |
+| Supabase | https://supabase.com/dashboard/project/qosjuevbofroyveckywm (the live one; the older `gwbaysnqswoiqhfqcial` survives only as a stale comment in `.env` and is **not** what the app reads) | `SUPABASE_DB_URL`, `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_ANALYTICS_TABLE` |
 | Vercel   | https://vercel.com/dpakkaushikdev, project `pallia-eee-billing` (`prj_OqoD2E43o0zOo9Vl9Q6BlK1PgWFG`), live at https://pallia-eee-billing.vercel.app | `VERCEL_TOKEN` |
 
 **GitHub.** `origin` is `dpakkaushikdev/pallia`, the repo the app is deployed from, and the only remote in the `Desktop\pallia_webapp` checkout. (An older checkout had it as `pallia`, with `origin` pointing at the original `dpakkaushik/freight-billing-automation`; a push to `pallia` here fails.) `gh` is not installed, so use `git` and the REST API. Push without storing the token anywhere (Git Bash):
