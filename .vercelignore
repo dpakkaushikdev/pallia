@@ -1,0 +1,15 @@
+# What the running app never needs. Vercel uploads the repository, so this keeps the function small and
+# the build quick (21 Dec 2026). app/, vercel.json and requirements.txt are what runs.
+tests/
+scripts/
+android/
+docs/
+.github/
+.claude/
+data/
+logs/
+*.md
+!README.md
+ruff.toml
+pytest.ini
+requirements-dev.txt

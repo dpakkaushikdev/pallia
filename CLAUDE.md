@@ -134,7 +134,18 @@ will bite again: a name used in a **default argument** (`top_margin=10 * mm`) or
 `PatternFill` constant, a font registration) is evaluated at import, so it has to stay at the top or be made
 lazy by hand; and a test that patched `module.httpx` has to patch `httpx` itself once the import moves.
 `reportlab.lib.units` and `pagesizes` are free and stay at the top; `styles`, `colors`, `pdfbase` and
-`platypus` are the costly ones, and platypus drags PIL in behind it. That is why uploaded CSVs and rate snapshots are stored in the database, and invoice PDFs and uploaded documents in Supabase Storage (see **File storage** below). Runtime secrets (`SUPABASE_DB_URL`, `AUTH_JWT_SECRET`, ...) are set in the Vercel project settings, not read from this `.env`. The project is Git-linked to `dpakkaushikdev/pallia` with production branch `main`, so every push to `pallia/main` deploys. The Vercel CLI isn't installed; use the REST API (or `npx vercel ... --token "$VT"`):
+`platypus` are the costly ones, and platypus drags PIL in behind it.
+**The other CPU the browser was spending:** the Fleet page polled `/fleet/refresh` **every 30 seconds for
+as long as the tab existed**, in front of someone or not, so a tab left open all day was about a thousand
+function calls. It now polls **every 60 s, only while the tab is visible, and stops after 30 minutes
+untouched** (`FL_EVERY_MS`, `FL_IDLE_STOP_MS`, `_fl.touched`); coming back to the tab or touching the page
+refreshes at once. HR Attendance's minute timer already checked `visibilityState`, which is the pattern to
+copy. Guard: `test_a_page_that_polls_stops_when_nobody_is_looking`.
+**The deployment** carries only what runs: `.vercelignore` keeps `tests/`, `scripts/`, `android/`, `docs/`,
+`.github/`, `.claude/` and the notes out of the function. `vercel.json` already pins **`regions: ["bom1"]`**,
+Mumbai, the same region as the database, which is why a query is milliseconds and not a trip round the
+world; the project's own default still reads `iad1`, and the file is what wins. One dead variable is still
+set on Vercel, **`BILLING_MODULE_ENABLED`**, left from the LR bot; nothing reads it. That is why uploaded CSVs and rate snapshots are stored in the database, and invoice PDFs and uploaded documents in Supabase Storage (see **File storage** below). Runtime secrets (`SUPABASE_DB_URL`, `AUTH_JWT_SECRET`, ...) are set in the Vercel project settings, not read from this `.env`. The project is Git-linked to `dpakkaushikdev/pallia` with production branch `main`, so every push to `pallia/main` deploys. The Vercel CLI isn't installed; use the REST API (or `npx vercel ... --token "$VT"`):
 
 ```bash
 VT=$(envget VERCEL_TOKEN)   # envget from the GitHub block above

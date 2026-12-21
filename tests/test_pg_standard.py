@@ -373,3 +373,12 @@ def test_a_square_keeps_its_shape_whatever_it_holds():
     band = css[css.index(".mod-band {"):css.index(".mod-band i {")]
     assert "background: var(--tone);" in band and "color-mix" in band
 
+
+def test_a_page_that_polls_stops_when_nobody_is_looking():
+    """Vercel bills the CPU of every call, and the Fleet page polled twice a minute whether or not the tab
+    was in front of anyone (21 Dec 2026, the day the free allowance ran out)."""
+    fleet = _read("eee_fleet.js")
+    assert 'document.visibilityState !== "visible"' in fleet
+    assert "FL_IDLE_STOP_MS" in fleet
+    assert "const FL_EVERY_MS = 60000;" in fleet
+

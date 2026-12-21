@@ -8,7 +8,11 @@ const FL_API = "/api/eee-taxi/fleet";
 const FL_LEAFLET = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min";
 const FL_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const FL_STATUS = { moving: ["Moving", "#16a34a"], idling: ["Stopped, engine on", "#d97706"], parked: ["Parked", "#64748b"], no_signal: ["No signal", "#dc2626"] };
-const FL_EVERY_MS = 30000;
+// A tracker reports every minute or two, so asking twice a minute only spent CPU on Vercel; a tab nobody
+// is looking at asks for nothing, and one left open and forgotten stops asking after half an hour
+// (21 Dec 2026, the day the free CPU ran out).
+const FL_EVERY_MS = 60000;
+const FL_IDLE_STOP_MS = 30 * 60000;
 const _fl = { body: null, map: null, markers: {}, layer: null, trailLayer: null, picked: "", filter: "", timer: null, fitted: false, leaflet: null };
 
 function flSay(text, ok = false) { const box = $("#flMessage"); box.textContent = text; box.className = ok ? "ok" : ""; }
@@ -34,12 +38,25 @@ function flInit() {
   $("#flDay").max = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
   if (!$("#flDay").value) $("#flDay").value = $("#flDay").max;
   flLoad();
+  _fl.touched = Date.now();
   if (_fl.timer) clearInterval(_fl.timer);
-  // While the page is open: a refresh every 30 seconds; the timer stops itself once the page is left.
+  // While the page is open and watched: a refresh a minute; the timer stops itself once the page is left.
   _fl.timer = setInterval(() => {
     if (!$("#pane-eee-fleet").classList.contains("active")) { clearInterval(_fl.timer); _fl.timer = null; return; }
+    if (document.visibilityState !== "visible") return;                 // nobody is looking
+    if (Date.now() - (_fl.touched || 0) > FL_IDLE_STOP_MS) return;      // open since morning, untouched
     flRefresh();
   }, FL_EVERY_MS);
+  if (!_fl.wired) {
+    _fl.wired = true;
+    // Coming back to the tab, or touching the page, counts as asking for it again.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible" || !$("#pane-eee-fleet").classList.contains("active")) return;
+      _fl.touched = Date.now();
+      flRefresh();
+    });
+    $("#pane-eee-fleet").addEventListener("pointerdown", () => { _fl.touched = Date.now(); });
+  }
 }
 
 async function flLoad() {
