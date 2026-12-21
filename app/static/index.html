@@ -662,7 +662,6 @@
     /* An earnings-an-hour under the line, in the Driver Revenue dashboard's table. */
     .dash-table td.dr-low {color:var(--err);font-weight:700;}
     .pg-chips {display:flex;gap:6px;flex-wrap:wrap;}
-    .pg-chips .mis-chip.on {color:#fff;background:var(--accent);border-color:var(--accent);}
     .pg-chips .mis-chip b {font-weight:700;margin-left:4px;}
     .pg-search {flex:1 1 200px;max-width:320px;}
     .pg-count {margin-left:auto;font-size:12.5px;color:var(--muted);white-space:nowrap;}
@@ -779,6 +778,8 @@
     #misGet:not(.secondary) {box-shadow:0 0 0 4px var(--accent-glow);}
     .mis-chip {border:1px solid var(--border);background:var(--panel);color:var(--muted);border-radius:999px;padding:6px 12px;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;transition:color .12s,border-color .12s,background .12s;}
     .mis-chip:hover {color:var(--accent);border-color:var(--accent);background:var(--accent-soft);}
+    /* A chip that is on -- a period, a client, a kind -- looks the same on every page (21 Dec 2026). */
+    .mis-chip.on, .mis-chip.on:hover {color:#fff;background:var(--accent);border-color:var(--accent);}
     .mis-chip:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
     .mis-spacer {flex:1 1 auto;}
     .mis-me {display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);}
@@ -933,7 +934,6 @@
     #umLoginsModal .data-table th {position:sticky;top:0;background:var(--panel);}
     #hrHiring .dh-bydoc {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 2px 12px;}
     #hrHiring .dh-bydoc .mis-chip b {font-weight:700;margin-left:2px;}
-    #hrHiring .dh-bydoc .mis-chip.on {color:#fff;background:var(--accent);border-color:var(--accent);}
     /* A driver's photo in a circle, or his initials (eee_faces.js): Driver Hiring, Driver master, the trip form */
     .drv-face {flex:none;width:38px;height:38px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
       background:var(--accent-soft) center/cover no-repeat;color:var(--accent);font-size:12.5px;font-weight:600;box-shadow:0 0 0 1px var(--border);}
@@ -956,10 +956,8 @@
     /* A driver's own pages (eee_driver.js): cards, one column, phone first */
     #dvPane {max-width:720px;}
     .dv-nav {display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px;}
-    .dv-nav .mis-chip.on {color:#fff;background:var(--accent);border-color:var(--accent);}
     /* User Rights: one user type at a time, with how many are in each (urDraw) */
     .ur-chips {display:flex;gap:6px;flex-wrap:wrap;padding:0 16px 8px;}
-    .ur-chips .mis-chip.on {color:#fff;background:var(--accent);border-color:var(--accent);}
     .ur-chips .mis-chip b {font-weight:700;margin-left:4px;}
     .ur-search {padding:0 16px 12px;}
     .ur-search input {width:100%;max-width:320px;}
@@ -1069,7 +1067,6 @@
     #pane-eee-fleet .hr-bar {display:flex;align-items:end;gap:14px;flex-wrap:wrap;}
     #pane-eee-fleet .hr-bar label {display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted);}
     #pane-eee-fleet .hr-bar input[type="date"] {width:165px;}
-    #pane-eee-fleet .hr-chips .mis-chip.on {color:#fff;background:var(--accent);border-color:var(--accent);}
     #pane-eee-fleet .hr-chips .mis-chip b {font-weight:700;margin-left:4px;}
     #pane-eee-fleet .hr-tools input[type="search"] {width:260px;max-width:100%;}
     #pane-eee-fleet .leaflet-container {font:inherit;}
@@ -1283,7 +1280,6 @@
     .at-fixcard > .meta {margin-top:8px;margin-bottom:0;}
     .at-fixcard > .at-fixwrap {margin-bottom:16px;}
     @media(prefers-reduced-motion:reduce) {.at-fixarrow {transition:none;}}
-    .at-fixcard .mis-chip.on {border-color:var(--accent);background:var(--accent-soft);color:var(--accent-2);}
     .at-fixwrap {max-height:290px;margin-top:10px;overflow:auto;border:1px solid var(--border);border-radius:10px;}
     .at-fixwrap td {font-size:13px;}
     .at-when {white-space:nowrap;}
@@ -1400,7 +1396,6 @@
     #drPicks > button {grid-column:2;justify-self:start;}
     @media (max-width:720px) {#drPicks {grid-template-columns:minmax(0,1fr);} #drPicks > button {grid-column:1;}}
     .dy-label {font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);}
-    .dy-filters .mis-chip.on, #pane-eee-day .hr-chips .mis-chip.on {background:var(--accent);border-color:var(--accent);color:#fff;}
     .dy-grid {display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;margin-bottom:14px;}
     @media (max-width:1000px) {.dy-grid {grid-template-columns:minmax(0,1fr);}}
     .dy-panel {padding:16px 18px;}
@@ -1781,11 +1776,13 @@
           </div>
           <button class="btn secondary" id="misGet" onclick="misApplyDates()">Get data</button>
           <span class="mis-range" id="misRange"></span>
-          <button class="mis-chip" onclick="misPreset('yesterday')">Yesterday</button>
-          <button class="mis-chip" onclick="misPreset('today')">Today</button>
-          <button class="mis-chip" onclick="misPreset('tomorrow')">Tomorrow</button>
-          <button class="mis-chip" onclick="misPreset('month')">This month</button>
-          <button class="mis-chip" onclick="misPreset('lastMonth')">Last month</button>
+          <span class="mis-presets" id="misPresets">
+          <button type="button" class="mis-chip" data-key="yesterday" onclick="misPreset('yesterday')">Yesterday</button>
+          <button type="button" class="mis-chip" data-key="today" onclick="misPreset('today')">Today</button>
+          <button type="button" class="mis-chip" data-key="tomorrow" onclick="misPreset('tomorrow')">Tomorrow</button>
+          <button type="button" class="mis-chip" data-key="month" onclick="misPreset('month')">This month</button>
+          <button type="button" class="mis-chip" data-key="lastMonth" onclick="misPreset('lastMonth')">Last month</button>
+          </span>
         </div>
         <div class="mis-tabrow">
           <div class="mis-tabs" id="misViews" role="tablist" aria-label="Trips to show"></div>
@@ -2086,7 +2083,7 @@
             <span class="pg-sub" id="dySub">Pick a day and press Get data.</span>
           </div>
           <div class="pg-acts">
-            <label class="dy-day">Day<input type="date" id="dyDate" /></label>
+            <label class="dy-day">Day<input type="date" id="dyDate" onchange="dyMarkDays()" /></label>
             <button class="btn" id="dyGet" onclick="dyLoad()">Get data</button>
             <button type="button" class="pg-ic" onclick="pgHelp('dyHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
             <div class="pg-menu" id="dyMenu">
@@ -2102,9 +2099,9 @@
         <div id="dyMessage" role="alert"></div>
         <div class="pg-filters dy-days">
           <div class="pg-chips" role="group" aria-label="Quick days">
-            <button type="button" class="mis-chip" onclick="dyPickDay(-1)">Yesterday</button>
-            <button type="button" class="mis-chip" onclick="dyPickDay(0)">Today so far</button>
-            <button type="button" class="mis-chip" onclick="dyPickDay(-2)">Day before</button>
+            <button type="button" class="mis-chip" data-key="-1" onclick="dyPickDay(-1)">Yesterday</button>
+            <button type="button" class="mis-chip" data-key="0" onclick="dyPickDay(0)">Today so far</button>
+            <button type="button" class="mis-chip" data-key="-2" onclick="dyPickDay(-2)">Day before</button>
           </div>
         </div>
         <div class="pg-stats dy-cards" id="dyCards" role="status" aria-label="The day's figures"></div>

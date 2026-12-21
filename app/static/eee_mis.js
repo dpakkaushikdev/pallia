@@ -340,12 +340,16 @@ async function misLoadDash() {
 function misUseDates(from, to) {
   $("#misFrom").value = _mis.from = from;
   $("#misTo").value = _mis.to = to;
+  // The boxes the user reads are the text overlays (misWrapDate), which only a typed change kept in step:
+  // a chip or an arrow moved the hidden date and left yesterday's text on screen (found 21 Dec 2026).
+  misSyncDates($("#misFrom").closest(".mis-dates"), true);
 }
 function misSetRange(from, to) { misUseDates(from, to); misShowDates(); misRefilter(); }
 function misDatesPending() { return $("#misFrom").value !== _mis.from || $("#misTo").value !== _mis.to; }
 // Says which dates the table is showing, and lights up Get data when the boxes hold other dates.
 function misShowDates() {
   const pending = misDatesPending();
+  misMarkPresets();
   $("#misRange").textContent = (pending ? "Showing " : "") + misRangeLabel();
   $("#misGet").classList.toggle("secondary", !pending);
   $("#misGet").title = pending ? "The dates were changed. Press to get the trips of the new dates." : "Get the latest trips of these dates";
@@ -360,13 +364,22 @@ function misApplyDates() {
   else misSetRange(from, to);
   misSyncDates($("#misFrom").closest(".mis-dates"), true);
 }
+// The quick periods, each as [from, to] of today, so a chip and the dates it stands for are one thing.
+function misPresetRanges() {
+  const today = misIstToday(), monthStart = today.slice(0, 8) + "01", lastEnd = misShift(monthStart, -1);
+  return { yesterday: [misShift(today, -1), misShift(today, -1)], today: [today, today], tomorrow: [misShift(today, 1), misShift(today, 1)],
+           month: [monthStart, today], lastMonth: [lastEnd.slice(0, 8) + "01", lastEnd] };
+}
 function misPreset(name) {
-  const today = misIstToday(), monthStart = today.slice(0, 8) + "01";
-  if (name === "today") misSetRange(today, today);
-  if (name === "yesterday") misSetRange(misShift(today, -1), misShift(today, -1));
-  if (name === "tomorrow") misSetRange(misShift(today, 1), misShift(today, 1));
-  if (name === "month") misSetRange(monthStart, today);
-  if (name === "lastMonth") { const end = misShift(monthStart, -1); misSetRange(end.slice(0, 8) + "01", end); }
+  const range = misPresetRanges()[name];
+  if (range) misSetRange(range[0], range[1]);
+}
+// The chip whose range the boxes hold is lit (the user, 21 Dec 2026: "how user will know he has chosen the
+// yesterday filter"). From the boxes, so the arrows and a typed range light the right one too.
+function misMarkPresets() {
+  const from = $("#misFrom").value, to = $("#misTo").value;
+  const key = Object.entries(misPresetRanges()).find(([, range]) => range[0] === from && range[1] === to);
+  pgMarkChips("#misPresets", key ? key[0] : null);
 }
 // Step the whole range back or forward by its own length (one day when it is a single day).
 function misStep(direction) {

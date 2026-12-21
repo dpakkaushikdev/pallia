@@ -46,7 +46,14 @@ function dyShift(iso, days) { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDa
 // The quick chips: yesterday (the morning report), today so far, the day before.
 function dyPickDay(offset, load = true) {
   $("#dyDate").value = dyShift(hrToday(), offset);
+  dyMarkDays();
   if (load) dyLoad();
+}
+// The chip of the day in the box is lit; a day typed by hand that is none of them lights nothing.
+function dyMarkDays() {
+  const day = $("#dyDate").value, today = hrToday();
+  const offset = [-1, 0, -2].find(back => dyShift(today, back) === day);
+  pgMarkChips("#dyPane .dy-days .pg-chips", offset == null ? null : String(offset));
 }
 
 // Get data: the one request. Everything else on the page works on what it brings.

@@ -3,7 +3,7 @@
 // Uses $, api, authToken from index.html and hrEsc, hrMoney, hrToday, hrDayText from the salary script.
 
 const UE_API = "/api/eee-taxi/revenue";
-const _dr = { report: null, started: false, period: "month",
+const _dr = { report: null, started: false,
               clients: new Set(), models: new Set(), teams: new Set() };
 
 function ueLoader(pane) {   // the same waiting cab as the other pages, copied without its ids
@@ -54,18 +54,26 @@ function drPeriod(key, load = true) {
   const found = DR_PERIODS.find(one => one[0] === key);
   if (!found) return;
   const [from, to] = found[2]();
-  _dr.period = key;
   $("#drFrom").value = from;
   $("#drTo").value = to;
   drDays();
   if (load) drLoad();
 }
-function drDays() {
-  $("#drDays").innerHTML = DR_PERIODS.map(([key, label]) =>
-    `<button type="button" class="mis-chip${_dr.period === key ? " on" : ""}" onclick="drPeriod(this.dataset.k)" data-k="${key}">${hrEsc(label)}</button>`).join("");
+// The chip whose range the boxes hold is lit, as on the MIS and the Day report (pgMarkChips): from the boxes,
+// so a typed range that is this month lights This month, and one that is nothing lights nothing.
+function drActivePeriod() {
+  const from = $("#drFrom").value, to = $("#drTo").value;
+  const found = DR_PERIODS.find(([, , range]) => { const [a, b] = range(); return a === from && b === to; });
+  return found ? found[0] : "";
 }
-// A date typed by hand is nobody's fixed period until Get data says what it is.
-function drDatesTyped() { _dr.period = ""; drDays(); }
+function drDays() {
+  if (!$("#drDays").children.length) {
+    $("#drDays").innerHTML = DR_PERIODS.map(([key, label]) =>
+      `<button type="button" class="mis-chip" onclick="drPeriod(this.dataset.key)" data-key="${key}">${hrEsc(label)}</button>`).join("");
+  }
+  pgMarkChips("#drDays", drActivePeriod() || null);
+}
+function drDatesTyped() { drDays(); }
 
 function drSay(text) { $("#drMessage").textContent = text || ""; }
 
@@ -179,7 +187,7 @@ function drTotals(rows) {
 function drPeriodText() {
   const report = _dr.report;
   if (!report) return "";
-  const chip = DR_PERIODS.find(one => one[0] === _dr.period);
+  const chip = DR_PERIODS.find(one => one[0] === drActivePeriod());
   if (chip && ["today", "yesterday"].includes(chip[0])) return chip[1];
   if (report.from === report.to) return hrDayText(report.from);
   if (report.from === drMonthStart(report.from)

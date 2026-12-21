@@ -91,6 +91,18 @@ function pgChips(sel, items, activeKey, onPick) {
   pgOn(sel, ".mis-chip[data-key]");
 }
 
+// The quick-period chips a page draws in its markup (Yesterday, Today, This month ...): the one whose range the
+// date boxes hold is lit, the rest are not. Derived from the boxes by the page, never from the last click.
+function pgMarkChips(sel, key) {
+  const box = $(sel);
+  if (!box) return;
+  box.querySelectorAll(".mis-chip[data-key]").forEach(chip => {
+    const on = key != null && chip.dataset.key === String(key);
+    chip.classList.toggle("on", on);
+    chip.setAttribute("aria-pressed", String(on));
+  });
+}
+
 // ── One row, both widths ─────────────────────────────────────────────────────
 
 // A phone card. main/meta/side/sideNote/acts are HTML the caller built, normally the same cell() the table

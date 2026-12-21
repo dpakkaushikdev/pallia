@@ -316,3 +316,27 @@ def test_a_master_saves_a_row_at_once_with_no_edit_mode():
         assert f"{prefix}SaveRows(" in code, name
         assert f"function {prefix}StartEdit" not in code, name
         assert f"_{prefix}.editing" not in code, name
+
+
+# ── The quick-period chip you pressed is lit (21 Dec 2026) ───────────────────
+
+QUICK_CHIP_PAGES = (("eee_mis.js", "#misPresets"), ("eee_day.js", "#dyPane .dy-days .pg-chips"), ("eee_revenue.js", "#drDays"))
+
+
+def test_every_quick_period_row_lights_the_chip_the_boxes_hold():
+    """The user, on the MIS: "why yesterday isnt highlighted how user will know he has chosen the yesterday
+    filter it should be same at other places as well". One helper marks the chip whose range the date boxes
+    hold, on every page that has such a row."""
+    for name, container in QUICK_CHIP_PAGES:
+        assert f'pgMarkChips("{container}"' in _read(name), name
+    page = _read("index.html")
+    for key in ("yesterday", "today", "tomorrow", "month", "lastMonth"):
+        assert f'data-key="{key}" onclick="misPreset(' in page, key
+    for key in ("-1", "0", "-2"):
+        assert f'data-key="{key}" onclick="dyPickDay(' in page, key
+
+
+def test_a_lit_chip_has_one_rule_for_every_page():
+    page = _read("index.html")
+    rules = re.findall(r"^\s*([^{\n]*\.mis-chip\.on[^{\n]*)\{", page, re.M)
+    assert rules == [".mis-chip.on, .mis-chip.on:hover "], rules
