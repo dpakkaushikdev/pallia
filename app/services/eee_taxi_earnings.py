@@ -13,7 +13,6 @@ from itertools import islice
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-from openpyxl import load_workbook
 
 from app.services.eee_taxi_challans import Masters, _digits, _squash
 from app.services.eee_taxi_mis import id_key
@@ -94,6 +93,7 @@ def uber_range(filename: str) -> tuple[date, date] | None:
 
 def _file_rows(content: bytes, filename: str) -> list[dict]:
     """The file's rows as heading -> cell, from Uber's .csv or the same sheet saved as .xlsx."""
+    from openpyxl import load_workbook
     if filename.lower().endswith(".xlsx"):
         book = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
         try:   # only as many rows and columns as Uber's file can have are read, whatever the sheet claims to hold

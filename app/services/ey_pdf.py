@@ -3,10 +3,6 @@ from pathlib import Path
 import re
 from xml.sax.saxutils import escape
 
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.units import mm
-from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from app.services.amount_words import amount_in_words
 from app.services.invoice_spacing import space_before_total
@@ -27,12 +23,17 @@ def vehicle_model_from_cost_centre(vehicle_no, cost_centre):
 def generate_ey_pdf(row, invoice_no, invoice_date, description, output_path: Path, client_master=None,
                     vehicle_model=""):
     """Description contains the actual fare calculation, shared with Tally."""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
     buyer = lookup_ey_client(row.client_gstin, client_master)
     local = ey_is_local(row.client_gstin)
     cgst, sgst, igst = ey_tax(row.tax_base + row.parking, local)
     total = row.tax_base + row.parking + cgst + sgst + igst
     styles = _styles()
     def p(value, style="xs"):
+        from reportlab.platypus import Paragraph
         return Paragraph(escape(str(value)).replace("\n", "<br/>"), styles[style])
     def d(value):
         return value.strftime("%d-%b-%y")

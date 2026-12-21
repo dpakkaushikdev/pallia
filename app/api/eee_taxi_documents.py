@@ -8,7 +8,6 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
-from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
@@ -252,6 +251,7 @@ def read_entry(entry_id: str, _: User = Depends(eee_user), db: Session = Depends
 
 
 def validate_file(data):
+    from PIL import Image, UnidentifiedImageError
     if data.startswith(b"%PDF-"):
         from pypdf import PdfReader
         try:

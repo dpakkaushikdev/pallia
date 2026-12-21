@@ -8,15 +8,19 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+from typing import TYPE_CHECKING
+
 from loguru import logger
-from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.pdfbase import pdfmetrics
-from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+# reportlab's units and page sizes are free to import; its styles, colours, fonts and platypus are not, and
+# they cost every request on Vercel whether or not it makes a PDF, so they are loaded when one is made
+# (21 Dec 2026). Annotations are strings here, so the names only have to exist for a type checker.
+if TYPE_CHECKING:
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.platypus import Paragraph
 
 from app.services.amount_words import amount_in_words
 from app.services.eee_taxi_clients import ClientRecord
@@ -42,18 +46,29 @@ LOGO_COL_W = 26*mm   # logo column; company address sits to its right
 
 _FONT_NORMAL = "Helvetica"
 _FONT_BOLD   = "Helvetica-Bold"
-try:
-    pdfmetrics.registerFont(TTFont("Arial",      r"C:\Windows\Fonts\arial.ttf"))
-    pdfmetrics.registerFont(TTFont("Arial-Bold", r"C:\Windows\Fonts\arialbd.ttf"))
-    _FONT_NORMAL = "Arial"
-    _FONT_BOLD   = "Arial-Bold"
-except Exception:
-    pass
-
 # Helvetica (the fallback on Linux/Vercel, which has no Windows fonts) has no
 # rupee sign and prints a box, so the sign always comes from a bundled font.
 _FONT_RUPEE = "DejaVuSans-Bold"
-pdfmetrics.registerFont(TTFont(_FONT_RUPEE, str(Path(__file__).parent.parent / "static" / "assets" / "fonts" / "DejaVuSans-Bold.ttf")))
+_FONTS_READY = False
+
+
+def _ensure_fonts() -> None:
+    """Register the fonts once, the first time a PDF is drawn. It used to run while the module loaded, which
+    read two font files and pulled reportlab in on every request, PDF or not."""
+    global _FONT_NORMAL, _FONT_BOLD, _FONTS_READY
+    if _FONTS_READY:
+        return
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    try:
+        pdfmetrics.registerFont(TTFont("Arial",      r"C:\Windows\Fonts\arial.ttf"))
+        pdfmetrics.registerFont(TTFont("Arial-Bold", r"C:\Windows\Fonts\arialbd.ttf"))
+        _FONT_NORMAL = "Arial"
+        _FONT_BOLD   = "Arial-Bold"
+    except Exception:
+        pass
+    pdfmetrics.registerFont(TTFont(_FONT_RUPEE, str(Path(__file__).parent.parent / "static" / "assets" / "fonts" / "DejaVuSans-Bold.ttf")))
+    _FONTS_READY = True
 
 
 @dataclass
@@ -112,6 +127,8 @@ def _amt(v: Decimal) -> str:
 
 
 def _styles() -> dict[str, ParagraphStyle]:
+    from reportlab.lib.styles import ParagraphStyle
+    _ensure_fonts()
     def ps(name, font=None, size=7.5, align=TA_LEFT, bold=False, leading=10):
         fn = _FONT_BOLD if bold else (font if font is not None else _FONT_NORMAL)
         return ParagraphStyle(name, fontName=fn, fontSize=size, alignment=align, leading=leading)
@@ -131,12 +148,17 @@ def _styles() -> dict[str, ParagraphStyle]:
 
 
 def _p(text: str, style: ParagraphStyle) -> Paragraph:
+    from reportlab.platypus import Paragraph
     return Paragraph(text, style)
 
 
 def generate_eee_taxi_invoice_pdf(
     ctx: InvoiceContext, output_path: Path
 ) -> tuple[Path, None]:
+    from reportlab.lib import colors
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.platypus import Image, SimpleDocTemplate, Spacer, Table, TableStyle
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     PAGE_W, _ = A4

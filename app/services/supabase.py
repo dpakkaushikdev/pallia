@@ -3,7 +3,6 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-import httpx
 from loguru import logger
 
 from app.config import settings
@@ -26,6 +25,7 @@ def _table_url() -> str:
 
 
 def _post_event(url: str, headers: dict[str, str], payload: dict[str, Any]) -> None:
+    import httpx
     try:
         response = httpx.post(url, headers=headers, json=payload, timeout=10.0)
         response.raise_for_status()

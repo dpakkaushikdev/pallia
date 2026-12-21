@@ -19,7 +19,6 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
 
-from openpyxl import load_workbook
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -77,6 +76,7 @@ def vehicle_no_from_cost_centre(name: str) -> Optional[str]:
 # ── Tally Excel import ────────────────────────────────────────────────────────
 
 def _first_column(data: bytes) -> list[str]:
+    from openpyxl import load_workbook
     try:
         wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     except Exception as exc:  # openpyxl raises several unrelated types for a bad file

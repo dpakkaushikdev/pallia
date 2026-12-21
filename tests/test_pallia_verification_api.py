@@ -72,7 +72,6 @@ def test_pallia_vehicle_master_keeps_csv_details_and_legacy_strings(monkeypatch)
 
 
 def test_surepass_verification_logs_each_vehicle_by_user_and_returns_csv(monkeypatch):
-    import app.api.pallia_verification as verification
 
     class FakeResponse:
         status_code = 200
@@ -98,7 +97,7 @@ def test_surepass_verification_logs_each_vehicle_by_user_and_returns_csv(monkeyp
             assert json["enrich"] is False
             return FakeResponse()
 
-    monkeypatch.setattr(verification.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr("httpx.AsyncClient", FakeClient)
     monkeypatch.setattr(settings, "auth_token_surepass", "test-token")
     with TestClient(app) as client:
         with SessionLocal() as db:
@@ -132,7 +131,6 @@ def test_surepass_verification_logs_each_vehicle_by_user_and_returns_csv(monkeyp
 def test_surepass_batch_keeps_successes_and_failure_rows_in_csv(monkeypatch):
     import csv
     import io
-    import app.api.pallia_verification as verification
 
     class FakeResponse:
         status_code = 200
@@ -166,7 +164,7 @@ def test_surepass_batch_keeps_successes_and_failure_rows_in_csv(monkeypatch):
                 return FakeResponse({"success": False, "message": "Registration not found"})
             return FakeResponse({"success": True, "data": {"registration_number": json["id_number"]}})
 
-    monkeypatch.setattr(verification.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr("httpx.AsyncClient", FakeClient)
     monkeypatch.setattr(settings, "auth_token_surepass", "test-token")
     vehicles = [f"NL01AA100{number}" for number in range(1, 5)]
     extra_vehicles = ["NL01AA1005", "NL01AA1006"]
@@ -210,7 +208,6 @@ def test_surepass_batch_keeps_successes_and_failure_rows_in_csv(monkeypatch):
 def test_surepass_bank_verification_derives_ifsc_details_and_keeps_csv_rows(monkeypatch):
     import csv
     import io
-    import app.api.pallia_verification as verification
 
     class FakeResponse:
         def __init__(self, payload, status=200):
@@ -241,7 +238,7 @@ def test_surepass_bank_verification_derives_ifsc_details_and_keeps_csv_rows(monk
                                            "ifsc_details": {"bank": "C Bank"}},
                                  "success": True, "message": None})
 
-    monkeypatch.setattr(verification.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr("httpx.AsyncClient", FakeClient)
     monkeypatch.setattr(settings, "auth_token_surepass", "test-token")
     accounts = [
         {"id_number": "219101000000000", "ifsc": "barb0damoha"},
@@ -276,7 +273,6 @@ def test_surepass_bank_verification_derives_ifsc_details_and_keeps_csv_rows(monk
 def test_surepass_company_and_gstin_endpoints_return_per_input_csv_and_log_calls(monkeypatch):
     import csv
     import io
-    import app.api.pallia_verification as verification
 
     class FakeResponse:
         def __init__(self, payload, status=200):
@@ -310,7 +306,7 @@ def test_surepass_company_and_gstin_endpoints_return_per_input_csv_and_log_calls
                             "filing_frequency": True, "split_address": False}
             return FakeResponse({"success": True, "data": {"gstin": json["id_number"], "business_name": "MINDA"}})
 
-    monkeypatch.setattr(verification.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr("httpx.AsyncClient", FakeClient)
     monkeypatch.setattr(settings, "auth_token_surepass", "test-token")
     with TestClient(app) as client:
         with SessionLocal() as db:

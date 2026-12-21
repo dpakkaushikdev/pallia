@@ -3,14 +3,11 @@ from __future__ import annotations
 
 import io
 
-from openpyxl import Workbook
-from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.utils import get_column_letter
 
 from app.services.eee_taxi_mis_query import ist_today
 from app.services.eee_taxi_vehicles import CSV_FIELDS
 
-HEADER_FILL = PatternFill("solid", fgColor="FFE600")
+_HEADER_FILL = None
 MIN_WIDTH, MAX_WIDTH = 10, 45
 TEXT_FORMAT = "@"
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -39,13 +36,16 @@ def download_name(master: str) -> str:
 
 def build_master_workbook(title: str, columns: list[tuple[str, str]], rows: list[dict]) -> bytes:
     """Every value is written as text: a mobile keeps its leading zero and nothing runs as a formula."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font
+    from openpyxl.utils import get_column_letter
     workbook = Workbook()
     sheet = workbook.active
     sheet.title = title
     sheet.append([header for _, header in columns])
     for cell in sheet[1]:
         cell.font = Font(name="Arial", size=10, bold=True)
-        cell.fill = HEADER_FILL
+        cell.fill = header_fill()
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     for row_number, row in enumerate(rows, 2):
         for column_number, (key, _) in enumerate(columns, 1):
@@ -63,3 +63,14 @@ def build_master_workbook(title: str, columns: list[tuple[str, str]], rows: list
     out = io.BytesIO()
     workbook.save(out)
     return out.getvalue()
+
+
+def header_fill():
+    """The yellow of a heading row, made the first time a sheet is written. openpyxl costs half a second to
+    import and most requests never write a sheet, so it is not loaded until one does (21 Dec 2026)."""
+    from openpyxl.styles import PatternFill
+    global _HEADER_FILL
+    if _HEADER_FILL is None:
+        from openpyxl.styles import PatternFill
+        _HEADER_FILL = PatternFill("solid", fgColor="FFE600")
+    return _HEADER_FILL

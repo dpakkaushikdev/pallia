@@ -6,9 +6,6 @@ import re
 from datetime import date, datetime, time
 from decimal import Decimal
 
-from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.utils import get_column_letter
 from app.services.eee_taxi_mis import DATE_KEYS, MIS_COLUMNS, NUMBER_KEYS, TIME_KEYS, MisTrip, parse_trip
 from app.services.eee_taxi_mis_zones import guess_zone
 
@@ -22,7 +19,7 @@ SHEET_HEADERS = {
     "extra_time_charges": "Time Extra/\nTime Charges", "night_charge": "Night Charge \n11pm to 5am",
     "cash_to_receive": "Cash to \nbe Collected", "b2c_payment_status": "B2C payment Status ",
 }
-HEADER_FILL = PatternFill("solid", fgColor="FFE600")
+_HEADER_FILL = None
 MMT_DURATION = re.compile(r"^\s*(?:(\d+)\s*Hrs?)?\s*(?:(\d+)\s*Min)?\s*$", re.IGNORECASE)
 MINUTES_PER_HOUR = 60
 MMT_EXTRA_HOURS = 1   # the user, 8 Dec 2026: the minutes are rounded up to the hour, plus one hour
@@ -89,6 +86,7 @@ def mmt_row_to_trip(raw: dict[str, str], dispatcher: str) -> dict[str, str]:
 
 def parse_mmt_export(data: bytes, dispatcher: str) -> tuple[list[MisTrip], list[str]]:
     """Valid trips plus one message per row that could not be read."""
+    from openpyxl import load_workbook
     try:
         workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     except Exception as exc:
@@ -134,13 +132,16 @@ def _cell_value(key: str, value: str):
 
 def build_mis_workbook(trips: list[dict]) -> bytes:
     """Same columns, header text and header style as the team's month sheets."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font
+    from openpyxl.utils import get_column_letter
     workbook = Workbook()
     sheet = workbook.active
     sheet.title = "Sheet1"
     sheet.append([SHEET_HEADERS.get(key, header) for key, header in MIS_COLUMNS])
     for cell in sheet[1]:
         cell.font = Font(name="Arial", size=10, bold=True)
-        cell.fill = HEADER_FILL
+        cell.fill = header_fill()
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     for trip in trips:
         sheet.append([_cell_value(key, trip.get(key, "")) for key, _ in MIS_COLUMNS])
@@ -156,3 +157,14 @@ def build_mis_workbook(trips: list[dict]) -> bytes:
     out = io.BytesIO()
     workbook.save(out)
     return out.getvalue()
+
+
+def header_fill():
+    """The yellow of a heading row, made the first time a sheet is written. openpyxl costs half a second to
+    import and most requests never write a sheet, so it is not loaded until one does (21 Dec 2026)."""
+    from openpyxl.styles import PatternFill
+    global _HEADER_FILL
+    if _HEADER_FILL is None:
+        from openpyxl.styles import PatternFill
+        _HEADER_FILL = PatternFill("solid", fgColor="FFE600")
+    return _HEADER_FILL

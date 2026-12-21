@@ -52,9 +52,6 @@ import re
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
-from openpyxl import Workbook
-from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.utils import get_column_letter
 
 from app.services.eee_taxi_drivers import PART_TIME_SHARE_DEFAULT, DriverRow
 from app.services.eee_taxi_mis import id_key
@@ -596,6 +593,9 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
 
 def salary_workbook(sheet: dict) -> bytes:
     """The sheet as Excel: amounts and days are numbers, so HR can add and filter them."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
     book = Workbook()
     page = book.active
     page.title = "Salary"

@@ -13,8 +13,13 @@ from tests.test_eee_taxi_tally_api import HEADER, RENTAL
 @pytest.mark.parametrize("font,bold", [("Arial", "Arial-Bold"), ("Helvetica", "Helvetica-Bold")])
 @pytest.mark.parametrize("route", ["DEL-GUR-4126-M9IB", "DEL-GUR-4126-M9IB-LONGER"])
 def test_pwc_header_identifiers_and_reference_date(tmp_path, monkeypatch, font, bold, route):
-    if font not in eee_taxi_pdf.pdfmetrics.getRegisteredFontNames():
+    # The fonts register themselves on the first PDF (21 Dec 2026), so they are registered here and then
+    # marked done, which keeps the pair this test asked for.
+    from reportlab.pdfbase import pdfmetrics
+    eee_taxi_pdf._ensure_fonts()
+    if font not in pdfmetrics.getRegisteredFontNames():
         pytest.skip("Font unavailable")
+    monkeypatch.setattr(eee_taxi_pdf, "_FONTS_READY", True)
     monkeypatch.setattr(eee_taxi_pdf, "_FONT_NORMAL", font)
     monkeypatch.setattr(eee_taxi_pdf, "_FONT_BOLD", bold)
     _, [row] = parse_eee_taxi_csv((HEADER + RENTAL.replace("GGN-0QRT", route)).encode(), DEFAULT_RATE_CARD)

@@ -22,7 +22,7 @@ def test_record_api_event_returns_before_slow_post_finishes(monkeypatch):
 
         return _Resp()
 
-    monkeypatch.setattr(supabase.httpx, "post", slow_post)
+    monkeypatch.setattr("httpx.post", slow_post)
 
     start = time.perf_counter()
     supabase.record_api_event({"path": "/x", "method": "GET", "status_code": 200, "user_id": None})
@@ -41,7 +41,7 @@ def test_record_api_event_noop_when_not_configured(monkeypatch):
     def fail_post(*args, **kwargs):
         raise AssertionError("should not post")
 
-    monkeypatch.setattr(supabase.httpx, "post", fail_post)
+    monkeypatch.setattr("httpx.post", fail_post)
     supabase.record_api_event({"path": "/x"})
 
 
@@ -55,5 +55,5 @@ def test_record_api_event_noop_when_app_writes_to_supabase_db_directly(monkeypat
     def fail_post(*args, **kwargs):
         raise AssertionError("should not post")
 
-    monkeypatch.setattr(supabase.httpx, "post", fail_post)
+    monkeypatch.setattr("httpx.post", fail_post)
     supabase.record_api_event({"path": "/x"})

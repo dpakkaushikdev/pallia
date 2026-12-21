@@ -6,7 +6,6 @@ import io
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
-from openpyxl import load_workbook
 
 
 def trip_upload_as_csv(contents: bytes, filename: str | None) -> bytes:
@@ -15,6 +14,7 @@ def trip_upload_as_csv(contents: bytes, filename: str | None) -> bytes:
     For workbooks, the active (first selected) sheet is converted. The billing
     parser and all downstream calculations continue to receive ordinary CSV.
     """
+    from openpyxl import load_workbook
     suffix = Path(filename or "").suffix.lower()
     if suffix == ".csv":
         return contents

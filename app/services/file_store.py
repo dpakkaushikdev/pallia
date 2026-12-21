@@ -11,10 +11,14 @@ in the database column as before.
 from __future__ import annotations
 
 import time
+from typing import TYPE_CHECKING
 from urllib.parse import quote
 
-import httpx
 from loguru import logger
+
+# httpx costs a quarter of a second to import and most requests never touch a file (21 Dec 2026).
+if TYPE_CHECKING:
+    import httpx
 
 from app.config import settings
 
@@ -34,6 +38,7 @@ def enabled() -> bool:
 
 
 def _http() -> httpx.Client:
+    import httpx
     global _client
     if _client is None:
         _client = httpx.Client(timeout=TIMEOUT_SECONDS)
@@ -53,6 +58,7 @@ def _object_url(key: str) -> str:
 
 
 def _send(method: str, url: str, **kwargs) -> httpx.Response:
+    import httpx
     """One request, retried on a network error or a 5xx answer."""
     for attempt in range(1, ATTEMPTS + 1):
         try:

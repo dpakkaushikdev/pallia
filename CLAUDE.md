@@ -118,7 +118,23 @@ git -c credential.helper= -c "http.https://github.com/.extraheader=Authorization
 
 **Supabase.** When `SUPABASE_DB_URL` is set it replaces `DATABASE_URL` (`app/config.py::sqlalchemy_database_url`). So `run.py` on this PC uses that Supabase database, not `data/app.db`. **The `.env` value is the LIVE database** (checked 19 Dec 2026: a read through it gave the day's own MIS trips, 53,483 rows, and today's cash collections). The caution that stood here from 5 Oct 2026 — that `.env` reached a different, staler database than Vercel — was true then and is **false now**; do not rely on it to assume a local run is harmless. **Anything you write from this PC lands on live, and so does a startup, which runs the `ALTER TABLE` checks.** For a read-only check use the app's engine (`from app.database import engine`), with `PYTHONPATH` set to the project when the script is in the scratchpad; each probe on its own connection, since a failed statement aborts the transaction. For anything else, see **Run it locally** for the throwaway-database prefix. There is no Alembic: new columns are added by the `ALTER TABLE` checks in `app/database.py`, which run at startup. Every new model column needs one there, or Postgres will be missing it. `tests/conftest.py` blanks the Supabase keys so tests never touch production. Keep it that way. `scripts/migrate_sqlite_to_supabase.py` copies an old SQLite DB into Supabase. Ask before writing or deleting production rows.
 
-**Vercel.** The app runs there as a serverless FastAPI function. Two consequences: no background threads (the browser drives generation one invoice per request), and the disk is per-instance and temporary. That is why uploaded CSVs and rate snapshots are stored in the database, and invoice PDFs and uploaded documents in Supabase Storage (see **File storage** below). Runtime secrets (`SUPABASE_DB_URL`, `AUTH_JWT_SECRET`, ...) are set in the Vercel project settings, not read from this `.env`. The project is Git-linked to `dpakkaushikdev/pallia` with production branch `main`, so every push to `pallia/main` deploys. The Vercel CLI isn't installed; use the REST API (or `npx vercel ... --token "$VT"`):
+**Vercel.** The app runs there as a serverless FastAPI function. Two consequences: no background threads (the browser drives generation one invoice per request), and the disk is per-instance and temporary.
+
+**Vercel bills CPU, and a cold start is where it goes (21 Dec 2026).** The free Hobby plan includes 4 hours of
+Fluid Active CPU a month; it ran out and Vercel gave 24 hours' notice before pausing the account, so the team
+moved to **Pro, $20 a month**. Measured that day: an ordinary request costs **5 to 20 ms of CPU**, while
+**importing the app cost 2.81 s** -- one cold start was worth 150 to 500 requests, and roughly 5,000 cold starts
+would eat the whole free allowance on imports alone. The cause was libraries imported at the top of modules the
+routers pull in: **openpyxl 0.48 s, pypdf 0.28 s, httpx 0.25 s, reportlab 0.39 s and PIL 0.08 s**, loaded on
+every request whether or not it wrote a sheet or drew a PDF. They are now imported **inside the functions that
+use them** and the cold start is **1.53 s, a 46% cut** (the test suite got a third faster too).
+**The rule, guarded by `tests/test_cold_start.py`:** `import app.main` must not load openpyxl, reportlab, PIL,
+httpx or pypdf. If a new feature needs one, import it in the function. Two things that bit while doing this and
+will bite again: a name used in a **default argument** (`top_margin=10 * mm`) or in **module-level code** (a
+`PatternFill` constant, a font registration) is evaluated at import, so it has to stay at the top or be made
+lazy by hand; and a test that patched `module.httpx` has to patch `httpx` itself once the import moves.
+`reportlab.lib.units` and `pagesizes` are free and stay at the top; `styles`, `colors`, `pdfbase` and
+`platypus` are the costly ones, and platypus drags PIL in behind it. That is why uploaded CSVs and rate snapshots are stored in the database, and invoice PDFs and uploaded documents in Supabase Storage (see **File storage** below). Runtime secrets (`SUPABASE_DB_URL`, `AUTH_JWT_SECRET`, ...) are set in the Vercel project settings, not read from this `.env`. The project is Git-linked to `dpakkaushikdev/pallia` with production branch `main`, so every push to `pallia/main` deploys. The Vercel CLI isn't installed; use the REST API (or `npx vercel ... --token "$VT"`):
 
 ```bash
 VT=$(envget VERCEL_TOKEN)   # envget from the GitHub block above

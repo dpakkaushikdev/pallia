@@ -25,8 +25,6 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, time
 from difflib import SequenceMatcher
 
-from openpyxl import load_workbook
-from openpyxl.utils.exceptions import InvalidFileException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy.orm import Session
 
@@ -353,6 +351,8 @@ def _from_sheet(raw: dict) -> tuple[dict, str]:
 
 def read_workbook(content: bytes) -> tuple[list[tuple[ChallanIn, str]], list[str]]:
     """Every challan row of an Excel list, with the driver's phone, and the rows that could not be read."""
+    from openpyxl import load_workbook
+    from openpyxl.utils.exceptions import InvalidFileException
     try:
         book = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     except (InvalidFileException, zipfile.BadZipFile, KeyError, OSError, ValueError) as exc:

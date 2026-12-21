@@ -11,7 +11,6 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, field_validator
@@ -318,6 +317,7 @@ def _flatten(value, prefix=""):
 
 @router.post("/vehicle-verification")
 async def verify_vehicles(body: VerifyVehiclesIn, user: User = Depends(verification_user), db: Session = Depends(get_db)):
+    import httpx
     if not settings.auth_token_surepass.strip():
         raise HTTPException(503, "Surepass is not configured. Set AUTH_TOKEN_SUREPASS in the server environment.")
     allowed = {v["registration_no"] for v in _master(db)}
@@ -329,6 +329,7 @@ async def verify_vehicles(body: VerifyVehiclesIn, user: User = Depends(verificat
     semaphore = asyncio.Semaphore(8)
 
     async def verify_one(client, vehicle):
+        import httpx
         row = {"vehicle_number": vehicle, "http_status": "", "success": "", "message": "", "error": ""}
         started = time.monotonic()
         event = {"api_name": "surepass", "model": "rc-v2", "success": False,
@@ -403,6 +404,7 @@ async def verify_vehicles(body: VerifyVehiclesIn, user: User = Depends(verificat
 
 @router.post("/bank-verification")
 async def verify_bank_accounts(body: VerifyBankAccountsIn, user: User = Depends(verification_user), db: Session = Depends(get_db)):
+    import httpx
     if not settings.auth_token_surepass.strip():
         raise HTTPException(503, "Surepass is not configured. Set AUTH_TOKEN_SUREPASS in the server environment.")
 
@@ -410,6 +412,7 @@ async def verify_bank_accounts(body: VerifyBankAccountsIn, user: User = Depends(
     semaphore = asyncio.Semaphore(8)
 
     async def verify_one(client, account: BankAccountIn):
+        import httpx
         id_number = account.id_number.strip()
         ifsc = account.ifsc.strip().upper()
         include_ifsc_details = bool(ifsc)
@@ -495,6 +498,7 @@ async def verify_bank_accounts(body: VerifyBankAccountsIn, user: User = Depends(
 async def _surepass_structured_csv(items, *, endpoint: str, model: str, filename: str,
                                    user: User, db: Session, include_gstin_options: bool = False):
     """Run one Surepass request per input while retaining a CSV row for every input."""
+    import httpx
     if not settings.auth_token_surepass.strip():
         raise HTTPException(503, "Surepass is not configured. Set AUTH_TOKEN_SUREPASS in the server environment.")
 
@@ -503,6 +507,7 @@ async def _surepass_structured_csv(items, *, endpoint: str, model: str, filename
     option_names = ("financial_year", "filing_status", "hsn_info", "filing_frequency", "split_address")
 
     async def verify_one(client, item):
+        import httpx
         values = item.model_dump()
         id_number = values["id_number"].strip().upper()
         row = {key: values[key] for key in option_names if include_gstin_options}

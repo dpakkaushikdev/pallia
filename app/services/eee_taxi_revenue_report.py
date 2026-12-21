@@ -10,9 +10,6 @@ import io
 from collections import defaultdict
 from datetime import date
 
-from openpyxl import Workbook
-from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.utils import get_column_letter
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiMisTrip as Trip
@@ -234,6 +231,9 @@ def revenue_report(db: Session, start: date, end: date, masters: Masters, client
 
 def revenue_workbook(report: dict) -> bytes:
     """The report as Excel, in the workbook's columns: one sheet named like the workbook's ('Nov-26')."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
     start, finish = date.fromisoformat(report["from"]), date.fromisoformat(report["to"])
     book = Workbook()
     page = book.active
