@@ -434,7 +434,7 @@ def days_off_road(card: JobCard, now: datetime | None = None) -> float:
     return round(max(0.0, (end - card.opened_at).total_seconds() / 86400), 1)
 
 
-def job_response(card: JobCard, lines: list[Line] | None = None, files: list[File] | None = None) -> dict:
+def job_response(card: JobCard, lines: list[Line] | None = None, files: list[File] | None = None, spares: dict | None = None) -> dict:
     return {"id": card.id, "number": card.number, "vehicle_no": card.vehicle_no, "driver_id": card.driver_id, "driver_name": card.driver_name,
             "category": card.category, "complaint": card.complaint, "odometer": card.odometer, "type": card.type,
             "workshop_id": card.workshop_id, "workshop_name": card.workshop_name, "status": card.status,
@@ -445,6 +445,8 @@ def job_response(card: JobCard, lines: list[Line] | None = None, files: list[Fil
             "bill_amount": float(card.bill_amount or 0), "bill_gst": card.bill_gst, "bill_standing": card.bill_standing,
             "has_bill_copy": bool(card.proof_key or card.proof_name), "cost_total": float(card.cost_total or 0),
             "request_id": card.request_id, "created_by": card.created_by, "updated_by": card.updated_by, "updated_at": _iso(card.updated_at),
+            "spares_total": round((spares or {}).get("total", 0.0), 2), "spares": (spares or {}).get("lines", []),
+            "total_cost": round(float(card.cost_total or 0) + (spares or {}).get("total", 0.0), 2),
             "lines": [line_response(one) for one in (lines or [])], "photos": [file_response(one) for one in (files or [])]}
 
 
@@ -473,9 +475,11 @@ def page(db: Session, start: date, end: date) -> dict:
     job_files: dict[str, list[File]] = {}
     for row in db.query(File).filter(File.job_card_id.in_([card.id for card in cards])).order_by(File.created_at).all() if cards else []:
         job_files.setdefault(row.job_card_id, []).append(row)
+    from app.services.eee_taxi_spares import spares_of_cards
+    drawn = spares_of_cards(db, [card.id for card in cards])
     return {"from": start.isoformat(), "to": end.isoformat(),
             "requests": [request_response(row, request_files.get(row.id)) for row in requests],
-            "jobs": [job_response(card, lines.get(card.id), job_files.get(card.id)) for card in cards],
+            "jobs": [job_response(card, lines.get(card.id), job_files.get(card.id), drawn.get(card.id)) for card in cards],
             "workshops": [workshop_response(row) for row in workshops(db)], "categories": categories(db),
             "statuses": [[key, STATUS_LABELS[key]] for key in JOB_STATUSES], "types": list(TYPES)}
 

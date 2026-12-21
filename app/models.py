@@ -1295,3 +1295,57 @@ class EeeTaxiMaintFile(Base):
     proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class EeeTaxiSpareItem(Base):
+    """A spare part or workshop consumable the stores hold (EEE-Taxi -> Maintenance -> Spares, 21 Dec 2026).
+    Its own master, apart from the driver's kit: a part has a unit, a part number and a kind of its own, and it
+    is consumed by a repair rather than given to a person."""
+    __tablename__ = "eee_taxi_spare_items"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    category: Mapped[str] = mapped_column(String(40), default="Part")
+    unit: Mapped[str] = mapped_column(String(20), default="piece")
+    part_no: Mapped[str] = mapped_column(String(60), default="")
+    low_stock: Mapped[int] = mapped_column(Integer, default=0)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class EeeTaxiSpareDoc(Base):
+    """A movement of the spares stock: the ``opening`` count (one row, an admin's), a purchase ``bill`` (stock in,
+    with its copy) or an ``issue`` (stock out) **against a job card**, which is what ties a part to the cab and
+    the repair that used it."""
+    __tablename__ = "eee_taxi_spare_docs"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    kind: Mapped[str] = mapped_column(String(10), index=True)
+    doc_date: Mapped[date] = mapped_column(Date, index=True)
+    bill_no: Mapped[str] = mapped_column(String(60), default="")
+    vendor: Mapped[str] = mapped_column(String(120), default="")
+    job_card_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    job_number: Mapped[str] = mapped_column(String(20), default="")
+    vehicle_no: Mapped[str] = mapped_column(String(20), default="")
+    remarks: Mapped[str] = mapped_column(String(500), default="")
+    proof_name: Mapped[str] = mapped_column(String(240), default="")
+    proof_type: Mapped[str] = mapped_column(String(40), default="")
+    proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    created_by: Mapped[str] = mapped_column(String(120), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class EeeTaxiSpareLine(Base):
+    """One item of a spares count, bill or issue: how many and what they are worth (an issue's amount is the
+    item's average cost when it went out)."""
+    __tablename__ = "eee_taxi_spare_lines"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    doc_id: Mapped[str] = mapped_column(String(32), ForeignKey("eee_taxi_spare_docs.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[str] = mapped_column(String(32), index=True)
+    quantity: Mapped[int] = mapped_column(Integer, default=0)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)

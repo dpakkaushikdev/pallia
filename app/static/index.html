@@ -1390,6 +1390,10 @@
     .mj-check {flex-direction:row;align-items:center;gap:8px;}
     .mj-check input {width:auto;margin:0;}
     .mj-upload {cursor:pointer;}
+    .sp-low {color:var(--err);font-size:11.5px;font-weight:600;}
+    .sp-off td {opacity:.55;}
+    #spTable tbody tr, #spPane .pg-list .pg-row {cursor:pointer;}
+    #spTable td.pg-acts-cell, #spTable thead th:last-child, #spBillTable td.pg-acts-cell, #spIssueTable td.pg-acts-cell {white-space:nowrap;}
     /* The table scrolls sideways, so the row's actions are pinned right, as on the vehicle and driver masters. */
     #mjJobTable td.pg-acts-cell, #mjJobTable thead th:last-child, #mjIssueTable td.pg-acts-cell, #mjIssueTable thead th:last-child {position:sticky;right:0;z-index:2;white-space:nowrap;background:var(--panel);box-shadow:-8px 0 10px -10px rgba(15,23,42,.45);}
     #mjJobTable tbody tr:hover td.pg-acts-cell, #mjIssueTable tbody tr:hover td.pg-acts-cell {background:var(--panel-2);}
@@ -2244,6 +2248,57 @@
           <div class="pg-body" id="mjIssueBody">
             <table class="data-table" id="mjIssueTable"><thead id="mjIssueHead"></thead><tbody id="mjIssueRows"><tr><td colspan="10" class="hr-empty">Press Get data.</td></tr></tbody></table>
             <div class="pg-list" id="mjIssueList"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-pane" id="pane-eee-maint-spares">
+      <div id="spPane" class="pg">
+        <div class="pg-head">
+          <div class="pg-title"><h1>Spares</h1><span class="pg-sub" id="spSub">The workshop's own stock</span></div>
+          <div class="pg-acts">
+            <button type="button" class="btn secondary" id="spBillBtn" onclick="spBillForm()">Add bill</button>
+            <button type="button" class="btn" id="spIssueBtn" onclick="spIssueForm()">Issue to a job card</button>
+            <button type="button" class="pg-ic" onclick="pgHelp('spHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
+            <div class="pg-menu" id="spMenu">
+              <button type="button" class="pg-ic" onclick="pgMenu('spMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
+              <div class="pg-menu-list" role="menu">
+                <button type="button" role="menuitem" onclick="pgMenu('spMenu'); spLoad()">Refresh</button>
+                <button type="button" role="menuitem" id="spItemsBtn" class="hidden" onclick="pgMenu('spMenu'); spItemForm()">Add an item&hellip;</button>
+                <button type="button" role="menuitem" id="spOpeningBtn" class="hidden" onclick="pgMenu('spMenu'); spOpeningForm()">Opening count&hellip;</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="pg-help" id="spHelp">The parts and consumables the workshop holds. Stock starts from an <b>opening count</b>, a physical count an admin enters; nothing can be billed or issued before its date. A <b>bill</b> is stock in and needs its copy. An <b>issue</b> takes parts out <b>against an open job card</b>, costed at the item's average cost as they go, so the repair and the cab carry what they used. A part is never more than the stock allows, and the last pieces out take the value left. There are no returns: a part issued is a part used. Tap an item for everything that moved it.</div>
+        <div id="spMessage" role="alert"></div>
+        <div class="pg-stats" id="spCards"></div>
+        <nav id="spTabs" class="seg pg-tabs" aria-label="Stock, bills or issues"></nav>
+        <div id="spStock">
+          <div class="pg-filters">
+            <div class="pg-chips" id="spChips"></div>
+            <input type="search" class="pg-search" id="spSearch" placeholder="Search a part, a kind or a part number" oninput="spRender()" aria-label="Search the stock" />
+            <span class="pg-count" id="spCount"></span>
+          </div>
+          <div class="pg-body" id="spStockBody">
+            <table class="data-table" id="spTable"><thead><tr><th>Item</th><th>Kind</th><th class="num">In stock</th><th class="num">Value</th><th class="num">Average cost</th><th class="num">Tell me under</th><th><span class="ch-hide">Actions</span></th></tr></thead>
+              <tbody id="spRows"><tr><td colspan="7" class="hr-empty">Getting the stock.</td></tr></tbody></table>
+            <div class="pg-list" id="spList"></div>
+          </div>
+        </div>
+        <div id="spBills" class="hidden">
+          <div class="pg-body" id="spBillBody">
+            <table class="data-table" id="spBillTable"><thead><tr><th>Date</th><th>Bill no.</th><th>Vendor</th><th>Items</th><th class="num">Pieces</th><th class="num">Amount</th><th>Remarks</th><th>Entered by</th><th><span class="ch-hide">Actions</span></th></tr></thead>
+              <tbody id="spBillRows"><tr><td colspan="9" class="hr-empty">Getting the list.</td></tr></tbody></table>
+            <div class="pg-list" id="spBillList"></div>
+          </div>
+        </div>
+        <div id="spIssues" class="hidden">
+          <div class="pg-body" id="spIssueBody">
+            <table class="data-table" id="spIssueTable"><thead><tr><th>Date</th><th>Job card</th><th>Cab</th><th>Items</th><th class="num">Pieces</th><th class="num">Amount</th><th>Remarks</th><th>Entered by</th><th><span class="ch-hide">Actions</span></th></tr></thead>
+              <tbody id="spIssueRows"><tr><td colspan="9" class="hr-empty">Getting the list.</td></tr></tbody></table>
+            <div class="pg-list" id="spIssueList"></div>
           </div>
         </div>
       </div>
@@ -3848,6 +3903,7 @@
 <script src="/static/eee_driver_master.js?v=20261219"></script>
 <script src="/static/eee_attendance_master.js?v=20261220"></script>
 <script src="/static/eee_maint.js?v=20261221"></script>
+<script src="/static/eee_spares.js?v=20261221"></script>
 <script src="/static/eee_masters.js?v=20261218-1"></script>
 <script src="/static/eee_driver.js?v=20261215-1"></script>
 <script src="/static/eee_ops.js?v=20261215-1"></script>
@@ -4171,8 +4227,8 @@ let _opsPage = OPS_PAGES[0][0];
 // Maintenance (the Challans tab until 7 Dec 2026) has three pages. Each opens a pane that already exists: Master
 // is the vehicle master of the Masters page, Challan the challan register, Maintenance Debit the Debit Credit
 // page in its maintenance mode.
-const MAINT_PAGES = [["master", "Master"], ["challan", "Challan"], ["debit", "Maintenance Debit"], ["jobs", "Job cards"]];
-const MAINT_TABS = { master: "eee-rates", challan: "eee-challans", debit: "eee-operations", jobs: "eee-maint-jobs" };
+const MAINT_PAGES = [["master", "Master"], ["challan", "Challan"], ["debit", "Maintenance Debit"], ["jobs", "Job cards"], ["spares", "Spares"]];
+const MAINT_TABS = { master: "eee-rates", challan: "eee-challans", debit: "eee-operations", jobs: "eee-maint-jobs", spares: "eee-maint-spares" };
 let _maintPage = null;   // the Maintenance page open now, null on any other page
 function maintOpen(name) {
   const page = MAINT_TABS[name] ? name : "challan";
@@ -4196,6 +4252,7 @@ const EEE_SUB_DEFS = [
   { id: "eee-fleet", label: "EEE-Taxi — Operations — Fleet" },
   { id: "eee-me", label: "EEE-Taxi — My account" },
   { id: "eee-maint-jobs", label: "EEE-Taxi — Maintenance — Job cards" },
+  { id: "eee-maint-spares", label: "EEE-Taxi — Maintenance — Spares" },
 ];
 
 function switchTab(tabId, maintPage = null) {
@@ -4253,6 +4310,7 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "eee-expenses") bxInit();   // Accounts: branch expenses (eee_expenses.js)
   if (tabId === "eee-fleet") flInit();   // Operations: the Fleet map (eee_fleet.js)
   if (tabId === "eee-maint-jobs") mjInit();   // Maintenance: issues and job cards (eee_maint.js)
+  if (tabId === "eee-maint-spares") spInit();   // Maintenance: the spares stock (eee_spares.js)
   if (tabId === "eee-me") dvInit();      // a driver's own pages (eee_driver.js)
   mPageOpened();   // the phone view's bar follows the page (eee_mobile.js)
   railSync();      // the rail marks the page's group (shell.js)
@@ -4515,6 +4573,7 @@ const EEE_PAGES = [
   ["ops.in_out", "Operations", "IN/OUT"], ["ops.fleet", "Operations", "Fleet"],
   ["maint.master", "Maintenance", "Master"], ["maint.challan", "Maintenance", "Challan"], ["maint.debit", "Maintenance", "Maintenance Debit"],
   ["maint.jobs", "Maintenance", "Job cards"],
+  ["maint.spares", "Maintenance", "Spares"],
   ["hr.salary", "HR", "Salary"], ["hr.attendance", "HR", "Attendance"], ["hr.hiring", "HR", "Driver Hiring"],
   ["masters.rates", "Masters", "Rate cards"], ["masters.clients", "Masters", "Client entities"],
   ["masters.cost_centres", "Masters", "Cost centres"], ["masters.vehicles", "Masters", "Vehicle master"],

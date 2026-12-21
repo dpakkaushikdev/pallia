@@ -43,7 +43,10 @@ const MJ_JOB_COLUMNS = [
   { key: "where", name: "Where", values: r => [r.type === "Outside" ? r.workshop_name || "Outside" : "In-House"],
     cell: r => r.type === "Outside" ? mjEsc(r.workshop_name || "Outside, workshop not named") : "In-House", card: "meta" },
   { key: "status", name: "Status", values: r => [mjStatusLabel(r.status)], cell: r => mjPill(r.status, r.status_label), card: "side" },
-  { key: "cost_total", name: "Cost", number: true, money: true, values: r => [r.cost_total], cell: r => r.cost_total ? hrMoney(r.cost_total) : "–", foot: "sum", card: "" },
+  { key: "cost_total", name: "Cost", number: true, money: true, values: r => [r.total_cost == null ? r.cost_total : r.total_cost],
+    order: r => (r.total_cost == null ? r.cost_total : r.total_cost) || 0, foot: "sum", card: "",
+    cell: r => { const total = r.total_cost == null ? r.cost_total : r.total_cost;
+      return total ? `${hrMoney(total)}${r.spares_total ? `<div class="meta">${hrMoney(r.spares_total)} spares</div>` : ""}` : "–"; } },
   { key: "bill", name: "Bill", values: r => [r.bill_no ? (r.bill_standing === "paid" ? "Paid" : r.bill_standing === "warranty" ? "Warranty" : "Not paid") : "No bill"],
     cell: r => r.bill_no ? `${mjEsc(r.bill_no)} · ${hrMoney(r.bill_amount)}<div class="meta">${r.bill_standing === "paid" ? "Paid" : r.bill_standing === "warranty" ? "Under warranty" : "Not paid"}${r.has_bill_copy ? " · copy" : ""}</div>` : "–", card: "" },
   { key: "days_off_road", name: "Days", number: true, values: r => [r.days_off_road], cell: r => String(r.days_off_road), card: "" },
@@ -141,7 +144,7 @@ function mjRender() {
   const jobs = p.jobs, pending = p.requests.filter(r => r.status === "pending").length;
   const by = status => jobs.filter(j => j.status === status).length;
   const inPeriod = jobs.filter(j => j.opened_at && j.opened_at.slice(0, 10) >= p.from && j.opened_at.slice(0, 10) <= p.to);
-  const cost = inPeriod.reduce((sum, j) => sum + (j.cost_total || 0), 0);
+  const cost = inPeriod.reduce((sum, j) => sum + (j.total_cost == null ? (j.cost_total || 0) : j.total_cost), 0);
   const closed = inPeriod.filter(j => j.status === "closed");
   const offRoad = closed.length ? closed.reduce((sum, j) => sum + j.days_off_road, 0) / closed.length : null;
   const live = jobs.filter(j => j.status !== "closed").length;
@@ -339,7 +342,7 @@ function mjDetails(id) {
   const { form } = mjModal(`
     <div class="mj-detail">
     <h3>${mjEsc(j.number)} · ${mjEsc(j.vehicle_no)} ${mjPill(j.status, j.status_label)}</h3>
-    <p class="modal-sub">${mjEsc(j.category || "Job card")} · opened ${mjWhen(j.opened_at)} by ${mjEsc(j.created_by)} · ${j.days_off_road} day${j.days_off_road === 1 ? "" : "s"} off road${j.closed_at ? ` · closed ${mjWhen(j.closed_at)} (${mjEsc(j.verdict || "no verdict")})` : ""}</p>
+    <p class="modal-sub">${mjEsc(j.category || "Job card")} · ${hrMoney(j.total_cost == null ? j.cost_total : j.total_cost)}${j.spares_total ? ` (${hrMoney(j.spares_total)} from the stores)` : ""} · opened ${mjWhen(j.opened_at)} by ${mjEsc(j.created_by)} · ${j.days_off_road} day${j.days_off_road === 1 ? "" : "s"} off road${j.closed_at ? ` · closed ${mjWhen(j.closed_at)} (${mjEsc(j.verdict || "no verdict")})` : ""}</p>
     <div class="mj-fields">
       ${row("Complaint", mjEsc(j.complaint))}
       ${row("Driver", mjEsc(j.driver_name || "–"))}
@@ -351,6 +354,9 @@ function mjDetails(id) {
     </div>
     <fieldset><legend>Parts and labour</legend>${mjLinesHtml(j)}
       ${mjCan("e") && j.status !== "closed" ? `<button type="button" class="ch-quick" onclick="mjLinesOpen('${mjEsc(j.id)}')">Edit lines</button>` : ""}</fieldset>
+    ${j.spares && j.spares.length ? `<fieldset><legend>Parts from the stores</legend>
+      <table class="data-table mj-lines"><tbody>${j.spares.map(s => `<tr><td>${mjEsc(s.item)}</td><td class="num">${pgNum(s.quantity)} ${mjEsc(s.unit)}</td><td class="num">${hrMoney(s.amount)}</td></tr>`).join("")}
+        <tr class="mj-total"><td colspan="2">Spares</td><td class="num"><b>${hrMoney(j.spares_total)}</b></td></tr></tbody></table></fieldset>` : ""}
     <fieldset><legend>Vendor bill</legend><p class="meta">${bill}</p>
       ${j.has_bill_copy ? `<button type="button" class="ch-quick" onclick="mjBillOpen('${mjEsc(j.id)}')">Open the copy</button> ` : ""}
       ${mjCan("e") ? `<button type="button" class="ch-quick" onclick="mjBillForm('${mjEsc(j.id)}')">${j.bill_no || j.bill_amount ? "Edit bill" : "Add bill"}</button>` : ""}</fieldset>

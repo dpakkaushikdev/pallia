@@ -215,9 +215,10 @@ def remove_request(request_id: str, _: User = Depends(_eee_user), db: Session = 
 # ---- job cards ----
 
 def _one(db: Session, card: maint.JobCard) -> dict:
+    from app.services.eee_taxi_spares import spares_of_cards
     lines = db.query(maint.Line).filter(maint.Line.job_card_id == card.id).order_by(maint.Line.order).all()
     files = db.query(maint.File).filter(maint.File.job_card_id == card.id).order_by(maint.File.created_at).all()
-    return maint.job_response(card, lines, files)
+    return maint.job_response(card, lines, files, spares_of_cards(db, [card.id]).get(card.id))
 
 
 @router.post("/jobs", status_code=201)

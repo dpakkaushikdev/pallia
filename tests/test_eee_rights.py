@@ -12,7 +12,7 @@ ROUTERS = ("eee_taxi eee_taxi_documents eee_taxi_rates ey_rates eee_taxi_cost_ce
            "eee_taxi_vehicles eee_taxi_drivers eee_taxi_hr eee_taxi_hiring eee_taxi_challans eee_taxi_driver_entries "
            "eee_taxi_cash_collection eee_taxi_assets eee_taxi_revenue eee_taxi_mis eee_taxi_khata eee_taxi_driver_portal "
            "eee_taxi_fleet eee_taxi_gate eee_taxi_expenses eee_taxi_notifications eee_taxi_masters eee_taxi_home "
-           "eee_taxi_app_attendance eee_taxi_maintenance").split()
+           "eee_taxi_app_attendance eee_taxi_maintenance eee_taxi_spares").split()
 
 
 def _user(perms, role="user"):
