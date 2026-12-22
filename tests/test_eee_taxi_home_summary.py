@@ -179,10 +179,11 @@ def test_the_control_room_gets_its_own_figures(client):
     _fill()
     body = client.get(API, headers=_user(client, "room@home.test.com", None, role=UserRole.ADMIN)).json()
     mis = body["mis"]
-    assert {"trips", "fare", "trips_today", "closed_today", "fare_today", "clients",
-            "open_before_today"} <= set(mis)
-    assert "days" not in mis                            # the chart moved into the period block
+    assert set(mis) == {"trips", "fare", "open_before_today"}
+    # The chart, the clients and the top drivers all moved into the period block, which a chip replaces.
+    assert not {"days", "clients", "trips_today"} & set(mis)
     assert body["period"]["period"] == home.DEFAULT_PERIOD
+    assert {"clients", "top", "days", "revenue"} <= set(body["period"])
     # Needs someone: the two cabs' papers are undated here, so nothing has expired; the files are short.
     assert body["hr"]["active"] == 2 and body["hr"]["docs_short"] == 2
     assert body["ops"]["cash_drivers"] == 1
@@ -230,10 +231,7 @@ def test_a_duty_closed_the_next_day_reads_as_open_and_not_as_nothing_earned(clie
     headers = _user(client, "open@home.test.com", None, role=UserRole.ADMIN)
     today = client.get(f"{PERIOD_API}?period=today", headers=headers).json()
     assert today["corp_trips"] == 2 and today["closed"] == 0 and today["revenue"] == 0
-    body = client.get(API, headers=headers).json()
-    assert body["mis"]["trips_today"] == 2 and body["mis"]["closed_today"] == 0
-    assert [one["name"] for one in body["mis"]["clients"]] == ["PWC"]
-    assert body["mis"]["clients"][0] == {"name": "PWC", "trips": 2, "closed": 0, "fare": 0, "kms": 0}
+    assert today["clients"] == [{"name": "PWC", "trips": 2, "closed": 0, "fare": 0, "kms": 0}]
 
 
 def test_the_chart_always_has_a_fortnight_behind_a_one_day_chip(client):
@@ -249,6 +247,17 @@ def test_the_chart_always_has_a_fortnight_behind_a_one_day_chip(client):
     assert len(month["days"]) == max(home.CHART_DAYS, (last - first).days + 1)
 
 
+def test_the_clients_of_the_period_come_off_the_revenue_read(client):
+    """The user, 22 Dec 2026: "today by client isnt moving with any filter ?". The clients are the period's
+    own, and they cost no query of their own: the same grouped read gives the revenue and the breakdown."""
+    _trips()
+    headers = _user(client, "cl@home.test.com", None, role=UserRole.ADMIN)
+    rows = client.get(f"{PERIOD_API}?period=yesterday", headers=headers).json()["clients"]
+    assert [(one["name"], one["fare"], one["trips"]) for one in rows] == [
+        ("EY", 2000, 1), ("PWC", 1000, 1), ("Uber", 500, 4)]      # best first, Uber by its rides
+    assert len(rows) <= home.TOP_CLIENTS
+
+
 def test_the_top_earners_are_corp_uber_and_rapido_by_driver(client):
     """Three names, hired cabs left out, the same figure the top revenue incentive goes by."""
     _trips()
@@ -256,6 +265,8 @@ def test_the_top_earners_are_corp_uber_and_rapido_by_driver(client):
                       headers=_user(client, "top@home.test.com", None, role=UserRole.ADMIN)).json()
     assert [(one["name"], one["revenue"]) for one in body["top"]] == [("Home Two", 1500), ("Home One", 2000)][::-1]
     assert body["top"][0]["trips"] == 1 and body["top"][0]["hours"] == 8
+    # His face comes with him: the hiring photo's id, which is all the browser needs (eee_faces.js).
+    assert all("photo" in one for one in body["top"])
 
 
 def test_a_user_who_may_not_see_the_trips_gets_no_period_at_all(client):

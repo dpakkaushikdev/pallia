@@ -147,8 +147,8 @@ def _corporate(db: Session, first: date, last: date):
 
 
 def _mis(db: Session, rights: dict[str, str], today: date) -> dict:
-    """The month (what the MIS module's own square carries), today's clients, and the trips of earlier days
-    nobody has closed. Everything that moves with a period chip is in ``period_block`` instead."""
+    """What the MIS module's own square carries, and the trips of earlier days nobody has closed, which is
+    a "Needs someone" row. Everything that moves with a period chip is in ``period_block`` instead."""
     if not _sees(rights, "mis.trips"):
         return {}
 
@@ -156,29 +156,8 @@ def _mis(db: Session, rights: dict[str, str], today: date) -> dict:
         trips, fare = _corporate(db, today.replace(day=1), today)
         return {"trips": trips, "fare": round(float(fare or 0))}
 
-    def day() -> dict:
-        # Today's corporate duties, and how many of them anyone has closed. A trip is usually closed the
-        # next day, so a day's fare is near nothing until then: the browser prints "N of M closed" rather
-        # than an unexplained zero (the user, 22 Dec 2026).
-        trips, closed, fare = (db.query(func.count(Trip.id), _closed_count(), _amount("trip_fare"))
-                               .filter(Trip.trip_date == today, ~_is_platform()).one())
-        return {"trips_today": trips, "closed_today": int(closed or 0), "fare_today": round(float(fare or 0))}
-
-    def clients() -> list:
-        # Ordered by trips, not by fare: today's fares are mostly still empty, so by fare the order would
-        # be arbitrary. Pinned to today whatever the period chip says - it is who is running now.
-        rows = (db.query(Trip.company_name, func.count(Trip.id), _closed_count(),
-                         _amount("trip_fare"), _amount("total_kms"))
-                .filter(Trip.trip_date == today).group_by(Trip.company_name)
-                .order_by(func.count(Trip.id).desc()).limit(12).all())
-        return [{"name": name or "(none)", "trips": trips, "closed": int(closed or 0),
-                 "fare": round(float(fare or 0)), "kms": round(float(kms or 0))}
-                for name, trips, closed, fare, kms in rows]
-
     out: dict = {}
     out.update(_safe("MIS month", month, {}))
-    out.update(_safe("MIS today", day, {}))
-    out["clients"] = _safe("MIS clients", clients, [])
     out["open_before_today"] = _safe("MIS trips left open",
                                      lambda: db.query(func.count(Trip.id))
                                      .filter(Trip.trip_date < today, ~_closed()).scalar() or 0, 0)
@@ -197,8 +176,9 @@ def _mis(db: Session, rights: dict[str, str], today: date) -> dict:
 PERIODS = ("today", "yesterday", "month", "last_month")
 DEFAULT_PERIOD = "month"
 CHART_DAYS = 14        # a one-day chip still gets the fortnight behind it: one bar says nothing
-TOP_EARNERS = 3
+TOP_EARNERS = 5        # three take the incentive and are shown in colour; 4 and 5 say how close the race is
 TOP_SCAN = 60          # driver rows read before they are merged by id_key and the best three kept
+TOP_CLIENTS = 8
 
 
 def period_range(period: str, today: date) -> tuple[date, date, date, date, str]:
@@ -219,18 +199,22 @@ def period_range(period: str, today: date) -> tuple[date, date, date, date, str]
 
 
 def _revenue(db: Session, first: date, last: date) -> dict:
-    """What the business earned over the period, in one grouped read. Corporate trips, Uber and Rapido are
-    counted apart and added: the home used to print the corporate figure alone and call it the revenue,
-    which left Uber and Rapido out of the headline altogether."""
+    """What the business earned over the period, **and who from**, in one grouped read. Corporate trips,
+    Uber and Rapido are counted apart and added: the home used to print the corporate figure alone and call
+    it the revenue, which left Uber and Rapido out of the headline altogether. The clients come off the
+    same read, so the Top clients card costs no query of its own."""
     rows = (db.query(Trip.company_name, _amount("trip_fare"), func.count(Trip.id),
                      _trip_count(), _closed_count(), _amount("total_kms"))
             .filter(Trip.trip_date >= first, Trip.trip_date <= last).group_by(Trip.company_name).all())
     out = {"revenue": 0.0, "corp": 0.0, "uber": 0.0, "rapido": 0.0,
            "trips": 0, "corp_trips": 0, "closed": 0, "kms": 0.0}
+    clients = []
     for name, fare, own_rows, rides, closed, kms in rows:
         money = float(fare or 0)
         out["revenue"] += money
         out["trips"] += int(rides or 0)
+        clients.append({"name": name or "(none)", "trips": int(rides or 0), "closed": int(closed or 0),
+                        "fare": round(money), "kms": round(float(kms or 0))})
         if name in PLATFORMS:
             out[str(name).lower()] += money
             continue
@@ -238,7 +222,12 @@ def _revenue(db: Session, first: date, last: date) -> dict:
         out["corp_trips"] += int(own_rows or 0)
         out["closed"] += int(closed or 0)      # of the corporate duties: the rest are still to be closed
         out["kms"] += float(kms or 0)
-    return {key: (round(value) if isinstance(value, float) else value) for key, value in out.items()}
+    # Best first, and a client with no fare yet ordered by its duties, so a day whose duties are all still
+    # open is not an arbitrary list.
+    clients.sort(key=lambda one: (-one["fare"], -one["trips"]))
+    done = {key: (round(value) if isinstance(value, float) else value) for key, value in out.items()}
+    done["clients"] = clients[:TOP_CLIENTS]
+    return done
 
 
 def _before(db: Session, first: date, last: date) -> int:
@@ -257,6 +246,18 @@ def _chart(db: Session, first: date, last: date) -> list:
             for when in ((start + timedelta(days=n)).isoformat() for n in range(span))]
 
 
+def _faces(db: Session, keys: list[str]) -> dict[str, str]:
+    """The photo document of each of these drivers, by the key of his Truein ID, so the home can show his
+    face as the Driver master and the trip form do. Only the ids are read, never a file, and only for the
+    three on the card (``photo_ids`` in the hiring service reads every driver's)."""
+    if not keys:
+        return {}
+    rows = (db.query(DriverDoc.driver_key, DriverDoc.id)
+            .filter(DriverDoc.kind == "photo", DriverDoc.proof_type.like("image/%"),
+                    DriverDoc.driver_key.in_(keys)).all())
+    return {key: doc_id for key, doc_id in rows}
+
+
 def _top_earners(db: Session, first: date, last: date) -> list:
     """The three drivers who earned most over the period: Corp + Uber + Rapido, the figure the top revenue
     incentive goes by. Hired cabs are left out, as everywhere a driver's revenue is counted. The name comes
@@ -271,13 +272,16 @@ def _top_earners(db: Session, first: date, last: date) -> list:
         key = id_key(typed)
         if not key:
             continue                           # a hired cab, or a row nobody has placed on a driver yet
-        found = best.setdefault(key, {"name": (who or typed).strip(), "revenue": 0.0, "trips": 0, "hours": 0.0})
+        found = best.setdefault(key, {"key": key, "name": (who or typed).strip(),
+                                      "revenue": 0.0, "trips": 0, "hours": 0.0})
         found["revenue"] += float(fare or 0)   # the same ID typed two ways is one driver
         found["trips"] += int(trips or 0)
         found["hours"] += float(hours or 0)
-    order = sorted(best.values(), key=lambda one: -one["revenue"])
+    order = [one for one in sorted(best.values(), key=lambda one: -one["revenue"])
+             if one["revenue"] > 0][:TOP_EARNERS]
+    faces = _safe("the top earners' photos", lambda: _faces(db, [one["key"] for one in order]), {})
     return [{"name": one["name"], "revenue": round(one["revenue"]), "trips": one["trips"],
-             "hours": round(one["hours"])} for one in order[:TOP_EARNERS] if one["revenue"] > 0]
+             "hours": round(one["hours"]), "photo": faces.get(one["key"], "")} for one in order]
 
 
 def period_block(db: Session, rights: dict[str, str], period: str, today: date | None = None) -> dict:

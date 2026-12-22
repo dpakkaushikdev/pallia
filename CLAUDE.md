@@ -237,25 +237,40 @@ The user (19 Dec 2026): "i need a complete UI upgradation ... make pages as same
   month filter but make sure some things matter for today only to see by default like driver presence,
   revenue by client, need fix wont change with filter it s for current data" and "you can also show top 3
   perfprmer").
-  **Two zones.** **The business** carries the chips (Today, Yesterday, This month, Last month) and the four
-  figures they move -- Revenue, Trips, Duties closed, Average fare -- the day-by-day chart and Top earners.
-  **Right now** is the state of things and no chip touches it: cabs out, drivers present, cash pending,
-  challans unpaid, cash in hand, the last salary paid, and with them **Needs someone** and **Today by
-  client**, each labelled so the two are never read as one.
+  **Two zones.** **The business** carries the chips (Today, Yesterday, This month, Last month) and
+  everything they move -- Revenue, Trips, Duties closed, Average fare, the day-by-day chart, **Top clients**
+  and **Top drivers**. **Right now** is the state of things and no chip touches it: cabs out, drivers
+  present, cash pending, challans unpaid, cash in hand, the last salary paid, and with them **Needs
+  someone**, each labelled so the two are never read as one.
+  **Top clients was pinned to today for half an hour and that was wrong** (the user, the same day: "today
+  by cleient isnt moving with any filter ?"). I had read his "revenue by client ... wont change with filter"
+  as pinning it, asked, and shipped the pinned version on "go". It follows the chips like everything else
+  in that zone now, and **a row opens the MIS on that client** (`mstToMis`, the drill-through a rate card's
+  cards already had). Its key rides in `data-client` and `shellLinkClicked` wires it: a client called
+  "Bird's Eye" would break an inline onclick.
   **The revenue is Corp + Uber + Rapido.** The home's headline had been the corporate figure alone, so about
   ₹5L a month of platform earnings was nowhere on it. The lead card is the three together and a bar under
   the chart says what they were (`_revenue` in `eee_taxi_home_summary.py`, `.dash-split`).
-  **A duty is closed the next day, which is why "Today by client" always read ₹0** -- the card now counts
-  the closed duties beside the trips ("4 of 16 duties closed"), prints a dash and not a zero where a fare
-  has not arrived (`.dash-wait`), and is ordered by trips, since ordering today by fare is ordering by
-  nothing. For the same reason the **Today** chip's lead card says "so far · duties are closed the next
-  day" instead of a ▼100% against yesterday (`early` in `homeDash`).
-  **Top earners** is the three who earned most over the chosen period, Corp + Uber + Rapido by Driver ID
-  with hired cabs left out -- **the same figure the top revenue incentive is decided on**, so the three
-  names are visible all month instead of at salary time. The name comes off the trips, never the driver
-  master, which would be a 336-row JSON blob a chip; `TOP_SCAN` (60) rows are read and merged by `id_key`,
-  so one driver whose ID is typed two ways is still one driver. Driver Revenue is the full picture and the
-  card links to it.
+  **A duty is closed the next day, which is why the old "Today by client" always read ₹0.** Top clients
+  says how many duties of the period are still open, and a client with no fare yet reads "none closed yet"
+  rather than a zero. **The open count is `corp_trips` less `closed`, not a sum over the clients**: an Uber
+  row's "trips" are its rides while its "closed" is the one row, so trips less closed across clients is
+  meaningless (it read "617 duties still open" for a finished month before this was caught). For the same
+  reason the **Today** chip's lead card says "so far · duties are closed the next day" instead of a ▼100%
+  against yesterday (`early` in `homeDash`).
+  **Top drivers** is the five who earned most over the chosen period, Corp + Uber + Rapido by Driver ID
+  with hired cabs left out -- **the same figure the top revenue incentive is decided on**, so the three who
+  take it are visible all month instead of at salary time. **The three are in colour (gold, silver, bronze)
+  and 4 and 5 are plain**, which says how close the race is; three rows alone also left the card stranded
+  beside eight clients. **Each wears his hiring photo** (the user: "there face could have been shown as
+  already available") -- `driverFace` of `eee_faces.js`, the same picture the Driver master and the trip
+  form show, with his place on a badge over it; `_faces` reads the photo ids of **those five alone**, never
+  `photo_ids`, which reads every driver's. The name comes off the trips, never the driver master, which
+  would be a 336-row JSON blob a chip; `TOP_SCAN` (60) rows are read and merged by `id_key`, so one driver
+  whose ID is typed two ways is still one driver. Driver Revenue is the full picture and the card links to
+  it.
+  **Both Top cards are one row shape** (`homeRankRow`, `.dash-rank`): a place, who or what, a line of
+  detail, the money, and a bar against the leader, so eight rows read as a shape and not as eight numbers.
   **The empty space the user saw** was `.dash-main`'s `align-items: start`: a fixed-height chart beside a
   list that grows a row at a time, so the shorter column left ~110px of nothing above "Today by client".
   Both cards now stretch and the bars take the slack (0px apart, measured). **Scoped to `#homePane`**:
@@ -269,18 +284,21 @@ The user (19 Dec 2026): "i need a complete UI upgradation ... make pages as same
   and the browser keeps what each chip answered (`_shell.periods`), so pressing back and forth asks for
   nothing (checked: 0 requests). A chip is itself the deliberate press, as on Driver Revenue. Each figure is
   `_safe` and the whole block is absent for a user who may not see MIS Trips. Code: `period_range`,
-  `_revenue`, `_before`, `_chart`, `_top_earners`, `period_block` in `app/services/eee_taxi_home_summary.py`;
-  `HOME_PERIODS`, `shellPeriod`, `homePeriodPick`, `homeKpi`, `homeDash`, `homeChart`, `homeClients`,
-  `homeTop` in `shell.js`; `.dash-now` / `.dash-split` / `.dash-pair` / `.dash-rank` in `shell.css`; tests in
-  `tests/test_eee_taxi_home_summary.py` and five guards in `tests/test_pg_standard.py`.
+  `_revenue` (which gives the clients off the same grouped read, so Top clients costs no query of its own),
+  `_before`, `_chart`, `_faces`, `_top_earners`, `period_block` in `app/services/eee_taxi_home_summary.py`;
+  `HOME_PERIODS`, `shellPeriod`, `homePeriodPick`, `homeKpi`, `homeDash`, `homeChart`, `homeRankRow`,
+  `homeClients`, `homeTop` in `shell.js`; `.dash-now` / `.dash-split` / `.dash-pair` / `.dash-rank` /
+  `.dash-who` in `shell.css`; tests in `tests/test_eee_taxi_home_summary.py` and eight guards in
+  `tests/test_pg_standard.py`.
   **The chips wear the app's one chip** (`.mis-chip`, the single `.mis-chip.on` rule); the home has no date
   boxes, so the lit chip is derived from `_shell.period`, which is the state, not the last click.
   Checked with Playwright at 1400px and 390px: the four chips, the figures moving, 14 bars behind a one-day
   chip and 30 for November, the pinned cards not moving, no second request, no console error, no sideways
-  scroll. **My readings, not confirmed:** Top earners is not narrowed to the ETS and ADHOC departments the
-  incentive is paid in (that needs the driver master on every chip press), so the card names the figure and
-  points at Driver Revenue rather than claiming the three are the winners; "This month" compares against the
-  same days of last month and the other three against the whole period before.
+  scroll; then again after Top clients was unpinned, with the faces drawn and a client row opening the MIS.
+  **My readings, not confirmed:** Top drivers is not narrowed to the ETS and ADHOC departments the incentive
+  is paid in (that needs the driver master on every chip press), so the card names the figure and points at
+  Driver Revenue rather than claiming the five are the winners; "This month" compares against the same days
+  of last month and the other three against the whole period before; Top clients shows eight.
 
 - [x] **UI-9 Cards** — **one stat card for the whole app.** Six pages each hand-wrote the same thing — `akStat` and `akPlainStat` (Uniform & Kit), `gtStat` (the gate), `bxStat` (Branch expenses), `vmStat` (the vehicle master), `mstDashCard` (the masters' dashboards) and `dyCard` (the Day report) — so they drifted: some were clickable and some were not, and the Day report drew `.mis-card`, a second card standard of its own. All six are deleted; every strip is now `pgCards(selector, stats)` from `pg.js`.
   **The keys left the HTML.** Each copy wired its own `onclick="xChip('...')"`, which is what `pgOn` was built to stop (a vendor's or a driver's apostrophe in a key breaks the page). The checked pages now have **0 inline onclicks** on a card.

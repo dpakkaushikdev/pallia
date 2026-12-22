@@ -372,6 +372,9 @@ function shellOpen(id) {
 
 // A link to a page: a plain click opens it here; a right-click, Ctrl+click or middle click is the browser's.
 function shellLinkClicked(event) {
+  // A Top clients row: the MIS, with that client ticked (the same drill-through a rate card's cards have).
+  const client = event.target.closest("[data-client]");
+  if (client && typeof mstToMis === "function") { event.preventDefault(); mstToMis(client.dataset.client); return; }
   const link = event.target.closest("a[data-page], a[data-module]");
   if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
   event.preventDefault();
@@ -481,6 +484,8 @@ function homeRender() {
   if (!open && driver && typeof dvDashboard === "function") dvDashboard();
   // An office user's bell: the expenses to clear, or cleared (eee_expenses.js).
   if (!open && !driver && typeof bxBell === "function") bxBell();
+  // The top drivers wear their hiring photo; eee_faces.js fetches each small picture once a visit.
+  if (typeof facesWatch === "function") facesWatch($("#homePane"));
   // The figures fill in when they land, and the home is drawn once more to show them. Only while there
   // is nothing to draw with: once _shell.sum is set shellSummary resolves at once, and re-rendering on
   // that would ask again and spin the page until the tab died.
@@ -598,10 +603,7 @@ function homeDash(groups) {
         ${attentionHtml}
       </section>
     </div>
-    <div class="dash-pair">
-      ${homeClients(mis)}
-      ${can("mis.trips") ? homeTop(per) : ""}
-    </div>
+    ${can("mis.trips") ? `<div class="dash-pair">${homeClients(per)}${homeTop(per)}</div>` : ""}
     <h4 class="dash-label">All pages</h4>
     <div class="dash-chips">${groups.flatMap(group => group.pages.map(page =>
       `<a class="dash-chip" style="${shellTone(group)}" href="#${page.address}" data-page="${page.id}"><i>${shellSvg(page.icon)}</i>${shellEsc(page.label)}</a>`)).join("")}</div>
@@ -651,49 +653,67 @@ function homeChart(per) {
     </div>` : ""}</section>`;
 }
 
-// Today, client by client, whatever period is chosen above: it is who is running now (the user, 22 Dec
-// 2026). A duty is usually closed the next day, so most of today's fares are still empty -- which is why
-// the card counts the closed duties and says so, instead of printing an unexplained row of zeroes.
-function homeClients(mis) {
-  const rows = mis.clients;
-  if (!rows) return "";
-  const trips = rows.reduce((sum, one) => sum + one.trips, 0);
-  const closed = rows.reduce((sum, one) => sum + one.closed, 0);
-  const sub = trips
-    ? `${shellNum(closed)} of ${shellNum(trips)} duties closed · a fare appears when its duty is closed`
-    : "Always today, whatever period is chosen above";
-  return `<section class="card dash-card dash-clients">
-    <h3>Today by client <a href="#eee-day" data-page="mis.day">Day report ›</a></h3>
-    <p class="dash-sub">${shellEsc(sub)}</p>
-    ${rows.length ? `<div class="dash-scroll"><table class="dash-table">
-      <thead><tr><th>Client</th><th class="r">Trips</th><th class="r">Closed</th><th class="r">Revenue</th><th class="r">Avg kms</th></tr></thead>
-      <tbody>${rows.map(one => `<tr><td><b>${shellEsc(one.name)}</b></td><td class="r">${shellNum(one.trips)}</td>
-        <td class="r">${one.closed ? shellNum(one.closed) : `<span class="dash-wait">0</span>`}</td>
-        <td class="r">${one.fare ? shellEsc(shellMoney(one.fare)) : `<span class="dash-wait">–</span>`}</td>
-        <td class="r">${one.closed ? shellNum(Math.round(one.kms / one.closed)) : `<span class="dash-wait">–</span>`}</td></tr>`).join("")}</tbody></table></div>`
-      : `<p class="dash-none">No trip has been entered for today yet.</p>`}
-  </section>`;
+// One row of a Top card: a place, who or what, a line of detail, the money, and a bar against the leader.
+// The key never goes into an inline onclick -- a client called "Bird's Eye" would break the page -- so a
+// row that opens something carries data-client and shellLinkClicked wires it.
+function homeRankRow(n, who, name, meta, money, share, open) {
+  const tag = open ? "button" : "div";
+  const act = open ? ` type="button" data-client="${shellEsc(name)}" title="Open the MIS on ${shellEsc(name)}"` : "";
+  return `<${tag} class="dash-rank${n < 3 ? " top" : ""}"${act}>
+    ${who}<span class="t">${shellEsc(name)}<small>${shellEsc(meta)}</small></span>
+    <em>${shellEsc(money)}</em>
+    <i class="dash-share"><s style="width:${Math.max(2, Math.round(share * 100))}%"></s></i></${tag}>`;
+}
+
+// Where the period's money came from, client by client. It follows the chips like everything else in the
+// period zone (the user, 22 Dec 2026: "today by client isnt moving with any filter ?"), and a row opens
+// the MIS on that client, as a rate card's figures do.
+function homeClients(per) {
+  if (!per) return `<section class="card dash-card dash-rankcard"><h3>Top clients</h3>
+    <p class="dash-sub">Getting the figures…</p></section>`;
+  const rows = per.clients || [];
+  const drill = typeof mstToMis === "function" && (shellPage("mis.trips") || {}).can && shellPage("mis.trips").can();
+  const lead = Math.max(...rows.map(one => one.fare), 1);
+  const whole = rows.reduce((sum, one) => sum + one.fare, 0) || 1;
+  const open = Math.max(0, (per.corp_trips || 0) - (per.closed || 0));
+  const body = rows.length ? rows.map((one, n) => {
+    const kms = one.closed && one.kms ? ` · ${shellNum(Math.round(one.kms / one.closed))} km a duty` : "";
+    const meta = one.fare
+      ? `${shellNum(one.trips)} trips · ${Math.round((one.fare / whole) * 100)}% of the revenue${kms}`
+      : `${shellNum(one.trips)} trips · none closed yet`;
+    return homeRankRow(n, `<span class="dash-pos p${n + 1}">${n + 1}</span>`, one.name, meta,
+                       one.fare ? shellMoney(one.fare) : "–", one.fare / lead, drill);
+  }).join("") : `<p class="dash-none">No trip is dated in this period.</p>`;
+  return `<section class="card dash-card dash-rankcard">
+    <h3>Top clients · ${shellEsc(per.label.toLowerCase())} <a href="#eee-day" data-page="mis.day">Day report ›</a></h3>
+    <p class="dash-sub">${open > 0
+      ? `${shellNum(open)} ${open === 1 ? "duty is" : "duties are"} still open · a fare appears when its duty is closed`
+      : "Share of the period's revenue, best first · a row opens the MIS"}</p>
+    ${body}</section>`;
 }
 
 // Who earned most over the chosen period: Corp + Uber + Rapido by Driver ID, hired cabs left out -- the
 // same figure the top revenue incentive is decided on, so the three names are visible all month instead
-// of at salary time. Driver Revenue is the full picture, and the card points at it.
+// of at salary time. Each wears his hiring photo, as he does on the Driver master and the trip form.
 function homeTop(per) {
-  const rows = (per && per.top) || [];
+  if (!per) return `<section class="card dash-card dash-rankcard"><h3>Top drivers</h3>
+    <p class="dash-sub">Getting the figures…</p></section>`;
+  const rows = per.top || [];
   const revenue = shellPage("mis.revenue");
   const link = revenue && revenue.can() ? ` <a href="#${revenue.address}" data-page="mis.revenue">Driver Revenue ›</a>` : "";
-  const body = !per ? `<p class="dash-sub">Getting the figures…</p>`
-    : rows.length ? `<p class="dash-sub">Corp + Uber + Rapido · what the top revenue incentive goes by</p>`
-      + rows.map((one, n) => `<div class="dash-rank">
-        <b class="p${n + 1}">${n + 1}</b>
-        <span class="t">${shellEsc(one.name)}<small>${shellNum(one.trips)} trips${one.hours ? ` · ${shellNum(one.hours)} h · ${shellEsc(shellMoney(Math.round(one.revenue / one.hours)))} an hour` : ""}</small></span>
-        <em>${shellEsc(shellMoney(one.revenue))}</em></div>`).join("")
-      : `<p class="dash-none">Nobody has earned anything in this period yet.</p>`;
-  return `<section class="card dash-card dash-top">
-    <h3>Top earners · ${shellEsc(per ? per.label.toLowerCase() : "")}${link}</h3>
+  const lead = Math.max(...rows.map(one => one.revenue), 1);
+  const face = (one, n) => `<span class="dash-who">${typeof driverFace === "function"
+    ? driverFace(one.name, one.photo) : ""}<b class="p${n + 1}">${n + 1}</b></span>`;
+  const body = rows.length ? rows.map((one, n) => homeRankRow(
+    n, face(one, n), one.name,
+    `${shellNum(one.trips)} trips${one.hours ? ` · ${shellNum(one.hours)} h · ${shellMoney(Math.round(one.revenue / one.hours))} an hour` : ""}`,
+    shellMoney(one.revenue), one.revenue / lead, false)).join("")
+    : `<p class="dash-none">Nobody has earned anything in this period yet.</p>`;
+  return `<section class="card dash-card dash-rankcard dash-top">
+    <h3>Top drivers · ${shellEsc(per.label.toLowerCase())}${link}</h3>
+    <p class="dash-sub">Corp + Uber + Rapido · the three in colour take the revenue incentive</p>
     ${body}</section>`;
 }
-
 
 // The hub: a card a module, with what it is for, its live figures and its pages. A module of one page is
 // that page's own card, so a tap opens the page and there are no pills under it.
