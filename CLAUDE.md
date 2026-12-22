@@ -405,6 +405,19 @@ The user (19 Dec 2026): "i need a complete UI upgradation ... make pages as same
   and the circles do not overlap. The HR user type was given `masters.attendance` = `sae`, so HR keeps
   the points without an admin.
 
+  **Inside a master there is no strip of the others and no second header** (the user, 22 Dec 2026, on the
+  Masters module page: "when we have separate tabs for all then why, when i enter a tab example vehicle master.
+  I again see this unnecessary detail at top and combined view?"). The module page is the picker. So the
+  `#pane-eee-rates` strip shows **only inside Rate cards**, between its six cards (the five other buttons are
+  `display:none`; they stay in the DOM because `shellMaster.active` reads the active one), and the pane's own
+  header stands in only for a master that draws no `pg-head` of its own -- Rate cards, Client entities, Cost
+  centres -- with that master's name (`MST_HEAD`, `mst-plain` / `mst-rates` toggled in `mstShow`). The Vehicle,
+  Driver and Attendance masters start at their own head. **"Papers" is "Documents" everywhere on the vehicle
+  master** (the user, the same message: "rename papers to documents"): the cards, the column, the row button, the
+  pop-up, the details' legend, the help; the function names (`vmPapers*`) and `VM_PAPERS` are unchanged.
+  Checked at 1400px and 390px: each master's header and strip hidden or shown as above, six buttons on Rate
+  cards, the word "paper" nowhere on the vehicle master.
+
 - [x] **UI-9 Cards** — **one stat card for the whole app.** Six pages each hand-wrote the same thing — `akStat` and `akPlainStat` (Uniform & Kit), `gtStat` (the gate), `bxStat` (Branch expenses), `vmStat` (the vehicle master), `mstDashCard` (the masters' dashboards) and `dyCard` (the Day report) — so they drifted: some were clickable and some were not, and the Day report drew `.mis-card`, a second card standard of its own. All six are deleted; every strip is now `pgCards(selector, stats)` from `pg.js`.
   **The keys left the HTML.** Each copy wired its own `onclick="xChip('...')"`, which is what `pgOn` was built to stop (a vendor's or a driver's apostrophe in a key breaks the page). The checked pages now have **0 inline onclicks** on a card.
   **The masters' cards are drill-throughs** (`mstToMis`): a rate card's *trips* and *revenue* are that client's MIS trips of the month, so clicking one opens **MIS Trips with the client ticked** (`shellOpen("mis.trips")` then `misClientsSet([client])`), with a tooltip saying so. It is offered only with See on MIS Trips. The other cards on those dashboards stay plain, because there is nothing to open.

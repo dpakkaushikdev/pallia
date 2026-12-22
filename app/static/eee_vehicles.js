@@ -11,7 +11,7 @@ const VM_FIELDS = {
   insurance_expiry: "Insurance expiry (DD/MM/YYYY)", fitness_expiry: "Fitness expiry (DD/MM/YYYY)", tax_expiry: "Road tax expiry (DD/MM/YYYY)", pollution_expiry: "Pollution expiry (DD/MM/YYYY)",
 };
 const VM_SECTIONS = [["Vehicle", ["vehicle_no", "make", "availability", "customer", "dispatcher"]], ["Registration", ["registration_date", "chassis_no", "engine_no"]],
-  ["Papers' validity", ["insurance_expiry", "fitness_expiry", "tax_expiry", "pollution_expiry"]]];
+  ["Documents' validity", ["insurance_expiry", "fitness_expiry", "tax_expiry", "pollution_expiry"]]];
 // Availability follows the hub gate (a cab out of the hub is Not Available), so it is still typed here only to put
 // a cab right by hand. Dispatcher is picked from the list kept on the master (vmDispatchersOpen).
 function vmChoices(row) {
@@ -93,7 +93,7 @@ const VM_COLUMNS = [
   { key: "km", name: "Km today", head: "Km<br>today", number: true, values: r => [vmLive(r) && vmLive(r).km_today != null ? vmLive(r).km_today : ""] },
   { key: "driver", name: "Driver today", values: r => [vmDriver(r)] },
   ...VM_PAPERS.map(([key, name]) => ({ key, name, dates: true, values: r => [vmExpiry(r[key]).iso], text: vmDmy, order: r => vmExpiry(r[key]).iso })),
-  { key: "docs", name: "Papers", head: "Papers<br>on file", values: r => { const m = vmMissing(r); return m.length ? m.map(n => `Missing ${n}`) : ["Complete"]; }, order: r => -vmMissing(r).length },
+  { key: "docs", name: "Documents", head: "Documents<br>on file", values: r => { const m = vmMissing(r); return m.length ? m.map(n => `Missing ${n}`) : ["Complete"]; }, order: r => -vmMissing(r).length },
 ];
 
 function vmPass(row) {
@@ -126,14 +126,15 @@ function vmCards() {
   const paper = key => { const s = rows.map(r => vmExpiry(r[key]).state); return { expired: s.filter(x => x === "expired").length, due: s.filter(x => x === "due").length, none: s.filter(x => x === "none").length }; };
   const expired = count(r => VM_PAPERS.some(([k]) => vmExpiry(r[k]).state === "expired")), due = count(r => VM_PAPERS.some(([k]) => vmExpiry(r[k]).state === "due"));
   const required = _vm.kinds.filter(k => k.required), docs = count(r => vmMissing(r).length);
-  // Five paper cards became one: "Papers to put right" underneath already lists them worst first, and
-  // a strip of nine said less than the list did (the user, 22 Dec 2026: "remove unnncesary details").
+  // Five document cards became one: "Documents to put right" underneath already lists them worst first, and
+  // a strip of nine said less than the list did (the user, 22 Dec 2026: "remove unnncesary details"). They
+  // are "documents" everywhere on the page, never "papers" (the user, the same day: "rename papers to documents").
   pgCards("#vmCards", [
     { key: "", label: "Cabs", value: n, note: `${free} available · ${n - free} not available`, tone: "lead" },
-    { key: "expired", label: "Papers expired", value: expired, tone: expired ? "bad" : "",
+    { key: "expired", label: "Documents expired", value: expired, tone: expired ? "bad" : "",
       note: `${due} more due in ${VM_DUE_DAYS} days` },
     { key: "docs", label: "No copy on file", value: docs,
-      note: required.length ? `of ${required.length} required papers` : "" },
+      note: required.length ? `of ${required.length} required documents` : "" },
     { key: "charging", label: "Charging", value: charging,
       note: ev ? `${low} under ${VM_LOW_CHARGE}%` : "No charge reported yet" },
   ].map(card => ({ ...card, on: _vm.chip === card.key, onClick: vmChip })));
@@ -181,12 +182,12 @@ function vmOverview(rows, f) {
       s: `${one.due} more due within ${VM_DUE_DAYS} days · ${one.none} with no date`, n: one.expired })),
     ...papers.filter(one => !one.expired && one.due).map(one => ({ tone: "amber", key: one.key,
       t: `${one.name} due soon`, s: `within ${VM_DUE_DAYS} days`, n: one.due })),
-    ...(missing ? [{ tone: "amber", key: "docs", t: "No copy on file", s: "of a required paper", n: missing }] : []),
+    ...(missing ? [{ tone: "amber", key: "docs", t: "No copy on file", s: "of a required document", n: missing }] : []),
     ...papers.filter(one => !one.expired && !one.due && one.none).map(one => ({ tone: "blue", key: one.key,
       t: `${one.name} has no date`, s: "nobody has typed it in", n: one.none })),
   ];
   $("#vmPapersSub").textContent = list.length
-    ? "Worst first. Each one opens those cabs." : "Every paper on every cab is in date.";
+    ? "Worst first. Each one opens those cabs." : "Every document on every cab is in date.";
   $("#vmPapersList").innerHTML = list.length
     ? list.map(one => `<button type="button" class="dash-row ${one.tone}" onclick="vmDrillCard('${vmEsc(one.key)}')">
         <i></i><span class="t">${vmEsc(one.t)}<small>${vmEsc(one.s)}</small></span><b>${one.n}</b></button>`).join("")
@@ -250,7 +251,7 @@ function vmDeskRow(row) {
   ];
   // The papers are what this page is kept for, so every row carries the button; Edit and Delete show to
   // whoever has that right on the page, as they do on every other list.
-  const acts = `<td class="vm-acts"><button type="button" class="ch-quick" onclick="vmPapers('${vmEsc(row.vehicle_no)}')">${vmCan("a") ? "Papers" : "View papers"}</button>`
+  const acts = `<td class="vm-acts"><button type="button" class="ch-quick" onclick="vmPapers('${vmEsc(row.vehicle_no)}')">${vmCan("a") ? "Documents" : "View documents"}</button>`
     + (vmCan("e") ? ` <button type="button" class="ch-quick" onclick="vmEditRow(${index})">Edit</button>` : "")
     + (vmCan("d") ? ` <button type="button" class="ch-quick danger" onclick="vmDeleteRow(${index})">Delete</button>` : "") + "</td>";
   return `<tr class="vm-row" data-plate="${vmEsc(row.vehicle_no)}">${cells.join("")}${acts}</tr>`;
@@ -265,7 +266,7 @@ function vmCard(row) {
       ${missing.length ? `<span class="meta vm-warn">Missing ${vmEsc(missing.join(", "))}</span>` : ""}</div>
     <div class="pg-row-side"><span class="pg-pill ${tone}">${live}</span>${vmCharge(l) ? `<small class="meta">${vmEsc(vmCharge(l))}</small>` : ""}${l && l.km_today != null ? `<small class="meta">${l.km_today} km today</small>` : ""}</div>
     <div class="pg-row-acts"><button type="button" class="ch-quick" onclick="vmDetails('${vmEsc(row.vehicle_no)}')">View</button>
-      <button type="button" class="ch-quick" onclick="vmPapers('${vmEsc(row.vehicle_no)}')">${vmCan("a") ? "Papers" : "View papers"} ${vmPapersCount(row)}</button>${vmCan("e") ? ` <button type="button" class="ch-quick" onclick="vmEditRow(${_vm.rows.indexOf(row)})">Edit</button>` : ""}${vmCan("d") ? ` <button type="button" class="ch-quick danger" onclick="vmDeleteRow(${_vm.rows.indexOf(row)})">Delete</button>` : ""}</div></div>`;
+      <button type="button" class="ch-quick" onclick="vmPapers('${vmEsc(row.vehicle_no)}')">${vmCan("a") ? "Documents" : "View documents"} ${vmPapersCount(row)}</button>${vmCan("e") ? ` <button type="button" class="ch-quick" onclick="vmEditRow(${_vm.rows.indexOf(row)})">Edit</button>` : ""}${vmCan("d") ? ` <button type="button" class="ch-quick danger" onclick="vmDeleteRow(${_vm.rows.indexOf(row)})">Delete</button>` : ""}</div></div>`;
 }
 
 // ---- the papers of one cab, opened straight from the list (18 Dec 2026) ----
@@ -277,7 +278,7 @@ function vmPapersCell(row) {
   const missing = vmMissing(row), count = vmPapersCount(row);
   const pill = missing.length ? `<span class="pg-pill bad" title="Missing ${vmEsc(missing.join(", "))}">${count}</span>` : `<span class="pg-pill ok">${count}</span>`;
   const extra = (_vm.docs[row.vehicle_no] || []).filter(d => !_vm.kinds.some(k => k.required && k.key === d.kind)).length;
-  return `<button type="button" class="vm-papers" onclick="vmPapers('${vmEsc(row.vehicle_no)}')" title="Open the papers of ${vmEsc(row.vehicle_no)}">${pill}${extra ? `<small class="meta">+${extra} more</small>` : ""}</button>`;
+  return `<button type="button" class="vm-papers" onclick="vmPapers('${vmEsc(row.vehicle_no)}')" title="Open the documents of ${vmEsc(row.vehicle_no)}">${pill}${extra ? `<small class="meta">+${extra} more</small>` : ""}</button>`;
 }
 // A pop-up of its own for the cab's documents: Add, Replace, Remove and Open, by the page's rights.
 function vmPapers(plate) {
@@ -286,7 +287,7 @@ function vmPapers(plate) {
   const wrap = document.createElement("div");
   wrap.className = "modal-backdrop";
   wrap.innerHTML = `<div class="modal mis-form dm-details" role="dialog" aria-modal="true" aria-labelledby="vmPapersTitle">
-      <div class="dm-head"><div><h3 id="vmPapersTitle">Papers of ${vmEsc(plate)}</h3>
+      <div class="dm-head"><div><h3 id="vmPapersTitle">Documents of ${vmEsc(plate)}</h3>
         <p class="modal-sub">${vmEsc(row.make)}${vmCan("a") ? " · a photo or PDF, up to 4 MB" : " · you may open them, not change them"}</p></div></div>
       <fieldset><legend>Validity (typed on the cab)</legend><dl class="dm-facts">${VM_PAPERS.map(([key, name]) => {
         const e = vmExpiry(row[key]);
@@ -331,7 +332,7 @@ function vmDetails(plate) {
       ${liveFacts ? `<fieldset><legend>Live, from the tracker</legend><dl class="dm-facts">${liveFacts}</dl></fieldset>`
         : `<p class="meta">No tracker position for this cab yet${_vm.configured === false ? " (Intellicar is not set up)" : ""}.${rental ? ` Rental driver: ${vmEsc(rental.name)}.` : ""}</p>`}
       <fieldset><legend>Vehicle</legend><dl class="dm-facts">${vehicle}</dl></fieldset>
-      <fieldset><legend>Papers' validity</legend><dl class="dm-facts">${papers}</dl></fieldset>
+      <fieldset><legend>Documents' validity</legend><dl class="dm-facts">${papers}</dl></fieldset>
       <fieldset><legend>Documents</legend><div id="vmDocs">${vmDocsHtml(plate)}</div></fieldset>
       <div class="modal-actions">${vmCan("e") ? '<button type="button" class="btn secondary" data-edit>Edit</button>' : ""}<button type="button" class="btn" data-close>Close</button></div>
     </div>`;
@@ -525,7 +526,7 @@ function vmInit() {
     });
     $("#vmHelp").innerHTML = "<p>Every cab of the fleet, as the forms, the invoices and the Tally export know it. <b>Live</b>, <b>Charge</b>, "
       + "<b>Location</b>, <b>Km today</b> and <b>Driver today</b> come from the Intellicar trackers through the fleet store; nothing on this page asks "
-      + "Intellicar itself (Refresh live status runs the fleet's own poll). <b>Papers</b> on a cab's row opens its RC, insurance, fitness certificate and "
+      + "Intellicar itself (Refresh live status runs the fleet's own poll). <b>Documents</b> on a cab's row opens its RC, insurance, fitness certificate and "
       + "road tax receipt to add, replace or remove (a photo or PDF, up to 4 MB); the dates beside them are typed on the cab, and clicking the row opens "
       + "everything about it. <b>Availability follows the hub gate</b>: a cab taken out at IN/OUT reads Not Available and is Available again when it comes "
       + "in, so change it here only to put a cab right by hand. <b>Dispatcher</b> is picked from the list under the ... menu. <b>Overview</b> is the fleet as it stands "

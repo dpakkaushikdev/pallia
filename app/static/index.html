@@ -1182,6 +1182,11 @@
     #dcMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
     #dcMessage.ok {color:var(--ok);}
     #pane-eee-rates.maint-master > .page-hd, #pane-eee-rates.maint-master > .seg {display:none;}
+    /* The Masters module page is where a master is picked (the user, 22 Dec 2026: "when we have separate tabs for
+       all then why ... I again see this unnecessary detail at top"): inside a master there is no second header and
+       no strip of the others. The strip stays inside Rate cards alone, to move between its six cards. */
+    #pane-eee-rates:not(.mst-plain) > .page-hd, #pane-eee-rates:not(.mst-rates) > .seg {display:none;}
+    #pane-eee-rates > .seg .seg-btn:is([data-mst="clients"], [data-mst="cc"], [data-mst="vehicles"], [data-mst="drivers"], [data-mst="attendance"]) {display:none;}
     #dcPane .hr-tools #dcSearch {width:320px;max-width:100%;}
     #dcPane .ed-list-toolbar {margin:0 0 10px;}
     #dcPane .dc-table th, #dcPane .dc-table td {padding-left:9px;padding-right:9px;font-size:13px;}
@@ -2823,13 +2828,15 @@
 
     <!-- ───── EEE-TAXI: MASTERS TAB (rate card + cost centres) ───── -->
     <div class="tab-pane" id="pane-eee-rates">
+      <!-- The module page is the picker (the user, 22 Dec 2026), so this header stands in only for a master that
+           has no pg-head of its own (MST_HEAD, mstShow) and the strip shows only inside Rate cards, between its six. -->
       <div class="page-hd">
         <div>
-          <h1>EEE-Taxi — Masters</h1>
-          <div class="meta">Rates and Tally details used for every invoice. Add, Edit and Delete show to whoever has that right on the master.</div>
+          <h1 id="mstHeadTitle">Masters</h1>
+          <div class="meta" id="mstHeadMeta"></div>
         </div>
       </div>
-      <div class="seg" role="tablist" aria-label="Masters">
+      <div class="seg" role="tablist" aria-label="Rate cards">
         <button class="seg-btn active" role="tab" aria-selected="true" data-mst="rates" onclick="mstShow('rates')">PWC rate card</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="ey" onclick="mstShow('ey')">EY rate card</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="mongo" onclick="mstShow('mongo')">MongoDB rate list</button>
@@ -3128,7 +3135,7 @@
               <div id="vmByCustomer" style="margin-top:12px"></div>
             </section>
             <section class="card dash-card dash-attention">
-              <h3>Papers to put right</h3>
+              <h3>Documents to put right</h3>
               <p class="dash-sub" id="vmPapersSub">Each one opens those cabs</p>
               <div id="vmPapersList"></div>
             </section>
@@ -4260,6 +4267,12 @@ const OPS_RIGHT = name => `ops.${name.replace("-", "_")}`;
 const MST_RIGHT = { rates: "masters.rates", ey: "masters.rates", mongo: "masters.rates", capgemini: "masters.rates", dalmia: "masters.rates", decathlon: "masters.rates",
   clients: "masters.clients", cc: "masters.cost_centres", vehicles: "masters.vehicles", drivers: "masters.drivers",
   attendance: "masters.attendance" };
+// The pane's own header, for a master that draws no pg-head of its own (mstShow); the rest draw theirs.
+const MST_HEAD = {
+  rates: ["Rate cards", "PWC, EY, MongoDB, Capgemini, Dalmia and Decathlon. A fare typed on a trip still wins over the card."],
+  clients: ["Client entities", "The billing entities on every invoice, one profile a client."],
+  cc: ["Cost centres", "Each cab's cost centre, as the Tally export reads it."],
+};
 
 function canAccessEee() {
   if (!currentUser) return false;
@@ -6079,6 +6092,12 @@ function mstShow(which) {
   $("#mstVehicles").classList.toggle("hidden", which !== "vehicles");
   $("#mstDrivers").classList.toggle("hidden", which !== "drivers");
   $("#mstAttendance").classList.toggle("hidden", which !== "attendance");
+  // The module page is the picker, so the strip of the other masters is shown only inside Rate cards, between
+  // its six, and the pane's header stands in only for a master with no pg-head of its own (MST_HEAD).
+  const family = MST_FAMILY[which] || which, head = MST_HEAD[family], pane = $("#pane-eee-rates");
+  pane.classList.toggle("mst-rates", family === "rates");
+  pane.classList.toggle("mst-plain", !!head);
+  if (head) { $("#mstHeadTitle").textContent = head[0]; $("#mstHeadMeta").textContent = head[1]; }
   // Each master has an address of its own, so the strip's buttons change it too (MST_FAMILY: the six rate
   // cards are one page). Not while Maintenance is showing the vehicle master, which keeps its own address.
   if (!_maintPage) pageAddress(`eee-rates/${MST_FAMILY[which] || which}`);
