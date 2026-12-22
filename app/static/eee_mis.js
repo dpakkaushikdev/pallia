@@ -1670,18 +1670,30 @@ async function misBinOpen() {
   try { body = await api("/api/eee-taxi/mis/bin"); }
   catch (error) { misMessage(error.message); return; }
   const rows = body.rows || [];
+  const since = misBinSince(body.started_on);
   const list = rows.length
     ? `<div class="mis-bin">${rows.map(one => `<label class="mis-bin-row${one.back ? " back" : ""}">
         <input type="checkbox" value="${rcEsc(one.id)}"${one.back ? " disabled" : ""}>
         <span><b>${rcEsc(one.label)}</b>
           <small>deleted by ${rcEsc(one.deleted_by || "someone")} · ${rcEsc(misBinWhen(one.deleted_at))}${
             one.back ? " · already back in the MIS" : ""}</small></span></label>`).join("")}</div>`
-    : `<p class="modal-sub">Nothing has been deleted in the last ${body.keep_days} days.</p>`;
+    : `<p class="modal-sub">Nothing has been deleted since then, so there is nothing to put back.</p>`;
   rcModal({
     title: "Recently deleted trips",
-    sub: `A deleted trip is kept for ${body.keep_days} days and can be put back with everything it held.`,
+    sub: `A deleted trip is kept for ${body.keep_days} days and can be put back with everything it held.`
+      + (since ? ` ${since}` : ""),
     bodyHtml: list,
-    okText: "Put back",
+    okText: "Put back the trips ticked",
+    // Nothing to act on, no button to press. With rows, the button wakes up when something is ticked.
+    hideOk: !rows.some(one => !one.back),
+    cancelText: rows.length ? "Cancel" : "Close",
+    onBody: (wrap, okBtn) => {
+      const ticks = [...wrap.querySelectorAll(".mis-bin input:not([disabled])")];
+      if (!ticks.length) return;
+      const sync = () => { okBtn.disabled = !ticks.some(box => box.checked); };
+      ticks.forEach(box => box.addEventListener("change", sync));
+      sync();
+    },
     onOk: async () => {
       const ids = [...document.querySelectorAll(".mis-bin input:checked")].map(box => box.value);
       if (!ids.length) throw new Error("Tick the trips to put back.");
@@ -1692,4 +1704,15 @@ async function misBinOpen() {
         + (back.failed.length ? ` ${misPlural(back.failed.length, "trip")} could not be read.` : ""), true);
     },
   });
+}
+
+// The bin keeps nothing from before the day it was built, and saying "nothing has been deleted" without
+// saying that reads as "nothing was ever deleted" (the user, 22 Dec 2026: "why it says nothing deleted in
+// last 30 days"). Once the bin is older than it keeps, the sentence has nothing left to warn about.
+function misBinSince(startedOn) {
+  if (!startedOn) return "";
+  const started = new Date(startedOn + "T00:00:00");
+  if (isNaN(started) || (Date.now() - started) / 86400000 > 31) return "";
+  return `The bin was switched on on ${started.toLocaleDateString("en-IN",
+    { day: "numeric", month: "long", year: "numeric" })}; a trip deleted before that was not kept.`;
 }

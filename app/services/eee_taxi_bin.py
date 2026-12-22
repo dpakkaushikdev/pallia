@@ -30,6 +30,10 @@ from app.utils.clock import utcnow
 
 MIS_TRIP = "mis_trip"
 KEEP_DAYS = 30          # how long a deleted row stays recoverable
+# The day the bin was built. Nothing before it was kept, and the pop-up says so rather than letting
+# "nothing has been deleted in the last 30 days" read as "nothing was ever deleted" (the user, 22 Dec
+# 2026). The sentence drops itself once the bin is older than it keeps.
+STARTED_ON = date(2026, 12, 22)
 LIST_DAYS = 30
 MOST = 200              # the bin page never lists more than this
 

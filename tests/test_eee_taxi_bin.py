@@ -5,6 +5,7 @@ A dispatcher deleted two trips by mistake and there was no way to get them back 
 copy**, that a restore is **exact and idempotent** (the same id, so pressing Undo twice cannot double a
 booking), and that nothing that reads trips had to learn about deleted ones.
 """
+import pathlib
 from datetime import timedelta
 
 import pytest
@@ -158,3 +159,20 @@ def test_nothing_that_reads_trips_had_to_learn_about_deleted_ones():
     that forgot would put a deleted trip back into somebody's pay."""
     assert not hasattr(EeeTaxiMisTrip, "deleted_at")
     assert EeeTaxiDeletedRow.__tablename__ == "eee_taxi_deleted_rows"
+
+
+def test_the_popup_says_when_the_bin_started_and_offers_nothing_when_it_is_empty(client):
+    """The user, 22 Dec 2026, on an empty bin: "it says put back, what it will put back ? and why it says
+    nothing deleted in last 30 days". An empty bin must not offer a button, and "nothing has been deleted"
+    without saying when the bin began reads as "nothing was ever deleted"."""
+    headers = _user(client, "empty@bin.test.com", {"mis.trips": "sae"})
+    body = client.get(f"{API}/bin", headers=headers).json()
+    assert body["rows"] == [] and body["started_on"] == bin_service.STARTED_ON.isoformat()
+
+    page = (pathlib.Path(__file__).resolve().parents[1] / "app" / "static" / "eee_mis.js").read_text(encoding="utf-8")
+    # No Put back unless there is something to put back, and it wakes up only once a row is ticked.
+    assert "hideOk: !rows.some(one => !one.back)" in page
+    assert "okBtn.disabled = !ticks.some(box => box.checked)" in page
+    assert 'cancelText: rows.length ? "Cancel" : "Close"' in page
+    # And the dialog says when the bin began, until it is older than it keeps.
+    assert "function misBinSince(" in page and "switched on" in page

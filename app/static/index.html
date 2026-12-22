@@ -6194,7 +6194,8 @@ function rcDiff(before, after) {
 }
 
 // Small modal helper: fields = [{id,label,type}], returns {values} or null on cancel.
-function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", onOk, onCancel }) {
+function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", onOk, onCancel,
+                   hideOk = false, cancelText = "Cancel", onBody }) {
   const wrap = document.createElement("div");
   wrap.className = "modal-backdrop";
   wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" style="max-width:520px;">
@@ -6209,8 +6210,8 @@ function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", o
           : `<input type="${f.type || "password"}" data-f="${f.id}" value="${rcEsc(f.value ?? "")}" autocomplete="off">`}`).join("")}
       <div class="text-err" data-err style="min-height:18px;margin-top:10px;"></div>
       <div class="modal-actions">
-        <button class="btn secondary" data-cancel>Cancel</button>
-        <button class="btn" data-ok>${rcEsc(okText)}</button>
+        <button class="btn secondary" data-cancel>${rcEsc(cancelText)}</button>
+        <button class="btn" data-ok${hideOk ? " hidden" : ""}>${rcEsc(okText)}</button>
       </div>
     </div>`;
   document.body.appendChild(wrap);
@@ -6231,6 +6232,8 @@ function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", o
     if (e.key === "Escape") cancel();
     if (e.key === "Enter" && e.target.tagName === "INPUT") submit();
   });
+  // A dialog whose body is a list of its own wires it here, once the markup is on the page.
+  if (onBody) onBody(wrap, okBtn);
   const first = wrap.querySelector("input") || okBtn;
   first.focus();
 }

@@ -711,6 +711,16 @@ delete took, so a dispatcher undoes his own mistake without finding an admin. Te
   someone notices. **Recently deleted** (`misBinOpen`, a button beside Download Excel) is for when they
   notice tomorrow: the last 30 days, who deleted each and when, a tick a row, greyed out when it is
   already back. **30 days** (`KEEP_DAYS`), swept whenever the bin is opened, so nothing schedules it.
+- **An empty bin offers no button and says why it is empty** (the user, the same afternoon, on the
+  first version: "it says put back, what it will put back ? and why it says nothing deleted in last 30
+  days"). Two faults, both mine: **Put back** was there with nothing to put back, and "nothing has been
+  deleted in the last 30 days" reads as "nothing was ever deleted" when the truth is that the bin began
+  that afternoon. Now the dialog hides the button when there is nothing to act on (its other button
+  reads **Close**), keeps it greyed until a row is ticked, calls itself **Put back the trips ticked**,
+  and carries **"The bin was switched on on 22 December 2026; a trip deleted before that was not kept"**
+  (`STARTED_ON` in the service, `misBinSince`, which drops the sentence once the bin is older than it
+  keeps). `rcModal` gained `hideOk`, `cancelText` and `onBody(wrap, okBtn)` for it, which any dialog
+  with a list for a body will want.
 - **What other systems do**, for the record: a soft-delete flag with a Trash view and a retention window
   (Gmail, Jira, Salesforce); an append-only audit of the row before deletion; and the database's own
   point-in-time recovery as the last resort. This is the second of the three, with the first's UI.

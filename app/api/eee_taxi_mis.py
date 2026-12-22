@@ -553,7 +553,8 @@ def delete(body: TripIds, user: User = Depends(_eee_user), db: Session = Depends
 def deleted_bin(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
     """What has been deleted and can still be put back. Opening the bin is also when it is swept."""
     eee_taxi_bin.prune(db)
-    return {"rows": eee_taxi_bin.listing(db), "keep_days": eee_taxi_bin.KEEP_DAYS}
+    return {"rows": eee_taxi_bin.listing(db), "keep_days": eee_taxi_bin.KEEP_DAYS,
+            "started_on": eee_taxi_bin.STARTED_ON.isoformat()}
 
 
 @router.post("/bin/restore")
