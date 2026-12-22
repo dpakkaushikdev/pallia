@@ -1387,6 +1387,100 @@ function misContext(t) {
 // The pipeline is the bookings still to come, so a trip dated before today is not offered it (the user,
 // 18 Dec 2026: editing yesterday's open trip showed "Save & add to pipeline", which means nothing there).
 // A trip already in the pipeline always keeps the button that takes it out, whatever its date.
+// ---- a trip's supporting documents, filed at close (the user, 22 Dec 2026) ----
+// "when user closes a trip he should get option to attach the docuemnts isnt compulasory but user should
+// have option at close and map where required will be auto picked based on trip start and end time".
+// They go into the same store the invoice run reads, under the trip's DS no/Route No, so nothing about
+// invoicing changes. The GPS map is drawn from the cab's tracker and is never a file anyone picks.
+const MIS_DOC_LABELS = { ds: "DS", parking: "Parking", toll_mcd: "Toll / MCD", gps: "GPS map",
+                         email_screenshot: "Email screenshot" };
+
+function misDocsSection(trip, closing) {
+  const client = (trip.company_name || "").trim().toUpperCase();
+  if (client !== "EY" && client !== "PWC") return "";
+  const route = (trip.route_no || "").trim();
+  return `<fieldset class="mis-docs" data-docs>
+      <legend>Supporting documents <span class="meta">optional</span></legend>
+      <p class="field-hint">${route
+        ? `Filed under DS no/Route No <b>${rcEsc(route)}</b>, so the invoice picks them up by itself.`
+        : "This trip has no DS no/Route No yet, so a document has nothing to hang on. Fill it in first."}</p>
+      <div class="mis-doc-rows" data-doclist><span class="meta">Reading what is already filed…</span></div>
+      ${closing ? '<p class="field-hint" data-mapnote></p>' : ""}
+    </fieldset>`;
+}
+
+// What is filed already, and whether a map can be drawn. One small read when the form opens.
+async function misDocsLoad(form, tripId) {
+  const box = form.querySelector("[data-doclist]");
+  if (!box) return null;
+  try {
+    const state = await api(`/api/eee-taxi/mis/${encodeURIComponent(tripId)}/documents`);
+    form._docs = state;
+    misDocsRows(form, state);
+    const note = form.querySelector("[data-mapnote]");
+    if (note) {
+      note.innerHTML = state.map
+        ? "The GPS map is drawn from the cab's own tracker when the duty closes — nothing to attach."
+        : state.why ? `The GPS map cannot be drawn: ${rcEsc(state.why)}` : "";
+    }
+    return state;
+  } catch (error) {
+    box.innerHTML = `<span class="text-err">${rcEsc(error.message)}</span>`;
+    return null;
+  }
+}
+
+function misDocsRows(form, state) {
+  const box = form.querySelector("[data-doclist]");
+  const picked = form._docPick || (form._docPick = {});
+  box.innerHTML = (state.categories || []).map(key => {
+    const have = (state.filed || {})[key] || 0;
+    const auto = key === "gps" && state.map;
+    const chosen = picked[key];
+    const said = chosen ? `<span class="mis-doc-new">${rcEsc(chosen.name)}</span>`
+      : have ? `<span class="mis-doc-on">${have} on file</span>`
+      : auto ? '<span class="meta">drawn from the tracker</span>' : '<span class="meta">none yet</span>';
+    const button = auto && !have
+      ? '<span class="mis-doc-auto">automatic</span>'
+      : `<label class="btn sm secondary mis-doc-pick">${have || chosen ? "Replace" : "Attach"}
+           <input type="file" accept=".pdf,image/png,image/jpeg,image/webp" data-doc="${key}" hidden></label>`;
+    return `<div class="mis-doc-row"><span class="mis-doc-nm">${rcEsc(MIS_DOC_LABELS[key] || key)}</span>
+        ${said}${button}</div>`;
+  }).join("");
+  box.querySelectorAll("[data-doc]").forEach(input => {
+    input.onchange = () => {
+      const file = input.files && input.files[0];
+      if (file) picked[input.dataset.doc] = file;
+      misDocsRows(form, state);
+    };
+  });
+}
+
+// After the trip has saved: send whatever was picked, then draw the map when the duty has just closed.
+async function misDocsSend(form, tripId, closed) {
+  const picked = form._docPick || {}, state = form._docs || {};
+  const keys = Object.keys(picked);
+  let filed = 0;
+  const trouble = [];
+  for (const key of keys) {
+    const body = new FormData();
+    body.append("category", key);
+    body.append("file", picked[key]);
+    try {
+      await api(`/api/eee-taxi/mis/${encodeURIComponent(tripId)}/documents`, { method: "POST", body });
+      filed += 1;
+    } catch (error) { trouble.push(`${MIS_DOC_LABELS[key] || key}: ${error.message}`); }
+  }
+  let map = "";
+  if (closed && state.map) {
+    try {
+      const out = await api(`/api/eee-taxi/mis/${encodeURIComponent(tripId)}/gps-map`, { method: "POST" });
+      map = out.drawn ? `Map drawn from the tracker (${out.points} points).` : out.already ? "" : "";
+    } catch (error) { trouble.push(`GPS map: ${error.message}`); }
+  }
+  return { filed, map, trouble };
+}
+
 function misPipelineButton(base, isNew, closing) {
   if (closing || (base.status === "Closed" && !base.in_pipeline)) return "";
   const out = !!base.in_pipeline;
@@ -1419,6 +1513,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
       <h3 id="misFormTitle">${title}</h3><p class="modal-sub">${rcEsc(sub)}</p>
       ${closing ? misContext(base) : dispatch}
       ${isNew ? `<details class="mis-later"><summary>Closing details (usually filled after the trip)</summary>${closeHtml}</details>` : closeHtml}
+      ${isNew ? "" : misDocsSection(values, closing)}
       <div class="mis-foot"><span data-state class="mis-state"></span><span class="text-err" data-err aria-live="assertive"></span></div>
       <div class="modal-actions">
         ${isNew || closing ? "" : '<button type="button" class="btn secondary" data-dup style="margin-right:auto;">Book again</button>'}
@@ -1433,6 +1528,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
   const form = wrap.querySelector("form"), err = wrap.querySelector("[data-err]");
   form.querySelectorAll('input[type="date"]').forEach(misWrapDate);
   const close = () => wrap.remove();
+  if (!isNew && form.querySelector("[data-docs]")) misDocsLoad(form, base.id);
   const fare = form.querySelector('[data-m="trip_fare"]');
   // A saved fare may be the rate card's (filled when the trip was saved): the first quote tells (misQuoteSoon).
   if (fare) fare.dataset.auto = fare.value ? "saved" : "1";
@@ -1496,10 +1592,18 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
         await send(true);
       }
       if (toPipeline && !isNew) await misPost("/pipeline", { ids: [base.id], in_pipeline: !base.in_pipeline });
+      // The documents and the map come after the trip is in: both hang on its route, and a tracker that
+      // will not answer must never undo a save (22 Dec 2026).
+      const justClosed = !isNew && !closingGaps.length && base.status !== "Closed";
+      const paper = form.querySelector("[data-docs]") ? await misDocsSend(form, base.id, justClosed) : null;
       const order = _mis.trips.map(t => t.id), at = order.indexOf(base.id);
       await misReload();
-      misMessage(toPipeline ? (base.in_pipeline ? "Trip saved and removed from the pipeline." : "Trip saved in the MIS and added to the pipeline.") : isNew ? "Trip booked."
-        : closing && closingGaps.length ? `Saved. The duty stays Open until ${closingGaps.join(", ")} ${closingGaps.length > 1 ? "are" : "is"} filled in.` : "Trip saved.", true);
+      const said = [toPipeline ? (base.in_pipeline ? "Trip saved and removed from the pipeline." : "Trip saved in the MIS and added to the pipeline.") : isNew ? "Trip booked."
+        : closing && closingGaps.length ? `Saved. The duty stays Open until ${closingGaps.join(", ")} ${closingGaps.length > 1 ? "are" : "is"} filled in.` : "Trip saved."];
+      if (paper && paper.filed) said.push(`${paper.filed} document${paper.filed > 1 ? "s" : ""} filed.`);
+      if (paper && paper.map) said.push(paper.map);
+      if (paper && paper.trouble.length) said.push(paper.trouble.join(" "));
+      misMessage(said.join(" "), !paper || !paper.trouble.length);
       if (after === "again") {
         form.querySelectorAll("[data-m]").forEach(input => { if (MIS_KEEP.includes(input.dataset.m)) return; if (input.type === "checkbox") input.checked = false; else input.value = ""; });
         if (fare) fare.dataset.auto = "1";

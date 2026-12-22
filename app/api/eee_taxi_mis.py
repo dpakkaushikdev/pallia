@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.services import eee_taxi_bin
+from app.services import eee_taxi_bin, eee_taxi_trip_docs
 from app.models import EeeTaxiDeletedRow
 from app.models import EeeTaxiMisClient, EeeTaxiMisTrip, User
 from app.services import eee_rights
@@ -579,6 +579,103 @@ def restore_rows(body: TripIds, user: User = Depends(_eee_user), db: Session = D
                      EeeTaxiDeletedRow.row_id.in_(body.ids),
                      EeeTaxiDeletedRow.restored_at.is_(None)).all())
     return eee_taxi_bin.restore_trips(db, [one for (one,) in found], user.email)
+
+
+# ---- a trip's supporting documents, filed at close (the user, 22 Dec 2026) ----
+
+MAX_DOC_BYTES = 3 * 1024 * 1024
+DOC_TYPES = {b"%PDF-": ("application/pdf", ".pdf")}
+
+
+def _trip_or_404(db, trip_id):
+    row = db.get(EeeTaxiMisTrip, trip_id)
+    if row is None:
+        raise HTTPException(404, "Trip not found. It may have been deleted.")
+    return row, MisTrip(**row.data)
+
+
+@router.get("/{trip_id}/documents")
+def trip_documents(trip_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """What the close form offers for this trip, and what is already filed against its route."""
+    _, trip = _trip_or_404(db, trip_id)
+    offer = eee_taxi_trip_docs.offer(trip)
+    offer["filed"] = eee_taxi_trip_docs.filed(db, offer["profile"], trip.route_no)
+    return offer
+
+
+@router.post("/{trip_id}/documents")
+def add_trip_document(trip_id: str, category: str = Form(...), file: UploadFile = File(...),
+                      user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """File one supporting document against the trip's route. Never required: the close has already saved."""
+    _, trip = _trip_or_404(db, trip_id)
+    profile = eee_taxi_trip_docs.profile_of(trip)
+    if not profile:
+        raise HTTPException(400, f"{trip.company_name}'s invoices carry no supporting documents.")
+    if category not in eee_taxi_trip_docs.categories_for(profile):
+        raise HTTPException(400, "That document does not apply to this client.")
+    data = file.file.read(MAX_DOC_BYTES + 1)
+    if len(data) > MAX_DOC_BYTES:
+        raise HTTPException(413, "Each document must be 3 MB or smaller.")
+    content_type, suffix = _document_kind(data)
+    if content_type != "application/pdf":
+        from app.services.eee_taxi_files import shrink_image
+        data, content_type, suffix = shrink_image(data, content_type, suffix)
+    name = (file.filename or "document").replace("\\", "/").split("/")[-1]
+    name = "".join(ch for ch in name if ord(ch) >= 32).strip()[:200] or "document"
+    if not name.lower().endswith(suffix):
+        name += suffix
+    try:
+        entry = eee_taxi_trip_docs.entry_for(db, profile, trip.route_no, user.email)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    added = eee_taxi_trip_docs.put_file(db, entry, category, data, name, content_type, user.email)
+    db.commit()
+    return {"added": added, "route_no": entry.route_no,
+            "filed": eee_taxi_trip_docs.filed(db, profile, trip.route_no)}
+
+
+def _document_kind(data: bytes) -> tuple[str, str]:
+    """A PDF or a picture, as the Documents tab checks it. Anything else is refused."""
+    import io
+
+    if data.startswith(b"%PDF-"):
+        from pypdf import PdfReader
+        try:
+            if not PdfReader(io.BytesIO(data)).pages:
+                raise ValueError("empty")
+        except Exception as exc:
+            raise HTTPException(400, "This PDF cannot be read.") from exc
+        return DOC_TYPES[b"%PDF-"]
+    from PIL import Image, UnidentifiedImageError
+    try:
+        with Image.open(io.BytesIO(data)) as picture:
+            kinds = {"PNG": ("image/png", ".png"), "JPEG": ("image/jpeg", ".jpg"), "WEBP": ("image/webp", ".webp")}
+            found = kinds.get(picture.format)
+            picture.verify()
+            if found:
+                return found
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+        pass
+    raise HTTPException(400, "Attach a PDF, PNG, JPG or WebP.")
+
+
+@router.post("/{trip_id}/gps-map")
+def trip_gps_map(trip_id: str, force: bool = False, user: User = Depends(_eee_user),
+                 db: Session = Depends(get_db)):
+    """Draw the map of the trip from the cab's tracker and file it as the GPS document.
+
+    A request of its own, not part of the close: it asks Intellicar and fetches map tiles, and a slow
+    or silent tracker must never fail a dispatcher's save (22 Dec 2026).
+    """
+    _, trip = _trip_or_404(db, trip_id)
+    try:
+        return eee_taxi_trip_docs.draw_map(db, trip, user.email, force=force)
+    except eee_taxi_trip_docs.MapNotDrawn as exc:
+        db.rollback()
+        raise HTTPException(422, str(exc)) from exc
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
 
 
 @router.post("/pipeline")

@@ -976,6 +976,59 @@ Operations is a sidebar group like HR (EEE-Taxi, Operations, Driver Debit Credit
   - **Package** holds the slab's, the airport's or the rental package's fare on every Decathlon trip, as the team's sheet did (`_rate_card_fare` sets it whenever the quote names one).
   - **Outstation** (250 km a day, per km 15 / 22, night 250 / 300, outstation charge 250 / 300) is kept on the card for later; **an outstation fare is typed by hand**, as for Dalmia.
   - Of the past Decathlon trips of June to December 2026, 1,974 of 2,170 come out at the fare billed; most of the rest are 0 km rows, "hub to hub" on short trips, or extras typed by hand.
+- **A trip's documents are filed at close, and the GPS map draws itself** (the user, 22 Dec 2026: "sanjay in
+  billing invoice generation documents attaching map to EY & PWC Rental. Now when user closes a trip he should
+  get option to attach the docuemnts isnt compulasory but user should have option at close and map where
+  required will be auto picked based on trip start and end time"; asked, he chose **a real map with the route
+  drawn on it**, **drawn at trip close and saved as the GPS document**, and **the same five categories the
+  invoice expects**). Code: `app/services/eee_taxi_trip_map.py` (the window, the trail, the drawing),
+  `app/services/eee_taxi_trip_docs.py` (which trips, the store), `GET|POST /mis/{id}/documents` and
+  `POST /mis/{id}/gps-map` in `app/api/eee_taxi_mis.py`, `misDocsSection` / `misDocsLoad` / `misDocsRows` /
+  `misDocsSend` in `eee_mis.js`, `.mis-doc*` in `index.html`; tests `tests/test_eee_taxi_trip_map.py`.
+  - **Nothing about invoicing changed.** The store is the one the invoice run already reads
+    (`eee_taxi_documents`: an entry a client profile and DS no/Route No, a file a category, `is_saved` for the
+    run to take it); the close form only fills it from the trip instead of from the Documents tab. A file filed
+    at close leaves the entry **saved**, so the invoice attaches it with nobody opening Documents (my reading).
+  - **Who gets the section:** EY and PWC trips only (`PROFILES`), on **Close duty and on Edit**, never on New.
+    The rows are DS, Parking, Toll / MCD, GPS map and, for EY alone, Email screenshot; each says *none yet*,
+    *N on file* or the file just picked, with **Attach** / **Replace**; the GPS row reads *automatic* when the
+    map will be drawn. **Nothing is required** -- the trip saves first, then the picked files go up one by one,
+    then the map is asked for; a file or a map that fails is named in the message and the save stands.
+  - **Which trips get a map:** EY every trip, PWC its rentals (`map_wanted`, the rule `missing_documents` has
+    always gone by). On live that is about **135 trips a month** (measured 22 Dec 2026: EY ~130, PWC rentals
+    ~5), **130 of 135 on cabs of the master**, so a tracker exists.
+  - **The map:** one Intellicar history call for pick-up to drop (India's times to UTC, 4 minutes either
+    side, a drop before the pick-up rolls to the next day, a window over 18 hours is taken as mistyped and asks
+    nothing), the trail thinned to 900 points, drawn over **OpenStreetMap's own tiles** (fetched six at a time
+    with the named user agent their policy asks for; a tile that does not come leaves a grey square and the
+    route still reads) at the closest zoom that fits 1100 x 760, never narrower than 640 so the caption fits,
+    the route in blue with a white casing, green start, red end, and a caption naming the client, route, date,
+    cab, driver, times and the sheet's km, with the OSM credit the licence requires. A PNG of 150 to 400 KB,
+    0.5 s with real tiles. **Why no tile key and no cache:** five maps a day is sixty tiles, well inside fair
+    use; the day it is hundreds, `TILE_URL` is the one line to change.
+  - **Why a request of its own and not inside the close:** a slow or silent tracker must never fail a
+    dispatcher's save, and Vercel's function has a budget. `PUT /mis/{id}` closes as before; the page then
+    posts the files and asks for the map, and says what happened. A map already on the route is not drawn
+    again unless `force` is sent; a redrawn map **replaces** the old (the old row is flushed off first, because
+    the same window gives the same bytes and entry + category + sha256 is unique).
+  - **Rights** (`_RULES`): reading what is filed is **See** on MIS Trips; filing a document and drawing the map
+    are **Edit** on MIS Trips, not a Documents right -- the dispatcher at close has the slip in his hand and
+    usually nothing on the Documents tab (my reading).
+  - **Two faults found in the browser, both fixed before the push:** `offer()` judged the pick-up to drop
+    window on the trip **as stored**, so every open EY trip read "no window" on its own close form -- the
+    drop time is what the close form is for, so the window is judged only when the map is drawn, after the
+    save; and the hook that reads what is filed had landed in another function, because the edit's anchor
+    (`const fare = form.querySelector(...)`) occurs twice in `eee_mis.js` -- the lesson for the next edit
+    there is to anchor inside `misOpenForm` by its name.
+  - Checked with Playwright at 1400px and 390px against a throwaway database with Intellicar faked
+    in-process: the EY close form shows five rows with GPS automatic, a DS picked and the duty closed files the
+    DS and draws the map in one save, Edit then reads *1 on file* on both, the PWC rental offers four, Capgemini
+    none, the Documents store holds the entry **ready** with a PNG map, no sideways scroll on the phone.
+  - **My readings, not confirmed:** the section shows on Edit as well as Close so a forgotten slip can be added
+    later; a document is never removed from the close form (the Documents tab does that); the map is drawn for
+    the trip's own times as typed, so a mistyped drop time gives a wrong map until the trip is corrected and
+    the map redrawn by hand (`force`); Dalmia, Decathlon and the rest carry no documents until the invoice
+    side says otherwise.
 - **Hub In and Hub Out** (the user, 10 Dec 2026): a **PWC or Decathlon Rental** has Hub In **"20km hub to hub"**, set by the server and locked on the form (`HUB_TO_HUB`); **a PWC trip has no Hub Out** (hidden and blanked; my reading: every PWC trip, not its rentals only, as no PWC trip ever had one); a **Decathlon** trip's Hub Out offers **the stores kept in its rate card** (`DecathlonRates.stores`, seeded with the seven of the past trips: Vasant Kunj, Huda City Center, Mall Of India, Select City, Dwarka City, Decathlon Greater Noida, Decathlon Warehouse) and takes a typed place; a store typed in another spelling is saved as the card spells it. They moved out of the code into the master on 17 Dec 2026 (the user: "if we have a master for something make sure the drop down for that should reference the master only"), edited on Masters, Decathlon rates, card **Stores (Hub Out)**, one a line, with the masters password; blanks and repeats are dropped (`tidy_stores`). The trip's own validator has no database session, so the MIS router hands it the saved list at the start of every request (`set_stores`, `current_stores`), as it does the client list. The 414 old trips with Hub Out "Decathlon" alone name no store and are not on the list.
 
 **Readings of mine the user has not confirmed:** hired cabs are left out of the report; a pick-up to drop of more than 7 days is taken as a mistyped date and counts no hours; the heading is spelled "Rapido" where the workbook has "Repido"; "Updated By" is whoever entered the Uber or Rapido row.
