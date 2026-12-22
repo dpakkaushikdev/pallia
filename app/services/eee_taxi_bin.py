@@ -35,7 +35,12 @@ KEEP_DAYS = 30          # how long a deleted row stays recoverable
 # 2026). The sentence drops itself once the bin is older than it keeps.
 STARTED_ON = date(2026, 12, 22)
 LIST_DAYS = 30
-MOST = 200              # the bin page never lists more than this
+MOST = 100              # the bin never lists more than this
+# What the bin's table shows of a trip. The whole row is kept for the restore; these are the fields
+# a person needs to recognise the booking and pick the right one.
+SHOWN = ("date", "pickup_time", "company_name", "route_no", "guest_name", "cab_no", "driver_name",
+         "driver_id", "pickup_zone", "pickup_address", "drop_zone", "drop_location", "total_kms",
+         "trip_fare", "trip_duration", "remarks")
 
 
 def _plain(value):
@@ -69,19 +74,31 @@ def put_trips(db: Session, rows: list[EeeTaxiMisTrip], who: str, commit: bool = 
 
 
 def listing(db: Session, kind: str = MIS_TRIP, days: int = LIST_DAYS) -> list[dict]:
-    """What is in the bin, newest first, with whether it has been put back already."""
+    """What is still in the bin: newest first, **a trip that has been put back is not in it** (the user,
+    22 Dec 2026: "make sure once restored this wont show in bin again"). The row stays in the table as the
+    record of what happened; it simply leaves the bin. A row whose trip is live again for any other
+    reason is left out too, so the bin only ever offers what is really missing.
+
+    Each row carries the trip's own fields, because the bin is a table a person reads and picks from, not
+    a list of labels."""
     since = utcnow() - timedelta(days=days)
     rows = (db.query(EeeTaxiDeletedRow)
-            .filter(EeeTaxiDeletedRow.kind == kind, EeeTaxiDeletedRow.deleted_at >= since)
+            .filter(EeeTaxiDeletedRow.kind == kind, EeeTaxiDeletedRow.deleted_at >= since,
+                    EeeTaxiDeletedRow.restored_at.is_(None))
             .order_by(EeeTaxiDeletedRow.deleted_at.desc()).limit(MOST).all())
     live = set()
     ids = [row.row_id for row in rows]
     if ids:
         live = {one for (one,) in db.query(EeeTaxiMisTrip.id).filter(EeeTaxiMisTrip.id.in_(ids))}
-    return [{"id": row.id, "row_id": row.row_id, "label": row.label,
-             "deleted_by": row.deleted_by, "deleted_at": row.deleted_at.isoformat() + "Z",
-             "restored_at": row.restored_at.isoformat() + "Z" if row.restored_at else None,
-             "restored_by": row.restored_by, "back": row.row_id in live} for row in rows]
+    out = []
+    for row in rows:
+        if row.row_id in live:
+            continue
+        data = (row.payload or {}).get("data") or {}
+        out.append({"id": row.id, "row_id": row.row_id, "label": row.label,
+                    "deleted_by": row.deleted_by, "deleted_at": row.deleted_at.isoformat() + "Z",
+                    "trip": {key: data.get(key, "") for key in SHOWN}})
+    return out
 
 
 def restore_trips(db: Session, bin_ids: list[str], who: str) -> dict:

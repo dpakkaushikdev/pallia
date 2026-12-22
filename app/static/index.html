@@ -871,15 +871,17 @@
     #misSummary tr[data-group] {cursor:pointer;}
     #misSummary tr[data-group]:hover {background:var(--panel-2);}
     #misSummary tr.mis-total td {border-top:2px solid var(--border);font-weight:600;}
-    /* the recycle bin's list (22 Dec 2026) */
-    .mis-bin {max-height:46vh;overflow-y:auto;margin:10px 0 2px;border:1px solid var(--border);border-radius:10px;}
-    .mis-bin-row {display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-top:1px solid var(--border);cursor:pointer;}
-    .mis-bin-row:first-child {border-top:0;}
-    .mis-bin-row:hover {background:var(--panel-2,#f8fafc);}
-    .mis-bin-row input {margin-top:2px;flex:none;}
-    .mis-bin-row b {display:block;font-size:13px;font-weight:600;}
-    .mis-bin-row small {display:block;font-size:11.5px;color:var(--muted);margin-top:2px;}
-    .mis-bin-row.back {opacity:.55;cursor:default;}
+    /* the recycle bin: a table of its own under the trips (22 Dec 2026) */
+    #misBin {margin:0 0 14px;border:1px solid var(--border);border-radius:12px;background:var(--panel);overflow:hidden;}
+    .mis-bin-head {display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:13px 14px;border-bottom:1px solid var(--border);}
+    .mis-bin-head h3 {margin:0;font-size:15px;font-weight:650;}
+    .mis-bin-head .meta {margin:3px 0 0;font-size:12px;}
+    .mis-bin-acts {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+    #misBin .ed-table-wrap {max-height:48vh;overflow:auto;}
+    .mis-bin-table th.tick, .mis-bin-table td.tick {width:34px;text-align:center;padding-right:0;}
+    .mis-bin-table td {white-space:nowrap;}
+    .mis-bin-table .mis-empty {text-align:center;color:var(--muted);padding:22px 10px;white-space:normal;}
+    #misBinBtn.on {background:var(--accent);border-color:var(--accent);color:#fff;}
     .mis-bar-cell {position:relative;min-width:200px;padding:3px 8px;border-radius:5px;overflow:hidden;}
     .mis-bar-cell i {position:absolute;inset:0 auto 0 0;background:var(--accent-soft);border-radius:5px;}
     .mis-bar-cell span {position:relative;font-weight:500;}
@@ -1834,7 +1836,7 @@
         <button class="btn secondary" id="misMongoBtn" onclick="$('#misMongoFile').click()" title="MongoDB raw data report (.csv). Guests sharing a Trip ID become one trip, priced from the MongoDB rate list.">Upload MongoDB file</button>
         <button class="btn secondary" id="misUberBtn" onclick="$('#misUberFile').click()" title="Uber's driver performance file for one day (.csv). Each driver who was online becomes one MIS row for the day, with Uber as the client. The same day again updates, never doubles.">Upload Uber file</button>
         <button class="btn secondary" id="misExport" onclick="misExport()" title="Every trip of the dates, client and search chosen (not just this page), in the same columns as the month sheet">Download Excel</button>
-        <button class="btn secondary" id="misBinBtn" onclick="misBinOpen()" title="Trips deleted in the last 30 days, and the button to put them back">Recently deleted</button>
+        <button class="btn secondary" id="misBinBtn" onclick="misBinToggle()" title="Trips deleted in the last 30 days, and the button to put them back">Recycle bin</button>
         <input type="file" id="misFile" accept=".xlsx" class="hidden" onchange="misUpload(this)">
         <input type="file" id="misMongoFile" accept=".csv" class="hidden" onchange="misUpload(this, 'mongodb')">
         <input type="file" id="misUberFile" accept=".csv,.xlsx" class="hidden" onchange="misUberPicked(this)">
@@ -1855,6 +1857,17 @@
       <div id="misSummary" class="hidden">
         <div class="seg" id="misGroups" aria-label="Group trips by"></div>
         <table><thead><tr><th>Group</th><th class="num">Trips</th><th class="num">Open</th><th class="num">Km</th><th class="num">Total fare</th><th class="num">Avg per closed trip</th></tr></thead><tbody id="misSummaryBody"></tbody></table>
+      </div>
+      <div id="misBin" class="hidden">
+        <div class="mis-bin-head">
+          <div><h3>Recycle bin</h3><p class="meta" id="misBinNote"></p></div>
+          <div class="mis-bin-acts"><span class="meta" id="misBinCount"></span>
+            <button class="btn sm" id="misBinRestore" onclick="misBinRestore()" disabled>Put back</button>
+            <button class="btn secondary sm" onclick="misBinLoad()">Refresh</button>
+            <button class="btn secondary sm" onclick="misBinToggle()">Close</button></div>
+        </div>
+        <div class="ed-table-wrap"><table class="data-table mis-bin-table">
+          <thead><tr id="misBinHead"></tr></thead><tbody id="misBinRows"></tbody></table></div>
       </div>
       <div class="ed-list-toolbar"><div class="meta" id="misCount"></div><div class="mis-pager" id="misPagerTop"></div><div class="ed-bulk-tools"><span class="meta" id="misSelected"></span><button class="btn secondary sm" id="misCopy" onclick="misCopySelected()" disabled title="Book the selected trips again on another date">Copy to date</button><button class="btn secondary sm" id="misEdit" onclick="misEditSelected()" disabled title="Edit the one trip selected">Edit</button><button class="btn danger sm" id="misDelete" onclick="misDeleteSelected()" disabled>Delete</button></div></div>
       <div class="mis-tablebox" id="misTableBox">
@@ -6194,8 +6207,7 @@ function rcDiff(before, after) {
 }
 
 // Small modal helper: fields = [{id,label,type}], returns {values} or null on cancel.
-function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", onOk, onCancel,
-                   hideOk = false, cancelText = "Cancel", onBody }) {
+function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", onOk, onCancel }) {
   const wrap = document.createElement("div");
   wrap.className = "modal-backdrop";
   wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" style="max-width:520px;">
@@ -6210,8 +6222,8 @@ function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", o
           : `<input type="${f.type || "password"}" data-f="${f.id}" value="${rcEsc(f.value ?? "")}" autocomplete="off">`}`).join("")}
       <div class="text-err" data-err style="min-height:18px;margin-top:10px;"></div>
       <div class="modal-actions">
-        <button class="btn secondary" data-cancel>${rcEsc(cancelText)}</button>
-        <button class="btn" data-ok${hideOk ? " hidden" : ""}>${rcEsc(okText)}</button>
+        <button class="btn secondary" data-cancel>Cancel</button>
+        <button class="btn" data-ok>${rcEsc(okText)}</button>
       </div>
     </div>`;
   document.body.appendChild(wrap);
@@ -6232,8 +6244,6 @@ function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", o
     if (e.key === "Escape") cancel();
     if (e.key === "Enter" && e.target.tagName === "INPUT") submit();
   });
-  // A dialog whose body is a list of its own wires it here, once the markup is on the page.
-  if (onBody) onBody(wrap, okBtn);
   const first = wrap.querySelector("input") || okBtn;
   first.focus();
 }

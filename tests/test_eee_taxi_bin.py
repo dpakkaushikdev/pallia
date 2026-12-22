@@ -83,8 +83,9 @@ def test_a_deleted_trip_is_kept_whole_and_comes_back_exactly(client):
     listing = client.get(f"{API}/bin", headers=headers).json()
     assert listing["keep_days"] == bin_service.KEEP_DAYS
     row = next(one for one in listing["rows"] if one["row_id"] == trip_id)
-    assert row["deleted_by"] == "dispatcher@bin.test.com" and row["back"] is False
+    assert row["deleted_by"] == "dispatcher@bin.test.com"
     assert "Guest One" in row["label"] and "09:30" in row["label"]
+    assert row["trip"]["pickup_time"] == "09:30" and row["trip"]["cab_no"] == "DL01HS0001"
 
     back = client.post(f"{API}/bin/restore", json={"ids": [row["id"]]}, headers=headers)
     assert back.json() == {"restored": 1, "already_there": 0, "failed": []}
@@ -120,9 +121,9 @@ def test_a_trip_already_back_is_counted_and_not_doubled(client):
     assert client.post(f"{API}/bin/restore", json={"ids": [bin_id]}, headers=headers).json()["restored"] == 1
     again = client.post(f"{API}/bin/restore", json={"ids": [bin_id]}, headers=headers).json()
     assert again == {"restored": 0, "already_there": 1, "failed": []}
-    # And the bin now says so, so the pop-up can grey the row out.
+    # And it has left the bin, so nobody can tick it a third time.
     rows = client.get(f"{API}/bin", headers=headers).json()["rows"]
-    assert next(one for one in rows if one["row_id"] == trip_id)["back"] is True
+    assert [one for one in rows if one["row_id"] == trip_id] == []
 
 
 def test_seeing_the_bin_is_see_and_putting_a_trip_back_is_edit(client):
@@ -161,18 +162,39 @@ def test_nothing_that_reads_trips_had_to_learn_about_deleted_ones():
     assert EeeTaxiDeletedRow.__tablename__ == "eee_taxi_deleted_rows"
 
 
-def test_the_popup_says_when_the_bin_started_and_offers_nothing_when_it_is_empty(client):
-    """The user, 22 Dec 2026, on an empty bin: "it says put back, what it will put back ? and why it says
-    nothing deleted in last 30 days". An empty bin must not offer a button, and "nothing has been deleted"
-    without saying when the bin began reads as "nothing was ever deleted"."""
+def test_the_bin_is_a_table_of_trips_and_says_when_it_started(client):
+    """The user, 22 Dec 2026: "it would be bettwe if i see recycle bin instead of tab recently deleted.
+    and i could see a mis like tab from where i can see detailed trips and pick one or multiple to
+    restore". So it is a table under the trips, not a dialog of labels, and each row carries the trip's
+    own fields. An empty bin also has to say when the bin began, or "nothing has been deleted" reads as
+    "nothing was ever deleted"."""
     headers = _user(client, "empty@bin.test.com", {"mis.trips": "sae"})
     body = client.get(f"{API}/bin", headers=headers).json()
     assert body["rows"] == [] and body["started_on"] == bin_service.STARTED_ON.isoformat()
 
-    page = (pathlib.Path(__file__).resolve().parents[1] / "app" / "static" / "eee_mis.js").read_text(encoding="utf-8")
-    # No Put back unless there is something to put back, and it wakes up only once a row is ticked.
-    assert "hideOk: !rows.some(one => !one.back)" in page
-    assert "okBtn.disabled = !ticks.some(box => box.checked)" in page
-    assert 'cancelText: rows.length ? "Cancel" : "Close"' in page
-    # And the dialog says when the bin began, until it is older than it keeps.
+    static = pathlib.Path(__file__).resolve().parents[1] / "app" / "static"
+    page = (static / "eee_mis.js").read_text(encoding="utf-8")
+    markup = (static / "index.html").read_text(encoding="utf-8")
+    assert ">Recycle bin<" in markup and "Recently deleted" not in markup
+    assert 'id="misBinRows"' in markup and 'id="misBinHead"' in markup
+    # A table of trips, ticked one or many, with Put back only once something is ticked.
+    assert "MIS_BIN_COLUMNS" in page and "function misBinTickAll(" in page
+    assert '$("#misBinRestore").disabled = !many' in page
     assert "function misBinSince(" in page and "switched on" in page
+
+
+def test_a_trip_put_back_leaves_the_bin(client):
+    """The user, 22 Dec 2026: "make sure once restored this wont show in bin again". The row stays in the
+    table as the record of what happened; it simply stops being offered."""
+    trip_id = _trip()
+    headers = _user(client, "left@bin.test.com", {"mis.trips": "sae"})
+    client.post(f"{API}/delete", json={"ids": [trip_id]}, headers=headers)
+    rows = client.get(f"{API}/bin", headers=headers).json()["rows"]
+    assert [one["row_id"] for one in rows] == [trip_id]
+    assert rows[0]["trip"]["guest_name"] == "Guest One"      # the table shows the trip, not a label
+
+    client.post(f"{API}/bin/restore", json={"ids": [rows[0]["id"]]}, headers=headers)
+    assert client.get(f"{API}/bin", headers=headers).json()["rows"] == []
+    with SessionLocal() as db:                               # but the record of it is kept
+        kept = db.query(EeeTaxiDeletedRow).filter(EeeTaxiDeletedRow.row_id == trip_id).one()
+        assert kept.restored_by == "left@bin.test.com" and kept.restored_at is not None

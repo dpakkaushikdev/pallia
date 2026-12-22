@@ -759,9 +759,20 @@ delete took, so a dispatcher undoes his own mistake without finding an admin. Te
   already back is counted and skipped, so pressing Undo twice cannot double a booking.
 - **Two ways back.** `POST /mis/delete` now answers with `row_ids`, and the message the delete leaves
   carries an **Undo** button (`misDeletedMessage`, `misUndoDelete`) -- one tap in the ten seconds
-  someone notices. **Recently deleted** (`misBinOpen`, a button beside Download Excel) is for when they
-  notice tomorrow: the last 30 days, who deleted each and when, a tick a row, greyed out when it is
-  already back. **30 days** (`KEEP_DAYS`), swept whenever the bin is opened, so nothing schedules it.
+  someone notices. **Recycle bin** (the button beside Download Excel) is for when they notice tomorrow.
+  **30 days** (`KEEP_DAYS`), swept whenever the bin is opened, so nothing schedules it.
+- **The bin is a table under the trips, not a dialog** (the user, 22 Dec 2026: "it would be bettwe if i
+  see recycle bin instead of tab recently deleted. and i could see a mis like tab from where i can see
+  detailed trips and pick one or multiple to restore"). It opens in the page the way the Summary does
+  (`#misBin`, `misBinToggle`, `misBinLoad`, `misBinRender`), with the MIS's own columns --
+  `MIS_BIN_COLUMNS`: date, pick-up, client, route, guest, cab, driver, from, to, km, fare -- plus who
+  deleted it and when, a tick a row and a tick-all, and **Put back N trips** which wakes only once
+  something is ticked. The reply carries each trip's own fields (`SHOWN` in the service), because the bin
+  is read and chosen from, not a list of labels.
+- **A trip put back leaves the bin** (the user: "make sure once restored this wont show in bin again").
+  `listing` filters on `restored_at IS NULL` and drops any row whose trip is live again for any other
+  reason, so the bin is only ever what is still missing. The row **stays in the table** as the record of
+  who put it back and when.
 - **An empty bin offers no button and says why it is empty** (the user, the same afternoon, on the
   first version: "it says put back, what it will put back ? and why it says nothing deleted in last 30
   days"). Two faults, both mine: **Put back** was there with nothing to put back, and "nothing has been

@@ -684,6 +684,7 @@ function misDeleteTrips(ids, after = () => {}) {
       _mis.selected.clear();
       after();
       await misReload();
+      if (_mis.bin) await misBinLoad();      // the bin is open: the trips just deleted belong in it
       misDeletedMessage(result);
     } });
 }
@@ -1628,8 +1629,23 @@ async function mgSave() {
 //
 // A dispatcher deleted two trips by mistake and nothing anywhere held them, so there was no way back.
 // Two things catch it now: Undo, in the message the delete leaves behind, which costs one tap in the ten
-// seconds a person notices a mistake; and Recently deleted, for when they notice tomorrow.
-// A restore puts the trip back with its own id, so pressing Undo twice cannot double a booking.
+// seconds a person notices; and the Recycle bin, a table of its own under the trips, for when they
+// notice tomorrow. A restore puts the trip back with its own id, so pressing Undo twice cannot double a
+// booking -- and a trip put back leaves the bin, so the bin is always a list of what is still missing.
+
+const MIS_BIN_COLUMNS = [
+  { key: "date", head: "Date" },
+  { key: "pickup_time", head: "Pick-up" },
+  { key: "company_name", head: "Client" },
+  { key: "route_no", head: "DS no/Route" },
+  { key: "guest_name", head: "Guest" },
+  { key: "cab_no", head: "Cab" },
+  { key: "driver_name", head: "Driver" },
+  { key: "pickup_zone", head: "From" },
+  { key: "drop_zone", head: "To" },
+  { key: "total_kms", head: "Km", num: true },
+  { key: "trip_fare", head: "Fare", num: true },
+];
 
 function misDeletedMessage(result) {
   const box = $("#misMsg");
@@ -1650,6 +1666,7 @@ async function misUndoDelete(rowIds, button) {
   try {
     const back = await misPost("/bin/restore-rows", { ids: rowIds });
     await misReload();
+    if (_mis.bin) misBinLoad();
     misMessage(back.restored
       ? `Put ${misPlural(back.restored, "trip")} back.`
       : "Those trips are already back.", true);
@@ -1665,54 +1682,81 @@ function misBinWhen(iso) {
     { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
-async function misBinOpen() {
-  let body;
-  try { body = await api("/api/eee-taxi/mis/bin"); }
-  catch (error) { misMessage(error.message); return; }
-  const rows = body.rows || [];
-  const since = misBinSince(body.started_on);
-  const list = rows.length
-    ? `<div class="mis-bin">${rows.map(one => `<label class="mis-bin-row${one.back ? " back" : ""}">
-        <input type="checkbox" value="${rcEsc(one.id)}"${one.back ? " disabled" : ""}>
-        <span><b>${rcEsc(one.label)}</b>
-          <small>deleted by ${rcEsc(one.deleted_by || "someone")} · ${rcEsc(misBinWhen(one.deleted_at))}${
-            one.back ? " · already back in the MIS" : ""}</small></span></label>`).join("")}</div>`
-    : `<p class="modal-sub">Nothing has been deleted since then, so there is nothing to put back.</p>`;
-  rcModal({
-    title: "Recently deleted trips",
-    sub: `A deleted trip is kept for ${body.keep_days} days and can be put back with everything it held.`
-      + (since ? ` ${since}` : ""),
-    bodyHtml: list,
-    okText: "Put back the trips ticked",
-    // Nothing to act on, no button to press. With rows, the button wakes up when something is ticked.
-    hideOk: !rows.some(one => !one.back),
-    cancelText: rows.length ? "Cancel" : "Close",
-    onBody: (wrap, okBtn) => {
-      const ticks = [...wrap.querySelectorAll(".mis-bin input:not([disabled])")];
-      if (!ticks.length) return;
-      const sync = () => { okBtn.disabled = !ticks.some(box => box.checked); };
-      ticks.forEach(box => box.addEventListener("change", sync));
-      sync();
-    },
-    onOk: async () => {
-      const ids = [...document.querySelectorAll(".mis-bin input:checked")].map(box => box.value);
-      if (!ids.length) throw new Error("Tick the trips to put back.");
-      const back = await misPost("/bin/restore", { ids });
-      await misReload();
-      misMessage(`Put ${misPlural(back.restored, "trip")} back.`
-        + (back.already_there ? ` ${misPlural(back.already_there, "trip")} were already there.` : "")
-        + (back.failed.length ? ` ${misPlural(back.failed.length, "trip")} could not be read.` : ""), true);
-    },
-  });
+// The bin opens under the trips, like the Summary does, so it is a table a person reads and picks from.
+function misBinToggle() {
+  _mis.bin = !_mis.bin;
+  $("#misBin").classList.toggle("hidden", !_mis.bin);
+  $("#misBinBtn").classList.toggle("on", _mis.bin);
+  if (_mis.bin) misBinLoad();
 }
 
-// The bin keeps nothing from before the day it was built, and saying "nothing has been deleted" without
-// saying that reads as "nothing was ever deleted" (the user, 22 Dec 2026: "why it says nothing deleted in
-// last 30 days"). Once the bin is older than it keeps, the sentence has nothing left to warn about.
+async function misBinLoad() {
+  $("#misBinNote").textContent = "Looking…";
+  try { _mis.binRows = (await api("/api/eee-taxi/mis/bin")) || {}; }
+  catch (error) { $("#misBinNote").textContent = error.message; return; }
+  misBinRender();
+}
+
+function misBinRender() {
+  const body = _mis.binRows || {};
+  const rows = body.rows || [];
+  const since = misBinSince(body.started_on);
+  $("#misBinHead").innerHTML = `<th class="tick"><input type="checkbox" id="misBinAll" onchange="misBinTickAll(this)"
+      aria-label="Tick every trip"></th>`
+    + MIS_BIN_COLUMNS.map(col => `<th${col.num ? ' class="num"' : ""}>${rcEsc(col.head)}</th>`).join("")
+    + `<th>Deleted by</th><th>Deleted at</th>`;
+  $("#misBinRows").innerHTML = rows.length
+    ? rows.map(one => `<tr><td class="tick"><input type="checkbox" value="${rcEsc(one.id)}"
+        onchange="misBinTicked()" aria-label="Put this trip back"></td>`
+      + MIS_BIN_COLUMNS.map(col => `<td${col.num ? ' class="num"' : ""}>${rcEsc(one.trip[col.key] || "")}</td>`).join("")
+      + `<td>${rcEsc((one.deleted_by || "").split("@")[0])}</td>
+         <td>${rcEsc(misBinWhen(one.deleted_at))}</td></tr>`).join("")
+    : `<tr><td colspan="${MIS_BIN_COLUMNS.length + 3}" class="mis-empty">The bin is empty &mdash; nothing deleted is waiting to be put back.</td></tr>`;
+  $("#misBinNote").textContent = (rows.length
+    ? `${misPlural(rows.length, "trip")} can be put back. A trip is kept for ${body.keep_days} days.`
+    : `Nothing is waiting. A deleted trip is kept for ${body.keep_days} days.`) + (since ? ` ${since}` : "");
+  $("#misBinAll").disabled = !rows.length;
+  misBinTicked();
+}
+
+// The bin keeps nothing from before the day it was built, and an empty bin without that sentence reads
+// as "nothing was ever deleted". Once the bin is older than it keeps, there is nothing left to warn of.
 function misBinSince(startedOn) {
   if (!startedOn) return "";
   const started = new Date(startedOn + "T00:00:00");
   if (isNaN(started) || (Date.now() - started) / 86400000 > 31) return "";
   return `The bin was switched on on ${started.toLocaleDateString("en-IN",
     { day: "numeric", month: "long", year: "numeric" })}; a trip deleted before that was not kept.`;
+}
+
+function misBinTicks() { return [...$$("#misBinRows input:checked")].map(box => box.value); }
+
+function misBinTickAll(box) {
+  $$("#misBinRows input[type=checkbox]").forEach(one => { one.checked = box.checked; });
+  misBinTicked();
+}
+
+function misBinTicked() {
+  const many = misBinTicks().length;
+  $("#misBinRestore").disabled = !many;
+  $("#misBinRestore").textContent = many ? `Put ${misPlural(many, "trip")} back` : "Put back";
+  $("#misBinCount").textContent = many ? `${misPlural(many, "trip")} ticked` : "";
+}
+
+function misBinRestore() {
+  const ids = misBinTicks();
+  if (!ids.length) return;
+  rcModal({
+    title: `Put ${misPlural(ids.length, "trip")} back?`,
+    sub: "They go back into the MIS exactly as they were, with their own trip ids, and leave the bin.",
+    okText: "Put back",
+    onOk: async () => {
+      const back = await misPost("/bin/restore", { ids });
+      await misReload();
+      await misBinLoad();
+      misMessage(`Put ${misPlural(back.restored, "trip")} back.`
+        + (back.already_there ? ` ${misPlural(back.already_there, "trip")} were already there.` : "")
+        + (back.failed.length ? ` ${misPlural(back.failed.length, "trip")} could not be read.` : ""), true);
+    },
+  });
 }
