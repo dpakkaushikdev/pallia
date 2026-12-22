@@ -881,10 +881,18 @@
     .mis-bin-table th.tick, .mis-bin-table td.tick {width:34px;text-align:center;padding-right:0;}
     .mis-bin-table td {white-space:nowrap;}
     .mis-bin-table .mis-empty {text-align:center;color:var(--muted);padding:22px 10px;white-space:normal;}
-    #misBinBtn.on {background:var(--accent);border-color:var(--accent);color:#fff;}
-    /* a line glyph inside a button: the SHELL_ICON drawings are stroked, not filled */
-    .btn-ico {width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;
-      stroke-linecap:round;stroke-linejoin:round;}
+    /* The recycle bin's button: a red bin and the number it is holding, beside Delete -- which is
+       where a deleted trip goes (the user, 22 Dec 2026: "recycle bin shouldbe there in red color bin
+       only, also soing count if no of rows it contain"). */
+    .mis-bin-btn {display:inline-flex;align-items:center;gap:5px;height:31px;padding:0 9px;cursor:pointer;
+      border:1px solid var(--err-border,#fecaca);border-radius:8px;background:var(--panel);color:#dc2626;font:inherit;}
+    .mis-bin-btn svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+    .mis-bin-btn b {font-size:11.5px;font-weight:700;min-width:17px;height:17px;padding:0 4px;border-radius:999px;
+      display:grid;place-items:center;background:#dc2626;color:#fff;}
+    .mis-bin-btn:hover {background:#fee2e2;border-color:#dc2626;}
+    .mis-bin-btn:focus-visible {outline:2px solid #dc2626;outline-offset:2px;}
+    .mis-bin-btn.on {background:#dc2626;border-color:#dc2626;color:#fff;}
+    .mis-bin-btn.on b {background:#fff;color:#dc2626;}
     .mis-bar-cell {position:relative;min-width:200px;padding:3px 8px;border-radius:5px;overflow:hidden;}
     .mis-bar-cell i {position:absolute;inset:0 auto 0 0;background:var(--accent-soft);border-radius:5px;}
     .mis-bar-cell span {position:relative;font-weight:500;}
@@ -1839,7 +1847,6 @@
         <button class="btn secondary" id="misMongoBtn" onclick="$('#misMongoFile').click()" title="MongoDB raw data report (.csv). Guests sharing a Trip ID become one trip, priced from the MongoDB rate list.">Upload MongoDB file</button>
         <button class="btn secondary" id="misUberBtn" onclick="$('#misUberFile').click()" title="Uber's driver performance file for one day (.csv). Each driver who was online becomes one MIS row for the day, with Uber as the client. The same day again updates, never doubles.">Upload Uber file</button>
         <button class="btn secondary" id="misExport" onclick="misExport()" title="Every trip of the dates, client and search chosen (not just this page), in the same columns as the month sheet">Download Excel</button>
-        <button class="btn secondary" id="misBinBtn" onclick="misBinToggle()" title="Trips deleted in the last 30 days, and the button to put them back"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>Recycle bin</button>
         <input type="file" id="misFile" accept=".xlsx" class="hidden" onchange="misUpload(this)">
         <input type="file" id="misMongoFile" accept=".csv" class="hidden" onchange="misUpload(this, 'mongodb')">
         <input type="file" id="misUberFile" accept=".csv,.xlsx" class="hidden" onchange="misUberPicked(this)">
@@ -1872,7 +1879,7 @@
         <div class="ed-table-wrap"><table class="data-table mis-bin-table">
           <thead><tr id="misBinHead"></tr></thead><tbody id="misBinRows"></tbody></table></div>
       </div>
-      <div class="ed-list-toolbar"><div class="meta" id="misCount"></div><div class="mis-pager" id="misPagerTop"></div><div class="ed-bulk-tools"><span class="meta" id="misSelected"></span><button class="btn secondary sm" id="misCopy" onclick="misCopySelected()" disabled title="Book the selected trips again on another date">Copy to date</button><button class="btn secondary sm" id="misEdit" onclick="misEditSelected()" disabled title="Edit the one trip selected">Edit</button><button class="btn danger sm" id="misDelete" onclick="misDeleteSelected()" disabled>Delete</button></div></div>
+      <div class="ed-list-toolbar"><div class="meta" id="misCount"></div><div class="mis-pager" id="misPagerTop"></div><div class="ed-bulk-tools"><span class="meta" id="misSelected"></span><button class="btn secondary sm" id="misEdit" onclick="misEditSelected()" disabled title="Edit the one trip selected">Edit</button><button class="btn danger sm" id="misDelete" onclick="misDeleteSelected()" disabled>Delete</button><button type="button" class="mis-bin-btn" id="misBinBtn" onclick="misBinToggle()" aria-label="Recycle bin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg><b id="misBinCountBadge" hidden>0</b></button></div></div>
       <div class="mis-tablebox" id="misTableBox">
         <div class="ed-table-wrap"><table class="data-table"><thead><tr id="misHead"></tr></thead><tbody id="misRows"></tbody></table></div>
         <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="misLoaderText" role="status"></span></div>

@@ -23,6 +23,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 
 from loguru import logger
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiDeletedRow, EeeTaxiMisTrip
@@ -99,6 +100,15 @@ def listing(db: Session, kind: str = MIS_TRIP, days: int = LIST_DAYS) -> list[di
                     "deleted_by": row.deleted_by, "deleted_at": row.deleted_at.isoformat() + "Z",
                     "trip": {key: data.get(key, "") for key in SHOWN}})
     return out
+
+
+def waiting(db: Session, kind: str = MIS_TRIP, days: int = LIST_DAYS) -> int:
+    """How many rows the bin is holding. One indexed count on a small table, so it rides with the trip
+    list rather than costing a request of its own, and is right again the moment the list reloads."""
+    since = utcnow() - timedelta(days=days)
+    return (db.query(func.count(EeeTaxiDeletedRow.id))
+            .filter(EeeTaxiDeletedRow.kind == kind, EeeTaxiDeletedRow.deleted_at >= since,
+                    EeeTaxiDeletedRow.restored_at.is_(None)).scalar() or 0)
 
 
 def restore_trips(db: Session, bin_ids: list[str], who: str) -> dict:

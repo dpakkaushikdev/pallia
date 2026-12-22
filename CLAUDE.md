@@ -761,6 +761,16 @@ delete took, so a dispatcher undoes his own mistake without finding an admin. Te
   carries an **Undo** button (`misDeletedMessage`, `misUndoDelete`) -- one tap in the ten seconds
   someone notices. **Recycle bin** (the button beside Download Excel) is for when they notice tomorrow.
   **30 days** (`KEEP_DAYS`), swept whenever the bin is opened, so nothing schedules it.
+- **Its button is a red bin with the number it holds, beside Delete** (the user, 22 Dec 2026: "recycle
+  bin shouldbe there in red color bin only, also soing count if no of rows it contain"). It moved out of
+  the row of upload buttons into `.ed-bulk-tools`, which is where Delete is and so where a deleted trip
+  goes; icon only, red, solid red while the bin is open, with a badge that hides at zero
+  (`.mis-bin-btn`, `misBinCount`). **The count rides with the trip list** (`bin_waiting` on
+  `GET /api/eee-taxi/mis`, one indexed count on a small table), so it costs no request of its own and is
+  right again after every delete and every restore, because the list reloads anyway.
+- **"Copy to date" is gone** (the user, the same message: "no need of copy to date"), with
+  `misCopySelected` and the button's line in `misUpdateSelection`. `POST /mis/copy` is still there and
+  still tested; nothing in the page calls it.
 - **The bin is a table under the trips, not a dialog** (the user, 22 Dec 2026: "it would be bettwe if i
   see recycle bin instead of tab recently deleted. and i could see a mis like tab from where i can see
   detailed trips and pick one or multiple to restore"). It opens in the page the way the Summary does

@@ -239,6 +239,7 @@ async function misLoad() {
     // The last trip of the last page was deleted or closed: show the page that is left.
     if (_mis.page > pages) { _mis.page = pages; await misLoad(); return; }
     Object.assign(_mis, { trips: data.trips, total: data.total, sum: data.summary });
+    misBinCount(data.bin_waiting);      // the bin's number rides with the list, so it is never stale
     const t = data.trips;
     misRemember("#misPackages", ["City to Airport", "Airport to City", ...t.map(x => x.package)]);
     misRemember("#misDispatchers", [misMe(), ...t.map(x => x.dispatcher_name)]);
@@ -657,7 +658,6 @@ function misUpdateSelection() {
   $("#misDelete").title = closed
     ? `${misPlural(closed, "closed trip")} selected. A closed duty is deleted by an admin or a user with the Delete tick.`
     : "Delete the selected trips";
-  $("#misCopy").disabled = !n;
   $("#misEdit").disabled = n !== 1;
   if ($("#misAll")) $("#misAll").checked = boxes.length > 0 && boxes.every(b => b.checked);
 }
@@ -689,22 +689,6 @@ function misDeleteTrips(ids, after = () => {}) {
     } });
 }
 function misDeleteSelected() { misDeleteTrips([..._mis.selected]); }
-// Shuttle rosters repeat: book the selected runs again on another day as open trips.
-function misCopySelected() {
-  const ids = [..._mis.selected];
-  rcModal({ title: `Book ${misPlural(ids.length, "trip")} again on another date`,
-    sub: "Copies the client, guest, route, driver and cab as new open trips. Fare, kms and times of the old trip are not copied.",
-    okText: "Copy trips", fields: [{ id: "date", label: "New date", type: "date", value: misShift(_mis.to || misIstToday(), 1) }],
-    onOk: async ({ date }) => {
-      if (!date) throw new Error("Choose the new date.");
-      const result = await misPost("/copy", { ids, date });
-      _mis.selected.clear();
-      misUseDates(date, date);
-      _mis.page = 1;
-      await misReload();
-      misMessage(`Booked ${misPlural(result.added, "trip")} on ${misDmy(date)}.` + (result.skipped_existing ? ` ${result.skipped_existing} were already there.` : ""), true);
-    } });
-}
 
 // ── client file uploads (MMT, MongoDB) and Excel download ──
 // The upload pop-up. Before the upload (done = false) it is a check that has saved nothing: the user
@@ -1683,6 +1667,17 @@ function misBinWhen(iso) {
 }
 
 // The bin opens under the trips, like the Summary does, so it is a table a person reads and picks from.
+function misBinCount(waiting) {
+  const badge = $("#misBinCountBadge");
+  if (!badge) return;
+  const many = Number(waiting) || 0;
+  badge.hidden = !many;
+  badge.textContent = String(many);
+  $("#misBinBtn").title = many
+    ? `Recycle bin: ${misPlural(many, "trip")} you can put back`
+    : "Recycle bin: nothing is waiting to be put back";
+}
+
 function misBinToggle() {
   _mis.bin = !_mis.bin;
   $("#misBin").classList.toggle("hidden", !_mis.bin);

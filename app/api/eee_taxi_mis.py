@@ -212,7 +212,10 @@ def read(chosen: TripFilter = Depends(_chosen), page: int = Query(1, ge=1, le=10
     index = MasterIndex.build(db)
     rows, summary = list_page(db, index, chosen, page, page_size)
     return {"trips": [trip_response(row, index) for row in rows], "page": page, "page_size": page_size,
-            "total": view_total(summary, chosen.view), "summary": summary}
+            "total": view_total(summary, chosen.view), "summary": summary,
+            # What the recycle bin is holding, so its button can carry the number without a request of
+            # its own and is right again after every delete (the list reloads anyway).
+            "bin_waiting": eee_taxi_bin.waiting(db)}
 
 
 @router.get("/values")
