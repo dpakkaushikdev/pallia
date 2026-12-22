@@ -196,19 +196,23 @@ def test_the_home_fills_the_window():
 
 
 def test_the_home_has_a_zone_no_period_chip_moves():
-    """The user, 22 Dec 2026: "make sure some things matter for today only ... driver presence, revenue by
-    client, need fix wont change with filter it s for current data". So the dashboard is two zones: what a
-    chip moves (``_shell.periods``) and what is simply the state of things (``_shell.sum``)."""
+    """The user, 22 Dec 2026: "make sure some things matter for today only ... need fix wont change with
+    filter it s for current data", then "today first the top bar". So the dashboard is two zones: the band
+    across the top and Needs someone are the state of things (``_shell.sum``), and everything under the
+    chips is the period (``_shell.periods``)."""
     code = _read("shell.js")
     assert "HOME_PERIODS" in code and "function homePeriodPick(" in code
     for chip in ("today", "yesterday", "month", "last_month"):
         assert f'id: "{chip}"' in code, chip
-    # Needs someone is the state of things and is built from the summary, never from the period block.
-    dash = code[code.index("function homeDash("):code.index("const HOME_AGAINST")]
+    # The band and Needs someone are built from the summary, never from the period block.
+    band = code[code.index("function homeToday("):code.index("// ---- the revenue panel")]
+    assert "per." not in band and "_shell.period" not in band
+    dash = code[code.index("function homeDash("):code.index('// "8% more than')]
     attention = dash[dash.index("const attention = ["):dash.index("const attentionHtml")]
     assert "per." not in attention and "_shell.period" not in attention
-    assert 'class="dash-kpis dash-now"' in code      # the pinned strip is drawn apart from the period one
-    assert ".dash-kpi.now {" in _read("shell.css")
+    # The band comes before the chips, which come before everything they move.
+    assert dash.index("homeToday(sum)") < dash.index("${period}") < dash.index("homeRevenue(per)")
+    assert ".dash-today > * {" in _read("shell.css")
 
 
 def test_a_period_chip_is_asked_for_once_and_then_kept():
@@ -235,7 +239,7 @@ def test_the_two_columns_of_the_dashboard_are_the_same_height():
     css = _read("shell.css")
     assert "#homePane .dash-main { align-items: stretch; }" in css
     assert "#homePane .dash-main > .dash-card { display: flex; flex-direction: column; }" in css
-    assert re.search(r"\.dash-bars \{[^}]*flex: 1[^}]*\}", css)
+    assert re.search(r"\.dash-trend \{[^}]*flex: 1[^}]*\}", css)
     # ... and only on the home: three Overview tabs draw with the same classes and must not move.
     rule = re.search(r"^\.dash-main \{[^}]*\}", css, re.M).group(0)
     assert "align-items: start" in rule
@@ -247,6 +251,7 @@ def test_the_top_cards_follow_the_period_and_say_what_is_not_closed_yet():
     many are still open rather than printing a column of zeroes that reads as "nothing earned"."""
     code = _read("shell.js")
     clients = code[code.index("function homeClients("):code.index("// ---- the podium")]
+    assert "function homeMix(" in code and "function homeHours(" in code
     assert "per.clients" in clients and "per.label" in clients
     assert "still open" in clients and "none closed yet" in clients
     assert "homeClients(per)" in code and "homePodium(per)" in code   # both take the period, not the summary
@@ -260,23 +265,32 @@ def test_the_top_drivers_lead_the_page_with_a_big_face_in_a_ring():
     assert 'driverFace(one.name, one.photo, "podium")' in code
     assert 'facesWatch($("#homePane"))' in code
     # The podium is drawn before the period figures, which are drawn before "Right now".
-    dash = code[code.index("function homeDash("):code.index("// \"8% more than")]
-    assert dash.index("homePodium(per)") < dash.index('class="dash-kpis">') < dash.index("dash-now")
+    # The order of the page is the order of the template it returns, not of the consts above it.
+    page = code[code.index('return `<div class="dash">'):code.index('// "8% more than')]
+    assert page.index("homeToday(sum)") < page.index("${period}") < page.index("homeRevenue(per)")
+    period = code[code.index("const period = can("):code.index('return `<div class="dash">')]
+    assert "homePodium(per)" in period      # and the podium is the first thing under the chips
     css = _read("shell.css")
     assert ".pod-ring .drv-face { width: 100%; height: 100%;" in css
     assert ".pod-ring b { position: absolute" in css
+    assert ".dash-today" in css
     assert ".drv-face.podium {width:100%;height:100%;font-size:24px;}" in _read("index.html")
 
 
-def test_the_chart_has_bars_a_user_can_see_and_a_line_to_read_them_against():
-    """The user, 22 Dec 2026: "the bar u have shown is more like a line". The bars are taller and wider,
-    the best day is marked, and the average of the earning days is drawn across them."""
-    css = _read("shell.css")
-    assert "min-height: 170px" in css
-    assert ".dash-bars > div.best {" in css
-    assert ".dash-avg { position: absolute" in css
+def test_the_trend_carries_the_stretch_before_it_and_the_average():
+    """The user's pick of 22 Dec 2026, the analytics board: the period drawn against the same number of
+    days immediately before it, so "are we ahead?" needs no arithmetic, with the average across both and
+    a run rate for a month in progress."""
     code = _read("shell.js")
-    assert 'class="dash-avg"' in code and "const average = Math.round(" in code
+    assert "function homeTrend(" in code and "function homePace(" in code
+    assert "per.before_days" in code and "const average = Math.round(" in code
+    # The run rate is only offered for a month that is under way: a finished one needs no guess.
+    pace = code[code.index("function homePace("):code.index("// The trend, with the stretch")]
+    assert 'per.period !== "month"' in pace and "sofar >= whole" in pace
+    css = _read("shell.css")
+    assert ".dash-legend .was::before" in css and ".dash-trend svg {" in css
+    service = _text("app/services/eee_taxi_home_summary.py")
+    assert "def _series(" in service and "before_days" in service
 
 
 def test_the_two_analysis_cards_are_on_the_home():
@@ -296,7 +310,7 @@ def test_the_two_analysis_cards_are_on_the_home():
 def test_a_top_row_carries_its_key_in_an_attribute_and_not_in_an_onclick():
     """A client called "Bird's Eye" would break an inline onclick, which is the rule pgOn exists for."""
     code = _read("shell.js")
-    row = code[code.index("function homeRankRow("):code.index("function homeClients(")]
+    row = code[code.index("function homeRankRow("):code.index("// Where the period")]
     assert "data-client=" in row and "onclick" not in row
     assert 'event.target.closest("[data-client]")' in code
 

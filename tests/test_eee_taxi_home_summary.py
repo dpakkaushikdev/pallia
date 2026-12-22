@@ -179,11 +179,14 @@ def test_the_control_room_gets_its_own_figures(client):
     _fill()
     body = client.get(API, headers=_user(client, "room@home.test.com", None, role=UserRole.ADMIN)).json()
     mis = body["mis"]
-    assert set(mis) == {"trips", "fare", "open_before_today"}
-    # The chart, the clients and the top drivers all moved into the period block, which a chip replaces.
-    assert not {"days", "clients", "trips_today"} & set(mis)
+    # Today is back in the summary (22 Dec 2026): it feeds the band across the top, which no chip moves.
+    assert set(mis) == {"trips", "fare", "trips_today", "closed_today", "fare_today", "open_before_today"}
+    # The chart, the clients and the top drivers are the period's, which a chip replaces.
+    assert not {"days", "clients"} & set(mis)
     assert body["period"]["period"] == home.DEFAULT_PERIOD
-    assert {"clients", "top", "days", "revenue"} <= set(body["period"])
+    assert {"clients", "top", "days", "before_days", "hours", "revenue"} <= set(body["period"])
+    assert len(body["period"]["hours"]) == 24
+    assert len(body["period"]["before_days"]) == len(body["period"]["days"])
     # Needs someone: the two cabs' papers are undated here, so nothing has expired; the files are short.
     assert body["hr"]["active"] == 2 and body["hr"]["docs_short"] == 2
     assert body["ops"]["cash_drivers"] == 1

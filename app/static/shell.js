@@ -531,12 +531,7 @@ function homeDash(groups) {
     `<button type="button" class="mis-chip${_shell.period === one.id ? " on" : ""}" data-key="${one.id}"
        onclick="homePeriodPick('${one.id}')">${shellEsc(one.label)}</button>`).join("");
   const open = per ? Math.max(0, (per.corp_trips || 0) - (per.closed || 0)) : 0;
-  // A duty is closed the next day, so on the Today chip the revenue is a fraction of what the day earned
-  // and a percentage against yesterday would read as a collapse. The card says why instead.
-  const early = !!per && (per.corp_trips || 0) > 0 && !per.closed;
   const kpis = per ? [
-    { lead: true, v: shellMoney(per.revenue), l: `Revenue · ${per.label.toLowerCase()}`, page: "mis.trips",
-      note: early ? "so far · duties are closed the next day" : homeAgainst(per.revenue, per.before, per.period) },
     { v: shellNum(per.trips), l: "Trips", tone: "flat", page: "mis.trips",
       note: has(per.corp_trips) ? `${shellNum(per.corp_trips)} corporate` : "" },
     { v: shellNum(per.closed), l: "Duties closed", tone: open ? "dn" : "up", page: "mis.trips",
@@ -547,25 +542,6 @@ function homeDash(groups) {
                      note: `${shellNum(per.cabs_ran)} ${per.cabs_ran === 1 ? "cab" : "cabs"} ran`,
                      page: "masters.vehicles" } : null,
   ].filter(Boolean) : [];
-
-  // -- Right now: the state of things, which no chip moves (the user, 22 Dec 2026: "need fix wont change
-  // with filter it s for current data"). "Today by client" and "Needs someone" belong to this zone too.
-  const now = [
-    has(ops.out_now) && { v: shellNum(ops.out_now), l: "Cabs out now", page: "ops.in_out",
-                          note: has(masters.cabs) ? `of ${shellNum(masters.cabs)} cabs` : "", tone: "flat" },
-    has(hr.present) && { v: shellNum(hr.present), l: "Drivers present", page: "hr.attendance",
-                         note: has(hr.active) ? `of ${shellNum(hr.active)} active` : "", tone: "flat" },
-    has(ops.cash_pending) && { v: shellMoney(ops.cash_pending), l: "Cash pending", page: "ops.cash_pending",
-                               note: has(ops.cash_drivers) ? `${shellNum(ops.cash_drivers)} drivers` : "",
-                               tone: ops.cash_pending > 0 ? "dn" : "flat" },
-    has(maint.unpaid) && { v: shellNum(maint.unpaid), l: "Challans unpaid", page: "maint.challan",
-                           note: has(maint.penalty) ? `${shellMoney(maint.penalty)} penalty` : "",
-                           tone: maint.unpaid ? "dn" : "flat" },
-    has(accounts.balance) && { v: shellMoney(accounts.balance), l: "Cash in hand", note: "Khata book",
-                               tone: "flat", page: "accounts.khata" },
-    has(hr.net_pay) && { v: shellMoney(hr.net_pay), l: `Paid for ${shellMonthName(hr.month)}`,
-                         note: "the last month submitted", tone: "flat", page: "hr.salary" },
-  ].filter(Boolean).map(one => ({ ...one, now: true })).slice(0, 6);
 
   const attention = [
     has(maint.insurance_expired) && maint.insurance_expired > 0 && { tone: "red", n: maint.insurance_expired, t: "Insurance expired", s: "Vehicle master", page: "masters.vehicles" },
@@ -592,26 +568,25 @@ function homeDash(groups) {
   const period = can("mis.trips") ? `<div class="dash-zone">
       <h4 class="dash-label">Top drivers · the three in colour take the revenue incentive</h4>
       <div class="dash-period">${chips}</div></div>
-    ${homePodium(per)}
-    <h4 class="dash-label">The business${span ? ` · ${shellEsc(span)}` : ""}</h4>
-    <div class="dash-kpis">${kpis.length ? kpis.map(homeKpi).join("")
-      : `<div class="dash-kpi lead"><b>…</b><span>Getting the figures</span></div>`}</div>` : "";
+    ${homePodium(per)}` : "";
 
   return `<div class="dash">
+    <h4 class="dash-label">Right now · ${shellEsc(shellToday())}</h4>
+    ${homeToday(sum)}
     ${period}
-    <h4 class="dash-label">Right now${can("mis.trips") ? " · no period touches these" : ""}</h4>
-    <div class="dash-kpis dash-now">${now.length ? now.map(homeKpi).join("")
-      : `<div class="dash-kpi now"><b>…</b><span>Getting your figures</span></div>`}</div>
     <div class="dash-main">
-      ${homeChart(per)}
+      ${homeRevenue(per)}
       <section class="card dash-card dash-attention">
         <h3>Needs someone</h3>
         <p class="dash-sub">As things stand now · each one opens its page</p>
         ${attentionHtml}
       </section>
     </div>
-    ${can("mis.trips") ? `<div class="dash-pair">${homeClients(per)}
-      <div class="dash-stack">${homeHourly(per)}${homeFleetCash(per, sum)}</div></div>` : ""}
+    ${can("mis.trips") ? `<h4 class="dash-label">The business${span ? ` · ${shellEsc(span)}` : ""}</h4>
+      <div class="dash-kpis">${kpis.length ? kpis.map(homeKpi).join("")
+        : `<div class="dash-kpi"><b>…</b><span>Getting the figures</span></div>`}</div>
+      <div class="dash-three">${homeMix(per)}${homeHours(per)}${homeHourly(per)}</div>
+      <div class="dash-pair">${homeClients(per)}${homeFleetCash(per, sum)}</div>` : ""}
     <h4 class="dash-label">All pages</h4>
     <div class="dash-chips">${groups.flatMap(group => group.pages.map(page =>
       `<a class="dash-chip" style="${shellTone(group)}" href="#${page.address}" data-page="${page.id}"><i>${shellSvg(page.icon)}</i>${shellEsc(page.label)}</a>`)).join("")}</div>
@@ -629,40 +604,161 @@ function homeAgainst(now, before, period) {
   return `${change >= 0 ? "▲" : "▼"} ${Math.abs(change)}% on ${HOME_AGAINST[period] || "the stretch before"}`;
 }
 
-// The period, as a bar a day. Days with nothing are still drawn, so a quiet Sunday is visible as a gap,
-// and a one-day chip still gets the fortnight behind it (the server sends it). Under the bars, what the
-// revenue was made of: the headline used to be the corporate figure alone, with Uber and Rapido nowhere.
-function homeChart(per) {
-  const days = (per && per.days) || [];
-  if (!days.length) return `<section class="card dash-card dash-chart"><h3>Revenue, day by day</h3>
-    <p class="dash-sub">${per ? "No trip is dated in this period." : "Getting the figures…"}</p></section>`;
-  const today = (_shell.sum || {}).today || "";
-  const top = Math.max(...days.map(one => one[1]), 1);
+// ---- the band across the top: what is happening now (the user, 22 Dec 2026: "today first") ----
+//
+// No period chip touches it. It is the thing an ops owner opens the app for, so it comes before the
+// drivers and before any analysis; each tile is only drawn for a user who may see the page behind it.
+function homeToday(sum) {
+  const mis = sum.mis || {}, ops = sum.ops || {}, hr = sum.hr || {},
+        masters = sum.masters || {}, accounts = sum.accounts || {};
+  const has = value => value !== undefined && value !== null;
+  const tiles = [
+    has(ops.out_now) && { v: shellNum(ops.out_now), l: "Cabs out of the hub", page: "ops.in_out",
+                          note: has(masters.cabs) ? `of ${shellNum(masters.cabs)} cabs` : "" },
+    has(hr.present) && { v: shellNum(hr.present), l: "Drivers present", page: "hr.attendance",
+                         note: has(hr.active) ? `of ${shellNum(hr.active)} active` : "" },
+    has(mis.trips_today) && { v: shellNum(mis.trips_today), l: "Duties today", page: "mis.trips",
+                              note: `${shellNum(mis.closed_today || 0)} closed so far` },
+    has(mis.fare_today) && { v: shellMoney(mis.fare_today), l: "Earned today", page: "mis.day",
+                             note: "fares arrive as duties close" },
+    has(ops.cash_pending) && { v: shellMoney(ops.cash_pending), l: "Cash not handed in", page: "ops.cash_pending",
+                               note: has(ops.cash_drivers) ? `${shellNum(ops.cash_drivers)} drivers` : "", tone: "dn" },
+    has(ops.km_today) && { v: shellNum(ops.km_today), l: "Km run today", page: "ops.fleet",
+                           note: has(ops.on_road) ? `${shellNum(ops.on_road)} cabs on the road` : "" },
+    has(accounts.balance) && { v: shellMoney(accounts.balance), l: "Cash in hand", page: "accounts.khata",
+                               note: "Khata book" },
+    has(hr.net_pay) && { v: shellMoney(hr.net_pay), l: `Paid for ${shellMonthName(hr.month)}`, page: "hr.salary",
+                         note: "the last month submitted" },
+  ].filter(Boolean).slice(0, 8);
+  if (!tiles.length) return "";
+  return `<div class="dash-today">${tiles.map(one => {
+    const page = shellPage(one.page);
+    const body = `<b>${shellEsc(one.v)}</b><span>${shellEsc(one.l)}</span>${
+      one.note ? `<em class="${one.tone || ""}">${shellEsc(one.note)}</em>` : ""}`;
+    return page && page.can()
+      ? `<a href="#${page.address}" data-page="${one.page}">${body}</a>` : `<div>${body}</div>`;
+  }).join("")}</div>`;
+}
+
+// ---- the revenue panel: the figure, where the month is heading, and the trend with the stretch before ----
+function homeRevenue(per) {
+  if (!per) return `<section class="card dash-card dash-rev"><h3>Revenue</h3>
+    <p class="dash-sub">Getting the figures…</p></section>`;
+  const days = per.days || [], before = per.before_days || [];
+  // A duty is closed the next day, so on the Today chip the revenue is a fraction of what the day earned
+  // and a percentage against yesterday would read as a collapse. The panel says why instead.
+  const early = (per.corp_trips || 0) > 0 && !per.closed;
   const earned = days.filter(one => one[1] > 0);
-  const best = days.reduce((high, one) => (one[1] > high[1] ? one : high), days[0]);
-  // The average of the days that earned, not of every day: a month with four quiet Sundays would
-  // otherwise draw its line below every working day and say nothing.
   const average = Math.round(earned.reduce((sum, one) => sum + one[1], 0) / (earned.length || 1));
-  const day = iso => String(Number(iso.slice(8, 10)));
-  const split = [["Corporate", per.corp || 0], ["Uber", per.uber || 0], ["Rapido", per.rapido || 0]].filter(one => one[1] > 0);
-  const whole = split.reduce((sum, one) => sum + one[1], 0) || 1;
-  const closing = days.some(one => one[0] === today);
-  return `<section class="card dash-card dash-chart">
-    <h3>Revenue, day by day <a href="#eee-mis" data-page="mis.trips">MIS ›</a></h3>
-    <p class="dash-sub">Corporate, Uber and Rapido together${closing ? " · today's bar grows as duties are closed" : ""}</p>
-    <div class="dash-bars">${days.map(one => `<div style="height:${Math.max(4, Math.round((one[1] / top) * 100))}%"
-      class="${one[0] === today ? "now" : one[1] === best[1] ? "best" : ""}"
-      title="${shellEsc(one[0])}: ${shellEsc(shellMoney(one[1]))}" data-d="${day(one[0])}"></div>`).join("")}
-      <div class="dash-avg" style="bottom:${Math.round((average / top) * 100)}%"><span>avg ${shellEsc(shellMoney(average))}</span></div></div>
+  const best = days.length ? days.reduce((high, one) => (one[1] > high[1] ? one : high), days[0]) : null;
+  const pace = homePace(per);
+  return `<section class="card dash-card dash-rev">
+    <h3>Revenue · ${shellEsc(per.label.toLowerCase())} <a href="#eee-mis" data-page="mis.trips">MIS ›</a></h3>
+    <div class="dash-rev-top">
+      <div><b>${shellEsc(shellMoney(per.revenue))}</b>
+        <em class="${early ? "flat" : per.revenue >= per.before ? "up" : "dn"}">${shellEsc(
+          early ? "so far · duties are closed the next day"
+            : homeAgainst(per.revenue, per.before, per.period) || "Nothing to measure it against")}</em></div>
+      ${pace ? `<div class="dash-pace"><span>At this run rate, ${shellEsc(pace.name)} lands near</span>
+        <b>${shellEsc(shellMoney(pace.value))}</b></div>` : ""}
+    </div>
+    ${homeTrend(days, before, average)}
     <div class="dash-foot">
-      <span>Best <b>${day(best[0])} · ${shellEsc(shellMoney(best[1]))}</b></span>
+      ${best ? `<span>Best <b>${Number(best[0].slice(8, 10))} · ${shellEsc(shellMoney(best[1]))}</b></span>` : ""}
       <span>Average <b>${shellEsc(shellMoney(average))}</b></span>
       <span>Days earning <b>${shellNum(earned.length)} of ${shellNum(days.length)}</b></span>
-    </div>
-    ${split.length > 1 ? `<div class="dash-split">
-      <div class="dash-splitbar">${split.map((one, n) => `<i class="s${n}" style="width:${(one[1] / whole) * 100}%"></i>`).join("")}</div>
-      <div class="dash-splitkeys">${split.map((one, n) => `<span class="s${n}"><i></i>${shellEsc(one[0])} <b>${shellEsc(shellMoney(one[1]))}</b></span>`).join("")}</div>
-    </div>` : ""}</section>`;
+    </div></section>`;
+}
+
+// Where the month ends up if the rest of it runs like the days so far. Only for a month in progress: a
+// finished month needs no guess, and one day is far too little to pace from.
+function homePace(per) {
+  if (per.period !== "month" || !per.revenue) return null;
+  const to = new Date(`${per.to}T00:00:00`);
+  if (isNaN(to)) return null;
+  const sofar = to.getDate(), whole = new Date(to.getFullYear(), to.getMonth() + 1, 0).getDate();
+  if (sofar < 5 || sofar >= whole) return null;      // too early to mean anything, or the month is over
+  return { name: to.toLocaleDateString("en-IN", { month: "long" }),
+           value: Math.round((per.revenue / sofar) * whole) };
+}
+
+// The trend, with the stretch before it drawn behind in grey and the average across it. Bars became a
+// line here on the user's pick of 22 Dec 2026: what he wanted off the bars was weight, and two series of
+// thirty bars each cannot have it.
+const TREND_W = 720, TREND_H = 190;
+
+function homeTrend(days, before, average) {
+  if (!days.length) return `<p class="dash-none">No trip is dated in this period.</p>`;
+  const top = Math.max(...days.map(one => one[1]), ...before, 1);
+  const y = value => (TREND_H - 12) - (value / top) * (TREND_H - 26);
+  const x = (n, many) => (many < 2 ? TREND_W / 2 : (n / (many - 1)) * TREND_W);
+  const path = series => series.map((value, n) => `${n ? "L" : "M"}${x(n, series.length).toFixed(1)},${y(value).toFixed(1)}`).join(" ");
+  const now = days.map(one => one[1]);
+  const ghost = before.length === now.length ? before : [];
+  const label = iso => Number(iso.slice(8, 10));
+  const every = Math.max(1, Math.ceil(days.length / 10));
+  return `<div class="dash-trend">
+    <svg viewBox="0 0 ${TREND_W} ${TREND_H}" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="dashFill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#2563eb" stop-opacity=".30"/>
+        <stop offset="1" stop-color="#2563eb" stop-opacity="0"/></linearGradient></defs>
+      ${ghost.length ? `<path d="${path(ghost)} L${TREND_W},${TREND_H} L0,${TREND_H} Z" fill="#eef2f7"/>
+        <path d="${path(ghost)}" fill="none" stroke="#cbd5e1" stroke-width="2"/>` : ""}
+      <path d="${path(now)} L${TREND_W},${TREND_H} L0,${TREND_H} Z" fill="url(#dashFill)"/>
+      <path d="${path(now)}" fill="none" stroke="#2563eb" stroke-width="2.6" stroke-linejoin="round"/>
+      <line x1="0" y1="${y(average).toFixed(1)}" x2="${TREND_W}" y2="${y(average).toFixed(1)}"
+            stroke="#fda4af" stroke-width="2" stroke-dasharray="6 5"/>
+    </svg>
+    <div class="dash-days">${days.map((one, n) =>
+      `<span>${n % every === 0 || n === days.length - 1 ? label(one[0]) : ""}</span>`).join("")}</div>
+    <div class="dash-legend"><span class="now">${shellEsc(days.length)} days</span>
+      ${ghost.length ? `<span class="was">the ${shellEsc(ghost.length)} days before</span>` : ""}
+      <span class="avg">average ${shellEsc(shellMoney(average))}</span></div></div>`;
+}
+
+// ---- what the money was made of ----
+function homeMix(per) {
+  const split = per ? [["Corporate", per.corp || 0], ["Uber", per.uber || 0], ["Rapido", per.rapido || 0]]
+    .filter(one => one[1] > 0) : [];
+  const whole = split.reduce((sum, one) => sum + one[1], 0) || 1;
+  const clients = (per && per.clients) || [];
+  return `<section class="card dash-card">
+    <h3>What the money was made of</h3>
+    <p class="dash-sub">${per ? shellEsc(per.label) : "Getting the figures…"}</p>
+    ${split.length ? `<div class="dash-splitbar">${split.map((one, n) =>
+        `<i class="s${n}" style="width:${(one[1] / whole) * 100}%"></i>`).join("")}</div>
+      <div class="dash-splitkeys down">${split.map((one, n) =>
+        `<span class="s${n}"><i></i>${shellEsc(one[0])} <b>${shellEsc(shellMoney(one[1]))}</b> · ${Math.round((one[1] / whole) * 100)}%</span>`).join("")}</div>`
+      : `<p class="dash-none">Nothing was earned in this period.</p>`}
+    ${clients.length ? `<p class="dash-note">Top client <b>${shellEsc(clients[0].name)} ${shellEsc(shellMoney(clients[0].fare))}</b> · ${shellNum(clients.length)} clients ran</p>` : ""}
+  </section>`;
+}
+
+// ---- when the day is busy ----
+function homeHours(per) {
+  const hours = (per && per.hours) || [];
+  const total = hours.reduce((sum, one) => sum + one, 0);
+  if (!total) return `<section class="card dash-card"><h3>When the day is busy</h3>
+    <p class="dash-sub">${per ? "No duty in this period carries a pick-up time." : "Getting the figures…"}</p></section>`;
+  const top = Math.max(...hours);
+  const peak = hours.indexOf(top);
+  // The busiest hours and what share of the duties start in them: the figure a dispatcher uses. An hour
+  // nobody was picked up in is not the second busiest, so only hours with pick-ups are ranked.
+  const best = hours.map((n, hour) => [hour, n]).filter(one => one[1] > 0)
+    .sort((a, b) => b[1] - a[1]).slice(0, 2);
+  const share = Math.round((best.reduce((sum, one) => sum + one[1], 0) / total) * 100);
+  const clock = hour => `${String(hour).padStart(2, "0")}:00`;
+  return `<section class="card dash-card">
+    <h3>When the day is busy</h3>
+    <p class="dash-sub">Pick-ups by hour · busiest ${shellEsc(clock(peak))}</p>
+    <div class="dash-hours">${hours.map((n, hour) => `<div class="${n === top ? "peak" : ""}"
+      style="height:${Math.max(3, Math.round((n / top) * 100))}%"
+      title="${shellEsc(clock(hour))}: ${shellNum(n)} pick-ups">${
+      hour % 6 === 0 ? `<span>${hour}</span>` : ""}</div>`).join("")}</div>
+    <p class="dash-note">${best.length > 1
+      ? `Busiest <b>${shellEsc(clock(best[0][0]))}</b> and <b>${shellEsc(clock(best[1][0]))}</b> · ${share}% of the duties start in them`
+      : `Every duty of this period is picked up at <b>${shellEsc(clock(best[0][0]))}</b>`}</p>
+  </section>`;
 }
 
 // One row of a Top card: a place, who or what, a line of detail, the money, and a bar against the leader.

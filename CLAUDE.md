@@ -347,6 +347,42 @@ The user (19 Dec 2026): "i need a complete UI upgradation ... make pages as same
   sideways scroll. **My readings, not confirmed:** the bands count a driver by the period's own hours, not
   Truein's; "cabs ran" counts distinct Cab No of our own cabs, so a plate typed two ways counts twice.
 
+- [x] **UI-16 Today first** — **the live band on top, the drivers under it, then the whole analytics
+  board** (the user, 22 Dec 2026: "today first the top bar and top drivers, below that everything from
+  Analytics dashbaord" — options A and D of `data/design/home-v2.html` joined).
+  **The order of the home is now:** the dark **Right now band** (cabs out, duties today with how many are
+  closed, earned today, cash not handed in, km run, cash in hand, the last salary paid — each tile a link,
+  each drawn only for a user who may see its page, and **no chip touches any of it**); the **period chips**
+  with the **podium** under them; the **Revenue panel** beside **Needs someone**; the four period figures;
+  the **three analysis cards**; **Top clients** beside **Cabs and cash**; the pages.
+  **The bars became a trend** (`homeTrend`): the period as a filled line with the **same number of days
+  immediately before it drawn behind in grey**, so "are we ahead?" needs no arithmetic, the average across
+  both, and — for a month that is under way — **where it lands at this run rate** (`homePace`: revenue so
+  far over days elapsed, times the days in the month; offered only from the 5th and never on a month that
+  is over, because three days of a month pace to nothing worth printing). Two series of thirty bars cannot
+  carry weight, which is what he wanted off the bars in the first place; a line can.
+  **What the money was made of** left the chart card and is a card of its own, with the top client under
+  it. **When the day is busy** is new (`_by_hour`, `homeHours`): the pick-ups of each hour, corporate
+  duties only, read off the MIS's own text pick-up time by its first two characters. **An hour nobody was
+  picked up in is not the second busiest**, so only hours with pick-ups are ranked and a period with one
+  busy hour says so instead of naming 00:00.
+  **The old "Right now" strip of cards is gone**, folded into the band: a figure must not be in two places.
+  Code: `_series` / `_chart` (which now returns the period and the stretch before it) and `_by_hour` in
+  `eee_taxi_home_summary.py`, with `trips_today` / `closed_today` / `fare_today` back in `_mis` for the
+  band; `homeToday`, `homeRevenue`, `homePace`, `homeTrend`, `homeMix`, `homeHours` in `shell.js`;
+  `.dash-today`, `.dash-rev-top`, `.dash-pace`, `.dash-trend`, `.dash-legend`, `.dash-three`, `.dash-hours`
+  in `shell.css`; on a phone the band is two tiles a row, the three cards stack, and the trend needs no
+  thinning (the rule that kept the last ten bars went with the bars; every other day's number is hidden
+  instead).
+  **Two faults found in the browser:** the four period figures were drawn **twice**, once in the chips
+  block and once under the revenue panel, because the strip was moved and not removed; and the busy-hours
+  card read "Busiest 09:00 and 00:00 · 100%" when only one hour had any pick-ups.
+  Checked at 1400px and 390px: the band first and unmoved by a chip, the podium, the trend with four paths
+  (the period, its fill, the stretch before, its fill) and one average line, the run rate, the three cards,
+  no console error, no sideways scroll. **My readings, not confirmed:** the run rate is a flat projection
+  from the days so far and takes no account of weekends left in the month; the busiest-hours share counts
+  the two best hours together.
+
 - [x] **UI-9 Cards** — **one stat card for the whole app.** Six pages each hand-wrote the same thing — `akStat` and `akPlainStat` (Uniform & Kit), `gtStat` (the gate), `bxStat` (Branch expenses), `vmStat` (the vehicle master), `mstDashCard` (the masters' dashboards) and `dyCard` (the Day report) — so they drifted: some were clickable and some were not, and the Day report drew `.mis-card`, a second card standard of its own. All six are deleted; every strip is now `pgCards(selector, stats)` from `pg.js`.
   **The keys left the HTML.** Each copy wired its own `onclick="xChip('...')"`, which is what `pgOn` was built to stop (a vendor's or a driver's apostrophe in a key breaks the page). The checked pages now have **0 inline onclicks** on a card.
   **The masters' cards are drill-throughs** (`mstToMis`): a rate card's *trips* and *revenue* are that client's MIS trips of the month, so clicking one opens **MIS Trips with the client ticked** (`shellOpen("mis.trips")` then `misClientsSet([client])`), with a tooltip saying so. It is offered only with See on MIS Trips. The other cards on those dashboards stay plain, because there is nothing to open.

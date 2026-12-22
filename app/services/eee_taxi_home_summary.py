@@ -157,8 +157,16 @@ def _mis(db: Session, rights: dict[str, str], today: date) -> dict:
         trips, fare = _corporate(db, today.replace(day=1), today)
         return {"trips": trips, "fare": round(float(fare or 0))}
 
+    def day() -> dict:
+        # The band across the top of the home: today's duties, how many anyone has closed, and what they
+        # have earned so far. A duty is usually closed the next day, so the fare climbs all evening.
+        trips, closed, fare = (db.query(func.count(Trip.id), _closed_count(), _amount("trip_fare"))
+                               .filter(Trip.trip_date == today, ~_is_platform()).one())
+        return {"trips_today": trips, "closed_today": int(closed or 0), "fare_today": round(float(fare or 0))}
+
     out: dict = {}
     out.update(_safe("MIS month", month, {}))
+    out.update(_safe("MIS today", day, {}))
     out["open_before_today"] = _safe("MIS trips left open",
                                      lambda: db.query(func.count(Trip.id))
                                      .filter(Trip.trip_date < today, ~_closed()).scalar() or 0, 0)
@@ -235,15 +243,40 @@ def _before(db: Session, first: date, last: date) -> int:
                        .filter(Trip.trip_date >= first, Trip.trip_date <= last).scalar() or 0))
 
 
-def _chart(db: Session, first: date, last: date) -> list:
-    """A bar a day over the period, total revenue, empty days drawn so a quiet Sunday shows as a gap."""
-    start = min(first, last - timedelta(days=CHART_DAYS - 1))
+def _series(db: Session, first: date, last: date) -> list:
+    """Total revenue a day between two days, empty days included so a quiet Sunday shows as a gap."""
     rows = (db.query(Trip.trip_date, _amount("trip_fare"))
-            .filter(Trip.trip_date >= start, Trip.trip_date <= last).group_by(Trip.trip_date).all())
+            .filter(Trip.trip_date >= first, Trip.trip_date <= last).group_by(Trip.trip_date).all())
     got = {str(when): round(float(fare or 0)) for when, fare in rows}
-    span = (last - start).days + 1
     return [[when, got.get(when, 0)]
-            for when in ((start + timedelta(days=n)).isoformat() for n in range(span))]
+            for when in ((first + timedelta(days=n)).isoformat() for n in range((last - first).days + 1))]
+
+
+def _chart(db: Session, first: date, last: date) -> tuple[list, list]:
+    """The period day by day, and the same number of days immediately before it to draw behind -- so "are
+    we ahead?" is answered without arithmetic. A one-day chip still gets the fortnight behind it, because
+    one point says nothing."""
+    start = min(first, last - timedelta(days=CHART_DAYS - 1))
+    span = (last - start).days + 1
+    before_end = start - timedelta(days=1)
+    return (_series(db, start, last),
+            [one[1] for one in _series(db, before_end - timedelta(days=span - 1), before_end)])
+
+
+def _by_hour(db: Session, first: date, last: date) -> list:
+    """When the day is busy: the pick-ups of each hour, corporate duties only (an Uber or Rapido row is a
+    driver's whole day and has no pick-up time). The MIS keeps the time as text, so the hour is its first
+    two characters and anything that is not an hour is left out."""
+    at = func.substr(trip_field("pickup_time"), 1, 2)
+    rows = (db.query(at, func.count(Trip.id))
+            .filter(Trip.trip_date >= first, Trip.trip_date <= last, ~_is_platform(),
+                    trip_field("pickup_time") != "").group_by(at).all())
+    hours = [0] * 24
+    for text, n in rows:
+        digits = "".join(one for one in str(text or "") if one.isdigit())
+        if digits and 0 <= int(digits) <= 23:
+            hours[int(digits)] += int(n or 0)
+    return hours
 
 
 def _faces(db: Session, keys: list[str]) -> dict[str, str]:
@@ -340,7 +373,9 @@ def period_block(db: Session, rights: dict[str, str], period: str, today: date |
     out: dict = {"period": period, "label": label, "from": first.isoformat(), "to": last.isoformat()}
     out.update(_safe("the period's revenue", lambda: _revenue(db, first, last), {}))
     out["before"] = _safe("the period before", lambda: _before(db, before_first, before_last))
-    out["days"] = _safe("the chart", lambda: _chart(db, first, last), [])
+    days, before_days = _safe("the chart", lambda: _chart(db, first, last), ([], []))
+    out["days"], out["before_days"] = days, before_days
+    out["hours"] = _safe("the shape of the day", lambda: _by_hour(db, first, last), [])
     # One read a driver serves the podium and the bands; if it fails both are left out and nothing else.
     drivers = _safe("the drivers of the period", lambda: _by_driver(db, first, last), [])
     out["top"] = _safe("top earners", lambda: _top_earners(db, drivers), [])

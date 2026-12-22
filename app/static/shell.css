@@ -196,23 +196,57 @@ a.dash-kpi.lead:hover, a.dash-kpi.lead:focus-visible { border-color: transparent
 .dash-sub { margin: 3px 0 12px; font-size: 12px; color: var(--muted); }
 .dash-none { margin: 12px 0 2px; font-size: 12.5px; color: var(--muted); }
 
-/* the period, a bar a day: the bars take whatever height the column has, so the card beside them never
-   ends short of them and leaves the gap the user saw on 22 Dec 2026 */
-.dash-bars { display: flex; align-items: flex-end; gap: 7px; flex: 1; min-height: 170px; position: relative; }
-.dash-bars > div { flex: 1; min-width: 0; border-radius: 6px 6px 3px 3px; position: relative;
-  background: linear-gradient(180deg, #60a5fa, #2563eb); }
-.dash-bars > div.now { background: linear-gradient(180deg, #cbd5e1, #94a3b8); }
-.dash-bars > div.best { background: linear-gradient(180deg, #34d399, #059669); }
-/* the average, so a day reads as above or below the run rate without arithmetic */
-.dash-avg { position: absolute; left: 0; right: 0; border-top: 2px dashed #fda4af; pointer-events: none; }
-.dash-avg span { position: absolute; right: 0; top: -17px; font-size: 10.5px; font-weight: 700; color: #e11d48;
-  background: var(--panel); padding: 0 5px; }
-.dash-bars div::after { content: attr(data-d); position: absolute; bottom: -17px; left: 0; right: 0;
-  text-align: center; font-size: 10px; color: var(--faint); }
+/* ── the band across the top: what is happening now (22 Dec 2026, "today first") ── */
+.dash-today { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1px; border-radius: 15px; overflow: hidden; background: rgba(255, 255, 255, .13); }
+.dash-today > * { background: linear-gradient(135deg, #111827, #1f2937); color: #fff;
+  padding: 13px 16px; text-decoration: none; display: block; min-width: 0; }
+a.dash-today > *, .dash-today > a:hover { text-decoration: none; }
+.dash-today > a:hover, .dash-today > a:focus-visible { outline: none;
+  background: linear-gradient(135deg, #1b2736, #27364a); }
+.dash-today b { display: block; font-size: 23px; font-weight: 750; letter-spacing: -.02em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-today span { display: block; margin-top: 2px; font-size: 11.5px; color: rgba(255, 255, 255, .66);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-today em { display: block; margin-top: 5px; font-size: 11px; font-style: normal; font-weight: 600;
+  color: #93c5fd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-today em.dn { color: #fca5a5; }
+
+/* ── the revenue panel: the figure, where the month is heading, the trend with the stretch before ── */
+.dash-rev-top { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; margin: 10px 0 2px; }
+.dash-rev-top > div > b { display: block; font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; }
+.dash-rev-top em { display: block; margin-top: 4px; font-size: 12px; font-weight: 650; font-style: normal; }
+.dash-rev-top em.up { color: #15803d; } .dash-rev-top em.dn { color: #dc2626; }
+.dash-rev-top em.flat { color: var(--muted); }
+.dash-pace { padding-left: 18px; border-left: 1px solid var(--border); }
+.dash-pace span { display: block; font-size: 12px; color: var(--muted); }
+.dash-pace b { font-size: 19px; font-weight: 750; }
+.dash-trend { flex: 1; display: flex; flex-direction: column; min-height: 210px; margin-top: 10px; }
+.dash-trend svg { flex: 1; width: 100%; min-height: 170px; display: block; }
+.dash-days { display: flex; margin-top: 3px; }
+.dash-days span { flex: 1; min-width: 0; text-align: center; font-size: 10px; color: var(--faint); }
+.dash-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 9px; font-size: 11.5px; color: var(--muted); }
+.dash-legend span::before { content: ""; display: inline-block; width: 16px; height: 3px; border-radius: 2px;
+  margin-right: 6px; vertical-align: middle; }
+.dash-legend .now::before { background: #2563eb; }
+.dash-legend .was::before { background: #cbd5e1; }
+.dash-legend .avg::before { background: #fda4af; }
+
+/* ── the three analysis cards (his pick of 22 Dec 2026) ── */
+.dash-three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: stretch; }
+.dash-three > .dash-card { display: flex; flex-direction: column; }
+.dash-three .dash-note { margin-top: auto; padding-top: 13px; }
+.dash-hours { display: flex; align-items: flex-end; gap: 4px; height: 96px; margin-top: 10px; }
+.dash-hours > div { flex: 1; min-width: 0; border-radius: 4px 4px 2px 2px; background: #bfdbfe; position: relative; }
+.dash-hours > div.peak { background: linear-gradient(180deg, #2563eb, #1d4ed8); }
+.dash-hours span { position: absolute; bottom: -16px; left: -4px; right: -4px; text-align: center;
+  font-size: 9.5px; color: var(--faint); }
+.dash-splitkeys.down { flex-direction: column; gap: 7px; }
 .dash-foot { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12px; color: var(--muted); }
 .dash-foot b { color: var(--text); font-weight: 650; }
 /* what the revenue was made of: corporate, Uber, Rapido */
 .dash-split { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
+.dash-card > .dash-splitbar { margin-top: 14px; }
 .dash-splitbar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: var(--border); }
 .dash-splitbar i { display: block; height: 100%; }
 .dash-splitkeys { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 9px; font-size: 12px; color: var(--muted); }
@@ -338,6 +372,9 @@ button.dash-rank:hover, button.dash-rank:focus-visible { outline: none; backgrou
 .dash-chip i { display: grid; place-items: center; color: var(--tone); }
 .dash-chip svg { width: 15px; height: 15px; }
 
+@media (max-width: 1250px) {
+  .dash-three { grid-template-columns: 1fr 1fr; }
+}
 @media (max-width: 1100px) {
   .dash-pair { grid-template-columns: 1fr; }
 }
@@ -356,11 +393,16 @@ button.dash-rank:hover, button.dash-rank:focus-visible { outline: none; backgrou
   .pod-mt { grid-column: 2; margin: 0; align-self: start; }
   .pod-eph { grid-column: 2 / -1; justify-self: start; margin-top: 7px; }
   .dash-bands { flex-wrap: wrap; } .dash-band { min-width: 94px; }
+  .dash-today > * { padding: 11px 13px; } .dash-today b { font-size: 19px; }
+  .dash-rev-top > div > b { font-size: 27px; }
+  .dash-pace { padding-left: 0; border-left: 0; }
+  .dash-trend { min-height: 150px; } .dash-trend svg { min-height: 120px; }
   .dash-dial { gap: 13px; } .dash-dial .ring { width: 80px; height: 80px; }
   .dash-dial .ring i { width: 60px; height: 60px; font-size: 16px; }
 }
 @media (max-width: 900px) {
   .dash-main { grid-template-columns: 1fr; }
+  .dash-three { grid-template-columns: 1fr; }
   .dash-zone { align-items: flex-start; }
 }
 

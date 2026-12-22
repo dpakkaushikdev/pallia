@@ -31,11 +31,13 @@ body.m-on .dash-kpi.lead { grid-column: 1 / -1; }     /* the headline figure get
 body.m-on .dash-kpi.lead b { font-size: 24px; }
 body.m-on .dash-main { grid-template-columns: 1fr; gap: 11px; }
 body.m-on .dash-card { padding: 13px 13px; }
-body.m-on .dash-bars { min-height: 118px; gap: 4px; }
-/* Keep the last ten days and no more: the rule used to hide the first seven whatever the period, which
-   was a week when the home drew a fortnight and twenty-three crammed bars once a month chip existed
-   (22 Dec 2026). The average line is the last child and is never one of the ten. */
-body.m-on .dash-bars > div:nth-last-child(n+12) { display: none; }
+/* The bars became a trend on 22 Dec 2026, which needs no thinning: a line holds thirty days where thirty
+   bars could not, and only every other day's number is printed so the row does not crowd. */
+body.m-on .dash-trend { min-height: 136px; margin-top: 8px; }
+body.m-on .dash-trend svg { min-height: 110px; }
+body.m-on .dash-days span:nth-child(even) { visibility: hidden; }
+body.m-on .dash-today { grid-template-columns: 1fr 1fr; }
+body.m-on .dash-three { grid-template-columns: 1fr; gap: 11px; }
 body.m-on .dash-foot { margin-top: 24px; font-size: 11.5px; gap: 6px 14px; }
 body.m-on .dash-row { padding: 11px; }
 body.m-on .dash-chips { gap: 6px; }
