@@ -385,6 +385,26 @@ The user (19 Dec 2026): "i need a complete UI upgradation ... make pages as same
   from the days so far and takes no account of weekends left in the month; the busiest-hours share counts
   the two best hours together.
 
+- [x] **UI-17 The master is a master** -- the vehicle master's Overview drops the live panel and the
+  stat strip goes from nine cards to four (the user, 22 Dec 2026, asked whether Fleet should be folded
+  into it: "it is just a master, dont need much just the overview we have a fleet for other purpose").
+  **Where a cab is and what it is doing is Fleet's question**; the master's is what the fleet is made of
+  and whether its papers are in order. So "On the road now" became **What is available** (Available /
+  Not available, each drilling into Data) with one line pointing at Fleet, drawn only for a user who may
+  see it; and the strip is **Cabs, Papers expired, No copy on file, Charging** -- the five per-paper cards
+  went because *Papers to put right* underneath already lists them worst first, and the live ones went
+  with the panel. **The Data tab is untouched**: Live, Charge and Location stay on the row, and the Charge
+  cell has always read "72% - charging" (`vmCharge` in `vmDeskRow`) -- on live only **7 of 90** cabs carry
+  the flag, which is why it looks absent. `vmGroupRows` in `eee_vehicles.js` draws a plain counted row.
+  Checked at 1400px and 390px against a seeded 90-cab database: four cards, the two availability rows,
+  Available narrowing 90 to 72 in Data, two charging cells reading the word, no sideways scroll, no
+  console error.
+  **The two punch spots are on live** (the user gave both points): Vasant Kunj's **Hub**
+  28.51031165575, 77.17161008504 and **Tata Play** 28.49746294370, 77.17623418919, each at **600 m**.
+  "Carterpuri is no branch" (his words), so there is one branch with its two locations, 1.63 km apart,
+  and the circles do not overlap. The HR user type was given `masters.attendance` = `sae`, so HR keeps
+  the points without an admin.
+
 - [x] **UI-9 Cards** — **one stat card for the whole app.** Six pages each hand-wrote the same thing — `akStat` and `akPlainStat` (Uniform & Kit), `gtStat` (the gate), `bxStat` (Branch expenses), `vmStat` (the vehicle master), `mstDashCard` (the masters' dashboards) and `dyCard` (the Day report) — so they drifted: some were clickable and some were not, and the Day report drew `.mis-card`, a second card standard of its own. All six are deleted; every strip is now `pgCards(selector, stats)` from `pg.js`.
   **The keys left the HTML.** Each copy wired its own `onclick="xChip('...')"`, which is what `pgOn` was built to stop (a vendor's or a driver's apostrophe in a key breaks the page). The checked pages now have **0 inline onclicks** on a card.
   **The masters' cards are drill-throughs** (`mstToMis`): a rate card's *trips* and *revenue* are that client's MIS trips of the month, so clicking one opens **MIS Trips with the client ticked** (`shellOpen("mis.trips")` then `misClientsSet([client])`), with a tooltip saying so. It is offered only with See on MIS Trips. The other cards on those dashboards stay plain, because there is nothing to open.
