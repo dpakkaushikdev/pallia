@@ -809,23 +809,27 @@
     .mst-cards .mis-card b {font-size:30px;}
     .mis-card {position:relative;padding:18px 16px 16px 21px;border:1px solid var(--border);border-radius:12px;background:var(--panel);overflow:hidden;}
     .mis-card::before {content:"";position:absolute;inset:0 auto 0 0;width:5px;background:var(--tone);}
-    .mis-card span {display:block;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);}
+    /* The heading was a light grey 600 and read as a caption (the user, 22 Dec 2026: "card heading
+       are very light color should be little darker and font should be bolder"). */
+    .mis-card span {display:block;font-size:12px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:var(--text);}
     .mis-card b {display:block;margin:8px 0 6px;font-size:clamp(22px,1.45vw,30px);line-height:1.05;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap;transition:opacity .15s;}
     .mis-card small {display:block;font-size:12.5px;color:var(--muted);}
     .mis-card.lead {background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 8px 20px var(--accent-glow);}
     .mis-card.lead::before {display:none;}
-    .mis-card.lead span, .mis-card.lead small {color:rgba(255,255,255,.85);}
+    .mis-card.lead span {color:#fff;} .mis-card.lead small {color:rgba(255,255,255,.85);}
     .mis-card.km {--tone:#0d9488;} .mis-card.fare {--tone:var(--ok);} .mis-card.rate {--tone:#7c3aed;}
     .mis-card.avg {--tone:var(--warn-line);} .mis-card.billed {--tone:#334155;}
-    .mis-card.uber {--tone:#111827;} .mis-card.rapido {--tone:#f5b301;}
+    .mis-card.uber {--tone:#111827;} .mis-card.rapido {--tone:#f5b301;} .mis-card.tata {--tone:#be185d;}
     .mis-card em {display:block;margin:-1px 0 5px;font-style:normal;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;}
     .mis-card.total {background:#0f172a;border-color:#0f172a;color:#fff;}
     .mis-card.total::before {display:none;}
-    .mis-card.total span, .mis-card.total small {color:rgba(255,255,255,.8);}
-    /* The MIS dashboard: a top row of five that adds up (Corp + Uber + Rapido = Total), then four about corporate trips. */
-    .mis-cards.mis-nine {grid-template-columns:repeat(20,minmax(0,1fr));}
-    .mis-nine .mis-card {grid-column:span 5;}
-    .mis-nine .mis-card.top {grid-column:span 4;}
+    .mis-card.total span {color:#fff;} .mis-card.total small {color:rgba(255,255,255,.8);}
+    /* The MIS dashboard: a top row that adds up (Corp + Tata Play + Uber + Rapido = Total), then four
+       about corporate trips. Each row is a flex row that shares its width between whatever it holds, so
+       a contract card coming or going never leaves a gap and nothing counts columns. */
+    .mis-cards.mis-nine {display:flex;flex-direction:column;gap:12px;}
+    .mis-nine .mis-row {display:flex;gap:12px;flex-wrap:wrap;}
+    .mis-nine .mis-row > .mis-card {flex:1 1 170px;min-width:0;}
     .mis-filters {margin:0 0 14px;padding:16px 20px 18px;border:1px solid var(--border);border-radius:14px;background:var(--panel);}
     .mis-filters .mis-bar {margin:10px 0 0;align-items:flex-end;}
     .mis-filters .mis-range {padding-bottom:9px;}
@@ -1510,11 +1514,11 @@
     .mis-form .modal-actions {justify-content:flex-end;flex-wrap:wrap;}
     .mis-form .modal-actions .btn {flex:0 0 auto;}
     @media(max-width:1700px) {.mis-cards {grid-template-columns:repeat(3,minmax(0,1fr));} .mis-card b {font-size:30px;}}
-    /* Narrower: three rows of three. The totals first, then Corp, Uber and Rapido, then the corporate rates. */
-    @media(max-width:1500px) {.mis-cards.mis-nine {grid-template-columns:repeat(3,minmax(0,1fr));} .mis-nine .mis-card, .mis-nine .mis-card.top {grid-column:auto;}
-      .mis-nine .mis-card.lead {order:-3;} .mis-nine .mis-card.total {order:-2;} .mis-nine .mis-card.km {order:-1;}}
-    @media(max-width:760px) {.mis-cards.mis-nine {grid-template-columns:repeat(2,minmax(0,1fr));} .mis-nine .mis-card.lead {grid-column:1 / -1;}}
-    @media(max-width:480px) {.mis-cards.mis-nine {grid-template-columns:1fr;}}
+    /* The dashboard's two rows wrap by themselves (flex-basis), so nothing here counts columns or moves a
+       card. The rules that did both were written for the grid this replaced, and below 1500px they put
+       Total revenue second however the page emitted the cards (22 Dec 2026). */
+    @media(max-width:760px) {.mis-nine .mis-row > .mis-card {flex-basis:140px;}}
+    @media(max-width:480px) {.mis-nine .mis-row > .mis-card {flex-basis:100%;}}
     @media(max-width:760px) {.mis-cards {grid-template-columns:repeat(2,minmax(0,1fr));} .mis-card b {font-size:22px;} .mis-grid {grid-template-columns:repeat(2,minmax(0,1fr));} .mis-dates input {width:132px;} .mis-search {max-width:none;} .mis-me {display:none;}}
     @media(max-width:480px) {.mis-cards {grid-template-columns:1fr;}}
     @media(prefers-reduced-motion:reduce) {.mis-card b, .mis-tab, .mis-chip {transition:none;}}

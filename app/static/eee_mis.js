@@ -295,32 +295,49 @@ function misDashCards(d) {
   const uber = d.uber || none, rapido = d.rapido || none;
   const uberTrips = misPlatformTrips(uber), rapidoTrips = misPlatformTrips(rapido);
   const allTrips = misCount(d.trips + uber.trips + rapido.trips);
-  // Fixed monthly contracts (Tata Play ETS): corporate revenue that is no trip, so it is in the money and not in the trip rates.
-  const contracts = (d.contracts || []).filter(c => c.months);
-  const fixed = contracts.reduce((sum, c) => sum + c.revenue, 0), fixedBilled = contracts.reduce((sum, c) => sum + c.billing, 0);
-  const fixedText = contracts.map(c => `${c.name} ${misMoney(c.revenue)} (fixed ${misMoney(c.monthly)} a month${c.months > 1 ? `, ${c.months} months` : ""})`).join(" and ");
+  // A fixed monthly contract (Tata Play ETS) is corporate revenue that is no trip, so it has a card of
+  // its own (the user, 22 Dec 2026: "dont mix tata-play on same card need separate card for tata play").
+  // The month in progress is counted by its days, which is what the card's line says.
+  const contracts = (d.contracts || []).filter(one => one.months);
+  const fixed = contracts.reduce((sum, one) => sum + one.revenue, 0);
+  const fixedBilled = contracts.reduce((sum, one) => sum + one.billing, 0);
   const perKm = d.total_kms ? "₹" + (d.trip_fare / d.total_kms).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "–";
-  const corpNote = `${misCount(d.closed)} closed · ${misCount(d.open)} open` + (d.pipeline ? ` (${misCount(d.pipeline)} in pipeline)` : "");
-  // The top row adds up: Corp + Uber + Rapido = Total. The cards after it are about corporate trips only.
-  return [
-    ["lead top", "Total trips", allTrips, "", `Corp ${misCount(d.trips)} · Uber ${uberTrips.count} · Rapido ${rapidoTrips.count}`],
-    ["fare top", "Corp revenue", misMoney(d.trip_fare + fixed), `${misCount(d.trips)} trips`, fixed ? `Trips ${misMoney(d.trip_fare)} (${corpNote}) + ${fixedText}. Before GST, MCD, parking and toll`
-      : `${corpNote}. Trip Fare before GST, MCD, parking and toll`],
-    ["uber top", "Uber", misMoney(uber.earnings), uberTrips.line, uberTrips.note],
-    ["rapido top", "Rapido", misMoney(rapido.earnings), rapidoTrips.line, rapidoTrips.note],
-    ["total top", "Total revenue", misMoney(d.trip_fare + fixed + uber.earnings + rapido.earnings), `${allTrips} trips`, "Corp + Uber + Rapido"],
-    ["km", "Corp kms", misCount(d.total_kms), "", d.closed ? `${misCount(d.total_kms / d.closed)} km per closed trip` : "No closed trips yet"],
-    ["rate", "Corp fare per km", perKm, "", "Fare of the corp trips divided by their kms"],
-    ["avg", "Average corp fare per trip", d.closed ? misMoney(d.trip_fare / d.closed) : "–", "", "Fare of the corp trips divided by the closed trips"],
-    ["billed", "Corp billing", misMoney(d.total_trip_fare + fixedBilled), "", "Corp revenue with GST, MCD, parking and toll" + (fixed ? `, of which ${contracts.map(c => c.name).join(" and ")} ${misMoney(fixedBilled)}` : "")],
-  ].map(([tone, label, value, line, note]) =>
-    `<div class="mis-card ${tone}"><span>${label}</span><b>${value}</b>${line ? `<em>${line}</em>` : ""}<small>${note}</small></div>`).join("");
+  const top = [
+    ["lead", "Total trips", allTrips, "", `Corp ${misCount(d.trips)} · Uber ${uberTrips.count} · Rapido ${rapidoTrips.count}`],
+    ["fare", "Corp revenue", misMoney(d.trip_fare), `${misCount(d.trips)} trips`,
+      `${misCount(d.closed)} closed · ${misCount(d.open)} open` + (d.pipeline ? ` · ${misCount(d.pipeline)} pipeline` : "")],
+  ];
+  contracts.forEach(one => top.push(["tata", one.name, misMoney(one.revenue), misContractLine(one),
+                                     `${misMoney(one.monthly)} a month`]));
+  top.push(["uber", "Uber", misMoney(uber.earnings), uberTrips.line, uberTrips.note],
+           ["rapido", "Rapido", misMoney(rapido.earnings), rapidoTrips.line, rapidoTrips.note],
+           ["total", "Total revenue", misMoney(d.trip_fare + fixed + uber.earnings + rapido.earnings),
+            `${allTrips} trips`, contracts.length ? "Corp + Tata Play + Uber + Rapido" : "Corp + Uber + Rapido"]);
+  const rest = [
+    ["km", "Corp kms", misCount(d.total_kms), "", d.closed ? `${misCount(d.total_kms / d.closed)} km a closed trip` : "No closed trips yet"],
+    ["rate", "Corp fare per km", perKm, "", "Corp trips"],
+    ["avg", "Average corp fare", d.closed ? misMoney(d.trip_fare / d.closed) : "–", "", "A closed corp trip"],
+    ["billed", "Corp billing", misMoney(d.total_trip_fare + fixedBilled), "", "With GST, MCD, parking and toll"],
+  ];
+  // Two rows, each sharing its width between whatever it holds: the top row grows a card when a
+  // contract runs in the period, and a flex row needs no column count to stay even (a grid would --
+  // and `repeat(var(--n), ...)` is not valid CSS, which is how that was found out).
+  const card = ([tone, label, value, line, note]) =>
+    `<div class="mis-card ${tone}"><span>${rcEsc(label)}</span><b>${value}</b>${line ? `<em>${line}</em>` : ""}<small>${note}</small></div>`;
+  return `<div class="mis-row">${top.map(one => card([one[0] + " top", ...one.slice(1)])).join("")}</div>`
+    + `<div class="mis-row">${rest.map(card).join("")}</div>`;
+}
+// "22 of 31 days" while the month runs, "3 months" over a longer stretch, nothing for one whole month.
+function misContractLine(one) {
+  if (one.days && one.days_in_month && one.months < 1.001) return `${one.days} of ${one.days_in_month} days`;
+  if (one.months > 1.001) return `${Math.round(one.months * 10) / 10} months`;
+  return "Full month";
 }
 async function misLoadDash() {
   const request = _mis.dashSeq = (_mis.dashSeq || 0) + 1;
   $("#misDashTitle").textContent = misDashLabel();
   $("#misCards").classList.add("loading");
-  if (!$("#misCards").children.length) $("#misCards").innerHTML = '<div class="mis-card lead"><span>Total trips</span><b>…</b><small>Adding up</small></div>';
+  if (!$("#misCards").children.length) $("#misCards").innerHTML = '<div class="mis-row"><div class="mis-card lead"><span>Total trips</span><b>…</b><small>Adding up</small></div></div>';
   try {
     const params = new URLSearchParams();
     if (_mis.dashYear) params.set("year", _mis.dashYear);

@@ -367,22 +367,35 @@ def test_the_mis_dashboard_keeps_corporate_apart_and_adds_up_uber_and_rapido(cli
     assert earned["EEEDVK9001"] == {"fare": 2450.5, "trips": 12} and earned["EEEDVK9002"] == {"fare": 0.0, "trips": 1}
 
 
-def test_a_fixed_monthly_contract_is_counted_for_each_month_from_its_first_to_this_one(client):
+def test_a_fixed_monthly_contract_is_counted_by_the_days_of_the_month_in_progress(client):
+    """The user, 22 Dec 2026: "dont who 100000 at once better use number of days in month". A fixed
+    contract is earned over its month, so the month in progress counts by its days -- on 3 December that
+    is 3/31 -- and December's revenue no longer jumps by ten lakh on the 1st. A month that is over
+    counts in full, so nothing about a closed month or a past year moves."""
     first, today = date(2026, 1, 1), date(2026, 12, 3)
 
-    assert months_counted(first, today, 2026, 11) == 1 and months_counted(first, today, 2026, 12) == 1   # the month in progress, in full
-    assert months_counted(first, today, 2026, None) == 12 and months_counted(first, today, None, None) == 12
+    assert months_counted(first, today, 2026, 11) == 1                       # a month that is over
+    assert months_counted(first, today, 2026, 12) == 3 / 31                  # the month in progress
+    assert months_counted(first, today, 2026, None) == 11 + 3 / 31
+    assert months_counted(first, today, None, None) == 11 + 3 / 31
     assert months_counted(first, today, 2025, 12) == 0 and months_counted(first, today, 2027, 1) == 0 and months_counted(first, today, 2025, None) == 0
-    assert months_counted(first, date(2027, 2, 1), None, 1) == 2 and months_counted(first, date(2027, 2, 1), None, None) == 14
+    assert months_counted(first, date(2027, 2, 1), None, 1) == 2             # two whole Januaries
+    assert months_counted(first, date(2027, 2, 28), None, None) == 13 + 1    # February 2027 is over on the 28th
     tata = CONTRACTS[0]
     assert (tata.name, tata.basic, tata.billed, tata.billed - tata.tds) == ("Tata Play ETS", 1_000_000, 1_204_000, 1_183_520)
+    # 31 March is the whole of March, so January to March is three months and nothing is pro-rated.
     assert contract_totals(2026, None, date(2026, 3, 31)) == [
-        {"name": "Tata Play ETS", "months": 3, "monthly": 1_000_000, "revenue": 3_000_000, "billing": 3_612_000}]
+        {"name": "Tata Play ETS", "months": 3, "monthly": 1_000_000, "revenue": 3_000_000,
+         "billing": 3_612_000, "days": 31, "days_in_month": 31}]
+    # Half way through a month, half the money, and the card is told the days so it can say so.
+    half = contract_totals(2026, 4, date(2026, 4, 15))[0]
+    assert (half["months"], half["revenue"], half["days"], half["days_in_month"]) == (0.5, 500_000, 15, 30)
 
     body = client.get(f"{MIS}/dashboard", params={"year": 2026, "month": 1}, headers=_headers(client)).json()
     before = client.get(f"{MIS}/dashboard", params={"year": 2025}, headers=_headers(client)).json()
 
-    assert body["contracts"] == [{"name": "Tata Play ETS", "months": 1, "monthly": 1_000_000, "revenue": 1_000_000, "billing": 1_204_000}]
+    assert body["contracts"][0]["name"] == "Tata Play ETS" and body["contracts"][0]["months"] == 1
+    assert body["contracts"][0]["revenue"] == 1_000_000 and body["contracts"][0]["billing"] == 1_204_000
     assert before["contracts"][0]["months"] == 0 and body["trip_fare"] == 0   # not mixed into the trips' own fare
 
 
