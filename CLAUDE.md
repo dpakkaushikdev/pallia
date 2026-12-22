@@ -223,12 +223,64 @@ The user (19 Dec 2026): "i need a complete UI upgradation ... make pages as same
 - [x] **UI-7 Modules** — the **module card**: a module's icon and colour, one line of what it is for, UI-6's live figures and a pill a page (`homeHub`, `homeModule`, `homeStatHtml`, `blurb` and `stat` on all 12 groups, `.mod-*` in `shell.css`, `#home/<module>` in `openPageFromAddress`). It was the home for one afternoon; **UI-7b made the home a dashboard, and the cards became a module's own page**, which the rail opens. A module of one page has no page of cards: it opens the page. The plain hub of cards is still what a driver and a Pallia-only user see.
   **The home uses the window** (the user, 19 Dec 2026, on a screenshot: "half right screen is blank"). `#homePane` was capped at `max-width: 1180px` — the page-width fix of that morning reached `.pg` and never reached the home. The first repair made it worse: **`margin-inline: auto` on a flex item of `#contentArea` cancels the stretch**, so the pane shrank to its content, 775px of an available 1298px. `width: 100%` + `max-width: 2200px` + `align-self: center` is what centres a flex item without narrowing it; `test_the_home_fills_the_window` holds all three so it cannot come back.
 - [x] **UI-7b Control room** — **the home is a dashboard** (the user, 19 Dec 2026, after "i am not happy with this view at all, can you suggest me some alternatives": four mockups were drawn in `data/design/home-options.html` — A Control room, B Work surface, C Today first, D tightened cards — and he chose **A**, "which has a left side bar and dashboard"). The module cards of UI-7 are no longer the home; they survive as **a module's own page**, which is what a rail icon now opens.
-  **What it shows** (`homeDash`, `homeChart`, `homeClients`, `homeAgainst` in `shell.js`, `.dash-*` in `shell.css`): six figures across the top (fare this month against the same days of last month, trips, cabs out, drivers present, cash pending, challans unpaid, and the khata balance or the last salary when a user may not see those); **Revenue, the last 14 days** as bars with the best day, the average and today; **Needs someone** — insurance and fitness expired, challans unpaid, drivers missing documents, cash pending, trips still open, invoices to make, expenses to clear — each row a link to its own page, **and only to a page the user may see**; **Today by client**; and every page as a chip at the foot.
+  **What it shows** (`homeDash`, `homeChart`, `homeClients`, `homeAgainst` in `shell.js`, `.dash-*` in `shell.css`; **the strip became two zones on 22 Dec 2026, see UI-14**): six figures across the top (fare this month against the same days of last month, trips, cabs out, drivers present, cash pending, challans unpaid, and the khata balance or the last salary when a user may not see those); **Revenue, the last 14 days** as bars with the best day, the average and today; **Needs someone** — insurance and fitness expired, challans unpaid, drivers missing documents, cash pending, trips still open, invoices to make, expenses to clear — each row a link to its own page, **and only to a page the user may see**; **Today by client**; and every page as a chip at the foot.
   **The rail opens a module's page, not a flyout** (the user: "OPs will go to another page with the card view for each module and so on"). `railPick` calls `homeOpen(group.id)`; a module of one page still opens the page. **`#railFly`, `railClose` and `_shell.fly` are deleted** with their CSS.
   **The rail stays on the left on a phone too** (the user, on the mockup: "the module icons that are in left in web view goes to bottom in mobile view, i should get the icons in left side bar"). It was hidden outright under `body.m-on` while the home screen was the menu; a dashboard is not a menu, so the rail is the menu and shows at **48px** (`--m-rail` in `eee_mobile.css`, which also shifts `#contentArea`, `#mBar` and `#mSearchBox`). **This cancels UI-8's bottom tab bar**: one rail, same place, both screens.
   **The figures are UI-6's reply, widened** (`eee_taxi_home_summary.py`): the same keys as before plus today, the month before, the fortnight, today's clients, the trips left open, how many drivers owe the cash, the papers expired and the drivers short of a document. Still rights-filtered page by page, still `_safe` a figure. **The expiry counts are the one figure that reads a master's whole JSON row**, and only for a user who may see the vehicle master; if the home ever feels slow, that is the line to move to a nightly count. The admin's reply grew from 258 bytes to about 1.5 KB; `test_the_whole_reply_stays_small` caps it at 3 KB.
   **A bug worth remembering:** `homeRender` asked for the summary and re-rendered when it landed, but once `_shell.sum` is set `shellSummary` resolves at once, so the re-render asked again — the page span until Chromium killed the tab. It is guarded by `if (!_shell.sum && ...)`. A browser check caught it; the tests could not have.
   **A driver and a Pallia-only user keep the plain hub of cards** (they have no figures, and a driver has his own dashboard). Checked with Playwright at 1366, 1920 and 440px (iPhone emulation): the rail opens Operations as a page, Back returns, a one-page module opens its page, the phone keeps the rail on the left, and no console error at any width.
+
+- [x] **UI-14 Home periods** — **the home dashboard gets period chips, and a zone no chip touches**
+  (the user, 22 Dec 2026, on the home screenshot: "can we impove this home dashboard ? like there is empty
+  space between tpday by client and day wise revenue. also today by client wont show data completely for
+  today because many trips are closed the next day", then "also need yesterday , today , last mnth , this
+  month filter but make sure some things matter for today only to see by default like driver presence,
+  revenue by client, need fix wont change with filter it s for current data" and "you can also show top 3
+  perfprmer").
+  **Two zones.** **The business** carries the chips (Today, Yesterday, This month, Last month) and the four
+  figures they move -- Revenue, Trips, Duties closed, Average fare -- the day-by-day chart and Top earners.
+  **Right now** is the state of things and no chip touches it: cabs out, drivers present, cash pending,
+  challans unpaid, cash in hand, the last salary paid, and with them **Needs someone** and **Today by
+  client**, each labelled so the two are never read as one.
+  **The revenue is Corp + Uber + Rapido.** The home's headline had been the corporate figure alone, so about
+  ₹5L a month of platform earnings was nowhere on it. The lead card is the three together and a bar under
+  the chart says what they were (`_revenue` in `eee_taxi_home_summary.py`, `.dash-split`).
+  **A duty is closed the next day, which is why "Today by client" always read ₹0** -- the card now counts
+  the closed duties beside the trips ("4 of 16 duties closed"), prints a dash and not a zero where a fare
+  has not arrived (`.dash-wait`), and is ordered by trips, since ordering today by fare is ordering by
+  nothing. For the same reason the **Today** chip's lead card says "so far · duties are closed the next
+  day" instead of a ▼100% against yesterday (`early` in `homeDash`).
+  **Top earners** is the three who earned most over the chosen period, Corp + Uber + Rapido by Driver ID
+  with hired cabs left out -- **the same figure the top revenue incentive is decided on**, so the three
+  names are visible all month instead of at salary time. The name comes off the trips, never the driver
+  master, which would be a 336-row JSON blob a chip; `TOP_SCAN` (60) rows are read and merged by `id_key`,
+  so one driver whose ID is typed two ways is still one driver. Driver Revenue is the full picture and the
+  card links to it.
+  **The empty space the user saw** was `.dash-main`'s `align-items: start`: a fixed-height chart beside a
+  list that grows a row at a time, so the shorter column left ~110px of nothing above "Today by client".
+  Both cards now stretch and the bars take the slack (0px apart, measured). **Scoped to `#homePane`**:
+  Driver Revenue, the vehicle master and the driver master draw their own Overview with `.dash-main` and
+  `.dash-card`, and their cards are meant to sit at their natural height. Under the band, "Today by client"
+  and "Top earners" sit side by side (`.dash-pair`).
+  **Every KPI card is now a link to its page** (`homeKpi`): six of the most important numbers in the
+  business used to be dead ends, with only the Needs someone rows clickable.
+  **The cost.** `GET /api/eee-taxi/home/period?period=` is the chip (`period_block`, one `_RULES` line with
+  `/home/summary`); **the chip the home opens on rides with `/summary`**, so a sign-in is still one request,
+  and the browser keeps what each chip answered (`_shell.periods`), so pressing back and forth asks for
+  nothing (checked: 0 requests). A chip is itself the deliberate press, as on Driver Revenue. Each figure is
+  `_safe` and the whole block is absent for a user who may not see MIS Trips. Code: `period_range`,
+  `_revenue`, `_before`, `_chart`, `_top_earners`, `period_block` in `app/services/eee_taxi_home_summary.py`;
+  `HOME_PERIODS`, `shellPeriod`, `homePeriodPick`, `homeKpi`, `homeDash`, `homeChart`, `homeClients`,
+  `homeTop` in `shell.js`; `.dash-now` / `.dash-split` / `.dash-pair` / `.dash-rank` in `shell.css`; tests in
+  `tests/test_eee_taxi_home_summary.py` and five guards in `tests/test_pg_standard.py`.
+  **The chips wear the app's one chip** (`.mis-chip`, the single `.mis-chip.on` rule); the home has no date
+  boxes, so the lit chip is derived from `_shell.period`, which is the state, not the last click.
+  Checked with Playwright at 1400px and 390px: the four chips, the figures moving, 14 bars behind a one-day
+  chip and 30 for November, the pinned cards not moving, no second request, no console error, no sideways
+  scroll. **My readings, not confirmed:** Top earners is not narrowed to the ETS and ADHOC departments the
+  incentive is paid in (that needs the driver master on every chip press), so the card names the figure and
+  points at Driver Revenue rather than claiming the three are the winners; "This month" compares against the
+  same days of last month and the other three against the whole period before.
 
 - [x] **UI-9 Cards** — **one stat card for the whole app.** Six pages each hand-wrote the same thing — `akStat` and `akPlainStat` (Uniform & Kit), `gtStat` (the gate), `bxStat` (Branch expenses), `vmStat` (the vehicle master), `mstDashCard` (the masters' dashboards) and `dyCard` (the Day report) — so they drifted: some were clickable and some were not, and the Day report drew `.mis-card`, a second card standard of its own. All six are deleted; every strip is now `pgCards(selector, stats)` from `pg.js`.
   **The keys left the HTML.** Each copy wired its own `onclick="xChip('...')"`, which is what `pgOn` was built to stop (a vendor's or a driver's apostrophe in a key breaks the page). The checked pages now have **0 inline onclicks** on a card.

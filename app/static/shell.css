@@ -157,11 +157,18 @@
 .mod-badge.grey { background: rgba(255,255,255,.92); color: #475569; }
 
 /* ══ The Control room: the home of a user with figures (the user's choice of 19 Dec 2026) ══
-   Figures across the top, the fortnight and what needs someone side by side, today's clients, then every
-   page as a chip. The grid is the window's: nothing here is capped at a column. */
+   Two zones since 22 Dec 2026: the period chips and the figures they move, then "Right now", which no
+   chip touches. Below them the chart beside what needs someone, then today's clients beside the top
+   earners, then every page as a chip. The grid is the window's: nothing here is capped at a column. */
 .dash { display: flex; flex-direction: column; gap: 14px; }
+.dash-zone { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
+.dash-period { display: flex; flex-wrap: wrap; gap: 7px; }
 .dash-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-.dash-kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 13px; padding: 12px 14px; min-width: 0; }
+.dash-kpi { display: block; background: var(--panel); border: 1px solid var(--border); border-radius: 13px;
+  padding: 12px 14px; min-width: 0; color: var(--text); text-decoration: none; transition: border-color .12s, box-shadow .12s; }
+a.dash-kpi:hover, a.dash-kpi:focus-visible { text-decoration: none; outline: none;
+  border-color: var(--accent); box-shadow: 0 1px 8px rgba(37, 99, 235, .12); }
+a.dash-kpi.lead:hover, a.dash-kpi.lead:focus-visible { border-color: transparent; box-shadow: 0 3px 14px rgba(37, 99, 235, .3); }
 .dash-kpi b { display: block; font-size: 22px; font-weight: 700; letter-spacing: -.025em; line-height: 1.1;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dash-kpi span { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -170,8 +177,18 @@
 .dash-kpi.lead { background: linear-gradient(135deg, #2563eb, #6d28d9); border-color: transparent; color: #fff; }
 .dash-kpi.lead span { color: rgba(255,255,255,.86); }
 .dash-kpi.lead em, .dash-kpi.lead em.up, .dash-kpi.lead em.dn, .dash-kpi.lead em.flat { color: rgba(255,255,255,.92); }
+/* "Right now" is the state of things: quieter than the period figures, so the two are never confused. */
+.dash-now { grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); }
+.dash-kpi.now { background: var(--panel-2, #f8fafc); padding: 10px 13px; }
+.dash-kpi.now b { font-size: 18px; }
 
 .dash-main { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; align-items: start; }
+/* On the home the two columns are the same height, so the shorter one leaves no gap under it (the user,
+   22 Dec 2026). Scoped to #homePane: Driver Revenue, the vehicle master and the driver master draw their
+   own Overview with these same classes, and their cards are meant to sit at their natural height. */
+#homePane .dash-main { align-items: stretch; }
+#homePane .dash-main > .dash-card { display: flex; flex-direction: column; }
+.dash-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
 .dash-card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 15px 16px; min-width: 0; }
 .dash-card h3 { margin: 0; font-size: 14px; font-weight: 650; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .dash-card h3 a { font-size: 12px; font-weight: 500; color: var(--accent); text-decoration: none; }
@@ -179,8 +196,9 @@
 .dash-sub { margin: 3px 0 12px; font-size: 12px; color: var(--muted); }
 .dash-none { margin: 12px 0 2px; font-size: 12.5px; color: var(--muted); }
 
-/* the fortnight */
-.dash-bars { display: flex; align-items: flex-end; gap: 6px; height: 140px; }
+/* the period, a bar a day: the bars take whatever height the column has, so the card beside them never
+   ends short of them and leaves the gap the user saw on 22 Dec 2026 */
+.dash-bars { display: flex; align-items: flex-end; gap: 6px; flex: 1; min-height: 140px; }
 .dash-bars div { flex: 1; min-width: 0; border-radius: 5px 5px 2px 2px; position: relative;
   background: linear-gradient(180deg, #60a5fa, #2563eb); }
 .dash-bars div.now { background: linear-gradient(180deg, #cbd5e1, #94a3b8); }
@@ -188,6 +206,17 @@
   text-align: center; font-size: 10px; color: var(--faint); }
 .dash-foot { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12px; color: var(--muted); }
 .dash-foot b { color: var(--text); font-weight: 650; }
+/* what the revenue was made of: corporate, Uber, Rapido */
+.dash-split { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
+.dash-splitbar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: var(--border); }
+.dash-splitbar i { display: block; height: 100%; }
+.dash-splitkeys { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 9px; font-size: 12px; color: var(--muted); }
+.dash-splitkeys span { display: inline-flex; align-items: center; gap: 6px; }
+.dash-splitkeys b { color: var(--text); font-weight: 650; }
+.dash-splitkeys i { width: 9px; height: 9px; border-radius: 3px; }
+.dash-splitbar .s0, .dash-splitkeys .s0 i { background: #2563eb; }
+.dash-splitbar .s1, .dash-splitkeys .s1 i { background: #0d9488; }
+.dash-splitbar .s2, .dash-splitkeys .s2 i { background: #f59e0b; }
 
 /* what needs someone */
 .dash-attention { display: flex; flex-direction: column; }
@@ -214,6 +243,21 @@
 .dash-table th.r, .dash-table td.r { text-align: right; padding-right: 0; }
 .dash-table th.r + th, .dash-table td.r + td { padding-left: 14px; }
 
+/* a figure today's duties have not produced yet: a dash, not a zero that reads as "nothing earned" */
+.dash-wait { color: var(--faint); }
+
+/* the three who earned most over the period */
+.dash-rank { display: flex; align-items: center; gap: 11px; padding: 9px 0; border-top: 1px solid var(--border); }
+.dash-rank > b { width: 22px; height: 22px; flex: none; border-radius: 50%; display: grid; place-items: center;
+  font-size: 11.5px; font-weight: 700; background: var(--border); color: var(--muted); }
+.dash-rank > b.p1 { background: #fef3c7; color: #92400e; }
+.dash-rank > b.p2 { background: #e2e8f0; color: #475569; }
+.dash-rank > b.p3 { background: #fee2e2; color: #9a3412; }
+.dash-rank .t { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; }
+.dash-rank .t small { display: block; font-weight: 400; font-size: 11.5px; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-rank > em { font-style: normal; font-size: 14px; font-weight: 700; }
+
 /* every page, quietly, at the foot */
 .dash-label { margin: 4px 0 0; font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--faint); font-weight: 650; }
 .dash-chips { display: flex; flex-wrap: wrap; gap: 7px; }
@@ -223,8 +267,12 @@
 .dash-chip i { display: grid; place-items: center; color: var(--tone); }
 .dash-chip svg { width: 15px; height: 15px; }
 
+@media (max-width: 1100px) {
+  .dash-pair { grid-template-columns: 1fr; }
+}
 @media (max-width: 900px) {
   .dash-main { grid-template-columns: 1fr; }
+  .dash-zone { align-items: flex-start; }
 }
 
 .home-empty { padding: 40px 16px; text-align: center; color: var(--muted); border: 1px dashed var(--border-2); border-radius: 14px; background: var(--panel); }

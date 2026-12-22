@@ -192,6 +192,63 @@ def test_the_home_fills_the_window():
     assert "max-width: 2200px" in rule      # the same cap the pages use, so a line is never a monitor wide
 
 
+# ── the Control room's two zones (22 Dec 2026) ────────────────────────────────
+
+
+def test_the_home_has_a_zone_no_period_chip_moves():
+    """The user, 22 Dec 2026: "make sure some things matter for today only ... driver presence, revenue by
+    client, need fix wont change with filter it s for current data". So the dashboard is two zones: what a
+    chip moves (``_shell.periods``) and what is simply the state of things (``_shell.sum``)."""
+    code = _read("shell.js")
+    assert "HOME_PERIODS" in code and "function homePeriodPick(" in code
+    for chip in ("today", "yesterday", "month", "last_month"):
+        assert f'id: "{chip}"' in code, chip
+    # Today by client and Needs someone read the summary, never the period block.
+    clients = code[code.index("function homeClients("):code.index("function homeTop(")]
+    assert "_shell.period" not in clients and "per." not in clients
+    assert 'class="dash-kpis dash-now"' in code      # the pinned strip is drawn apart from the period one
+    assert ".dash-kpi.now {" in _read("shell.css")
+
+
+def test_a_period_chip_is_asked_for_once_and_then_kept():
+    """A chip is itself the deliberate press, so it fetches at once -- but the browser keeps what each one
+    answered, and the chip the home opens on rides with the summary, so a sign-in is still one request."""
+    code = _read("shell.js")
+    assert "periods: {}" in code                                     # the cache
+    assert "if (_shell.periods[name]) return Promise.resolve" in code  # held: no second request
+    assert "shellKeepPeriod(_shell.sum.period)" in code              # the opening chip rides with /summary
+    assert "if (!held) shellPeriod(name)" in code                    # and only a new chip is asked for
+
+
+def test_the_home_chips_wear_the_apps_one_chip():
+    """One chip look for the whole app: .mis-chip, lit by the single .mis-chip.on rule in index.html."""
+    code = _read("shell.js")
+    assert 'class="mis-chip${_shell.period === one.id ? " on" : ""}"' in code
+    assert "dash-chip.on" not in _read("shell.css")   # no second lit-chip rule of the home's own
+
+
+def test_the_two_columns_of_the_dashboard_are_the_same_height():
+    """The user, 22 Dec 2026: "there is empty space between today by client and day wise revenue". The
+    band was ``align-items: start`` with a fixed-height chart beside a list that grows a row at a time, so
+    the shorter column left a gap. Both cards now stretch and the bars take the slack."""
+    css = _read("shell.css")
+    assert "#homePane .dash-main { align-items: stretch; }" in css
+    assert "#homePane .dash-main > .dash-card { display: flex; flex-direction: column; }" in css
+    assert re.search(r"\.dash-bars \{[^}]*flex: 1[^}]*\}", css)
+    # ... and only on the home: three Overview tabs draw with the same classes and must not move.
+    rule = re.search(r"^\.dash-main \{[^}]*\}", css, re.M).group(0)
+    assert "align-items: start" in rule
+
+
+def test_a_fare_today_has_not_produced_yet_is_not_printed_as_a_zero():
+    """A duty is closed the next day, so today's fares are mostly empty. The card counts the closed duties
+    and shows a dash, instead of a column of zeroes that reads as "nothing earned"."""
+    code = _read("shell.js")
+    clients = code[code.index("function homeClients("):code.index("function homeTop(")]
+    assert "duties closed" in clients and 'class="dash-wait"' in clients
+    assert ">Closed<" in clients
+
+
 def test_every_module_says_what_it_is_for():
     """A card is a module's whole introduction, so each one carries a line of its own."""
     groups, _ = _shell_groups()

@@ -4,7 +4,7 @@ What matters here is not the arithmetic of any one figure — each is the same a
 but that **a module the user cannot see is absent from the reply**, that no figure can take the home screen
 down with it, and that the two master counts are counted in the database rather than by loading the row.
 """
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,7 +13,7 @@ from app.database import SessionLocal
 from app.main import app
 from app.models import (EeeTaxiAssetDoc, EeeTaxiAssetItem, EeeTaxiAssetLine, EeeTaxiCashCollection,
                         EeeTaxiChallan, EeeTaxiDriverEntry, EeeTaxiDriverMaster, EeeTaxiGateEntry,
-                        EeeTaxiVehicleDay, EeeTaxiVehicleState,
+                        EeeTaxiMisTrip, EeeTaxiVehicleDay, EeeTaxiVehicleState,
                         EeeTaxiKhataEntry, EeeTaxiSalaryMonth, EeeTaxiVehicleMaster, User, UserRole)
 from app.services import eee_taxi_home_summary as home
 from app.services.auth import get_password_hash
@@ -24,6 +24,7 @@ from app.services.eee_taxi_vehicles import VehicleRow, save_vehicle_rows
 from app.utils.clock import utcnow
 
 API = "/api/eee-taxi/home/summary"
+PERIOD_API = "/api/eee-taxi/home/period"
 MINE = "%@home.test.com"
 CABS = [VehicleRow(vehicle_no="DL01HS0001", make="TIGOR-EV"), VehicleRow(vehicle_no="DL01HS0002", make="TIGOR-EV"),
         VehicleRow(vehicle_no="DL01HS0003", make="CITREON -EC3")]
@@ -33,7 +34,7 @@ DRIVERS = [DriverRow(driver_id="h1", name="Home One", truein_id="EEED/VK/7001", 
 # the collections and the trackers too, and another suite's rows would read as this one's figures.
 MODELS = (EeeTaxiGateEntry, EeeTaxiDriverEntry, EeeTaxiKhataEntry, EeeTaxiChallan, EeeTaxiSalaryMonth,
           EeeTaxiAssetLine, EeeTaxiAssetDoc, EeeTaxiAssetItem, EeeTaxiCashCollection, EeeTaxiVehicleDay,
-          EeeTaxiVehicleState)
+          EeeTaxiVehicleState, EeeTaxiMisTrip)
 
 
 @pytest.fixture()
@@ -106,6 +107,30 @@ def _fill():
         db.commit()
 
 
+def _trip(company, day, fare, *, driver="", name="", hours="", kms="", closed=True):
+    """One MIS row. A corporate duty counts as closed once it carries a fare, a drop, kms, an end date and
+    the driver's hours; Uber and Rapido rows are a driver-day with its rides."""
+    data = {"company_name": company, "trip_fare": str(fare), "driver_id": driver, "driver_name": name,
+            "driver_hours": hours, "total_kms": kms}
+    if company in ("Uber", "Rapido"):
+        data["no_of_trips"] = "4"
+    elif closed:
+        data.update({"drop_time": "18:00", "trip_end_date": day.isoformat(), "pickup_time": "09:00"})
+    return EeeTaxiMisTrip(company_name=company, trip_date=day, data=data, created_by="test")
+
+
+def _trips():
+    """Today's duties, none of them closed yet, and a closed one yesterday, with Uber beside them."""
+    today, yesterday = ist_today(), ist_today() - timedelta(days=1)
+    with SessionLocal() as db:
+        db.add(_trip("PWC", today, 0, driver="EEED/VK/7001", name="Home One", closed=False))
+        db.add(_trip("PWC", today, 0, driver="EEED/VK/7002", name="Home Two", closed=False))
+        db.add(_trip("EY", yesterday, 2000, driver="EEED/VK/7001", name="Home One", hours="8", kms="40"))
+        db.add(_trip("PWC", yesterday, 1000, driver="EEED/VK/7002", name="Home Two", hours="6", kms="20"))
+        db.add(_trip("Uber", yesterday, 500, driver="EEED/VK/7002", name="Home Two", hours="5"))
+        db.commit()
+
+
 def test_a_user_sees_only_the_modules_they_may_see(client):
     _fill()
     headers = _user(client, "khata@home.test.com", {"accounts.khata": "s"})
@@ -149,29 +174,119 @@ def test_an_admin_gets_every_block(client):
 
 
 def test_the_control_room_gets_its_own_figures(client):
-    """The dashboard reads more than the module cards did: today beside the month, the fortnight for the
-    chart, today's clients for the table, and the counts behind "Needs someone"."""
+    """The dashboard reads more than the module cards did: today's clients for the table, the counts
+    behind "Needs someone", and the chip the home opens on, so a sign-in is still one request."""
     _fill()
     body = client.get(API, headers=_user(client, "room@home.test.com", None, role=UserRole.ADMIN)).json()
     mis = body["mis"]
-    assert {"trips", "fare", "fare_before", "trips_today", "fare_today", "days", "clients",
+    assert {"trips", "fare", "trips_today", "closed_today", "fare_today", "clients",
             "open_before_today"} <= set(mis)
-    assert len(mis["days"]) == 14                       # a bar a day, empty days included
-    assert mis["days"][-1][0] == ist_today().isoformat()
-    assert all(len(one) == 2 for one in mis["days"])
+    assert "days" not in mis                            # the chart moved into the period block
+    assert body["period"]["period"] == home.DEFAULT_PERIOD
     # Needs someone: the two cabs' papers are undated here, so nothing has expired; the files are short.
     assert body["hr"]["active"] == 2 and body["hr"]["docs_short"] == 2
     assert body["ops"]["cash_drivers"] == 1
     assert body["today"] == ist_today().isoformat()
 
 
+# ── the period chips (22 Dec 2026) ─────────────────────────────────────────────
+#
+# The user: "also need yesterday, today, last mnth, this month filter but make sure some things matter for
+# today only ... driver presence, revenue by client, need fix wont change with filter". So the chips move
+# one block and nothing else, and the figures pinned to now stay where they are.
+
+
+def test_a_chip_is_a_whole_period_measured_against_the_one_before_it():
+    today = date(2026, 12, 22)
+    assert home.period_range("today", today)[:2] == (today, today)
+    assert home.period_range("today", today)[2:4] == (date(2026, 12, 21), date(2026, 12, 21))
+    assert home.period_range("yesterday", today)[:2] == (date(2026, 12, 21), date(2026, 12, 21))
+    # the month so far, against the same days of last month, so it reads alike on the 5th and the 25th
+    assert home.period_range("month", today)[:4] == (date(2026, 12, 1), today,
+                                                     date(2026, 11, 1), date(2026, 11, 22))
+    assert home.period_range("last_month", today)[:4] == (date(2026, 11, 1), date(2026, 11, 30),
+                                                          date(2026, 10, 1), date(2026, 10, 31))
+    # 31 October has no 31 November to compare against: the shorter month ends the stretch
+    assert home.period_range("month", date(2026, 3, 31))[2:4] == (date(2026, 2, 1), date(2026, 2, 28))
+
+
+def test_the_revenue_is_corporate_uber_and_rapido_together(client):
+    """The home used to print the corporate figure alone and call it the revenue, which left Uber and
+    Rapido out of the headline. Each stream is counted apart and they are added."""
+    _trips()
+    body = client.get(f"{PERIOD_API}?period=yesterday",
+                      headers=_user(client, "rev@home.test.com", None, role=UserRole.ADMIN)).json()
+    assert body["period"] == "yesterday" and body["label"] == "Yesterday"
+    assert (body["corp"], body["uber"], body["rapido"]) == (3000, 500, 0)
+    assert body["revenue"] == 3500
+    assert body["corp_trips"] == 2 and body["closed"] == 2    # both corporate duties are closed
+    assert body["trips"] == 6                                 # two duties and the Uber row's four rides
+
+
+def test_a_duty_closed_the_next_day_reads_as_open_and_not_as_nothing_earned(client):
+    """The user, 22 Dec 2026: today's clients never showed any revenue, because a duty is closed the next
+    day. The figures now say how many are closed, so a zero explains itself."""
+    _trips()
+    headers = _user(client, "open@home.test.com", None, role=UserRole.ADMIN)
+    today = client.get(f"{PERIOD_API}?period=today", headers=headers).json()
+    assert today["corp_trips"] == 2 and today["closed"] == 0 and today["revenue"] == 0
+    body = client.get(API, headers=headers).json()
+    assert body["mis"]["trips_today"] == 2 and body["mis"]["closed_today"] == 0
+    assert [one["name"] for one in body["mis"]["clients"]] == ["PWC"]
+    assert body["mis"]["clients"][0] == {"name": "PWC", "trips": 2, "closed": 0, "fare": 0, "kms": 0}
+
+
+def test_the_chart_always_has_a_fortnight_behind_a_one_day_chip(client):
+    """One bar says nothing, so a day chip still gets the days before it."""
+    _trips()
+    headers = _user(client, "chart@home.test.com", None, role=UserRole.ADMIN)
+    day = client.get(f"{PERIOD_API}?period=today", headers=headers).json()
+    assert len(day["days"]) == home.CHART_DAYS
+    assert day["days"][-1][0] == ist_today().isoformat()
+    assert all(len(one) == 2 for one in day["days"])
+    month = client.get(f"{PERIOD_API}?period=last_month", headers=headers).json()
+    first, last, *_ = home.period_range("last_month", ist_today())
+    assert len(month["days"]) == max(home.CHART_DAYS, (last - first).days + 1)
+
+
+def test_the_top_earners_are_corp_uber_and_rapido_by_driver(client):
+    """Three names, hired cabs left out, the same figure the top revenue incentive goes by."""
+    _trips()
+    body = client.get(f"{PERIOD_API}?period=yesterday",
+                      headers=_user(client, "top@home.test.com", None, role=UserRole.ADMIN)).json()
+    assert [(one["name"], one["revenue"]) for one in body["top"]] == [("Home Two", 1500), ("Home One", 2000)][::-1]
+    assert body["top"][0]["trips"] == 1 and body["top"][0]["hours"] == 8
+
+
+def test_a_user_who_may_not_see_the_trips_gets_no_period_at_all(client):
+    """Every figure a chip moves is a figure of MIS Trips, so the chips are not drawn for anyone else."""
+    headers = _user(client, "nomis@home.test.com", {"accounts.khata": "s"})
+    assert client.get(f"{PERIOD_API}?period=month", headers=headers).json() == {}
+    assert "period" not in client.get(API, headers=headers).json()
+
+
+def test_an_unknown_period_is_refused(client):
+    headers = _user(client, "bad@home.test.com", None, role=UserRole.ADMIN)
+    assert client.get(f"{PERIOD_API}?period=forever", headers=headers).status_code == 400
+
+
 def test_the_whole_reply_stays_small(client):
     """It is read on every sign-in, so it must not grow into a page of its own. UI-6's cap was 400 bytes of
-    pure scalars; the Control room added the fortnight (14 pairs) and today's clients (8 at most), which on
-    the real data is about 1.5 KB. Anything approaching this cap is a list that belongs on a page."""
+    pure scalars; the Control room added today's clients, and 22 Dec 2026 the opening period chip (a bar a
+    day, up to 31, and three names). Anything approaching this cap is a list that belongs on a page."""
     _fill()
+    _trips()
     raw = client.get(API, headers=_user(client, "small@home.test.com", None, role=UserRole.ADMIN)).content
-    assert len(raw) < 3000, len(raw)
+    assert len(raw) < 4000, len(raw)
+
+
+def test_a_chip_of_its_own_is_no_bigger(client):
+    """A chip press is one small request, kept in the browser for the visit, so pressing back and forth
+    costs nothing. It must never grow into a page either."""
+    _trips()
+    raw = client.get(f"{PERIOD_API}?period=month",
+                     headers=_user(client, "chip@home.test.com", None, role=UserRole.ADMIN)).content
+    assert len(raw) < 2000, len(raw)
 
 
 def test_a_user_with_no_eee_taxi_right_is_refused(client):

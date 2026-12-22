@@ -250,7 +250,7 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("*", r"/expenses(/.*)?", ("accounts.expenses",), None),
     # The home screen's figures (UI-6): no page of its own, because what it answers is decided page by
     # page inside the service — a module the user cannot see is not in the reply and runs no query.
-    ("GET", r"/home/summary", OPEN, None),
+    ("GET", r"/home/(summary|period)", OPEN, None),
     # An office user's own notifications: the endpoint reads the account's own and nothing else.
     ("*", r"/notifications(/.*)?", OPEN, None),
     # Accounts: the khata book (the opening balance is admin only in the endpoint as well)

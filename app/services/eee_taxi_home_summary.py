@@ -41,7 +41,9 @@ from app.services.eee_taxi_mis import id_key
 from app.services.eee_taxi_vehicles import date_of, get_vehicle_rows
 from app.services.eee_taxi_driver_entries import CASH, DEBIT
 from app.services.eee_taxi_khata import IN as KHATA_IN
-from app.services.eee_taxi_mis_query import _amount, _closed, _is_platform, ist_today
+from app.services.eee_taxi_mis_query import (_amount, _closed, _closed_count, _is_platform, _trip_count,
+                                             field as trip_field, ist_today)
+from app.services.eee_taxi_mis_zones import PLATFORMS
 from app.services.eee_taxi_salary_months import SUBMITTED
 from app.utils.clock import utcnow
 
@@ -145,47 +147,154 @@ def _corporate(db: Session, first: date, last: date):
 
 
 def _mis(db: Session, rights: dict[str, str], today: date) -> dict:
-    """The month so far and the same stretch of last month to measure it against, today, the last fortnight
-    a day at a time for the chart, today's clients, and the trips of earlier days nobody has closed."""
+    """The month (what the MIS module's own square carries), today's clients, and the trips of earlier days
+    nobody has closed. Everything that moves with a period chip is in ``period_block`` instead."""
     if not _sees(rights, "mis.trips"):
         return {}
 
     def month() -> dict:
         trips, fare = _corporate(db, today.replace(day=1), today)
-        last_end = today.replace(day=1) - timedelta(days=1)
-        # The same stretch of last month, so the comparison is like for like on the 5th as on the 25th.
-        _, before = _corporate(db, last_end.replace(day=1), last_end.replace(day=min(today.day, last_end.day)))
-        return {"trips": trips, "fare": round(float(fare or 0)), "fare_before": round(float(before or 0))}
+        return {"trips": trips, "fare": round(float(fare or 0))}
 
     def day() -> dict:
-        trips, fare = _corporate(db, today, today)
-        return {"trips_today": trips, "fare_today": round(float(fare or 0))}
-
-    def fortnight() -> list:
-        first = today - timedelta(days=13)
-        rows = (db.query(Trip.trip_date, _amount("trip_fare"))
-                .filter(Trip.trip_date >= first, Trip.trip_date <= today, ~_is_platform())
-                .group_by(Trip.trip_date).all())
-        got = {str(when): round(float(fare or 0)) for when, fare in rows}
-        days = [(first + timedelta(days=n)).isoformat() for n in range(14)]
-        return [[when, got.get(when, 0)] for when in days]
+        # Today's corporate duties, and how many of them anyone has closed. A trip is usually closed the
+        # next day, so a day's fare is near nothing until then: the browser prints "N of M closed" rather
+        # than an unexplained zero (the user, 22 Dec 2026).
+        trips, closed, fare = (db.query(func.count(Trip.id), _closed_count(), _amount("trip_fare"))
+                               .filter(Trip.trip_date == today, ~_is_platform()).one())
+        return {"trips_today": trips, "closed_today": int(closed or 0), "fare_today": round(float(fare or 0))}
 
     def clients() -> list:
-        rows = (db.query(Trip.company_name, func.count(Trip.id), _amount("trip_fare"), _amount("total_kms"))
+        # Ordered by trips, not by fare: today's fares are mostly still empty, so by fare the order would
+        # be arbitrary. Pinned to today whatever the period chip says - it is who is running now.
+        rows = (db.query(Trip.company_name, func.count(Trip.id), _closed_count(),
+                         _amount("trip_fare"), _amount("total_kms"))
                 .filter(Trip.trip_date == today).group_by(Trip.company_name)
-                .order_by(_amount("trip_fare").desc()).limit(8).all())
-        return [{"name": name or "(none)", "trips": trips, "fare": round(float(fare or 0)),
-                 "kms": round(float(kms or 0))} for name, trips, fare, kms in rows]
+                .order_by(func.count(Trip.id).desc()).limit(12).all())
+        return [{"name": name or "(none)", "trips": trips, "closed": int(closed or 0),
+                 "fare": round(float(fare or 0)), "kms": round(float(kms or 0))}
+                for name, trips, closed, fare, kms in rows]
 
     out: dict = {}
     out.update(_safe("MIS month", month, {}))
     out.update(_safe("MIS today", day, {}))
-    out["days"] = _safe("MIS fortnight", fortnight, [])
     out["clients"] = _safe("MIS clients", clients, [])
     out["open_before_today"] = _safe("MIS trips left open",
                                      lambda: db.query(func.count(Trip.id))
                                      .filter(Trip.trip_date < today, ~_closed()).scalar() or 0, 0)
     return out
+
+
+# ---- the period chips of the Control room (22 Dec 2026) --------------------------------------------
+#
+# The user: "also need yesterday, today, last mnth, this month filter but make sure some things matter for
+# today only ... driver presence, revenue by client, need fix wont change with filter it s for current
+# data". So the dashboard has two zones. Everything above is the state of things **now** and no chip moves
+# it; everything here is the **period**, and a chip is itself the deliberate press, so it fetches at once
+# the way Driver Revenue's chips do. The browser keeps what each chip answered (``_shell.periods``), so
+# pressing back and forth costs nothing.
+
+PERIODS = ("today", "yesterday", "month", "last_month")
+DEFAULT_PERIOD = "month"
+CHART_DAYS = 14        # a one-day chip still gets the fortnight behind it: one bar says nothing
+TOP_EARNERS = 3
+TOP_SCAN = 60          # driver rows read before they are merged by id_key and the best three kept
+
+
+def period_range(period: str, today: date) -> tuple[date, date, date, date, str]:
+    """A chip's days and the stretch before it to measure against: (first, last, before first, before last,
+    label). "This month" is the month so far against the same days of last month, so the comparison reads
+    the same on the 5th as on the 25th; the other three are a whole period against the one before it."""
+    if period == "today":
+        return today, today, today - timedelta(days=1), today - timedelta(days=1), "Today"
+    if period == "yesterday":
+        day = today - timedelta(days=1)
+        return day, day, day - timedelta(days=1), day - timedelta(days=1), "Yesterday"
+    last_end = today.replace(day=1) - timedelta(days=1)
+    if period == "last_month":
+        before_end = last_end.replace(day=1) - timedelta(days=1)
+        return last_end.replace(day=1), last_end, before_end.replace(day=1), before_end, "Last month"
+    return (today.replace(day=1), today, last_end.replace(day=1),
+            last_end.replace(day=min(today.day, last_end.day)), "This month")
+
+
+def _revenue(db: Session, first: date, last: date) -> dict:
+    """What the business earned over the period, in one grouped read. Corporate trips, Uber and Rapido are
+    counted apart and added: the home used to print the corporate figure alone and call it the revenue,
+    which left Uber and Rapido out of the headline altogether."""
+    rows = (db.query(Trip.company_name, _amount("trip_fare"), func.count(Trip.id),
+                     _trip_count(), _closed_count(), _amount("total_kms"))
+            .filter(Trip.trip_date >= first, Trip.trip_date <= last).group_by(Trip.company_name).all())
+    out = {"revenue": 0.0, "corp": 0.0, "uber": 0.0, "rapido": 0.0,
+           "trips": 0, "corp_trips": 0, "closed": 0, "kms": 0.0}
+    for name, fare, own_rows, rides, closed, kms in rows:
+        money = float(fare or 0)
+        out["revenue"] += money
+        out["trips"] += int(rides or 0)
+        if name in PLATFORMS:
+            out[str(name).lower()] += money
+            continue
+        out["corp"] += money
+        out["corp_trips"] += int(own_rows or 0)
+        out["closed"] += int(closed or 0)      # of the corporate duties: the rest are still to be closed
+        out["kms"] += float(kms or 0)
+    return {key: (round(value) if isinstance(value, float) else value) for key, value in out.items()}
+
+
+def _before(db: Session, first: date, last: date) -> int:
+    return round(float(db.query(_amount("trip_fare"))
+                       .filter(Trip.trip_date >= first, Trip.trip_date <= last).scalar() or 0))
+
+
+def _chart(db: Session, first: date, last: date) -> list:
+    """A bar a day over the period, total revenue, empty days drawn so a quiet Sunday shows as a gap."""
+    start = min(first, last - timedelta(days=CHART_DAYS - 1))
+    rows = (db.query(Trip.trip_date, _amount("trip_fare"))
+            .filter(Trip.trip_date >= start, Trip.trip_date <= last).group_by(Trip.trip_date).all())
+    got = {str(when): round(float(fare or 0)) for when, fare in rows}
+    span = (last - start).days + 1
+    return [[when, got.get(when, 0)]
+            for when in ((start + timedelta(days=n)).isoformat() for n in range(span))]
+
+
+def _top_earners(db: Session, first: date, last: date) -> list:
+    """The three drivers who earned most over the period: Corp + Uber + Rapido, the figure the top revenue
+    incentive goes by. Hired cabs are left out, as everywhere a driver's revenue is counted. The name comes
+    off the trips themselves rather than the driver master, which would be a 336-row JSON blob a chip."""
+    money = _amount("trip_fare")
+    rows = (db.query(trip_field("driver_id").label("typed_id"), func.max(trip_field("driver_name")),
+                     money, _trip_count(), _amount("driver_hours"))
+            .filter(Trip.trip_date >= first, Trip.trip_date <= last, func.lower(trip_field("hired")) != "yes")
+            .group_by("typed_id").order_by(money.desc()).limit(TOP_SCAN).all())
+    best: dict[str, dict] = {}
+    for typed, who, fare, trips, hours in rows:
+        key = id_key(typed)
+        if not key:
+            continue                           # a hired cab, or a row nobody has placed on a driver yet
+        found = best.setdefault(key, {"name": (who or typed).strip(), "revenue": 0.0, "trips": 0, "hours": 0.0})
+        found["revenue"] += float(fare or 0)   # the same ID typed two ways is one driver
+        found["trips"] += int(trips or 0)
+        found["hours"] += float(hours or 0)
+    order = sorted(best.values(), key=lambda one: -one["revenue"])
+    return [{"name": one["name"], "revenue": round(one["revenue"]), "trips": one["trips"],
+             "hours": round(one["hours"])} for one in order[:TOP_EARNERS] if one["revenue"] > 0]
+
+
+def period_block(db: Session, rights: dict[str, str], period: str, today: date | None = None) -> dict:
+    """Everything a period chip moves. Absent for a user who may not see MIS Trips, as every figure in it
+    is a figure of that page; each is ``_safe`` on its own, as in the rest of this file."""
+    if not _sees(rights, "mis.trips"):
+        return {}
+    today = today or ist_today()
+    if period not in PERIODS:
+        period = DEFAULT_PERIOD
+    first, last, before_first, before_last, label = period_range(period, today)
+    out: dict = {"period": period, "label": label, "from": first.isoformat(), "to": last.isoformat()}
+    out.update(_safe("the period's revenue", lambda: _revenue(db, first, last), {}))
+    out["before"] = _safe("the period before", lambda: _before(db, before_first, before_last))
+    out["days"] = _safe("the chart", lambda: _chart(db, first, last), [])
+    out["top"] = _safe("top earners", lambda: _top_earners(db, first, last), [])
+    return {key: value for key, value in out.items() if value is not None}
 
 
 def _billing(db: Session, rights: dict[str, str]) -> dict:
@@ -315,5 +424,8 @@ def summary(db: Session, rights: dict[str, str]) -> dict:
         "masters": _masters(db, rights),
         "accounts": _accounts(db, rights),
     }
+    # The chip the home opens on travels with the first read, so a sign-in is still one request.
+    period = _safe("the default period", lambda: period_block(db, rights, DEFAULT_PERIOD, today), {})
     return {"month": today.isoformat()[:7], "today": today.isoformat(),
+            **({"period": period} if period else {}),
             **{key: value for key, value in blocks.items() if value}}
