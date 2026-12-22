@@ -871,6 +871,15 @@
     #misSummary tr[data-group] {cursor:pointer;}
     #misSummary tr[data-group]:hover {background:var(--panel-2);}
     #misSummary tr.mis-total td {border-top:2px solid var(--border);font-weight:600;}
+    /* the recycle bin's list (22 Dec 2026) */
+    .mis-bin {max-height:46vh;overflow-y:auto;margin:10px 0 2px;border:1px solid var(--border);border-radius:10px;}
+    .mis-bin-row {display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-top:1px solid var(--border);cursor:pointer;}
+    .mis-bin-row:first-child {border-top:0;}
+    .mis-bin-row:hover {background:var(--panel-2,#f8fafc);}
+    .mis-bin-row input {margin-top:2px;flex:none;}
+    .mis-bin-row b {display:block;font-size:13px;font-weight:600;}
+    .mis-bin-row small {display:block;font-size:11.5px;color:var(--muted);margin-top:2px;}
+    .mis-bin-row.back {opacity:.55;cursor:default;}
     .mis-bar-cell {position:relative;min-width:200px;padding:3px 8px;border-radius:5px;overflow:hidden;}
     .mis-bar-cell i {position:absolute;inset:0 auto 0 0;background:var(--accent-soft);border-radius:5px;}
     .mis-bar-cell span {position:relative;font-weight:500;}
@@ -1825,6 +1834,7 @@
         <button class="btn secondary" id="misMongoBtn" onclick="$('#misMongoFile').click()" title="MongoDB raw data report (.csv). Guests sharing a Trip ID become one trip, priced from the MongoDB rate list.">Upload MongoDB file</button>
         <button class="btn secondary" id="misUberBtn" onclick="$('#misUberFile').click()" title="Uber's driver performance file for one day (.csv). Each driver who was online becomes one MIS row for the day, with Uber as the client. The same day again updates, never doubles.">Upload Uber file</button>
         <button class="btn secondary" id="misExport" onclick="misExport()" title="Every trip of the dates, client and search chosen (not just this page), in the same columns as the month sheet">Download Excel</button>
+        <button class="btn secondary" id="misBinBtn" onclick="misBinOpen()" title="Trips deleted in the last 30 days, and the button to put them back">Recently deleted</button>
         <input type="file" id="misFile" accept=".xlsx" class="hidden" onchange="misUpload(this)">
         <input type="file" id="misMongoFile" accept=".csv" class="hidden" onchange="misUpload(this, 'mongodb')">
         <input type="file" id="misUberFile" accept=".csv,.xlsx" class="hidden" onchange="misUberPicked(this)">

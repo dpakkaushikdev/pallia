@@ -677,13 +677,14 @@ async function misSetPipeline(ids, on) {
   } catch (error) { misMessage("Could not update the pipeline: " + error.message); }
 }
 function misDeleteTrips(ids, after = () => {}) {
-  rcModal({ title: `Delete ${misPlural(ids.length, "trip")}?`, sub: "Deleted trips are removed from the MIS at once and cannot be brought back.", okText: "Delete",
+  rcModal({ title: `Delete ${misPlural(ids.length, "trip")}?`,
+    sub: "The trips go to Recently deleted, where they can be put back for 30 days.", okText: "Delete",
     onOk: async () => {
       const result = await misPost("/delete", { ids });
       _mis.selected.clear();
       after();
       await misReload();
-      misMessage(`Deleted ${misPlural(result.deleted, "trip")}.`, true);
+      misDeletedMessage(result);
     } });
 }
 function misDeleteSelected() { misDeleteTrips([..._mis.selected]); }
@@ -1621,4 +1622,74 @@ async function mgSave() {
     mgShow(data);
     mgMessage("MongoDB rate list saved. The next MongoDB upload uses these fares.", true);
   } catch (error) { mgMessage("Could not save: " + error.message); }
+}
+
+// ── the recycle bin (22 Dec 2026) ───────────────────────────────────────────
+//
+// A dispatcher deleted two trips by mistake and nothing anywhere held them, so there was no way back.
+// Two things catch it now: Undo, in the message the delete leaves behind, which costs one tap in the ten
+// seconds a person notices a mistake; and Recently deleted, for when they notice tomorrow.
+// A restore puts the trip back with its own id, so pressing Undo twice cannot double a booking.
+
+function misDeletedMessage(result) {
+  const box = $("#misMsg");
+  box.className = "extraction-note ok";
+  box.textContent = `Deleted ${misPlural(result.deleted, "trip")}. `;
+  const ids = result.row_ids || [];
+  if (!ids.length) return;
+  const undo = document.createElement("button");
+  undo.type = "button";
+  undo.className = "btn secondary sm";
+  undo.textContent = "Undo";
+  undo.onclick = () => misUndoDelete(ids, undo);
+  box.appendChild(undo);
+}
+
+async function misUndoDelete(rowIds, button) {
+  if (button) button.disabled = true;
+  try {
+    const back = await misPost("/bin/restore-rows", { ids: rowIds });
+    await misReload();
+    misMessage(back.restored
+      ? `Put ${misPlural(back.restored, "trip")} back.`
+      : "Those trips are already back.", true);
+  } catch (error) {
+    if (button) button.disabled = false;
+    misMessage(error.message);
+  }
+}
+
+function misBinWhen(iso) {
+  const when = new Date(iso);
+  return isNaN(when) ? iso : when.toLocaleString("en-IN",
+    { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+async function misBinOpen() {
+  let body;
+  try { body = await api("/api/eee-taxi/mis/bin"); }
+  catch (error) { misMessage(error.message); return; }
+  const rows = body.rows || [];
+  const list = rows.length
+    ? `<div class="mis-bin">${rows.map(one => `<label class="mis-bin-row${one.back ? " back" : ""}">
+        <input type="checkbox" value="${rcEsc(one.id)}"${one.back ? " disabled" : ""}>
+        <span><b>${rcEsc(one.label)}</b>
+          <small>deleted by ${rcEsc(one.deleted_by || "someone")} · ${rcEsc(misBinWhen(one.deleted_at))}${
+            one.back ? " · already back in the MIS" : ""}</small></span></label>`).join("")}</div>`
+    : `<p class="modal-sub">Nothing has been deleted in the last ${body.keep_days} days.</p>`;
+  rcModal({
+    title: "Recently deleted trips",
+    sub: `A deleted trip is kept for ${body.keep_days} days and can be put back with everything it held.`,
+    bodyHtml: list,
+    okText: "Put back",
+    onOk: async () => {
+      const ids = [...document.querySelectorAll(".mis-bin input:checked")].map(box => box.value);
+      if (!ids.length) throw new Error("Tick the trips to put back.");
+      const back = await misPost("/bin/restore", { ids });
+      await misReload();
+      misMessage(`Put ${misPlural(back.restored, "trip")} back.`
+        + (back.already_there ? ` ${misPlural(back.already_there, "trip")} were already there.` : "")
+        + (back.failed.length ? ` ${misPlural(back.failed.length, "trip")} could not be read.` : ""), true);
+    },
+  });
 }

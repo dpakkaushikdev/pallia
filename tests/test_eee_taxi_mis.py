@@ -205,7 +205,9 @@ def test_manual_add_edit_delete(client, headers):
     assert client.put(f"{ENDPOINT}/{trip['id']}", json=dict(edited, guest_name=""), headers=headers).status_code == 422
     updated = client.put(f"{ENDPOINT}/{trip['id']}", json=edited, headers=headers)
     assert updated.status_code == 200 and updated.json()["guest_name"] == "Changed Guest"
-    assert client.post(f"{ENDPOINT}/delete", json={"ids": [trip["id"]]}, headers=headers).json() == {"deleted": 1}
+    # The delete also answers with the trips' own ids, which is what Undo sends back (the bin, 22 Dec 2026).
+    gone = client.post(f"{ENDPOINT}/delete", json={"ids": [trip["id"]]}, headers=headers).json()
+    assert gone == {"deleted": 1, "row_ids": [trip["id"]]}
     assert client.get(ENDPOINT, headers=headers).json()["trips"] == []
 
 

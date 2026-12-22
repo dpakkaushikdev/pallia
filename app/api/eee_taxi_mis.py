@@ -13,6 +13,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.services import eee_taxi_bin
+from app.models import EeeTaxiDeletedRow
 from app.models import EeeTaxiMisClient, EeeTaxiMisTrip, User
 from app.services import eee_rights
 from app.services.auth import require_permission
@@ -537,9 +539,42 @@ def delete(body: TripIds, user: User = Depends(_eee_user), db: Session = Depends
             raise HTTPException(403, f"{closed} of the trips chosen {'is' if closed == 1 else 'are'} closed. "
                                      "A closed duty is deleted by an admin or a user with the Delete tick on "
                                      "MIS, Trips. Open trips can be deleted here.")
+    # The bin first, in the same transaction (22 Dec 2026): a trip is never deleted without its copy, and
+    # if the copy cannot be written the delete rolls back with it. See app/services/eee_taxi_bin.py.
+    rows = db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.id.in_(body.ids)).all()
+    bin_ids = [one.id for one in rows]
+    eee_taxi_bin.put_trips(db, rows, user.email)
     deleted = db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.id.in_(body.ids)).delete(synchronize_session=False)
     db.commit()
-    return {"deleted": deleted}
+    return {"deleted": deleted, "row_ids": bin_ids}
+
+
+@router.get("/bin")
+def deleted_bin(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """What has been deleted and can still be put back. Opening the bin is also when it is swept."""
+    eee_taxi_bin.prune(db)
+    return {"rows": eee_taxi_bin.listing(db), "keep_days": eee_taxi_bin.KEEP_DAYS}
+
+
+@router.post("/bin/restore")
+def restore(body: TripIds, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """Put deleted trips back, with their own ids. ``ids`` are the bin's rows, not the trips'; a trip that
+    is already back is counted and skipped, so pressing Undo twice cannot double a booking."""
+    if not body.ids:
+        raise HTTPException(400, "Choose what to put back.")
+    return eee_taxi_bin.restore_trips(db, body.ids, user.email)
+
+
+@router.post("/bin/restore-rows")
+def restore_rows(body: TripIds, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """Undo, straight after a delete: the trips' own ids, which is what the delete answered with."""
+    if not body.ids:
+        raise HTTPException(400, "Choose what to put back.")
+    found = (db.query(EeeTaxiDeletedRow.id)
+             .filter(EeeTaxiDeletedRow.kind == eee_taxi_bin.MIS_TRIP,
+                     EeeTaxiDeletedRow.row_id.in_(body.ids),
+                     EeeTaxiDeletedRow.restored_at.is_(None)).all())
+    return eee_taxi_bin.restore_trips(db, [one for (one,) in found], user.email)
 
 
 @router.post("/pipeline")

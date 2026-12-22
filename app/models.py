@@ -354,6 +354,28 @@ class EeeTaxiDriverMaster(Base):
     attendance_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+class EeeTaxiDeletedRow(Base):
+    """The recycle bin (22 Dec 2026): a row that was deleted, kept whole for thirty days.
+
+    A dispatcher deleted two MIS trips by mistake and nothing anywhere held them; the request log said who
+    and when and not one field of what. ``payload`` is the whole row as JSON, so a restore is exact and
+    keeps the original id. ``kind`` is here so the next page that needs a bin uses this table rather than
+    growing a second one. See ``app/services/eee_taxi_bin.py`` for why this is a table and not a
+    ``deleted_at`` flag on the row itself.
+    """
+    __tablename__ = "eee_taxi_deleted_rows"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    kind: Mapped[str] = mapped_column(String(32), index=True)
+    row_id: Mapped[str] = mapped_column(String(64), index=True)
+    label: Mapped[str] = mapped_column(String(255), default="")
+    payload: Mapped[dict] = mapped_column(JSON)
+    deleted_by: Mapped[str] = mapped_column(String(255), default="")
+    deleted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    restored_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    restored_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class EeeTaxiMisTrip(Base):
     """One trip in the EEE-Taxi MIS (EEE-Taxi -> MIS page).
 

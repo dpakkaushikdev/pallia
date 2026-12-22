@@ -676,6 +676,52 @@ The second half of his answer, "A spares inventory too". **A part goes out again
 - Checked with Playwright at 1400px and 390px: the count makes Rs 8,100 of stock, a bill with its copy takes brake pads to 8 sets at Rs 950 average, two issued to JC-2026-0006 cost Rs 1,900 and show on the card, the movements read back count, bill and issue, the phone shows cards with no sideways scroll, no console error.
 - **My readings, not confirmed:** the fourteen seeded items and their kinds; no returns and no write-off (a part issued is a part used, as for the kit); a part is not charged to a driver here (that is still a Maintenance Debit entry by hand); one stock for the company, not one a branch; nothing warns when a part is nearly out beyond the Running low card; **nothing is on live yet** -- the opening count is the user's to enter when the workshop counts the shelf.
 
+## The recycle bin: a deleted trip can be put back (built 22 Dec 2026)
+
+**What happened.** A dispatcher, Sumit Kumar, deleted **two MIS trips at 12:33:46 IST on 22 Dec 2026**
+when he meant to delete one. There was no way to get them back: `POST /mis/delete` was a hard
+`DELETE` and **nothing anywhere held the row**. `api_usage_events` (the middleware in `app/main.py`)
+recorded who and when and not one field of what, which is how the time and the account were found; it
+also showed he had created a trip at **12:33:02**, 44 seconds earlier, and that trip is one of the two.
+The other could not be named from any record. The data was recovered from **another dispatcher's open
+MIS tab** -- Sanjay Kumar's last action was 12:31:11, so his page still held the trip list from before
+the delete, and `_mis.trips` carries every field of every row (`trip_response` sends the whole trip).
+**That is luck, not a procedure**, which is why this exists.
+
+**The design, and why.** `app/services/eee_taxi_bin.py`, table `eee_taxi_deleted_rows`
+(`EeeTaxiDeletedRow`; a new table, so `create_all` makes it and there is no ALTER), API `GET /mis/bin`,
+`POST /mis/bin/restore` (bin ids) and `POST /mis/bin/restore-rows` (the trips' own ids, which is what
+Undo has), `_RULES`: seeing the bin is **See**, putting a trip back is **Edit**, the same right the
+delete took, so a dispatcher undoes his own mistake without finding an admin. Tests
+`tests/test_eee_taxi_bin.py`.
+
+- **A bin table, not a `deleted_at` flag on the trip.** A flag is the usual answer and is wrong here:
+  every read of `eee_taxi_mis_trips` would have to learn `AND deleted_at IS NULL` -- the MIS list, the
+  summary, the column values, the Day report, Driver Revenue, the home dashboard, `fare_by_driver`
+  behind the salary sheet, cash pending, the duplicate check. The one query that forgot would quietly
+  put a deleted trip back into somebody's pay. A bin table is strictly additive: nothing that reads
+  trips changed at all. `test_nothing_that_reads_trips_had_to_learn_about_deleted_ones` holds the line.
+- **The copy is written in the delete's own transaction** (`put_trips(..., commit=False)`), so a trip
+  is never deleted without its copy; if the copy cannot be written the delete rolls back with it.
+- **The payload is the whole row as JSON**, so a restore is exact -- the same id, the same `created_at`,
+  the same `created_by`. **Restoring under the original id also makes it idempotent**: a row that is
+  already back is counted and skipped, so pressing Undo twice cannot double a booking.
+- **Two ways back.** `POST /mis/delete` now answers with `row_ids`, and the message the delete leaves
+  carries an **Undo** button (`misDeletedMessage`, `misUndoDelete`) -- one tap in the ten seconds
+  someone notices. **Recently deleted** (`misBinOpen`, a button beside Download Excel) is for when they
+  notice tomorrow: the last 30 days, who deleted each and when, a tick a row, greyed out when it is
+  already back. **30 days** (`KEEP_DAYS`), swept whenever the bin is opened, so nothing schedules it.
+- **What other systems do**, for the record: a soft-delete flag with a Trash view and a retention window
+  (Gmail, Jira, Salesforce); an append-only audit of the row before deletion; and the database's own
+  point-in-time recovery as the last resort. This is the second of the three, with the first's UI.
+  **Supabase PITR is still the backstop for anything the bin does not cover** (a truncate, a bad
+  migration): check Database -> Backups on the project.
+
+**Not done, my readings:** only the MIS trip uses the bin so far -- `kind` is on the table so the next
+page that needs one (a cash collection, a debit credit entry, a challan) uses this table rather than
+growing a second; the bin is not shown on any page but the MIS; a restored trip is not marked as having
+been restored anywhere a person would see on the trip itself; 30 days is my choice.
+
 ## EEE-Taxi Operations: Driver Debit Credit
 
 Operations is a sidebar group like HR (EEE-Taxi, Operations, Driver Debit Credit; address `#eee-operations/debit-credit`), open to anyone with the `eee_taxi` permission. It takes over the ops team's AppSheet app one sheet at a time; the reference is the workbook "Appsheet (1).xlsx" (26 sheets). **Only Driver Debit Credit is built** (the user, 7 Dec 2026). A new Operations page is one more line in `OPS_PAGES` in `app/static/index.html`. Code: `app/services/eee_taxi_driver_entries.py`, `app/api/eee_taxi_driver_entries.py` (`/api/eee-taxi/driver-entries`), `app/static/eee_ops.js`, tests in `tests/test_eee_taxi_driver_entries.py`.

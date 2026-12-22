@@ -265,6 +265,10 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     # An open trip is a booking still to be run: whoever may change it may delete it (the user, 18 Dec 2026).
     # The endpoint asks for Delete on top when any of the trips chosen is closed.
     ("POST", r"/mis/delete", ("mis.trips",), EDIT),
+    # The recycle bin (22 Dec 2026): seeing what was deleted is See, putting it back is Edit, the
+    # same right the delete took. A dispatcher can undo his own mistake without finding an admin.
+    ("GET", r"/mis/bin", ("mis.trips",), SEE),
+    ("POST", r"/mis/bin/restore(-rows)?", ("mis.trips",), EDIT),
     ("POST", r"/mis/pipeline", ("mis.trips",), EDIT),
     ("POST", r"/mis/(copy|upload-mmt|upload-mongodb|upload-uber)", ("mis.trips",), ADD),
     ("*", rf"/mis(/dashboard|/summary|/values|/export|/{_ID})?", ("mis.trips",), None),
