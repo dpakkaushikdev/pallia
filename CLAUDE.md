@@ -310,11 +310,13 @@ The user (19 Dec 2026): "i need a complete UI upgradation ... make pages as same
   board, C Bento, D Today first, with `home-v2-a..d.png` beside it). He chose **B's analysis inside A's
   layout**, and of the four extra figures offered picked **earnings an hour** and **fleet use with
   collection** (not the previous period behind the chart, not pick-ups by hour).
-  **The podium** (`homePodium`, `.pod-*`): the three who take the revenue incentive lead the page, each an
-  84px hiring photo in a gold, silver or bronze ring with the place pinned on it, the name, the money, the
-  trips and hours, and **what he earned an hour** in the team's own colours. 4 and 5 follow as chips. On a
-  phone the three become rows, the face 56px on the left: three centred cards were 700px of scrolling
-  before the first figure.
+  **The podium** (`homePodium`, `.pod-*`): the three who take the revenue incentive lead the page, each a
+  **132px portrait down the left of its card** in a gold, silver or bronze frame with the place pinned on
+  it, and beside it the name, the money, the trips and hours, and **what he earned an hour** in the team's
+  own colours. 4 and 5 follow as chips. It began as an 84px circle centred at the top; the user, the same
+  day: "cant we show bigger image in side instead of small at top ?" -- the centred circle left the left
+  half of a 417px card empty, and a **rounded square** crops far less of a driver than a circle does. On a
+  phone it is one card a row with the portrait at 76px, the same shape smaller.
   **The chart is a chart** (the user: "the bar u have shown is more like a line"): the bars are 170px tall
   rather than 140 and no longer collapse, the **best day is green**, and the **average of the days that
   earned** is drawn across them as a dashed line (`.dash-avg`) -- the average of every day would sit under
