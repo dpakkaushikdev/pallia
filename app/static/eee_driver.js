@@ -470,7 +470,31 @@ async function dvSlip(month) {
   $("#dvBody").innerHTML = `<button type="button" class="mis-chip" onclick="_dv.slip = ''; dvSalary()">‹ All months</button>
     <div class="dv-card"><div class="dv-top"><b>Salary slip, ${hrEsc(slip.month_text)}</b><b class="dv-amt">${dvMoney(slip.net_pay)}</b></div>
       <div class="meta">Submitted ${hrEsc(dvWhen(slip.submitted_at))}</div>
+      <div class="dv-acts"><button type="button" class="btn sm" onclick="dvSlipPdf('${hrEsc(month)}', this)">Download the slip (PDF)</button></div>
       <dl class="dm-facts dv-slip">${slip.lines.map(l => `<div><dt>${hrEsc(l.label)}</dt><dd>${hrEsc(typeof l.value === "number" ? l.value.toLocaleString("en-IN") : String(l.value))}</dd></div>`).join("")}</dl></div>`;
+}
+
+// The slip as the company's own PDF. It is behind the login, so it is fetched and then saved, the way
+// the driver's other files are; the server names the file.
+async function dvSlipPdf(month, button) {
+  const was = button.textContent;
+  button.disabled = true;
+  button.textContent = "Getting it\u2026";
+  try {
+    const response = await fetch(`${DV_API}/salary/${encodeURIComponent(month)}/slip`, { headers: authHeaders() });
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || "The slip could not be made.");
+    const blob = await response.blob();
+    const named = (response.headers.get("content-disposition") || "").match(/filename\*=UTF-8''([^;]+)/);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = named ? decodeURIComponent(named[1]) : `Salary slip ${month}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 20000);
+  } catch (error) { dvSay(error.message); }
+  button.disabled = false;
+  button.textContent = was;
 }
 
 // ---- uniform and kit ----

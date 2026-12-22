@@ -213,13 +213,22 @@ def salary_months(db: Session, driver: DriverRow) -> list[dict]:
     return found
 
 
-def salary_slip(db: Session, driver: DriverRow, month: str) -> dict | None:
+def salary_row(db: Session, driver: DriverRow, month: str) -> dict | None:
+    """This driver's line of a submitted month's sheet, or None when the month is not submitted, he is
+    not on it, or he had no pay from us. The on-screen slip and the PDF read the same one."""
     key = id_key(driver.truein_id)
-    record = db.query(EeeTaxiSalaryMonth).filter(EeeTaxiSalaryMonth.month == month, EeeTaxiSalaryMonth.status == SUBMITTED).first()
+    record = db.query(EeeTaxiSalaryMonth).filter(EeeTaxiSalaryMonth.month == month,
+                                                 EeeTaxiSalaryMonth.status == SUBMITTED).first()
     if record is None:
         return None
     row = next((r for r in (record.sheet or {}).get("rows", []) if id_key(r.get("truein_id", "")) == key), None)
-    if row is None or row.get("net_pay") is None:
+    return None if row is None or row.get("net_pay") is None else row
+
+
+def salary_slip(db: Session, driver: DriverRow, month: str) -> dict | None:
+    record = db.query(EeeTaxiSalaryMonth).filter(EeeTaxiSalaryMonth.month == month, EeeTaxiSalaryMonth.status == SUBMITTED).first()
+    row = salary_row(db, driver, month)
+    if record is None or row is None:
         return None
     lines = []
     for field, label in COLUMNS:

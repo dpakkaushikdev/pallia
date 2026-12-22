@@ -118,6 +118,13 @@ def test_the_driver_login_his_pages_and_his_notifications(db):
         slip = client.get(f"{ME}/salary/2026-11", headers=driver).json()
         assert {l["label"]: l["value"] for l in slip["lines"]}["Net pay"] == 22850 and "Debit" in {l["label"] for l in slip["lines"]}
         assert client.get(f"{ME}/salary/2026-10", headers=driver).status_code == 404
+
+        # And the slip as the company's own PDF (22 Dec 2026), built when he asks for it and named for him.
+        pdf = client.get(f"{ME}/salary/2026-11/slip", headers=driver)
+        assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
+        assert pdf.content.startswith(b"%PDF") and "Portal%20Driver" in pdf.headers["content-disposition"]
+        assert client.get(f"{ME}/salary/2026-10/slip", headers=driver).status_code == 404
+        assert client.get(f"{ME}/salary/2026-11/slip").status_code == 401
         assert client.get(f"{ME}/assets", headers=driver).json()["rows"] == []
         assert client.get(f"{ME}/cash-pending", headers=driver).json()["total"] == 0
 

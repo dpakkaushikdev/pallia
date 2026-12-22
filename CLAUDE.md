@@ -601,6 +601,43 @@ The rules below are HR's (note of 25 Nov 2026) and the user's (2 Dec 2026). The 
 - **Attendance is read live from Truein**, so Pay for hours moves when HR corrects a punch there (7 Dec 2026: 14,54,994 became 14,55,764 because Daleep Singh's November went from 23 to 24 days). Only a submitted month stays fixed.
 - **Submit salary** (the user, 4 Dec 2026): once a month is over and paid, HR submits it with the proof of payment (PDF or photo). The sheet is kept as it is in `eee_taxi_salary_months` (`app/services/eee_taxi_salary_months.py`); from then on that month's sheet is the kept one, and attendance changed in Truein afterwards does not move it. Submitting marks the month's challans debited. **Only an admin can reopen**, with a reason: the row stays as "reopened" and its challans go back to not debited.
 
+**The salary slip as a PDF (built 22 Dec 2026).** The user sent `Staff Salary Slip Format(Blank).pdf`
+("we will need it when HR will submit salary each driver will get a notification for salary and salary
+slip as well") -- the notification on submit was already built, this is the slip itself. Code:
+`app/services/eee_taxi_payslip.py`, `GET /api/eee-taxi/me/salary/{month}/slip` in
+`app/api/eee_taxi_driver_portal.py`, `salary_row` in the portal service (the one lookup the on-screen
+slip and the PDF share), `dvSlipPdf` and the **Download the slip (PDF)** button on the driver's slip
+page, the logo at `app/static/eee-taxi-logo.jpg` (lifted out of the blank PDF), tests in
+`tests/test_eee_taxi_payslip.py` and one end to end in `tests/test_eee_taxi_driver_portal.py`.
+
+- **The blank is an office-staff slip** -- Basic, H.R.A, Spe. All, Tran. All against P.F., E.S.I.C and
+  Advance, with Employee Code, Dept., Design., Pymt. Mode, PF Code, ESI Code and UAN -- and a driver has
+  none of those. **The user's mapping (22 Dec 2026):** Basic is the **whole monthly salary** (20,000, or
+  21,000 for NIPS) and the hours he did not work come off the other side as **Hours not worked**. So
+  earnings are Basic, Overtime, the four incentives, Share of Trip Fare, Arrear and Credit; deductions
+  are Hours not worked, Challan debit, Debit, Salary advance, Maintenance debit, Uniform and kit debit,
+  Driver room charge and the three cash pendings. **HR's Adjustment lands on whichever side its sign
+  says**, and **a line that is negative crosses over as a positive** (a cash pending is a credit when a
+  driver handed in more than he collected, and a slip must not print a minus among the deductions).
+- **The slip is never a second calculation.** Basic less "Hours not worked" is exactly `attendance_pay`,
+  so the two columns cancel back to the sheet's own `net_pay`, which is the figure printed.
+  `slip_rows` returns a `drift` that is 0 when they agree, and the tests fail on anything else.
+- **A Part Time driver has no Basic and no "Hours not worked"**: he is paid a share of his Trip Fare and
+  there is no salary to dock hours from. A driver with no pay from us has no slip at all.
+- **It is built when it is asked for, not on submit** (the user's choice of four): a submitted month is
+  frozen, so the same request always draws the same slip, nothing is stored and no month ever expires.
+- **PF Code, ESI Code, UAN and Pymt. Mode are kept as rows and left blank** (the user's choice), so the
+  layout matches the staff slip HR already uses; the company holds none of them for a driver. The rest of
+  the header comes off the driver master (father's name, branch, designation, joining date) and his hiring
+  file (the bank account).
+- **reportlab is imported inside `build`**, not at the top: `import app.main` must not load it
+  (`tests/test_cold_start.py`, and 0.39 s of cold start).
+- **My readings, not confirmed:** the deduction is called "Hours not worked" rather than LWP or Absent;
+  the attendance block carries a second line of hours (to work, worked, paid, OT) because a driver is
+  paid by the hour and the days alone do not explain his pay; Paid Days is the days present; only the
+  driver downloads his own slip -- **HR has no bulk download of a month's slips** (it was offered and not
+  chosen); office staff are not paid through this sheet today, so in practice only drivers get one.
+
 **Not built yet (HR's rules, waiting on data):**
 
 - **Recovery of Recoverable entries:** waits for Cash Collection and the khata book.

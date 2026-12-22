@@ -18,6 +18,7 @@ from app.services import eee_taxi_driver_locations as locations
 from app.services import eee_taxi_driver_portal as portal
 from app.services import eee_taxi_maintenance as maint
 from app.services import eee_taxi_notifications as notes
+from app.services import eee_taxi_payslip as payslip
 from app.services.auth import get_current_active_user
 from app.services.eee_taxi_files import THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_thumb, shrink_image, store_proof
 from app.services.eee_taxi_mis import id_key
@@ -202,6 +203,23 @@ def salary_slip(month: str, driver=Depends(_me), db: Session = Depends(get_db)):
     if slip is None:
         raise HTTPException(404, "No salary slip for that month: it is not submitted yet.")
     return slip
+
+
+@router.get("/salary/{month}/slip")
+def salary_slip_pdf(month: str, driver=Depends(_me), db: Session = Depends(get_db)):
+    """The salary slip as a PDF, in the company's own format (22 Dec 2026).
+
+    Built when it is asked for, not kept: the month is frozen when HR submits it, so the same month
+    always draws the same slip and one for any past month is there for ever.
+    """
+    row = portal.salary_row(db, driver, month)
+    if row is None:
+        raise HTTPException(404, "No salary slip for that month: it is not submitted yet.")
+    pdf = payslip.build(db, row, payslip.month_of(month), driver)
+    name = payslip.file_name(row, month)
+    return Response(content=pdf, media_type="application/pdf", headers={
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
+        "Cache-Control": "private, no-store"})
 
 
 @router.get("/assets")
