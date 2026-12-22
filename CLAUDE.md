@@ -676,6 +676,57 @@ The second half of his answer, "A spares inventory too". **A part goes out again
 - Checked with Playwright at 1400px and 390px: the count makes Rs 8,100 of stock, a bill with its copy takes brake pads to 8 sets at Rs 950 average, two issued to JC-2026-0006 cost Rs 1,900 and show on the card, the movements read back count, bill and issue, the phone shows cards with no sideways scroll, no console error.
 - **My readings, not confirmed:** the fourteen seeded items and their kinds; no returns and no write-off (a part issued is a part used, as for the kit); a part is not charged to a driver here (that is still a Maintenance Debit entry by hand); one stock for the company, not one a branch; nothing warns when a part is nearly out beyond the Running low card; **nothing is on live yet** -- the opening count is the user's to enter when the workshop counts the shelf.
 
+## Losing data, and getting it back (the runbook, 22 Dec 2026)
+
+Written the day two MIS trips were deleted by mistake and could not be recovered. **Read this before
+touching anything in Supabase's Backups page.**
+
+**What protects what:**
+
+| The accident | What saves you | Where |
+|---|---|---|
+| Someone deletes an MIS trip | **The recycle bin**, 30 days, self-service | "Recently deleted" on the MIS |
+| Someone deletes elsewhere (cash collection, debit credit, a challan, a gate entry) | **Nothing yet.** The bin table takes a `kind`, so each is a small addition | not built |
+| Someone edits a fare or a time wrongly | **Nothing.** `updated_by` and `updated_at` say who and when, never what it was before | not built |
+| A bad script or loader wrecks many rows | **The nightly backup**, up to 24 hours old | Supabase, Backups |
+| A document, photo or invoice PDF is deleted | **Nothing. Storage is not in any backup** (Supabase says so on that page): the bucket `billing-files` holds the invoices, challan proofs, driver documents, kit and expense bills and gate photos, and a restore brings back only the row that points at them | — |
+
+**Supabase's backups, as they stand.** Pro plan: **one physical backup a day**, around midnight UTC
+(≈ 05:05 IST), kept **7 days**. The frequency cannot be changed — Supabase sells **Point in Time
+Recovery** instead, **from $100 a month on top of Pro, billed by the hour**. PITR is **not enabled**
+(checked 22 Dec 2026), and enabling it is never retrospective: it records from the moment it is switched
+on. **More frequent snapshots are the wrong lever for a user's mistake** — the trip deleted on 22 Dec
+existed for 44 seconds, so no schedule would have caught it. Snapshots answer "the server died"; a bin,
+an audit log or PITR answer "undo what I just did". The hourly billing does make one pattern worth it:
+**switch PITR on for the hour around anything risky** (a `--write` loader, a bulk import, a migration)
+and off again afterwards.
+
+**To recover rows from a backup — the safe way, and the only way:**
+
+1. Backups → **Restore to new project**. Pick the backup. Supabase builds a **separate** project;
+   production is untouched.
+2. Settings → Database on the new project for its connection string.
+3. Read the rows out of it and compare with live (`id` not in the live table = deleted since the backup).
+4. Put them back deliberately, with the user's word, or hand them over as CSV to be re-entered.
+5. **Delete the temporary project**, or it keeps billing.
+
+**Never press `Restore` on the Scheduled backups list.** It overwrites production with that snapshot and
+everything entered since is gone — on an ordinary day that is a few hundred trips, a day of cash
+collections, the attendance punches and the gate entries. It is for a database that is already unusable,
+never for recovering a few rows.
+
+**What cannot be done, checked on 22 Dec 2026.** A deleted row survives in the heap until VACUUM
+(`eee_taxi_mis_trips` was last autovacuumed 3 Dec and held 1,017 dead tuples), but **every way to read it
+needs superuser, which Supabase does not grant**: `create extension pageinspect` fails with "Must be
+superuser", and `pg_read_binary_file`, `pg_stat_file` and `pg_ls_dir` are all denied. The login holds
+`pg_read_all_data` and `pg_monitor`, which see **visible** rows only. So do not spend time on heap
+forensics; only Supabase's own staff can do it, through a support ticket on the Pro plan.
+
+**The one free route that worked best on the day:** a dispatcher's **open MIS tab**. `_mis.trips` holds
+every field of every listed trip (`trip_response` sends the whole row), so any browser that has not
+reloaded since before the delete still has them: `copy(JSON.stringify(_mis.trips))` in the console. It is
+luck, not a procedure, which is why the bin exists — but it is worth asking for in the first ten minutes.
+
 ## The recycle bin: a deleted trip can be put back (built 22 Dec 2026)
 
 **What happened.** A dispatcher, Sumit Kumar, deleted **two MIS trips at 12:33:46 IST on 22 Dec 2026**
