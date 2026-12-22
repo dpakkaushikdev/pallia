@@ -169,7 +169,9 @@ async function gtOutOpen() {
   try { _gt.lookups = await api(`${GT_API}/lookups`); }
   catch (error) { gtSay("Could not get the cabs and drivers: " + error.message); return; }
   const look = _gt.lookups, shots = {};
-  const cabs = look.cabs.map(c => `<option value="${gtEsc(c.vehicle_no)}">${gtEsc(c.vehicle_no)} · ${gtEsc(c.make)}${c.soc != null ? ` · ${c.soc}%` : ""}${c.availability && c.availability !== "Available" ? ` · ${gtEsc(c.availability)}` : ""}</option>`).join("");
+  // Every cab offered here is IN by the gate's own rule (the user, 22 Dec 2026), so the master's old
+  // typed availability is not shown beside it: it would read "Not Available" on a cab standing in the hub.
+  const cabs = look.cabs.map(c => `<option value="${gtEsc(c.vehicle_no)}">${gtEsc(c.vehicle_no)} · ${gtEsc(c.make)}${c.soc != null ? ` · ${c.soc}%` : ""}</option>`).join("");
   const { form, err, close } = gtModal(`
     <h3>Cab OUT</h3>
     <p class="modal-sub">${look.attendance.available ? `${look.drivers.length} drivers punched in and not out · ${look.cabs.length} cabs in the hub` : gtEsc(look.attendance.note)}</p>

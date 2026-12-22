@@ -16,7 +16,8 @@ from app.models import EeeTaxiVehicleDoc, EeeTaxiVehicleMaster, EeeTaxiVehicleSt
 from app.services import eee_taxi_fleet as fleet
 from app.services import eee_taxi_rental as rental
 from app.services import eee_taxi_vehicle_docs as docs
-from app.services import file_store
+from app.services import eee_taxi_vehicle_overview as overview_of
+from app.services import eee_user_groups, file_store
 from app.services.auth import require_permission
 from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.services.eee_taxi_files import FileStoreError, proof_bytes, shrink_image, store_proof
@@ -59,7 +60,15 @@ def _response(db, full: bool = False):
         out["kinds"] = docs.kinds()
         out["rental"] = {record.vehicle_no: {"name": record.driver_name, "truein_id": record.driver_id}
                          for record in rental.by_vehicle(db).values()}
+        # IN/OUT is the guard's gate alone (the user, 22 Dec 2026); the stored availability field is not read for it.
+        out["out"] = overview_of.out_now(db)
     return out
+
+
+@router.get("/overview")
+def overview(user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+    """The Overview's figures from beyond the master (km, revenue, challans, job cards, the hub), rights-filtered."""
+    return overview_of.overview(db, eee_user_groups.rights_for(db, user))
 
 
 def _plate(db: Session, plate: str) -> str:
@@ -98,18 +107,19 @@ def read(full: bool = False, _: User = Depends(_eee_user), db: Session = Depends
 def export(only: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db)):
     """The vehicle master as an Excel file, in the columns Import vehicle CSV reads.
 
-    ``only``: "" every cab, "available" the cabs in service, "unavailable" the cabs out of it (with a
-    repair, or out of the hub: the gate writes this column). The file says which it is.
+    ``only``: "" every cab, "in" the cabs in the hub, "out" the cabs the guard has taken out (the IN/OUT gate
+    is the one thing that decides it, 22 Dec 2026; the older "available" / "unavailable" still work). The
+    Availability column of the file reads IN or OUT the same way. The file says which it is.
     """
-    rows = [row.model_dump() for row in get_vehicle_rows(db)]
-    free = lambda row: (row.get("availability") or "").strip().lower() == "available"   # noqa: E731
-    if only == "available":
-        rows = [row for row in rows if free(row)]
-    elif only == "unavailable":
-        rows = [row for row in rows if not free(row)]
+    out = overview_of.out_now(db)
+    rows = [dict(row.model_dump(), availability="OUT" if row.vehicle_no in out else "IN") for row in get_vehicle_rows(db)]
+    if only in ("in", "available"):
+        rows = [row for row in rows if row["availability"] == "IN"]
+    elif only in ("out", "unavailable"):
+        rows = [row for row in rows if row["availability"] == "OUT"]
     elif only:
-        raise HTTPException(422, "Download which cabs: leave it out for every one, or ask for 'available' or 'unavailable'.")
-    name = {"available": "Vehicle available", "unavailable": "Vehicle not available"}.get(only, "Vehicle")
+        raise HTTPException(422, "Download which cabs: leave it out for every one, or ask for 'in' or 'out'.")
+    name = {"in": "Vehicle IN", "available": "Vehicle IN", "out": "Vehicle OUT", "unavailable": "Vehicle OUT"}.get(only, "Vehicle")
     content = build_master_workbook("Vehicles", VEHICLE_COLUMNS, rows)
     return Response(content, media_type=XLSX_MEDIA_TYPE,
                     headers={"Content-Disposition": f'attachment; filename="{download_name(name)}"'})

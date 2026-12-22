@@ -79,7 +79,8 @@ def test_vehicle_master_downloads_in_the_columns_the_import_reads(client, header
     header, row = _rows(response.content)
     assert header == ("Vehicle Number Plate", "Availability", "Pollution Expiry", "Make", "Regn Date", "Chassis no.",
                       "Engine no.", "Fitness Exp", "Insurance Exp", "Tax Expiry", "Dispatcher", "Customer")
-    assert row[:4] == ("HR55AX3523", "Available", "01/02/2027", "TIGOR-EV")
+    # The Availability column reads IN or OUT by the guard's gate (22 Dec 2026), whatever the row was saved with.
+    assert row[:4] == ("HR55AX3523", "IN", "01/02/2027", "TIGOR-EV")
     # Saved as CSV, the download goes straight back in through Import vehicle CSV.
     as_csv = "\n".join(",".join(value or "" for value in line) for line in (header, row)).encode()
     assert parse_vehicle_csv(as_csv)[0].vehicle_no == "HR55AX3523"

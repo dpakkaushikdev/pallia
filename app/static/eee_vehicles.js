@@ -10,22 +10,27 @@ const VM_FIELDS = {
   registration_date: "Registration date (DD/MM/YYYY)", chassis_no: "Chassis number", engine_no: "Engine number",
   insurance_expiry: "Insurance expiry (DD/MM/YYYY)", fitness_expiry: "Fitness expiry (DD/MM/YYYY)", tax_expiry: "Road tax expiry (DD/MM/YYYY)", pollution_expiry: "Pollution expiry (DD/MM/YYYY)",
 };
-const VM_SECTIONS = [["Vehicle", ["vehicle_no", "make", "availability", "customer", "dispatcher"]], ["Registration", ["registration_date", "chassis_no", "engine_no"]],
+const VM_SECTIONS = [["Vehicle", ["vehicle_no", "make", "customer", "dispatcher"]], ["Registration", ["registration_date", "chassis_no", "engine_no"]],
   ["Documents' validity", ["insurance_expiry", "fitness_expiry", "tax_expiry", "pollution_expiry"]]];
-// Availability follows the hub gate (a cab out of the hub is Not Available), so it is still typed here only to put
-// a cab right by hand. Dispatcher is picked from the list kept on the master (vmDispatchersOpen).
+// IN/OUT is the guard's gate alone and is never typed (the user, 22 Dec 2026: "if there is no entry in guard table
+// the vehicle is IN, if there is a single OUT entry the status shows as OUT"), so the form has no box for it.
+// Dispatcher is picked from the list kept on the master (vmDispatchersOpen).
 function vmChoices(row) {
   const names = _vm.dispatchers.slice();
   const now = (row && row.dispatcher || "").trim();
   if (now && !names.some(n => n.toLowerCase() === now.toLowerCase())) names.push(now);   // an older value stays selectable
-  return { availability: ["Available", "Not Available"], dispatcher: ["", ...names] };
+  return { dispatcher: ["", ...names] };
 }
 const VM_PAPERS = [["insurance_expiry", "Insurance"], ["fitness_expiry", "Fitness"], ["tax_expiry", "Road tax"], ["pollution_expiry", "Pollution"]];
 const VM_LIVE = { moving: ["Moving", "ok"], idling: ["Engine on", "warn"], parked: ["Parked", ""], no_signal: ["No signal", "bad"] };
 const VM_DUE_DAYS = 30;
 const VM_LOW_CHARGE = 20;
+const VM_TOP = 5;             // the rankings on the Overview
+const VM_OUT_LONG_H = 24;     // a cab OUT by the gate this long is something to look at
 let _vm = { rows: [], live: {}, docs: {}, kinds: [], rental: {}, dispatchers: [], asOf: null, configured: null,
-  meta: "", chip: "", group: "", filters: {}, sort: null, wired: false, open: "" };
+  meta: "", chip: "", group: "", filters: {}, sort: null, wired: false, open: "",
+  out: {},      // the cabs the guard has taken OUT, by plate (the IN/OUT rule, 22 Dec 2026)
+  ov: null };   // the Overview's figures from beyond the master (/vehicles/overview), null until read
 
 function vmEsc(value) { return rcEsc(value == null ? "" : String(value)); }
 function vmMessage(text, ok = false) {
@@ -82,7 +87,7 @@ function vmMissing(row) {
 const VM_COLUMNS = [
   { key: "vehicle_no", name: "Vehicle", values: r => [r.vehicle_no] },
   { key: "make", name: "Make", values: r => [r.make] },
-  { key: "availability", name: "Availability", values: r => [r.availability || ""] },
+  { key: "availability", name: "IN/OUT", values: r => [vmInOut(r)] },
   { key: "customer", name: "Customer", values: r => [r.customer || ""] },
   { key: "dispatcher", name: "Dispatcher", values: r => [r.dispatcher || ""] },
   { key: "live", name: "Live", values: r => [vmLiveText(vmLive(r))[0]] },
@@ -96,18 +101,46 @@ const VM_COLUMNS = [
   { key: "docs", name: "Documents", head: "Documents<br>on file", values: r => { const m = vmMissing(r); return m.length ? m.map(n => `Missing ${n}`) : ["Complete"]; }, order: r => -vmMissing(r).length },
 ];
 
+// ---- IN/OUT, the Overview's figures from beyond the master, and the chips every figure drills by ----
+function vmInOut(row) { return _vm.out[row.vehicle_no] ? "OUT" : "IN"; }
+function vmOutHours(row) { const o = _vm.out[row.vehicle_no]; return o && o.hours != null ? o.hours : null; }
+function vmYear(row) { const m = /(\d{4})\s*$/.exec(row.registration_date || ""); return m ? m[1] : ""; }
+function vmOv() { return _vm.ov || {}; }
+function vmOf(name, row) { return (vmOv()[name] || {})[row.vehicle_no] || null; }
+// A cab that has not run this month: no km on the tracker and no trip in the MIS (when that may be read).
+function vmIdle(row) {
+  const km = vmOf("km", row), rev = vmOf("revenue", row);
+  return !(km && km.km > 0) && !(rev && rev.trips > 0);
+}
+function vmQuiet(row) { const l = vmLive(row); return !l || l.status === "no_signal"; }
+
+// Every card, tile, bar and row of the Overview opens Data on one of these keys (vmDrillCard), so a
+// figure is never a dead end. The group chips (make:TIGOR-EV, year:2023) go through vmPass's tail.
+const VM_CHIPS = {
+  "": () => true,
+  in: row => vmInOut(row) === "IN",
+  out: row => vmInOut(row) === "OUT",
+  outlong: row => (vmOutHours(row) || 0) >= VM_OUT_LONG_H,
+  road: row => { const l = vmLive(row); return !!(l && (l.status === "moving" || l.status === "idling")); },
+  parked: row => { const l = vmLive(row); return !!(l && l.status === "parked"); },
+  nosignal: vmQuiet,
+  charging: row => { const l = vmLive(row); return !!(l && l.charging); },
+  low: row => { const l = vmLive(row); return !!(l && l.soc != null && l.soc < VM_LOW_CHARGE); },
+  athub: row => ((vmOv().hub || {}).at_hub || []).includes(row.vehicle_no),
+  expired: row => VM_PAPERS.some(([k]) => vmExpiry(row[k]).state === "expired"),
+  docs: row => vmMissing(row).length > 0,
+  challans: row => !!vmOf("challans", row),
+  jobs: row => !!vmOf("jobs", row),
+  idle: row => !!_vm.ov && vmIdle(row),
+};
 function vmPass(row) {
-  const l = vmLive(row), c = _vm.chip;
-  if (c === "available" && row.availability !== "Available") return false;
-  if (c === "unavailable" && row.availability === "Available") return false;
-  if (c === "road" && !(l && (l.status === "moving" || l.status === "idling"))) return false;
-  if (c === "charging" && !(l && l.charging)) return false;
-  if (c === "expired" && !VM_PAPERS.some(([k]) => vmExpiry(row[k]).state === "expired")) return false;
+  const c = _vm.chip;
+  if (VM_CHIPS[c] && !VM_CHIPS[c](row)) return false;
   if (VM_PAPERS.some(([k]) => k === c) && !["expired", "due"].includes(vmExpiry(row[c]).state)) return false;
-  if (c === "docs" && !vmMissing(row).length) return false;
   if (_vm.group) {
     const at = _vm.group.indexOf(":"), key = _vm.group.slice(0, at), value = _vm.group.slice(at + 1);
-    if ((row[key] || "").trim() !== value) return false;
+    const have = key === "year" ? vmYear(row) : (row[key] || "").trim();
+    if (have !== value) return false;
   }
   return true;
 }
@@ -121,7 +154,7 @@ function vmChip(chip) { _vm.chip = _vm.chip === chip ? "" : chip; vmRender(); }
 function vmGroup(group) { _vm.group = _vm.group === group ? "" : group; vmRender(); }
 function vmCards() {
   const rows = _vm.rows, n = rows.length, lives = rows.map(vmLive), count = test => rows.filter(test).length;
-  const free = count(r => r.availability === "Available");
+  const inside = count(r => vmInOut(r) === "IN");
   const charging = lives.filter(l => l && l.charging).length, ev = lives.filter(l => l && l.soc != null).length, low = lives.filter(l => l && l.soc != null && l.soc < VM_LOW_CHARGE).length;
   const paper = key => { const s = rows.map(r => vmExpiry(r[key]).state); return { expired: s.filter(x => x === "expired").length, due: s.filter(x => x === "due").length, none: s.filter(x => x === "none").length }; };
   const expired = count(r => VM_PAPERS.some(([k]) => vmExpiry(r[k]).state === "expired")), due = count(r => VM_PAPERS.some(([k]) => vmExpiry(r[k]).state === "due"));
@@ -130,7 +163,7 @@ function vmCards() {
   // a strip of nine said less than the list did (the user, 22 Dec 2026: "remove unnncesary details"). They
   // are "documents" everywhere on the page, never "papers" (the user, the same day: "rename papers to documents").
   pgCards("#vmCards", [
-    { key: "", label: "Cabs", value: n, note: `${free} available · ${n - free} not available`, tone: "lead" },
+    { key: "", label: "Cabs", value: n, note: `${inside} IN · ${n - inside} OUT by the gate`, tone: "lead" },
     { key: "expired", label: "Documents expired", value: expired, tone: expired ? "bad" : "",
       note: `${due} more due in ${VM_DUE_DAYS} days` },
     { key: "docs", label: "No copy on file", value: docs,
@@ -144,22 +177,26 @@ function vmCards() {
   values("customer").forEach(v => chips.push([`customer:${v}`, v, count(r => (r.customer || "").trim() === v)]));
   values("dispatcher").forEach(v => chips.push([`dispatcher:${v}`, `Dispatcher ${v}`, count(r => (r.dispatcher || "").trim() === v)]));
   $("#vmChips").innerHTML = chips.map(([key, label, total]) => `<button type="button" class="mis-chip${_vm.group === key ? " on" : ""}" onclick="vmGroup(this.dataset.key)" data-key="${vmEsc(key)}">${vmEsc(label)}<b>${total}</b></button>`).join("");
-  vmOverview(rows, { n, free, charging, ev, low, expired, due, docs, required, lives, paper });
+  vmOverview(rows, { n, inside, charging, ev, low, expired, due, docs, required, lives, paper });
 }
 
 // ---- Overview: the fleet as it stands (UI-11; a master has no date filters, it is not a report) ----
 
-// A card or a bar opens Data with that group shown, so a figure is never a dead end.
+// A card or a bar opens Data with exactly those cabs, so a figure is never a dead end. A drill clears the
+// other kind of narrowing (a card the chip, a bar the group): found in the browser, 22 Dec 2026, when a
+// year bar pressed after the challans row showed "0 of 90" -- the two had stacked. On Data itself the cards
+// and the chips still stack, as filters do.
 function vmDrill(group) {
   _vm.group = group;
+  _vm.chip = "";
   pgTab("vm", "data");
   vmRender();
 }
 
-function vmGroupBars(sel, key, rows, label) {
+function vmGroupBars(sel, key, rows, label, read) {
   const counts = new Map();
   for (const row of rows) {
-    const value = (row[key] || "").trim();
+    const value = read ? read(row) : (row[key] || "").trim();
     counts.set(value || "Not set", (counts.get(value || "Not set") || 0) + 1);
   }
   const items = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({
@@ -170,11 +207,19 @@ function vmGroupBars(sel, key, rows, label) {
 }
 
 function vmOverview(rows, f) {
+  vmBand(rows, f);
+  vmTopCabs(rows);
+  vmDocBars(rows, f);
+  vmNeeds(rows, f);
+  vmChargeNow(rows, f);
+  vmUse(rows);
+  vmOdometer(rows);
   vmGroupBars("#vmByMake", "make", rows, "By make");
   vmGroupBars("#vmByCustomer", "customer", rows, "By customer");
+  vmGroupBars("#vmByYear", "year", rows, "By registration year", vmYear);
   vmGroupBars("#vmByDispatcher", "dispatcher", rows, "By dispatcher");
 
-  // The papers, worst first: each row opens the cabs it counts.
+  // The documents, worst first: each row opens the cabs it counts.
   const papers = VM_PAPERS.map(([key, name]) => ({ key, name, ...f.paper(key) }));
   const missing = rows.filter(row => vmMissing(row).length).length;
   const list = [
@@ -193,30 +238,165 @@ function vmOverview(rows, f) {
         <i></i><span class="t">${vmEsc(one.t)}<small>${vmEsc(one.s)}</small></span><b>${one.n}</b></button>`).join("")
     : '<p class="dash-none">Nothing has run out and nothing is due in the next ' + VM_DUE_DAYS + ' days.</p>';
 
-  // Where the cabs are is the Fleet page's question, not a master's (the user, 22 Dec 2026: "it is
-  // just a master, dont need much just the overview we have a fleet for other purpose"). The master
-  // says what the fleet is made of and whether its papers are in order; the Data tab keeps the Live,
-  // Charge and Location columns, which are worth having on a cab's row.
-  const seen = _vm.asOf ? `Tracker readings ${vmAgo(_vm.asOf)}. ` : "";
-  const fleet = typeof eeeCan === "function" && eeeCan("ops.fleet", "s");
-  $("#vmLiveSub").textContent = "As the master records it";
-  $("#vmLiveList").innerHTML = vmGroupRows([
-    ["Available", f.free, "available", "green"],
-    ["Not available", f.n - f.free, "unavailable", "amber"],
-  ]) + `<p class="dash-none">${vmEsc(seen)}Where each cab is and what it is doing is on the Fleet page${
-    fleet ? ` · <a href="#eee-fleet" onclick="event.preventDefault(); shellOpen('ops.fleet');">Open Fleet &rsaquo;</a>` : ""}.</p>`;
 }
 
-// A plain row a line: a label, a count, and the card of the Data tab it opens.
-function vmGroupRows(rows) {
-  return rows.map(([label, count, chip, tone]) =>
-    `<button type="button" class="dash-row ${tone || ""}" onclick="vmDrillCard('${vmEsc(chip)}')">
-       <i></i><span class="t">${vmEsc(label)}</span><b>${count}</b></button>`).join("");
+// ---- the Overview, detailed like the home (the user, 22 Dec 2026) ----
+
+function vmNum(n) { return Math.round(Number(n) || 0).toLocaleString("en-IN"); }
+
+// The band: the fleet right now. Each tile opens those cabs under Data; Km today opens the Fleet page.
+function vmBand(rows, f) {
+  const n = rows.length, out = n - f.inside;
+  const road = f.lives.filter(l => l && (l.status === "moving" || l.status === "idling")).length;
+  const parked = f.lives.filter(l => l && l.status === "parked").length;
+  const quiet = rows.filter(vmQuiet).length;
+  const hub = vmOv().hub || null;
+  const km = f.lives.reduce((sum, l) => sum + (l && l.km_today ? l.km_today : 0), 0);
+  const ranToday = f.lives.filter(l => l && l.km_today > 0).length;
+  const tiles = [
+    { v: n, l: "Cabs", note: `${f.inside} IN · ${out} OUT`, chip: "" },
+    { v: out, l: "OUT of the hub", note: "by the guard's gate", chip: "out" },
+    { v: road, l: "On the road", note: "moving or engine on", chip: "road" },
+    { v: parked, l: "Parked", note: "engine off, tracker heard from", chip: "parked" },
+    { v: quiet, l: "No signal", note: "nothing from the tracker for 6 h", chip: "nosignal", tone: quiet ? "dn" : "" },
+    { v: f.charging, l: "Charging", note: `${f.low} under ${VM_LOW_CHARGE}%`, chip: "charging", tone: f.low ? "dn" : "" },
+    hub && { v: hub.at_hub.length, l: "At the hub", chip: "athub",
+             note: hub.spots ? "inside a branch geofence" : "no branch location set yet" },
+    { v: vmNum(km), l: "Km today", note: `${ranToday} cabs ran`, fleet: true },
+  ].filter(Boolean);
+  $("#vmBand").innerHTML = tiles.map(t => {
+    const body = `<b>${vmEsc(t.v)}</b><span>${vmEsc(t.l)}</span>${t.note ? `<em class="${t.tone || ""}">${vmEsc(t.note)}</em>` : ""}`;
+    if (t.fleet) {
+      return eeeCan("ops.fleet", "s")
+        ? `<a href="#eee-fleet" onclick="event.preventDefault(); shellOpen('ops.fleet')" title="Open the Fleet page">${body}</a>`
+        : `<div>${body}</div>`;
+    }
+    return `<a href="#eee-rates/vehicles" onclick="event.preventDefault(); vmDrillCard('${t.chip}')" title="Open these cabs">${body}</a>`;
+  }).join("");
+}
+
+// One ranked row, as the home's Top clients and Top drivers draw theirs: a place, the cab, a line of
+// detail, the figure, and a bar against the leader. It opens the cab's details.
+function vmRankRow(n, plate, meta, figure, share) {
+  return `<button type="button" class="dash-rank${n < 3 ? " top" : ""}" onclick="vmDetails('${vmEsc(plate)}')" title="Open ${vmEsc(plate)}">
+    <span class="dash-pos p${n + 1}">${n + 1}</span><span class="t">${vmEsc(plate)}<small>${vmEsc(meta)}</small></span>
+    <em>${vmEsc(figure)}</em><i class="dash-share"><s style="width:${Math.max(2, Math.round(share * 100))}%"></s></i></button>`;
+}
+
+// The two rankings of the month (the user: "Revenue, KM both"), top five each.
+function vmTopCabs(rows) {
+  const ov = vmOv(), known = new Map(rows.map(r => [r.vehicle_no, r]));
+  const make = plate => (known.get(plate) || {}).make || "";
+  const km = ov.km || {}, rev = ov.revenue || null;
+  const revBox = $("#vmTopRev"), kmBox = $("#vmTopKm");
+  if (!rev) {
+    $("#vmTopRevSub").textContent = "";
+    revBox.innerHTML = `<p class="dash-none">${_vm.ov ? "Needs See on MIS Trips." : "Getting the figures…"}</p>`;
+  } else {
+    const list = Object.entries(rev).filter(([p, one]) => known.has(p) && one.fare > 0).sort((a, b) => b[1].fare - a[1].fare);
+    const lead = list.length ? list[0][1].fare : 1;
+    $("#vmTopRevSub").textContent = list.length ? `${list.length} cabs earned` : "";
+    revBox.innerHTML = list.length ? list.slice(0, VM_TOP).map(([p, one], i) => vmRankRow(i, p,
+      `${make(p)} · ${vmNum(one.trips)} trips${km[p] ? ` · ${vmNum(km[p].km)} km` : ""}`, hrMoney(one.fare), one.fare / lead)).join("")
+      : '<p class="dash-none">No trip on one of our cabs this month yet.</p>';
+  }
+  const ran = Object.entries(km).filter(([p, one]) => known.has(p) && one.km > 0).sort((a, b) => b[1].km - a[1].km);
+  const top = ran.length ? ran[0][1].km : 1;
+  $("#vmTopKmSub").textContent = ran.length ? `${ran.length} cabs ran` : "";
+  kmBox.innerHTML = !_vm.ov ? '<p class="dash-none">Getting the figures…</p>'
+    : ran.length ? ran.slice(0, VM_TOP).map(([p, one], i) => vmRankRow(i, p,
+      `${make(p)} · ${one.days} days${rev && rev[p] ? ` · ${hrMoney(rev[p].fare)}` : ""}`, `${vmNum(one.km)} km`, one.km / top)).join("")
+    : '<p class="dash-none">No km from the trackers this month yet.</p>';
+}
+
+// A stacked bar a document across the fleet: valid, due, expired, no date. The bar opens the cabs
+// whose copy of it is expired or due, as the card of the same name does.
+function vmDocBars(rows, f) {
+  const n = Math.max(rows.length, 1);
+  const seg = (cls, v) => v ? `<b class="${cls}" style="width:${(v / n) * 100}%"></b>` : "";
+  $("#vmDocBars").innerHTML = VM_PAPERS.map(([key, name]) => {
+    const p = f.paper(key), ok = rows.length - p.expired - p.due - p.none;
+    return `<button type="button" class="vm-stack" onclick="vmDrillCard('${key}')" title="Open the cabs whose ${vmEsc(name.toLowerCase())} is expired or due">
+      <span class="t">${vmEsc(name)}</span><i>${seg("ok", ok)}${seg("warn", p.due)}${seg("bad", p.expired)}${seg("off", p.none)}</i>
+      <small>${ok} valid · ${p.due} due · ${p.expired} expired · ${p.none} no date</small></button>`;
+  }).join("");
+}
+
+// What needs someone, across every page the user may see: each row opens those cabs.
+function vmNeeds(rows, f) {
+  const ov = vmOv();
+  const quiet = rows.filter(vmQuiet).length;
+  const withChallans = ov.challans ? rows.filter(r => vmOf("challans", r)) : null;
+  const penalty = withChallans ? withChallans.reduce((sum, r) => sum + vmOf("challans", r).amount, 0) : 0;
+  const onJobs = ov.jobs ? rows.filter(r => vmOf("jobs", r)).length : null;
+  const idle = _vm.ov ? rows.filter(vmIdle).length : null;
+  const outLong = rows.filter(r => (vmOutHours(r) || 0) >= VM_OUT_LONG_H).length;
+  const list = [
+    f.expired && { tone: "red", key: "expired", t: "Documents expired", s: `${f.due} more due within ${VM_DUE_DAYS} days`, n: f.expired },
+    withChallans && withChallans.length && { tone: "red", key: "challans", t: "Unpaid challans", s: `${hrMoney(penalty)} across these cabs`, n: withChallans.length },
+    f.docs && { tone: "amber", key: "docs", t: "No copy on file", s: "of a required document", n: f.docs },
+    onJobs && { tone: "amber", key: "jobs", t: "On an open job card", s: "in the workshop, or waiting for it", n: onJobs },
+    outLong && { tone: "amber", key: "outlong", t: `OUT over ${VM_OUT_LONG_H} hours`, s: "by the guard's gate", n: outLong },
+    f.low && { tone: "amber", key: "low", t: `Charge under ${VM_LOW_CHARGE}%`, s: "as the tracker last read it", n: f.low },
+    quiet && { tone: "amber", key: "nosignal", t: "No tracker signal", s: "nothing for 6 hours, or no tracker", n: quiet },
+    idle && { tone: "blue", key: "idle", t: "Not run this month", s: "no km on the tracker and no trip in the MIS", n: idle },
+  ].filter(Boolean);
+  $("#vmNeedSub").textContent = list.length ? "Worst first. Each row opens those cabs." : "";
+  $("#vmNeedList").innerHTML = list.length
+    ? list.map(one => `<button type="button" class="dash-row ${one.tone}" onclick="vmDrillCard('${one.key}')">
+        <i></i><span class="t">${vmEsc(one.t)}<small>${vmEsc(one.s)}</small></span><b>${one.n}</b></button>`).join("")
+    : '<p class="dash-none">Nothing needs anyone right now.</p>';
+}
+
+// The charge across the fleet, in four bands, and how many are on charge.
+function vmChargeNow(rows, f) {
+  const socs = f.lives.filter(l => l && l.soc != null).map(l => l.soc);
+  const band = (from, to) => socs.filter(s => s >= from && s < to).length;
+  $("#vmChargeBands").innerHTML = [["good", band(80, 101), "80% and over"], ["cool", band(50, 80), "50 to 79%"],
+    ["fair", band(VM_LOW_CHARGE, 50), `${VM_LOW_CHARGE} to 49%`], ["bad", band(0, VM_LOW_CHARGE), `under ${VM_LOW_CHARGE}%`]]
+    .map(([tone, count, label]) => `<div class="dash-band ${tone}"><b>${count}</b><span>${label}</span></div>`).join("");
+  $("#vmChargeNote").innerHTML = socs.length
+    ? `<b>${f.charging} charging now</b> · ${socs.length} of ${rows.length} cabs report a charge${_vm.asOf ? ` · readings ${vmEsc(vmAgo(_vm.asOf))}` : ""}.`
+    : "No cab has reported a charge yet.";
+}
+
+// How much of the fleet worked the month, and the km by make (the two EVs against each other).
+function vmUse(rows) {
+  const box = $("#vmUse");
+  if (!_vm.ov) { box.innerHTML = '<p class="dash-none">Getting the figures…</p>'; return; }
+  const km = vmOv().km || {}, n = rows.length;
+  const ran = rows.filter(r => !vmIdle(r)).length, share = n ? Math.round((ran / n) * 100) : 0;
+  const total = rows.reduce((sum, r) => sum + ((km[r.vehicle_no] || {}).km || 0), 0);
+  const byMake = new Map();
+  rows.forEach(r => { const k = (r.make || "").trim() || "Not set"; byMake.set(k, (byMake.get(k) || 0) + ((km[r.vehicle_no] || {}).km || 0)); });
+  const makes = [...byMake.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => `<li><b>${vmEsc(k)}</b> ${vmNum(v)} km</li>`).join("");
+  $("#vmUseSub").textContent = `${vmOv().month.label}, to date`;
+  box.innerHTML = `<div class="dash-dial"><div class="ring" style="--pc:${share}%"><i>${share}%</i></div>
+    <ul><li><b>${ran}</b> of ${n} cabs ran</li><li><b>${n - ran}</b> did not turn a wheel</li>
+      <li><b>${vmNum(total)}</b> km in all${ran ? ` · ${vmNum(total / ran)} a running cab` : ""}</li></ul></div>
+    ${makes ? `<ul class="vm-makes">${makes}</ul>` : ""}`;
+}
+
+// The cabs with the most on the clock, against the fleet's average: the service and replacement signal.
+function vmOdometer(rows) {
+  const have = rows.map(r => [r, vmLive(r)]).filter(([, l]) => l && l.odometer != null);
+  if (!have.length) {
+    $("#vmOdo").innerHTML = '<p class="dash-none">No odometer reading from the trackers yet.</p>';
+    $("#vmOdoNote").textContent = "";
+    return;
+  }
+  const sorted = have.sort((a, b) => b[1].odometer - a[1].odometer), lead = sorted[0][1].odometer || 1;
+  const average = have.reduce((sum, [, l]) => sum + l.odometer, 0) / have.length;
+  $("#vmOdo").innerHTML = sorted.slice(0, VM_TOP).map(([r, l], i) => vmRankRow(i, r.vehicle_no,
+    `${r.make}${vmYear(r) ? ` · registered ${vmYear(r)}` : ""}`, `${vmNum(l.odometer)} km`, l.odometer / lead)).join("");
+  $("#vmOdoNote").innerHTML = `Fleet average <b>${vmNum(average)} km</b> over the ${have.length} cabs with a reading.`;
 }
 
 // A papers or live row opens Data filtered by the card of the same name.
 function vmDrillCard(chip) {
   _vm.chip = chip;
+  _vm.group = "";
   pgTab("vm", "data");
   vmRender();
 }
@@ -231,15 +411,22 @@ function vmRender() {
   $("#vmRows").innerHTML = rows.map(vmDeskRow).join("") || `<tr><td colspan="${VM_COLUMNS.length + 1}" class="hr-empty">No cab matches.</td></tr>`;
   $("#vmList").innerHTML = rows.map(vmCard).join("") || '<div class="hr-empty">No cab matches.</div>';
   hrFilterMarks(table);
-  const free = _vm.rows.filter(r => r.availability === "Available").length;
-  $("#vmSub").textContent = `${_vm.rows.length} cabs · ${free} available${_vm.asOf ? ` · positions as of ${vmAgo(_vm.asOf)}` : _vm.configured === false ? " · Intellicar not set up" : " · no tracker positions yet"}${_vm.meta}`;
+  const out = _vm.rows.filter(r => vmInOut(r) === "OUT").length;
+  $("#vmSub").textContent = `${_vm.rows.length} cabs · ${_vm.rows.length - out} IN · ${out} OUT${_vm.asOf ? ` · positions as of ${vmAgo(_vm.asOf)}` : _vm.configured === false ? " · Intellicar not set up" : " · no tracker positions yet"}${_vm.meta}`;
   vmButtons();
+}
+// IN, or OUT with the driver who took it and for how long (the guard's gate; never typed).
+function vmInOutCell(row) {
+  const o = _vm.out[row.vehicle_no];
+  if (!o) return '<span class="pg-pill ok">IN</span>';
+  const line = [o.driver, o.hours != null ? `${Math.round(o.hours)} h` : ""].filter(Boolean).join(" · ");
+  return `<span class="pg-pill warn">OUT</span>${line ? `<div class="meta">${vmEsc(line)}</div>` : ""}`;
 }
 function vmDeskRow(row) {
   const index = _vm.rows.indexOf(row), l = vmLive(row), [live, tone] = vmLiveText(l), where = vmWhere(l), map = vmMap(l), missing = vmMissing(row);
   const cells = [
     `<td><b>${vmEsc(row.vehicle_no)}</b></td>`, `<td>${vmEsc(row.make)}</td>`,
-    `<td><span class="pg-pill ${row.availability === "Available" ? "ok" : "off"}">${vmEsc(row.availability || "–")}</span></td>`,
+    `<td>${vmInOutCell(row)}</td>`,
     `<td>${vmEsc(row.customer || "")}</td>`, `<td>${vmEsc(row.dispatcher || "")}</td>`,
     `<td><span class="pg-pill ${tone}">${live}</span>${l && l.seen_at ? `<div class="meta">${vmAgo(l.seen_at)}</div>` : ""}</td>`,
     `<td class="num">${vmEsc(vmCharge(l)) || '<span class="meta">–</span>'}</td>`,
@@ -322,13 +509,13 @@ function vmDetails(plate) {
     fact("Driver today", l.driver ? `${vmEsc(l.driver.name)}${l.driver.truein_id ? " (" + vmEsc(l.driver.truein_id) + ")" : ""}${l.driver.company ? " · " + vmEsc(l.driver.company) : ""}${l.driver.open ? " · on a trip" : ""}` : "No MIS trip today"),
     fact("Rental driver", rental ? `${vmEsc(rental.name)} (${vmEsc(rental.truein_id)})` : ""),
   ].join("") : "";
-  const vehicle = [fact("Availability", vmEsc(row.availability)), fact("Customer", vmEsc(row.customer)), fact("Dispatcher group", vmEsc(row.dispatcher)),
+  const vehicle = [fact("IN/OUT", vmInOutCell(row)), fact("Customer", vmEsc(row.customer)), fact("Dispatcher group", vmEsc(row.dispatcher)),
     fact("Registration date", vmEsc(row.registration_date)), fact("Chassis number", vmEsc(row.chassis_no)), fact("Engine number", vmEsc(row.engine_no))].join("");
   const papers = VM_PAPERS.map(([key, name]) => { const e = vmExpiry(row[key]); return fact(name, `${vmPill(e)} ${vmEsc(row[key] || "")}`); }).join("");
   const wrap = document.createElement("div");
   wrap.className = "modal-backdrop";
   wrap.innerHTML = `<div class="modal mis-form dm-details" role="dialog" aria-modal="true" aria-labelledby="vmDetailsTitle">
-      <div class="dm-head"><div><h3 id="vmDetailsTitle">${vmEsc(row.vehicle_no)}</h3><p class="modal-sub">${vmEsc(row.make)}${row.availability ? " · " + vmEsc(row.availability) : ""}${l && l.seen_at ? " · " + live : ""}</p></div></div>
+      <div class="dm-head"><div><h3 id="vmDetailsTitle">${vmEsc(row.vehicle_no)}</h3><p class="modal-sub">${vmEsc(row.make)} · ${vmInOut(row)}${l && l.seen_at ? " · " + live : ""}</p></div></div>
       ${liveFacts ? `<fieldset><legend>Live, from the tracker</legend><dl class="dm-facts">${liveFacts}</dl></fieldset>`
         : `<p class="meta">No tracker position for this cab yet${_vm.configured === false ? " (Intellicar is not set up)" : ""}.${rental ? ` Rental driver: ${vmEsc(rental.name)}.` : ""}</p>`}
       <fieldset><legend>Vehicle</legend><dl class="dm-facts">${vehicle}</dl></fieldset>
@@ -511,9 +698,12 @@ function vmInit() {
     filterListen();
     // Overview is the fleet as it stands; Data is the master itself. A master has no date filters: it is
     // what the fleet is now, not a report of a period (the user, 19 Dec 2026).
+    // The stat cards are Data's filters of one click; on Overview the band says the same figures, and a
+    // figure must not be in two places (the user's rule, UI-13), so the strip shows on Data alone.
     pgTabs({ key: "vm", nav: "#vmTabs", start: "overview",
              views: { overview: "#vmOverview", data: "#vmData" },
-             labels: { overview: "Overview", data: "Data" } });
+             labels: { overview: "Overview", data: "Data" },
+             on: view => $("#vmCards").classList.toggle("hidden", view === "overview") });
     $("#vmRows").addEventListener("click", event => {
       if (event.target.closest("a, button")) return;
       const tr = event.target.closest("tr[data-plate]");
@@ -528,17 +718,20 @@ function vmInit() {
       + "<b>Location</b>, <b>Km today</b> and <b>Driver today</b> come from the Intellicar trackers through the fleet store; nothing on this page asks "
       + "Intellicar itself (Refresh live status runs the fleet's own poll). <b>Documents</b> on a cab's row opens its RC, insurance, fitness certificate and "
       + "road tax receipt to add, replace or remove (a photo or PDF, up to 4 MB); the dates beside them are typed on the cab, and clicking the row opens "
-      + "everything about it. <b>Availability follows the hub gate</b>: a cab taken out at IN/OUT reads Not Available and is Available again when it comes "
-      + "in, so change it here only to put a cab right by hand. <b>Dispatcher</b> is picked from the list under the ... menu. <b>Overview</b> is the fleet as it stands "
-      + "and every figure on it opens those cabs under <b>Data</b>, which is the master itself. Every card is a filter of one "
+      + "everything about it. <b>IN/OUT is the guard's gate alone</b>: a cab is IN until the guard takes it OUT at IN/OUT and IN again when he brings it "
+      + "back; it is never typed here. <b>Dispatcher</b> is picked from the list under the ... menu. <b>Overview</b> is the fleet as it stands: the band of what is "
+      + "happening now, the month's rankings by revenue and by km, the documents, what needs someone (challans, job cards and the trackers included), the charge, "
+      + "how much of the fleet is working and the highest-run cabs. Every figure on it opens those cabs under <b>Data</b>, which is the master itself. Every card is a filter of one "
       + "click. <b>Add</b>, <b>Edit</b> and <b>Delete</b> show only to someone with that right on the page, and each is kept as soon as it is done.</p>";
   }
   vmLoad();
 }
 async function vmLoad() {
   try {
-    const data = await api(`${VM_API}?full=1`);
-    Object.assign(_vm, { rows: data.rows, live: data.live || {}, docs: data.docs || {},
+    // The master and the Overview's figures from beyond it, side by side; the Overview draws without the
+    // second if it fails, saying so, and the master itself never waits on it.
+    const [data, ov] = await Promise.all([api(`${VM_API}?full=1`), api(`${VM_API}/overview`).catch(() => null)]);
+    Object.assign(_vm, { rows: data.rows, live: data.live || {}, docs: data.docs || {}, out: data.out || {}, ov,
       kinds: data.kinds || [], rental: data.rental || {}, dispatchers: data.dispatchers || [], asOf: data.as_of || null, configured: data.configured,
       meta: data.updated_by ? ` · last saved by ${data.updated_by}` : " · from Vehicle Master.csv" });
     _mstHasPassword = data.has_edit_password;

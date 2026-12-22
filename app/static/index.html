@@ -742,6 +742,23 @@
     .vm-warn {color:#b45309;} .vm-where a {color:inherit;}
     .vm-papers {display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;border:0;background:none;padding:0;font:inherit;cursor:pointer;}
     .vm-papers:hover .pg-pill {outline:2px solid var(--accent);outline-offset:1px;}
+    /* The vehicle master's Overview (22 Dec 2026): the home's own pieces (.dash-today, .dash-rank, .dash-bands,
+       .dash-dial) plus a stacked bar a document. The cards of a row stretch to one height, as the home's do. */
+    #vmOverview > * + * {margin-top:14px;}
+    #vmOverview .dash-main, #vmOverview .dash-pair {align-items:stretch;}
+    #vmOverview .dash-main > .dash-card, #vmOverview .dash-pair > .dash-card {display:flex;flex-direction:column;}
+    #vmOverview .dash-today > a {cursor:pointer;}
+    #vmOverview .dash-card h3 small {font-weight:500;font-size:12px;}
+    .vm-h4 {margin:16px 0 0;font-size:12.5px;font-weight:650;}
+    .vm-stack {display:grid;grid-template-columns:96px 1fr;gap:2px 10px;align-items:center;width:100%;box-sizing:border-box;padding:8px 2px;border:0;border-top:1px solid var(--border);background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer;}
+    .vm-stack:first-child {border-top:0;} .vm-stack:hover .t {color:var(--accent);}
+    .vm-stack .t {font-size:12.5px;font-weight:600;} .vm-stack i {display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--border);}
+    .vm-stack i b {display:block;height:100%;} .vm-stack i b.ok {background:#22c55e;} .vm-stack i b.warn {background:#f59e0b;}
+    .vm-stack i b.bad {background:#ef4444;} .vm-stack i b.off {background:#cbd5e1;}
+    .vm-stack small {grid-column:2;font-size:11.5px;color:var(--muted);}
+    .vm-makes {margin:12px 0 0;padding:12px 0 0;border-top:1px solid var(--border);list-style:none;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:var(--muted);}
+    .vm-makes b {color:var(--text);}
+    body.m-on .vm-stack {grid-template-columns:1fr;} body.m-on .vm-stack small {grid-column:1;}
     /* The papers are the point of the page and the table scrolls sideways, so the action column is pinned
        to the right as the MIS status column is (18 Dec 2026). */
     /* .ch-quick is a block elsewhere, so the three would stack and make every row three lines tall. */
@@ -3115,8 +3132,8 @@
                 <button type="button" role="menuitem" id="vmDispatchers" onclick="pgMenu('vmMenu'); vmDispatchersOpen()">Dispatchers…</button>
                 <button type="button" role="menuitem" id="vmImportBtn" onclick="pgMenu('vmMenu'); $('#vmCsv').click()">Import vehicle CSV</button>
                 <button type="button" role="menuitem" id="vmDownload" onclick="pgMenu('vmMenu'); mstDownload('vehicles', this, vmMessage)">Download Excel &mdash; every cab</button>
-                <button type="button" role="menuitem" onclick="pgMenu('vmMenu'); mstDownload('vehicles', this, vmMessage, 'available')">Download Excel &mdash; available only</button>
-                <button type="button" role="menuitem" onclick="pgMenu('vmMenu'); mstDownload('vehicles', this, vmMessage, 'unavailable')">Download Excel &mdash; not available only</button>
+                <button type="button" role="menuitem" onclick="pgMenu('vmMenu'); mstDownload('vehicles', this, vmMessage, 'in')">Download Excel &mdash; cabs IN</button>
+                <button type="button" role="menuitem" onclick="pgMenu('vmMenu'); mstDownload('vehicles', this, vmMessage, 'out')">Download Excel &mdash; cabs OUT</button>
               </div>
             </div>
           </div>
@@ -3126,30 +3143,69 @@
         <div id="vmMsg" class="hidden" aria-live="polite"></div>
         <div class="pg-stats" id="vmCards" role="status" aria-label="Vehicle master totals"></div>
 
+        <!-- The Overview, detailed like the home (the user, 22 Dec 2026): the band of the fleet right now, the
+             two rankings, the documents and what needs someone, the three analysis cards, the make-up. Every
+             figure opens those cabs under Data (vmDrillCard / vmDrill). -->
         <div id="vmOverview">
-          <div class="dash-main">
-            <section class="card dash-card">
-              <h3>What the fleet is made of</h3>
-              <p class="dash-sub">Every cab by its make, and who it is attached to</p>
-              <div id="vmByMake"></div>
-              <div id="vmByCustomer" style="margin-top:12px"></div>
+          <div id="vmBand" class="dash-today" aria-label="The fleet right now"></div>
+          <div class="dash-pair">
+            <section class="card dash-card dash-rankcard">
+              <h3>Top cabs by revenue <small class="meta" id="vmTopRevSub"></small></h3>
+              <p class="dash-sub">This month to date: the MIS trip fare by cab number, hired cabs left out</p>
+              <div id="vmTopRev"></div>
             </section>
-            <section class="card dash-card dash-attention">
-              <h3>Documents to put right</h3>
-              <p class="dash-sub" id="vmPapersSub">Each one opens those cabs</p>
-              <div id="vmPapersList"></div>
+            <section class="card dash-card dash-rankcard">
+              <h3>Top cabs by km <small class="meta" id="vmTopKmSub"></small></h3>
+              <p class="dash-sub">This month to date, from the trackers</p>
+              <div id="vmTopKm"></div>
             </section>
           </div>
           <div class="dash-main">
             <section class="card dash-card">
+              <h3>Documents</h3>
+              <p class="dash-sub">Each document across the fleet: valid, due, expired, no date. A bar opens those cabs.</p>
+              <div id="vmDocBars"></div>
+              <h4 class="vm-h4">To put right</h4>
+              <p class="dash-sub" id="vmPapersSub">Each one opens those cabs</p>
+              <div id="vmPapersList"></div>
+            </section>
+            <section class="card dash-card dash-attention">
+              <h3>Needs someone</h3>
+              <p class="dash-sub" id="vmNeedSub">Each row opens those cabs</p>
+              <div id="vmNeedList"></div>
+            </section>
+          </div>
+          <div class="dash-three">
+            <section class="card dash-card">
+              <h3>Charge now</h3>
+              <p class="dash-sub">What the trackers last read</p>
+              <div class="dash-bands" id="vmChargeBands"></div>
+              <p class="dash-note" id="vmChargeNote"></p>
+            </section>
+            <section class="card dash-card">
+              <h3>Use of the fleet</h3>
+              <p class="dash-sub" id="vmUseSub">This month to date</p>
+              <div id="vmUse"></div>
+            </section>
+            <section class="card dash-card dash-rankcard">
+              <h3>Highest-run cabs</h3>
+              <p class="dash-sub">The odometer, as the tracker reads it</p>
+              <div id="vmOdo"></div>
+              <p class="dash-note" id="vmOdoNote"></p>
+            </section>
+          </div>
+          <div class="dash-main">
+            <section class="card dash-card">
+              <h3>What the fleet is made of</h3>
+              <p class="dash-sub">Every cab by its make, who it is attached to, and when it was registered</p>
+              <div id="vmByMake"></div>
+              <div id="vmByCustomer" style="margin-top:12px"></div>
+              <div id="vmByYear" style="margin-top:12px"></div>
+            </section>
+            <section class="card dash-card">
               <h3>Who the cabs are with</h3>
               <p class="dash-sub">By dispatcher, as the master records it</p>
               <div id="vmByDispatcher"></div>
-            </section>
-            <section class="card dash-card">
-              <h3>What is available</h3>
-              <p class="dash-sub" id="vmLiveSub">From the trackers</p>
-              <div id="vmLiveList"></div>
             </section>
           </div>
         </div>

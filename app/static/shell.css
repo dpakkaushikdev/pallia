@@ -322,6 +322,7 @@ a.dash-today > *, .dash-today > a:hover { text-decoration: none; }
 .dash-band.good { background: #dcfce7; color: #15803d; }
 .dash-band.fair { background: #fef3c7; color: #b45309; }
 .dash-band.bad { background: #fee2e2; color: #dc2626; }
+.dash-band.cool { background: #dbeafe; color: #1d4ed8; }   /* a fourth band, for a scale with a middle (charge) */
 .dash-note { margin: 13px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
 .dash-note b { color: var(--text); font-weight: 700; }
 .dash-dial { display: flex; align-items: center; gap: 16px; }

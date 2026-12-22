@@ -217,9 +217,20 @@ def test_the_download_takes_every_cab_or_only_those_in_service(client):
         return {row[column].value for row in sheet.iter_rows(min_row=2) if row[column].value}
 
     assert plates() == {ONE, TWO}
-    assert plates("available") == {ONE}            # ONE is Available, TWO is Not Available
-    assert plates("unavailable") == {TWO}
+    # IN/OUT is the guard's gate alone (the user, 22 Dec 2026): with no entry every cab is IN, whatever the
+    # master's old typed Availability says (TWO is "Not Available" there and is IN all the same).
+    assert plates("in") == {ONE, TWO} and plates("out") == set()
+    from app.models import EeeTaxiGateEntry
+    from app.services.eee_taxi_driver_entries import now_ist
+    with SessionLocal() as db:
+        db.add(EeeTaxiGateEntry(vehicle_no=TWO, status="out", out_at=now_ist(), driver_name="BOBY"))
+        db.commit()
+    assert plates("in") == {ONE} and plates("out") == {TWO}
+    assert plates("available") == {ONE} and plates("unavailable") == {TWO}   # the older names still work
     # The file is named for what is in it, so two downloads do not overwrite each other.
-    named = client.get(f"{API}/export?only=unavailable", headers=head).headers["content-disposition"]
-    assert "not available" in named.lower()
+    named = client.get(f"{API}/export?only=out", headers=head).headers["content-disposition"]
+    assert "out" in named.lower()
     assert client.get(f"{API}/export?only=nonsense", headers=head).status_code == 422
+    with SessionLocal() as db:
+        db.query(EeeTaxiGateEntry).filter(EeeTaxiGateEntry.vehicle_no == TWO).delete()
+        db.commit()

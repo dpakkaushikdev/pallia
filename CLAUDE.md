@@ -418,6 +418,56 @@ The user (19 Dec 2026): "i need a complete UI upgradation ... make pages as same
   Checked at 1400px and 390px: each master's header and strip hidden or shown as above, six buttons on Rate
   cards, the word "paper" nowhere on the vehicle master.
 
+- [x] **UI-18 The vehicle master's Overview, detailed like the home** (the user, 22 Dec 2026, the same
+  afternoon as UI-17's slim: "not happy with the vehicle dashboard it should be detailed like home dashboard";
+  the layout below was put to him and he answered "Yes, build it as laid out", **"Revenue, KM both"** for the
+  rankings, and on Availability: "it is never going to be hand typed ... if there is no entry in guard table the
+  vehicle is IN, if there is a single OUT entry the status shows as OUT ... rename Availability to IN/OUT
+  status"). Code: `app/services/eee_taxi_vehicle_overview.py`, `GET /api/eee-taxi/vehicles/overview` and `out`
+  on the full read in `app/api/eee_taxi_vehicles.py`, one `_RULES` line (`/vehicles/(export|overview)`, See),
+  `vmBand` / `vmTopCabs` / `vmDocBars` / `vmNeeds` / `vmChargeNow` / `vmUse` / `vmOdometer` / `vmRankRow` /
+  `VM_CHIPS` in `eee_vehicles.js`, the `#vmOverview` markup and `.vm-stack` / `.vm-makes` CSS in `index.html`,
+  `.dash-band.cool` in `shell.css`; tests `tests/test_eee_taxi_vehicle_overview.py`.
+  **The Overview, top to bottom:** the dark **band** of the fleet right now (cabs with IN/OUT, OUT of the hub,
+  on the road, parked, no signal, charging with the under-20%, **at the hub** inside a branch geofence, km
+  today) -- each tile opens those cabs under Data; **Top cabs by revenue** and **Top cabs by km**, this month
+  to date, five each in the home's ranked-row shape, a row opening the cab; **Documents** as a stacked bar a
+  type (valid, due, expired, no date) over the worst-first list; **Needs someone** -- documents expired, unpaid
+  challans with the penalty, no copy on file, on an open job card, OUT over 24 hours, charge under 20%, no
+  tracker signal, not run this month -- each row opening exactly those cabs; **Charge now** in four bands;
+  **Use of the fleet** (a dial of the cabs that ran this month, km in all and a running cab, km by make so the
+  two EVs read against each other); **Highest-run cabs** by odometer against the fleet average; and the make-up
+  by make, customer, **registration year** and dispatcher. **No date filters** (his rule for a master, 19 Dec
+  2026): the only period is this month to date, fixed. **The stat strip shows on Data alone** -- on Overview the
+  band says the same figures, and a figure must not be in two places (UI-13's rule).
+  **One read beyond the master** (`/vehicles/overview`): km by cab from the fleet's day table, the MIS trip fare
+  by cab number (hired plates left out), unpaid challans by cab, job cards not closed by cab, the cabs inside
+  any active branch spot (haversine against the attendance master's points), and the gate's OUT list. **Rights-
+  filtered page by page** as the home is: revenue needs See on MIS Trips, challans on Challan, job cards on Job
+  cards; a figure the user may not see is absent, not zero, and each is `_safe`. The page fetches it beside the
+  master's own read and draws without it if it fails.
+  **IN/OUT is the guard's gate alone.** The column is **IN/OUT**: IN unless the gate holds an open OUT entry for
+  the plate (`out_now`), when it reads OUT with the driver and the hours. It is **never typed**: the form has no
+  box for it, `vmChoices` offers nothing, and the stored `availability` field is not read for it anywhere on
+  the page (the gate still writes it as a cache; `set_availability` and its test stand). The Excel download's
+  Availability column reads IN / OUT the same way, `only=in|out` (the old `available|unavailable` still work),
+  and the guard's OUT form no longer prints the stale "Not Available" beside a cab standing in the hub. **On live
+  the gate has never been used (0 entries), so every cab reads IN today** and the 33 stored "Not Available" are
+  ignored, which is what he asked for.
+  **Three faults found on the way:** `_hub` unpacked `for spot, in db.query(Spot)` (a row object, not a tuple)
+  and `_safe` swallowed it into "no branch location set" -- a test caught it; a year bar pressed after the
+  challans row showed "0 of 90", because a card's chip and a bar's group stacked -- a drill now clears the other
+  (`vmDrill` / `vmDrillCard`), and on Data the cards and chips still stack as filters do; and the rupee sign
+  crashes a Playwright script's print on Windows' cp1252 console -- run such a check with `PYTHONIOENCODING=utf-8`.
+  Checked at 1400px and 390px against a seeded 90-cab database: eight tiles, five rows in each ranking, the
+  four bars, eight Needs rows, the dial, the odometer list, the OUT tile narrowing Data to 6, the challans row
+  to 11, a year bar to 23, a ranking row opening the cab, the strip hidden on Overview and filtering on Data, no
+  sideways scroll, no console error.
+  **My readings, not confirmed:** "at the hub" is the tracker's last position inside any active branch spot,
+  whatever its age; a cab OUT over 24 hours is worth a row; "not run this month" is no km on the tracker and
+  no MIS trip; the two rankings are of the month to date and not of a chip; the registration year is the last
+  four digits of the typed date.
+
 - [x] **UI-9 Cards** — **one stat card for the whole app.** Six pages each hand-wrote the same thing — `akStat` and `akPlainStat` (Uniform & Kit), `gtStat` (the gate), `bxStat` (Branch expenses), `vmStat` (the vehicle master), `mstDashCard` (the masters' dashboards) and `dyCard` (the Day report) — so they drifted: some were clickable and some were not, and the Day report drew `.mis-card`, a second card standard of its own. All six are deleted; every strip is now `pgCards(selector, stats)` from `pg.js`.
   **The keys left the HTML.** Each copy wired its own `onclick="xChip('...')"`, which is what `pgOn` was built to stop (a vendor's or a driver's apostrophe in a key breaks the page). The checked pages now have **0 inline onclicks** on a card.
   **The masters' cards are drill-throughs** (`mstToMis`): a rate card's *trips* and *revenue* are that client's MIS trips of the month, so clicking one opens **MIS Trips with the client ticked** (`shellOpen("mis.trips")` then `misClientsSet([client])`), with a tooltip saying so. It is offered only with See on MIS Trips. The other cards on those dashboards stay plain, because there is nothing to open.
