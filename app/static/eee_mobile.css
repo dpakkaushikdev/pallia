@@ -31,8 +31,11 @@ body.m-on .dash-kpi.lead { grid-column: 1 / -1; }     /* the headline figure get
 body.m-on .dash-kpi.lead b { font-size: 24px; }
 body.m-on .dash-main { grid-template-columns: 1fr; gap: 11px; }
 body.m-on .dash-card { padding: 13px 13px; }
-body.m-on .dash-bars { height: 104px; gap: 4px; }
-body.m-on .dash-bars div:nth-child(-n+7) { display: none; }   /* a week, so the bars stay readable */
+body.m-on .dash-bars { min-height: 118px; gap: 4px; }
+/* Keep the last ten days and no more: the rule used to hide the first seven whatever the period, which
+   was a week when the home drew a fortnight and twenty-three crammed bars once a month chip existed
+   (22 Dec 2026). The average line is the last child and is never one of the ten. */
+body.m-on .dash-bars > div:nth-last-child(n+12) { display: none; }
 body.m-on .dash-foot { margin-top: 24px; font-size: 11.5px; gap: 6px 14px; }
 body.m-on .dash-row { padding: 11px; }
 body.m-on .dash-chips { gap: 6px; }

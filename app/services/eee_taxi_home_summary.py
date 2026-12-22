@@ -43,6 +43,7 @@ from app.services.eee_taxi_driver_entries import CASH, DEBIT
 from app.services.eee_taxi_khata import IN as KHATA_IN
 from app.services.eee_taxi_mis_query import (_amount, _closed, _closed_count, _is_platform, _trip_count,
                                              field as trip_field, ist_today)
+from app.services.eee_taxi_day_report import EPH_FAIR, EPH_GOOD
 from app.services.eee_taxi_mis_zones import PLATFORMS
 from app.services.eee_taxi_salary_months import SUBMITTED
 from app.utils.clock import utcnow
@@ -177,7 +178,6 @@ PERIODS = ("today", "yesterday", "month", "last_month")
 DEFAULT_PERIOD = "month"
 CHART_DAYS = 14        # a one-day chip still gets the fortnight behind it: one bar says nothing
 TOP_EARNERS = 5        # three take the incentive and are shown in colour; 4 and 5 say how close the race is
-TOP_SCAN = 60          # driver rows read before they are merged by id_key and the best three kept
 TOP_CLIENTS = 8
 
 
@@ -258,15 +258,15 @@ def _faces(db: Session, keys: list[str]) -> dict[str, str]:
     return {key: doc_id for key, doc_id in rows}
 
 
-def _top_earners(db: Session, first: date, last: date) -> list:
-    """The three drivers who earned most over the period: Corp + Uber + Rapido, the figure the top revenue
-    incentive goes by. Hired cabs are left out, as everywhere a driver's revenue is counted. The name comes
-    off the trips themselves rather than the driver master, which would be a 336-row JSON blob a chip."""
-    money = _amount("trip_fare")
+def _by_driver(db: Session, first: date, last: date) -> list[dict]:
+    """Every driver who ran in the period, with his revenue, trips and hours: Corp + Uber + Rapido, the
+    figure the top revenue incentive goes by. Hired cabs are left out, as everywhere a driver's revenue is
+    counted; the name comes off the trips themselves rather than the driver master, which would be a
+    336-row JSON blob a chip. One read serves both the podium and the earnings-an-hour bands."""
     rows = (db.query(trip_field("driver_id").label("typed_id"), func.max(trip_field("driver_name")),
-                     money, _trip_count(), _amount("driver_hours"))
+                     _amount("trip_fare"), _trip_count(), _amount("driver_hours"))
             .filter(Trip.trip_date >= first, Trip.trip_date <= last, func.lower(trip_field("hired")) != "yes")
-            .group_by("typed_id").order_by(money.desc()).limit(TOP_SCAN).all())
+            .group_by("typed_id").all())
     best: dict[str, dict] = {}
     for typed, who, fare, trips, hours in rows:
         key = id_key(typed)
@@ -277,11 +277,55 @@ def _top_earners(db: Session, first: date, last: date) -> list:
         found["revenue"] += float(fare or 0)   # the same ID typed two ways is one driver
         found["trips"] += int(trips or 0)
         found["hours"] += float(hours or 0)
-    order = [one for one in sorted(best.values(), key=lambda one: -one["revenue"])
-             if one["revenue"] > 0][:TOP_EARNERS]
+    return sorted(best.values(), key=lambda one: -one["revenue"])
+
+
+def _top_earners(db: Session, drivers: list[dict]) -> list:
+    """The five best, with the hiring photo of those five alone."""
+    order = [one for one in drivers if one["revenue"] > 0][:TOP_EARNERS]
     faces = _safe("the top earners' photos", lambda: _faces(db, [one["key"] for one in order]), {})
     return [{"name": one["name"], "revenue": round(one["revenue"]), "trips": one["trips"],
              "hours": round(one["hours"]), "photo": faces.get(one["key"], "")} for one in order]
+
+
+def _hourly(drivers: list[dict]) -> dict:
+    """What each driver earned an hour, against the team's own line: ₹250 good, under ₹200 to look at
+    (``EPH_GOOD`` / ``EPH_FAIR``, the Day report's thresholds, so the home and the sheet cannot disagree).
+    The point of the card is the last group: how many drivers are under the line and what they cost."""
+    good = fair = poor = 0
+    poor_hours = poor_revenue = 0.0
+    for one in drivers:
+        if one["hours"] <= 0:
+            continue                           # no hours recorded: he is in no band rather than in the worst
+        rate = one["revenue"] / one["hours"]
+        if rate >= EPH_GOOD:
+            good += 1
+        elif rate >= EPH_FAIR:
+            fair += 1
+        else:
+            poor += 1
+            poor_hours += one["hours"]
+            poor_revenue += one["revenue"]
+    return {"good": good, "fair": fair, "poor": poor,
+            "poor_hours": round(poor_hours), "poor_revenue": round(poor_revenue)}
+
+
+def _cabs_ran(db: Session, first: date, last: date) -> int:
+    """How many of our own cabs turned a wheel in the period. A hired plate is not one of ours."""
+    return (db.query(func.count(func.distinct(func.upper(trip_field("cab_no")))))
+            .filter(Trip.trip_date >= first, Trip.trip_date <= last,
+                    func.lower(trip_field("hired")) != "yes", trip_field("cab_no") != "").scalar() or 0)
+
+
+def _handed_in(db: Session, first: date, last: date) -> int:
+    """What the drivers handed in over the period, counted exactly as the Cash Collection page counts a
+    collection: each client's cash and online, plus the row's parking, toll and other expenses."""
+    paid = sum((getattr(EeeTaxiCashCollection, f"{client}_{kind}")
+                for client in ("uber", "mmt", "rapido", "rental") for kind in ("cash", "online")),
+               EeeTaxiCashCollection.parking_toll + EeeTaxiCashCollection.misc_expense)
+    return int(db.query(func.coalesce(func.sum(paid), 0))
+               .filter(func.date(EeeTaxiCashCollection.collected_at) >= first,
+                       func.date(EeeTaxiCashCollection.collected_at) <= last).scalar() or 0)
 
 
 def period_block(db: Session, rights: dict[str, str], period: str, today: date | None = None) -> dict:
@@ -297,7 +341,13 @@ def period_block(db: Session, rights: dict[str, str], period: str, today: date |
     out.update(_safe("the period's revenue", lambda: _revenue(db, first, last), {}))
     out["before"] = _safe("the period before", lambda: _before(db, before_first, before_last))
     out["days"] = _safe("the chart", lambda: _chart(db, first, last), [])
-    out["top"] = _safe("top earners", lambda: _top_earners(db, first, last), [])
+    # One read a driver serves the podium and the bands; if it fails both are left out and nothing else.
+    drivers = _safe("the drivers of the period", lambda: _by_driver(db, first, last), [])
+    out["top"] = _safe("top earners", lambda: _top_earners(db, drivers), [])
+    out["hourly"] = _safe("earnings an hour", lambda: _hourly(drivers), {})
+    out["cabs_ran"] = _safe("cabs that ran", lambda: _cabs_ran(db, first, last))
+    if _sees(rights, "ops.cash_collection"):
+        out["handed_in"] = _safe("cash handed in", lambda: _handed_in(db, first, last))
     return {key: value for key, value in out.items() if value is not None}
 
 

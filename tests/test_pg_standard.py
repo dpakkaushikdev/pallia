@@ -246,19 +246,51 @@ def test_the_top_cards_follow_the_period_and_say_what_is_not_closed_yet():
     period block like everything else in that zone, and because a duty is closed the next day it says how
     many are still open rather than printing a column of zeroes that reads as "nothing earned"."""
     code = _read("shell.js")
-    clients = code[code.index("function homeClients("):code.index("function homeTop(")]
+    clients = code[code.index("function homeClients("):code.index("// ---- the podium")]
     assert "per.clients" in clients and "per.label" in clients
     assert "still open" in clients and "none closed yet" in clients
-    assert "${homeClients(per)}${homeTop(per)}" in code     # both cards take the period, neither the summary
+    assert "homeClients(per)" in code and "homePodium(per)" in code   # both take the period, not the summary
 
 
-def test_the_top_drivers_wear_their_own_face():
-    """The user, 22 Dec 2026: "there face could have been shown as already available". The same hiring
-    photo the Driver master and the trip form show, fetched once a visit by eee_faces.js."""
+def test_the_top_drivers_lead_the_page_with_a_big_face_in_a_ring():
+    """The user, 22 Dec 2026: "Shouldnt top 3 Drivers be at top with a better boundry around a bigger face
+    picture ... there face could have been shown as already available". The photo is the hiring one the
+    Driver master and the trip form already show, fetched once a visit by eee_faces.js."""
     code = _read("shell.js")
-    assert "driverFace(one.name, one.photo)" in code
+    assert 'driverFace(one.name, one.photo, "podium")' in code
     assert 'facesWatch($("#homePane"))' in code
-    assert ".dash-who b { position: absolute" in _read("shell.css")
+    # The podium is drawn before the period figures, which are drawn before "Right now".
+    dash = code[code.index("function homeDash("):code.index("// \"8% more than")]
+    assert dash.index("homePodium(per)") < dash.index('class="dash-kpis">') < dash.index("dash-now")
+    css = _read("shell.css")
+    assert ".pod-ring .drv-face { width: 100%; height: 100%;" in css
+    assert ".pod-ring b { position: absolute" in css
+    assert ".drv-face.podium {width:100%;height:100%;font-size:24px;}" in _read("index.html")
+
+
+def test_the_chart_has_bars_a_user_can_see_and_a_line_to_read_them_against():
+    """The user, 22 Dec 2026: "the bar u have shown is more like a line". The bars are taller and wider,
+    the best day is marked, and the average of the earning days is drawn across them."""
+    css = _read("shell.css")
+    assert "min-height: 170px" in css
+    assert ".dash-bars > div.best {" in css
+    assert ".dash-avg { position: absolute" in css
+    code = _read("shell.js")
+    assert 'class="dash-avg"' in code and "const average = Math.round(" in code
+
+
+def test_the_two_analysis_cards_are_on_the_home():
+    """His pick of 22 Dec 2026: earnings an hour against the team's own line, and how much of the fleet
+    worked the period beside what came back in cash."""
+    code = _read("shell.js")
+    assert "function homeHourly(" in code and "function homeFleetCash(" in code
+    assert "homeHourly(per)" in code and "homeFleetCash(per, sum)" in code
+    css = _read("shell.css")
+    assert ".dash-band.bad {" in css and ".dash-dial .ring {" in css
+    # The thresholds are the Day report's, so the home and the ops team's sheet cannot drift apart.
+    service = _text("app/services/eee_taxi_home_summary.py")
+    assert "from app.services.eee_taxi_day_report import EPH_FAIR, EPH_GOOD" in service
+    assert "rate >= EPH_GOOD" in service and "rate >= EPH_FAIR" in service
 
 
 def test_a_top_row_carries_its_key_in_an_attribute_and_not_in_an_onclick():

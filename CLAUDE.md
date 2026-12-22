@@ -300,6 +300,53 @@ The user (19 Dec 2026): "i need a complete UI upgradation ... make pages as same
   Driver Revenue rather than claiming the five are the winners; "This month" compares against the same days
   of last month and the other three against the whole period before; Top clients shows eight.
 
+- [x] **UI-15 Podium and analysis** — **the three drivers lead the home, the bars are bars, and two
+  analysis cards join them** (the user, 22 Dec 2026, on the UI-14 screenshot: "can you call it a good
+  Dashboard ? Shouldnt top 3 Drivers be at top with a better boundry around a bigger face picture. also the
+  bar u have shown is more like a line, cant you add more analysis here what user would like to see at home
+  page. can u show me few different samples of the dashbaprd from wchich i can pick one instead of directly
+  producing").
+  **Four samples were drawn first**, as for UI-7b: `data/design/home-v2.html` (A Podium first, B Analytics
+  board, C Bento, D Today first, with `home-v2-a..d.png` beside it). He chose **B's analysis inside A's
+  layout**, and of the four extra figures offered picked **earnings an hour** and **fleet use with
+  collection** (not the previous period behind the chart, not pick-ups by hour).
+  **The podium** (`homePodium`, `.pod-*`): the three who take the revenue incentive lead the page, each an
+  84px hiring photo in a gold, silver or bronze ring with the place pinned on it, the name, the money, the
+  trips and hours, and **what he earned an hour** in the team's own colours. 4 and 5 follow as chips. On a
+  phone the three become rows, the face 56px on the left: three centred cards were 700px of scrolling
+  before the first figure.
+  **The chart is a chart** (the user: "the bar u have shown is more like a line"): the bars are 170px tall
+  rather than 140 and no longer collapse, the **best day is green**, and the **average of the days that
+  earned** is drawn across them as a dashed line (`.dash-avg`) -- the average of every day would sit under
+  every working day in a month with four quiet Sundays and say nothing. On a phone the rule that hid the
+  first seven bars whatever the period is now "keep the last ten" (`:nth-last-child(n+12)`, the average
+  line being the last child): seven was a week when the home drew a fortnight and became 23 crammed bars
+  once a month chip existed.
+  **Earnings an hour** (`homeHourly`, `_hourly`): how many drivers are at ₹250 and over, ₹200 to 249 and
+  under ₹200, **the Day report's own `EPH_GOOD` and `EPH_FAIR`**, imported rather than repeated so the home
+  and the ops team's sheet cannot drift apart; under them the line that is the point of the card -- how
+  many are below it and what their hours cost. A driver with no hours recorded is in no band rather than in
+  the worst one.
+  **Cabs and cash** (`homeFleetCash`): a dial of how many of our own cabs turned a wheel in the period
+  against the vehicle master's count, then what was handed in over the period and what is **not handed in
+  as things stand now**, each labelled with its own basis. No ratio is invented across the two: the Cash
+  Pending page's own arithmetic (7th to 6th, rental drivers left out) is not repeated here, because a home
+  figure that disagreed with its page would be worse than no figure.
+  **A fifth period card, Revenue a cab**, from the same `cabs_ran` count.
+  **One read a driver now serves the podium and the bands** (`_by_driver`, which replaced `_top_earners`'s
+  own query and its `TOP_SCAN` limit: the bands need every driver, and merging by `id_key` is the same
+  work). `_cabs_ran` and `_handed_in` are one aggregate each, the second only for a user who may see Cash
+  Collection.
+  **A bug worth remembering:** `driverFace`'s size was called `"pod"`, which is also the podium card's
+  class, so `.pod { border-radius: 16px; background: var(--panel) }` landed on the face and flattened the
+  photo into a rounded square with the image unscaled. It is `"podium"` now. **A size modifier must never
+  share a name with a layout class**; the browser said `border-radius: 16px` where the stylesheet said 50%,
+  and only listing the matching rules found it.
+  Checked at 1400px and 390px: the podium leads, the faces load round at 76px (50 on a phone), the chips
+  move the podium and the bands, the bars are 28px wide with the average across them, no console error, no
+  sideways scroll. **My readings, not confirmed:** the bands count a driver by the period's own hours, not
+  Truein's; "cabs ran" counts distinct Cab No of our own cabs, so a plate typed two ways counts twice.
+
 - [x] **UI-9 Cards** — **one stat card for the whole app.** Six pages each hand-wrote the same thing — `akStat` and `akPlainStat` (Uniform & Kit), `gtStat` (the gate), `bxStat` (Branch expenses), `vmStat` (the vehicle master), `mstDashCard` (the masters' dashboards) and `dyCard` (the Day report) — so they drifted: some were clickable and some were not, and the Day report drew `.mis-card`, a second card standard of its own. All six are deleted; every strip is now `pgCards(selector, stats)` from `pg.js`.
   **The keys left the HTML.** Each copy wired its own `onclick="xChip('...')"`, which is what `pgOn` was built to stop (a vendor's or a driver's apostrophe in a key breaks the page). The checked pages now have **0 inline onclicks** on a card.
   **The masters' cards are drill-throughs** (`mstToMis`): a rate card's *trips* and *revenue* are that client's MIS trips of the month, so clicking one opens **MIS Trips with the client ticked** (`shellOpen("mis.trips")` then `misClientsSet([client])`), with a tooltip saying so. It is offered only with See on MIS Trips. The other cards on those dashboards stay plain, because there is nothing to open.

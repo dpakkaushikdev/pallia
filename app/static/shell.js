@@ -543,7 +543,10 @@ function homeDash(groups) {
       note: open ? `${shellNum(open)} still open` : "all of them" },
     { v: shellMoney(per.corp_trips ? Math.round(per.corp / per.corp_trips) : 0), l: "Average fare",
       note: "a corporate duty", tone: "flat", page: "mis.trips" },
-  ] : [];
+    per.cabs_ran ? { v: shellMoney(Math.round(per.revenue / per.cabs_ran)), l: "Revenue a cab", tone: "flat",
+                     note: `${shellNum(per.cabs_ran)} ${per.cabs_ran === 1 ? "cab" : "cabs"} ran`,
+                     page: "masters.vehicles" } : null,
+  ].filter(Boolean) : [];
 
   // -- Right now: the state of things, which no chip moves (the user, 22 Dec 2026: "need fix wont change
   // with filter it s for current data"). "Today by client" and "Needs someone" belong to this zone too.
@@ -584,9 +587,13 @@ function homeDash(groups) {
     : `<p class="dash-none">${waiting ? "Looking…" : "Nothing is waiting. Everything on your pages is clear."}</p>`;
 
   const span = per ? (per.from === per.to ? shellDay(per.from) : `${shellDay(per.from)} to ${shellDay(per.to)}`) : "";
+  // The three who take the incentive lead the page, with the chips beside them: the chips drive the
+  // podium as much as the figures under it, so the one row of them sits where the eye lands first.
   const period = can("mis.trips") ? `<div class="dash-zone">
-      <h4 class="dash-label">The business${span ? ` · ${shellEsc(span)}` : ""}</h4>
+      <h4 class="dash-label">Top drivers · the three in colour take the revenue incentive</h4>
       <div class="dash-period">${chips}</div></div>
+    ${homePodium(per)}
+    <h4 class="dash-label">The business${span ? ` · ${shellEsc(span)}` : ""}</h4>
     <div class="dash-kpis">${kpis.length ? kpis.map(homeKpi).join("")
       : `<div class="dash-kpi lead"><b>…</b><span>Getting the figures</span></div>`}</div>` : "";
 
@@ -603,7 +610,8 @@ function homeDash(groups) {
         ${attentionHtml}
       </section>
     </div>
-    ${can("mis.trips") ? `<div class="dash-pair">${homeClients(per)}${homeTop(per)}</div>` : ""}
+    ${can("mis.trips") ? `<div class="dash-pair">${homeClients(per)}
+      <div class="dash-stack">${homeHourly(per)}${homeFleetCash(per, sum)}</div></div>` : ""}
     <h4 class="dash-label">All pages</h4>
     <div class="dash-chips">${groups.flatMap(group => group.pages.map(page =>
       `<a class="dash-chip" style="${shellTone(group)}" href="#${page.address}" data-page="${page.id}"><i>${shellSvg(page.icon)}</i>${shellEsc(page.label)}</a>`)).join("")}</div>
@@ -632,6 +640,9 @@ function homeChart(per) {
   const top = Math.max(...days.map(one => one[1]), 1);
   const earned = days.filter(one => one[1] > 0);
   const best = days.reduce((high, one) => (one[1] > high[1] ? one : high), days[0]);
+  // The average of the days that earned, not of every day: a month with four quiet Sundays would
+  // otherwise draw its line below every working day and say nothing.
+  const average = Math.round(earned.reduce((sum, one) => sum + one[1], 0) / (earned.length || 1));
   const day = iso => String(Number(iso.slice(8, 10)));
   const split = [["Corporate", per.corp || 0], ["Uber", per.uber || 0], ["Rapido", per.rapido || 0]].filter(one => one[1] > 0);
   const whole = split.reduce((sum, one) => sum + one[1], 0) || 1;
@@ -639,12 +650,13 @@ function homeChart(per) {
   return `<section class="card dash-card dash-chart">
     <h3>Revenue, day by day <a href="#eee-mis" data-page="mis.trips">MIS ›</a></h3>
     <p class="dash-sub">Corporate, Uber and Rapido together${closing ? " · today's bar grows as duties are closed" : ""}</p>
-    <div class="dash-bars">${days.map(one => `<div style="height:${Math.max(3, Math.round((one[1] / top) * 100))}%"
-      class="${one[0] === today ? "now" : ""}" title="${shellEsc(one[0])}: ${shellEsc(shellMoney(one[1]))}"
-      data-d="${day(one[0])}"></div>`).join("")}</div>
+    <div class="dash-bars">${days.map(one => `<div style="height:${Math.max(4, Math.round((one[1] / top) * 100))}%"
+      class="${one[0] === today ? "now" : one[1] === best[1] ? "best" : ""}"
+      title="${shellEsc(one[0])}: ${shellEsc(shellMoney(one[1]))}" data-d="${day(one[0])}"></div>`).join("")}
+      <div class="dash-avg" style="bottom:${Math.round((average / top) * 100)}%"><span>avg ${shellEsc(shellMoney(average))}</span></div></div>
     <div class="dash-foot">
       <span>Best <b>${day(best[0])} · ${shellEsc(shellMoney(best[1]))}</b></span>
-      <span>Average <b>${shellEsc(shellMoney(Math.round(earned.reduce((sum, one) => sum + one[1], 0) / (earned.length || 1))))}</b></span>
+      <span>Average <b>${shellEsc(shellMoney(average))}</b></span>
       <span>Days earning <b>${shellNum(earned.length)} of ${shellNum(days.length)}</b></span>
     </div>
     ${split.length > 1 ? `<div class="dash-split">
@@ -692,27 +704,97 @@ function homeClients(per) {
     ${body}</section>`;
 }
 
-// Who earned most over the chosen period: Corp + Uber + Rapido by Driver ID, hired cabs left out -- the
-// same figure the top revenue incentive is decided on, so the three names are visible all month instead
-// of at salary time. Each wears his hiring photo, as he does on the Driver master and the trip form.
-function homeTop(per) {
-  if (!per) return `<section class="card dash-card dash-rankcard"><h3>Top drivers</h3>
-    <p class="dash-sub">Getting the figures…</p></section>`;
-  const rows = per.top || [];
+// ---- the podium: the three who take the revenue incentive, at the top of the home ----
+//
+// The user, 22 Dec 2026: "Shouldnt top 3 Drivers be at top with a better boundry around a bigger face
+// picture". So they lead the page as three cards with an 84px face in a gold, silver or bronze ring, and
+// 4 and 5 follow as chips -- near enough to see how close the race is, small enough not to compete.
+// The photo is the hiring one eee_faces.js already fetches; initials stand in when a driver has none.
+const HOME_PLACES = ["p1", "p2", "p3"];
+
+function homePodium(per) {
+  const rows = (per && per.top) || [];
   const revenue = shellPage("mis.revenue");
-  const link = revenue && revenue.can() ? ` <a href="#${revenue.address}" data-page="mis.revenue">Driver Revenue ›</a>` : "";
-  const lead = Math.max(...rows.map(one => one.revenue), 1);
-  const face = (one, n) => `<span class="dash-who">${typeof driverFace === "function"
-    ? driverFace(one.name, one.photo) : ""}<b class="p${n + 1}">${n + 1}</b></span>`;
-  const body = rows.length ? rows.map((one, n) => homeRankRow(
-    n, face(one, n), one.name,
-    `${shellNum(one.trips)} trips${one.hours ? ` · ${shellNum(one.hours)} h · ${shellMoney(Math.round(one.revenue / one.hours))} an hour` : ""}`,
-    shellMoney(one.revenue), one.revenue / lead, false)).join("")
-    : `<p class="dash-none">Nobody has earned anything in this period yet.</p>`;
-  return `<section class="card dash-card dash-rankcard dash-top">
-    <h3>Top drivers · ${shellEsc(per.label.toLowerCase())}${link}</h3>
-    <p class="dash-sub">Corp + Uber + Rapido · the three in colour take the revenue incentive</p>
-    ${body}</section>`;
+  const all = revenue && revenue.can()
+    ? `<a class="pod-all" href="#${revenue.address}" data-page="mis.revenue">All drivers ›</a>` : "";
+  if (!rows.length) {
+    return `<div class="pod-empty">${per ? "Nobody has earned anything in this period yet."
+      : "Getting the drivers…"}</div>`;
+  }
+  const best = rows.slice(0, 3).map((one, n) => `<div class="pod ${HOME_PLACES[n]}">
+      <div class="pod-ring">${typeof driverFace === "function" ? driverFace(one.name, one.photo, "podium") : ""}
+        <b>${n + 1}</b></div>
+      <div class="pod-nm">${shellEsc(one.name)}</div>
+      <div class="pod-mn">${shellEsc(shellMoney(one.revenue))}</div>
+      <div class="pod-mt">${shellNum(one.trips)} trips${one.hours ? ` · ${shellNum(one.hours)} h` : ""}</div>
+      ${homeEph(one)}</div>`).join("");
+  const rest = rows.slice(3).map((one, n) => `<span class="pod-run">
+      ${typeof driverFace === "function" ? driverFace(one.name, one.photo, "sm") : ""}
+      <b>${n + 4} · ${shellEsc(one.name)}</b>
+      <span>${shellEsc(shellMoney(one.revenue))}${one.hours ? ` · ${shellEsc(shellMoney(Math.round(one.revenue / one.hours)))}/h` : ""}</span></span>`).join("");
+  return `<div class="pod-grid">${best}</div>${rest || all ? `<div class="pod-runners">${rest}${all}</div>` : ""}`;
+}
+
+// What a driver earned an hour, in the team's own colours: ₹250 and over good, under ₹200 to look at.
+function homeEph(one) {
+  if (!one.hours) return "";
+  const rate = Math.round(one.revenue / one.hours);
+  const tone = rate >= 250 ? "good" : rate >= 200 ? "fair" : "bad";
+  return `<span class="pod-eph ${tone}">${shellEsc(shellMoney(rate))} an hour</span>`;
+}
+
+// ---- the two analysis cards (the user's pick of 22 Dec 2026) ----
+
+// Earnings an hour, the figure the ops team's own daily sheet colours. The point of the card is the last
+// band: how many drivers are under the line, and what those hours cost.
+function homeHourly(per) {
+  const band = (per && per.hourly) || null;
+  if (!band) return `<section class="card dash-card"><h3>Earnings an hour</h3>
+    <p class="dash-sub">Getting the figures…</p></section>`;
+  const revenue = shellPage("mis.revenue");
+  const link = revenue && revenue.can()
+    ? ` <a href="#${revenue.address}" data-page="mis.revenue">Driver Revenue ›</a>` : "";
+  const counted = (band.good || 0) + (band.fair || 0) + (band.poor || 0);
+  return `<section class="card dash-card dash-hourly">
+    <h3>Earnings an hour${link}</h3>
+    <p class="dash-sub">The team's own line: ₹250 and over good, under ₹200 to look at</p>
+    <div class="dash-bands">
+      <div class="dash-band good"><b>${shellNum(band.good || 0)}</b><span>₹250 and over</span></div>
+      <div class="dash-band fair"><b>${shellNum(band.fair || 0)}</b><span>₹200 to 249</span></div>
+      <div class="dash-band bad"><b>${shellNum(band.poor || 0)}</b><span>under ₹200</span></div>
+    </div>
+    <p class="dash-note">${counted
+      ? (band.poor
+        ? `<b>${shellNum(band.poor)} drivers</b> under the line worked ${shellNum(band.poor_hours)} hours for ${shellEsc(shellMoney(band.poor_revenue))}.`
+        : `Every one of the ${shellNum(counted)} drivers who ran is at ₹200 an hour or better.`)
+      : "No driver has hours recorded in this period."}</p></section>`;
+}
+
+// What the fleet did with the period, and what came back in cash. Three figures, each on its own basis:
+// the cabs and the collections are the period's, "not handed in" is as things stand now.
+function homeFleetCash(per, sum) {
+  const ops = sum.ops || {}, masters = sum.masters || {};
+  const ran = per && per.cabs_ran != null ? per.cabs_ran : null;
+  const cabs = masters.cabs || 0;
+  const share = ran != null && cabs ? Math.round((ran / cabs) * 100) : null;
+  const idle = cabs ? Math.max(0, cabs - ran) : 0;
+  const dial = ran == null ? "" : `<div class="dash-dial">
+      <div class="ring"${share == null ? "" : ` style="--pc:${share}%"`}><i>${share == null ? shellNum(ran) : `${share}%`}</i></div>
+      <ul><li><b>${shellNum(ran)}</b> ${ran === 1 ? "cab" : "cabs"} ran${cabs ? ` of ${shellNum(cabs)}` : ""}</li>
+        ${cabs ? `<li><b>${shellNum(idle)}</b> ${idle === 1 ? "never turned" : "never turned"} a wheel</li>` : ""}</ul></div>`;
+  const cash = [];
+  if (per && per.handed_in != null) {
+    cash.push(`<div><b>${shellEsc(shellMoney(per.handed_in))}</b><span>handed in this period</span></div>`);
+  }
+  if (ops.cash_pending != null) {
+    cash.push(`<div><b class="dn">${shellEsc(shellMoney(ops.cash_pending))}</b><span>not handed in, as things stand now${
+      ops.cash_drivers ? ` · ${shellNum(ops.cash_drivers)} drivers` : ""}</span></div>`);
+  }
+  if (!dial && !cash.length) return "";
+  return `<section class="card dash-card dash-fleet">
+    <h3>Cabs and cash${ran != null ? ` <a href="#eee-fleet" data-page="ops.fleet">Fleet ›</a>` : ""}</h3>
+    <p class="dash-sub">How much of the fleet worked the period, and what came back</p>
+    ${dial}${cash.length ? `<div class="dash-cash">${cash.join("")}</div>` : ""}</section>`;
 }
 
 // The hub: a card a module, with what it is for, its live figures and its pages. A module of one page is
