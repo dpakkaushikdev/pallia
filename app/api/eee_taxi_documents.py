@@ -251,7 +251,7 @@ def read_entry(entry_id: str, _: User = Depends(eee_user), db: Session = Depends
 
 
 def validate_file(data):
-    from PIL import Image, UnidentifiedImageError
+    from PIL import Image
     if data.startswith(b"%PDF-"):
         from pypdf import PdfReader
         try:
@@ -268,7 +268,7 @@ def validate_file(data):
             image.verify()
             if result:
                 return result
-    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+    except Exception:   # noqa: BLE001 - Pillow raises SyntaxError, not an OSError, on a broken PNG (23 Dec 2026): a 400, never a 500
         pass
     raise HTTPException(400, "Upload a PDF, PNG, JPG or WebP image.")
 

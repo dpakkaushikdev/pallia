@@ -1392,8 +1392,16 @@ function misContext(t) {
 // have option at close and map where required will be auto picked based on trip start and end time".
 // They go into the same store the invoice run reads, under the trip's DS no/Route No, so nothing about
 // invoicing changes. The GPS map is drawn from the cab's tracker and is never a file anyone picks.
+// The section (the user, 23 Dec 2026, on the first cut: "it isnt accepting both attach, copy / paste, remove,
+// etc also the preview after attachment isnt available, gps should be attached automatically with preview
+// option"): a row a category, each listing what is on file (a click opens it, x removes it, by the Edit
+// right), what is picked and not yet sent (a thumbnail, x unpicks), several files a category, Attach, Paste
+// (the clipboard, or Ctrl+V on the highlighted row), and the GPS row drawn by itself with Open and Redraw.
 const MIS_DOC_LABELS = { ds: "DS", parking: "Parking", toll_mcd: "Toll / MCD", gps: "GPS map",
                          email_screenshot: "Email screenshot" };
+const MIS_DOC_ACCEPT = ".pdf,image/png,image/jpeg,image/webp";
+const MIS_DOC_MAX_BYTES = 3 * 1024 * 1024;
+const MIS_DOC_API = id => `/api/eee-taxi/mis/${encodeURIComponent(id)}/documents`;
 
 function misDocsSection(trip, closing) {
   const client = (trip.company_name || "").trim().toUpperCase();
@@ -1402,7 +1410,7 @@ function misDocsSection(trip, closing) {
   return `<fieldset class="mis-docs" data-docs>
       <legend>Supporting documents <span class="meta">optional</span></legend>
       <p class="field-hint">${route
-        ? `Filed under DS no/Route No <b>${rcEsc(route)}</b>, so the invoice picks them up by itself.`
+        ? `Filed under DS no/Route No <b>${rcEsc(route)}</b>, so the invoice picks them up by itself. Attach a photo or PDF, or copy a screenshot and press <kbd>Ctrl+V</kbd> on the row it belongs to.`
         : "This trip has no DS no/Route No yet, so a document has nothing to hang on. Fill it in first."}</p>
       <div class="mis-doc-rows" data-doclist><span class="meta">Reading what is already filed…</span></div>
       ${closing ? '<p class="field-hint" data-mapnote></p>' : ""}
@@ -1413,14 +1421,19 @@ function misDocsSection(trip, closing) {
 async function misDocsLoad(form, tripId) {
   const box = form.querySelector("[data-doclist]");
   if (!box) return null;
+  form._docTrip = tripId;
+  if (!form._docPasteWired) {
+    form._docPasteWired = true;
+    form.addEventListener("paste", event => misDocsPasteEvent(form, event));
+  }
   try {
-    const state = await api(`/api/eee-taxi/mis/${encodeURIComponent(tripId)}/documents`);
+    const state = await api(MIS_DOC_API(tripId));
     form._docs = state;
     misDocsRows(form, state);
     const note = form.querySelector("[data-mapnote]");
     if (note) {
       note.innerHTML = state.map
-        ? "The GPS map is drawn from the cab's own tracker when the duty closes — nothing to attach."
+        ? "The GPS map is drawn from the cab's own tracker when the duty closes — nothing to attach. Open it from the row once it is there."
         : state.why ? `The GPS map cannot be drawn: ${rcEsc(state.why)}` : "";
     }
     return state;
@@ -1430,55 +1443,211 @@ async function misDocsLoad(form, tripId) {
   }
 }
 
+function misDocShort(name) { return name.length > 26 ? `${name.slice(0, 16)}…${name.slice(-8)}` : name; }
+function misDocSay(form, text, ok = false) {
+  const err = form.querySelector("[data-err]");
+  if (err) { err.className = ok ? "mis-ok" : "text-err"; err.textContent = text; }
+}
+
 function misDocsRows(form, state) {
   const box = form.querySelector("[data-doclist]");
   const picked = form._docPick || (form._docPick = {});
-  box.innerHTML = (state.categories || []).map(key => {
-    const have = (state.filed || {})[key] || 0;
+  const keys = state.categories || [];
+  const target = keys.includes(form._docTarget) ? form._docTarget : keys[0] || "";
+  const canEdit = eeeCan("mis.trips", "e");
+  const canPaste = !!(navigator.clipboard && navigator.clipboard.read);
+  box.innerHTML = keys.map(key => {
+    const files = (state.files || {})[key] || [], mine = picked[key] || [];
     const auto = key === "gps" && state.map;
-    const chosen = picked[key];
-    const said = chosen ? `<span class="mis-doc-new">${rcEsc(chosen.name)}</span>`
-      : have ? `<span class="mis-doc-on">${have} on file</span>`
-      : auto ? '<span class="meta">drawn from the tracker</span>' : '<span class="meta">none yet</span>';
-    const button = auto && !have
+    const onFile = files.map(f => `<span class="mis-doc-file">
+        <button type="button" class="mis-doc-open" data-open="${rcEsc(f.id)}" data-name="${rcEsc(f.filename)}" data-type="${rcEsc(f.content_type)}"
+          title="Open ${rcEsc(f.filename)}">${/^image\//.test(f.content_type) ? "🖼 " : "📄 "}${rcEsc(misDocShort(f.filename))}</button>
+        ${canEdit ? `<button type="button" class="mis-doc-x" data-remove="${rcEsc(f.id)}" data-name="${rcEsc(f.filename)}" title="Remove ${rcEsc(f.filename)} from the file">×</button>` : ""}</span>`).join("");
+    const toSend = mine.map((f, i) => `<span class="mis-doc-file new" title="${rcEsc(f.name)} — goes up when you save">
+        ${/^image\//.test(f.type) ? `<img class="mis-doc-thumb" alt="" data-thumb="${key}:${i}">` : '<span class="mis-doc-pdf">PDF</span>'}
+        <span class="mis-doc-nm2">${rcEsc(misDocShort(f.name))}</span>
+        <button type="button" class="mis-doc-x" data-unpick="${key}:${i}" title="Do not attach this">×</button></span>`).join("");
+    const empty = !files.length && !mine.length
+      ? `<span class="meta">${auto ? "drawn from the tracker when you save" : "none yet"}</span>` : "";
+    const acts = auto && !files.length
       ? '<span class="mis-doc-auto">automatic</span>'
-      : `<label class="btn sm secondary mis-doc-pick">${have || chosen ? "Replace" : "Attach"}
-           <input type="file" accept=".pdf,image/png,image/jpeg,image/webp" data-doc="${key}" hidden></label>`;
-    return `<div class="mis-doc-row"><span class="mis-doc-nm">${rcEsc(MIS_DOC_LABELS[key] || key)}</span>
-        ${said}${button}</div>`;
+      : `<span class="mis-doc-acts">
+           <label class="btn sm secondary mis-doc-pick">Attach<input type="file" accept="${MIS_DOC_ACCEPT}" multiple data-doc="${key}" hidden></label>
+           ${canPaste ? `<button type="button" class="btn sm secondary" data-paste="${key}" title="Paste a copied screenshot">Paste</button>` : ""}
+           ${auto && files.length && canEdit ? '<button type="button" class="btn sm secondary" data-redraw title="Draw the map again from the tracker, for the times as they stand now">Redraw</button>' : ""}
+         </span>`;
+    return `<div class="mis-doc-row${key === target ? " target" : ""}" data-row="${key}">
+        <span class="mis-doc-nm">${rcEsc(MIS_DOC_LABELS[key] || key)}</span>
+        <span class="mis-doc-body">${onFile}${toSend}${empty}</span>${acts}</div>`;
   }).join("");
-  box.querySelectorAll("[data-doc]").forEach(input => {
-    input.onchange = () => {
-      const file = input.files && input.files[0];
-      if (file) picked[input.dataset.doc] = file;
-      misDocsRows(form, state);
-    };
+  box.querySelectorAll("img[data-thumb]").forEach(img => {
+    const [key, i] = img.dataset.thumb.split(":"), file = (picked[key] || [])[Number(i)];
+    if (file) { img.src = URL.createObjectURL(file); img.onload = () => URL.revokeObjectURL(img.src); }
   });
+  box.querySelectorAll("[data-doc]").forEach(input => {
+    input.onchange = () => misDocsPick(form, state, input.dataset.doc, [...(input.files || [])]);
+  });
+  box.querySelectorAll("[data-paste]").forEach(b => { b.onclick = () => misDocsPasteButton(form, state, b.dataset.paste, b); });
+  box.querySelectorAll("[data-unpick]").forEach(b => {
+    b.onclick = () => { const [key, i] = b.dataset.unpick.split(":"); (picked[key] || []).splice(Number(i), 1); misDocsRows(form, state); };
+  });
+  box.querySelectorAll("[data-open]").forEach(b => { b.onclick = () => misDocOpen(form._docTrip, b.dataset.open, b.dataset.name, b.dataset.type); });
+  box.querySelectorAll("[data-remove]").forEach(b => { b.onclick = () => misDocRemove(form, state, b.dataset.remove, b.dataset.name, b); });
+  box.querySelectorAll("[data-redraw]").forEach(b => { b.onclick = () => misDocRedraw(form, state, b); });
+  // A click on a row makes it the one Ctrl+V pastes into.
+  box.querySelectorAll(".mis-doc-row").forEach(row => row.addEventListener("click", () => {
+    form._docTarget = row.dataset.row;
+    box.querySelectorAll(".mis-doc-row").forEach(other => other.classList.toggle("target", other === row));
+  }));
+}
+
+// Files picked for a category, kept until the trip saves. A file the server would refuse is refused here.
+function misDocsPick(form, state, key, files) {
+  const picked = form._docPick || (form._docPick = {});
+  const list = picked[key] || (picked[key] = []);
+  for (const file of files) {
+    if (file.size > MIS_DOC_MAX_BYTES) { misDocSay(form, `${file.name} is over 3 MB.`); continue; }
+    if (!/^(image\/(png|jpeg|webp)|application\/pdf)$/.test(file.type) && !/\.(pdf|png|jpe?g|webp)$/i.test(file.name)) {
+      misDocSay(form, `${file.name}: attach a PDF, PNG, JPG or WebP.`);
+      continue;
+    }
+    list.push(file);
+  }
+  form._docTarget = key;
+  misDocsRows(form, state);
+}
+
+function misDocsPasteFiles(items, key) {
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  return items.map((blob, n) => new File([blob], `${MIS_DOC_LABELS[key] || key} ${stamp}${n ? `-${n + 1}` : ""}.${(blob.type.split("/")[1] || "png").replace("jpeg", "jpg")}`, { type: blob.type }));
+}
+
+// Ctrl+V anywhere on the form: an image on the clipboard goes to the highlighted row; text is left to the box it was pasted in.
+function misDocsPasteEvent(form, event) {
+  const state = form._docs;
+  if (!state || !(state.categories || []).length) return;
+  const images = [...((event.clipboardData && event.clipboardData.items) || [])].filter(item => item.type.startsWith("image/"));
+  if (!images.length) return;
+  event.preventDefault();
+  const key = (state.categories || []).includes(form._docTarget) ? form._docTarget : state.categories[0];
+  misDocsPick(form, state, key, misDocsPasteFiles(images.map(item => item.getAsFile()).filter(Boolean), key));
+}
+
+// The Paste button: the clipboard's image, read with the browser's leave (Chrome and Edge; elsewhere Ctrl+V).
+async function misDocsPasteButton(form, state, key, button) {
+  button.disabled = true;
+  try {
+    const items = await navigator.clipboard.read();
+    const blobs = [];
+    for (const item of items) {
+      const type = item.types.find(t => t.startsWith("image/"));
+      if (type) blobs.push(await item.getType(type));
+    }
+    if (!blobs.length) { misDocSay(form, "Nothing copied: take a screenshot or copy a picture first, then press Paste."); return; }
+    misDocsPick(form, state, key, misDocsPasteFiles(blobs, key));
+    misDocSay(form, "", true);
+  } catch (error) {
+    misDocSay(form, `The clipboard could not be read (${error.message}). Click the row and press Ctrl+V instead.`);
+  } finally { button.disabled = false; }
+}
+
+// A filed document opens in a viewer of its own: a picture as a picture, a PDF in a frame, fetched with the login.
+async function misDocOpen(tripId, fileId, name, type) {
+  const wrap = document.createElement("div");
+  wrap.className = "modal-backdrop mis-docview";
+  wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${rcEsc(name)}">
+      <div class="dm-head"><div><h3>${rcEsc(name)}</h3></div>
+        <div class="mis-docview-acts"><a class="btn secondary sm" data-download hidden>Download</a><button type="button" class="btn secondary sm" data-close>Close</button></div></div>
+      <div class="mis-docview-body"><p class="meta">Opening…</p></div></div>`;
+  document.body.appendChild(wrap);
+  const close = () => { wrap.remove(); if (wrap._url) URL.revokeObjectURL(wrap._url); };
+  wrap.querySelector("[data-close]").onclick = close;
+  wrap.addEventListener("click", event => { if (event.target === wrap) close(); });
+  wrap.addEventListener("keydown", event => { if (event.key === "Escape") { event.stopPropagation(); close(); } });
+  wrap.tabIndex = -1;
+  wrap.focus();
+  try {
+    const response = await fetch(`${MIS_DOC_API(tripId)}/${encodeURIComponent(fileId)}`, { headers: { Authorization: `Bearer ${authToken}` } });
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || `The server answered ${response.status}.`);
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    wrap._url = url;
+    const body = wrap.querySelector(".mis-docview-body");
+    if (/^image\//.test(type || blob.type)) {
+      body.innerHTML = `<img alt="${rcEsc(name)}">`;
+      body.firstChild.src = url;
+    } else {
+      body.innerHTML = `<iframe title="${rcEsc(name)}"></iframe>`;
+      body.firstChild.src = url;
+    }
+    const link = wrap.querySelector("[data-download]");
+    link.href = url; link.download = name; link.hidden = false;
+  } catch (error) { wrap.querySelector(".mis-docview-body").innerHTML = `<p class="text-err">${rcEsc(error.message)}</p>`; }
+}
+
+async function misDocRemove(form, state, fileId, name, button) {
+  if (!window.confirm(`Remove ${name} from this trip's file? The invoice will not carry it.`)) return;
+  button.disabled = true;
+  try {
+    const out = await api(`${MIS_DOC_API(form._docTrip)}/${encodeURIComponent(fileId)}`, { method: "DELETE" });
+    state.filed = out.filed || {}; state.files = out.files || {};
+    misDocsRows(form, state);
+    misDocSay(form, `${name} removed.`, true);
+  } catch (error) { misDocSay(form, error.message); button.disabled = false; }
+}
+
+async function misDocRedraw(form, state, button) {
+  button.disabled = true;
+  button.textContent = "Drawing…";
+  try {
+    const out = await api(`/api/eee-taxi/mis/${encodeURIComponent(form._docTrip)}/gps-map?force=true`, { method: "POST" });
+    const fresh = await api(MIS_DOC_API(form._docTrip));
+    state.filed = fresh.filed || {}; state.files = fresh.files || {};
+    misDocsRows(form, state);
+    misDocSay(form, out.drawn ? `Map drawn again from the tracker (${out.points} points).` : "The map is as it was.", true);
+  } catch (error) { misDocSay(form, error.message); misDocsRows(form, state); }
 }
 
 // After the trip has saved: send whatever was picked, then draw the map when the duty has just closed.
+// Returns what to say, and the map's file so the message can offer to open it.
 async function misDocsSend(form, tripId, closed) {
   const picked = form._docPick || {}, state = form._docs || {};
-  const keys = Object.keys(picked);
   let filed = 0;
   const trouble = [];
-  for (const key of keys) {
-    const body = new FormData();
-    body.append("category", key);
-    body.append("file", picked[key]);
-    try {
-      await api(`/api/eee-taxi/mis/${encodeURIComponent(tripId)}/documents`, { method: "POST", body });
-      filed += 1;
-    } catch (error) { trouble.push(`${MIS_DOC_LABELS[key] || key}: ${error.message}`); }
+  for (const key of Object.keys(picked)) {
+    for (const file of picked[key] || []) {
+      const body = new FormData();
+      body.append("category", key);
+      body.append("file", file, file.name);
+      try {
+        await api(MIS_DOC_API(tripId), { method: "POST", body });
+        filed += 1;
+      } catch (error) { trouble.push(`${MIS_DOC_LABELS[key] || key} (${misDocShort(file.name)}): ${error.message}`); }
+    }
   }
-  let map = "";
+  let map = "", mapFile = null;
   if (closed && state.map) {
     try {
       const out = await api(`/api/eee-taxi/mis/${encodeURIComponent(tripId)}/gps-map`, { method: "POST" });
-      map = out.drawn ? `Map drawn from the tracker (${out.points} points).` : out.already ? "" : "";
+      map = out.drawn ? `Map drawn from the tracker (${out.points} points).` : "";
+      if (out.drawn || out.already) {
+        const fresh = await api(MIS_DOC_API(tripId)).catch(() => null);
+        mapFile = fresh && fresh.files && fresh.files.gps ? fresh.files.gps[0] : null;
+      }
     } catch (error) { trouble.push(`GPS map: ${error.message}`); }
   }
-  return { filed, map, trouble };
+  return { filed, map, mapFile, trouble, tripId };
+}
+
+// The "View map" button on the saved message, so the map can be seen the moment it is drawn.
+function misDocsMessageButton(paper) {
+  if (!paper || !paper.mapFile) return;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn secondary sm";
+  button.textContent = "View map";
+  button.onclick = () => misDocOpen(paper.tripId, paper.mapFile.id, paper.mapFile.filename, paper.mapFile.content_type);
+  $("#misMsg").appendChild(button);
 }
 
 function misPipelineButton(base, isNew, closing) {
@@ -1604,6 +1773,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
       if (paper && paper.map) said.push(paper.map);
       if (paper && paper.trouble.length) said.push(paper.trouble.join(" "));
       misMessage(said.join(" "), !paper || !paper.trouble.length);
+      misDocsMessageButton(paper);
       if (after === "again") {
         form.querySelectorAll("[data-m]").forEach(input => { if (MIS_KEEP.includes(input.dataset.m)) return; if (input.type === "checkbox") input.checked = false; else input.value = ""; });
         if (fare) fare.dataset.auto = "1";

@@ -1166,8 +1166,27 @@ Operations is a sidebar group like HR (EEE-Taxi, Operations, Driver Debit Credit
     in-process: the EY close form shows five rows with GPS automatic, a DS picked and the duty closed files the
     DS and draws the map in one save, Edit then reads *1 on file* on both, the PWC rental offers four, Capgemini
     none, the Documents store holds the entry **ready** with a PNG map, no sideways scroll on the phone.
+  - **The section, rebuilt the next morning** (the user, 23 Dec 2026, after the first closes: "it isnt accepting
+    both attach, copy / paste, remove, etc also the preview after attchment isnt available, gps should be attached
+    automaticaly with preview option"): a row a category lists **what is on file** (a click opens it in a viewer of
+    its own -- a picture as a picture, a PDF in a frame, fetched with the login from `GET /mis/{id}/documents/{file}`
+    -- and an **x removes it**, `DELETE`, by the Edit right) and **what is picked and not yet sent** (a thumbnail,
+    an x unpicks), **several files a category**, **Attach**, **Paste** (the clipboard, Chrome and Edge) and
+    **Ctrl+V** anywhere on the form into the outlined row (a click on a row makes it the one), and the **GPS row
+    drawn by itself**, opening from the row and from a **View map** button on the saved message, with **Redraw**
+    for corrected times (`force`). `misDocsRows`, `misDocsPick`, `misDocsPasteEvent`, `misDocsPasteButton`,
+    `misDocOpen`, `misDocRemove`, `misDocRedraw`, `misDocsMessageButton` in `eee_mis.js`; `.mis-doc-*` and
+    `.mis-docview*` in `index.html`.
+  - **An entry made at close carries the trip's date** (the user, the same morning: DEL-GUR-5126-S7NB "no result
+    in document but visible in document history why?"). The Documents tab's list filters by **document date** and
+    the History tab by status; an entry filed from the close form had no date at all, so any date in those boxes
+    hid it however it was searched for. `entry_for` now sets the trip's date on a new entry and on an old one
+    that has none. Found on the same trip: its cab's tracker had **no trail** for 17 Dec, so no map could be
+    drawn and Sanjay attached a screenshot by hand -- which is the right fallback, and the row now says so.
+  - **A broken picture is a 400, never a 500**: Pillow raises `SyntaxError` on a PNG with a bad checksum, which
+    neither upload path caught (both now catch everything Pillow throws).
   - **My readings, not confirmed:** the section shows on Edit as well as Close so a forgotten slip can be added
-    later; a document is never removed from the close form (the Documents tab does that); the map is drawn for
+    later; the map is drawn for
     the trip's own times as typed, so a mistyped drop time gives a wrong map until the trip is corrected and
     the map redrawn by hand (`force`); Dalmia, Decathlon and the rest carry no documents until the invoice
     side says otherwise.

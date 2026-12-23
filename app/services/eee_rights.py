@@ -274,8 +274,9 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     # and he has Edit on MIS Trips and usually nothing on the Documents tab -- so filing one here is Edit on
     # the trip, not a Documents right (my reading). Reading what is already filed is See; the GPS map asks
     # the tracker and writes the document, so it is Edit.
-    ("GET", rf"/mis/{_ID}/documents", ("mis.trips",), SEE),
+    ("GET", rf"/mis/{_ID}/documents(/{_ID})?", ("mis.trips",), SEE),
     ("POST", rf"/mis/{_ID}/documents", ("mis.trips",), EDIT),
+    ("DELETE", rf"/mis/{_ID}/documents/{_ID}", ("mis.trips",), EDIT),
     ("POST", rf"/mis/{_ID}/gps-map", ("mis.trips",), EDIT),
     ("POST", r"/mis/pipeline", ("mis.trips",), EDIT),
     ("POST", r"/mis/(copy|upload-mmt|upload-mongodb|upload-uber)", ("mis.trips",), ADD),

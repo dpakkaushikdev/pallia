@@ -1539,8 +1539,28 @@
     .mis-doc-new {color:var(--accent);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     .mis-doc-pick {margin:0;display:inline-flex;align-items:center;}
     .mis-doc-auto {flex:none;font-size:12.5px;color:var(--muted);padding:0 6px;}   /* sits where the button would */
+    /* What is on file and what is picked, as chips; the row Ctrl+V pastes into is outlined (23 Dec 2026). */
+    .mis-doc-row {align-items:flex-start;}
+    .mis-doc-row.target {outline:2px solid var(--accent);outline-offset:-2px;}
+    .mis-doc-body {flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
+    .mis-doc-file {display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:3px 6px;border:1px solid var(--border);border-radius:8px;background:var(--panel);font-size:12px;}
+    .mis-doc-file.new {border-color:var(--accent);background:var(--accent-soft, #eef2ff);}
+    .mis-doc-open {border:0;background:none;padding:0;font:inherit;color:var(--accent);cursor:pointer;text-decoration:underline;white-space:nowrap;}
+    .mis-doc-nm2 {white-space:nowrap;}
+    .mis-doc-x {border:0;background:none;padding:0 3px;font:inherit;font-size:16px;line-height:1;color:var(--muted);cursor:pointer;}
+    .mis-doc-x:hover {color:var(--err);}
+    .mis-doc-thumb {width:40px;height:40px;object-fit:cover;border-radius:5px;background:var(--panel-2);}
+    .mis-doc-pdf {font-size:10px;font-weight:700;padding:2px 5px;border-radius:4px;background:var(--panel-2);}
+    .mis-doc-acts {display:inline-flex;gap:6px;flex:none;align-items:center;}
+    .mis-docview .modal {max-width:min(96vw, 1100px);width:min(96vw, 1100px);}
+    .mis-docview .dm-head {display:flex;justify-content:space-between;align-items:center;gap:10px;}
+    .mis-docview-acts {display:flex;gap:6px;}
+    .mis-docview-body {text-align:center;margin-top:10px;}
+    .mis-docview-body img {max-width:100%;max-height:72vh;border-radius:8px;}
+    .mis-docview-body iframe {width:100%;height:72vh;border:0;border-radius:8px;}
     body.m-on .mis-doc-row {flex-wrap:wrap;}
     body.m-on .mis-doc-nm {min-width:0;flex:1 0 100%;}
+    body.m-on .mis-doc-acts {flex:1 0 100%;}
     .mis-later summary {cursor:pointer;font-size:13px;font-weight:600;color:var(--accent);padding:4px 0;}
     .mis-later fieldset:first-of-type {border-top:0;}
     .mis-foot {display:flex;gap:14px;align-items:center;flex-wrap:wrap;min-height:26px;margin-top:10px;font-size:13px;}

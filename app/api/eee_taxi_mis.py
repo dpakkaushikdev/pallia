@@ -9,6 +9,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
+from urllib.parse import quote as url_quote
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
@@ -600,7 +601,36 @@ def trip_documents(trip_id: str, _: User = Depends(_eee_user), db: Session = Dep
     _, trip = _trip_or_404(db, trip_id)
     offer = eee_taxi_trip_docs.offer(trip)
     offer["filed"] = eee_taxi_trip_docs.filed(db, offer["profile"], trip.route_no)
+    offer["files"] = eee_taxi_trip_docs.files_filed(db, offer["profile"], trip.route_no)
     return offer
+
+
+@router.get("/{trip_id}/documents/{file_id}")
+def trip_document(trip_id: str, file_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    """One filed document, inline, for the close form's preview (23 Dec 2026). The same file as the Documents tab
+    serves; this door needs See on MIS Trips, which the dispatcher has, not a Documents right."""
+    from app.services.eee_taxi_files import document_bytes
+    _, trip = _trip_or_404(db, trip_id)
+    file = eee_taxi_trip_docs.file_of(db, eee_taxi_trip_docs.profile_of(trip), trip.route_no, file_id)
+    if file is None:
+        raise HTTPException(404, "No such document on this trip.")
+    return Response(document_bytes(file), media_type=file.content_type, headers={
+        "Content-Disposition": f"inline; filename*=UTF-8''{url_quote(file.filename, safe='')}",
+        "Cache-Control": "private, max-age=86400, immutable", "X-Content-Type-Options": "nosniff"})
+
+
+@router.delete("/{trip_id}/documents/{file_id}")
+def remove_trip_document(trip_id: str, file_id: str, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    """Take one filed document off the trip's route, as the Documents tab's Remove does."""
+    _, trip = _trip_or_404(db, trip_id)
+    profile = eee_taxi_trip_docs.profile_of(trip)
+    entry = eee_taxi_trip_docs.entry_of(db, profile, trip.route_no)
+    file = eee_taxi_trip_docs.file_of(db, profile, trip.route_no, file_id)
+    if entry is None or file is None:
+        raise HTTPException(404, "No such document on this trip.")
+    eee_taxi_trip_docs.remove_file(db, entry, file, user.email)
+    return {"removed": file_id, "filed": eee_taxi_trip_docs.filed(db, profile, trip.route_no),
+            "files": eee_taxi_trip_docs.files_filed(db, profile, trip.route_no)}
 
 
 @router.post("/{trip_id}/documents")
@@ -625,13 +655,14 @@ def add_trip_document(trip_id: str, category: str = Form(...), file: UploadFile 
     if not name.lower().endswith(suffix):
         name += suffix
     try:
-        entry = eee_taxi_trip_docs.entry_for(db, profile, trip.route_no, user.email)
+        entry = eee_taxi_trip_docs.entry_for(db, profile, trip.route_no, user.email, eee_taxi_trip_docs.trip_day(trip))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     added = eee_taxi_trip_docs.put_file(db, entry, category, data, name, content_type, user.email)
     db.commit()
     return {"added": added, "route_no": entry.route_no,
-            "filed": eee_taxi_trip_docs.filed(db, profile, trip.route_no)}
+            "filed": eee_taxi_trip_docs.filed(db, profile, trip.route_no),
+            "files": eee_taxi_trip_docs.files_filed(db, profile, trip.route_no)}
 
 
 def _document_kind(data: bytes) -> tuple[str, str]:
@@ -646,7 +677,7 @@ def _document_kind(data: bytes) -> tuple[str, str]:
         except Exception as exc:
             raise HTTPException(400, "This PDF cannot be read.") from exc
         return DOC_TYPES[b"%PDF-"]
-    from PIL import Image, UnidentifiedImageError
+    from PIL import Image
     try:
         with Image.open(io.BytesIO(data)) as picture:
             kinds = {"PNG": ("image/png", ".png"), "JPEG": ("image/jpeg", ".jpg"), "WEBP": ("image/webp", ".webp")}
@@ -654,9 +685,9 @@ def _document_kind(data: bytes) -> tuple[str, str]:
             picture.verify()
             if found:
                 return found
-    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+    except Exception:   # noqa: BLE001 - a picture Pillow cannot read (it raises SyntaxError on a broken PNG) is a 400, never a 500
         pass
-    raise HTTPException(400, "Attach a PDF, PNG, JPG or WebP.")
+    raise HTTPException(400, "Attach a PDF, PNG, JPG or WebP that opens.")
 
 
 @router.post("/{trip_id}/gps-map")

@@ -281,6 +281,22 @@ def test_a_file_that_is_neither_a_pdf_nor_a_picture_is_refused(client, headers, 
     out = client.post(f"{ENDPOINT}/{trip_id}/documents", headers=headers, data={"category": "ds"},
                       files={"file": ("x.txt", b"just words", "text/plain")})
     assert out.status_code == 400
+    # A PNG that is broken inside (Pillow raises SyntaxError on it) is a 400 too, never a 500 (23 Dec 2026).
+    broken = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x0dIHDR" + b"\x00\x00\x00\x02\x00\x00\x00\x02\x08\x06\x00\x00\x00" + b"\x72\xb6\x0d\x24" \
+        + b"\x00\x00\x00\x1cIDAT" + b"x" * 28 + b"\x00\x00\x00\x00" + b"\x00\x00\x00\x00IEND\xaeB`\x82"
+    out = client.post(f"{ENDPOINT}/{trip_id}/documents", headers=headers, data={"category": "ds"},
+                      files={"file": ("shot.png", broken, "image/png")})
+    assert out.status_code == 400 and "opens" in out.json()["detail"]
+    # And a sound one, as a pasted screenshot arrives, is filed.
+    import io as _io
+
+    from PIL import Image
+    buf = _io.BytesIO()
+    Image.new("RGB", (64, 40), "orange").save(buf, format="PNG")
+    out = client.post(f"{ENDPOINT}/{trip_id}/documents", headers=headers, data={"category": "toll_mcd"},
+                      files={"file": ("Toll / MCD 2026-12-23T10-00-00.png", buf.getvalue(), "image/png")})
+    assert out.status_code == 200, out.text
+    assert out.json()["files"]["toll_mcd"][0]["content_type"] in ("image/jpeg", "image/png")
 
 
 def test_the_map_endpoint_says_why_when_it_cannot_draw_one(client, headers, papers, monkeypatch):
@@ -296,6 +312,40 @@ def test_the_map_endpoint_draws_and_files_it(client, headers, papers, monkeypatc
     out = client.post(f"{ENDPOINT}/{trip_id}/gps-map", headers=headers)
     assert out.status_code == 200 and out.json()["drawn"] is True
     assert client.get(f"{ENDPOINT}/{trip_id}/documents", headers=headers).json()["filed"] == {"gps": 1}
+
+
+def test_an_entry_made_at_close_carries_the_trips_date_so_the_documents_tab_can_find_it(client, headers, papers):
+    """The user, 23 Dec 2026: DEL-GUR-5126-S7NB found in History but not under Documents. That list filters by
+    document date, and an entry made at close had none."""
+    from datetime import date as _date
+    trip_id = _make(client, headers, route_no="EY-7733", date="2026-12-17")
+    client.post(f"{ENDPOINT}/{trip_id}/documents", headers=headers, data={"category": "ds"},
+                files={"file": ("a.pdf", _pdf(), "application/pdf")})
+    with SessionLocal() as db:
+        entry = db.query(EeeTaxiDocumentEntry).filter_by(client_profile="ey", route_no="EY-7733").one()
+        assert entry.document_date == _date(2026, 12, 17)
+    # The Documents tab's own list, filtered to that day, now finds it.
+    found = client.get("/api/eee-taxi/documents?document_date_from=2026-12-17&document_date_to=2026-12-17&search=EY-7733",
+                       headers=headers).json()
+    assert [one["route_no"] for one in found["entries"]] == ["EY-7733"]
+
+
+def test_a_filed_document_opens_inline_and_can_be_removed_from_the_close_form(client, headers, papers):
+    trip_id = _make(client, headers, route_no="EY-7744")
+    client.post(f"{ENDPOINT}/{trip_id}/documents", headers=headers, data={"category": "parking"},
+                files={"file": ("slip.pdf", _pdf(), "application/pdf")})
+    client.post(f"{ENDPOINT}/{trip_id}/documents", headers=headers, data={"category": "parking"},
+                files={"file": ("slip2.pdf", _pdf() + b"\n%second", "application/pdf")})
+    state = client.get(f"{ENDPOINT}/{trip_id}/documents", headers=headers).json()
+    assert state["filed"] == {"parking": 2} and [f["filename"] for f in state["files"]["parking"]] == ["slip.pdf", "slip2.pdf"]
+    first = state["files"]["parking"][0]["id"]
+    opened = client.get(f"{ENDPOINT}/{trip_id}/documents/{first}", headers=headers)
+    assert opened.status_code == 200 and opened.headers["content-type"] == "application/pdf"
+    assert opened.headers["content-disposition"].startswith("inline;") and opened.content.startswith(b"%PDF")
+    gone = client.delete(f"{ENDPOINT}/{trip_id}/documents/{first}", headers=headers)
+    assert gone.status_code == 200 and gone.json()["filed"] == {"parking": 1}
+    assert client.get(f"{ENDPOINT}/{trip_id}/documents/{first}", headers=headers).status_code == 404
+    assert client.get(f"{ENDPOINT}/{trip_id}/documents/nosuchfile", headers=headers).status_code == 404
 
 
 def test_a_trip_that_is_gone_is_a_404(client, headers):

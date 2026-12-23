@@ -65,18 +65,35 @@ def offer(trip) -> dict:
 
 # ---- the entry and its files ----
 
-def entry_for(db, profile: str, route_no: str, who: str) -> EeeTaxiDocumentEntry:
-    """The Documents entry for this route, made if it is not there yet. Not committed."""
+def entry_for(db, profile: str, route_no: str, who: str, document_date=None) -> EeeTaxiDocumentEntry:
+    """The Documents entry for this route, made if it is not there yet. Not committed.
+
+    ``document_date`` is the trip's date: the Documents tab filters its list by it, so an entry made here
+    without one was invisible there however it was searched for, while the History tab (no date filter)
+    showed it (the user, 23 Dec 2026, on DEL-GUR-5126-S7NB). An entry that already has a date keeps it;
+    one that has none takes the trip's.
+    """
     route = " ".join((route_no or "").split()).upper()
     if not route:
         raise ValueError("This trip has no DS no/Route No, so its documents have nothing to hang on.")
     entry = db.scalar(select(EeeTaxiDocumentEntry).where(
         EeeTaxiDocumentEntry.client_profile == profile, EeeTaxiDocumentEntry.route_no == route))
     if entry is None:
-        entry = EeeTaxiDocumentEntry(client_profile=profile, route_no=route, created_by=who)
+        entry = EeeTaxiDocumentEntry(client_profile=profile, route_no=route, created_by=who, document_date=document_date)
         db.add(entry)
         db.flush()
+    elif entry.document_date is None and document_date is not None:
+        entry.document_date = document_date
     return entry
+
+
+def trip_day(trip):
+    """The trip's date as a date, or None when it cannot be read."""
+    from datetime import date
+    try:
+        return date.fromisoformat(str(trip.date or "").strip()[:10])
+    except ValueError:
+        return None
 
 
 def put_file(db, entry, category: str, data: bytes, filename: str, content_type: str, who: str) -> bool:
@@ -117,19 +134,57 @@ def has(entry, category: str) -> bool:
     return any(f.category == category for f in entry.files)
 
 
-def filed(db, profile: str, route_no: str) -> dict:
-    """{category: how many files} already on this route, for the form to show. Reads no file."""
+def entry_of(db, profile: str, route_no: str) -> EeeTaxiDocumentEntry | None:
     route = " ".join((route_no or "").split()).upper()
     if not route or not profile:
-        return {}
-    entry = db.scalar(select(EeeTaxiDocumentEntry).where(
+        return None
+    return db.scalar(select(EeeTaxiDocumentEntry).where(
         EeeTaxiDocumentEntry.client_profile == profile, EeeTaxiDocumentEntry.route_no == route))
+
+
+def filed(db, profile: str, route_no: str) -> dict:
+    """{category: how many files} already on this route, for the form to show. Reads no file."""
+    entry = entry_of(db, profile, route_no)
     if entry is None:
         return {}
     out = {}
     for file in entry.files:
         out[file.category] = out.get(file.category, 0) + 1
     return out
+
+
+def files_filed(db, profile: str, route_no: str) -> dict:
+    """{category: [{id, filename, content_type, size}]}: what the form lists, opens and removes. Reads no file."""
+    entry = entry_of(db, profile, route_no)
+    if entry is None:
+        return {}
+    out: dict[str, list] = {}
+    for file in entry.files:
+        out.setdefault(file.category, []).append({"id": file.id, "filename": file.filename,
+                                                  "content_type": file.content_type, "size": file.size})
+    return out
+
+
+def file_of(db, profile: str, route_no: str, file_id: str) -> EeeTaxiDocumentFile | None:
+    """One of the route's files, by id, or None when it is not this route's."""
+    entry = entry_of(db, profile, route_no)
+    if entry is None:
+        return None
+    return next((file for file in entry.files if file.id == file_id), None)
+
+
+def remove_file(db, entry, file, who: str) -> None:
+    """Take one file off the entry, as the Documents tab's Remove does; the stored copy goes with it."""
+    from app.services import file_store
+    from app.services.eee_taxi_files import document_keys
+    keys = document_keys([file])
+    entry.files.remove(file)
+    entry.updated_at = utcnow()
+    db.add(EeeTaxiDocumentAudit(entry_id=entry.id, client_profile=entry.client_profile, route_no=entry.route_no,
+                                action="file_removed", actor=who,
+                                details={"category": file.category, "filename": file.filename, "from": "trip close"}))
+    db.commit()
+    file_store.delete(keys)
 
 
 # ---- the map ----
@@ -158,7 +213,7 @@ def draw_map(db, trip, who: str, force: bool = False) -> dict:
     if not intellicar.is_configured():
         raise MapNotDrawn("The tracker is not set up, so no map can be drawn.")
 
-    entry = entry_for(db, profile, trip.route_no, who)
+    entry = entry_for(db, profile, trip.route_no, who, trip_day(trip))
     if has(entry, "gps") and not force:
         return {"drawn": False, "already": True, "route_no": entry.route_no}
 
