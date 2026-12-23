@@ -645,7 +645,9 @@ harmless: an HTTP call holds no backend.
 **How to see it again:** `pg_stat_activity` on live -- `state = 'idle in transaction'` with
 `application_name = 'Supavisor'` and `now() - xact_start` in minutes is the signature; `max_connections` is
 60 and `idle_in_transaction_session_timeout` is 0, so nothing on the server side ever cleans such a session
-up (setting it to a couple of minutes on the role would be the belt and braces, not done).
+up. **The user declined a server-side `idle_in_transaction_session_timeout` on the role (23 Dec 2026: "the code
+fixes are enough")**, so do not propose it again; if a login ever slows to seconds again, `pg_stat_activity`
+is the first thing to read, and the two tests in `tests/test_api_usage_logging.py` are the rule.
 
 ## Code standards, enforced since the review of 18 Dec 2026
 
