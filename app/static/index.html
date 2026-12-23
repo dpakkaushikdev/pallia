@@ -650,6 +650,7 @@
     .pg-filters .pg-search, .pg-filters .pg-chips .mis-chip {
       height:34px; box-sizing:border-box; align-self:center;
     }
+    .pg-filters .pg-pick input[type="date"] {height:34px;box-sizing:border-box;width:150px;font-size:12.5px;}
     .pg-filters > :is(select, input), .pg-filters .pg-pick select {
       padding:0 8px; border:1px solid var(--input-border); border-radius:8px; background:var(--panel);
       font:inherit; font-size:12.5px; color:var(--text);
@@ -792,7 +793,8 @@
     .mis-dates .btn {height:38px;width:38px;padding:0;font-size:18px;line-height:1;}
     .mis-range {font-size:15px;font-weight:600;min-width:150px;}
     #misGet {height:38px;padding:0 16px;font-size:13.5px;white-space:nowrap;}
-    #misGet:not(.secondary) {box-shadow:0 0 0 4px var(--accent-glow);}
+    /* Every Get data button lights the same way when a box holds something the page does not show yet. */
+    .btn.get-data:not(.secondary) {box-shadow:0 0 0 4px var(--accent-glow);}
     .mis-chip {border:1px solid var(--border);background:var(--panel);color:var(--muted);border-radius:999px;padding:6px 12px;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;transition:color .12s,border-color .12s,background .12s;}
     .mis-chip:hover {color:var(--accent);border-color:var(--accent);background:var(--accent-soft);}
     /* A chip that is on -- a period, a client, a kind -- looks the same on every page (21 Dec 2026). */
@@ -1205,6 +1207,9 @@
     #pane-eee-rates:not(.mst-plain) > .page-hd, #pane-eee-rates:not(.mst-rates) > .seg {display:none;}
     #pane-eee-rates > .seg .seg-btn:is([data-mst="clients"], [data-mst="cc"], [data-mst="vehicles"], [data-mst="drivers"], [data-mst="attendance"]) {display:none;}
     #dcPane .hr-tools #dcSearch {width:320px;max-width:100%;}
+    #dcPane .hr-tools label.dc-date {display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--muted);white-space:nowrap;}
+    #dcPane .hr-tools label.dc-date input[type="date"] {width:150px;height:38px;box-sizing:border-box;}
+    #dcPane .hr-tools #dcGet {height:38px;white-space:nowrap;}
     #dcPane .ed-list-toolbar {margin:0 0 10px;}
     #dcPane .dc-table th, #dcPane .dc-table td {padding-left:9px;padding-right:9px;font-size:13px;}
     #dcPane .dc-remarks {min-width:160px;max-width:300px;overflow-wrap:anywhere;}
@@ -1882,8 +1887,9 @@
       <section class="mis-dash" aria-labelledby="misDashTitle">
         <div class="mis-dash-head">
           <div><span class="mis-eyebrow">Dashboard</span><h2 id="misDashTitle"></h2></div>
-          <label class="mis-pick">Year<select id="misDashYear" onchange="misSetDash()"><option value="">All years</option></select></label>
-          <label class="mis-pick">Month<select id="misDashMonth" onchange="misSetDash()"><option value="">All months</option></select></label>
+          <label class="mis-pick">Year<select id="misDashYear" onchange="misDashShow()"><option value="">All years</option></select></label>
+          <label class="mis-pick">Month<select id="misDashMonth" onchange="misDashShow()"><option value="">All months</option></select></label>
+          <button type="button" class="btn secondary sm get-data" id="misDashGet" onclick="misDashGet()">Get data</button>
         </div>
         <div class="mis-cards mis-nine" id="misCards" role="status"></div>
       </section>
@@ -1901,7 +1907,7 @@
             <input type="date" id="misTo" onchange="misShowDates()" aria-label="Trip date to">
             <button class="btn secondary" onclick="misStep(1)" aria-label="Later dates">&#8250;</button>
           </div>
-          <button class="btn secondary" id="misGet" onclick="misApplyDates()">Get data</button>
+          <button class="btn secondary get-data" id="misGet" onclick="misGetData()">Get data</button>
           <span class="mis-range" id="misRange"></span>
           <span class="mis-presets" id="misPresets">
           <button type="button" class="mis-chip" data-key="yesterday" onclick="misPreset('yesterday')">Yesterday</button>
@@ -1930,7 +1936,7 @@
       </div>
       <div id="misMsg" class="hidden" aria-live="polite"></div>
       <div class="mis-bar">
-        <input type="search" id="misSearch" class="mis-search" maxlength="120" placeholder="Search guest, driver, cab, route or place  ( / )" oninput="misOnSearch()" aria-label="Search trips">
+        <input type="search" id="misSearch" class="mis-search" maxlength="120" placeholder="Search guest, driver, cab, route or place, then press Enter or Get data  ( / )" oninput="misOnSearch()" aria-label="Search trips">
         <button type="button" class="btn secondary sm" id="misClearFilters" hidden onclick="hrFilterClear('mis')">Clear filters</button>
         <span class="mis-spacer"></span>
         <button class="btn secondary sm" id="misSummaryBtn" onclick="misToggleSummary()">Summary</button>
@@ -2094,8 +2100,9 @@
         <div id="chMessage" role="alert"></div>
         <div class="pg-stats" id="chCards"></div>
         <div class="pg-filters">
-          <label class="pg-pick">Year<select id="chYear" onchange="chFilter()" aria-label="Year of the offence"><option value="">All years</option></select></label>
-          <label class="pg-pick">Month<select id="chMonth" onchange="chFilter()" aria-label="Month of the offence"></select></label>
+          <label class="pg-pick">From<input type="date" id="chFrom" onchange="chShowDates()" aria-label="Challans with an offence from this date" /></label>
+          <label class="pg-pick">to<input type="date" id="chTo" onchange="chShowDates()" aria-label="Challans with an offence up to this date" /></label>
+          <button type="button" class="btn secondary sm get-data" id="chGet" onclick="chGetData()">Get data</button>
           <input type="search" class="pg-search" id="chSearch" placeholder="Search challan, vehicle, driver or offence" oninput="chFilter()" aria-label="Search challan, vehicle, driver or offence" />
           <button class="mis-chip" id="chClear" onclick="hrFilterClear('ch')" hidden>Clear filters</button>
           <span class="pg-count" id="chCount"></span>
@@ -2280,7 +2287,8 @@
         <div class="pg-head">
           <div class="pg-title"><h1>Branch expenses</h1><span class="pg-sub" id="bxSub">Cash a branch spent, cleared by Accounts</span></div>
           <div class="pg-acts">
-            <label class="dy-day">Month<input type="month" id="bxMonth" onchange="bxLoad()" /></label>
+            <label class="dy-day">Month<input type="month" id="bxMonth" onchange="bxMonthChanged()" /></label>
+            <button type="button" class="btn secondary get-data" id="bxGet" onclick="bxGetData()">Get data</button>
             <button type="button" class="btn" id="bxAddBtn" onclick="bxOpen()">Add expense</button>
             <button type="button" class="pg-ic" onclick="pgHelp('bxHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
             <div class="pg-menu" id="bxMenu">
@@ -2754,8 +2762,12 @@
           <div id="dcMessage" role="alert"></div>
         </div>
         <div class="hr-tools">
-          <select id="dcYear" onchange="dcFilter()" aria-label="Year of the entry"><option value="">All years</option></select>
-          <select id="dcMonth" onchange="dcFilter()" aria-label="Month of the entry"></select>
+          <label class="dc-date">From<input type="date" id="dcFrom" onchange="dcShowDates()" aria-label="Entries from this date" /></label>
+          <label class="dc-date">to<input type="date" id="dcTo" onchange="dcShowDates()" aria-label="Entries up to this date" /></label>
+          <button class="btn secondary get-data" id="dcGet" onclick="dcGetData()">Get data</button>
+          <!-- The phone picks its period as a year and a month (its chips and filter sheet); the boxes are kept
+               here, out of sight, and dcExportDates puts their period into the From and To dates. -->
+          <span hidden><select id="dcYear" onchange="dcPeriodChanged()" aria-label="Year of the entry"></select><select id="dcMonth" onchange="dcPeriodChanged()" aria-label="Month of the entry"></select></span>
           <input type="search" id="dcSearch" placeholder="Search driver, what for, remarks or who entered" oninput="dcFilter()" aria-label="Search driver, what for, remarks or who entered" />
           <button class="mis-chip" id="dcClear" onclick="hrFilterClear('dc')" hidden>Clear filters</button>
           <span class="meta">Use the arrow beside a column heading to filter or sort, as in Excel. With no sort, the newest come first.</span>

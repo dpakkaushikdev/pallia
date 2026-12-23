@@ -877,6 +877,55 @@ The second half of his answer, "A spares inventory too". **A part goes out again
 - Checked with Playwright at 1400px and 390px: the count makes Rs 8,100 of stock, a bill with its copy takes brake pads to 8 sets at Rs 950 average, two issued to JC-2026-0006 cost Rs 1,900 and show on the card, the movements read back count, bill and issue, the phone shows cards with no sideways scroll, no console error.
 - **My readings, not confirmed:** the fourteen seeded items and their kinds; no returns and no write-off (a part issued is a part used, as for the kit); a part is not charged to a driver here (that is still a Maintenance Debit entry by hand); one stock for the company, not one a branch; nothing warns when a part is nearly out beyond the Running low card; **nothing is on live yet** -- the opening count is the user's to enter when the workshop counts the shelf.
 
+## Get data: nothing is read from the server until it is pressed (17 and 23 Dec 2026)
+
+The user, 17 Dec 2026: "each filter should have a get data button unless get data is pressed app should [not]
+start filtering, it will help us control unwanted egress or computation"; and 23 Dec 2026, on finding it half
+applied: "i click one client and it start filtering ... as soon as i will change the date it will start looking
+for data no matter i have changed the end date or not ... i dont want waste computation, want to keep the expense
+low". **The rule, now everywhere:** a control that costs a server request waits for Get data (or Enter); a control
+that only narrows rows already in the browser applies at once, because a button there would send the same request
+again. A chip, an arrow or a click on a summary row is itself the deliberate press and asks at once, with everything
+else chosen. Every Get data button wears `.get-data` and lights the same way (`.btn.get-data:not(.secondary)`).
+Guard: `test_nothing_is_read_from_the_server_until_get_data_is_pressed` in `tests/test_pg_standard.py`.
+
+- **The MIS** (`eee_mis.js`): the Client ticks, the Excel-like column filters, the sort, the search box and the
+  dates all only light Get data; one press sends them together. What the table, the summary, the column-values
+  popup and the Excel download show is **`_mis.asked`**, a snapshot taken at the press (`misAsk`, `misChosen`,
+  `misFiltersPending`, `misQuery`); the ticks and boxes are what is chosen. The filter table's `render` is
+  `misRender` (a redraw, never a fetch); `misGetData` replaced `misApplyDates`; `MIS_CLIENT_DELAY` and
+  `MIS_SEARCH_DELAY` are gone. The **dashboard's Year and Month have a Get data of their own** (`#misDashGet`,
+  `misDashShow`, `misDashGet`). A tab, a page or the page size still fetches at once: each is a deliberate press.
+  Measured before: ticking three clients was three requests, each a query of 54,000 trips plus the summary.
+- **Branch expenses**: the Month box lights `#bxGet` (`bxMonthChanged`, `bxGetData`); the branch box and the
+  search narrow the month in the browser and stay instant.
+- **Challans and Driver Debit Credit (every section: Maintenance Debit, Uniform & Kit's Debit, Cash Pending)
+  load the dates asked for, not the table whole.** Measured on live, 23 Dec 2026: the whole register was
+  **554 KB** an open and the whole entries list **826 KB**, growing every month, with no images in either (the
+  proofs are deferred and fetched one at a time). They now open on **the month so far**, with From, To and Get
+  data for any other dates, and the search and column filters work on what is in. `GET /challans` and
+  `GET /driver-entries` take `date_from` / `date_to` (both days included, 400 when To is before From; with no
+  dates everything, as before, so the tests stand). **A challan with no offence date rides along whatever the
+  dates**: it is one to fix. **Not server pagination, on purpose**: that would send every filter, sort, search
+  and card total back to the server, one query a click; a date bound keeps them free in the browser and caps the
+  download (about 100 entries and 60 KB a month).
+  **The position figures still read every open entry** (the user's go on 23 Dec 2026): `GET /driver-entries`
+  answers `open_rows`, the entries outside the dates that are still open or Recoverable (never settled ones, nor
+  a month paid before the web app), and the page keeps them apart in `_dc.openRows`: **Outstanding by driver**,
+  **Cash pending now**, **Till the 6th**, **Not debited yet** and **Recoverable** add them in, with
+  " · N from other dates" on the card (`dcOpenShown`, `dcOutsideNote`); the list, Entries, Debits, Credits and
+  Debited are the dates alone. **The phone's period chips drive the same dates** (`dcYears`, `dcExportDates`,
+  `dcPeriodChanged`, the hidden `#dcYear` / `#dcMonth`, exactly as Cash Collection's `cx*` do), so a chip is one
+  request with `date_from` and `date_to`.
+- Checked with Playwright at 1400px and 390px against a throwaway database: two client ticks, a search and a
+  dashboard month cost 0 requests and light both buttons, Get data costs one and shows the two clients' trips;
+  Challans open on the month so far with the undated one, a changed From fetches nothing, Get data brings the old
+  one; Debit Credit lists the month with the old open entry standing apart; the phone's Last month chip is one
+  request with dates; Branch expenses' month lights and loads on the press; no sideways scroll, no console error.
+- **My readings, not confirmed:** the month so far as the opening period of Challans and Debit Credit (challans of
+  December arrive in January, so a January open shows few until Last month is asked for); a challan with no date
+  always listed; the sort waiting for Get data like a filter; Clear filters also waiting for the press.
+
 ## The client's ZIP names each PDF by the DS number alone (23 Dec 2026)
 
 The user, on the Invoice Generation page: the "Invoices with documents ZIP" named each PDF

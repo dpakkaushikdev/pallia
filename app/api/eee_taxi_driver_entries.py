@@ -1,5 +1,5 @@
 """EEE-Taxi -> Operations -> Driver Debit Credit: penalties, advances and credits against a driver."""
-from datetime import date
+from datetime import date, datetime, timedelta
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -15,8 +15,8 @@ from app.services import eee_taxi_salary_months as salary_months
 from app.services import eee_taxi_cash_pending as cash_pending
 from app.services import file_store
 from app.services.auth import require_admin, require_permission
-from app.services.eee_taxi_driver_entries import (CASH, OWN_SECTIONS, SECTIONS, EntryIn, now_ist, TypeIn, all_types, apply, drivers_by_id, lookups,
-                                                  row_response, save_type, status_of, type_response, why_closed)
+from app.services.eee_taxi_driver_entries import (CASH, OWN_SECTIONS, SECTIONS, SETTLED, TO_RECOVER, EntryIn, now_ist, TypeIn, all_types, apply,
+                                                  drivers_by_id, lookups, row_response, save_type, status_of, type_response, why_closed)
 from app.services.eee_taxi_driver_sync import sync_if_stale
 from app.services.eee_taxi_notifications import notify
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
@@ -110,17 +110,37 @@ def cash_by_day(date_from: date, date_to: date, client: str = "", _: User = Depe
 
 
 @router.get("")
-def list_entries(section: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
-    """Every entry of the page asking, the newest first (the page filters, adds up and pages them). The Cash
-    Pending page first brings the cash pending worked out from the MIS up to date."""
+def list_entries(section: str = "", date_from: date | None = None, date_to: date | None = None, _: User = Depends(_eee_user),
+                 db: Session = Depends(get_db, scope="function")):
+    """The entries of the page asking dated in the dates asked for, the newest first (the page filters, adds up and
+    pages them); with no dates, every entry. The page always sends dates (the user, 23 Dec 2026: a list that loads
+    whole is 800 KB an open and grows), so ``open_rows`` carries what stands outside them and is not yet settled --
+    open or Recoverable -- for the figures that are a position and not a period: Outstanding by driver, Cash pending
+    now, Recoverable. The Cash Pending page first brings the cash pending worked out from the MIS up to date."""
+    if date_from and date_to and date_to < date_from:
+        raise HTTPException(400, "The To date is before the From date.")
     if section == CASH:
         for month in cash_pending.open_months(now_ist().date()):
             cash_pending.sync(db, month)
     drivers = _drivers(db)
     mine = EeeTaxiDriverEntry.section == section if _section(section) else or_(
         EeeTaxiDriverEntry.section.is_(None), EeeTaxiDriverEntry.section.notin_(OWN_SECTIONS))
-    rows = db.query(EeeTaxiDriverEntry).filter(mine).order_by(EeeTaxiDriverEntry.entry_at.desc(), EeeTaxiDriverEntry.created_at.desc()).limit(MAX_ROWS).all()
-    return {"rows": [row_response(row, drivers) for row in rows], "lookups": lookups(db, drivers)}
+    newest = (EeeTaxiDriverEntry.entry_at.desc(), EeeTaxiDriverEntry.created_at.desc())
+    within, outside = [], []
+    if date_from:
+        within.append(EeeTaxiDriverEntry.entry_at >= datetime.combine(date_from, datetime.min.time()))
+        outside.append(EeeTaxiDriverEntry.entry_at < datetime.combine(date_from, datetime.min.time()))
+    if date_to:
+        within.append(EeeTaxiDriverEntry.entry_at < datetime.combine(date_to + timedelta(days=1), datetime.min.time()))
+        outside.append(EeeTaxiDriverEntry.entry_at >= datetime.combine(date_to + timedelta(days=1), datetime.min.time()))
+    rows = db.query(EeeTaxiDriverEntry).filter(mine, *within).order_by(*newest).limit(MAX_ROWS).all()
+    open_rows = []
+    if outside:
+        standing = db.query(EeeTaxiDriverEntry).filter(mine, or_(*outside), or_(
+            EeeTaxiDriverEntry.settled_in.is_(None), EeeTaxiDriverEntry.settled_as == TO_RECOVER)).order_by(*newest).limit(MAX_ROWS).all()
+        open_rows = [row for row in standing if status_of(row) != SETTLED]   # a month paid before the web app reads Debited
+    return {"rows": [row_response(row, drivers) for row in rows], "open_rows": [row_response(row, drivers) for row in open_rows],
+            "lookups": lookups(db, drivers)}
 
 
 @router.post("", status_code=201)

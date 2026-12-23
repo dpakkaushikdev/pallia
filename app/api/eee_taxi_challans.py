@@ -1,9 +1,11 @@
 """EEE-Taxi -> Challans: the register of traffic challans on our vehicles. Its own tab, open to EEE-Taxi users."""
 import json
+from datetime import date, datetime, timedelta
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.api.eee_taxi_documents import validate_file
@@ -54,10 +56,20 @@ def _save(db: Session, row: EeeTaxiChallan, data: ChallanIn, masters: Masters, u
 
 
 @router.get("")
-def list_challans(_: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
-    """Every challan, the last changed first (the page filters, adds up and pages them)."""
+def list_challans(date_from: date | None = None, date_to: date | None = None, _: User = Depends(_hr_user),
+                  db: Session = Depends(get_db, scope="function")):
+    """The challans whose offence date is in the dates asked for, the last changed first (the page filters, adds up
+    and pages them). A challan with no offence date rides along whatever the dates: it is one to fix. With no
+    dates, every challan (the page always sends them: the register grows, and a byte read is egress)."""
+    if date_from and date_to and date_to < date_from:
+        raise HTTPException(400, "The To date is before the From date.")
     masters = _masters(db)
-    rows = db.query(EeeTaxiChallan).order_by(EeeTaxiChallan.updated_at.desc(), EeeTaxiChallan.created_at.desc()).limit(MAX_ROWS).all()
+    query = db.query(EeeTaxiChallan)
+    if date_from:
+        query = query.filter(or_(EeeTaxiChallan.offence_at.is_(None), EeeTaxiChallan.offence_at >= datetime.combine(date_from, datetime.min.time())))
+    if date_to:
+        query = query.filter(or_(EeeTaxiChallan.offence_at.is_(None), EeeTaxiChallan.offence_at < datetime.combine(date_to + timedelta(days=1), datetime.min.time())))
+    rows = query.order_by(EeeTaxiChallan.updated_at.desc(), EeeTaxiChallan.created_at.desc()).limit(MAX_ROWS).all()
     return {"rows": [row_response(row, masters) for row in rows], "lookups": lookups(db, masters)}
 
 

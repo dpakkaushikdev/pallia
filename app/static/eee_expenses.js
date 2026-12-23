@@ -29,6 +29,14 @@ function bxInit() {
   $("#bxTypesBtn").classList.toggle("hidden", !isAdmin());
   bxLoad();
 }
+// A changed Month only lights Get data; nothing is read until it is pressed (the user, 23 Dec 2026). The branch
+// box and the search narrow the month already loaded, in the browser, so they apply at once.
+function bxMonthChanged() {
+  const pending = !_bx.page || $("#bxMonth").value !== _bx.page.month;
+  $("#bxGet").classList.toggle("secondary", !pending);
+  $("#bxGet").title = pending ? "The month was changed. Press to get its expenses." : "Get the latest expenses of this month";
+}
+function bxGetData() { return bxLoad(); }
 async function bxLoad() {
   $("#bxPane").classList.add("mis-loading");
   try {
@@ -36,6 +44,7 @@ async function bxLoad() {
     const branch = $("#bxBranch"), kept = branch.value;
     branch.innerHTML = '<option value="">All branches</option>' + _bx.page.lookups.branches.map(b => `<option value="${bxEsc(b)}">${bxEsc(b)}</option>`).join("");
     branch.value = kept;
+    bxMonthChanged();
     bxRender();
     bxSay("");
   } catch (error) { bxSay("Could not load the expenses: " + error.message); }

@@ -21,7 +21,11 @@ const DC_ADVANCES = [DC_SALARY_ADVANCE, DC_OPERATION_ADVANCE];
 // editing: the row in the form (null for a new entry). file: the evidence chosen in the form.
 // line: the master line in the master's own form (null for a new one).
 // section: "" for Driver Debit Credit, "maintenance" for Maintenance Debit.
-const _dc = { section: "", rows: [], lookups: null, started: false, editing: null, file: null, line: null, page: 1, filters: {}, sort: null };
+// rows: the entries dated in the From and To dates last asked for (from, to). openRows: the entries outside those
+// dates still open or Recoverable, for the figures that are a position and not a period (Outstanding by driver,
+// Cash pending now, Recoverable); they are never in the list.
+const _dc = { section: "", rows: [], openRows: [], lookups: null, started: false, editing: null, file: null, line: null, page: 1, filters: {}, sort: null,
+  from: "", to: "" };
 
 const DC_COLUMNS = [
   { key: "date", name: "Date", dates: true, values: row => [row.entry_at.slice(0, 10)], text: dcDayText, order: row => row.entry_at },
@@ -79,9 +83,10 @@ function dcInit(section = "") {
   _dc.section = section;
   if (_dc.started) {
     if (!other) return;
-    // The other page's entries: start from a clean list, with no filter left from the page before.
-    _dc.rows = []; _dc.filters = {}; _dc.sort = null; _dc.page = 1;
-    $("#dcSearch").value = ""; $("#dcYear").value = ""; $("#dcMonth").value = "";
+    // The other page's entries: start from a clean list, with no filter left from the page before, on the month so far.
+    _dc.rows = []; _dc.openRows = []; _dc.filters = {}; _dc.sort = null; _dc.page = 1;
+    $("#dcSearch").value = "";
+    dcThisMonth();
     dcMode();
     if (_dc.lookups) dcRender();
     dcLoad();
@@ -94,7 +99,61 @@ function dcInit(section = "") {
   hrHead(FILTER_TABLES.dc);
   filterListen();
   dcListen();
+  // The page opens on the month so far; From, To and Get data ask for any other dates (the user, 23 Dec 2026: the
+  // list loaded whole was 826 KB an open and grows). The search and the column filters work on what is in.
+  $("#dcMonth").innerHTML = '<option value="">Whole year</option>' +
+    DC_MONTHS.map((name, i) => `<option value="${String(i + 1).padStart(2, "0")}">${name}</option>`).join("");
+  dcYears(Number(dcToday().slice(0, 4)) - 3);
+  dcThisMonth();
   dcLoad();
+}
+
+// The phone picks a period as a year and a month (its chips and its filter sheet, eee_mobile.js); the hidden year
+// and month boxes hold it, and this puts the same period in the From and To boxes, which are what the page asks for.
+function dcYears(first) {
+  const now = Number(dcToday().slice(0, 4)), picked = $("#dcYear").value;
+  const years = [];
+  for (let year = now; year >= Math.min(first || now, now); year -= 1) years.push(String(year));
+  $("#dcYear").innerHTML = years.map(year => `<option>${year}</option>`).join("") + '<option value="">Every year</option>';
+  if (picked === "" || years.includes(picked)) $("#dcYear").value = picked;
+}
+function dcThisMonth() {
+  const today = dcToday();
+  $("#dcYear").value = today.slice(0, 4);
+  $("#dcMonth").value = today.slice(5, 7);
+  dcExportDates();
+}
+function dcExportDates() {
+  const year = $("#dcYear").value, month = $("#dcMonth").value;
+  if (!year) { $("#dcFrom").value = ""; $("#dcTo").value = ""; return; }
+  const first = month ? `${year}-${month}-01` : `${year}-01-01`;
+  const last = month ? new Date(Number(year), Number(month), 0) : new Date(Number(year), 11, 31);
+  const today = dcToday();
+  $("#dcFrom").value = first;
+  $("#dcTo").value = [last.getFullYear(), String(last.getMonth() + 1).padStart(2, "0"), String(last.getDate()).padStart(2, "0")].join("-");
+  if ($("#dcTo").value > today && first <= today) $("#dcTo").value = today;
+}
+// The phone's year and month boxes: the dates follow them and the list is asked for at once (a chip is itself the
+// press). On a computer the dates are typed and Get data asks.
+function dcPeriodChanged() { dcExportDates(); return dcLoad(); }
+// Get data: the one thing that asks the server for other dates. A changed box only lights it.
+function dcGetData() {
+  const from = $("#dcFrom").value, to = $("#dcTo").value;
+  if (from && to && to < from) { dcSay("The To date is before the From date."); return; }
+  _dc.page = 1;
+  return dcLoad();
+}
+function dcDatesPending() { return $("#dcFrom").value !== _dc.from || $("#dcTo").value !== _dc.to; }
+function dcShowDates() {
+  const pending = dcDatesPending();
+  $("#dcGet").classList.toggle("secondary", !pending);
+  $("#dcGet").title = pending ? "The dates were changed. Press to get the entries of the new dates." : "Get the latest entries of these dates";
+}
+function dcPeriodText() {
+  const from = _dc.from, to = _dc.to;
+  if (!from && !to) return "Every date";
+  if (from && to) return from === to ? dcDayText(from) : `${dcDayText(from)} to ${dcDayText(to)}`;
+  return from ? `${dcDayText(from)} onward` : `up to ${dcDayText(to)}`;
 }
 
 function dcSay(text, ok = false) {
@@ -113,15 +172,25 @@ function dcToday() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
+// The entries dated in the From and To boxes, and apart from them what is still open or Recoverable outside those dates.
 async function dcLoad() {
   $("#dcPane").classList.add("mis-loading");
   $("#dcLoaderText").textContent = dcWords().loading;
-  const section = _dc.section;
+  const section = _dc.section, from = $("#dcFrom").value, to = $("#dcTo").value;
+  const params = new URLSearchParams();
+  if (section) params.set("section", section);
+  if (from) params.set("date_from", from);
+  if (to) params.set("date_to", to);
   try {
-    const body = await api(dcApi());
-    if (section !== _dc.section) return;   // the other page was opened meanwhile: its own load fills the list
+    const body = await api(`${DC_API}?${params}`);
+    // The other page was opened, or other dates picked, meanwhile: that load fills the list.
+    if (section !== _dc.section || from !== $("#dcFrom").value || to !== $("#dcTo").value) return;
     _dc.rows = body.rows;
+    _dc.openRows = body.open_rows || [];
     _dc.lookups = body.lookups;
+    _dc.from = from;
+    _dc.to = to;
+    dcShowDates();
     dcFillLists();
     dcRender();
     dcSay("");
@@ -136,24 +205,16 @@ function dcDriverText(driver) { return `${driver.name} (${driver.id})`; }
 function dcFillLists() {
   driverPick($("#dcDriver"), { drivers: () => _dc.lookups.drivers, label: dcDriverText });   // the shared list with photos (eee_driver_pick.js)
   $("#dcBranch").innerHTML = _dc.lookups.branches.map(branch => `<option>${hrEsc(branch)}</option>`).join("");
-  const years = [...new Set(_dc.rows.map(row => row.entry_at.slice(0, 4)))].sort().reverse();
-  const picked = $("#dcYear").value;
-  $("#dcYear").innerHTML = '<option value="">All years</option>' + years.map(year => `<option>${year}</option>`).join("");
-  if (years.includes(picked)) $("#dcYear").value = picked;
-  if (!$("#dcMonth").options.length) {
-    $("#dcMonth").innerHTML = '<option value="">All months</option>' +
-      DC_MONTHS.map((name, i) => `<option value="${String(i + 1).padStart(2, "0")}">${name}</option>`).join("");
-  }
   $("#dcAbout").textContent = dcOwn() ? dcWords().about
     : "Penalties, salary advances and credits against a driver. The driver comes from the driver master and "
     + "what it is for from the debit credit master. A new entry needs its evidence: a photo or a PDF. An entry comes off or goes on the salary of the month it is dated in, and is marked Debited or Credited when HR submits that salary. If the driver has no pay on that salary (Daily Rental, left, not on the sheet) it becomes Recoverable.";
 }
 
-// The rows the year, month and search box let through, before the column filters.
-function dcSearched() {
-  const year = $("#dcYear").value, month = $("#dcMonth").value, q = $("#dcSearch").value.trim().toLowerCase();
-  return _dc.rows.filter(row => (!year || row.entry_at.startsWith(year)) && (!month || row.entry_at.slice(5, 7) === month)
-    && (!q || [row.driver_name, row.driver_id, row.reason, row.remarks, row.entered_by].some(text => text.toLowerCase().includes(q))));
+// The rows the search box lets through, before the column filters. The dates were the server's: the list holds
+// the entries of the dates asked for and nothing else.
+function dcSearched(rows = _dc.rows) {
+  const q = $("#dcSearch").value.trim().toLowerCase();
+  return rows.filter(row => !q || [row.driver_name, row.driver_id, row.reason, row.remarks, row.entered_by].some(text => text.toLowerCase().includes(q)));
 }
 
 // Every filter on: the cards add these up. With no column sorted, the newest date comes first.
@@ -161,6 +222,11 @@ function dcShown() {
   const rows = dcSearched().filter(row => hrPassesColumns(row, "", FILTER_TABLES.dc));
   return _dc.sort ? hrSorted(rows, FILTER_TABLES.dc) : rows;
 }
+// The entries still open or Recoverable outside the dates, through the same search and column filters, for the
+// figures that are a position (what is owed now) and not a period. Never in the list.
+function dcOpenShown() { return dcSearched(_dc.openRows).filter(row => hrPassesColumns(row, "", FILTER_TABLES.dc)); }
+// " · 3 from other dates": says on a position card how many of its entries are not in the list.
+function dcOutsideNote(rows) { const n = rows.filter(row => _dc.openRows.includes(row)).length; return n ? ` · ${n} from other dates` : ""; }
 
 // Debited or Credited once the salary of the entry's month is submitted (HR -> Salary), and for the months paid
 // before the web app. Recoverable: that salary is submitted and the driver had no pay on it (no salary from us,
@@ -358,22 +424,24 @@ function cxdTable() {
 
 // The position of cash pending (the user, 8 Dec 2026): what is on a salary not yet submitted (up to the 6th), and
 // what has built up since the 7th. Submitting that salary debits the first part, so only the second stays.
+// The position is whatever is still open, in the dates or outside them (``standing``); Debited is of the dates alone.
 function dcCashCards(rows, period) {
   const sum = list => list.reduce((total, row) => total + dcSigned(row), 0), count = n => `${n.toLocaleString("en-IN")} entries`;
   const current = cxdPeriodMonth(cxdToday());
   const [cy, cm] = current.split("-").map(Number);
   const startText = `7 ${DC_MONTHS[cm - 1]}`, endText = `6 ${DC_MONTHS[cm - 1]}`;
-  const open = rows.filter(row => row.status === "open");
+  const standing = rows.concat(dcOpenShown());
+  const open = standing.filter(row => row.status === "open");
   const before = open.filter(row => row.debit_month && row.debit_month < current), since = open.filter(row => row.debit_month === current);
   const later = open.filter(row => !row.debit_month || row.debit_month > current);
-  const recover = rows.filter(row => row.status === "recoverable"), debited = rows.filter(row => row.status === "settled");
+  const recover = standing.filter(row => row.status === "recoverable"), debited = rows.filter(row => row.status === "settled");
   const months = [...new Set(before.map(row => dcMonthText(row.debit_month)))].join(", ");
   return [
-    ["lead", "Cash pending now", hrMoney(sum(open) + sum(recover)), count(open.length + recover.length), `${period}: not yet taken from a salary`],
-    ["rate", `Till ${endText}`, hrMoney(sum(before)), count(before.length), months ? `On the ${months} salary: cleared when HR submits it` : "Nothing waiting on an earlier salary"],
-    ["fare", `Since ${startText}`, hrMoney(sum(since)), count(since.length), `${dcMonthText(current)} so far${later.length ? `; ${later.length} entries with no or a later month (${hrMoney(sum(later))})` : ""}`],
-    ["billed", "Recoverable", hrMoney(sum(recover)), count(recover.length), "The driver has left or had no pay: to be recovered"],
-    ["km", "Debited", hrMoney(sum(debited)), count(debited.length), "Already taken from a submitted salary"],
+    ["lead", "Cash pending now", hrMoney(sum(open) + sum(recover)), count(open.length + recover.length), `Not yet taken from a salary${dcOutsideNote(open.concat(recover))}`],
+    ["rate", `Till ${endText}`, hrMoney(sum(before)), count(before.length), (months ? `On the ${months} salary: cleared when HR submits it` : "Nothing waiting on an earlier salary") + dcOutsideNote(before)],
+    ["fare", `Since ${startText}`, hrMoney(sum(since)), count(since.length), `${dcMonthText(current)} so far${later.length ? `; ${later.length} entries with no or a later month (${hrMoney(sum(later))})` : ""}${dcOutsideNote(since)}`],
+    ["billed", "Recoverable", hrMoney(sum(recover)), count(recover.length), `The driver has left or had no pay: to be recovered${dcOutsideNote(recover)}`],
+    ["km", "Debited", hrMoney(sum(debited)), count(debited.length), `${period}: already taken from a submitted salary`],
   ].map(dcCard).join("");
 }
 
@@ -412,16 +480,17 @@ function dcOutstanding(rows) {
 function dcOwnCards(rows, period) {
   const sum = list => list.reduce((total, row) => total + dcSigned(row), 0), count = n => `${n.toLocaleString("en-IN")} entries`;
   const upkeep = rows.filter(row => row.reason === "Maintenance"), accidents = rows.filter(row => row.reason !== "Maintenance");
-  const debited = rows.filter(row => row.status === "settled"), recover = rows.filter(row => row.status === "recoverable");
-  const waiting = rows.filter(row => row.status === "open" && row.debit_month), unset = rows.filter(row => row.status === "open" && !row.debit_month);
+  const standing = rows.concat(dcOpenShown());   // what is still to be taken is a position, in the dates or outside them
+  const debited = rows.filter(row => row.status === "settled"), recover = standing.filter(row => row.status === "recoverable");
+  const waiting = standing.filter(row => row.status === "open" && row.debit_month), unset = standing.filter(row => row.status === "open" && !row.debit_month);
   return [
     ["lead", dcWords().total, hrMoney(sum(rows)), count(rows.length), period],
     ...(dcMaintenance() ? [
       ["fare", "Accidents", hrMoney(sum(accidents)), count(accidents.length), "First, second, third accident and accident or incident"],
       ["avg", "Maintenance", hrMoney(sum(upkeep)), count(upkeep.length), "Damage and repairs charged to the driver"]] : []),
     ["km", "Debited", hrMoney(sum(debited)), count(debited.length), "Taken from a submitted salary"],
-    ["rate", "Not debited yet", hrMoney(sum(waiting)), count(waiting.length), unset.length ? `And ${unset.length} with no debit month (${hrMoney(sum(unset))})` : "Waiting for the salary of their debit month"],
-    ["billed", "Recoverable", hrMoney(sum(recover)), count(recover.length), "The driver had no pay to take it from, or has left: to be recovered"],
+    ["rate", "Not debited yet", hrMoney(sum(waiting)), count(waiting.length), (unset.length ? `And ${unset.length} with no debit month (${hrMoney(sum(unset))})` : "Waiting for the salary of their debit month") + dcOutsideNote(waiting.concat(unset))],
+    ["billed", "Recoverable", hrMoney(sum(recover)), count(recover.length), `The driver had no pay to take it from, or has left: to be recovered${dcOutsideNote(recover)}`],
   ].map(dcCard).join("");
 }
 
@@ -430,9 +499,8 @@ function dcCards(rows) {
   const debits = rows.filter(row => row.amount_type === "Debit"), credits = rows.filter(row => row.amount_type === "Credit");
   const advances = debits.filter(row => DC_ADVANCES.includes(row.reason)), penalties = debits.filter(row => !DC_ADVANCES.includes(row.reason));
   const fromHr = advances.filter(row => row.reason === DC_SALARY_ADVANCE), fromOps = advances.filter(row => row.reason === DC_OPERATION_ADVANCE);
-  const recover = rows.filter(row => row.status === "recoverable");
-  const year = $("#dcYear").value, month = $("#dcMonth").value;
-  const period = month ? `${DC_MONTHS[Number(month) - 1]} ${year || "(every year)"}` : year || "All years";
+  const recover = rows.concat(dcOpenShown()).filter(row => row.status === "recoverable");   // a position: in the dates or outside them
+  const period = dcPeriodText();
   const filtered = Object.keys(_dc.filters).length || $("#dcSearch").value.trim() ? ", filtered" : "";
   if (_dc.section === "cash") return dcCashCards(rows, `${period}${filtered}`);
   if (dcOwn()) return dcOwnCards(rows, `${period}${filtered}`);
@@ -444,7 +512,7 @@ function dcCards(rows) {
       `Salary (HR) ${hrMoney(sum(fromHr))}, Operation (dispatcher) ${hrMoney(sum(fromOps))}`],
     ["km", "Credits", hrMoney(sum(credits)), `${count(credits.length)} entries`, "Arrears and corrections"],
     ["billed", "Recoverable", hrMoney(sum(recover.filter(row => row.amount_type === "Debit")) - sum(recover.filter(row => row.amount_type === "Credit"))),
-      `${count(recover.length)} entries`, "The driver had no pay to take it from, or has left: to be recovered"],
+      `${count(recover.length)} entries`, `The driver had no pay to take it from, or has left: to be recovered${dcOutsideNote(recover)}`],
   ].map(dcCard).join("");
 }
 
@@ -454,7 +522,7 @@ function dcFilterRender() { _dc.page = 1; dcRender(); }
 function dcRender() {
   const rows = dcShown();
   $("#dcCards").innerHTML = dcCards(rows);
-  dcOutstanding(rows);
+  dcOutstanding(rows.concat(dcOpenShown()));   // what each driver owes now, whatever the dates of the list
   const pages = Math.max(1, Math.ceil(rows.length / DC_PAGE_SIZE));
   _dc.page = Math.min(Math.max(1, _dc.page), pages);
   const first = (_dc.page - 1) * DC_PAGE_SIZE, shown = rows.slice(first, first + DC_PAGE_SIZE);

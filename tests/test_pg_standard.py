@@ -497,6 +497,27 @@ def test_a_square_keeps_its_shape_whatever_it_holds():
     assert "background: var(--tone);" in band and "color-mix" in band
 
 
+def test_nothing_is_read_from_the_server_until_get_data_is_pressed():
+    """The user, 17 and 23 Dec 2026: a control that costs a server request waits for Get data; one that only narrows
+    what is already loaded applies at once. The MIS used to fetch on every client tick, column filter, pause in the
+    search and change of the dashboard's month; Branch expenses on its Month box; Challans and Debit Credit loaded
+    their whole table on open."""
+    mis = _read("eee_mis.js")
+    assert "setTimeout(misRefilter" not in mis and "MIS_CLIENT_DELAY" not in mis
+    assert "render: misRender," in mis                     # a column filter or sort redraws; Get data asks
+    assert "function misOnSearch() { misShowDates(); }" in mis
+    assert "function misAsk()" in mis and "asked.filters" in mis
+    page = _read("index.html")
+    for control in ('onchange="misDashShow()"', 'id="misDashGet"', 'onchange="bxMonthChanged()"', 'id="bxGet"',
+                    'id="chFrom"', 'id="chGet"', 'id="dcFrom"', 'id="dcGet"', 'onchange="dcPeriodChanged()"'):
+        assert control in page, control
+    for gone in ('onchange="misSetDash()"', 'onchange="bxLoad()"', 'id="chYear"', 'onchange="dcFilter()"'):
+        assert gone not in page, gone
+    for name in ("eee_challans.js", "eee_ops.js", "eee_cash.js"):
+        assert 'params.set("date_from"' in _read(name), name   # the list is the dates asked for, never the table whole
+    assert ".btn.get-data:not(.secondary)" in page         # every Get data lights the same way
+
+
 def test_a_page_that_polls_stops_when_nobody_is_looking():
     """Vercel bills the CPU of every call, and the Fleet page polled twice a minute whether or not the tab
     was in front of anyone (21 Dec 2026, the day the free allowance ran out)."""

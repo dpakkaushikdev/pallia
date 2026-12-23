@@ -51,13 +51,15 @@ const MIS_DISPATCH_KEYS = MIS_SECTIONS.filter(s => s[0] === "dispatch").flatMap(
 const MIS_KEEP = ["date", "company_name", "dispatcher_name", "drop_location", "drop_zone"];
 const MIS_PAGE_SIZES = [50, 100, 200];
 const MIS_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const MIS_SEARCH_DELAY = 350;
+// Nothing is read from the server while the dates, clients, column filters or search are still being chosen (the user,
+// 17 and 23 Dec 2026): a change lights Get data, and one press sends everything chosen together. What the table
+// shows is `_mis.asked`, a snapshot taken at that press; the boxes and the ticks are what is chosen.
 const MIS_CALENDAR_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
 
 // trips is one page of the chosen tab; sum is the counts and totals of the dates on screen.
 let _mis = { trips: [], total: 0, sum: {}, groups: [], lookups: null, selected: new Set(), started: false, from: "", to: "",
   view: "all", layout: "desk", summary: false, groupBy: "company_name", page: 1, pageSize: MIS_PAGE_SIZES[0], dashYear: "", dashMonth: "",
-  filters: {}, sort: null };
+  filters: {}, sort: null, asked: { filters: {}, sort: null, search: "" } };
 
 // Excel-like filter and sort on every column (the user, 10 Dec 2026), done by the server since the list comes a
 // page at a time. Desk columns, in the order of the desk table; the sheet's are its own columns.
@@ -80,7 +82,6 @@ const MIS_DESK_COLS = [
 const MIS_SHEET_COLS = [{ key: "status", name: "Status" },
   ...MIS_SHEET.map(([key, name, kind]) => ({ key, name, number: kind === "num", dates: kind === "date", text: kind === "date" ? misDmy : undefined })),
   { key: "check", name: "Check" }, { key: "docs", name: "Documents", plain: true }];
-const MIS_CLIENT_DELAY = 250;   // ticks in the Client box reach the server after a short pause
 // The server's refusal when the same client, route, date and pick-up time are already on another trip
 // (DUPLICATE in app/api/eee_taxi_mis.py). On an edit the page offers to save it anyway.
 const MIS_DUPLICATE = "Another trip is already entered";
@@ -173,7 +174,8 @@ async function misInit() {
     _mis.started = true;
     try { Object.assign(_mis, JSON.parse(misStore("misPrefs") || "{}")); } catch (_) { /* ignore bad prefs */ }
     if (!MIS_PAGE_SIZES.includes(_mis.pageSize)) _mis.pageSize = MIS_PAGE_SIZES[0];
-    filterTable({ name: "mis", state: _mis, columns: [...MIS_DESK_COLS, ...MIS_SHEET_COLS], searched: () => [], render: misRefilter,
+    // A column filter or sort changes what is chosen and redraws the page as it is; the server is asked on Get data.
+    filterTable({ name: "mis", state: _mis, columns: [...MIS_DESK_COLS, ...MIS_SHEET_COLS], searched: () => [], render: misRender,
       head: "#misHead", clear: "#misClearFilters", search: "#misSearch", ready: () => true, loadValues: misColumnValues });
     filterListen();
     // The dashboard opens on the month we are in.
@@ -183,8 +185,9 @@ async function misInit() {
     $("#misDashMonth").innerHTML = '<option value="">All months</option>' + MIS_MONTHS.map((month, i) => `<option value="${i + 1}">${month}</option>`).join("");
     misUseDates(today, today);
     [$("#misFrom"), $("#misTo")].forEach(misWrapDate);
-    // Enter in a date box is the same as pressing Get data (keyup: the box has taken the typed date by then).
-    $("#misFrom").closest(".mis-dates").addEventListener("keyup", event => { if (event.key === "Enter" && event.target.classList.contains("mis-date-text")) misApplyDates(); });
+    // Enter in a date box or the search box is the same as pressing Get data (keyup: the box has taken the typed text by then).
+    $("#misFrom").closest(".mis-dates").addEventListener("keyup", event => { if (event.key === "Enter" && event.target.classList.contains("mis-date-text")) misGetData(); });
+    $("#misSearch").addEventListener("keyup", event => { if (event.key === "Enter") misGetData(); });
     $("#misDispatcher").value = misAccountName() || misStore("misDispatcher") || "";
     $("#misDispatcher").addEventListener("change", e => misStore("misDispatcher", e.target.value.trim()));
     $("#misRows").addEventListener("click", misRowClick);
@@ -216,16 +219,25 @@ async function misLoadLookups() {
     misClientMenuRender();
   } catch (error) { misMessage("Could not load the driver and vehicle masters: " + error.message); }
 }
-// Dates, client and search text: what every tab, the summary and the Excel download share.
+// What is chosen on the page -- the column filters (the Client ticks among them), the sort and the search box -- in
+// the shape the server takes, so that what the table shows and what is chosen can be compared.
+function misChosen() {
+  return { filters: Object.fromEntries(Object.entries(_mis.filters).map(([key, values]) => [key, [...values].sort()])),
+           sort: _mis.sort ? { key: _mis.sort.key, dir: _mis.sort.dir } : null, search: $("#misSearch").value.trim() };
+}
+// Get data takes a snapshot of what is chosen: from then on it is what the table, the summary and the download show.
+function misAsk() { _mis.asked = misChosen(); }
+function misFiltersPending() { return JSON.stringify(misChosen()) !== JSON.stringify(_mis.asked); }
+// The one client asked for, for the server's `company` (one ticked); "" with none or several.
+function misAskedClient() { const names = _mis.asked.filters.company_name || []; return names.length === 1 ? names[0] : ""; }
+// Dates, clients, column filters and search text as last asked for with Get data: what every tab, the summary and
+// the Excel download share. Never what is typed or ticked and not yet asked for.
 function misQuery() {
-  const params = new URLSearchParams();
-  // The dates are the ones last asked for with Get data, not whatever is typed in the boxes.
-  [["date_from", _mis.from], ["date_to", _mis.to], ["company", misOneClient()]].forEach(([key, value]) => { if (value) params.set(key, value); });
-  const search = $("#misSearch").value.trim();
-  if (search) params.set("q", search);
-  const filters = Object.fromEntries(Object.entries(_mis.filters).map(([key, values]) => [key, [...values]]));
-  if (Object.keys(filters).length) params.set("filters", JSON.stringify(filters));
-  if (_mis.sort) { params.set("sort", _mis.sort.key); params.set("sort_dir", _mis.sort.dir); }
+  const params = new URLSearchParams(), asked = _mis.asked;
+  [["date_from", _mis.from], ["date_to", _mis.to], ["company", misAskedClient()]].forEach(([key, value]) => { if (value) params.set(key, value); });
+  if (asked.search) params.set("q", asked.search);
+  if (Object.keys(asked.filters).length) params.set("filters", JSON.stringify(asked.filters));
+  if (asked.sort) { params.set("sort", asked.sort.key); params.set("sort_dir", asked.sort.dir); }
   return params;
 }
 // Reads one page of the chosen tab. The server does the filtering, so a month is never loaded whole.
@@ -276,10 +288,18 @@ function misRefilter() { _mis.page = 1; return misLoad(); }
 function misReload() { return Promise.all([misLoad(), misLoadDash()]); }
 
 // ── dashboard: totals of the year and month chosen ──
-function misSetDash() {
+// A changed Year or Month lights the dashboard's own Get data; nothing is added up until it is pressed.
+function misDashPending() { return $("#misDashYear").value !== _mis.dashYear || $("#misDashMonth").value !== _mis.dashMonth; }
+function misDashShow() {
+  const pending = misDashPending();
+  $("#misDashGet").classList.toggle("secondary", !pending);
+  $("#misDashGet").title = pending ? "The year or month was changed. Press to add up the new period." : "Add up these figures again";
+}
+function misDashGet() {
   _mis.dashYear = $("#misDashYear").value;
   _mis.dashMonth = $("#misDashMonth").value;
-  misLoadDash();
+  misDashShow();
+  return misLoadDash();
 }
 function misDashLabel() {
   const month = _mis.dashMonth ? MIS_MONTHS[_mis.dashMonth - 1] : "";
@@ -353,6 +373,7 @@ async function misLoadDash() {
     $("#misDashYear").innerHTML = '<option value="">All years</option>' + years.map(year => `<option>${year}</option>`).join("");
     $("#misDashYear").value = _mis.dashYear;
     $("#misDashMonth").value = _mis.dashMonth;
+    misDashShow();
     $("#misCards").innerHTML = misDashCards(data);
   } catch (error) { misMessage("Could not load the dashboard numbers: " + error.message); }
   finally { if (request === _mis.dashSeq) $("#misCards").classList.remove("loading"); }
@@ -367,18 +388,22 @@ function misUseDates(from, to) {
   // a chip or an arrow moved the hidden date and left yesterday's text on screen (found 21 Dec 2026).
   misSyncDates($("#misFrom").closest(".mis-dates"), true);
 }
-function misSetRange(from, to) { misUseDates(from, to); misShowDates(); misRefilter(); }
+// A chip, an arrow or a summary date is itself the deliberate press: it asks at once, with whatever else is chosen.
+function misSetRange(from, to) { misUseDates(from, to); misAsk(); misShowDates(); misRefilter(); }
 function misDatesPending() { return $("#misFrom").value !== _mis.from || $("#misTo").value !== _mis.to; }
-// Says which dates the table is showing, and lights up Get data when the boxes hold other dates.
+// Says which dates the table is showing, and lights up Get data when the boxes hold other dates, or a client, a
+// column filter, a sort or a search is chosen that the table does not show yet.
 function misShowDates() {
-  const pending = misDatesPending();
+  const dates = misDatesPending(), filters = misFiltersPending(), pending = dates || filters;
   misMarkPresets();
-  $("#misRange").textContent = (pending ? "Showing " : "") + misRangeLabel();
+  $("#misRange").textContent = (dates ? "Showing " : "") + misRangeLabel();
   $("#misGet").classList.toggle("secondary", !pending);
-  $("#misGet").title = pending ? "The dates were changed. Press to get the trips of the new dates." : "Get the latest trips of these dates";
+  $("#misGet").title = pending
+    ? `The ${[dates ? "dates" : "", filters ? "filters" : ""].filter(Boolean).join(" and ")} changed. Press to get those trips.`
+    : "Get the latest trips of these dates";
 }
-// Get data: nothing is read from the server while the dates are still being chosen.
-function misApplyDates() {
+// Get data: the one thing that asks the server for what is chosen. Nothing is read while it is still being chosen.
+function misGetData() {
   if ($("#misFrom").closest(".mis-dates").querySelector(".mis-date-text.bad")) { misMessage("Type the date as DD/MM/YYYY, then press Get data."); return; }
   const from = $("#misFrom").value, to = $("#misTo").value;
   misMessage("");
@@ -475,15 +500,18 @@ async function misColumnValues(col) {
 function misClientsChosen() { return _mis.filters.company_name || null; }
 // The one client chosen, for the New trip form and the download's name; "" with none or several.
 function misOneClient() { const chosen = misClientsChosen(); return chosen && chosen.size === 1 ? [...chosen][0] : ""; }
+// A tick changes what is chosen and lights Get data; it asks the server for nothing (the user, 23 Dec 2026: ticking
+// three clients used to be three requests, and the third the only one wanted).
 function misClientsSet(names) {
   const { company_name: dropped, ...others } = _mis.filters;
   _mis.filters = names && names.length ? { ...others, company_name: new Set(names) } : others;
   misClientMenuRender();
-  clearTimeout(_mis.clientTimer);
-  _mis.clientTimer = setTimeout(misRefilter, MIS_CLIENT_DELAY);
+  hrFilterMarks(FILTER_TABLES.mis);
+  misShowDates();
 }
-// After an upload for one client, a choice that would hide the uploaded trips is dropped.
-function misClientsKeep(client) { const chosen = misClientsChosen(); if (chosen && !chosen.has(client)) misClientsSet([]); }
+// After an upload for one client, a choice that would hide the uploaded trips is dropped, and the reload that
+// follows shows them.
+function misClientsKeep(client) { const chosen = misClientsChosen(); if (chosen && !chosen.has(client)) { misClientsSet([]); misAsk(); } }
 function misClientMenuRender() {
   const button = $("#misCompanyBtn"), pop = $("#misCompanyPop");
   if (!button || !pop) return;
@@ -608,8 +636,8 @@ function misSetView(view) {
   misRefilter();
 }
 function misSetLayout(layout) { _mis.layout = layout; misSavePrefs(); misRender(); }
-// The search runs on the server, so wait for a pause in the typing.
-function misOnSearch() { clearTimeout(_mis.searchTimer); _mis.searchTimer = setTimeout(misRefilter, MIS_SEARCH_DELAY); }
+// The search runs on the server, so typing only lights Get data; Enter or the button asks.
+function misOnSearch() { misShowDates(); }
 
 // ── summary: the trips of the chosen tab added up by client, date, dispatcher... ──
 function misToggleSummary() { _mis.summary = !_mis.summary; misSavePrefs(); misRenderSummary(); if (_mis.summary) misLoadSummary(); }
@@ -648,9 +676,10 @@ function misSummaryClick(event) {
   const row = event.target.closest("tr[data-group]");
   if (!row || row.dataset.group === "(blank)") return;
   const value = row.dataset.group;
-  if (_mis.groupBy === "company_name") misClientsSet([value]);
+  // A click on a summary row is itself the press: it chooses and asks at once.
+  if (_mis.groupBy === "company_name") { misClientsSet([value]); misGetData(); }
   else if (_mis.groupBy === "date") misSetRange(value, value);
-  else { $("#misSearch").value = value; misRefilter(); }
+  else { $("#misSearch").value = value; misGetData(); }
 }
 
 // ── selection, delete, copy ──

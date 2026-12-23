@@ -312,6 +312,22 @@ def test_the_list_is_the_last_changed_first(client):
     assert rows[0]["updated_at"] >= rows[1]["updated_at"] and rows[0]["updated_by"] == "challan-user@test.com"
 
 
+def test_the_list_is_the_offence_dates_asked_for_and_a_challan_with_no_date_rides_along(client):
+    """The user, 23 Dec 2026: the register loaded whole was 554 KB an open and grows. The page asks for the dates
+    in its From and To boxes; a challan with no offence date is one to fix and comes whatever the dates."""
+    headers = _headers(client)
+    november = client.post(API, json=_body(challan_no="N1", offence_at="2026-11-05T14:30"), headers=headers).json()
+    october = client.post(API, json=_body(challan_no="O1", offence_at="2026-10-30T23:59"), headers=headers).json()
+    undated = client.post(API, json=_body(challan_no="U1", offence_at=""), headers=headers).json()
+
+    rows = client.get(API, params={"date_from": "2026-11-01", "date_to": "2026-11-30"}, headers=headers).json()["rows"]
+    assert {row["id"] for row in rows} == {november["id"], undated["id"]}
+    rows = client.get(API, params={"date_from": "2026-10-30", "date_to": "2026-10-30"}, headers=headers).json()["rows"]
+    assert {row["id"] for row in rows} == {october["id"], undated["id"]}   # the whole of the To day counts
+    assert len(client.get(API, headers=headers).json()["rows"]) == 3   # no dates: everything, as before
+    assert client.get(API, params={"date_from": "2026-11-02", "date_to": "2026-11-01"}, headers=headers).status_code == 400
+
+
 def test_done_or_paid_in_the_sheet_is_kept_as_a_note_and_never_marks_paid():
     book = Workbook()
     book.active.append(["Challan No", "Vehicle Number", "Offence Detail", "Status", "Make Payment"])

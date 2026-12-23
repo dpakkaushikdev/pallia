@@ -142,7 +142,7 @@ function mPageOpened() {
   // The lit period chip and the page's own year and month agree from the first picture (a Debit Credit page
   // opens on every month by itself). A Cash Collection load already under way with another month would be
   // dropped by its own guard, so it is asked for again.
-  if (_m.kind && mPeriodBoxes(_m.kind, _m.period[_m.kind])) { if (_m.kind === "cx") cxLoad(); else dcFilter(); }
+  if (_m.kind && mPeriodBoxes(_m.kind, _m.period[_m.kind])) { if (_m.kind === "cx") cxLoad(); else dcLoad(); }
   window.scrollTo(0, 0);
 }
 
@@ -187,7 +187,7 @@ function mAdd() { if (_m.kind === "cx") cxOpen(); else if (_m.kind === "dc") dcO
 
 function mFiltered() {
   const pick = _m.pick[_m.kind] || {};
-  return Object.values(pick).some(Boolean) || (_m.kind === "dc" && !!($("#dcYear").value || $("#dcMonth").value));
+  return Object.values(pick).some(Boolean);
 }
 
 function mPickRow(title, key, values) {
@@ -221,7 +221,9 @@ function mPeriod() {
   _m.period[_m.kind] = "";   // a year and month picked by hand: no period chip is lit
   $(cx ? "#cxYear" : "#dcYear").value = $("#mYear").value;
   $(cx ? "#cxMonth" : "#dcMonth").value = $("#mMonth").value;
-  if (cx) { cxExportDates(); cxLoad(); $("#mMonth").disabled = !$("#mYear").value; } else dcFilter();
+  // Both pages ask by date (cxExportDates, dcExportDates put the period in From and To); a pick here is the press.
+  if (cx) { cxExportDates(); cxLoad(); } else { dcExportDates(); dcLoad(); }
+  $("#mMonth").disabled = !$("#mYear").value;
 }
 
 function mPick(key, value) {
@@ -232,7 +234,7 @@ function mPick(key, value) {
 
 function mFilterClear() {
   Object.keys(_m.pick[_m.kind]).forEach(key => { _m.pick[_m.kind][key] = ""; });
-  if (_m.kind === "dc") { $("#dcYear").value = ""; $("#dcMonth").value = ""; dcFilter(); }
+  if (_m.kind === "dc") { $("#dcYear").value = ""; $("#dcMonth").value = ""; dcExportDates(); dcLoad(); }
   mSheetClose();
   mAgain();
 }
@@ -390,8 +392,6 @@ function mPeriodText(kind) {
 // ``more``: the same list again (Show more, a choice in the filter sheet), so the count shown is kept.
 function mCards(kind, rows, more = false) {
   if (!_m.on) return;
-  // A Debit Credit page lists its years only once its rows are in: the lit chip's month is applied then, once.
-  if (kind === "dc" && !more && mPeriodBoxes(kind, _m.period[kind])) { dcFilter(); return; }
   _m.rows[kind] = rows;
   if (!more) _m.shown[kind] = M_STEP;
   mSync();
@@ -409,8 +409,8 @@ function mCards(kind, rows, more = false) {
   facesWatch($(`#${kind}Mobile`));
 }
 
-// A period chip: the month it needs is loaded (Cash Collection loads a month at a time; a Debit Credit page
-// has every row and filters), then the day it keeps, if one, is applied in mPasses.
+// A period chip: the month it needs is loaded (both pages load the dates asked for and nothing else), then the
+// day it keeps, if one, is applied in mPasses.
 function mPeriodBoxes(kind, period) {
   if (!period) return false;
   const today = dcToday();
@@ -422,16 +422,19 @@ function mPeriodBoxes(kind, period) {
   const changed = yearBox.value !== year || monthBox.value !== month;
   yearBox.value = year;
   monthBox.value = month;
-  if (kind === "cx") cxExportDates();   // Cash Collection asks by date: the chip's month goes into From and To
-  // A select with no option for that year (the Debit Credit page lists the years its rows have) keeps its old
-  // value: then nothing changed, and the caller must not ask again.
+  if (kind === "cx") cxExportDates(); else dcExportDates();   // both ask by date: the chip's month goes into From and To
+  // A select with no option for that year keeps its old value: then nothing changed, and the caller must not ask again.
   return changed && yearBox.value === year && monthBox.value === month;
 }
 
+// A chip is itself the press: the dates it stands for are asked for at once; a chip of the same month only
+// narrows the day in the browser.
 function mPeriodPick(kind, period) {
   _m.period[kind] = period;
   const changed = mPeriodBoxes(kind, period);
-  if (kind === "cx") { if (changed) cxLoad(); else mAgain(); } else dcFilter();
+  if (!changed) mAgain();
+  else if (kind === "cx") cxLoad();
+  else dcLoad();
 }
 
 function mMore(kind) { _m.shown[kind] += M_STEP; mCards(kind, _m.rows[kind], true); }

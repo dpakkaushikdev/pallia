@@ -75,6 +75,31 @@ def test_the_form_is_given_the_drivers_and_the_debit_credit_master(client):
     assert not costly & {"No Uniform", "Late Reporting", "Salary Advance", "Operation Advance", "Arrear", "Challan"}
 
 
+def test_the_list_is_the_dates_asked_for_with_what_still_stands_outside_them(client):
+    """The user, 23 Dec 2026: the list loaded whole was 826 KB an open and grows. The page asks for the dates in its
+    From and To boxes; what is still open or Recoverable outside them comes apart, as ``open_rows``, for the figures
+    that are a position (Outstanding by driver, Cash pending now, Recoverable) and never for the list."""
+    headers = _headers(client)
+    within = _send(client, headers, _data(remarks="this week")).json()
+    long_ago = (TODAY - timedelta(days=40)).isoformat()
+    open_outside = _send(client, headers, _data(entry_date=long_ago, remarks="open, outside")).json()
+    settled_outside = _send(client, headers, _data(entry_date=long_ago, remarks="settled, outside")).json()
+    recover_outside = _send(client, headers, _data(entry_date=long_ago, remarks="recoverable, outside")).json()
+    with SessionLocal() as db:
+        db.get(EeeTaxiDriverEntry, settled_outside["id"]).settled_in = "sub-1"
+        db.get(EeeTaxiDriverEntry, recover_outside["id"]).settled_as = TO_RECOVER
+        db.commit()
+
+    body = client.get(API, params={"date_from": (TODAY - timedelta(days=7)).isoformat(), "date_to": TODAY.isoformat()}, headers=headers).json()
+
+    assert [row["id"] for row in body["rows"]] == [within["id"]]
+    assert {row["id"] for row in body["open_rows"]} == {open_outside["id"], recover_outside["id"]}
+    assert {row["status"] for row in body["open_rows"]} == {"open", "recoverable"}
+    everything = client.get(API, headers=headers).json()   # no dates: everything in the list, nothing apart
+    assert len(everything["rows"]) == 4 and everything["open_rows"] == []
+    assert client.get(API, params={"date_from": TODAY.isoformat(), "date_to": long_ago}, headers=headers).status_code == 400
+
+
 def test_a_fixed_debit_takes_the_masters_amount_and_keeps_its_evidence(client):
     headers = _headers(client)
 

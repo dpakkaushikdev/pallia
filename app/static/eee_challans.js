@@ -12,8 +12,9 @@ const CH_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep"
 // file: the Excel list checked and waiting to be added. existing: its challans already in the register.
 // choices: register key -> "remove" | "replace" for those. page: the page of the list shown.
 // filters, sort: the Excel-like column filters and sort (none: the last changed first).
+// from, to: the offence dates last asked for with Get data (the boxes can hold dates not asked for yet).
 const _ch = { rows: [], lookups: null, started: false, editing: null, paying: null, file: null, existing: [],
-  choices: {}, report: null, page: 1, filters: {}, sort: null };
+  choices: {}, report: null, page: 1, filters: {}, sort: null, from: "", to: "" };
 
 const CH_NOT_NAMED = "Not named";
 // values: what a column is filtered by; dates are kept as 2026-12-04 so they sort, and shown by text.
@@ -40,7 +41,32 @@ function chInit() {
   hrHead(FILTER_TABLES.ch);
   filterListen();
   chListen();
+  // The page opens on the month so far; From, To and Get data ask for any other dates (the user, 23 Dec 2026: the
+  // register loaded whole was 554 KB an open and grows). The search and the column filters work on what is in.
+  const today = dcToday();
+  $("#chFrom").value = today.slice(0, 8) + "01";
+  $("#chTo").value = today;
   chLoad();
+}
+
+// Get data: the one thing that asks the server for other dates. A changed box only lights it.
+function chGetData() {
+  const from = $("#chFrom").value, to = $("#chTo").value;
+  if (from && to && to < from) { chSay("The To date is before the From date."); return; }
+  _ch.page = 1;
+  return chLoad();
+}
+function chDatesPending() { return $("#chFrom").value !== _ch.from || $("#chTo").value !== _ch.to; }
+function chShowDates() {
+  const pending = chDatesPending();
+  $("#chGet").classList.toggle("secondary", !pending);
+  $("#chGet").title = pending ? "The dates were changed. Press to get the challans of the new dates." : "Get the latest challans of these dates";
+}
+function chPeriodText() {
+  const from = _ch.from, to = _ch.to;
+  if (!from && !to) return "Every date";
+  if (from && to) return from === to ? dcDayText(from) : `${dcDayText(from)} to ${dcDayText(to)}`;
+  return from ? `${dcDayText(from)} onward` : `up to ${dcDayText(to)}`;
 }
 
 function chDayText(iso) { return chWhenText(iso, false); }
@@ -53,13 +79,21 @@ function chMonthText(month) {   // "2026-11" -> "Nov 2026"
 
 function chSay(text) { $("#chMessage").textContent = text || ""; }
 
+// The challans whose offence date is in the From and To boxes (a challan with no date rides along: it is one to fix).
 async function chLoad() {
   $("#chPane").classList.add("mis-loading");
   $("#chLoaderText").textContent = "Getting the challans…";
+  const from = $("#chFrom").value, to = $("#chTo").value, params = new URLSearchParams();
+  if (from) params.set("date_from", from);
+  if (to) params.set("date_to", to);
   try {
-    const body = await api(CH_API);
+    const body = await api(`${CH_API}?${params}`);
+    if (from !== $("#chFrom").value || to !== $("#chTo").value) return;   // other dates were picked meanwhile: their own load fills the list
     _ch.rows = body.rows;
     _ch.lookups = body.lookups;
+    _ch.from = from;
+    _ch.to = to;
+    chShowDates();
     chFillLists();
     chRender();
     chSay("");
@@ -75,14 +109,6 @@ function chFillLists() {
   $("#chOffences").innerHTML = options(_ch.lookups.offences);
   $("#chStatuses").innerHTML = options(_ch.lookups.statuses);
   driverPick($("#chDriver"), { drivers: () => _ch.lookups.drivers, label: driver => chDriverText(driver.id, driver.name) });   // the shared list with photos
-  const years = [...new Set(_ch.rows.map(row => row.offence_at.slice(0, 4)).filter(Boolean))].sort().reverse();
-  const picked = $("#chYear").value;
-  $("#chYear").innerHTML = '<option value="">All years</option>' + years.map(year => `<option>${year}</option>`).join("");
-  if (years.includes(picked)) $("#chYear").value = picked;
-  if (!$("#chMonth").options.length) {
-    $("#chMonth").innerHTML = '<option value="">All months</option>' +
-      CH_MONTHS.map((name, i) => `<option value="${String(i + 1).padStart(2, "0")}">${name}</option>`).join("");
-  }
 }
 
 function chWhenText(iso, withClock = true) {   // "2026-11-05T14:30" -> "5 Nov 2026, 14:30"
@@ -99,12 +125,11 @@ function chUpdatedText(iso) {
   return when.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-// Year and month are of the offence date; a challan with no offence date is shown only under all years and
-// months. The rows the year, month and search box let through, before the column filters.
+// The rows the search box lets through, before the column filters. The dates were the server's: the list holds
+// the offence dates asked for and nothing else.
 function chSearched() {
-  const year = $("#chYear").value, month = $("#chMonth").value, q = $("#chSearch").value.trim().toLowerCase();
-  return _ch.rows.filter(row => (!year || row.offence_at.startsWith(year)) && (!month || row.offence_at.slice(5, 7) === month)
-    && (!q || [row.challan_no, row.vehicle_no, row.driver_name, row.driver_id, row.offence, row.location].some(text => text.toLowerCase().includes(q))));
+  const q = $("#chSearch").value.trim().toLowerCase();
+  return _ch.rows.filter(row => !q || [row.challan_no, row.vehicle_no, row.driver_name, row.driver_id, row.offence, row.location].some(text => text.toLowerCase().includes(q)));
 }
 
 // Every filter on: the cards add these up. With no column sorted, the last changed come first.
@@ -163,8 +188,7 @@ function chCards(rows) {
   const unpaid = rows.filter(row => !row.paid), paid = rows.filter(row => row.paid), debited = rows.filter(row => row.driver_debit);
   const noDriver = rows.filter(row => !row.driver_id && !row.driver_name), notInMaster = rows.filter(row => !row.driver_id && row.driver_name);
   const noProof = paid.filter(row => !row.proof).length;
-  const year = $("#chYear").value, month = $("#chMonth").value;
-  const period = month ? `${CH_MONTHS[Number(month) - 1]} ${year || "(every year)"}` : year || "All years";
+  const period = chPeriodText();
   return [
     ["lead", "Challans", count(rows.length), "", `${period}, by offence date${Object.keys(_ch.filters).length || $("#chSearch").value.trim() ? ", filtered" : ""}`],
     ["fare", "Penalty", hrMoney(sum(rows)), "", "All the challans together"],
