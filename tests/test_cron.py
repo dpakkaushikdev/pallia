@@ -146,7 +146,67 @@ def test_the_three_jobs_run_their_syncs(secret, monkeypatch):
         assert client.get("/api/cron/fleet-days", headers=secret).status_code == 200
         out = client.get("/api/cron/truein", headers=secret)
         assert out.status_code == 200 and out.json()["punched_in"] == 1
-    assert ran == [("refresh", 20.0), "places", ("today", 45.0), "days", "prune", "master", "punches"]
+    assert ran == [("refresh", 50.0), "places", ("today", 45.0), "days", "prune", "master", "punches"]
+
+
+def test_one_run_of_a_job_at_a_time_and_a_lapsed_lease_is_taken_over():
+    from app.services import eee_taxi_jobs as jobs
+    Base.metadata.create_all(bind=engine)
+    with SessionLocal() as db:
+        db.query(jobs.Run).delete()
+        db.commit()
+        assert jobs.take(db, "t-job") is True
+        assert jobs.take(db, "t-job") is False                  # in progress
+        jobs.release(db, "t-job", {"asked": 3})
+        assert jobs.take(db, "t-job") is True                   # finished: free again
+        assert jobs.last_runs(db)[0]["running"] is True
+        # A run that died mid-way: once its lease has lapsed the next one takes over.
+        run = db.get(jobs.Run, "t-job")
+        run.started_at = utcnow() - timedelta(minutes=30)
+        db.commit()
+        assert jobs.take(db, "t-job", lease=timedelta(minutes=8)) is True
+        jobs.release(db, "t-job", "done")
+        db.query(jobs.Run).delete()
+        db.commit()
+
+
+def test_a_job_already_running_is_skipped_and_a_failure_is_released_with_its_reason(secret, monkeypatch):
+    from app.services import eee_taxi_jobs as jobs
+    monkeypatch.setattr(fleet, "sync_today", lambda db, budget_seconds: (_ for _ in ()).throw(RuntimeError("tracker exploded")))
+    with TestClient(app) as client:
+        with SessionLocal() as db:
+            db.query(jobs.Run).delete()
+            db.commit()
+            assert jobs.take(db, "fleet-days") is True            # someone else is in the middle of it
+        assert client.get("/api/cron/fleet-days", headers=secret).json() == {"skipped": "another run of this job is in progress"}
+        with SessionLocal() as db:
+            jobs.release(db, "fleet-days", "done")
+        failed = client.get("/api/cron/fleet-days", headers=secret)
+        assert failed.status_code == 500 and "tracker exploded" in failed.json()["detail"]
+        status = client.get("/api/cron/status", headers=secret).json()["runs"]
+        mine = next(run for run in status if run["name"] == "fleet-days")
+        assert mine["running"] is False and mine["note"].startswith("failed: tracker exploded")   # released, with the reason
+        with SessionLocal() as db:
+            db.query(jobs.Run).delete()
+            db.commit()
+
+
+def test_two_overlapping_runs_cannot_collide_on_a_cabs_row(fleet_db, monkeypatch):
+    """The other run inserts the cab's row while this one is still asking the tracker: this run's commit of
+    its own copy is refused, theirs stands, and this run goes on to the next cab instead of answering 500."""
+    def travelled(cab, start, end):
+        if cab == EV:
+            with SessionLocal() as other:
+                other.add(EeeTaxiVehicleDay(vehicle_no=EV, day=ist_today(), distance_km=7.0, source="each", updated_at=utcnow()))
+                other.commit()
+        return {"distance": 5.0}
+
+    monkeypatch.setattr(intellicar, "distance_travelled", travelled)
+    with SessionLocal() as db:
+        done = fleet.sync_today(db)
+        assert done["asked"] == 2 and done["updated"] == 1 and done["failed"] == 0
+        assert db.get(EeeTaxiVehicleDay, (EV, ist_today())).distance_km == 7.0     # the other run's
+        assert db.get(EeeTaxiVehicleDay, (ICE, ist_today())).distance_km == 5.0    # ours
 
 
 def test_the_schedules_point_at_the_three_jobs():

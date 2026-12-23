@@ -8,10 +8,12 @@ issue if we need scheduled syncs for driver attendance (truein) or vehicle maste
 The schedules are in ``vercel.json``; Vercel calls each path with ``Authorization: Bearer <CRON_SECRET>``
 when that variable is set on the project, and nothing else may call these. There is no user behind a cron
 call, so the router is included without the rights check, like Intellicar's push. Each call is one
-function invocation and must finish inside it: every job here has a budget.
+function invocation and must finish inside it: every job here has a budget. **One run of a job at a time**
+(``eee_taxi_jobs``): the schedule's run and one started by hand overlapped on the first morning, asked
+Intellicar for the same cabs twice and collided on the same rows.
 
-* ``/fleet-state`` every 10 minutes: the stalest cabs' positions and charge (20 seconds of Intellicar's
-  "latest" calls, about 40 cabs, so each cab every 25 minutes or so), then words on the positions of a few
+* ``/fleet-state`` every 10 minutes: the stalest cabs' positions and charge (50 seconds of Intellicar's
+  "latest" calls, about 40 cabs, so each cab every 20 minutes or so), then words on the positions of a few
   standing cabs. Redundant the day Intellicar's push is switched on; harmless then, since a pushed cab is
   never due.
 * ``/fleet-days`` every 2 hours: how far each cab has run today, cab by cab (``sync_today``: 12 of a cab's
@@ -19,21 +21,29 @@ function invocation and must finish inside it: every job here has a budget.
 * ``/truein`` every 15 minutes: today's punches (at most every 10 minutes, as the pages already read them)
   and the driver master (at most every 30 minutes), so the gate, the home and the Day report are right
   before anyone opens them.
+* ``/status``: when each job last ran and what it did, for whoever holds the secret.
 """
 import secrets
+from datetime import timedelta
+from typing import Callable
 
 from fastapi import APIRouter, Depends, Header, HTTPException
+from loguru import logger
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
 from app.models import EeeTaxiDriverMaster
 from app.services import eee_taxi_fleet as fleet
+from app.services import eee_taxi_jobs as jobs
 from app.services.eee_taxi_driver_sync import attendance_today, sync_if_stale
 
 router = APIRouter(prefix="/api/cron", tags=["cron"])
-STATE_BUDGET_SECONDS = 20.0
+# Measured on live, 23 Dec 2026: a cab costs about 1.2 s (its position and, every ten minutes, its charge),
+# so 20 s reached 16 cabs and the fleet took an hour; 50 s reaches about 40, the fleet in twenty minutes.
+STATE_BUDGET_SECONDS = 50.0
 TODAY_BUDGET_SECONDS = 45.0
+LEASE = timedelta(minutes=8)   # longer than any job's budget: a run that died keeps the next out this long, no longer
 
 
 def _cron(authorization: str = Header(default="")) -> None:
@@ -44,27 +54,52 @@ def _cron(authorization: str = Header(default="")) -> None:
         raise HTTPException(401, "Wrong secret.")
 
 
+def _run(db: Session, name: str, work: Callable[[], dict]) -> dict:
+    """One run of the job at a time; a failure is released with its reason and answered with it."""
+    if not jobs.take(db, name, LEASE):
+        return {"skipped": "another run of this job is in progress"}
+    try:
+        out = work()
+    except Exception as exc:
+        db.rollback()
+        logger.exception("cron {} failed", name)
+        jobs.release(db, name, f"failed: {exc}"[:255])
+        raise HTTPException(500, f"{name} failed: {str(exc)[:160]}") from exc
+    jobs.release(db, name, out)
+    return out
+
+
 @router.get("/fleet-state")
 def fleet_state(_: None = Depends(_cron), db: Session = Depends(get_db, scope="function")):
     """Where the stalest cabs are, and words on the positions of a few standing ones."""
-    refresh = fleet.refresh_state(db, budget_seconds=STATE_BUDGET_SECONDS)
-    places = fleet.name_places(db) if not refresh.get("skipped") else {"named": 0, "failed": 0, "waiting": 0}
-    return {"refresh": refresh, "places": places}
+    def work():
+        refresh = fleet.refresh_state(db, budget_seconds=STATE_BUDGET_SECONDS)
+        places = fleet.name_places(db) if not refresh.get("skipped") else {"named": 0, "failed": 0, "waiting": 0}
+        return {"refresh": refresh, "places": places}
+    return _run(db, "fleet-state", work)
 
 
 @router.get("/fleet-days")
 def fleet_days(_: None = Depends(_cron), db: Session = Depends(get_db, scope="function")):
     """Today's running cab by cab, yesterday's final figure, the old trail pruned."""
-    return {"today": fleet.sync_today(db, budget_seconds=TODAY_BUDGET_SECONDS), "days": fleet.sync_days(db),
-            "pruned": fleet.prune(db)}
+    return _run(db, "fleet-days", lambda: {"today": fleet.sync_today(db, budget_seconds=TODAY_BUDGET_SECONDS),
+                                           "days": fleet.sync_days(db), "pruned": fleet.prune(db)})
 
 
 @router.get("/truein")
 def truein(_: None = Depends(_cron), db: Session = Depends(get_db, scope="function")):
     """Today's punches and the driver master, each only when its own interval is up."""
-    sync_if_stale(db)
-    punched = attendance_today(db)
-    stored = db.get(EeeTaxiDriverMaster, 1)
-    return {"punched_in": len(punched),
-            "attendance_at": stored.attendance_at.isoformat(timespec="seconds") + "Z" if stored and stored.attendance_at else None,
-            "master_synced_at": stored.synced_at.isoformat(timespec="seconds") + "Z" if stored and stored.synced_at else None}
+    def work():
+        sync_if_stale(db)
+        punched = attendance_today(db)
+        stored = db.get(EeeTaxiDriverMaster, 1)
+        return {"punched_in": len(punched),
+                "attendance_at": stored.attendance_at.isoformat(timespec="seconds") + "Z" if stored and stored.attendance_at else None,
+                "master_synced_at": stored.synced_at.isoformat(timespec="seconds") + "Z" if stored and stored.synced_at else None}
+    return _run(db, "truein", work)
+
+
+@router.get("/status")
+def status(_: None = Depends(_cron), db: Session = Depends(get_db, scope="function")):
+    """When each job last ran and what it did."""
+    return {"runs": jobs.last_runs(db)}

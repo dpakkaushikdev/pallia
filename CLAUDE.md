@@ -675,6 +675,14 @@ printed): Vercel sends it as `Authorization: Bearer ...` by itself; without it e
   then no-signal at its last position -- at most 8 a run a second apart (Nominatim's one-a-second rule),
   kept with the position and re-done when the cab moves 150 m. **A moving cab keeps its map link** on
   purpose: its words would be stale within a minute.
+- **One run of a job at a time** (`app/services/eee_taxi_jobs.py`, table `eee_taxi_job_runs`): on the first
+  morning the schedule's 09:37 run and a run started by hand a minute earlier overlapped, asked Intellicar for
+  the same cabs twice and both tried to insert the same (cab, day) rows -- the second commit hit the primary
+  key and the job answered 500. A job is claimed with one UPDATE and released with what it did (or why it
+  failed); the claim lapses after `LEASE` (8 min) so a run that died does not block the next. Short
+  statements each their own transaction, so it is safe through Supavisor's transaction pooling, where a
+  session-level advisory lock would not be. `sync_today` also commits a cab at a time and lets the other
+  run's row stand on a collision. `GET /api/cron/status` (with the secret) says when each job last ran.
 - **The push stays the real fix for Live**: give Intellicar `https://pallia-eee-billing.vercel.app/api/intellicar/push`
   and set `INTELLICAR_PUSH_SECRET`; a pushed cab is never due in the poll, so the cron then costs nothing.
 - **My readings, not confirmed:** 12 history calls a day for km is the right split against trails; Truein's

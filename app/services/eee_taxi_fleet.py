@@ -23,6 +23,7 @@ from datetime import date, datetime, timedelta
 
 from loguru import logger
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -337,17 +338,27 @@ def sync_today(db: Session, budget_seconds: float = 45.0, now: datetime | None =
             db.add(row)
             rows[cab] = row
         row.source, row.updated_at = "each", now   # stamped even when it fails, so one dead tracker is not asked every run
+        found = None
         try:
             found = intellicar.distance_travelled(cabs[cab].vehicle_no, start, min(end, now))
         except intellicar.IntellicarError as exc:
             result["failed"] += 1
             logger.info("Intellicar gave no distance for {}: {}", cab, str(exc)[:120])
+        if found is not None:
+            row.distance_km = round(_num(found.get("distance")) or 0.0, 2)
+            row.start_odo, row.end_odo = _num(found.get("startodo")), _num(found.get("endodo"))
+        # A cab at a time, so a run cut short keeps what it has, and so two runs that overlap (the schedule's
+        # and one by hand, 23 Dec 2026) cannot both insert the same row at the end: whoever got there first
+        # stands, and this run simply goes on to the next cab.
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            rows.pop(cab, None)
             continue
-        row.distance_km = round(_num(found.get("distance")) or 0.0, 2)
-        row.start_odo, row.end_odo = _num(found.get("startodo")), _num(found.get("endodo"))
-        result["updated"] += 1
+        if found is not None:
+            result["updated"] += 1
     result["remaining"] = max(0, len(due) - result["asked"])
-    db.commit()
     return result
 
 

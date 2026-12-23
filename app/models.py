@@ -603,6 +603,18 @@ class EeeTaxiVehicleState(Base):
     place_lng: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
+class EeeTaxiJobRun(Base):
+    """One row a scheduled job (``app/api/cron.py``): who is running it now, and how its last run ended
+    (23 Dec 2026). Claimed with one UPDATE, so two runs of a job -- the schedule's and one by hand -- cannot
+    overlap; the claim lapses after the job's lease, so a run that died does not keep the next out for ever."""
+    __tablename__ = "eee_taxi_job_runs"
+
+    name: Mapped[str] = mapped_column(String(40), primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    note: Mapped[str] = mapped_column(String(255), default="")
+
+
 class EeeTaxiVehicleDay(Base):
     """How far a cab ran on one day (India's day), from Intellicar's fleet-wide distance call, one row a cab a
     day. Kept for good: a day's running is asked of Intellicar once and never again."""
