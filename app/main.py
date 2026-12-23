@@ -26,6 +26,7 @@ from app import __version__
 from app.services.auth import check_eee_right
 from app.utils.assets import script_version
 from app.api import auth as auth_api
+from app.api import cron as cron_api
 from app.api import dashboard as dashboard_api
 from app.api import eee_taxi as eee_taxi_api
 from app.api import eee_taxi_documents as eee_taxi_documents_api
@@ -116,6 +117,8 @@ app.include_router(eee_taxi_notifications_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_fleet_api.router, dependencies=_EEE_RIGHTS)
 # Intellicar's data push: no user behind it, a shared secret in a header instead (app/api/eee_taxi_fleet.py).
 app.include_router(eee_taxi_fleet_api.push_router)
+# Vercel's cron: no user behind it either, the CRON_SECRET it sends instead (app/api/cron.py, vercel.json).
+app.include_router(cron_api.router)
 app.include_router(eee_taxi_driver_portal_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_app_attendance_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_maintenance_api.router, dependencies=_EEE_RIGHTS)

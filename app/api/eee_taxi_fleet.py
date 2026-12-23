@@ -39,8 +39,9 @@ def refresh(budget: float = 8.0, _: User = Depends(_eee_user), db: Session = Dep
 
 @router.get("/sync")
 def sync(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
-    """Today's and yesterday's running for the fleet (one call each, when due), and the week-old trail pruned."""
-    return {**fleet.sync_days(db), "pruned": fleet.prune(db)}
+    """Yesterday's running for the fleet (one call, once the day is over), a few cabs' running today (the cron
+    does the rest; see app/api/cron.py), and the week-old trail pruned."""
+    return {**fleet.sync_days(db), "today": fleet.sync_today(db, budget_seconds=6.0), "pruned": fleet.prune(db)}
 
 
 @router.get("/trail")

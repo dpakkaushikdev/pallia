@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     # The secret Intellicar's data push sends in the X-Intellicar-Secret header (POST /api/intellicar/push);
     # empty means the push is refused. Set it on Vercel as well, and give Intellicar the URL and the header.
     intellicar_push_secret: str = ""
+    # The secret Vercel's cron sends as "Authorization: Bearer ..." to /api/cron/* (23 Dec 2026): Vercel adds the
+    # header by itself when the CRON_SECRET variable is set on the project; empty means every cron call is refused.
+    cron_secret: str = ""
 
     # --- EEE-Taxi ---
     eee_taxi_output_dir: Path = Path("./data/eee_taxi")

@@ -1,0 +1,159 @@
+"""Vercel's cron (23 Dec 2026): the secret it must carry, and what each job does with the store."""
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import settings
+from app.database import Base, SessionLocal, engine
+from app.main import app
+from app.models import EeeTaxiVehicleDay, EeeTaxiVehicleMaster, EeeTaxiVehicleState
+from app.services import eee_taxi_fleet as fleet
+from app.services import intellicar
+from app.services.eee_taxi_mis_query import ist_today
+from app.utils.clock import utcnow
+
+EV, ICE = "DL01AB0011", "HR55AX1890"
+
+
+@pytest.fixture()
+def secret(monkeypatch):
+    monkeypatch.setattr(settings, "cron_secret", "cron-test-secret")
+    return {"Authorization": "Bearer cron-test-secret"}
+
+
+@pytest.fixture()
+def fleet_db(monkeypatch):
+    """Two cabs in the master, a configured tracker, a clean store."""
+    Base.metadata.create_all(bind=engine)
+    monkeypatch.setattr(intellicar.settings, "intellicar_username", "fleet")
+    monkeypatch.setattr(intellicar.settings, "intellicar_password", "secret")
+    with SessionLocal() as db:
+        for model in (EeeTaxiVehicleDay, EeeTaxiVehicleState, EeeTaxiVehicleMaster):
+            db.query(model).delete()
+        db.add(EeeTaxiVehicleMaster(id=1, rows=[{"vehicle_no": EV, "make": "TIGOR-EV"}, {"vehicle_no": ICE, "make": "CITREON -EC3"}]))
+        db.commit()
+    yield
+    with SessionLocal() as db:
+        for model in (EeeTaxiVehicleDay, EeeTaxiVehicleState, EeeTaxiVehicleMaster):
+            db.query(model).delete()
+        db.commit()
+
+
+# ---- the door ----
+
+def test_a_cron_call_needs_the_secret_vercel_sends(monkeypatch, secret):
+    with TestClient(app) as client:
+        assert client.get("/api/cron/truein").status_code == 401
+        assert client.get("/api/cron/truein", headers={"Authorization": "Bearer wrong"}).status_code == 401
+        monkeypatch.setattr(settings, "cron_secret", "")
+        assert client.get("/api/cron/truein", headers=secret).status_code == 503   # not set up: refused, never open
+
+
+# ---- today's km, cab by cab ----
+
+def test_todays_running_is_asked_cab_by_cab_because_the_fleet_call_answers_zero_for_today(fleet_db, monkeypatch):
+    asked = []
+
+    def travelled(cab, start, end):
+        asked.append(cab)
+        return {"distance": 42.5, "startodo": 1000.0, "endodo": 1042.5} if cab == EV else {"distance": 0}
+
+    monkeypatch.setattr(intellicar, "distance_travelled", travelled)
+    monkeypatch.setattr(intellicar, "distance_bulk", lambda start, end, vehicles=None: {EV: 0.0, ICE: 0.0})
+    with SessionLocal() as db:
+        done = fleet.sync_today(db)
+        assert done["asked"] == 2 and done["updated"] == 2 and done["failed"] == 0 and sorted(asked) == sorted([EV, ICE])
+        row = db.get(EeeTaxiVehicleDay, (EV, ist_today()))
+        assert (row.distance_km, row.start_odo, row.end_odo, row.source) == (42.5, 1000.0, 1042.5, "each")
+        # Within SYNC_EVERY a cab is not asked again: 12 of its 24 history calls a day, no more.
+        assert fleet.sync_today(db)["asked"] == 0
+        assert fleet.sync_today(db, now=utcnow() + fleet.SYNC_EVERY + timedelta(minutes=1))["asked"] == 2
+        # And the fleet-wide call no longer touches today's rows, which it would write as 0.
+        fleet.sync_days(db, force=True)
+        assert db.get(EeeTaxiVehicleDay, (EV, ist_today())).distance_km == 42.5
+
+
+def test_a_dead_tracker_is_stamped_so_it_is_not_asked_every_run(fleet_db, monkeypatch):
+    def travelled(cab, start, end):
+        if cab == ICE:
+            raise intellicar.IntellicarError("no device")
+        return {"distance": 3.0}
+
+    monkeypatch.setattr(intellicar, "distance_travelled", travelled)
+    with SessionLocal() as db:
+        done = fleet.sync_today(db)
+        assert done["asked"] == 2 and done["updated"] == 1 and done["failed"] == 1
+        assert fleet.sync_today(db)["asked"] == 0
+
+
+def test_yesterdays_final_figure_still_comes_from_the_fleet_wide_call_once(fleet_db, monkeypatch):
+    calls = []
+
+    def bulk(start, end, vehicles=None):
+        calls.append((start, end))
+        return {EV: 142.5}
+
+    monkeypatch.setattr(intellicar, "distance_bulk", bulk)
+    yesterday = ist_today() - timedelta(days=1)
+    with SessionLocal() as db:
+        assert fleet.sync_days(db)["synced"] == [yesterday.isoformat()]
+        assert db.get(EeeTaxiVehicleDay, (EV, yesterday)).distance_km == 142.5
+        assert db.get(EeeTaxiVehicleDay, (ICE, yesterday)).distance_km == 0.0
+        assert fleet.sync_days(db)["synced"] == [] and len(calls) == 1      # read after the day was over: final
+        assert calls[0][1] == fleet.day_bounds(yesterday)[1]                # the whole day, never "up to now"
+
+
+# ---- words on the positions of standing cabs ----
+
+def test_standing_cabs_get_their_place_in_words_a_few_a_run_and_a_moving_cab_does_not(fleet_db, monkeypatch):
+    looked = []
+    monkeypatch.setattr(fleet, "_geocode", lambda lat, lng: looked.append((lat, lng)) or f"Road near {lat:.3f}")
+    monkeypatch.setattr(fleet.time, "sleep", lambda s: None)
+    now = utcnow()
+    with SessionLocal() as db:
+        db.add(EeeTaxiVehicleState(vehicle_no=EV, lat=28.51, lng=77.17, ignition=False, speed=0, seen_at=now))                 # parked
+        db.add(EeeTaxiVehicleState(vehicle_no=ICE, lat=28.60, lng=77.20, ignition=True, speed=40, seen_at=now))                # moving
+        db.add(EeeTaxiVehicleState(vehicle_no="HR55ZZ0001", lat=28.70, lng=77.30, ignition=False, seen_at=now - timedelta(hours=9)))  # no signal
+        db.commit()
+        done = fleet.name_places(db, most=1, now=now)
+        assert done == {"named": 1, "failed": 0, "waiting": 1} and looked == [(28.51, 77.17)]   # the parked cab first
+        assert db.get(EeeTaxiVehicleState, EV).place == "Road near 28.510"
+        done = fleet.name_places(db, most=8, now=now)
+        assert done == {"named": 1, "failed": 0, "waiting": 0} and looked[-1] == (28.70, 77.30)  # then the one with no signal
+        assert db.get(EeeTaxiVehicleState, ICE).place is None                                  # a moving cab is left alone
+        assert fleet.name_places(db, now=now)["named"] == 0                                    # nothing left to name
+        # The cab moved on: its words no longer fit, so it is named again at the new spot.
+        row = db.get(EeeTaxiVehicleState, EV)
+        row.lat = 28.60
+        db.commit()
+        assert fleet.name_places(db, now=now)["named"] == 1 and db.get(EeeTaxiVehicleState, EV).place == "Road near 28.600"
+
+
+# ---- the three jobs through the door ----
+
+def test_the_three_jobs_run_their_syncs(secret, monkeypatch):
+    ran = []
+    monkeypatch.setattr(fleet, "refresh_state", lambda db, budget_seconds: ran.append(("refresh", budget_seconds)) or {"asked": 0, "skipped": ""})
+    monkeypatch.setattr(fleet, "name_places", lambda db: ran.append("places") or {"named": 0, "failed": 0, "waiting": 0})
+    monkeypatch.setattr(fleet, "sync_today", lambda db, budget_seconds: ran.append(("today", budget_seconds)) or {"asked": 0})
+    monkeypatch.setattr(fleet, "sync_days", lambda db: ran.append("days") or {"synced": []})
+    monkeypatch.setattr(fleet, "prune", lambda db: ran.append("prune") or 0)
+    monkeypatch.setattr("app.api.cron.sync_if_stale", lambda db: ran.append("master"))
+    monkeypatch.setattr("app.api.cron.attendance_today", lambda db: ran.append("punches") or {"EEEDVK0528": {"in": "08:55", "out": ""}})
+    with TestClient(app) as client:
+        assert client.get("/api/cron/fleet-state", headers=secret).status_code == 200
+        assert client.get("/api/cron/fleet-days", headers=secret).status_code == 200
+        out = client.get("/api/cron/truein", headers=secret)
+        assert out.status_code == 200 and out.json()["punched_in"] == 1
+    assert ran == [("refresh", 20.0), "places", ("today", 45.0), "days", "prune", "master", "punches"]
+
+
+def test_the_schedules_point_at_the_three_jobs():
+    import json
+    import pathlib
+    crons = json.loads(pathlib.Path("vercel.json").read_text(encoding="utf-8"))["crons"]
+    paths = {one["path"] for one in crons}
+    assert paths == {"/api/cron/fleet-state", "/api/cron/fleet-days", "/api/cron/truein"}
+    for one in crons:
+        assert len(one["schedule"].split()) == 5

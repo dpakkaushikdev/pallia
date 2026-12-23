@@ -1,5 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "fastapi",
-  "regions": ["bom1"]
+  "regions": ["bom1"],
+  "crons": [
+    { "path": "/api/cron/fleet-state", "schedule": "*/10 * * * *" },
+    { "path": "/api/cron/fleet-days", "schedule": "7 */2 * * *" },
+    { "path": "/api/cron/truein", "schedule": "*/15 * * * *" }
+  ]
 }

@@ -649,6 +649,37 @@ up. **The user declined a server-side `idle_in_transaction_session_timeout` on t
 fixes are enough")**, so do not propose it again; if a login ever slows to seconds again, `pg_stat_activity`
 is the first thing to read, and the two tests in `tests/test_api_usage_logging.py` are the rule.
 
+## Scheduled syncs: Vercel's cron keeps the store fresh with nobody on a page (23 Dec 2026)
+
+The user, after the login outage: "km-today is always zero, why?", "fix the issue if we need scheduled syncs
+for driver attendance (truein) or vehicle master (Intellicar)", "location shows text at some places and at
+other places just lat long why?". Until that day every sync ran only while someone had a page open, so at
+08:00 the fleet read No signal on 63 of 90 cabs. Code: `app/api/cron.py` (three jobs, included in
+`app/main.py` without the rights check, like the push), the `crons` block of `vercel.json`, `cron_secret`
+in `app/config.py`, `sync_today` and `name_places` in `app/services/eee_taxi_fleet.py`; tests
+`tests/test_cron.py`. **`CRON_SECRET` is set on the Vercel project and in `.env`** (made 23 Dec 2026, never
+printed): Vercel sends it as `Authorization: Bearer ...` by itself; without it every cron call is refused.
+- **Km today was 0 because Intellicar's fleet-wide distance call answers only for finished days** -- for the
+  day in progress it returns 0.0 for every one of the 182 vehicles (checked 08:45 IST; yesterday's gave 87
+  cabs and 14,062 km). So `sync_days` now reads **yesterday alone**, once, final; today is `sync_today`:
+  **cab by cab with `getdistancetravelled`**, the stalest first, within a budget, a cab at most every
+  `SYNC_EVERY` (2 h) -- 12 of its 24 daily history calls, leaving 12 for its trails -- with the odometer it
+  started and ended on. 19 Dec 2026 is still 0 on live for the old reason (nobody opened Fleet on the 20th).
+- **The three jobs** (schedules are UTC): `/api/cron/fleet-state` every 10 min (20 s of position polls,
+  about 40 cabs, so each cab every ~25 min until the push is on; then words on a few standing cabs);
+  `/api/cron/fleet-days` every 2 h at :07 (today cab by cab within 45 s, yesterday's final figure, the
+  week-old trail pruned); `/api/cron/truein` every 15 min (today's punches at most every 10 min, the driver
+  master at most every 30 min). About 250 invocations a day, I/O-bound; the cost is their cold starts.
+- **Location in words** (`name_places`): a place was looked up only when a cab's details were opened, and
+  on live one cab had ever been. The cron now names the positions of **standing** cabs -- parked first,
+  then no-signal at its last position -- at most 8 a run a second apart (Nominatim's one-a-second rule),
+  kept with the position and re-done when the cab moves 150 m. **A moving cab keeps its map link** on
+  purpose: its words would be stale within a minute.
+- **The push stays the real fix for Live**: give Intellicar `https://pallia-eee-billing.vercel.app/api/intellicar/push`
+  and set `INTELLICAR_PUSH_SECRET`; a pushed cab is never due in the poll, so the cron then costs nothing.
+- **My readings, not confirmed:** 12 history calls a day for km is the right split against trails; Truein's
+  punches every 15 minutes all day (the night shifts punch too); 8 geocodes a run.
+
 ## Code standards, enforced since the review of 18 Dec 2026
 
 The user, 18 Dec 2026: "review full app code make sure it is standard and using best knowledge". What the review put in place; the open recommendations were given to the user in the session's report.

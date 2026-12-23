@@ -47,7 +47,7 @@ def db(monkeypatch):
 def tracker(monkeypatch):
     """Intellicar as the tests want it: a position and a battery a cab, a day's distance, a trail, and a count of calls."""
     now = datetime.utcnow()
-    calls = {"location": 0, "can": 0, "bulk": 0, "history": 0}
+    calls = {"location": 0, "can": 0, "bulk": 0, "travelled": 0, "history": 0}
     positions = {EV: {"lat": 28.52, "lng": 77.17, "speed": 32, "heading": 90, "ignstatus": "on", "commtime": _ms(now), "vehbattery": 12.6},
                  ICE: {"lat": 28.60, "lng": 77.20, "speed": 0, "ignstatus": "off", "commtime": _ms(now - timedelta(minutes=20))}}
     cans = {EV: {"soc": {"value": 62, "timestamp": _ms(now)}, "odometer": {"value": 148561.8}, "dte": {"value": 156},
@@ -67,6 +67,10 @@ def tracker(monkeypatch):
         calls["bulk"] += 1
         return {EV: 142.5, ICE: 0.0, "HR55ZZ0000": 300.0}
 
+    def travelled(cab, start, end):
+        calls["travelled"] += 1
+        return {"distance": 142.5, "startodo": 148419.3, "endodo": 148561.8} if cab == EV else {"distance": 0}
+
     def history(cab, start, end):
         calls["history"] += 1
         base = start + timedelta(hours=3)
@@ -76,6 +80,7 @@ def tracker(monkeypatch):
     monkeypatch.setattr(intellicar, "last_location", location)
     monkeypatch.setattr(intellicar, "latest_can", can)
     monkeypatch.setattr(intellicar, "distance_bulk", bulk)
+    monkeypatch.setattr(intellicar, "distance_travelled", travelled)
     monkeypatch.setattr(intellicar, "gps_history", history)
     return calls
 
@@ -108,15 +113,20 @@ def test_a_cab_quiet_for_hours_has_no_signal_and_a_failing_tracker_does_not_star
     assert done == {"asked": 2, "updated": 1, "failed": 1, "remaining": 0, "skipped": ""}
 
 
-def test_todays_running_comes_from_one_fleet_wide_call(db, tracker):
+def test_yesterdays_running_comes_from_one_fleet_wide_call_and_todays_cab_by_cab(db, tracker):
+    """The fleet-wide call answers only for finished days (23 Dec 2026: it gave 0 for every cab today, all
+    day), so yesterday is one call, final, and today is asked cab by cab."""
     done = fleet.sync_days(db)
-    assert set(done["synced"]) == {ist_today().isoformat(), (ist_today() - timedelta(days=1)).isoformat()} and tracker["bulk"] == 2
+    assert done["synced"] == [(ist_today() - timedelta(days=1)).isoformat()] and tracker["bulk"] == 1
+    today = fleet.sync_today(db)
+    assert today["asked"] == 2 and today["updated"] == 2 and tracker["travelled"] == 2
     page = fleet.page(db)
     assert {cab["vehicle_no"]: cab["km_today"] for cab in page["cabs"]} == {EV: 142.5, ICE: 0.0}
     assert page["totals"]["km_today"] == 142.5
     assert db.query(EeeTaxiVehicleDay).count() == 4   # two cabs, two days; the plate not in the master is left out
-    # Within two hours today is not asked again, and yesterday was read after it was over, so never again.
-    assert fleet.sync_days(db)["synced"] == [] and tracker["bulk"] == 2
+    # Yesterday was read after it was over, so never again; today's cabs wait out SYNC_EVERY before another ask.
+    assert fleet.sync_days(db)["synced"] == [] and tracker["bulk"] == 1
+    assert fleet.sync_today(db)["asked"] == 0 and tracker["travelled"] == 2
 
 
 def test_the_driver_on_a_cab_today_comes_from_the_mis(db, tracker):

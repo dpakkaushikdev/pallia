@@ -35,7 +35,9 @@ from app.utils.clock import utcnow
 
 STATE_EVERY = timedelta(minutes=2)        # a cab's position is asked of Intellicar at most this often
 CAN_EVERY = timedelta(minutes=10)         # its battery figures, which change slowly
-SYNC_EVERY = timedelta(hours=2)           # today's running, one fleet-wide call
+SYNC_EVERY = timedelta(hours=2)           # a cab's running today, one of its 24 history calls (12 a day)
+PLACES_A_RUN = 8                          # positions put into words a run: Nominatim asks for a request a second, no more
+PLACE_GAP_SECONDS = 1.1
 TRAIL_KEEP = timedelta(days=7)
 NO_SIGNAL_AFTER = timedelta(hours=6)      # a tracker quiet this long is "no signal"
 MOVE_METRES = 30                          # a trail keeps a point when the cab moved this far,
@@ -266,38 +268,87 @@ def push(db: Session, payload: object) -> dict:
 # ---- a day's running: one call for the fleet ----
 
 def sync_days(db: Session, now: datetime | None = None, force: bool = False) -> dict:
-    """Today's and yesterday's distance for every cab, from Intellicar's fleet-wide call: today at most every
-    SYNC_EVERY, yesterday once more after the day is over. Returns the days synced."""
+    """Yesterday's distance for every cab, final, from Intellicar's fleet-wide call, read once after the day is
+    over. **Only finished days**: for the day in progress that call answers 0 for every vehicle (checked
+    23 Dec 2026, 08:45 IST: 182 vehicles, all 0.0, while yesterday's gave 87 cabs and 14,062 km), which is
+    why Km today read 0 all day and stayed 0 for a day nobody opened Fleet on. Today is ``sync_today``'s."""
     now = now or utcnow()
     today = (now + IST_OFFSET).date()
     cabs = master_plates(db)
     synced: list[str] = []
     if not intellicar.is_configured() or not cabs:
         return {"synced": synced, "cabs": len(cabs)}
-    for day in (today, today - timedelta(days=1)):
-        start, end = day_bounds(day)
-        newest = db.query(func.max(EeeTaxiVehicleDay.updated_at)).filter(EeeTaxiVehicleDay.day == day).scalar()
-        if not force and newest is not None:
-            if day == today and now - newest < SYNC_EVERY:
-                continue
-            if day < today and newest >= end + timedelta(hours=1):   # read after the day was over: final
-                continue
+    day = today - timedelta(days=1)
+    start, end = day_bounds(day)
+    newest = db.query(func.max(EeeTaxiVehicleDay.updated_at)).filter(EeeTaxiVehicleDay.day == day,
+                                                                       EeeTaxiVehicleDay.source == "bulk").scalar()
+    if force or newest is None or newest < end + timedelta(hours=1):   # not yet read after the day was over
         try:
-            ran = intellicar.distance_bulk(start, min(end, now))
+            ran = intellicar.distance_bulk(start, end)
         except intellicar.IntellicarError as exc:
             logger.warning("Intellicar fleet distance not read for {}: {}", day, exc)
-            continue
-        found = {plate(cab): km for cab, km in ran.items()}
-        for cab in cabs:
-            row = db.get(EeeTaxiVehicleDay, (cab, day))
-            if row is None:
-                row = EeeTaxiVehicleDay(vehicle_no=cab, day=day)
-                db.add(row)
-            row.distance_km = round(found.get(cab, 0.0), 2)
-            row.source, row.updated_at = "bulk", now
-        synced.append(day.isoformat())
+            ran = None
+        if ran is not None:
+            found = {plate(cab): km for cab, km in ran.items()}
+            for cab in cabs:
+                row = db.get(EeeTaxiVehicleDay, (cab, day))
+                if row is None:
+                    row = EeeTaxiVehicleDay(vehicle_no=cab, day=day)
+                    db.add(row)
+                row.distance_km = round(found.get(cab, 0.0), 2)
+                row.source, row.updated_at = "bulk", now
+            synced.append(day.isoformat())
     db.commit()
     return {"synced": synced, "cabs": len(cabs)}
+
+
+def sync_today(db: Session, budget_seconds: float = 45.0, now: datetime | None = None) -> dict:
+    """How far each cab has run today, cab by cab (the user, 23 Dec 2026: "km-today is always zero, why?").
+
+    Intellicar's fleet-wide call cannot answer for the day in progress (see ``sync_days``), so today is asked
+    with ``getdistancetravelled``, one cab at a time, the stalest first, as many as fit in the budget, and a
+    cab at most every SYNC_EVERY: 12 of its 24 history calls a day, leaving 12 for its trails. The figure
+    is Intellicar's own, with the odometer it started and ended on.
+    """
+    now = now or utcnow()
+    today = (now + IST_OFFSET).date()
+    start, end = day_bounds(today)
+    result = {"asked": 0, "updated": 0, "failed": 0, "remaining": 0, "skipped": "not configured"}
+    if not intellicar.is_configured():
+        return result
+    result["skipped"] = ""
+    cabs = master_plates(db)
+    rows = {row.vehicle_no: row for row in db.query(EeeTaxiVehicleDay).filter(
+        EeeTaxiVehicleDay.day == today, EeeTaxiVehicleDay.vehicle_no.in_(list(cabs) or [""]))}
+
+    def asked_at(cab: str) -> datetime:
+        row = rows.get(cab)
+        return row.updated_at if row is not None and row.source == "each" and row.updated_at else datetime.min
+
+    due = sorted((cab for cab in cabs if now - asked_at(cab) >= SYNC_EVERY), key=asked_at)
+    started = time.monotonic()
+    for cab in due:
+        if time.monotonic() - started > budget_seconds:
+            break
+        result["asked"] += 1
+        row = rows.get(cab)
+        if row is None:
+            row = EeeTaxiVehicleDay(vehicle_no=cab, day=today)
+            db.add(row)
+            rows[cab] = row
+        row.source, row.updated_at = "each", now   # stamped even when it fails, so one dead tracker is not asked every run
+        try:
+            found = intellicar.distance_travelled(cabs[cab].vehicle_no, start, min(end, now))
+        except intellicar.IntellicarError as exc:
+            result["failed"] += 1
+            logger.info("Intellicar gave no distance for {}: {}", cab, str(exc)[:120])
+            continue
+        row.distance_km = round(_num(found.get("distance")) or 0.0, 2)
+        row.start_odo, row.end_odo = _num(found.get("startodo")), _num(found.get("endodo"))
+        result["updated"] += 1
+    result["remaining"] = max(0, len(due) - result["asked"])
+    db.commit()
+    return result
 
 
 def prune(db: Session, now: datetime | None = None) -> int:
@@ -421,6 +472,31 @@ def status_of(row: EeeTaxiVehicleState | None, now: datetime) -> str:
     if row.ignition:
         return "moving" if (row.speed or 0) >= MOVING_SPEED else "idling"
     return "parked"
+
+
+def name_places(db: Session, most: int = PLACES_A_RUN, now: datetime | None = None) -> dict:
+    """Put words on the positions of the cabs that are standing still (the user, 23 Dec 2026: "location shows
+    text at some places and at other places just lat long why?" -- a place was looked up only when someone
+    opened that cab's details, and on live one cab had ever been). A parked cab first, then one with no
+    signal at its last position; a moving cab is left to its map link, its words would be stale in a minute.
+    At most ``most`` a run, a second apart, as Nominatim's policy asks; the cron calls this every few minutes,
+    so the fleet is named within the hour and a cab newly parked within minutes."""
+    now = now or utcnow()
+    rows = db.query(EeeTaxiVehicleState).filter(EeeTaxiVehicleState.lat.isnot(None), EeeTaxiVehicleState.lng.isnot(None)).all()
+    waiting = [row for row in rows if place_known(row) is None and status_of(row, now) in ("parked", "no_signal")]
+    waiting.sort(key=lambda row: (status_of(row, now) != "parked", -(row.seen_at or datetime.min).timestamp()))
+    named = failed = 0
+    for n, row in enumerate(waiting[:most]):
+        if n:
+            time.sleep(PLACE_GAP_SECONDS)
+        text = _geocode(row.lat, row.lng)
+        if text:
+            row.place, row.place_lat, row.place_lng = text, row.lat, row.lng
+            named += 1
+        else:
+            failed += 1
+    db.commit()
+    return {"named": named, "failed": failed, "waiting": max(0, len(waiting) - most)}
 
 
 def drivers_today(db: Session, today: date) -> dict[str, dict]:
