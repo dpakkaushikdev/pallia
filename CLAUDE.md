@@ -153,6 +153,13 @@ VT=$(envget VERCEL_TOKEN)   # envget from the GitHub block above
 curl -s -H "Authorization: Bearer $VT" "https://api.vercel.com/v6/deployments?projectId=prj_OqoD2E43o0zOo9Vl9Q6BlK1PgWFG&limit=3"
 ```
 
+**Reading the function's logs (23 Dec 2026).** `GET https://api.vercel.com/v1/projects/<id>/deployments/<dpl>/runtime-logs`
+is a **live tail**, not history: it streams what happens from the moment it is called and returns nothing of the
+past. To catch a traceback, start the tail in the background (`curl -N ... --max-time 70 > file &`), reproduce
+the request, then read the file; a 500 that happened a minute ago is gone. `requestPath` and
+`responseStatusCode` (-1 while in flight) are on each line. The crons' own outcome is easier: `GET /api/cron/status`
+with the secret says when each job last ran and what it did.
+
 **File storage.** EEE-Taxi invoice PDFs and Documents-tab uploads go to the private Supabase Storage bucket `billing-files` (`app/services/file_store.py`); the row keeps only a key (`pdf_key`, `signed_pdf_key`, `signed_invoice_key`, `storage_key`). Storage is on only when `SUPABASE_URL` and `SUPABASE_KEY` (service role) are set, on Vercel as well as in `.env`; without them, and in tests, the bytes stay in the row's `*_data` column. Always read and write these files through `app/services/eee_taxi_files.py`, which checks the key first and the column second. The `*_data` columns and the batch's CSV and snapshots are deferred so that lists and status checks never pull a file; don't touch them in list endpoints, because every byte read from the database or storage counts as Supabase egress. `python -m scripts.move_files_to_storage status|copy|clear` moves older rows; `clear` empties the database copies and can't be undone, so ask first.
 
 ---
