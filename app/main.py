@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import mimetypes
 import re
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -21,6 +20,7 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from jose import jwt
 from loguru import logger
+from starlette.concurrency import run_in_threadpool
 
 from app import __version__
 from app.services.auth import check_eee_right
@@ -128,45 +128,35 @@ app.include_router(eee_taxi_mis_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(pallia_verification_api.router)
 
 
-# Usage events are written off the request path: each write is several database
-# round trips, and the response should not wait for analytics.
-_usage_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="usage-events")
+# Usage events are written BEFORE the answer goes out, never after it (23 Dec 2026). They used to go to a
+# background thread so the response would not wait for analytics -- and on Vercel that is exactly wrong: an
+# instance is frozen the moment it has answered, and a thread frozen halfway through its transaction left a
+# database session "idle in transaction" through the pooler for as long as the instance slept (one was found
+# 11 minutes into this logger's own SELECT on users, earlier eight of them, one mid-INSERT). The pooler has a
+# handful of backends; enough frozen transactions and there were none left: a cold login waited 37 seconds for
+# a connection, Vercel's log read "engine.raw_connection()" on static files, and the phones saw a bare 500.
+# One session, one transaction, two cheap round trips in-region, awaited off the event loop; a failure is
+# logged and never fails the request.
 
 # Requests that are not user activity and are not worth a database write.
 _UNTRACKED_PATHS = ("/healthz", "/static/", "/favicon.ico")
 
 
 def _record_usage(auth_header: str, path: str, method: str, status_code: int) -> None:
-    user_id = None
+    email = None
     if auth_header.startswith("Bearer "):
-        token = auth_header.split(" ", 1)[1]
         try:
-            payload = jwt.decode(token, settings.auth_jwt_secret, algorithms=["HS256"])
-            email = payload.get("sub")
-            if email:
-                with SessionLocal() as db:  # type: ignore[call-arg]
-                    user = db.query(User).filter(User.email == email).one_or_none()
-                    if user is not None and user.is_active:
-                        user_id = user.id
+            email = jwt.decode(auth_header.split(" ", 1)[1], settings.auth_jwt_secret, algorithms=["HS256"]).get("sub")
         except Exception:
-            user_id = None
-
+            email = None
     try:
         with SessionLocal() as db:  # type: ignore[call-arg]
-            event = ApiUsageEvent(
-                user_id=user_id,
-                path=path,
-                method=method,
-                status_code=status_code,
-            )
-            db.add(event)
+            user_id = None
+            if email:
+                user_id = db.query(User.id).filter(User.email == email, User.is_active.is_(True)).scalar()
+            db.add(ApiUsageEvent(user_id=user_id, path=path, method=method, status_code=status_code))
             db.commit()
-            record_api_event({
-                "user_id": user_id,
-                "path": path,
-                "method": method,
-                "status_code": status_code,
-            })
+        record_api_event({"user_id": user_id, "path": path, "method": method, "status_code": status_code})
     except Exception:
         logger.exception("Failed to record API usage event")
 
@@ -176,13 +166,8 @@ async def capture_api_usage(request: Request, call_next):
     response = await call_next(request)
     path = request.url.path
     if request.method != "OPTIONS" and not path.startswith(_UNTRACKED_PATHS):
-        _usage_executor.submit(
-            _record_usage,
-            request.headers.get("Authorization", ""),
-            path,
-            request.method,
-            response.status_code,
-        )
+        await run_in_threadpool(_record_usage, request.headers.get("Authorization", ""), path, request.method,
+                                response.status_code)
     return response
 
 

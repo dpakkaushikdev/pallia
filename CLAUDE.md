@@ -616,6 +616,31 @@ The user: "what is the standard approach ... make the best use of this api. make
 - **Next on this store (my plan, the user's choice which first):** MIS trips auto-filled from `getdistancetravelled` for the trip's window (Total kms, start and end odometer) with the typed figure kept beside it; Hub In and Hub Out from geofences round the branches and the airport; the trip form showing an EV's range against the trip; attendance cross-checked with the ignition (punched in but the cab never moved; moved before the punch); alerts (no signal, low charge, moving outside duty hours).
 - **My readings, not confirmed:** one poll budget of 8 s a request (Vercel's function limit); the dead plates on the account (DL1NA, TS07, HR26EJ7517) are simply never in the master; the map tiles come from OpenStreetMap's public server (free, fair use; a tile key is needed if the page is opened by many all day).
 
+## The morning nobody could log in (23 Dec 2026): never do database work after the response
+
+The user, with a phone photo of the sign-in page: "app giving sudden error at login what is the reason" --
+"The server answered 500, with no reason given". **Cause:** the per-request usage log (`api_usage_events`,
+`capture_api_usage` in `app/main.py`) was written **in a background thread after the response had gone
+out**. On Vercel an instance is **frozen the moment it has answered**, so a thread frozen halfway through its
+transaction left a Postgres session "idle in transaction" through Supavisor for as long as the instance
+slept -- one was found 11 minutes into that logger's own `SELECT ... FROM users`, earlier eight of them, one
+mid-`INSERT INTO api_usage_events`. The pooler of a Nano instance has a handful of backends; enough frozen
+transactions and there were none left. Measured: a cold login waited **37 s** for a connection (a warm
+instance that already held one answered in 0.13 s, which is why it looked random), Vercel's runtime log read
+`engine.raw_connection()` failing even on static files, and the phones saw a bare 500 because the function
+died before FastAPI could write a JSON reason.
+**Fix:** the event is written **before the answer returns**, in one session and one transaction, awaited off
+the event loop (`run_in_threadpool`); the executor is gone. `tests/test_api_usage_logging.py` holds it: the
+row is on the table the moment the response is back, and nothing about the log may run after it.
+**The rule this leaves:** on Vercel, **nothing may touch the database after the response is sent** -- no
+thread, no `BackgroundTasks`, no executor. Analytics that is not worth the request's time is not worth
+writing. The Supabase REST analytics post (`record_api_event`) is still fired off a thread, which is
+harmless: an HTTP call holds no backend.
+**How to see it again:** `pg_stat_activity` on live -- `state = 'idle in transaction'` with
+`application_name = 'Supavisor'` and `now() - xact_start` in minutes is the signature; `max_connections` is
+60 and `idle_in_transaction_session_timeout` is 0, so nothing on the server side ever cleans such a session
+up (setting it to a couple of minutes on the role would be the belt and braces, not done).
+
 ## Code standards, enforced since the review of 18 Dec 2026
 
 The user, 18 Dec 2026: "review full app code make sure it is standard and using best knowledge". What the review put in place; the open recommendations were given to the user in the session's report.

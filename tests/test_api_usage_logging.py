@@ -1,0 +1,37 @@
+"""The per-request usage log is written before the answer goes out, never in a thread after it (23 Dec 2026).
+
+On Vercel an instance is frozen the moment it has answered; a background thread frozen inside its transaction
+held a pooler backend "idle in transaction" for as long as the instance slept, and enough of them stopped every
+login (a 37-second wait, then a bare 500). These hold the two facts that stop it coming back.
+"""
+import inspect
+
+from fastapi.testclient import TestClient
+
+from app import main
+from app.database import SessionLocal
+from app.main import app
+from app.models import ApiUsageEvent
+
+
+def test_the_usage_event_is_on_the_table_the_moment_the_response_is_back():
+    with TestClient(app) as client:
+        with SessionLocal() as db:
+            before = db.query(ApiUsageEvent).filter(ApiUsageEvent.path == "/api/auth/me").count()
+        assert client.get("/api/auth/me").status_code == 401
+        # No sleep, no executor to flush: the row is there because the response waited for it.
+        with SessionLocal() as db:
+            after = db.query(ApiUsageEvent).filter(ApiUsageEvent.path == "/api/auth/me").count()
+        assert after == before + 1
+
+
+def test_nothing_about_the_usage_log_runs_after_the_response():
+    assert not hasattr(main, "_usage_executor")
+    source = inspect.getsource(main.capture_api_usage)
+    assert "await run_in_threadpool(_record_usage" in source
+    assert ".submit(" not in source and "BackgroundTask" not in source
+
+
+def test_a_static_file_is_never_logged():
+    """A static file is not user activity, and the write it would cost is the one that failed first."""
+    assert "/static/" in main._UNTRACKED_PATHS
