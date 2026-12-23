@@ -245,7 +245,7 @@ def test_invoice_document_copy_survives_bulk_cleanup(client, admin, edit_passwor
         for with_docs in [False,True]:
             archive=zipfile.ZipFile(io.BytesIO(build_zip(batch_id,db,with_documents=with_docs)))
             [pdf_name]=archive.namelist()   # since d2673c7 the documents are pages of the signed PDF, not files beside it
-            assert pdf_name.endswith('_combined.pdf' if with_docs else '_Invoice.pdf')
+            assert pdf_name == ('zip-route.pdf' if with_docs else 'zip-route_Invoice.pdf')   # the client's ZIP carries the DS number alone (23 Dec 2026)
             assert archive.read(pdf_name) == b"%PDF-signed-unchanged"   # signed bytes kept exactly, the entry's deletion notwithstanding
         db.delete(db.get(EeeTaxiBatch,batch_id));db.commit()
     assert "deleted" in [event["action"] for event in client.get(f"{URL}/{ey['id']}/audit",headers=admin).json()["events"]]
@@ -341,7 +341,7 @@ def test_separately_signed_invoice_and_combined_exports(client, admin, has_docum
     assert response.status_code == 200, response.text
     for url, name, expected in [
         ("/download-all", "ZIP-SIGNED_Invoice.pdf", invoice_data),
-        ("/download-all?with_documents=true", "ZIP-SIGNED_combined.pdf", combined_data),
+        ("/download-all?with_documents=true", "ZIP-SIGNED.pdf", combined_data),
     ]:
         response = client.get(base + url, headers=admin)
         assert response.status_code == 200, response.text

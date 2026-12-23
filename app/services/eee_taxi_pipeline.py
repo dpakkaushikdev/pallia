@@ -436,11 +436,23 @@ def generate_next_invoice(batch_id: str, db: Session) -> dict:
     }
 
 
-def archive_pdf_filename(inv: EeeTaxiInvoice, suffix: str) -> str:
-    """Name exported PDFs by DS number (stored as route_no)."""
+def archive_pdf_filename(inv: EeeTaxiInvoice, suffix: str = "") -> str:
+    """Name exported PDFs by DS number (stored as route_no): "051226-NCR-0111.pdf", or with a suffix
+    ("_Invoice", "_Doc") for the ZIPs that are not the one the client gets."""
     number = (inv.route_no or "").strip() or inv.invoice_no or inv.id
     safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", number).rstrip(" .")
-    return f"{safe}_{suffix}.pdf"
+    return f"{safe}_{suffix}.pdf" if suffix else f"{safe}.pdf"
+
+
+def _unique_name(name: str, taken: set[str]) -> str:
+    """The same DS number twice in a batch would overwrite itself inside the ZIP; the second is "-2"."""
+    stem, dot, ext = name.rpartition(".")
+    candidate, n = name, 1
+    while candidate in taken:
+        n += 1
+        candidate = f"{stem}-{n}{dot}{ext}"
+    taken.add(candidate)
+    return candidate
 
 
 def build_zip(batch_id: str, db: Session, booking_type: str | None = None, with_documents: bool = False) -> bytes:
@@ -459,13 +471,17 @@ def build_zip(batch_id: str, db: Session, booking_type: str | None = None, with_
     invoices = q.all()
 
     buf = io.BytesIO()
+    taken: set[str] = set()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for inv in invoices:
             data = signed_pdf_bytes(inv) if with_documents else invoice_only_signed_bytes(inv)
             if data:
-                # Both variants were signed separately; preserve their exact bytes.
-                suffix = "combined" if with_documents else "Invoice"
-                zf.writestr(archive_pdf_filename(inv, suffix), data)
+                # Both variants were signed separately; preserve their exact bytes. The ZIP with documents is
+                # the one the client receives, so its PDFs carry the DS number alone -- "051226-NCR-0111.pdf",
+                # not "..._combined.pdf" (the user, 23 Dec 2026: "client need this only"); the invoices-only
+                # ZIP keeps "_Invoice" so the two files of one DS cannot be confused on a desk.
+                suffix = "" if with_documents else "Invoice"
+                zf.writestr(_unique_name(archive_pdf_filename(inv, suffix), taken), data)
     return buf.getvalue()
 
 
@@ -481,6 +497,7 @@ def build_documents_zip(batch_id: str, db: Session, booking_type: str | None = N
         query = query.filter(EeeTaxiInvoice.booking_type == booking_type)
     invoices = query.order_by(EeeTaxiInvoice.row_index).all()
     buf = io.BytesIO()
+    taken: set[str] = set()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for invoice in invoices:
             signed_data = signed_pdf_bytes(invoice)
@@ -494,5 +511,5 @@ def build_documents_zip(batch_id: str, db: Session, booking_type: str | None = N
                 writer.add_page(page)
             output = io.BytesIO()
             writer.write(output)
-            zf.writestr(archive_pdf_filename(invoice, "Doc"), output.getvalue())
+            zf.writestr(_unique_name(archive_pdf_filename(invoice, "Doc"), taken), output.getvalue())
     return buf.getvalue()

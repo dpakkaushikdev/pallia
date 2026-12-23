@@ -877,6 +877,15 @@ The second half of his answer, "A spares inventory too". **A part goes out again
 - Checked with Playwright at 1400px and 390px: the count makes Rs 8,100 of stock, a bill with its copy takes brake pads to 8 sets at Rs 950 average, two issued to JC-2026-0006 cost Rs 1,900 and show on the card, the movements read back count, bill and issue, the phone shows cards with no sideways scroll, no console error.
 - **My readings, not confirmed:** the fourteen seeded items and their kinds; no returns and no write-off (a part issued is a part used, as for the kit); a part is not charged to a driver here (that is still a Maintenance Debit entry by hand); one stock for the company, not one a branch; nothing warns when a part is nearly out beyond the Running low card; **nothing is on live yet** -- the opening count is the user's to enter when the workshop counts the shelf.
 
+## The client's ZIP names each PDF by the DS number alone (23 Dec 2026)
+
+The user, on the Invoice Generation page: the "Invoices with documents ZIP" named each PDF
+"051226-NCR-0111_combined", and "client need this only '051226-NCR-0111', remove '_combined' from pdf
+name". `build_zip` in `app/services/eee_taxi_pipeline.py` now writes the with-documents PDF as the DS number
+alone; the invoices-only ZIP keeps `_Invoice` and the documents-only ZIP `_Doc`, so the three files of one
+DS cannot be confused on a desk. The same DS number twice in a batch no longer overwrites itself inside the
+ZIP: the second is `-2` (`_unique_name`). Tests in `tests/test_eee_taxi_zip_names.py`.
+
 ## Losing data, and getting it back (the runbook, 22 Dec 2026)
 
 Written the day two MIS trips were deleted by mistake and could not be recovered. **Read this before

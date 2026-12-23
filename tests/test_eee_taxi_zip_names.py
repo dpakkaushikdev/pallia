@@ -36,9 +36,11 @@ def test_zip_exports_use_ds_number_and_preserve_pdf_content():
             signed_invoice_data=invoice_data,
         ))
         db.flush()
-        for combined, suffix in [(False, "Invoice"), (True, "combined")]:
+        # The ZIP with documents is the client's: its PDF is the DS number alone (the user, 23 Dec 2026:
+        # "client need this only '051226-NCR-0111', remove '_combined'"); invoices-only keeps "_Invoice".
+        for combined, name in [(False, "DS-12345_Invoice.pdf"), (True, "DS-12345.pdf")]:
             with zipfile.ZipFile(io.BytesIO(build_zip(batch.id, db, with_documents=combined))) as archive:
-                assert archive.namelist() == [f"DS-12345_{suffix}.pdf"]
+                assert archive.namelist() == [name]
                 assert archive.read(archive.namelist()[0]) == (signed_data if combined else invoice_data)
                 assert len(PdfReader(io.BytesIO(archive.read(archive.namelist()[0]))).pages) == (2 if combined else 1)
         with zipfile.ZipFile(io.BytesIO(build_documents_zip(batch.id, db))) as archive:
@@ -46,6 +48,27 @@ def test_zip_exports_use_ds_number_and_preserve_pdf_content():
             documents = PdfReader(io.BytesIO(archive.read("DS-12345_Doc.pdf")))
             assert len(documents.pages) == 1
             assert documents.pages[0].mediabox.width == 200
+    engine.dispose()
+
+
+def test_the_same_ds_number_twice_in_a_batch_does_not_overwrite_itself_in_the_zip():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    writer = PdfWriter()
+    writer.add_blank_page(width=100, height=100)
+    output = io.BytesIO()
+    writer.write(output)
+    data = output.getvalue()
+    with Session(engine) as db:
+        batch = EeeTaxiBatch(invoice_date=date(2026, 12, 23), start_suffix=1700)
+        db.add(batch)
+        db.flush()
+        for n in range(2):
+            db.add(EeeTaxiInvoice(batch_id=batch.id, row_index=n, route_no="DEL-GUR-5126-S7NB", invoice_no=f"DL/HO/26-27/{1700 + n}",
+                                  status=EeeTaxiInvoiceStatus.DONE, signed_pdf_data=data, signed_invoice_data=data))
+        db.flush()
+        with zipfile.ZipFile(io.BytesIO(build_zip(batch.id, db, with_documents=True))) as archive:
+            assert archive.namelist() == ["DEL-GUR-5126-S7NB.pdf", "DEL-GUR-5126-S7NB-2.pdf"]
     engine.dispose()
 
 
