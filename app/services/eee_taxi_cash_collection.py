@@ -155,10 +155,14 @@ def _money(row: EeeTaxiCashCollection) -> dict:
 
 def row_response(row: EeeTaxiCashCollection, files: list[EeeTaxiCashFile], drivers: dict[str, DriverRow]) -> dict:
     money = _money(row)
-    in_master = bool(row.driver_id) and id_key(row.driver_id) in drivers
+    driver = drivers.get(id_key(row.driver_id)) if row.driver_id else None
+    in_master = driver is not None
     return {
         "id": row.id, "collected_at": row.collected_at.isoformat(timespec="minutes"), "branch": row.branch,
         "driver_id": row.driver_id or "", "driver_name": row.driver_name, "client": client_of(row),
+        # The driver's mobile is the master's, never typed here (the user, 23 Dec 2026: "driver contact column
+        # ... next to driver ID" on the Excel); a driver the master cannot place has none.
+        "driver_mobile": (driver.mobile or "") if driver else "",
         "vehicle_no": row.vehicle_no, "money": money,
         "cash": sum(one["cash"] for one in money.values()), "online": sum(one["online"] for one in money.values()),
         "order_ids": ", ".join(one["order"] for one in money.values() if one["order"]),
@@ -216,6 +220,7 @@ EXPORT_COLUMNS = (
     ("branch", "Branch", ""),
     ("driver_name", "Driver", ""),
     ("driver_id", "Driver ID", ""),
+    ("driver_mobile", "Driver contact", ""),
     ("client", "Client", ""),
     ("vehicle_no", "Vehicle No.", ""),
     ("cash", "Cash", "money"),

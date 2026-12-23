@@ -222,12 +222,14 @@ def test_the_excel_download_covers_the_dates_chosen(client):
     lines = rows_of(part)
     assert [line[0].strftime("%Y-%m-%d") for line in lines] == days[1:]   # both days of the range are included
     sheet = load_workbook(io.BytesIO(part.content)).active
-    assert [cell.value for cell in sheet[1]][:7] == ["Date", "Branch", "Driver", "Driver ID", "Client", "Vehicle No.", "Cash"]
-    assert lines[0][6] == 100 and lines[0][11] == 150          # cash, and the total handed in with the expenses
+    # Driver contact sits beside Driver ID (the user, 23 Dec 2026); it is the master's mobile, kept as text.
+    assert [cell.value for cell in sheet[1]][:8] == ["Date", "Branch", "Driver", "Driver ID", "Driver contact", "Client", "Vehicle No.", "Cash"]
+    assert lines[0][3] == "EEED/VK/9001" and lines[0][4] == "9000000001"
+    assert lines[0][7] == 100 and lines[0][12] == 150          # cash, and the total handed in with the expenses
 
     one_day = client.get(f"{API}/export", params={"date_from": days[1], "date_to": days[1]}, headers=headers)
     assert len(rows_of(one_day)) == 1
     foot = load_workbook(io.BytesIO(one_day.content)).active
     assert foot.cell(row=foot.max_row, column=1).value == "Total of 1 collections"
-    assert foot.cell(row=foot.max_row, column=12).value == "=SUM(L2:L2)"
+    assert foot.cell(row=foot.max_row, column=13).value == "=SUM(M2:M2)"
     assert client.get(f"{API}/export", params={"date_from": days[2], "date_to": days[1]}, headers=headers).status_code == 422
