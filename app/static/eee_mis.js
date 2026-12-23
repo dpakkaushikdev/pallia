@@ -8,7 +8,7 @@ const MIS_SECTIONS = [
   ["dispatch", "Booking", [["date", "Date (pick-up date) *", "date"], ["company_name", "Company Name *", "company"], ["company_other", "Client name (for Others) *"], ["route_no", "DS no/Route No *"], ["dispatcher_name", "Dispatcher Name *", "locked"], ["guest_name", "Guest Name *", "wide"], ["guard_route", "Guard route (adds the guard's fare)", "check"]]],
   ["dispatch", "Driver and cab", [["hired", "Cab and driver from *", "hired"], ["driver_name", "Driver Name *", "driverpick"], ["driver_id", "Driver ID (Truein) *", "list:misDriverIds"], ["driver_contact", "Driver Cont No *", "phone"], ["cab_no", "Cab No *", "list:misCabs"], ["vehicle_model", "Model Name *", "vehmodel"]]],
   ["dispatch", "Route", [["pickup_address", "Pickup Address *", "wide"], ["pickup_zone", "Pickup Zone *", "list:misZones"], ["pickup_time", "Pick up Time *", "time"], ["drop_location", "Drop Location *", "wide"], ["drop_zone", "Drop Zone *", "list:misZones"], ["dalmia_location", "Dalmia location (the end that is not the Airport)", "dalmialoc"]]],
-  ["closing", "Timing and distance", [["hub_out", "Hub Out", "list:misHubs"], ["drop_time", "Drop Time *", "time"], ["trip_end_date", "Trip End Date *", "date"], ["trip_duration", "Trip Duration", "auto"], ["driver_hours", "Driver Hours *", "num"], ["no_of_trips", "No of Trips (rides in the day)", "num"], ["start_odometer", "Start Odometer", "num"], ["end_odometer", "End Odometer", "num"], ["total_kms", "Total kms *", "num"], ["dead_run_kms", "Dead Run Kms (* for Decathlon)", "num"], ["hub_in", "Hub In", "list:misHubIns"]]],
+  ["closing", "Timing and distance", [["hub_out", "Hub Out", "list:misHubs"], ["drop_time", "Drop Time *", "time"], ["trip_end_date", "Trip End Date *", "date"], ["trip_duration", "Trip Duration", "auto"], ["driver_hours", "Driver Hours *", "num"], ["no_of_trips", "No of Trips (rides in the day)", "num"], ["tracker_km", "Odometer and km from the cab's tracker", "tracker"], ["start_odometer", "Start Odometer", "num"], ["end_odometer", "End Odometer", "num"], ["total_kms", "Total kms *", "num"], ["dead_run_kms", "Dead Run Kms (* for Decathlon)", "num"], ["hub_in", "Hub In", "list:misHubIns"]]],
   ["closing", "Charges", [["trip_type", "Trip Type", "triptype"], ["package", "Package (name or base price)", "list:misPackages"], ["extra_km_charges", "Km/Extra/Km Charges", "num"], ["extra_time_charges", "Time Extra/Time Charges", "num"], ["night_charge", "Night Charge 11pm to 5am", "num"], ["trip_fare", "Trip Fare *", "num"], ["gst", "GST", "num"], ["mcd", "MCD", "num"], ["parking", "Parking", "num"], ["toll", "Toll", "num"], ["total_trip_fare", "Total Trip Fare", "auto"], ["cash_to_receive", "Cash to be Collected", "num"], ["mmt_base_cost", "MMT Base Cost", "num"], ["mmt_prepaid_amount", "MMT Prepaid Amt", "num"]]],
   ["closing", "Wrap-up", [["remarks", "Remarks", "wide list:misRemarks"], ["duty_closed_by", "Duty closed by"], ["b2c_payment_status", "B2C payment Status", "list:misPayments"]]],
 ];
@@ -19,7 +19,10 @@ const MIS_SHEET = [["date", "Date", "date"], ["dispatcher_name", "Dispatcher Nam
 const MIS_PLATFORMS = ["Uber", "Rapido"];
 const MIS_PLATFORM_KEYS = ["date", "company_name", "dispatcher_name", "driver_name", "driver_id", "driver_contact", "cab_no", "driver_hours", "no_of_trips", "trip_fare", "total_trip_fare", "cash_to_receive", "remarks", "duty_closed_by"];
 const MIS_PLATFORM_ONLY = ["no_of_trips"];
-const MIS_VIEWS = [["all", "All"], ["open", "Open"], ["closed", "Closed"], ["fix", "Needs fixing"], ["pipeline", "Pipeline"]];
+// Docs to file: the closed EY and PWC trips whose invoice documents are not all filed (the user, 23 Dec 2026:
+// "show count of doc incomplete trip next to pipeline").
+const MIS_VIEWS = [["all", "All"], ["open", "Open"], ["closed", "Closed"], ["fix", "Needs fixing"], ["pipeline", "Pipeline"], ["docs", "Docs to file"]];
+const MIS_VIEW_TITLES = { docs: "Closed EY and PWC trips in these dates whose invoice documents are not all filed" };
 // [endpoint, button, button text, client] for each client file the page can read.
 const MIS_UPLOADS = { mmt: ["/upload-mmt", "#misUploadBtn", "Upload MMT file", "MMT"], mongodb: ["/upload-mongodb", "#misMongoBtn", "Upload MongoDB file", "MongoDB"] };
 const MIS_GROUPS = [["company_name", "Client"], ["date", "Date"], ["dispatcher_name", "Dispatcher"], ["driver_name", "Driver"], ["cab_no", "Cab"], ["pickup_zone", "Pickup zone"]];
@@ -71,10 +74,12 @@ const MIS_DESK_COLS = [
   { key: "pickup_zone", name: "Pickup zone", head: "Pickup location" }, { key: "drop_zone", name: "Drop zone", head: "Drop location" },
   { key: "drop_time", name: "Drop" },
   { key: "total_kms", name: "Kms", number: true }, { key: "fare", name: "Fare", number: true, money: true }, { key: "check", name: "Check" },
+  // What the invoice expects against what is filed, "4/5"; a summary, so no filter arrow (plain).
+  { key: "docs", name: "Documents", plain: true },
 ];
 const MIS_SHEET_COLS = [{ key: "status", name: "Status" },
   ...MIS_SHEET.map(([key, name, kind]) => ({ key, name, number: kind === "num", dates: kind === "date", text: kind === "date" ? misDmy : undefined })),
-  { key: "check", name: "Check" }];
+  { key: "check", name: "Check" }, { key: "docs", name: "Documents", plain: true }];
 const MIS_CLIENT_DELAY = 250;   // ticks in the Client box reach the server after a short pause
 // The server's refusal when the same client, route, date and pick-up time are already on another trip
 // (DUPLICATE in app/api/eee_taxi_mis.py). On an edit the page offers to save it anyway.
@@ -418,10 +423,10 @@ function misRender() {
   const trips = _mis.trips, sum = _mis.sum;
   const shown = new Set(trips.map(t => t.id));
   _mis.selected = new Set([..._mis.selected].filter(id => shown.has(id)));
-  const counts = { all: sum.trips, open: sum.open, closed: sum.closed, fix: sum.need_fixing, pipeline: sum.pipeline };
+  const counts = { all: sum.trips, open: sum.open, closed: sum.closed, fix: sum.need_fixing, pipeline: sum.pipeline, docs: sum.docs_missing || 0 };
   misShowDates();
   misSyncDates($("#pane-eee-mis"));
-  $("#misViews").innerHTML = MIS_VIEWS.map(([id, label]) => `<button class="mis-tab${_mis.view === id ? " active" : ""}${(id === "open" || id === "fix") && counts[id] ? " warn" : ""}" role="tab" data-view="${id}" aria-selected="${_mis.view === id}" onclick="misSetView('${id}')"><span>${label}</span><b>${misCount(counts[id])}</b></button>`).join("");
+  $("#misViews").innerHTML = MIS_VIEWS.map(([id, label]) => `<button class="mis-tab${_mis.view === id ? " active" : ""}${(id === "open" || id === "fix" || id === "docs") && counts[id] ? " warn" : ""}" role="tab" data-view="${id}" aria-selected="${_mis.view === id}"${MIS_VIEW_TITLES[id] ? ` title="${MIS_VIEW_TITLES[id]}"` : ""} onclick="misSetView('${id}')"><span>${label}</span><b>${misCount(counts[id])}</b></button>`).join("");
   // Money of every trip in the dates, client and search chosen, whichever tab is open.
   const apart = " Daily Rental and Part time drivers' trips are shown apart: their fares are not the company's own revenue.";
   $("#misMoney").innerHTML = `<div class="mis-sum fare" title="Trip Fare of every trip in these dates, before GST, MCD, parking and toll.${apart}"><span>Fare</span><b>${misMoney(sum.trip_fare)}</b>${misSumSplit(sum, "fare")}</div>
@@ -442,14 +447,16 @@ function misRender() {
   // The serial number runs on across the pages: page 2 of 50-a-page starts at 51.
   const firstSr = (_mis.page - 1) * _mis.pageSize + 1;
   $("#misRows").innerHTML = trips.map((t, i) => desk ? misDeskRow(t, firstSr + i) : misSheetRow(t, firstSr + i)).join("") ||
-    `<tr><td colspan="${desk ? MIS_DESK_COLS.length + 3 : MIS_SHEET.length + 4}" class="mis-empty">${misEmptyText()}</td></tr>`;
+    `<tr><td colspan="${desk ? MIS_DESK_COLS.length + 3 : MIS_SHEET_COLS.length + 2}" class="mis-empty">${misEmptyText()}</td></tr>`;
   misRenderPager();
   misUpdateSelection();
 }
 function misHeadCell(col, cls = "") {
   const classes = [cls, col.number ? "num" : ""].filter(Boolean).join(" ");
+  // A plain column holds a summary (Documents), not a value worth filtering by: no arrow.
+  const button = col.plain ? "" : `<button type="button" class="hr-fbtn" data-col="${col.key}" onclick="hrFilterOpen('mis', '${col.key}', this)" aria-haspopup="dialog" aria-expanded="false" aria-label="Filter or sort ${rcEsc(col.name)}">${HR_FILTER_ICON}</button>`;
   return `<th${classes ? ` class="${classes}"` : ""}><span class="hr-th">${rcEsc(col.head || col.name)}
-    <button type="button" class="hr-fbtn" data-col="${col.key}" onclick="hrFilterOpen('mis', '${col.key}', this)" aria-haspopup="dialog" aria-expanded="false" aria-label="Filter or sort ${rcEsc(col.name)}">${HR_FILTER_ICON}</button></span></th>`;
+    ${button}</span></th>`;
 }
 // The values of a column in the tab, dates, client and search chosen, and the other columns' filters.
 async function misColumnValues(col) {
@@ -518,6 +525,7 @@ function misEmptyText() {
   if (!_mis.sum.trips) return "No trips booked for these dates. Add a trip, or upload the MMT file.";
   if (_mis.view === "open") return "Nothing open here. Every duty in these dates is closed.";
   if (_mis.view === "fix") return "Every driver and cab here matches the masters.";
+  if (_mis.view === "docs") return "Every closed EY and PWC trip in these dates has its invoice documents filed.";
   return "No trips to show.";
 }
 function misRenderPager() {
@@ -555,6 +563,15 @@ function misCheckCell(t) {
   const hired = t.hired ? '<span class="mis-zone" title="Cab and driver hired from outside; not checked against the masters">Hired</span> ' : "";
   return `<td>${hired}${t.issues.length ? t.issues.map(i => `<span class="mis-issue">${rcEsc(i)}</span>`).join("") : t.hired ? "" : '<span class="mis-ok">OK</span>'}</td>`;
 }
+// The Documents column: what the invoice expects of the trip against what is filed, as "4/5" (the user, 23 Dec 2026:
+// "lets say 5 is required doc only 4 are attached"). Empty for a trip whose invoice carries no documents.
+function misDocsCell(t) {
+  const d = t.docs;
+  if (!d) return "<td></td>";
+  const short = d.have < d.need;
+  const title = short ? `${d.have} of ${d.need} filed · still to file: ${d.missing.join(", ")}` : `All ${d.need} filed`;
+  return `<td class="mis-docs-cell"><span class="mis-docn ${short ? "short" : "ok"}" title="${rcEsc(title)}">${d.have}/${d.need}</span></td>`;
+}
 function misPick(t) { return `<td class="mis-pickcell"><input type="checkbox" data-pick="${rcEsc(t.id)}" ${_mis.selected.has(t.id) ? "checked" : ""} aria-label="Select trip of ${rcEsc(t.guest_name || t.route_no)}"></td>`; }
 // A pipeline booking still waiting for its cab or driver: said plainly, not flagged as a mistake.
 function misToAssign(what) { return `<span class="mis-zone" title="A pipeline booking can wait for its ${what}. Open Edit to assign it before the duty is closed.">To assign</span>`; }
@@ -570,7 +587,7 @@ function misDeskRow(t, sr) {
     <td><div class="cut" title="${rcEsc(t.guest_name)}">${rcEsc(t.guest_name || (MIS_PLATFORMS.includes(t.company_name) ? (t.no_of_trips ? `${t.no_of_trips} trips in the day` : "The day's total") : "–"))}</div></td>
     <td>${place(t.pickup_address, t.pickup_zone)}</td><td>${place(t.drop_location, t.drop_zone)}</td>
     <td class="mis-time">${rcEsc(t.drop_time)}<div class="meta">${rcEsc(t.trip_duration && t.drop_time ? t.trip_duration + " h" : "")}</div></td>
-    <td class="num">${rcEsc(t.total_kms)}</td><td class="num">${t.trip_fare ? misMoney(misFare(t)) : ""}${misNum(t.cash_to_receive) ? `<div class="meta">To collect ${misMoney(t.cash_to_receive)}</div>` : ""}</td>${misCheckCell(t)}
+    <td class="num">${rcEsc(t.total_kms)}</td><td class="num">${t.trip_fare ? misMoney(misFare(t)) : ""}${misNum(t.cash_to_receive) ? `<div class="meta">To collect ${misMoney(t.cash_to_receive)}</div>` : ""}</td>${misCheckCell(t)}${misDocsCell(t)}
     ${misActCell(t)}</tr>`;
 }
 function misSheetRow(t, sr) {
@@ -579,7 +596,7 @@ function misSheetRow(t, sr) {
     const cls = kind === "num" ? "num" : kind === "long" ? "cut" : "";
     return `<td class="${cls}"${kind === "long" ? ` title="${rcEsc(value)}"` : ""}>${key === "driver_name" ? misDriverNameCell(t, value) : rcEsc(value)}</td>`;
   }).join("");
-  return `<tr data-id="${rcEsc(t.id)}" class="${t.issues.length ? "mis-flag" : ""}"><td class="num mis-sr">${sr}</td>${misPick(t)}${misStatusCell(t)}${cells}${misCheckCell(t)}</tr>`;
+  return `<tr data-id="${rcEsc(t.id)}" class="${t.issues.length ? "mis-flag" : ""}"><td class="num mis-sr">${sr}</td>${misPick(t)}${misStatusCell(t)}${cells}${misCheckCell(t)}${misDocsCell(t)}</tr>`;
 }
 // The tab lights up on the click; its trips follow when the server has answered.
 function misSetView(view) {
@@ -939,9 +956,13 @@ function misField([key, label, kind = ""], value) {
     return `<label>${rcEsc(label)}<select data-m="${key}"><option value="">Choose</option>${list.map(c => `<option${c === value ? " selected" : ""}>${rcEsc(c)}</option>`).join("")}</select><span class="field-hint" data-hint="${key}"></span></label>`;
   }
   if (kind === "hired") return `<label>${rcEsc(label)}<select data-m="${key}"><option value="">Own fleet</option><option value="Yes"${value === "Yes" ? " selected" : ""}>Hired</option></select></label>`;
+  // The cab's tracker fills the odometers and km on a press (the user, 23 Dec 2026); misRecalc hides it where there is
+  // no tracker to ask (a new trip, a hired cab, an Uber or Rapido day). A div, not a label: a label's click would press the button.
+  if (kind === "tracker") return `<div class="mis-tracker"><span class="mis-tracker-lbl">${rcEsc(label)}</span><button type="button" class="btn sm secondary" data-tracker title="Ask the tracker how far the cab ran between the pick-up and the drop, and fill the three boxes. Type over any of them to change.">Fill from the tracker</button><span class="field-hint" data-hint="tracker_km"></span></div>`;
   const type = kind === "date" || kind === "time" ? kind : "text";
   const list = (kind.match(/list:(\w+)/) || [])[1];
-  const attrs = (list ? ` list="${list}"` : "") + (kind === "num" ? ' inputmode="decimal"' : "") + (kind === "auto" ? ' readonly tabindex="-1" placeholder="Worked out for you"' : "");
+  // A number box takes digits and a point, whatever is typed or pasted (data-num; misNumericBox); Driver Hours also 4:30.
+  const attrs = (list ? ` list="${list}"` : "") + (kind === "num" ? ` inputmode="decimal" data-num="${key === "driver_hours" ? "hours" : "1"}"` : "") + (kind === "auto" ? ' readonly tabindex="-1" placeholder="Worked out for you"' : "");
   const hinted = ["driver_name", "cab_no", "drop_time", "night_charge", "trip_fare", "total_kms", "driver_hours", "dead_run_kms", "package", "pickup_zone", "drop_zone"].includes(key) ? `<span class="field-hint" data-hint="${key}"></span>` : "";
   return `<label class="${wide}">${rcEsc(label)}<input type="${type}" data-m="${key}"${attrs} value="${rcEsc(value || "")}" autocomplete="off">${hinted}</label>`;
 }
@@ -1229,6 +1250,9 @@ function misRecalc(form, base, changed = "") {
   // A hired cab and driver have no Truein ID and are not in the masters, so nothing is checked.
   const hired = v.hired === "Yes";
   if (input("driver_id")) input("driver_id").closest("label").style.display = hired ? "none" : "";
+  // The tracker's button: only a saved trip on a cab of the vehicle master has a tracker to ask.
+  const tracker = form.querySelector(".mis-tracker");
+  if (tracker) tracker.style.display = !base.id || platform || hired || !(_mis.lookups && _mis.lookups.cabs.includes(misPlate(v.cab_no))) ? "none" : "";
   if (input("start_odometer") && v.start_odometer && v.end_odometer) {
     const kms = misNum(v.end_odometer) - misNum(v.start_odometer);
     // A Total kms already typed (old sheets add hub km) changes only when an odometer is edited.
@@ -1403,45 +1427,45 @@ const MIS_DOC_ACCEPT = ".pdf,image/png,image/jpeg,image/webp";
 const MIS_DOC_MAX_BYTES = 3 * 1024 * 1024;
 const MIS_DOC_API = id => `/api/eee-taxi/mis/${encodeURIComponent(id)}/documents`;
 
-function misDocsSection(trip, closing) {
+// The times the map and the tracker's km are asked for, as they stand on the form (the close form has no date or
+// pick-up box, so those come from the trip).
+const MIS_DOC_TIMES = ["date", "pickup_time", "drop_time", "trip_end_date"];
+
+function misDocsSection(trip) {
   const client = (trip.company_name || "").trim().toUpperCase();
   if (client !== "EY" && client !== "PWC") return "";
   const route = (trip.route_no || "").trim();
   return `<fieldset class="mis-docs" data-docs>
       <legend>Supporting documents <span class="meta">optional</span></legend>
       <p class="field-hint">${route
-        ? `Filed under DS no/Route No <b>${rcEsc(route)}</b>, so the invoice picks them up by itself. Attach a photo or PDF, or copy a screenshot and press <kbd>Ctrl+V</kbd> on the row it belongs to.`
+        ? `Filed under DS no/Route No <b>${rcEsc(route)}</b>, so the invoice picks them up by itself. Attach a photo or PDF, or copy a screenshot, click the row's paste box and press <kbd>Ctrl+V</kbd>.`
         : "This trip has no DS no/Route No yet, so a document has nothing to hang on. Fill it in first."}</p>
       <div class="mis-doc-rows" data-doclist><span class="meta">Reading what is already filed…</span></div>
-      ${closing ? '<p class="field-hint" data-mapnote></p>' : ""}
     </fieldset>`;
 }
 
 // What is filed already, and whether a map can be drawn. One small read when the form opens.
-async function misDocsLoad(form, tripId) {
+async function misDocsLoad(form, base) {
   const box = form.querySelector("[data-doclist]");
   if (!box) return null;
-  form._docTrip = tripId;
-  if (!form._docPasteWired) {
-    form._docPasteWired = true;
-    form.addEventListener("paste", event => misDocsPasteEvent(form, event));
-  }
+  form._docTrip = base.id;
+  form._docBase = base;
   try {
-    const state = await api(MIS_DOC_API(tripId));
+    const state = await api(MIS_DOC_API(base.id));
     form._docs = state;
     misDocsRows(form, state);
-    const note = form.querySelector("[data-mapnote]");
-    if (note) {
-      note.innerHTML = state.map
-        ? "The GPS map is drawn from the cab's own tracker when the duty closes — nothing to attach. Open it from the row once it is there."
-        : state.why ? `The GPS map cannot be drawn: ${rcEsc(state.why)}` : "";
-    }
     return state;
   } catch (error) {
     box.innerHTML = `<span class="text-err">${rcEsc(error.message)}</span>`;
     return null;
   }
 }
+// The window as typed, so a map previewed for other times is known to be stale; and whether there is one at all.
+function misDocWindow(form) {
+  const v = { ...(form._docBase || {}), ...misFormValues(form) };
+  return MIS_DOC_TIMES.map(key => v[key] || "").join("|");
+}
+function misDocTimesReady(form) { return misDuration({ ...(form._docBase || {}), ...misFormValues(form) }) !== ""; }
 
 function misDocShort(name) { return name.length > 26 ? `${name.slice(0, 16)}…${name.slice(-8)}` : name; }
 function misDocSay(form, text, ok = false) {
@@ -1453,12 +1477,14 @@ function misDocsRows(form, state) {
   const box = form.querySelector("[data-doclist]");
   const picked = form._docPick || (form._docPick = {});
   const keys = state.categories || [];
-  const target = keys.includes(form._docTarget) ? form._docTarget : keys[0] || "";
   const canEdit = eeeCan("mis.trips", "e");
-  const canPaste = !!(navigator.clipboard && navigator.clipboard.read);
+  const now = misDocWindow(form);
   box.innerHTML = keys.map(key => {
     const files = (state.files || {})[key] || [], mine = picked[key] || [];
-    const auto = key === "gps" && state.map;
+    const label = MIS_DOC_LABELS[key] || key;
+    // The map is the tracker's to draw while nothing is filed or picked on the GPS row; the dispatcher may set it
+    // aside and attach or paste his own (the user, 23 Dec 2026).
+    const tracker = key === "gps" && state.map, auto = tracker && !files.length && !mine.length;
     const onFile = files.map(f => `<span class="mis-doc-file">
         <button type="button" class="mis-doc-open" data-open="${rcEsc(f.id)}" data-name="${rcEsc(f.filename)}" data-type="${rcEsc(f.content_type)}"
           title="Open ${rcEsc(f.filename)}">${/^image\//.test(f.content_type) ? "🖼 " : "📄 "}${rcEsc(misDocShort(f.filename))}</button>
@@ -1467,44 +1493,65 @@ function misDocsRows(form, state) {
         ${/^image\//.test(f.type) ? `<img class="mis-doc-thumb" alt="" data-thumb="${key}:${i}">` : '<span class="mis-doc-pdf">PDF</span>'}
         <span class="mis-doc-nm2">${rcEsc(misDocShort(f.name))}</span>
         <button type="button" class="mis-doc-x" data-unpick="${key}:${i}" title="Do not attach this">×</button></span>`).join("");
-    const empty = !files.length && !mine.length
-      ? `<span class="meta">${auto ? "drawn from the tracker when you save" : "none yet"}</span>` : "";
-    const acts = auto && !files.length
-      ? '<span class="mis-doc-auto">automatic</span>'
-      : `<span class="mis-doc-acts">
-           <label class="btn sm secondary mis-doc-pick">Attach<input type="file" accept="${MIS_DOC_ACCEPT}" multiple data-doc="${key}" hidden></label>
-           ${canPaste ? `<button type="button" class="btn sm secondary" data-paste="${key}" title="Paste a copied screenshot">Paste</button>` : ""}
-           ${auto && files.length && canEdit ? '<button type="button" class="btn sm secondary" data-redraw title="Draw the map again from the tracker, for the times as they stand now">Redraw</button>' : ""}
-         </span>`;
-    return `<div class="mis-doc-row${key === target ? " target" : ""}" data-row="${key}">
-        <span class="mis-doc-nm">${rcEsc(MIS_DOC_LABELS[key] || key)}</span>
-        <span class="mis-doc-body">${onFile}${toSend}${empty}</span>${acts}</div>`;
+    let drawn = "";
+    if (auto && form._docAuto) {
+      const stale = form._docAuto.window !== now;
+      drawn = `<span class="mis-doc-file new auto" title="Drawn from the cab's tracker for the times as typed; filed when you save">
+          <img class="mis-doc-thumb" alt="" data-autothumb>
+          <span class="mis-doc-nm2">Tracker's map · ${rcEsc(String(form._docAuto.points))} points${stale ? " · <b>times changed: preview again</b>" : ""}</span>
+          <button type="button" class="mis-doc-open" data-autoopen>Open</button>
+          <button type="button" class="mis-doc-x" data-autox title="Set the tracker's map aside and attach or paste your own">×</button></span>`;
+    }
+    const empty = !files.length && !mine.length && !drawn
+      ? `<span class="meta">${!auto ? "none yet" : form._docNoAuto ? "the tracker's map is set aside: attach or paste your own, or Preview to draw it again"
+        : "drawn from the cab's tracker when you save; Preview shows it first"}</span>` : "";
+    const why = key === "gps" && !state.map && state.why ? `<span class="meta">${rcEsc(state.why)}</span>` : "";
+    const preview = tracker && canEdit
+      ? `<button type="button" class="btn sm secondary" data-preview="${files.length ? "redraw" : "preview"}" title="${files.length
+        ? "Draw the map again from the tracker, for the times as they stand now, in place of the one filed"
+        : "Draw the map from the tracker for the times as typed, before anything is saved"}">${files.length ? "Redraw" : form._docAuto ? "Preview again" : "Preview the map"}</button>` : "";
+    return `<div class="mis-doc-row" data-row="${key}">
+        <span class="mis-doc-nm">${rcEsc(label)}</span>
+        <span class="mis-doc-body">${onFile}${toSend}${drawn}${empty}${why}</span>
+        <span class="mis-doc-acts">${preview}
+          <label class="btn sm secondary mis-doc-pick">Attach<input type="file" accept="${MIS_DOC_ACCEPT}" multiple data-doc="${key}" hidden></label>
+          <input type="text" class="mis-doc-pastebox" data-pastebox="${key}" placeholder="Paste here · Ctrl+V" autocomplete="off" spellcheck="false"
+            aria-label="Paste a copied screenshot as ${rcEsc(label)}" title="Click here, then press Ctrl+V: a copied screenshot or picture lands on this row">
+        </span></div>`;
   }).join("");
   box.querySelectorAll("img[data-thumb]").forEach(img => {
     const [key, i] = img.dataset.thumb.split(":"), file = (picked[key] || [])[Number(i)];
     if (file) { img.src = URL.createObjectURL(file); img.onload = () => URL.revokeObjectURL(img.src); }
   });
+  const autoThumb = box.querySelector("img[data-autothumb]");
+  if (autoThumb && form._docAuto) { autoThumb.src = URL.createObjectURL(form._docAuto.blob); autoThumb.onload = () => URL.revokeObjectURL(autoThumb.src); }
   box.querySelectorAll("[data-doc]").forEach(input => {
     input.onchange = () => misDocsPick(form, state, input.dataset.doc, [...(input.files || [])]);
   });
-  box.querySelectorAll("[data-paste]").forEach(b => { b.onclick = () => misDocsPasteButton(form, state, b.dataset.paste, b); });
+  // The paste box: Ctrl+V with the box clicked puts a copied picture on its own row and nowhere else (the user,
+  // 23 Dec 2026, after an Excel cell meant for the odometer landed in Parking). Typed text means nothing in it.
+  box.querySelectorAll("[data-pastebox]").forEach(input => {
+    input.addEventListener("paste", event => misDocsPasteInto(form, state, input.dataset.pastebox, event));
+    input.addEventListener("input", () => { input.value = ""; });
+    input.addEventListener("keydown", event => { if (event.key === "Enter") event.preventDefault(); });
+  });
   box.querySelectorAll("[data-unpick]").forEach(b => {
     b.onclick = () => { const [key, i] = b.dataset.unpick.split(":"); (picked[key] || []).splice(Number(i), 1); misDocsRows(form, state); };
   });
   box.querySelectorAll("[data-open]").forEach(b => { b.onclick = () => misDocOpen(form._docTrip, b.dataset.open, b.dataset.name, b.dataset.type); });
   box.querySelectorAll("[data-remove]").forEach(b => { b.onclick = () => misDocRemove(form, state, b.dataset.remove, b.dataset.name, b); });
-  box.querySelectorAll("[data-redraw]").forEach(b => { b.onclick = () => misDocRedraw(form, state, b); });
-  // A click on a row makes it the one Ctrl+V pastes into.
-  box.querySelectorAll(".mis-doc-row").forEach(row => row.addEventListener("click", () => {
-    form._docTarget = row.dataset.row;
-    box.querySelectorAll(".mis-doc-row").forEach(other => other.classList.toggle("target", other === row));
-  }));
+  box.querySelectorAll("[data-preview]").forEach(b => { b.onclick = () => (b.dataset.preview === "redraw" ? misDocRedraw(form, state, b) : misDocPreview(form, state, b)); });
+  const autoOpen = box.querySelector("[data-autoopen]");
+  if (autoOpen) autoOpen.onclick = () => misDocView("GPS map (not saved yet)", "image/png", async () => form._docAuto.blob);
+  const autoX = box.querySelector("[data-autox]");
+  if (autoX) autoX.onclick = () => { form._docAuto = null; form._docNoAuto = true; misDocsRows(form, state); };
 }
 
 // Files picked for a category, kept until the trip saves. A file the server would refuse is refused here.
 function misDocsPick(form, state, key, files) {
   const picked = form._docPick || (form._docPick = {});
   const list = picked[key] || (picked[key] = []);
+  let added = 0;
   for (const file of files) {
     if (file.size > MIS_DOC_MAX_BYTES) { misDocSay(form, `${file.name} is over 3 MB.`); continue; }
     if (!/^(image\/(png|jpeg|webp)|application\/pdf)$/.test(file.type) && !/\.(pdf|png|jpe?g|webp)$/i.test(file.name)) {
@@ -1512,9 +1559,11 @@ function misDocsPick(form, state, key, files) {
       continue;
     }
     list.push(file);
+    added += 1;
   }
-  form._docTarget = key;
   misDocsRows(form, state);
+  const again = form.querySelector(`[data-pastebox="${key}"]`);
+  if (again && added) again.placeholder = `${added > 1 ? `${added} added` : "Added"} · paste more`;
 }
 
 function misDocsPasteFiles(items, key) {
@@ -1522,37 +1571,20 @@ function misDocsPasteFiles(items, key) {
   return items.map((blob, n) => new File([blob], `${MIS_DOC_LABELS[key] || key} ${stamp}${n ? `-${n + 1}` : ""}.${(blob.type.split("/")[1] || "png").replace("jpeg", "jpg")}`, { type: blob.type }));
 }
 
-// Ctrl+V anywhere on the form: an image on the clipboard goes to the highlighted row; text is left to the box it was pasted in.
-function misDocsPasteEvent(form, event) {
-  const state = form._docs;
-  if (!state || !(state.categories || []).length) return;
-  const images = [...((event.clipboardData && event.clipboardData.items) || [])].filter(item => item.type.startsWith("image/"));
-  if (!images.length) return;
+// Ctrl+V in a row's paste box: the pictures on the clipboard land on that row. The box takes pictures alone, so a
+// copied Excel cell (which carries a picture of itself) pasted into a number box never reaches a document.
+function misDocsPasteInto(form, state, key, event) {
   event.preventDefault();
-  const key = (state.categories || []).includes(form._docTarget) ? form._docTarget : state.categories[0];
-  misDocsPick(form, state, key, misDocsPasteFiles(images.map(item => item.getAsFile()).filter(Boolean), key));
+  const items = [...((event.clipboardData && event.clipboardData.items) || [])].filter(item => item.type.startsWith("image/"));
+  if (!items.length) { misDocSay(form, "Nothing to paste: copy a screenshot or a picture first, then press Ctrl+V in the box."); return; }
+  misDocsPick(form, state, key, misDocsPasteFiles(items.map(item => item.getAsFile()).filter(Boolean), key));
+  misDocSay(form, `Pasted on ${MIS_DOC_LABELS[key] || key}. It goes up when you save.`, true);
+  const box = form.querySelector(`[data-pastebox="${key}"]`);
+  if (box) box.focus();
 }
 
-// The Paste button: the clipboard's image, read with the browser's leave (Chrome and Edge; elsewhere Ctrl+V).
-async function misDocsPasteButton(form, state, key, button) {
-  button.disabled = true;
-  try {
-    const items = await navigator.clipboard.read();
-    const blobs = [];
-    for (const item of items) {
-      const type = item.types.find(t => t.startsWith("image/"));
-      if (type) blobs.push(await item.getType(type));
-    }
-    if (!blobs.length) { misDocSay(form, "Nothing copied: take a screenshot or copy a picture first, then press Paste."); return; }
-    misDocsPick(form, state, key, misDocsPasteFiles(blobs, key));
-    misDocSay(form, "", true);
-  } catch (error) {
-    misDocSay(form, `The clipboard could not be read (${error.message}). Click the row and press Ctrl+V instead.`);
-  } finally { button.disabled = false; }
-}
-
-// A filed document opens in a viewer of its own: a picture as a picture, a PDF in a frame, fetched with the login.
-async function misDocOpen(tripId, fileId, name, type) {
+// A document opens in a viewer of its own: a picture as a picture, a PDF in a frame. ``load`` gives the bytes.
+async function misDocView(name, type, load) {
   const wrap = document.createElement("div");
   wrap.className = "modal-backdrop mis-docview";
   wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${rcEsc(name)}">
@@ -1567,9 +1599,7 @@ async function misDocOpen(tripId, fileId, name, type) {
   wrap.tabIndex = -1;
   wrap.focus();
   try {
-    const response = await fetch(`${MIS_DOC_API(tripId)}/${encodeURIComponent(fileId)}`, { headers: { Authorization: `Bearer ${authToken}` } });
-    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || `The server answered ${response.status}.`);
-    const blob = await response.blob();
+    const blob = await load();
     const url = URL.createObjectURL(blob);
     wrap._url = url;
     const body = wrap.querySelector(".mis-docview-body");
@@ -1583,6 +1613,34 @@ async function misDocOpen(tripId, fileId, name, type) {
     const link = wrap.querySelector("[data-download]");
     link.href = url; link.download = name; link.hidden = false;
   } catch (error) { wrap.querySelector(".mis-docview-body").innerHTML = `<p class="text-err">${rcEsc(error.message)}</p>`; }
+}
+// A filed document, fetched with the login.
+function misDocOpen(tripId, fileId, name, type) {
+  return misDocView(name, type, async () => {
+    const response = await fetch(`${MIS_DOC_API(tripId)}/${encodeURIComponent(fileId)}`, { headers: { Authorization: `Bearer ${authToken}` } });
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || `The server answered ${response.status}.`);
+    return response.blob();
+  });
+}
+
+// The map drawn for the times as typed and shown before anything is saved (the user, 23 Dec 2026: "why would i save
+// without check"); what is accepted goes up with the save, so the tracker is asked once.
+async function misDocPreview(form, state, button) {
+  if (!misDocTimesReady(form)) { misDocSay(form, "Fill in the drop time first: the map is drawn for the pick-up to drop window."); return; }
+  const v = { ...(form._docBase || {}), ...misFormValues(form) };
+  button.disabled = true;
+  button.textContent = "Drawing…";
+  try {
+    const response = await fetch(`/api/eee-taxi/mis/${encodeURIComponent(form._docTrip)}/gps-map/preview`, {
+      method: "POST", headers: { Authorization: `Bearer ${authToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify(Object.fromEntries(MIS_DOC_TIMES.map(key => [key, v[key] || ""]))) });
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || `The server answered ${response.status}.`);
+    const blob = await response.blob();
+    form._docAuto = { blob, window: misDocWindow(form), points: Number(response.headers.get("X-Map-Points") || 0) };
+    form._docNoAuto = false;
+    misDocsRows(form, state);
+    misDocSay(form, "Map drawn from the tracker. It is filed when you save; press × on it to attach or paste your own instead.", true);
+  } catch (error) { misDocSay(form, `The map could not be drawn: ${error.message}`); misDocsRows(form, state); }
 }
 
 async function misDocRemove(form, state, fileId, name, button) {
@@ -1603,14 +1661,17 @@ async function misDocRedraw(form, state, button) {
     const out = await api(`/api/eee-taxi/mis/${encodeURIComponent(form._docTrip)}/gps-map?force=true`, { method: "POST" });
     const fresh = await api(MIS_DOC_API(form._docTrip));
     state.filed = fresh.filed || {}; state.files = fresh.files || {};
+    form._docAuto = null;
     misDocsRows(form, state);
     misDocSay(form, out.drawn ? `Map drawn again from the tracker (${out.points} points).` : "The map is as it was.", true);
   } catch (error) { misDocSay(form, error.message); misDocsRows(form, state); }
 }
 
-// After the trip has saved: send whatever was picked, then draw the map when the duty has just closed.
-// Returns what to say, and the map's file so the message can offer to open it.
-async function misDocsSend(form, tripId, closed) {
+// After the trip has saved: send whatever was picked, then the map -- the one previewed and accepted, or drawn now
+// when the pick-up and drop times are in and nothing of the dispatcher's own stands in for it. On any save, not
+// only a close (the user, 23 Dec 2026: "i cant see gps even when i save"). Returns what to say, and the map's file
+// so the message can offer to open it.
+async function misDocsSend(form, tripId) {
   const picked = form._docPick || {}, state = form._docs || {};
   let filed = 0;
   const trouble = [];
@@ -1626,17 +1687,84 @@ async function misDocsSend(form, tripId, closed) {
     }
   }
   let map = "", mapFile = null;
-  if (closed && state.map) {
+  const own = (picked.gps || []).length > 0 || ((state.files || {}).gps || []).length > 0;
+  if (state.map && !own && !form._docNoAuto && misDocTimesReady(form)) {
     try {
-      const out = await api(`/api/eee-taxi/mis/${encodeURIComponent(tripId)}/gps-map`, { method: "POST" });
-      map = out.drawn ? `Map drawn from the tracker (${out.points} points).` : "";
-      if (out.drawn || out.already) {
-        const fresh = await api(MIS_DOC_API(tripId)).catch(() => null);
-        mapFile = fresh && fresh.files && fresh.files.gps ? fresh.files.gps[0] : null;
+      const auto = form._docAuto;
+      if (auto && auto.window === misDocWindow(form)) {
+        const body = new FormData();
+        body.append("file", auto.blob, "map.png");
+        await api(`/api/eee-taxi/mis/${encodeURIComponent(tripId)}/gps-map/keep`, { method: "POST", body });
+        map = `Map filed (${auto.points} tracker points).`;
+      } else {
+        const out = await api(`/api/eee-taxi/mis/${encodeURIComponent(tripId)}/gps-map`, { method: "POST" });
+        map = out.drawn ? `Map drawn from the tracker (${out.points} points).` : "";
       }
+      const fresh = await api(MIS_DOC_API(tripId)).catch(() => null);
+      mapFile = fresh && fresh.files && fresh.files.gps ? fresh.files.gps[0] : null;
     } catch (error) { trouble.push(`GPS map: ${error.message}`); }
   }
   return { filed, map, mapFile, trouble, tripId };
+}
+
+// ---- the km and odometers, from the same tracker (the user, 23 Dec 2026) ----
+// "cant we pick odometer start and end ... make sure this api km arent the final user can edit as well". The three
+// boxes are filled and marked, never locked; a cab whose tracker is not working is skipped by the server with a note.
+
+// A number box takes digits and one point, whatever is typed or pasted into it (the user, 23 Dec 2026: "odometer
+// should only accept digits no image or anything else"); Driver Hours also takes 4:30.
+function misNumeric(text, hours = false) {
+  let clean = String(text || "").replace(hours ? /[^\d.:]/g : /[^\d.]/g, "");
+  for (const mark of hours ? [".", ":"] : ["."]) {
+    const at = clean.indexOf(mark);
+    if (at >= 0) clean = clean.slice(0, at + 1) + clean.slice(at + 1).split(mark).join("");
+  }
+  return clean;
+}
+function misNumericBox(input) {
+  const clean = misNumeric(input.value, input.dataset.num === "hours");
+  if (clean !== input.value) input.value = clean;
+  if (input.dataset.auto === "tracker") delete input.dataset.auto;   // typed over: the tracker's figure is no longer the box's
+}
+
+// Ask the tracker for the pick-up to drop window as typed and fill Start Odometer, End Odometer and Total kms. On a
+// press every box is filled; when it runs by itself (the drop time just typed) only empty boxes are, and the same
+// window is never asked for twice.
+async function misTrackerFill(form, base, auto = false) {
+  const button = form.querySelector("[data-tracker]");
+  if (!button || !base.id || button.closest(".mis-tracker").style.display === "none") return;
+  const v = { ...base, ...misFormValues(form) };
+  const boxes = ["start_odometer", "end_odometer", "total_kms"];
+  if (auto && boxes.every(key => v[key])) return;
+  if (misDuration(v) === "") {
+    if (!auto) misHint(form, "tracker_km", "Fill in the drop time first: the tracker is asked for the pick-up to drop window.", false);
+    return;
+  }
+  const window = MIS_DOC_TIMES.map(key => v[key] || "").join("|");
+  if (auto && form._trackerAsked === window) return;
+  form._trackerAsked = window;
+  button.disabled = true;
+  const was = button.textContent;
+  button.textContent = "Asking the tracker…";
+  try {
+    const out = await api(`/api/eee-taxi/mis/${encodeURIComponent(base.id)}/tracker-km`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.fromEntries(MIS_DOC_TIMES.map(key => [key, v[key] || ""]))) });
+    if (!out.filled) { misHint(form, "tracker_km", out.note, false); return; }
+    const put = (key, value) => {
+      const input = form.querySelector(`[data-m="${key}"]`);
+      if (!input || value === null || value === undefined || (auto && input.value)) return;
+      input.value = String(value);
+      input.dataset.auto = "tracker";
+    };
+    const odometers = out.start_odo !== null && out.end_odo !== null;
+    put("start_odometer", out.start_odo);
+    put("end_odometer", out.end_odo);
+    put("total_kms", misTrim(odometers ? out.end_odo - out.start_odo : out.distance));
+    misRecalc(form, base, "total_kms");
+    misHint(form, "tracker_km", `From the tracker: ${misTrim(out.distance)} km${odometers ? `, odometer ${out.start_odo} to ${out.end_odo}` : ""}. Type over any box to change.`, true);
+    misQuoteSoon(form, base);
+  } catch (error) { misHint(form, "tracker_km", `The tracker could not be asked: ${error.message}`, false); }
+  finally { button.disabled = false; button.textContent = was; }
 }
 
 // The "View map" button on the saved message, so the map can be seen the moment it is drawn.
@@ -1697,7 +1825,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
   const form = wrap.querySelector("form"), err = wrap.querySelector("[data-err]");
   form.querySelectorAll('input[type="date"]').forEach(misWrapDate);
   const close = () => wrap.remove();
-  if (!isNew && form.querySelector("[data-docs]")) misDocsLoad(form, base.id);
+  if (!isNew && form.querySelector("[data-docs]")) misDocsLoad(form, base);
   const fare = form.querySelector('[data-m="trip_fare"]');
   // A saved fare may be the rate card's (filled when the trip was saved): the first quote tells (misQuoteSoon).
   if (fare) fare.dataset.auto = fare.value ? "saved" : "1";
@@ -1763,8 +1891,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
       if (toPipeline && !isNew) await misPost("/pipeline", { ids: [base.id], in_pipeline: !base.in_pipeline });
       // The documents and the map come after the trip is in: both hang on its route, and a tracker that
       // will not answer must never undo a save (22 Dec 2026).
-      const justClosed = !isNew && !closingGaps.length && base.status !== "Closed";
-      const paper = form.querySelector("[data-docs]") ? await misDocsSend(form, base.id, justClosed) : null;
+      const paper = form.querySelector("[data-docs]") ? await misDocsSend(form, base.id) : null;
       const order = _mis.trips.map(t => t.id), at = order.indexOf(base.id);
       await misReload();
       const said = [toPipeline ? (base.in_pipeline ? "Trip saved and removed from the pipeline." : "Trip saved in the MIS and added to the pipeline.") : isNew ? "Trip booked."
@@ -1793,8 +1920,11 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     finally { form.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
   };
   misDriverPick(form);
+  const trackerBtn = form.querySelector("[data-tracker]");
+  if (trackerBtn) trackerBtn.onclick = () => misTrackerFill(form, isNew ? {} : base);
   form.addEventListener("submit", e => { e.preventDefault(); save(); });
   form.addEventListener("input", e => {
+    if (e.target.dataset.num) misNumericBox(e.target);
     if (e.target.dataset.m === "driver_contact") {
       const digits = e.target.value.replace(/\D/g, "");
       e.target.value = digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits.length === 11 && digits.startsWith("0") ? digits.slice(1) : digits;
@@ -1803,9 +1933,14 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     if (e.target.dataset.m === "driver_hours") e.target.dataset.auto = e.target.value ? "0" : "1";
     misRecalc(form, isNew ? {} : base, e.target.dataset.m);
     if (e.target.dataset.m !== "trip_fare") misQuoteSoon(form, isNew ? {} : base);
+    // A map previewed for other times says so.
+    if (MIS_DOC_TIMES.includes(e.target.dataset.m) && form._docAuto && form._docs) misDocsRows(form, form._docs);
   });
   form.addEventListener("change", e => {
     const key = e.target.dataset.m;
+    if (MIS_DOC_TIMES.includes(key) && form._docAuto && form._docs) misDocsRows(form, form._docs);
+    // The drop time just typed on a saved trip: the tracker fills the odometers and km while they are empty.
+    if (!isNew && (key === "drop_time" || key === "trip_end_date")) misTrackerFill(form, base, true);
     if (key === "company_name" && e.target.value === "__new__") { misAddClient(e.target); return; }
     // Switched to Uber or Rapido: what was typed in the fields a day does not have (package, GST, parking, ...) must not ride along hidden.
     if (key === "company_name" && MIS_PLATFORMS.includes(e.target.value)) {

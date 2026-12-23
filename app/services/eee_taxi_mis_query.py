@@ -27,7 +27,7 @@ from app.services.eee_taxi_mis import (
 from app.services.eee_taxi_mis_zones import PLATFORMS
 from app.utils.clock import utcnow
 
-VIEWS = ("all", "open", "closed", "fix", "pipeline")
+VIEWS = ("all", "open", "closed", "fix", "pipeline", "docs")
 GROUP_KEYS = ("company_name", "date", "dispatcher_name", "driver_name", "cab_no", "pickup_zone")
 SEARCH_KEYS = ("guest_name", "driver_name", "driver_id", "cab_no", "route_no", "pickup_address", "drop_location",
                "dispatcher_name", "pickup_zone", "drop_zone", "company_other")
@@ -257,6 +257,13 @@ def _with_columns(db: Session, index: MasterIndex, chosen: TripFilter, skip: str
     return [*ranged, *extra], [*piped, *extra], columns
 
 
+def _docs_to_file(db: Session, ranged: list[ColumnElement]) -> ColumnElement:
+    """The closed EY and PWC trips in the dates whose invoice documents are not all filed (the Docs to file tab)."""
+    from app.services import eee_taxi_trip_docs
+    ids = eee_taxi_trip_docs.to_file(eee_taxi_trip_docs.scan(db, [*ranged, _closed()]))
+    return Trip.id.in_(sorted(ids)) if ids else false()
+
+
 def _view_conditions(db: Session, index: MasterIndex, chosen: TripFilter, skip: str = "") -> list[ColumnElement]:
     ranged, piped, _columns = _with_columns(db, index, chosen, skip)
     if chosen.view == "pipeline":
@@ -267,6 +274,8 @@ def _view_conditions(db: Session, index: MasterIndex, chosen: TripFilter, skip: 
         return [*ranged, _closed()]
     if chosen.view == "fix":
         return [*ranged, _crew_check(db, ranged, index)[1]]
+    if chosen.view == "docs":
+        return [*ranged, _docs_to_file(db, ranged)]
     return ranged
 
 
@@ -275,9 +284,11 @@ def list_page(db: Session, index: MasterIndex, chosen: TripFilter, page: int, si
     ranged, piped, columns = _with_columns(db, index, chosen)
     summary = {**_totals(db, ranged), **_fare_split(db, ranged, columns)}
     need_fixing, fix_filter = _crew_check(db, ranged, index)
-    summary.update(need_fixing=need_fixing, pipeline=db.query(func.count(Trip.id)).filter(*piped).scalar())
+    docs_filter = _docs_to_file(db, ranged)
+    summary.update(need_fixing=need_fixing, pipeline=db.query(func.count(Trip.id)).filter(*piped).scalar(),
+                   docs_missing=db.query(func.count(Trip.id)).filter(*ranged, docs_filter).scalar())
     conditions = {"open": [*ranged, not_(_closed())], "closed": [*ranged, _closed()],
-                  "fix": [*ranged, fix_filter], "pipeline": piped}.get(chosen.view, ranged)
+                  "fix": [*ranged, fix_filter], "pipeline": piped, "docs": [*ranged, docs_filter]}.get(chosen.view, ranged)
     # The pipeline reads soonest first; every other tab reads latest first.
     order = ((Trip.trip_date, field("pickup_time")) if chosen.view == "pipeline"
              else (Trip.trip_date.desc(), field("pickup_time").desc()))
@@ -317,7 +328,7 @@ def column_values(db: Session, index: MasterIndex, chosen: TripFilter, key: str)
 
 def view_total(summary: dict, view: str) -> int:
     return {"open": summary["open"], "closed": summary["closed"], "fix": summary["need_fixing"],
-            "pipeline": summary["pipeline"]}.get(view, summary["trips"])
+            "pipeline": summary["pipeline"], "docs": summary.get("docs_missing", 0)}.get(view, summary["trips"])
 
 
 def grouped(db: Session, index: MasterIndex, chosen: TripFilter, group: str) -> list[dict]:

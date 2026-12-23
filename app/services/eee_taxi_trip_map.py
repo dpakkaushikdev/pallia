@@ -63,8 +63,11 @@ def _at(day, clock) -> datetime | None:
     return None
 
 
-def window(trip) -> tuple[datetime, datetime] | None:
-    """The trip's pick-up to drop in UTC, or None when the times do not make a sane window."""
+def window(trip, pad: bool = True) -> tuple[datetime, datetime] | None:
+    """The trip's pick-up to drop in UTC, or None when the times do not make a sane window.
+
+    ``pad`` adds the minutes either side that a map wants; the tracker's km are asked for the bare times.
+    """
     start = _at(trip.date, trip.pickup_time)
     end = _at((trip.trip_end_date or "").strip() or trip.date, trip.drop_time)
     if start is None or end is None:
@@ -73,7 +76,7 @@ def window(trip) -> tuple[datetime, datetime] | None:
         end += timedelta(days=1)        # a drop after midnight with no end date typed
     if end - start > LONGEST:
         return None
-    return start - BEFORE, end + AFTER
+    return (start - BEFORE, end + AFTER) if pad else (start, end)
 
 
 # ---- the trail ----

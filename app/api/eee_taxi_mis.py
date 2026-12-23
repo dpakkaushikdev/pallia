@@ -76,7 +76,7 @@ MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 MAX_UBER_BYTES = 2 * 1024 * 1024
 PAGE_SIZE = 50
 MAX_PAGE_SIZE = 200
-View = Literal["all", "open", "closed", "fix", "pipeline"]
+View = Literal["all", "open", "closed", "fix", "pipeline", "docs"]
 
 
 class TripIds(BaseModel):
@@ -212,7 +212,13 @@ def read(chosen: TripFilter = Depends(_chosen), page: int = Query(1, ge=1, le=10
     """
     index = MasterIndex.build(db)
     rows, summary = list_page(db, index, chosen, page, page_size)
-    return {"trips": [trip_response(row, index) for row in rows], "page": page, "page_size": page_size,
+    trips = [trip_response(row, index) for row in rows]
+    # What the invoice expects of each trip on the page against what is filed: the Documents column
+    # ("4/5" and what is missing). Five fields a row and a grouped count a client, nothing more.
+    papers = eee_taxi_trip_docs.scan(db, [EeeTaxiMisTrip.id.in_([row.id for row in rows])]) if rows else {}
+    for one in trips:
+        one["docs"] = papers.get(one["id"])
+    return {"trips": trips, "page": page, "page_size": page_size,
             "total": view_total(summary, chosen.view), "summary": summary,
             # What the recycle bin is holding, so its button can carry the number without a request of
             # its own and is right again after every delete (the list reloads anyway).
@@ -707,6 +713,61 @@ def trip_gps_map(trip_id: str, force: bool = False, user: User = Depends(_eee_us
     except ValueError as exc:
         db.rollback()
         raise HTTPException(400, str(exc)) from exc
+
+
+class TripTimes(BaseModel):
+    """The times as they stand on the form, which may not be saved yet: the map is previewed and the km
+    asked for them, not for what the trip holds."""
+    date: str = Field(default="", max_length=20)
+    pickup_time: str = Field(default="", max_length=20)
+    drop_time: str = Field(default="", max_length=20)
+    trip_end_date: str = Field(default="", max_length=20)
+
+
+def _with_times(trip: MisTrip, times: TripTimes) -> MisTrip:
+    typed = {key: value.strip() for key, value in times.model_dump().items() if value.strip()}
+    return trip.model_copy(update=typed) if typed else trip
+
+
+@router.post("/{trip_id}/gps-map/preview")
+def trip_gps_preview(trip_id: str, body: TripTimes, _: User = Depends(_eee_user),
+                     db: Session = Depends(get_db, scope="function")):
+    """The map drawn for the times as typed and sent back as a picture, filed nowhere (the user, 23 Dec 2026:
+    "there should be preview as well before i save"). The form shows it and sends it back with the save."""
+    _, trip = _trip_or_404(db, trip_id)
+    try:
+        picture, points = eee_taxi_trip_docs.preview_map(_with_times(trip, body))
+    except eee_taxi_trip_docs.MapNotDrawn as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return Response(picture, media_type="image/png", headers={"X-Map-Points": str(points), "Cache-Control": "no-store",
+                                                              "X-Content-Type-Options": "nosniff"})
+
+
+@router.post("/{trip_id}/gps-map/keep")
+def trip_gps_keep(trip_id: str, file: UploadFile = File(...), user: User = Depends(_eee_user),
+                  db: Session = Depends(get_db, scope="function")):
+    """File the map the dispatcher previewed and accepted, as drawn, in place of any map there before."""
+    _, trip = _trip_or_404(db, trip_id)
+    data = file.file.read(MAX_DOC_BYTES + 1)
+    if len(data) > MAX_DOC_BYTES or _document_kind(data) != ("image/png", ".png"):
+        raise HTTPException(400, "That is not a map this page drew.")
+    try:
+        return eee_taxi_trip_docs.keep_map(db, trip, data, user.email)
+    except eee_taxi_trip_docs.MapNotDrawn as exc:
+        db.rollback()
+        raise HTTPException(422, str(exc)) from exc
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/{trip_id}/tracker-km")
+def trip_tracker_km(trip_id: str, body: TripTimes, _: User = Depends(_eee_user),
+                    db: Session = Depends(get_db, scope="function")):
+    """What the cab's tracker says the trip ran, for the close form to offer (never written here: the typed
+    figure is the sheet's, and the dispatcher may change what the tracker says)."""
+    _, trip = _trip_or_404(db, trip_id)
+    return eee_taxi_trip_docs.tracker_km(db, _with_times(trip, body))
 
 
 @router.post("/pipeline")

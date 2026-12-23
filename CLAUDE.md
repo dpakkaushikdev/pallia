@@ -1194,6 +1194,58 @@ Operations is a sidebar group like HR (EEE-Taxi, Operations, Driver Debit Credit
     drawn and Sanjay attached a screenshot by hand -- which is the right fallback, and the row now says so.
   - **A broken picture is a 400, never a 500**: Pillow raises `SyntaxError` on a PNG with a bad checksum, which
     neither upload path caught (both now catch everything Pillow throws).
+  - **The third morning: paste only in the row's box, the map before the save, the km from the tracker, and
+    the Documents column** (the user, 23 Dec 2026, with a screenshot of an Excel cell that had landed in
+    Parking: "make sure copy paste works only when the user clicks in the box meant for the copy paste that
+    document ... odometer should only accept digits"; "i cant see gps even when i save but there should be
+    preview as well before i save why would i save without check ... option to remove and attach another";
+    "cant we pick odometer start and end ... make sure this api km arent the final user can edit as well";
+    then "improve the paste box make bigger and show a very small paste preview ... if a doc is required
+    like toll is there in MIS but no toll doc so it will show the count in column ... 5/4 also show count of
+    doc incomplete trip next to pipeline" and "odometer isnt working for few vehicles ... skip for those
+    vehicle which has not working gps"). Built by one session and finished by the next after the first
+    died mid-check (its last step, ruff and the suite, had passed).
+    **Paste.** Excel puts a picture of the copied cell on the clipboard beside the number, and the form-wide
+    paste listener took any picture anywhere. It is gone: **each row has its own paste box** (`.mis-doc-pastebox`,
+    224px, a dashed input that keeps no text) and only a paste *in that box* lands on that row
+    (`misDocsPasteInto`); the Paste button that read the clipboard is gone with it. **Every number box takes
+    digits and one point, typed or pasted** (`data-num`, `misNumericBox`; Driver Hours also `4:30`), so the
+    cell paste gives the odometer its number. A picked file shows a 48px thumbnail.
+    **The map before the save.** **Preview the map** on the GPS row draws it for the times as typed
+    (`POST /mis/{id}/gps-map/preview`, a PNG back, filed nowhere); it shows as a dashed chip with Open and an
+    x; the x sets the tracker's map aside (`_docNoAuto`) so one can be attached or pasted instead; a changed
+    drop time marks the preview stale. On save the **previewed PNG itself is filed** (`POST .../gps-map/keep`),
+    so the tracker is asked once; with no preview the map is drawn at save **on any save once pick-up and
+    drop are in, closed or not**, unless a map of the dispatcher's own stands (`misDocsSend`). Redraw stays.
+    **The km.** `tracker_km` in `eee_taxi_trip_docs.py` (`POST /mis/{id}/tracker-km`) asks `getdistancetravelled`
+    for the bare pick-up to drop window (`window(trip, pad=False)`) and offers distance and the two odometers;
+    the form fills the empty boxes **when the drop time is typed** and all three on **Fill from the tracker**
+    (`misTrackerFill`, the `tracker` field kind), each marked `data-auto="tracker"` until typed over; **nothing
+    is written by the server**. Measured 23 Dec 2026 on three trips: one cab's tracker odometer equals the
+    dash, one is 40,000 km off, one reports 0 km; so the odometers are offered only when both come back and
+    end >= start, and the km alone otherwise. **A cab whose tracker fell silent before the pick-up is not
+    asked** (`EeeTaxiVehicleState.seen_at` before the window's start gives a note, never a figure); a hired
+    cab, a platform day and a new trip show no button (`misRecalc`). The answer is always 200 with `filled`
+    and a `note`.
+    **The Documents column and the Docs to file tab.** `required_for` / `scan` / `to_file` in
+    `eee_taxi_trip_docs.py` read the invoice's own rule off the MIS row (DS and map for EY and PWC rentals,
+    e-mail screenshot for EY, parking when parking > 0, toll when toll or MCD > 0) against what is filed:
+    five fields a row and one grouped count a client, never the JSON. Each listed trip carries `docs`
+    (`need`, `have`, `missing`, `closed`); the column reads **2/3** green when complete and amber when short
+    with what is missing in the tooltip (`misDocsCell`, plain, no filter arrow); the **Docs to file** tab
+    (`view=docs`, `summary.docs_missing`) is the closed EY and PWC trips in the dates short of a document,
+    counted beside Pipeline. A client outside the two profiles has an empty cell.
+    Tests: the required rule, the column and tab, the preview, the kept map and the tracker's km in
+    `tests/test_eee_taxi_trip_map.py`. Checked with Playwright at 1400px and 390px against a throwaway
+    database with the tracker faked: a paste on the odometer box picks nothing, in the DS box one file with
+    a thumbnail; `ab12.3.4km` becomes `12.34`; the drop time fills 158152, 158189 and 37 from the tracker;
+    Preview draws 280 points, a changed time marks it stale, the save files it ("1 document filed. Map filed");
+    the EY row reads 2/3 and Docs to file counts 1 and lists it; the PWC cab fills 21.9 km alone; no console
+    error, no sideways scroll.
+    **My readings, not confirmed:** an open trip is never in Docs to file (its documents do not exist yet by
+    nature); the preview costs one of the cab's 24 daily history calls, the same as the save's draw; Total kms
+    is end minus start when both odometers come, else the distance; a preview older than the typed times is
+    not filed (the save draws afresh).
   - **My readings, not confirmed:** the section shows on Edit as well as Close so a forgotten slip can be added
     later; the map is drawn for
     the trip's own times as typed, so a mistyped drop time gives a wrong map until the trip is corrected and

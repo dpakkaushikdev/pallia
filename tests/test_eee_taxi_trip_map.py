@@ -373,3 +373,124 @@ def _pdf() -> bytes:
     page.drawString(60, 760, "Duty slip")
     page.save()
     return out.getvalue()
+
+
+# ---- what the invoice expects against what is filed: the Documents column and the Docs to file tab (23 Dec 2026) ----
+
+def test_what_a_trip_needs_follows_the_invoice_rule():
+    # EY: DS, the map and the e-mail screenshot on every trip; a slip only when there is money for it.
+    assert docs.required_documents(_trip()) == ("ds", "gps", "email_screenshot")
+    assert docs.required_documents(_trip(parking="120", toll="0")) == ("ds", "parking", "gps", "email_screenshot")
+    assert docs.required_documents(_trip(mcd="100")) == ("ds", "toll_mcd", "gps", "email_screenshot")
+    # PWC: the two on a rental, nothing on a point-to-point with no slips to show.
+    assert docs.required_documents(_trip(company_name="PWC", trip_type="Rental")) == ("ds", "gps")
+    assert docs.required_documents(_trip(company_name="PWC", trip_type="P2P")) == ()
+    assert docs.required_documents(_trip(company_name="PWC", trip_type="P2P", toll="60")) == ("toll_mcd",)
+    assert docs.required_documents(_trip(company_name="Capgemini", parking="500")) == ()
+
+
+def test_the_list_carries_each_trips_count_of_documents_and_the_tab_counts_the_closed_ones_short(client, headers, papers):
+    done = _make(client, headers, route_no="EY-9001", date="2026-12-21", drop_time="11:30", trip_end_date="2026-12-21",
+                 total_kms="30", trip_fare="1500", driver_hours="3")
+    short = _make(client, headers, route_no="EY-9002", date="2026-12-21", drop_time="11:30", trip_end_date="2026-12-21",
+                  total_kms="30", trip_fare="1500", driver_hours="3", parking="80")
+    still_open = _make(client, headers, route_no="EY-9003", date="2026-12-21", drop_time="", trip_end_date="", total_kms="", trip_fare="")
+    plain = _make(client, headers, company_name="Capgemini", route_no="CG-9004", date="2026-12-21", trip_end_date="2026-12-21")
+    for category in ("ds", "gps", "email_screenshot"):
+        client.post(f"{ENDPOINT}/{done}/documents", headers=headers, data={"category": category},
+                    files={"file": (f"{category}.pdf", _pdf() + category.encode(), "application/pdf")})
+    client.post(f"{ENDPOINT}/{short}/documents", headers=headers, data={"category": "ds"},
+                files={"file": ("ds.pdf", _pdf(), "application/pdf")})
+    page = client.get(f"{ENDPOINT}?date_from=2026-12-21&date_to=2026-12-21", headers=headers).json()
+    by_id = {one["id"]: one["docs"] for one in page["trips"]}
+    assert by_id[done] == {"need": 3, "have": 3, "missing": [], "closed": True}
+    assert by_id[short] == {"need": 4, "have": 1, "missing": ["Parking", "GPS map", "Email screenshot"], "closed": True}
+    assert by_id[still_open] == {"need": 3, "have": 0, "missing": ["DS", "GPS map", "Email screenshot"], "closed": False}
+    assert by_id[plain] is None
+    # The tab counts the closed trips that are short, and lists exactly those; an open trip is the Open tab's.
+    assert page["summary"]["docs_missing"] == 1
+    listed = client.get(f"{ENDPOINT}?date_from=2026-12-21&date_to=2026-12-21&view=docs", headers=headers).json()
+    assert [one["id"] for one in listed["trips"]] == [short] and listed["total"] == 1
+    # The column's values, as the filter popup asks for them, work on that tab too.
+    values = client.get(f"{ENDPOINT}/values?column=company_name&date_from=2026-12-21&date_to=2026-12-21&view=docs", headers=headers).json()
+    assert values["values"] == [{"value": "EY", "count": 1}]
+
+
+# ---- the map before the save, the map kept, and the km the tracker gives (23 Dec 2026) ----
+
+def test_the_map_is_previewed_for_the_times_as_typed_and_filed_nowhere(client, headers, papers, monkeypatch):
+    asked = []
+
+    def trail(cab, start, end):
+        asked.append((start, end))
+        return [(28.50, 77.16), (28.52, 77.19)]
+    monkeypatch.setattr("app.services.intellicar.is_configured", lambda: True)
+    monkeypatch.setattr(trip_map, "trail", trail)
+    monkeypatch.setattr(trip_map, "_tile", _no_tiles)
+    trip_id = _make(client, headers, route_no="EY-9100", drop_time="", trip_end_date="", total_kms="", trip_fare="")
+    # Nothing typed yet: no window, and a plain reason.
+    out = client.post(f"{ENDPOINT}/{trip_id}/gps-map/preview", headers=headers, json={})
+    assert out.status_code == 422 and "window" in out.json()["detail"]
+    out = client.post(f"{ENDPOINT}/{trip_id}/gps-map/preview", headers=headers, json={"drop_time": "12:15", "trip_end_date": "2026-12-20"})
+    assert out.status_code == 200 and out.headers["content-type"] == "image/png" and out.headers["x-map-points"] == "2"
+    assert out.content.startswith(b"\x89PNG")
+    # Drawn for the typed drop time (12:15 IST is 06:45 UTC, plus the minutes after), not the trip's empty one.
+    assert asked[0][1] == datetime(2026, 12, 20, 6, 45) + trip_map.AFTER
+    assert client.get(f"{ENDPOINT}/{trip_id}/documents", headers=headers).json()["filed"] == {}
+    # Accepted: the same picture comes back and is filed as the GPS document, in place of any before it.
+    kept = client.post(f"{ENDPOINT}/{trip_id}/gps-map/keep", headers=headers, files={"file": ("map.png", out.content, "image/png")})
+    assert kept.status_code == 200 and kept.json()["kept"] is True
+    state = client.get(f"{ENDPOINT}/{trip_id}/documents", headers=headers).json()
+    assert state["filed"] == {"gps": 1} and state["files"]["gps"][0]["filename"] == "GPS EY-9100 2026-12-20.png"
+    again = client.post(f"{ENDPOINT}/{trip_id}/gps-map/keep", headers=headers, files={"file": ("map.png", out.content + b"\n", "image/png")})
+    assert again.status_code == 200
+    assert client.get(f"{ENDPOINT}/{trip_id}/documents", headers=headers).json()["filed"] == {"gps": 1}
+    # Only a picture this page drew is kept here; a PDF or a broken file is refused.
+    refused = client.post(f"{ENDPOINT}/{trip_id}/gps-map/keep", headers=headers, files={"file": ("x.pdf", _pdf(), "application/pdf")})
+    assert refused.status_code == 400
+
+
+def test_the_tracker_gives_the_km_and_the_odometers_for_the_window_as_typed(client, headers, papers, monkeypatch):
+    asked = []
+
+    def travelled(cab, start, end):
+        asked.append((cab, start, end))
+        return {"distance": 59.25, "startodo": 148561.3, "endodo": 148620.6}
+    monkeypatch.setattr("app.services.intellicar.is_configured", lambda: True)
+    monkeypatch.setattr("app.services.intellicar.distance_travelled", travelled)
+    trip_id = _make(client, headers, route_no="EY-9200", drop_time="", trip_end_date="", total_kms="", trip_fare="")
+    out = client.post(f"{ENDPOINT}/{trip_id}/tracker-km", headers=headers, json={"drop_time": "11:30", "trip_end_date": "2026-12-20"}).json()
+    assert out == {"filled": True, "distance": 59.2, "start_odo": 148561, "end_odo": 148621, "note": ""}
+    # The bare pick-up to drop (09:00 to 11:30 IST), not the map's padded window.
+    assert asked == [("HR55ZZ0001", datetime(2026, 12, 20, 3, 30), datetime(2026, 12, 20, 6, 0))]
+    # Offered, never written: the trip's own kms stay as they were.
+    with SessionLocal() as db:
+        assert db.get(EeeTaxiMisTrip, trip_id).data.get("total_kms", "") == ""
+    # No drop time yet: a plain note, no call.
+    out = client.post(f"{ENDPOINT}/{trip_id}/tracker-km", headers=headers, json={}).json()
+    assert out["filled"] is False and "drop" in out["note"] and len(asked) == 1
+
+
+def test_a_tracker_that_fell_silent_before_the_trip_is_not_asked_and_a_hired_cab_never_is(client, headers, papers, monkeypatch):
+    from app.models import EeeTaxiVehicleState
+    calls = []
+    monkeypatch.setattr("app.services.intellicar.is_configured", lambda: True)
+    monkeypatch.setattr("app.services.intellicar.distance_travelled", lambda cab, start, end: calls.append(cab) or {"distance": 0})
+    with SessionLocal() as db:
+        db.merge(EeeTaxiVehicleState(vehicle_no="HR55ZZ0001", seen_at=datetime(2026, 12, 18, 10, 0)))
+        db.commit()
+    trip_id = _make(client, headers, route_no="EY-9300")
+    out = client.post(f"{ENDPOINT}/{trip_id}/tracker-km", headers=headers, json={}).json()
+    assert out["filled"] is False and "has not reported since 18/12/2026 15:30" in out["note"] and calls == []
+    # Reporting again after the pick-up: asked, and a run of nothing is said plainly.
+    with SessionLocal() as db:
+        db.merge(EeeTaxiVehicleState(vehicle_no="HR55ZZ0001", seen_at=datetime(2026, 12, 20, 5, 0)))
+        db.commit()
+    out = client.post(f"{ENDPOINT}/{trip_id}/tracker-km", headers=headers, json={}).json()
+    assert out["filled"] is False and "no running" in out["note"] and calls == ["HR55ZZ0001"]
+    hired = _make(client, headers, route_no="EY-9301", hired="Yes", driver_id="", cab_no="DL01AB1234")
+    out = client.post(f"{ENDPOINT}/{hired}/tracker-km", headers=headers, json={}).json()
+    assert out["filled"] is False and "hired" in out["note"] and calls == ["HR55ZZ0001"]
+    with SessionLocal() as db:
+        db.query(EeeTaxiVehicleState).filter_by(vehicle_no="HR55ZZ0001").delete()
+        db.commit()
