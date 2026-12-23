@@ -19,12 +19,12 @@ _eee_user = require_permission("eee_taxi")
 
 
 @router.get("/summary")
-def summary(user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def summary(user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     return home.summary(db, eee_user_groups.rights_for(db, user))
 
 
 @router.get("/period")
-def period(period: str = home.DEFAULT_PERIOD, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def period(period: str = home.DEFAULT_PERIOD, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """One period chip of the Control room (22 Dec 2026). The chip the home opens on rides with
     ``/summary``, so this is asked only when someone presses another one, and the browser keeps each
     answer for the visit. A user who may not see MIS Trips gets an empty reply rather than a refusal:

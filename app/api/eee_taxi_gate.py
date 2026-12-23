@@ -37,17 +37,17 @@ def _one(db: Session, entry: EeeTaxiGateEntry) -> dict:
 
 
 @router.get("")
-def read(days: int = gate.DAYS, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def read(days: int = gate.DAYS, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     return gate.page(db, max(1, min(days, 31)))
 
 
 @router.get("/lookups")
-def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     return gate.lookups(db)
 
 
 @router.post("", status_code=201)
-def take_out(body: gate.GateOut, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def take_out(body: gate.GateOut, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     try:
         entry = gate.take_out(db, body, user.email)
     except ValueError as exc:
@@ -58,7 +58,7 @@ def take_out(body: gate.GateOut, user: User = Depends(_eee_user), db: Session = 
 
 
 @router.post("/{entry_id}/in")
-def bring_in(entry_id: str, body: gate.GateIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def bring_in(entry_id: str, body: gate.GateIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     entry = _entry(db, entry_id)
     try:
         gate.bring_in(db, entry, body, user.email)
@@ -70,7 +70,7 @@ def bring_in(entry_id: str, body: gate.GateIn, user: User = Depends(_eee_user), 
 
 
 @router.put("/{entry_id}")
-def correct(entry_id: str, body: gate.GateFix, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def correct(entry_id: str, body: gate.GateFix, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     entry = _entry(db, entry_id)
     try:
         gate.correct(db, entry, body, user.email)
@@ -82,7 +82,7 @@ def correct(entry_id: str, body: gate.GateFix, user: User = Depends(_eee_user), 
 
 
 @router.delete("/{entry_id}", status_code=204)
-def remove(entry_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def remove(entry_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     entry = _entry(db, entry_id)
     stale = [key for photo in gate.photos_of(db, [entry.id]).get(entry.id, []) for key in proof_keys(photo)]
     if entry.status == gate.OUT:   # the cab never came in through the gate: it is at the hub again
@@ -95,7 +95,7 @@ def remove(entry_id: str, _: User = Depends(_eee_user), db: Session = Depends(ge
 
 @router.post("/{entry_id}/photos/{phase}/{kind}")
 async def add_photo(entry_id: str, phase: str, kind: str, file: UploadFile = File(...),
-                    _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+                    _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """One photo of the way out or in; the same side again replaces the earlier one."""
     entry = _entry(db, entry_id)
     if phase not in gate.PHASES or kind not in {key for key, _ in gate.PHOTOS[phase]}:
@@ -134,7 +134,7 @@ def _photo(db: Session, entry_id: str, file_id: str) -> EeeTaxiGateFile:
 
 
 @router.get("/{entry_id}/photos/{file_id}/thumb")
-def photo_thumb(entry_id: str, file_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def photo_thumb(entry_id: str, file_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The small picture for the list; a replaced photo has a new address, so the phone keeps this one."""
     photo = _photo(db, entry_id, file_id)
     try:
@@ -147,7 +147,7 @@ def photo_thumb(entry_id: str, file_id: str, _: User = Depends(_eee_user), db: S
 
 
 @router.get("/{entry_id}/photos/{file_id}")
-def photo_file(entry_id: str, file_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def photo_file(entry_id: str, file_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     photo = _photo(db, entry_id, file_id)
     disposition = "inline" if inline else "attachment"
     return Response(proof_bytes(photo), media_type=photo.proof_type or "application/octet-stream", headers={

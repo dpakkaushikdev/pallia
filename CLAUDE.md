@@ -632,6 +632,12 @@ died before FastAPI could write a JSON reason.
 **Fix:** the event is written **before the answer returns**, in one session and one transaction, awaited off
 the event loop (`run_in_threadpool`); the executor is gone. `tests/test_api_usage_logging.py` holds it: the
 row is on the table the moment the response is back, and nothing about the log may run after it.
+**The second leak, closed the same hour:** FastAPI 0.118+ runs a `yield` dependency's exit code **after the
+response is sent** by default (`scope="request"`), so `get_db`'s `close()` -- the rollback that ends the
+request's transaction -- could be frozen with the instance too. Every one of the 258 `Depends(get_db)` is
+now `Depends(get_db, scope="function")`, which closes the session before the answer goes out; the suite
+passed unchanged (no handler returned a lazy ORM object), and
+`test_every_request_session_is_closed_before_the_response_is_sent` refuses a bare `Depends(get_db)`.
 **The rule this leaves:** on Vercel, **nothing may touch the database after the response is sent** -- no
 thread, no `BackgroundTasks`, no executor. Analytics that is not worth the request's time is not worth
 writing. The Supabase REST analytics post (`record_api_event`) is still fired off a thread, which is

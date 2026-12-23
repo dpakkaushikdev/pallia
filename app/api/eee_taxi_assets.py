@@ -42,13 +42,13 @@ def _page(db: Session) -> dict:
 
 
 @router.get("")
-def assets(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def assets(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The items with their stock, the opening count, and every bill and issue (AppSheet's as history)."""
     return _page(db)
 
 
 @router.post("/items", status_code=201)
-def add_item(data: ItemIn, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def add_item(data: ItemIn, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     row = EeeTaxiAssetItem()
     try:
         save_item(db, row, data, user.email)
@@ -60,7 +60,7 @@ def add_item(data: ItemIn, user: User = Depends(require_admin), db: Session = De
 
 
 @router.put("/items/{item_id}")
-def change_item(item_id: str, data: ItemIn, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def change_item(item_id: str, data: ItemIn, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     row = db.get(EeeTaxiAssetItem, item_id)
     if row is None:
         raise HTTPException(404, "That item is no longer in the master.")
@@ -73,7 +73,7 @@ def change_item(item_id: str, data: ItemIn, user: User = Depends(require_admin),
 
 
 @router.put("/opening")
-def opening(data: OpeningIn, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def opening(data: OpeningIn, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     try:
         set_opening(db, data, user.email)
     except ValueError as exc:
@@ -84,7 +84,7 @@ def opening(data: OpeningIn, user: User = Depends(require_admin), db: Session = 
 
 @router.post("/bills", status_code=201)
 def new_bill(data: str = Form(...), bill_copy: UploadFile | None = File(None), user: User = Depends(_eee_user),
-             db: Session = Depends(get_db)):
+             db: Session = Depends(get_db, scope="function")):
     """A purchase bill: stock in. Its photo or PDF is required."""
     form = _read(BillIn, data)
     upload = _evidence(bill_copy)
@@ -102,7 +102,7 @@ def new_bill(data: str = Form(...), bill_copy: UploadFile | None = File(None), u
 
 
 @router.post("/issues", status_code=201)
-def new_issue(data: str = Form(...), user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def new_issue(data: str = Form(...), user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Kit given to a driver: stock out at the average cost, never more than the stock."""
     form = _read(IssueIn, data)
     try:
@@ -118,7 +118,7 @@ def new_issue(data: str = Form(...), user: User = Depends(_eee_user), db: Sessio
 
 
 @router.delete("/docs/{doc_id}")
-def remove(doc_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def remove(doc_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     doc = _doc(db, doc_id)
     stale = [doc.proof_key] if doc.proof_key else []
     try:
@@ -131,7 +131,7 @@ def remove(doc_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_
 
 
 @router.get("/docs/{doc_id}/bill")
-def bill_copy(doc_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def bill_copy(doc_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     doc = _doc(db, doc_id)
     if doc.kind != BILL or not (doc.proof_key or doc.proof_name):
         raise HTTPException(404, "This bill's copy is not kept here.")

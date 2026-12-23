@@ -14,12 +14,12 @@ _eee_user = require_permission("eee_taxi")
 
 
 @router.get("")
-def mine(user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def mine(user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     return {"unseen": notes.unseen_user(db, user.id), "notes": notes.for_user(db, user.id)}
 
 
 @router.post("/seen")
-def seen(user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def seen(user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     count = notes.mark_seen_user(db, user.id)
     db.commit()
     return {"seen": count}

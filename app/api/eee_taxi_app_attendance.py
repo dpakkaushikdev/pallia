@@ -45,7 +45,7 @@ def _master(db: Session) -> dict:
 
 
 @router.get("/attendance-master")
-def master(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def master(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The branches with their locations and the shifts. The shifts are seeded from the driver master the
     first time, so the roster starts with what Truein holds."""
     if att.seed_shifts(db, get_driver_rows(db)):
@@ -54,7 +54,7 @@ def master(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
 
 
 @router.put("/attendance-master/branches")
-def save_branches(body: BranchesIn, user: User = Depends(get_current_active_user), db: Session = Depends(get_db)):
+def save_branches(body: BranchesIn, user: User = Depends(get_current_active_user), db: Session = Depends(get_db, scope="function")):
     try:
         att.save_branches(db, body.branches, user.email)
     except ValueError as exc:
@@ -65,7 +65,7 @@ def save_branches(body: BranchesIn, user: User = Depends(get_current_active_user
 
 
 @router.put("/attendance-master/shifts")
-def save_shifts(body: ShiftsIn, user: User = Depends(get_current_active_user), db: Session = Depends(get_db)):
+def save_shifts(body: ShiftsIn, user: User = Depends(get_current_active_user), db: Session = Depends(get_db, scope="function")):
     try:
         att.save_shifts(db, body.shifts, user.email)
     except ValueError as exc:
@@ -88,7 +88,7 @@ def _month(month: str) -> tuple[date, date]:
 
 
 @router.get("/hr/app-punches")
-def app_punches(month: str = Query(default=""), _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def app_punches(month: str = Query(default=""), _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     start, end = _month(month)
     return att.month_rows(db, start, end)
 
@@ -127,7 +127,7 @@ def _row(db: Session, punch_id: str) -> EeeTaxiAppPunch:
 
 
 @router.put("/hr/app-punches/{punch_id}")
-def correct_punch(punch_id: str, body: CorrectIn, user: User = Depends(get_current_active_user), db: Session = Depends(get_db)):
+def correct_punch(punch_id: str, body: CorrectIn, user: User = Depends(get_current_active_user), db: Session = Depends(get_db, scope="function")):
     row = _row(db, punch_id)
     try:
         att.correct(db, row, body.time, body.reason, user.email)
@@ -139,7 +139,7 @@ def correct_punch(punch_id: str, body: CorrectIn, user: User = Depends(get_curre
 
 
 @router.post("/hr/app-punches")
-def add_punch(body: AddIn, user: User = Depends(get_current_active_user), db: Session = Depends(get_db)):
+def add_punch(body: AddIn, user: User = Depends(get_current_active_user), db: Session = Depends(get_db, scope="function")):
     driver = drivers_by_id(get_driver_rows(db)).get(id_key(body.driver_id))
     if driver is None:
         raise HTTPException(404, "That driver is not in the driver master.")
@@ -155,7 +155,7 @@ def add_punch(body: AddIn, user: User = Depends(get_current_active_user), db: Se
 
 
 @router.post("/hr/app-punches/{punch_id}/remove")
-def remove_punch(punch_id: str, body: RemoveIn, user: User = Depends(get_current_active_user), db: Session = Depends(get_db)):
+def remove_punch(punch_id: str, body: RemoveIn, user: User = Depends(get_current_active_user), db: Session = Depends(get_db, scope="function")):
     row = _row(db, punch_id)
     try:
         att.remove(db, row, body.reason, user.email)
@@ -167,7 +167,7 @@ def remove_punch(punch_id: str, body: RemoveIn, user: User = Depends(get_current
 
 
 @router.get("/hr/app-punches/{punch_id}/thumb")
-def punch_thumb(punch_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def punch_thumb(punch_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     row = _punch(db, punch_id)
     try:
         small = proof_thumb(row)
@@ -179,7 +179,7 @@ def punch_thumb(punch_id: str, _: User = Depends(_eee_user), db: Session = Depen
 
 
 @router.get("/hr/app-punches/{punch_id}/selfie")
-def punch_selfie(punch_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def punch_selfie(punch_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     row = _punch(db, punch_id)
     try:
         data = proof_bytes(row)

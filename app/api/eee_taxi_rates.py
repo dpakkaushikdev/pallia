@@ -83,19 +83,19 @@ def check_edit_password(db: Session, password: str, user: User) -> None:
 @router.get("")
 def read_rates(
     _: User = Depends(_eee_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> dict:
     return _response(db)
 
 
 @router.post("/unlock")
-def unlock(body: UnlockIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)) -> dict:
+def unlock(body: UnlockIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")) -> dict:
     check_edit_password(db, body.password, user)
     return {"ok": True}
 
 
 @router.post("/password")
-def set_password(body: PasswordIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)) -> dict:
+def set_password(body: PasswordIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")) -> dict:
     """Set the edit password the first time, or change it (needs the current one)."""
     if get_edit_password_hash(db):
         check_edit_password(db, body.current_password, user)
@@ -105,7 +105,7 @@ def set_password(body: PasswordIn, user: User = Depends(_eee_user), db: Session 
 
 
 @router.post("/password/reset")
-def reset_password(body: PasswordIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)) -> dict:
+def reset_password(body: PasswordIn, admin: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")) -> dict:
     """Admin recovery path when the shared Masters edit password is forgotten."""
     set_edit_password_hash(db, get_password_hash(body.new_password))
     logger.warning("Masters edit password reset by admin {}", admin.email)
@@ -116,7 +116,7 @@ def reset_password(body: PasswordIn, admin: User = Depends(require_admin), db: S
 def update_rates(
     body: RateCardUpdateIn,
     user: User = Depends(_eee_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> dict:
     before = rate_card_to_dict(get_rate_card_state(db).card)
     card = body.rates.to_rate_card()

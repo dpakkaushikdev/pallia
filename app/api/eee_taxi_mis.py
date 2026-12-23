@@ -60,7 +60,7 @@ from app.services.mongodb_rates import MongoRateList, get_mongodb_rates, mongodb
 _eee_user = require_permission("eee_taxi")
 
 
-def _load_clients(db: Session = Depends(get_db)) -> None:
+def _load_clients(db: Session = Depends(get_db, scope="function")) -> None:
     """Every MIS request starts with the lists the masters hold — the clients, Decathlon's stores and Dalmia's vehicle
     types and locations — because the trip's own validators have no database session (each server instance has its
     own memory of them)."""
@@ -202,7 +202,7 @@ def _column_filters(text: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
 @router.get("")
 def read(chosen: TripFilter = Depends(_chosen), page: int = Query(1, ge=1, le=100000),
          page_size: int = Query(PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
-         _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+         _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """One page of a tab (All, Open, Closed, Needs fixing, Pipeline).
 
     ``summary`` counts every tab for the dates, client and search chosen, so the
@@ -220,7 +220,7 @@ def read(chosen: TripFilter = Depends(_chosen), page: int = Query(1, ge=1, le=10
 
 @router.get("/values")
 def read_values(column: str = Query(..., max_length=40), chosen: TripFilter = Depends(_chosen),
-                _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+                _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The values of one column in the chosen tab, for its Excel-like filter."""
     if column not in FILTER_KEYS:
         raise HTTPException(422, f"There is no column {column} to filter.")
@@ -229,7 +229,7 @@ def read_values(column: str = Query(..., max_length=40), chosen: TripFilter = De
 
 @router.get("/dashboard")
 def read_dashboard(year: int | None = Query(None, ge=2000, le=2100), month: int | None = Query(None, ge=1, le=12),
-                   _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+                   _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Trips, kms and fare of a month, a year or everything; ``years`` lists the years that have trips."""
     return dashboard(db, year, month)
 
@@ -237,7 +237,7 @@ def read_dashboard(year: int | None = Query(None, ge=2000, le=2100), month: int 
 @router.get("/summary")
 def read_summary(group: Literal["company_name", "date", "dispatcher_name", "driver_name", "cab_no", "pickup_zone"],
                  chosen: TripFilter = Depends(_chosen),
-                 _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+                 _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The chosen tab's trips added up by client, date, dispatcher, driver, cab or pickup zone."""
     return {"groups": grouped(db, MasterIndex.build(db), chosen, group)}
 
@@ -254,7 +254,7 @@ def _page_version() -> str:
 
 
 @router.get("/lookups")
-def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Choices for the trip form: drivers (with today's clock-in from Truein), cabs and companies."""
     sync_if_stale(db)
     today, photos = attendance_today(db), photo_ids(db)
@@ -287,7 +287,7 @@ def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
 
 
 @router.post("/clients", status_code=201)
-def add_client(body: NewClient, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def add_client(body: NewClient, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Add a client to the list every dispatcher chooses from."""
     try:
         name = new_company_name(body.name)
@@ -300,7 +300,7 @@ def add_client(body: NewClient, user: User = Depends(_eee_user), db: Session = D
 
 
 @router.get("/day")
-def day(day: date | None = Query(None, alias="date"), _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def day(day: date | None = Query(None, alias="date"), _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """One day in full, as the dispatcher's daily report (the user, 18 Dec 2026): yesterday when no date is given.
     The page works every figure out from the trips and drivers sent, so its filters ask nothing more."""
     chosen = day or (ist_today() - timedelta(days=1))
@@ -311,7 +311,7 @@ def day(day: date | None = Query(None, alias="date"), _: User = Depends(_eee_use
 
 
 @router.get("/day/export")
-def day_export(day: date | None = Query(None, alias="date"), _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def day_export(day: date | None = Query(None, alias="date"), _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     chosen = day or (ist_today() - timedelta(days=1))
     if chosen > ist_today():
         raise HTTPException(422, "That day has not come yet.")
@@ -325,7 +325,7 @@ def day_export(day: date | None = Query(None, alias="date"), _: User = Depends(_
 def export(date_from: date | None = None, date_to: date | None = None,
            company: str = Query("", max_length=32), q: str = Query("", max_length=120),
            status: Literal["", "Open", "Closed"] = "", filters: str = Query("", max_length=20000),
-           _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+           _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     trips, _truncated = _filtered(db, date_from, date_to, company, q, status)
     # Several clients ticked in the Client box come as the Company column's filter (the user, 17 Dec 2026).
     clients = {_client(value) for key, values in _column_filters(filters) if key == "company_name" for value in values}
@@ -344,45 +344,45 @@ def export(date_from: date | None = None, date_to: date | None = None,
 
 
 @router.get("/mongodb-rates")
-def read_mongodb_rates(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def read_mongodb_rates(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     return mongodb_rate_response(db)
 
 
 @router.put("/mongodb-rates")
-def update_mongodb_rates(body: MongoRateUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def update_mongodb_rates(body: MongoRateUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     save_mongodb_rates(db, body.rates, user.email)
     return mongodb_rate_response(db)
 
 
 @router.get("/capgemini-rates")
-def read_capgemini_rates(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def read_capgemini_rates(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     return capgemini_rate_response(db)
 
 
 @router.put("/capgemini-rates")
-def update_capgemini_rates(body: CapgeminiRateUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def update_capgemini_rates(body: CapgeminiRateUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     save_capgemini_rates(db, body.rates, user.email)
     return capgemini_rate_response(db)
 
 
 @router.get("/dalmia-rates")
-def read_dalmia_rates(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def read_dalmia_rates(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     return dalmia_rate_response(db)
 
 
 @router.put("/dalmia-rates")
-def update_dalmia_rates(body: DalmiaRateUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def update_dalmia_rates(body: DalmiaRateUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     save_dalmia_rates(db, body.rates, user.email)
     return dalmia_rate_response(db)
 
 
 @router.get("/decathlon-rates")
-def read_decathlon_rates(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def read_decathlon_rates(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     return decathlon_rate_response(db)
 
 
 @router.put("/decathlon-rates")
-def update_decathlon_rates(body: DecathlonRateUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def update_decathlon_rates(body: DecathlonRateUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     save_decathlon_rates(db, body.rates, user.email)
     return decathlon_rate_response(db)
 
@@ -417,7 +417,7 @@ def _rate_card_fare(db: Session, trip: MisTrip) -> MisTrip:
 
 
 @router.post("/quote")
-def read_quote(body: dict = Body(...), _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def read_quote(body: dict = Body(...), _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The rate card fare of a PWC, EY, Dalmia or Decathlon trip as typed in the form (PWC and EY by the invoice code).
 
     The form sends the trip as the list gave it (id, status, issues, ...); only the trip's own fields are read."""
@@ -479,7 +479,7 @@ def _capgemini_fare(db: Session, trip: MisTrip) -> MisTrip:
 
 @router.post("", status_code=201)
 def create(body: dict = Body(...), pipeline: bool = False,
-           user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+           user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     index = MasterIndex.build(db)
     trip = stamp_closer(index.fill(_rate_card_fare(db, with_cab_model(db, _capgemini_fare(db, _parse(body))))), True, _closer(user))
     # The user, 10 Dec 2026: the trip is booked in the name of whoever creates it, and that cannot be typed over.
@@ -498,7 +498,7 @@ def create(body: dict = Body(...), pipeline: bool = False,
 
 @router.put("/{trip_id}")
 def update(trip_id: str, body: dict = Body(...), allow_duplicate: bool = False,
-           user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+           user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     row = db.get(EeeTaxiMisTrip, trip_id)
     if row is None:
         raise HTTPException(404, "Trip not found. It may have been deleted.")
@@ -529,7 +529,7 @@ def update(trip_id: str, body: dict = Body(...), allow_duplicate: bool = False,
 
 
 @router.post("/delete")
-def delete(body: TripIds, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def delete(body: TripIds, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """A dispatcher cancels an open booking himself; a closed duty takes the Delete right (the user, 18 Dec 2026).
 
     The Edit right is enough to reach here (app/services/eee_rights.py); a trip that has been run and billed is
@@ -553,7 +553,7 @@ def delete(body: TripIds, user: User = Depends(_eee_user), db: Session = Depends
 
 
 @router.get("/bin")
-def deleted_bin(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def deleted_bin(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """What has been deleted and can still be put back. Opening the bin is also when it is swept."""
     eee_taxi_bin.prune(db)
     return {"rows": eee_taxi_bin.listing(db), "keep_days": eee_taxi_bin.KEEP_DAYS,
@@ -561,7 +561,7 @@ def deleted_bin(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
 
 
 @router.post("/bin/restore")
-def restore(body: TripIds, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def restore(body: TripIds, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Put deleted trips back, with their own ids. ``ids`` are the bin's rows, not the trips'; a trip that
     is already back is counted and skipped, so pressing Undo twice cannot double a booking."""
     if not body.ids:
@@ -570,7 +570,7 @@ def restore(body: TripIds, user: User = Depends(_eee_user), db: Session = Depend
 
 
 @router.post("/bin/restore-rows")
-def restore_rows(body: TripIds, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def restore_rows(body: TripIds, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Undo, straight after a delete: the trips' own ids, which is what the delete answered with."""
     if not body.ids:
         raise HTTPException(400, "Choose what to put back.")
@@ -595,7 +595,7 @@ def _trip_or_404(db, trip_id):
 
 
 @router.get("/{trip_id}/documents")
-def trip_documents(trip_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def trip_documents(trip_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """What the close form offers for this trip, and what is already filed against its route."""
     _, trip = _trip_or_404(db, trip_id)
     offer = eee_taxi_trip_docs.offer(trip)
@@ -605,7 +605,7 @@ def trip_documents(trip_id: str, _: User = Depends(_eee_user), db: Session = Dep
 
 @router.post("/{trip_id}/documents")
 def add_trip_document(trip_id: str, category: str = Form(...), file: UploadFile = File(...),
-                      user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+                      user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """File one supporting document against the trip's route. Never required: the close has already saved."""
     _, trip = _trip_or_404(db, trip_id)
     profile = eee_taxi_trip_docs.profile_of(trip)
@@ -661,7 +661,7 @@ def _document_kind(data: bytes) -> tuple[str, str]:
 
 @router.post("/{trip_id}/gps-map")
 def trip_gps_map(trip_id: str, force: bool = False, user: User = Depends(_eee_user),
-                 db: Session = Depends(get_db)):
+                 db: Session = Depends(get_db, scope="function")):
     """Draw the map of the trip from the cab's tracker and file it as the GPS document.
 
     A request of its own, not part of the close: it asks Intellicar and fetches map tiles, and a slow
@@ -679,7 +679,7 @@ def trip_gps_map(trip_id: str, force: bool = False, user: User = Depends(_eee_us
 
 
 @router.post("/pipeline")
-def set_pipeline(body: PipelineChange, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def set_pipeline(body: PipelineChange, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Show or stop showing trips in the Pipeline view; the trips themselves are not changed."""
     changed = 0
     rows = db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.id.in_(body.ids)).all()
@@ -696,7 +696,7 @@ def set_pipeline(body: PipelineChange, _: User = Depends(_eee_user), db: Session
 
 
 @router.post("/copy")
-def copy(body: TripCopy, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def copy(body: TripCopy, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Book the chosen trips again on another date, as open trips with the dispatch details only."""
     rows = db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.id.in_(body.ids)).all()
     rows.sort(key=lambda r: (r.data or {}).get("pickup_time", ""))
@@ -715,7 +715,7 @@ def copy(body: TripCopy, user: User = Depends(_eee_user), db: Session = Depends(
 
 @router.post("/upload-mmt")
 def upload_mmt(file: UploadFile = File(...), dispatcher_name: str = Form("", max_length=120),
-               dry_run: bool = Form(False), user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+               dry_run: bool = Form(False), user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Add every trip in an MMT Trip Report; trips already in the MIS are left as they are.
 
     ``dry_run`` reads the file and reports what would happen, with the drivers and
@@ -752,7 +752,7 @@ def upload_mmt(file: UploadFile = File(...), dispatcher_name: str = Form("", max
 
 @router.post("/upload-mongodb")
 def upload_mongodb(file: UploadFile = File(...), dispatcher_name: str = Form("", max_length=120),
-                   dry_run: bool = Form(False), user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+                   dry_run: bool = Form(False), user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Add the trips of a MongoDB raw data report, one per Trip ID.
 
     A trip already in the MIS is left alone, unless it is still open and the
@@ -821,7 +821,7 @@ def _uber_day(filename: str) -> date:
 
 @router.post("/upload-uber")
 def upload_uber(file: UploadFile = File(...), day: str = Form(""), dry_run: bool = Form(False),
-                user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+                user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Puts one day of Uber's driver performance file in the MIS: one row a driver, with Uber as the client.
 
     The file has no dates inside: the day is the first date of its name (``_uber_day``; ``day`` is no longer

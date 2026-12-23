@@ -60,7 +60,7 @@ async def _bill(expense: EeeTaxiBranchExpense, bill: UploadFile | None) -> list[
 
 
 @router.get("")
-def read(month: str = "", branch: str = "", status: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def read(month: str = "", branch: str = "", status: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     if month and not (len(month) == 7 and month[4] == "-" and month[:4].isdigit() and month[5:].isdigit()):
         raise HTTPException(400, "Give the month as YYYY-MM.")
     if status and status not in expenses.STATUSES:
@@ -69,12 +69,12 @@ def read(month: str = "", branch: str = "", status: str = "", _: User = Depends(
 
 
 @router.get("/types")
-def read_types(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def read_types(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     return {"names": expenses.types(db)}
 
 
 @router.put("/types")
-def set_types(body: TypesIn, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def set_types(body: TypesIn, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     try:
         names = expenses.set_types(db, body.names, user.email)
     except ValueError as exc:
@@ -85,7 +85,7 @@ def set_types(body: TypesIn, user: User = Depends(require_admin), db: Session = 
 
 
 @router.post("", status_code=201)
-async def add(data: str = Form(...), bill: UploadFile | None = File(None), user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+async def add(data: str = Form(...), bill: UploadFile | None = File(None), user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     body = _parse(data)
     try:
         expense = expenses.add(db, body, user.email)
@@ -100,7 +100,7 @@ async def add(data: str = Form(...), bill: UploadFile | None = File(None), user:
 
 @router.put("/{expense_id}")
 async def update(expense_id: str, data: str = Form(...), bill: UploadFile | None = File(None),
-                 user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+                 user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     expense = _expense(db, expense_id)
     body = _parse(data)
     try:
@@ -115,7 +115,7 @@ async def update(expense_id: str, data: str = Form(...), bill: UploadFile | None
 
 
 @router.delete("/{expense_id}", status_code=204)
-def remove(expense_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def remove(expense_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     expense = _expense(db, expense_id)
     try:
         stale = expenses.remove(db, expense)
@@ -128,7 +128,7 @@ def remove(expense_id: str, _: User = Depends(_eee_user), db: Session = Depends(
 
 
 @router.post("/{expense_id}/approve")
-def approve(expense_id: str, body: expenses.DecisionIn | None = None, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def approve(expense_id: str, body: expenses.DecisionIn | None = None, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     expense = _expense(db, expense_id)
     try:
         expenses.approve(db, expense, user)
@@ -140,7 +140,7 @@ def approve(expense_id: str, body: expenses.DecisionIn | None = None, user: User
 
 
 @router.post("/{expense_id}/reject")
-def reject(expense_id: str, body: expenses.DecisionIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def reject(expense_id: str, body: expenses.DecisionIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     expense = _expense(db, expense_id)
     try:
         expenses.reject(db, expense, user, body.note)
@@ -152,7 +152,7 @@ def reject(expense_id: str, body: expenses.DecisionIn, user: User = Depends(_eee
 
 
 @router.get("/{expense_id}/bill")
-def bill(expense_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def bill(expense_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     expense = _expense(db, expense_id)
     if not expense.proof_name:
         raise HTTPException(404, "This expense has no bill here." + (" It is in AppSheet." if expense.appsheet_bill else ""))

@@ -68,7 +68,7 @@ def _eee_permissions(db: Session, rights: dict[str, str] | None, group_id: str |
 
 
 @router.get("/needs-setup")
-def needs_setup(db: Session = Depends(get_db)):
+def needs_setup(db: Session = Depends(get_db, scope="function")):
     """Returns true when zero users exist — lets the login page show first-run setup."""
     count = db.scalar(select(func.count()).select_from(User)) or 0
     return {"needs_setup": count == 0}
@@ -77,7 +77,7 @@ def needs_setup(db: Session = Depends(get_db)):
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def register_user(
     body: UserCreateIn,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
     current_user: User | None = Depends(get_current_user_optional),
 ) -> UserOut:
     existing_users = db.scalar(select(func.count()).select_from(User)) or 0
@@ -124,7 +124,7 @@ def register_user(
 
 
 @router.post("/login", response_model=TokenOut)
-def login_user(body: UserLoginIn, db: Session = Depends(get_db)) -> TokenOut:
+def login_user(body: UserLoginIn, db: Session = Depends(get_db, scope="function")) -> TokenOut:
     try:
         user = authenticate_user(db, body.email, body.password)
     except AccountLocked as exc:
@@ -139,7 +139,7 @@ def login_user(body: UserLoginIn, db: Session = Depends(get_db)) -> TokenOut:
 
 
 @router.get("/me", response_model=UserOut)
-def get_me(current_user: User = Depends(get_current_active_user), db: Session = Depends(get_db)) -> UserOut:
+def get_me(current_user: User = Depends(get_current_active_user), db: Session = Depends(get_db, scope="function")) -> UserOut:
     return _out(current_user, db)
 
 
@@ -150,7 +150,7 @@ class PasswordChangeIn(BaseModel):
 
 @router.post("/me/password", status_code=status.HTTP_204_NO_CONTENT)
 def change_my_password(body: PasswordChangeIn, current_user: User = Depends(get_current_active_user),
-                       db: Session = Depends(get_db)) -> None:
+                       db: Session = Depends(get_db, scope="function")) -> None:
     """Any user changes their own password (a new user replaces the temporary one an admin gave)."""
     if not verify_password(body.current_password, current_user.hashed_password):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The current password is not right.")
@@ -164,7 +164,7 @@ def change_my_password(body: PasswordChangeIn, current_user: User = Depends(get_
 
 
 @router.get("/users", response_model=list[UserOut])
-def list_users(current_user: User = Depends(require_admin), db: Session = Depends(get_db)) -> list[UserOut]:
+def list_users(current_user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")) -> list[UserOut]:
     users = db.scalars(select(User).order_by(User.created_at.desc())).all()
     groups = {group.id: group for group in eee_user_groups.all_groups(db)}
     return [_out(u, db, groups) for u in users]
@@ -175,7 +175,7 @@ def update_user(
     user_id: str,
     body: UserUpdateIn,
     current_user: User = Depends(require_admin),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> UserOut:
     user = db.get(User, user_id)
     if not user:
@@ -219,7 +219,7 @@ def update_user(
 
 # ── User types of EEE-Taxi: a master an admin keeps (app/services/eee_user_groups.py) ──
 @router.get("/groups")
-def list_groups(_: User = Depends(require_admin), db: Session = Depends(get_db)) -> list[dict]:
+def list_groups(_: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")) -> list[dict]:
     return eee_user_groups.page(db)
 
 
@@ -234,18 +234,18 @@ def _group_saved(db: Session, data: eee_user_groups.GroupIn, admin: User, group_
 
 
 @router.post("/groups", status_code=status.HTTP_201_CREATED)
-def add_group(data: eee_user_groups.GroupIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)) -> dict:
+def add_group(data: eee_user_groups.GroupIn, admin: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")) -> dict:
     return _group_saved(db, data, admin)
 
 
 @router.put("/groups/{group_id}")
 def change_group(group_id: str, data: eee_user_groups.GroupIn, admin: User = Depends(require_admin),
-                 db: Session = Depends(get_db)) -> dict:
+                 db: Session = Depends(get_db, scope="function")) -> dict:
     return _group_saved(db, data, admin, group_id)
 
 
 @router.delete("/groups/{group_id}", status_code=status.HTTP_204_NO_CONTENT)
-def remove_group(group_id: str, _: User = Depends(require_admin), db: Session = Depends(get_db)) -> None:
+def remove_group(group_id: str, _: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")) -> None:
     try:
         eee_user_groups.remove(db, group_id)
     except LookupError as error:
@@ -258,7 +258,7 @@ def remove_group(group_id: str, _: User = Depends(require_admin), db: Session = 
 def delete_user(
     user_id: str,
     current_user: User = Depends(require_admin),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> None:
     user = db.get(User, user_id)
     if not user:

@@ -23,7 +23,7 @@ router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 def external_api_summary(
     date_from: Optional[date] = Query(None),
     date_to: Optional[date] = Query(None),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
     _: User = Depends(require_admin),
 ) -> ExternalApiSummaryOut:
     if date_to is None:

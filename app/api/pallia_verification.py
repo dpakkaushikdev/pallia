@@ -179,7 +179,7 @@ def _master(db: Session):
 
 
 @router.get("/vehicle-master")
-def read_vehicle_master(_: User = Depends(pallia_user), db: Session = Depends(get_db)):
+def read_vehicle_master(_: User = Depends(pallia_user), db: Session = Depends(get_db, scope="function")):
     stored = db.get(PalliaVehicleMaster, 1)
     return {
         "vehicles": _master(db),
@@ -190,7 +190,7 @@ def read_vehicle_master(_: User = Depends(pallia_user), db: Session = Depends(ge
 
 
 @router.put("/vehicle-master")
-def save_vehicle_master(body: VehicleMasterIn, user: User = Depends(pallia_user), db: Session = Depends(get_db)):
+def save_vehicle_master(body: VehicleMasterIn, user: User = Depends(pallia_user), db: Session = Depends(get_db, scope="function")):
     check_edit_password(db, body.edit_password, user)
     stored = db.get(PalliaVehicleMaster, 1)
     if stored is None:
@@ -215,7 +215,7 @@ def _api_rates_response(db: Session) -> dict:
 
 
 @router.get("/wallet")
-def read_pallia_wallet(_: User = Depends(pallia_user), db: Session = Depends(get_db)):
+def read_pallia_wallet(_: User = Depends(pallia_user), db: Session = Depends(get_db, scope="function")):
     stored = db.get(PalliaVehicleMaster, 1)
     if stored is None:
         stored = PalliaVehicleMaster(id=1, vehicles=[], wallet_balance=PALLIA_WALLET_STARTING_BALANCE)
@@ -278,18 +278,18 @@ def _record_surepass_events(db: Session, rows: list[dict], model: str) -> None:
 
 
 @router.get("/api-rates")
-def read_pallia_api_rates(_: User = Depends(pallia_user), db: Session = Depends(get_db)):
+def read_pallia_api_rates(_: User = Depends(pallia_user), db: Session = Depends(get_db, scope="function")):
     return _api_rates_response(db)
 
 
 @router.post("/api-rates/unlock")
-def unlock_pallia_api_rates(body: PalliaRatesUnlockIn, user: User = Depends(pallia_user), db: Session = Depends(get_db)):
+def unlock_pallia_api_rates(body: PalliaRatesUnlockIn, user: User = Depends(pallia_user), db: Session = Depends(get_db, scope="function")):
     check_edit_password(db, body.password, user)
     return {"ok": True}
 
 
 @router.put("/api-rates")
-def save_pallia_api_rates(body: PalliaApiRatesUpdateIn, user: User = Depends(pallia_user), db: Session = Depends(get_db)):
+def save_pallia_api_rates(body: PalliaApiRatesUpdateIn, user: User = Depends(pallia_user), db: Session = Depends(get_db, scope="function")):
     check_edit_password(db, body.edit_password, user)
     stored = db.get(PalliaVehicleMaster, 1)
     if stored is None:
@@ -316,7 +316,7 @@ def _flatten(value, prefix=""):
 
 
 @router.post("/vehicle-verification")
-async def verify_vehicles(body: VerifyVehiclesIn, user: User = Depends(verification_user), db: Session = Depends(get_db)):
+async def verify_vehicles(body: VerifyVehiclesIn, user: User = Depends(verification_user), db: Session = Depends(get_db, scope="function")):
     import httpx
     if not settings.auth_token_surepass.strip():
         raise HTTPException(503, "Surepass is not configured. Set AUTH_TOKEN_SUREPASS in the server environment.")
@@ -403,7 +403,7 @@ async def verify_vehicles(body: VerifyVehiclesIn, user: User = Depends(verificat
 
 
 @router.post("/bank-verification")
-async def verify_bank_accounts(body: VerifyBankAccountsIn, user: User = Depends(verification_user), db: Session = Depends(get_db)):
+async def verify_bank_accounts(body: VerifyBankAccountsIn, user: User = Depends(verification_user), db: Session = Depends(get_db, scope="function")):
     import httpx
     if not settings.auth_token_surepass.strip():
         raise HTTPException(503, "Surepass is not configured. Set AUTH_TOKEN_SUREPASS in the server environment.")
@@ -601,14 +601,14 @@ async def _surepass_structured_csv(items, *, endpoint: str, model: str, filename
 
 
 @router.post("/company-details")
-async def verify_company_details(body: VerifyCompanyDetailsIn, user: User = Depends(verification_user), db: Session = Depends(get_db)):
+async def verify_company_details(body: VerifyCompanyDetailsIn, user: User = Depends(verification_user), db: Session = Depends(get_db, scope="function")):
     return await _surepass_structured_csv(body.requests, endpoint=SUREPASS_COMPANY_URL,
                                           model="company-details", filename="pallia_company_details",
                                           user=user, db=db)
 
 
 @router.post("/corporate-gstin")
-async def verify_corporate_gstin(body: VerifyCorporateGstinIn, user: User = Depends(verification_user), db: Session = Depends(get_db)):
+async def verify_corporate_gstin(body: VerifyCorporateGstinIn, user: User = Depends(verification_user), db: Session = Depends(get_db, scope="function")):
     return await _surepass_structured_csv(body.requests, endpoint=SUREPASS_GSTIN_URL,
                                           model="corporate-gstin", filename="pallia_corporate_gstin",
                                           user=user, db=db, include_gstin_options=True)

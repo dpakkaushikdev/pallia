@@ -33,14 +33,14 @@ def _entry(db: Session, entry_id: str) -> EeeTaxiKhataEntry:
 
 
 @router.get("")
-def read(month: str = "", branch: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def read(month: str = "", branch: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     if month and not (len(month) == 7 and month[4] == "-" and month[:4].isdigit() and month[5:].isdigit()):
         raise HTTPException(400, "Give the month as YYYY-MM.")
     return khata.page(db, _drivers(db), month or None, branch)
 
 
 @router.put("/opening")
-def set_opening(body: khata.OpeningIn, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def set_opening(body: khata.OpeningIn, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """The cash in hand on the day the khata starts (an admin)."""
     try:
         khata.set_opening(db, body, user.email)
@@ -52,7 +52,7 @@ def set_opening(body: khata.OpeningIn, user: User = Depends(require_admin), db: 
 
 
 @router.post("")
-def add(body: khata.KhataIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def add(body: khata.KhataIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     try:
         entry = khata.add(db, body, _drivers(db), user.email)
     except ValueError as exc:
@@ -63,7 +63,7 @@ def add(body: khata.KhataIn, user: User = Depends(_eee_user), db: Session = Depe
 
 
 @router.put("/{entry_id}")
-def update(entry_id: str, body: khata.KhataIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def update(entry_id: str, body: khata.KhataIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     entry = _entry(db, entry_id)
     try:
         khata.update(db, entry, body, _drivers(db), user.email)
@@ -75,7 +75,7 @@ def update(entry_id: str, body: khata.KhataIn, user: User = Depends(_eee_user), 
 
 
 @router.delete("/{entry_id}")
-def remove(entry_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def remove(entry_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     entry = _entry(db, entry_id)
     try:
         stale = khata.remove(db, entry)
@@ -88,7 +88,7 @@ def remove(entry_id: str, _: User = Depends(_eee_user), db: Session = Depends(ge
 
 
 @router.post("/{entry_id}/proof")
-def proof_upload(entry_id: str, proof: UploadFile = File(...), user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def proof_upload(entry_id: str, proof: UploadFile = File(...), user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """A bill or receipt for the line, a photo or PDF."""
     entry = _entry(db, entry_id)
     if entry.ref_type == khata.OPENING:
@@ -112,7 +112,7 @@ def proof_upload(entry_id: str, proof: UploadFile = File(...), user: User = Depe
 
 
 @router.get("/{entry_id}/proof")
-def proof(entry_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def proof(entry_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     entry = _entry(db, entry_id)
     if not entry.proof_name:
         raise HTTPException(404, "This line has no bill or receipt attached.")

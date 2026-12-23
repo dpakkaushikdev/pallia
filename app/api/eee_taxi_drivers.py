@@ -60,13 +60,13 @@ def _response(db):
 
 
 @router.get("")
-def read(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def read(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     sync_if_stale(db)
     return _response(db)
 
 
 @router.get("/photos/{doc_id}")
-def photo(doc_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def photo(doc_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The small picture of a driver's photo, for the driver master and the trip form's Driver Name list.
     It gives out the photo only: a driver's file also holds his Aadhaar, PAN and bank proof, which stay HR's."""
     doc = db.get(EeeTaxiDriverDoc, doc_id)
@@ -82,7 +82,7 @@ def photo(doc_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_d
 
 
 @router.get("/export")
-def export(only: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def export(only: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The driver master as an Excel file, every detail of every driver.
 
     ``only``: "" everyone, "active" those working, "deactive" those who have left. The status is Truein's.
@@ -102,7 +102,7 @@ def export(only: str = "", _: User = Depends(_eee_user), db: Session = Depends(g
 
 
 @router.post("/sync")
-def sync(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def sync(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Copy the staff list from Truein now (it is also refreshed by itself every half hour of use)."""
     result = sync_drivers(db)
     if not result["ok"]:
@@ -111,7 +111,7 @@ def sync(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
 
 
 @router.put("")
-def save(body: DriverUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def save(body: DriverUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     save_driver_rows(db, body.rows, user.email)
     return _response(db)
 
@@ -129,13 +129,13 @@ def _driver(db: Session, driver_id: str) -> DriverRow:
 
 
 @router.get("/{driver_id}/rental")
-def read_rental(driver_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def read_rental(driver_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     driver = _driver(db, driver_id)
     return rental.response(db, driver, rental.record_of(db, id_key(driver.truein_id)))
 
 
 @router.put("/{driver_id}/rental")
-def save_rental(driver_id: str, body: rental.RentalIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def save_rental(driver_id: str, body: rental.RentalIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The deposit and the cab of a Daily Rental driver; an empty cab releases the one he has."""
     driver = _driver(db, driver_id)
     try:
@@ -148,7 +148,7 @@ def save_rental(driver_id: str, body: rental.RentalIn, user: User = Depends(_eee
 
 
 @router.post("/{driver_id}/rental/proof")
-def rental_proof_upload(driver_id: str, proof: UploadFile = File(...), user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def rental_proof_upload(driver_id: str, proof: UploadFile = File(...), user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The proof of the security deposit, a photo or PDF, kept with the driver's rental record."""
     driver = _driver(db, driver_id)
     record = rental.record_of(db, id_key(driver.truein_id))
@@ -191,25 +191,25 @@ def _login_response(driver: DriverRow, user: User | None) -> dict:
 
 
 @router.get("/logins/plan")
-def plan_logins(_: User = Depends(require_admin), db: Session = Depends(get_db)):
+def plan_logins(_: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Every Active driver without a login: who would get one (e-mail from Truein, password by the rule) and who is skipped."""
     return logins.plan(db)
 
 
 @router.post("/logins")
-def create_logins(_: User = Depends(require_admin), db: Session = Depends(get_db)):
+def create_logins(_: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Make the logins the plan lists, all at once."""
     return logins.create_all(db)
 
 
 @router.get("/{driver_id}/login")
-def read_login(driver_id: str, _: User = Depends(require_admin), db: Session = Depends(get_db)):
+def read_login(driver_id: str, _: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     driver = _driver(db, driver_id)
     return _login_response(driver, logins.login_of(db, driver))
 
 
 @router.put("/{driver_id}/login")
-def save_login(driver_id: str, body: LoginIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def save_login(driver_id: str, body: LoginIn, admin: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Make or change a driver's login: his e-mail, the password (kept readable for an admin) and whether it is on.
     The account is of the Driver user type and opens the driver's own pages only."""
     driver = _driver(db, driver_id)
@@ -223,7 +223,7 @@ def save_login(driver_id: str, body: LoginIn, admin: User = Depends(require_admi
 
 
 @router.get("/{driver_id}/rental/proof")
-def rental_proof(driver_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def rental_proof(driver_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     driver = _driver(db, driver_id)
     record = rental.record_of(db, id_key(driver.truein_id))
     if record is None or not record.proof_name:

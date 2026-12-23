@@ -29,7 +29,7 @@ class ClientMasterUpdateIn(ClientMasterRows):
 def read_clients(
     client_profile: Literal["pwc", "ey"] = Query("pwc"),
     _: User = Depends(_eee_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> dict:
     data = client_master_response(db, client_profile)
     data["has_edit_password"] = bool(get_edit_password_hash(db))
@@ -41,7 +41,7 @@ def update_clients(
     body: ClientMasterUpdateIn,
     client_profile: Literal["pwc", "ey"] = Query(...),
     user: User = Depends(_eee_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> dict:
     before = get_client_master(db, client_profile)
     save_client_master(db, client_profile, body.rows, user.email)
@@ -63,7 +63,7 @@ async def import_pwc_clients(
     edit_password: str = Form(""),   # ignored since 18 Dec 2026,
     client_profile: Literal["pwc"] = Query(...),
     user: User = Depends(_eee_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> dict:
     """Replace the PWC entity master from the workbook's GSTIN/address/name rows."""
     if not file.filename or not file.filename.lower().endswith((".xlsx", ".xlsm")):

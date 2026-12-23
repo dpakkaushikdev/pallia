@@ -90,7 +90,7 @@ def _save(db: Session, row: EeeTaxiCashCollection, data: CollectionIn, uploads: 
 
 @router.get("")
 def list_collections(month: str = "", date_from: date | None = None, date_to: date | None = None,
-                     _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+                     _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The collections of a date range (both days included), or of a month ("2026-12") or year ("2026"), newest
     first. The page asks only when Get data is pressed, so nothing is read from the database until it is."""
     if date_from and date_to and date_to < date_from:
@@ -113,7 +113,7 @@ def list_collections(month: str = "", date_from: date | None = None, date_to: da
 
 @router.post("", status_code=201)
 def add_collection(data: str = Form(...), online_evidence: UploadFile | None = File(None),
-                   expense_evidence: UploadFile | None = File(None), user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+                   expense_evidence: UploadFile | None = File(None), user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     row = EeeTaxiCashCollection(source="manual", created_by=user.email)
     _save(db, row, _collection(data), {ONLINE: _evidence(online_evidence), EXPENSE: _evidence(expense_evidence)}, user)
     shown = row_response(row, _files(db, [row.id]).get(row.id, []), _drivers(db))
@@ -126,7 +126,7 @@ def add_collection(data: str = Form(...), online_evidence: UploadFile | None = F
 
 @router.put("/{collection_id}")
 def change_collection(collection_id: str, data: str = Form(...), online_evidence: UploadFile | None = File(None),
-                      expense_evidence: UploadFile | None = File(None), user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+                      expense_evidence: UploadFile | None = File(None), user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     row = _row(db, collection_id)
     stale = _save(db, row, _collection(data), {ONLINE: _evidence(online_evidence), EXPENSE: _evidence(expense_evidence)}, user)
     db.commit()
@@ -135,7 +135,7 @@ def change_collection(collection_id: str, data: str = Form(...), online_evidence
 
 
 @router.delete("/{collection_id}", status_code=204)
-def remove_collection(collection_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def remove_collection(collection_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     row = _row(db, collection_id)
     files = _files(db, [row.id]).get(row.id, [])
     stale = [key for file in files for key in proof_keys(file)]
@@ -148,7 +148,7 @@ def remove_collection(collection_id: str, _: User = Depends(_eee_user), db: Sess
 
 @router.get("/export")
 def export(date_from: date | None = None, date_to: date | None = None,
-           _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+           _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The collections of a date range as Excel (the user, 17 Dec 2026). Both days are included; with no dates
     every collection is sent."""
     if date_from and date_to and date_to < date_from:
@@ -169,7 +169,7 @@ def export(date_from: date | None = None, date_to: date | None = None,
 
 
 @router.get("/{collection_id}/files/{file_id}/thumb")
-def collection_thumb(collection_id: str, file_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def collection_thumb(collection_id: str, file_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The small picture of a photo for the list. A replaced photo is a new file with a new address, so the
     phone keeps this one and does not ask again."""
     file = db.get(EeeTaxiCashFile, file_id)
@@ -185,7 +185,7 @@ def collection_thumb(collection_id: str, file_id: str, _: User = Depends(_eee_us
 
 
 @router.get("/{collection_id}/files/{file_id}")
-def collection_file(collection_id: str, file_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def collection_file(collection_id: str, file_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     file = db.get(EeeTaxiCashFile, file_id)
     if file is None or file.collection_id != collection_id:
         raise HTTPException(404, "That photo is no longer kept.")

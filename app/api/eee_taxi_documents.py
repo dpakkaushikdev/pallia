@@ -112,7 +112,7 @@ def list_entries(client_profile: Literal["ey", "pwc"] | None = None, search: str
                  document_date_from: date | None = None, document_date_to: date | None = None,
                  used: bool | None = None, offset: int = Query(0, ge=0),
                  limit: int = Query(10, ge=1, le=30),
-                 _: User = Depends(eee_user), db: Session = Depends(get_db)):
+                 _: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
     if document_date_from and document_date_to and document_date_from > document_date_to:
         raise HTTPException(400, "From date must be on or before To date.")
     condition = EeeTaxiDocumentEntry.is_saved.is_(True)
@@ -136,7 +136,7 @@ def list_entries(client_profile: Literal["ey", "pwc"] | None = None, search: str
 
 
 @router.post("/bulk-delete")
-def bulk_delete(body: BulkDeleteIn, user: User = Depends(eee_user), db: Session = Depends(get_db)):
+def bulk_delete(body: BulkDeleteIn, user: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
     check_edit_password(db, body.edit_password, user)
     rows = db.scalars(select(EeeTaxiDocumentEntry).where(EeeTaxiDocumentEntry.id.in_(set(body.ids))).with_for_update()).all()
     if len(rows) != len(set(body.ids)):
@@ -154,7 +154,7 @@ def bulk_delete(body: BulkDeleteIn, user: User = Depends(eee_user), db: Session 
 
 
 @router.post("")
-def create_entry(body: EntryIn, user: User = Depends(eee_user), db: Session = Depends(get_db)):
+def create_entry(body: EntryIn, user: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
     def existing():
         return db.scalar(select(EeeTaxiDocumentEntry).where(
             EeeTaxiDocumentEntry.client_profile == body.client_profile,
@@ -180,7 +180,7 @@ def create_entry(body: EntryIn, user: User = Depends(eee_user), db: Session = De
 
 
 @router.post("/{entry_id}/cancel")
-def cancel_entry(entry_id: str, user: User = Depends(eee_user), db: Session = Depends(get_db)):
+def cancel_entry(entry_id: str, user: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
     entry = entry_or_404(db, entry_id)
     if entry.is_saved or entry.edit_protected:
         raise HTTPException(409, "Saved entries cannot be canceled. Open the entry from Saved document entries to edit it.")
@@ -193,7 +193,7 @@ def cancel_entry(entry_id: str, user: User = Depends(eee_user), db: Session = De
 
 
 @router.post("/{entry_id}/save")
-def save_entry(entry_id: str, body: PasswordIn, user: User = Depends(eee_user), db: Session = Depends(get_db)):
+def save_entry(entry_id: str, body: PasswordIn, user: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
     entry = entry_or_404(db, entry_id)
     authorize_edit(db, entry, body.edit_password, user)
     if not entry.files:
@@ -207,7 +207,7 @@ def save_entry(entry_id: str, body: PasswordIn, user: User = Depends(eee_user), 
 
 
 @router.put("/{entry_id}")
-def update_entry(entry_id: str, body: EntryUpdate, user: User = Depends(eee_user), db: Session = Depends(get_db)):
+def update_entry(entry_id: str, body: EntryUpdate, user: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
     entry = entry_or_404(db, entry_id)
     authorize_edit(db, entry, body.edit_password, user)
     if any(file.category not in categories(body.client_profile) for file in entry.files):
@@ -225,7 +225,7 @@ def update_entry(entry_id: str, body: EntryUpdate, user: User = Depends(eee_user
 
 
 @router.post("/{entry_id}/delete")
-def delete_entry(entry_id: str, body: PasswordIn, user: User = Depends(eee_user), db: Session = Depends(get_db)):
+def delete_entry(entry_id: str, body: PasswordIn, user: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
     entry = entry_or_404(db, entry_id)
     check_edit_password(db, body.edit_password, user)
     freed = sum(file.size for file in entry.files)
@@ -238,7 +238,7 @@ def delete_entry(entry_id: str, body: PasswordIn, user: User = Depends(eee_user)
 
 
 @router.get("/{entry_id}/audit")
-def read_audit(entry_id: str, _: User = Depends(eee_user), db: Session = Depends(get_db)):
+def read_audit(entry_id: str, _: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
     rows = db.scalars(select(EeeTaxiDocumentAudit).where(EeeTaxiDocumentAudit.entry_id == entry_id)
                       .order_by(EeeTaxiDocumentAudit.created_at.desc())).all()
     return {"events": [{"action": row.action, "actor": row.actor,
@@ -246,7 +246,7 @@ def read_audit(entry_id: str, _: User = Depends(eee_user), db: Session = Depends
 
 
 @router.get("/{entry_id}")
-def read_entry(entry_id: str, _: User = Depends(eee_user), db: Session = Depends(get_db)):
+def read_entry(entry_id: str, _: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
     return entry_dict(entry_or_404(db, entry_id))
 
 
@@ -275,7 +275,7 @@ def validate_file(data):
 
 @router.post("/{entry_id}/files")
 def upload_file(entry_id: str, category: str = Form(...), file: UploadFile = File(...),
-                edit_password: str = Form(""), user: User = Depends(eee_user), db: Session = Depends(get_db)):
+                edit_password: str = Form(""), user: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
     entry = entry_or_404(db, entry_id)
     authorize_edit(db, entry, edit_password, user)
     if category not in categories(entry.client_profile):
@@ -318,7 +318,7 @@ def upload_file(entry_id: str, category: str = Form(...), file: UploadFile = Fil
 
 @router.get("/{entry_id}/files/{file_id}")
 def download_file(entry_id: str, file_id: str, inline: bool = False,
-                  _: User = Depends(eee_user), db: Session = Depends(get_db)):
+                  _: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
     file = db.get(EeeTaxiDocumentFile, file_id)
     if file is None or file.entry_id != entry_id:
         raise HTTPException(404, "Document not found.")
@@ -331,7 +331,7 @@ def download_file(entry_id: str, file_id: str, inline: bool = False,
 
 
 @router.delete("/{entry_id}/files/{file_id}")
-def delete_file(entry_id: str, file_id: str, body: PasswordIn = PasswordIn(), user: User = Depends(eee_user), db: Session = Depends(get_db)):
+def delete_file(entry_id: str, file_id: str, body: PasswordIn = PasswordIn(), user: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
     entry = entry_or_404(db, entry_id)
     authorize_edit(db, entry, body.edit_password, user)
     file = db.get(EeeTaxiDocumentFile, file_id)

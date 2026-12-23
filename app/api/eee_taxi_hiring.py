@@ -59,19 +59,19 @@ def _file(db: Session, driver) -> dict:
 
 
 @router.get("")
-def list_files(_: User = Depends(_hr_user), db: Session = Depends(get_db)):
+def list_files(_: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     """Every driver of the master with the documents his file has and the required ones it lacks."""
     return overview(db, get_driver_rows(db))
 
 
 @router.get("/driver")
-def driver_file(driver: str, _: User = Depends(_hr_user), db: Session = Depends(get_db)):
+def driver_file(driver: str, _: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     """One driver's file: Truein's record, the typed details and the documents."""
     return _file(db, _driver(db, driver))
 
 
 @router.put("/details")
-def put_details(data: DetailsIn, driver: str, user: User = Depends(_hr_user), db: Session = Depends(get_db)):
+def put_details(data: DetailsIn, driver: str, user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     found = _driver(db, driver)
     save_details(db, found.truein_id, data, user.email)
     db.commit()
@@ -81,7 +81,7 @@ def put_details(data: DetailsIn, driver: str, user: User = Depends(_hr_user), db
 
 @router.post("/docs", status_code=201)
 def add_doc(driver: str = Form(...), kind: str = Form(...), file: UploadFile = File(...),
-            user: User = Depends(_hr_user), db: Session = Depends(get_db)):
+            user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     """Adds a document to a driver's file. One a kind: a kind already there is changed, not added again."""
     found = _driver(db, driver)
     if kind not in DOC_KEYS:
@@ -108,7 +108,7 @@ def add_doc(driver: str = Form(...), kind: str = Form(...), file: UploadFile = F
 
 
 @router.put("/docs/{doc_id}")
-def change_doc(doc_id: str, file: UploadFile = File(...), user: User = Depends(_hr_user), db: Session = Depends(get_db)):
+def change_doc(doc_id: str, file: UploadFile = File(...), user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     """Puts another photo or PDF in a document's place."""
     old = _doc(db, doc_id)
     content, content_type, suffix, name = _upload(file)
@@ -127,7 +127,7 @@ def change_doc(doc_id: str, file: UploadFile = File(...), user: User = Depends(_
 
 
 @router.delete("/docs/{doc_id}", status_code=204)
-def remove_doc(doc_id: str, user: User = Depends(_hr_user), db: Session = Depends(get_db)):
+def remove_doc(doc_id: str, user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     doc = _doc(db, doc_id)
     stale, kind, key = proof_keys(doc), doc.kind, doc.driver_key
     db.delete(doc)
@@ -137,7 +137,7 @@ def remove_doc(doc_id: str, user: User = Depends(_hr_user), db: Session = Depend
 
 
 @router.get("/docs/{doc_id}/thumb")
-def doc_thumb(doc_id: str, _: User = Depends(_hr_user), db: Session = Depends(get_db)):
+def doc_thumb(doc_id: str, _: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     """The small picture of a document. Unlike a cash collection's, it is not kept by the browser: it shows an
     Aadhaar, a PAN or a bank proof, and a file opens one driver at a time, so it costs little to fetch again."""
     doc = _doc(db, doc_id)
@@ -151,7 +151,7 @@ def doc_thumb(doc_id: str, _: User = Depends(_hr_user), db: Session = Depends(ge
 
 
 @router.get("/docs/{doc_id}")
-def doc_file(doc_id: str, inline: bool = False, user: User = Depends(_hr_user), db: Session = Depends(get_db)):
+def doc_file(doc_id: str, inline: bool = False, user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     doc = _doc(db, doc_id)
     logger.info("Driver hiring: {} of {} opened by {}", doc.kind, doc.driver_key, user.email)
     try:

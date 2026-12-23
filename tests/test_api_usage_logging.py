@@ -35,3 +35,17 @@ def test_nothing_about_the_usage_log_runs_after_the_response():
 def test_a_static_file_is_never_logged():
     """A static file is not user activity, and the write it would cost is the one that failed first."""
     assert "/static/" in main._UNTRACKED_PATHS
+
+
+def test_every_request_session_is_closed_before_the_response_is_sent():
+    """FastAPI 0.118+ runs a yield dependency's exit code AFTER the response by default (scope="request"), which
+    on Vercel is inside the freeze window: get_db's close() -- the rollback -- could be frozen with the instance
+    and leave the transaction open through the pooler. scope="function" closes it before the answer goes out."""
+    import pathlib
+    import re
+    bare = []
+    for path in pathlib.Path("app").rglob("*.py"):
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if re.search(r"Depends\(get_db\)", line):
+                bare.append(f"{path}:{n}")
+    assert not bare, "a request session that closes after the response: " + ", ".join(bare[:5])

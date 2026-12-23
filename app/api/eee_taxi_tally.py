@@ -68,7 +68,7 @@ def preview(
     include_exported: bool = Query(False),
     client_profile: Optional[Literal["pwc", "ey"]] = Query(None),
     _: User = Depends(_eee_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> dict:
     if date_from and date_to and date_from > date_to:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "The From date is after the To date.")
@@ -83,7 +83,7 @@ def invoice_history(
     created_to: Optional[date] = Query(None),
     page: int = Query(1, ge=1),
     _: User = Depends(_eee_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> dict:
     """All reserved invoice records, including pending, failed and signed PDFs."""
     if created_from and created_to and created_from > created_to:
@@ -142,7 +142,7 @@ def invoice_history(
 
 
 @router.post("/history/download")
-def download_history(body: ExportIn, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def download_history(body: ExportIn, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     ids = list(dict.fromkeys(body.invoice_ids))
     invoices = db.query(EeeTaxiInvoice).filter(EeeTaxiInvoice.id.in_(ids)).all()
     if len(invoices) != len(ids):
@@ -164,7 +164,7 @@ def download_history(body: ExportIn, _: User = Depends(_eee_user), db: Session =
 
 
 @router.post("/export")
-def export(body: ExportIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)) -> Response:
+def export(body: ExportIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")) -> Response:
     ids = list(dict.fromkeys(body.invoice_ids))
     items = find_export_items(db, include_exported=True, invoice_ids=ids)
     found = {i.invoice_id for i in items}
@@ -200,7 +200,7 @@ def export(body: ExportIn, user: User = Depends(_eee_user), db: Session = Depend
 
 
 @router.delete("/invoices/{invoice_id}")
-def delete(invoice_id: str, admin: User = Depends(_eee_user), db: Session = Depends(get_db)) -> dict:
+def delete(invoice_id: str, admin: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")) -> dict:
     """Remove a wrong or duplicate invoice so it never reaches Tally (the Delete right on Invoice History)."""
     try:
         inv = delete_invoice(db, invoice_id)

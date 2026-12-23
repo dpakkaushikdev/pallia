@@ -135,7 +135,7 @@ def _period(date_from: str, date_to: str) -> tuple[date, date]:
 
 
 @router.get("")
-def read(date_from: str = "", date_to: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def read(date_from: str = "", date_to: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     start, end = _period(date_from, date_to)
     if maint.seed_workshops(db):
         db.commit()
@@ -143,7 +143,7 @@ def read(date_from: str = "", date_to: str = "", _: User = Depends(_eee_user), d
 
 
 @router.get("/lookups")
-def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """What the forms offer: the cabs of the vehicle master, the active drivers, the workshops and the categories."""
     if maint.seed_workshops(db):
         db.commit()
@@ -160,7 +160,7 @@ def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
 
 @router.post("/requests", status_code=201)
 async def file_request(data: str = Form(...), photos: list[UploadFile] = File(default=[]), user: User = Depends(_eee_user),
-                       db: Session = Depends(get_db)):
+                       db: Session = Depends(get_db, scope="function")):
     body = _parse(maint.RequestIn, data)
     try:
         row = maint.file_request(db, body, plates(db), drivers(db), user)
@@ -174,7 +174,7 @@ async def file_request(data: str = Form(...), photos: list[UploadFile] = File(de
 
 
 @router.post("/requests/{request_id}/approve")
-def approve(request_id: str, body: NoteIn | None = None, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def approve(request_id: str, body: NoteIn | None = None, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     row = _request(db, request_id)
     try:
         card = maint.approve(db, row, user, body.note if body else "")
@@ -186,7 +186,7 @@ def approve(request_id: str, body: NoteIn | None = None, user: User = Depends(_e
 
 
 @router.post("/requests/{request_id}/decline")
-def decline(request_id: str, body: NoteIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def decline(request_id: str, body: NoteIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     row = _request(db, request_id)
     try:
         maint.decline(db, row, user, body.note)
@@ -198,7 +198,7 @@ def decline(request_id: str, body: NoteIn, user: User = Depends(_eee_user), db: 
 
 
 @router.delete("/requests/{request_id}", status_code=204)
-def remove_request(request_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def remove_request(request_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     row = _request(db, request_id)
     if row.status == maint.APPROVED:
         raise HTTPException(400, "That issue became a job card: remove the card instead.")
@@ -222,7 +222,7 @@ def _one(db: Session, card: maint.JobCard) -> dict:
 
 
 @router.post("/jobs", status_code=201)
-def open_job(body: maint.JobIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def open_job(body: maint.JobIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     try:
         card = maint.open_job(db, body, plates(db), drivers(db), user)
     except ValueError as exc:
@@ -233,7 +233,7 @@ def open_job(body: maint.JobIn, user: User = Depends(_eee_user), db: Session = D
 
 
 @router.put("/jobs/{job_id}")
-def update_job(job_id: str, body: maint.JobIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def update_job(job_id: str, body: maint.JobIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     card = _job(db, job_id)
     try:
         maint.update_job(db, card, body, plates(db), drivers(db), user)
@@ -245,7 +245,7 @@ def update_job(job_id: str, body: maint.JobIn, user: User = Depends(_eee_user), 
 
 
 @router.post("/jobs/{job_id}/status")
-def set_status(job_id: str, body: StatusIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def set_status(job_id: str, body: StatusIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     card = _job(db, job_id)
     try:
         maint.set_status(db, card, body.status, user, body.verdict, body.note)
@@ -257,7 +257,7 @@ def set_status(job_id: str, body: StatusIn, user: User = Depends(_eee_user), db:
 
 
 @router.put("/jobs/{job_id}/lines")
-def put_lines(job_id: str, body: LinesIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def put_lines(job_id: str, body: LinesIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     card = _job(db, job_id)
     try:
         maint.put_lines(db, card, body.lines, user)
@@ -270,7 +270,7 @@ def put_lines(job_id: str, body: LinesIn, user: User = Depends(_eee_user), db: S
 
 @router.put("/jobs/{job_id}/bill")
 async def set_bill(job_id: str, data: str = Form(...), bill_copy: UploadFile | None = File(None), user: User = Depends(_eee_user),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     """The vendor's bill on the card, with its copy (a photo or PDF) when one is given."""
     card = _job(db, job_id)
     body = _parse(maint.BillIn, data)
@@ -296,7 +296,7 @@ async def set_bill(job_id: str, data: str = Form(...), bill_copy: UploadFile | N
 
 
 @router.get("/jobs/{job_id}/bill")
-def bill_copy(job_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def bill_copy(job_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     card = _job(db, job_id)
     if not (card.proof_key or card.proof_name):
         raise HTTPException(404, "This card has no bill copy.")
@@ -310,7 +310,7 @@ def bill_copy(job_id: str, inline: bool = False, _: User = Depends(_eee_user), d
 
 
 @router.post("/jobs/{job_id}/photos", status_code=201)
-async def add_job_photos(job_id: str, photos: list[UploadFile] = File(...), _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+async def add_job_photos(job_id: str, photos: list[UploadFile] = File(...), _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     card = _job(db, job_id)
     await keep_photos(db, "job", card.id, card.id, photos)
     db.commit()
@@ -318,7 +318,7 @@ async def add_job_photos(job_id: str, photos: list[UploadFile] = File(...), _: U
 
 
 @router.delete("/jobs/{job_id}", status_code=204)
-def remove_job(job_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def remove_job(job_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The card goes with its lines, its photos and its bill copy; the issue it came from reads pending again."""
     card = _job(db, job_id)
     stale = list(proof_keys(card))
@@ -350,7 +350,7 @@ def _file(db: Session, file_id: str) -> maint.File:
 
 
 @router.get("/photos/{file_id}/thumb")
-def photo_thumb(file_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def photo_thumb(file_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     row = _file(db, file_id)
     try:
         small = proof_thumb(row)
@@ -362,7 +362,7 @@ def photo_thumb(file_id: str, _: User = Depends(_eee_user), db: Session = Depend
 
 
 @router.get("/photos/{file_id}")
-def photo_file(file_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def photo_file(file_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     row = _file(db, file_id)
     disposition = "inline" if inline else "attachment"
     try:
@@ -374,7 +374,7 @@ def photo_file(file_id: str, inline: bool = False, _: User = Depends(_eee_user),
 
 
 @router.delete("/photos/{file_id}", status_code=204)
-def remove_photo(file_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def remove_photo(file_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     row = _file(db, file_id)
     stale = proof_keys(row)
     db.delete(row)
@@ -386,7 +386,7 @@ def remove_photo(file_id: str, _: User = Depends(_eee_user), db: Session = Depen
 # ---- the two masters ----
 
 @router.put("/workshops")
-def put_workshops(body: WorkshopsIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def put_workshops(body: WorkshopsIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     try:
         rows = maint.save_workshops(db, body.items, user.email)
     except ValueError as exc:
@@ -397,7 +397,7 @@ def put_workshops(body: WorkshopsIn, user: User = Depends(_eee_user), db: Sessio
 
 
 @router.put("/categories")
-def put_categories(body: CategoriesIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def put_categories(body: CategoriesIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     try:
         names = maint.save_categories(db, body.names, user.email)
     except ValueError as exc:

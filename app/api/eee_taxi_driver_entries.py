@@ -98,7 +98,7 @@ MAX_CASH_DAYS = 93   # three months at a time
 
 @router.get("/cash-by-day")
 def cash_by_day(date_from: date, date_to: date, client: str = "", _: User = Depends(_eee_user),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     """Each driver's day on MMT, Uber or Rapido: cash to be collected (MIS), handed in (Cash Collection), pending."""
     if date_to < date_from:
         raise HTTPException(400, "The To date is before the From date.")
@@ -110,7 +110,7 @@ def cash_by_day(date_from: date, date_to: date, client: str = "", _: User = Depe
 
 
 @router.get("")
-def list_entries(section: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def list_entries(section: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Every entry of the page asking, the newest first (the page filters, adds up and pages them). The Cash
     Pending page first brings the cash pending worked out from the MIS up to date."""
     if section == CASH:
@@ -125,7 +125,7 @@ def list_entries(section: str = "", _: User = Depends(_eee_user), db: Session = 
 
 @router.post("", status_code=201)
 def add_entry(data: str = Form(...), evidence: UploadFile | None = File(None), section: str = "",
-              user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+              user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """A new debit or credit. It needs its evidence, a photo or a PDF."""
     entry, file = _entry(data), _evidence(evidence)
     if file is None:
@@ -143,7 +143,7 @@ def add_entry(data: str = Form(...), evidence: UploadFile | None = File(None), s
 
 @router.put("/{entry_id}")
 def change_entry(entry_id: str, data: str = Form(...), evidence: UploadFile | None = File(None), section: str = "",
-                 user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+                 user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Change an entry; evidence sent with it replaces the one kept."""
     row, drivers = _row(db, entry_id), _drivers(db)
     stale = _save(db, row, _entry(data), _evidence(evidence), drivers, user, section)
@@ -153,7 +153,7 @@ def change_entry(entry_id: str, data: str = Form(...), evidence: UploadFile | No
 
 
 @router.delete("/{entry_id}", status_code=204)
-def remove_entry(entry_id: str, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def remove_entry(entry_id: str, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Removes an entry. A Debited, Credited or Recoverable one only by an admin (the user, 16 Dec 2026); the
     submitted salary sheet it was on is kept as it was and does not move."""
     row = _row(db, entry_id)
@@ -166,7 +166,7 @@ def remove_entry(entry_id: str, user: User = Depends(_eee_user), db: Session = D
 
 
 @router.get("/{entry_id}/thumb")
-def entry_thumb(entry_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def entry_thumb(entry_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The small picture of an entry's photo for the list. The address carries ``?v=`` (the row's ``thumb``),
     which changes with the photo, so the phone keeps the picture and does not ask again."""
     row = _row(db, entry_id)
@@ -180,7 +180,7 @@ def entry_thumb(entry_id: str, _: User = Depends(_eee_user), db: Session = Depen
 
 
 @router.get("/{entry_id}/evidence")
-def entry_evidence(entry_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def entry_evidence(entry_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     row = _row(db, entry_id)
     if not row.proof_name:
         raise HTTPException(404, "This entry has no evidence kept here.")
@@ -204,10 +204,10 @@ def _save_type(db: Session, code: str | None, data: TypeIn, admin: User) -> dict
 
 
 @router.post("/types", status_code=201)
-def add_type(data: TypeIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def add_type(data: TypeIn, admin: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     return _save_type(db, None, data, admin)
 
 
 @router.put("/types/{code}")
-def change_type(code: str, data: TypeIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def change_type(code: str, data: TypeIn, admin: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     return _save_type(db, code, data, admin)

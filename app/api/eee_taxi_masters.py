@@ -13,5 +13,5 @@ _eee_user = require_permission("eee_taxi")
 
 
 @router.get("/summary")
-def summary(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def summary(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     return masters.summary(db)

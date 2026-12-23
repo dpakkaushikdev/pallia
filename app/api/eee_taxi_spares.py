@@ -42,20 +42,20 @@ def _page(db: Session) -> dict:
 
 
 @router.get("")
-def read(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def read(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The parts with their stock, the opening count, and every bill and issue."""
     return _page(db)
 
 
 @router.get("/items/{item_id}/movements")
-def movements(item_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def movements(item_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     if db.get(EeeTaxiSpareItem, item_id) is None:
         raise HTTPException(404, "That item is no longer in the master.")
     return {"movements": spares.movements(db, item_id)}
 
 
 @router.post("/items", status_code=201)
-def add_item(data: spares.ItemIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def add_item(data: spares.ItemIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     row = EeeTaxiSpareItem()
     db.add(row)
     try:
@@ -68,7 +68,7 @@ def add_item(data: spares.ItemIn, user: User = Depends(_eee_user), db: Session =
 
 
 @router.put("/items/{item_id}")
-def change_item(item_id: str, data: spares.ItemIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def change_item(item_id: str, data: spares.ItemIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     row = db.get(EeeTaxiSpareItem, item_id)
     if row is None:
         raise HTTPException(404, "That item is no longer in the master.")
@@ -82,7 +82,7 @@ def change_item(item_id: str, data: spares.ItemIn, user: User = Depends(_eee_use
 
 
 @router.delete("/items/{item_id}")
-def drop_item(item_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def drop_item(item_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     row = db.get(EeeTaxiSpareItem, item_id)
     if row is None:
         raise HTTPException(404, "That item is no longer in the master.")
@@ -96,7 +96,7 @@ def drop_item(item_id: str, _: User = Depends(_eee_user), db: Session = Depends(
 
 
 @router.put("/opening")
-def opening(data: spares.OpeningIn, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def opening(data: spares.OpeningIn, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """The physical count the stock starts from: an admin's, as the kit's is."""
     try:
         spares.set_opening(db, data, user.email)
@@ -109,7 +109,7 @@ def opening(data: spares.OpeningIn, user: User = Depends(require_admin), db: Ses
 
 @router.post("/bills", status_code=201)
 def new_bill(data: str = Form(...), bill_copy: UploadFile | None = File(None), user: User = Depends(_eee_user),
-             db: Session = Depends(get_db)):
+             db: Session = Depends(get_db, scope="function")):
     """A purchase bill: stock in. Its photo or PDF is required, as on the kit's bills."""
     form = _read(spares.BillIn, data)
     upload = _evidence(bill_copy)
@@ -128,7 +128,7 @@ def new_bill(data: str = Form(...), bill_copy: UploadFile | None = File(None), u
 
 
 @router.post("/issues", status_code=201)
-def new_issue(data: str = Form(...), user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def new_issue(data: str = Form(...), user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Parts put on a job card: stock out at the average cost, never more than the stock."""
     form = _read(spares.IssueIn, data)
     try:
@@ -141,7 +141,7 @@ def new_issue(data: str = Form(...), user: User = Depends(_eee_user), db: Sessio
 
 
 @router.delete("/docs/{doc_id}")
-def remove(doc_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def remove(doc_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     doc = _doc(db, doc_id)
     stale = [doc.proof_key] if doc.proof_key else []
     try:
@@ -155,7 +155,7 @@ def remove(doc_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_
 
 
 @router.get("/docs/{doc_id}/bill")
-def bill_copy(doc_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def bill_copy(doc_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     doc = _doc(db, doc_id)
     if doc.kind != spares.BILL or not (doc.proof_key or doc.proof_name):
         raise HTTPException(404, "This bill's copy is not kept here.")

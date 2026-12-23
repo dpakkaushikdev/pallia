@@ -66,7 +66,7 @@ def _response(db, full: bool = False):
 
 
 @router.get("/overview")
-def overview(user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def overview(user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The Overview's figures from beyond the master (km, revenue, challans, job cards, the hub), rights-filtered."""
     return overview_of.overview(db, eee_user_groups.rights_for(db, user))
 
@@ -99,12 +99,12 @@ async def _upload(file: UploadFile) -> tuple[bytes, str, str, str]:
 
 
 @router.get("")
-def read(full: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def read(full: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     return _response(db, full)
 
 
 @router.get("/export")
-def export(only: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def export(only: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The vehicle master as an Excel file, in the columns Import vehicle CSV reads.
 
     ``only``: "" every cab, "in" the cabs in the hub, "out" the cabs the guard has taken out (the IN/OUT gate
@@ -137,13 +137,13 @@ def preview(file: UploadFile = File(...), _: User = Depends(_eee_user)):
 
 
 @router.put("")
-def save(body: VehicleUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def save(body: VehicleUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     save_vehicle_rows(db, body.rows, user.email)
     return _response(db)
 
 
 @router.put("/dispatchers")
-def set_dispatchers(body: DispatchersIn, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def set_dispatchers(body: DispatchersIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The list of dispatchers a cab can be assigned to (the user, 18 Dec 2026)."""
     try:
         names = save_dispatchers(db, body.names, user.email)
@@ -156,13 +156,13 @@ def set_dispatchers(body: DispatchersIn, user: User = Depends(_eee_user), db: Se
 # ---- a cab's papers ----
 
 @router.get("/{plate}/docs")
-def read_docs(plate: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def read_docs(plate: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     return docs.file_of(db, _plate(db, plate))
 
 
 @router.post("/{plate}/docs", status_code=201)
 async def add_doc(plate: str, kind: str = Form(...), file: UploadFile = File(...),
-                  user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+                  user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Adds a paper to a cab. One a kind: a kind already there is replaced with PUT, not added again."""
     plate = _plate(db, plate)
     content, content_type, suffix, name = await _upload(file)
@@ -183,7 +183,7 @@ async def add_doc(plate: str, kind: str = Form(...), file: UploadFile = File(...
 
 @router.put("/{plate}/docs/{doc_id}")
 async def change_doc(plate: str, doc_id: str, file: UploadFile = File(...),
-                     user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+                     user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Puts another photo or PDF in a paper's place."""
     plate = _plate(db, plate)
     old = _doc(db, plate, doc_id)
@@ -198,7 +198,7 @@ async def change_doc(plate: str, doc_id: str, file: UploadFile = File(...),
 
 
 @router.delete("/{plate}/docs/{doc_id}", status_code=204)
-def remove_doc(plate: str, doc_id: str, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def remove_doc(plate: str, doc_id: str, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     plate = _plate(db, plate)
     doc = _doc(db, plate, doc_id)
     kind, stale = doc.kind, docs.remove(db, doc)
@@ -209,7 +209,7 @@ def remove_doc(plate: str, doc_id: str, user: User = Depends(_eee_user), db: Ses
 
 
 @router.get("/{plate}/docs/{doc_id}")
-def doc_file(plate: str, doc_id: str, inline: bool = False, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def doc_file(plate: str, doc_id: str, inline: bool = False, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     plate = _plate(db, plate)
     doc = _doc(db, plate, doc_id)
     try:
@@ -226,7 +226,7 @@ def doc_file(plate: str, doc_id: str, inline: bool = False, user: User = Depends
 # ---- where the cab is, in words ----
 
 @router.get("/{plate}/place")
-def place(plate: str, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def place(plate: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The place of the cab's last position, looked up once a spot and kept (``fleet.place_of``)."""
     plate = _plate(db, plate)
     state = db.get(EeeTaxiVehicleState, plate)

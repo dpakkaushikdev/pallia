@@ -28,7 +28,7 @@ router = APIRouter(prefix="/api/eee-taxi/me", tags=["eee-taxi"])
 NO_STORE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 
 
-def _me(user: User = Depends(get_current_active_user), db: Session = Depends(get_db)):
+def _me(user: User = Depends(get_current_active_user), db: Session = Depends(get_db, scope="function")):
     if not user.driver_id:
         raise HTTPException(403, "These pages are a driver's own: sign in with a driver's login.")
     driver = portal.driver_of(db, user)
@@ -38,12 +38,12 @@ def _me(user: User = Depends(get_current_active_user), db: Session = Depends(get
 
 
 @router.get("/home")
-def home(driver=Depends(_me), db: Session = Depends(get_db)):
+def home(driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     return portal.home(db, driver)
 
 
 @router.get("/attendance")
-def attendance(driver=Depends(_me), db: Session = Depends(get_db)):
+def attendance(driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     """This month so far and last month from Truein: days, hours, overtime, missed punch-outs, a cell a day."""
     return portal.attendance(db, driver)
 
@@ -55,7 +55,7 @@ class LocationIn(BaseModel):
 
 
 @router.post("/location")
-def location(body: LocationIn, driver=Depends(_me), db: Session = Depends(get_db)):
+def location(body: LocationIn, driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     """The driver's phone sends where it is when he opens the app; the office reads it on the Driver master."""
     try:
         row = locations.save(db, driver.truein_id, body.lat, body.lng, body.accuracy_m)
@@ -82,14 +82,14 @@ def _device_at(text: str) -> datetime | None:
 
 
 @router.get("/punch/today")
-def punch_today(driver=Depends(_me), db: Session = Depends(get_db)):
+def punch_today(driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     return att.today_of(db, driver)
 
 
 @router.post("/punch")
 async def punch(kind: str = Form(...), lat: float | None = Form(default=None), lng: float | None = Form(default=None),
                 accuracy_m: float | None = Form(default=None), device_at: str = Form(default=""),
-                selfie: UploadFile | None = File(default=None), driver=Depends(_me), db: Session = Depends(get_db)):
+                selfie: UploadFile | None = File(default=None), driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     """An In or an Out with where the phone is and a selfie for HR to look at (no face matching, the user's
     choice). Outside every branch location it is kept and marked, not refused. Nothing of it reaches the
     salary while Truein is the record: HR sees it beside Truein's on the Attendance page."""
@@ -118,7 +118,7 @@ async def punch(kind: str = Form(...), lat: float | None = Form(default=None), l
 
 
 @router.get("/punch/{punch_id}/selfie")
-def punch_selfie(punch_id: str, driver=Depends(_me), db: Session = Depends(get_db)):
+def punch_selfie(punch_id: str, driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     row = db.get(att.Punch, punch_id)
     if row is None or row.driver_key != id_key(driver.truein_id) or not (row.proof_key or row.proof_name):
         raise HTTPException(404, "No selfie with that punch.")
@@ -130,14 +130,14 @@ def punch_selfie(punch_id: str, driver=Depends(_me), db: Session = Depends(get_d
 
 
 @router.post("/notifications/seen")
-def seen(driver=Depends(_me), db: Session = Depends(get_db)):
+def seen(driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     count = notes.mark_seen(db, id_key(driver.truein_id))
     db.commit()
     return {"seen": count}
 
 
 @router.get("/photo")
-def photo(driver=Depends(_me), db: Session = Depends(get_db)):
+def photo(driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     """The driver's own photo (the hiring file's), small."""
     doc_id = portal.photo_ids(db).get(id_key(driver.truein_id))
     doc = db.get(EeeTaxiDriverDoc, doc_id) if doc_id else None
@@ -153,12 +153,12 @@ def photo(driver=Depends(_me), db: Session = Depends(get_db)):
 
 
 @router.get("/cash-collections")
-def cash_collections(month: str = "", driver=Depends(_me), db: Session = Depends(get_db)):
+def cash_collections(month: str = "", driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     return portal.collections(db, driver, month)
 
 
 @router.get("/cash-collections/{collection_id}/files/{file_id}")
-def collection_file(collection_id: str, file_id: str, driver=Depends(_me), db: Session = Depends(get_db)):
+def collection_file(collection_id: str, file_id: str, driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     file = db.get(EeeTaxiCashFile, file_id)
     if file is None or file.collection_id != collection_id:
         raise HTTPException(404, "That photo is no longer kept.")
@@ -173,12 +173,12 @@ def collection_file(collection_id: str, file_id: str, driver=Depends(_me), db: S
 
 
 @router.get("/entries")
-def entries(driver=Depends(_me), db: Session = Depends(get_db)):
+def entries(driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     return portal.entries(db, driver)
 
 
 @router.get("/entries/{entry_id}/evidence")
-def entry_evidence(entry_id: str, driver=Depends(_me), db: Session = Depends(get_db)):
+def entry_evidence(entry_id: str, driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     row = db.get(EeeTaxiDriverEntry, entry_id)
     if row is None or id_key(row.driver_id or "") != id_key(driver.truein_id) or not row.proof_name:
         raise HTTPException(404, "No document is kept for this entry.")
@@ -187,18 +187,18 @@ def entry_evidence(entry_id: str, driver=Depends(_me), db: Session = Depends(get
 
 
 @router.get("/cash-pending")
-def cash_pending(driver=Depends(_me), db: Session = Depends(get_db)):
+def cash_pending(driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     return portal.cash_pending(db, driver)
 
 
 @router.get("/salary")
-def salary(driver=Depends(_me), db: Session = Depends(get_db)):
+def salary(driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     """The submitted months only: a driver never sees the running salary."""
     return {"months": portal.salary_months(db, driver)}
 
 
 @router.get("/salary/{month}")
-def salary_slip(month: str, driver=Depends(_me), db: Session = Depends(get_db)):
+def salary_slip(month: str, driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     slip = portal.salary_slip(db, driver, month)
     if slip is None:
         raise HTTPException(404, "No salary slip for that month: it is not submitted yet.")
@@ -206,7 +206,7 @@ def salary_slip(month: str, driver=Depends(_me), db: Session = Depends(get_db)):
 
 
 @router.get("/salary/{month}/slip")
-def salary_slip_pdf(month: str, driver=Depends(_me), db: Session = Depends(get_db)):
+def salary_slip_pdf(month: str, driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     """The salary slip as a PDF, in the company's own format (22 Dec 2026).
 
     Built when it is asked for, not kept: the month is frozen when HR submits it, so the same month
@@ -223,21 +223,21 @@ def salary_slip_pdf(month: str, driver=Depends(_me), db: Session = Depends(get_d
 
 
 @router.get("/assets")
-def assets(driver=Depends(_me), db: Session = Depends(get_db)):
+def assets(driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     return portal.assets(db, driver)
 
 
 # ---- a problem with the cab (Maintenance, Job cards; 21 Dec 2026) ----
 
 @router.get("/issues")
-def issues(driver=Depends(_me), db: Session = Depends(get_db)):
+def issues(driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     """The driver's own issues, newest first, with what became of each; and what the form offers."""
     return {"issues": maint.own_requests(db, driver), "cabs": sorted(plates(db)), "categories": maint.categories(db)}
 
 
 @router.post("/issues", status_code=201)
 async def file_issue(data: str = Form(...), photos: list[UploadFile] = File(default=[]), driver=Depends(_me),
-                     user: User = Depends(get_current_active_user), db: Session = Depends(get_db)):
+                     user: User = Depends(get_current_active_user), db: Session = Depends(get_db, scope="function")):
     """The driver reports a problem with a cab, with photos; the maintenance manager is told and decides."""
     try:
         body = maint.RequestIn.model_validate_json(data)
@@ -255,7 +255,7 @@ async def file_issue(data: str = Form(...), photos: list[UploadFile] = File(defa
 
 
 @router.get("/issues/{request_id}/photos/{file_id}/thumb")
-def issue_photo_thumb(request_id: str, file_id: str, driver=Depends(_me), db: Session = Depends(get_db)):
+def issue_photo_thumb(request_id: str, file_id: str, driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     row = db.get(maint.File, file_id)
     request = db.get(maint.Request, request_id)
     if row is None or request is None or row.ref_id != request.id or request.driver_id != driver.truein_id:

@@ -54,7 +54,7 @@ def _save(db: Session, row: EeeTaxiChallan, data: ChallanIn, masters: Masters, u
 
 
 @router.get("")
-def list_challans(_: User = Depends(_hr_user), db: Session = Depends(get_db)):
+def list_challans(_: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     """Every challan, the last changed first (the page filters, adds up and pages them)."""
     masters = _masters(db)
     rows = db.query(EeeTaxiChallan).order_by(EeeTaxiChallan.updated_at.desc(), EeeTaxiChallan.created_at.desc()).limit(MAX_ROWS).all()
@@ -62,18 +62,18 @@ def list_challans(_: User = Depends(_hr_user), db: Session = Depends(get_db)):
 
 
 @router.post("", status_code=201)
-def add_challan(data: ChallanIn, user: User = Depends(_hr_user), db: Session = Depends(get_db)):
+def add_challan(data: ChallanIn, user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     return _save(db, EeeTaxiChallan(source="manual", created_by=user.email, paid=False), data, _masters(db), user)
 
 
 @router.put("/{challan_id}")
-def change_challan(challan_id: str, data: ChallanIn, user: User = Depends(_hr_user), db: Session = Depends(get_db)):
+def change_challan(challan_id: str, data: ChallanIn, user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     row = _row(db, challan_id)
     return _save(db, row, data, _masters(db), user, vehicle_before=row.vehicle_no)
 
 
 @router.delete("/{challan_id}", status_code=204)
-def remove_challan(challan_id: str, _: User = Depends(_hr_user), db: Session = Depends(get_db)):
+def remove_challan(challan_id: str, _: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     row = _row(db, challan_id)
     stale = [row.proof_key] if row.proof_key else []
     db.delete(row)
@@ -83,7 +83,7 @@ def remove_challan(challan_id: str, _: User = Depends(_hr_user), db: Session = D
 
 @router.post("/{challan_id}/payment")
 def pay_challan(challan_id: str, proof: UploadFile = File(...), note: str = Form(""), user: User = Depends(_hr_user),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     """Marks a challan paid. Needs the proof of payment, a PDF or a photo, which is kept with the challan."""
     row = _row(db, challan_id)
     data = proof.file.read(MAX_PROOF_BYTES + 1)
@@ -104,7 +104,7 @@ def pay_challan(challan_id: str, proof: UploadFile = File(...), note: str = Form
 
 
 @router.delete("/{challan_id}/payment")
-def unpay_challan(challan_id: str, user: User = Depends(_hr_user), db: Session = Depends(get_db)):
+def unpay_challan(challan_id: str, user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     """Not paid after all: the proof of payment is removed with it."""
     row = _row(db, challan_id)
     stale = mark_unpaid(row, user.email)
@@ -114,7 +114,7 @@ def unpay_challan(challan_id: str, user: User = Depends(_hr_user), db: Session =
 
 
 @router.get("/{challan_id}/proof")
-def challan_proof(challan_id: str, inline: bool = False, _: User = Depends(_hr_user), db: Session = Depends(get_db)):
+def challan_proof(challan_id: str, inline: bool = False, _: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     row = _row(db, challan_id)
     if not row.proof_name:
         raise HTTPException(404, "This challan has no proof of payment.")
@@ -138,7 +138,7 @@ def _replace_keys(text: str) -> set[str]:
 
 @router.post("/upload")
 def upload_challans(file: UploadFile = File(...), dry_run: bool = Form(False), replace: str = Form(""),
-                    user: User = Depends(_hr_user), db: Session = Depends(get_db)):
+                    user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     """Adds the challans of an Excel list that are not registered yet. ``dry_run`` reads the file and reports
     what would happen, listing the challans already in the register, and saves nothing. Of those, the ones named
     in ``replace`` (a JSON list of their keys) are overwritten from the file; the rest are left out. Paid is

@@ -66,14 +66,14 @@ def _report(db: Session, month: str, date_from: str, date_to: str, clients: list
 @router.get("/report")
 def report(month: str = Query(default=""), date_from: str = Query(default=""), date_to: str = Query(default=""),
            clients: list[str] = Query(default=[]), models: list[str] = Query(default=[]),
-           teams: list[str] = Query(default=[]), _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+           teams: list[str] = Query(default=[]), _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     return _report(db, month, date_from, date_to, clients, models, teams)
 
 
 @router.get("/report/export")
 def report_export(month: str = Query(default=""), date_from: str = Query(default=""), date_to: str = Query(default=""),
                   clients: list[str] = Query(default=[]), models: list[str] = Query(default=[]),
-                  teams: list[str] = Query(default=[]), _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+                  teams: list[str] = Query(default=[]), _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The same report as the screen, narrowed the same way, so the file always matches what was asked for."""
     found = _report(db, month, date_from, date_to, clients, models, teams)
     start, end = date.fromisoformat(found["from"]), date.fromisoformat(found["to"])

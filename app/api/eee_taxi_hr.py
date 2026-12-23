@@ -140,13 +140,13 @@ def _sheet(db: Session, start_text: str, end_text: str) -> dict:
 
 @router.get("/salary")
 def salary(start: str = Query(alias="from"), end: str = Query(alias="to"),
-           _: User = Depends(_hr_user), db: Session = Depends(get_db)):
+           _: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     return _sheet(db, start, end)
 
 
 @router.get("/salary/export")
 def salary_export(start: str = Query(alias="from"), end: str = Query(alias="to"),
-                  _: User = Depends(_hr_user), db: Session = Depends(get_db)):
+                  _: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     sheet = _sheet(db, start, end)
     filename = f"Salary_{sheet['from']}_to_{sheet['to']}.xlsx"
     return Response(salary_workbook(sheet), media_type=XLSX_MEDIA_TYPE,
@@ -155,7 +155,7 @@ def salary_export(start: str = Query(alias="from"), end: str = Query(alias="to")
 
 @router.post("/salary/submit")
 def submit_salary(month: str = Form(...), proof: UploadFile = File(...), user: User = Depends(_hr_user),
-                  db: Session = Depends(get_db)):
+                  db: Session = Depends(get_db, scope="function")):
     """Submit a month's salary, with the proof of payment. Its sheet is kept as it is now, the month's challans
     are marked debited from the drivers and its debit credit entries Debited or Credited."""
     try:
@@ -210,7 +210,7 @@ def _open_month(db: Session, month: str) -> None:
 
 
 @router.post("/salary/grants")
-def grant_incentive(body: GrantIn, user: User = Depends(_hr_user), db: Session = Depends(get_db)):
+def grant_incentive(body: GrantIn, user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     """HR grants a driver the month's attendance incentive he fell short of, with a remark (HR's judgment)."""
     _open_month(db, body.month)
     try:
@@ -222,7 +222,7 @@ def grant_incentive(body: GrantIn, user: User = Depends(_hr_user), db: Session =
 
 
 @router.post("/salary/grants/withdraw")
-def withdraw_grant(body: GrantIn, _: User = Depends(_hr_user), db: Session = Depends(get_db)):
+def withdraw_grant(body: GrantIn, _: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     _open_month(db, body.month)
     if not withdraw(db, body.month, body.truein_id):
         raise HTTPException(404, "There is no grant for this driver in this month.")
@@ -238,7 +238,7 @@ class AdjustmentIn(BaseModel):
 
 
 @router.post("/salary/adjustments")
-def adjust_salary(body: AdjustmentIn, user: User = Depends(_hr_user), db: Session = Depends(get_db)):
+def adjust_salary(body: AdjustmentIn, user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     """HR adjusts a driver's final salary for the month: plus or minus rupees on the Net pay, with a remark."""
     _open_month(db, body.month)
     try:
@@ -250,7 +250,7 @@ def adjust_salary(body: AdjustmentIn, user: User = Depends(_hr_user), db: Sessio
 
 
 @router.post("/salary/adjustments/remove")
-def remove_salary_adjustment(body: AdjustmentIn, _: User = Depends(_hr_user), db: Session = Depends(get_db)):
+def remove_salary_adjustment(body: AdjustmentIn, _: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     _open_month(db, body.month)
     if not remove_adjustment(db, body.month, body.truein_id):
         raise HTTPException(404, "There is no adjustment for this driver in this month.")
@@ -264,7 +264,7 @@ class ReopenIn(BaseModel):
 
 
 @router.post("/salary/reopen")
-def reopen_salary(body: ReopenIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def reopen_salary(body: ReopenIn, admin: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Admin only: reopen a submitted month. Its challans and debit credit entries go back to not debited and HR
     submits it again."""
     record = salary_months.submitted(db, body.month)
@@ -276,7 +276,7 @@ def reopen_salary(body: ReopenIn, admin: User = Depends(require_admin), db: Sess
 
 
 @router.get("/salary/submissions/{submission_id}/proof")
-def salary_proof(submission_id: str, inline: bool = False, _: User = Depends(_hr_user), db: Session = Depends(get_db)):
+def salary_proof(submission_id: str, inline: bool = False, _: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     record = db.get(EeeTaxiSalaryMonth, submission_id)
     if record is None or not record.proof_name:
         raise HTTPException(404, "No proof of payment.")
@@ -302,7 +302,7 @@ def _dashboard_url() -> str:
 
 
 @router.get("/attendance")
-def attendance(month: str = Query(), _: User = Depends(_hr_user), db: Session = Depends(get_db)):
+def attendance(month: str = Query(), _: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     found = re.fullmatch(r"(\d{4})-(\d{2})", month.strip())
     if not found or not 1 <= int(found.group(2)) <= 12 or int(found.group(1)) < 2000:
         raise HTTPException(400, "Pick a month.")

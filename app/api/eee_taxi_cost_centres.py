@@ -49,7 +49,7 @@ def _response(db: Session) -> dict:
 
 
 @router.get("")
-def read_cost_centres(_: User = Depends(_eee_user), db: Session = Depends(get_db)) -> dict:
+def read_cost_centres(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")) -> dict:
     return _response(db)
 
 
@@ -76,7 +76,7 @@ def import_tally(file: UploadFile = File(...), user: User = Depends(_eee_user)) 
 def update_cost_centres(
     body: CostCentresUpdateIn,
     user: User = Depends(_eee_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> dict:
     before = {c.vehicle_no: c.cost_centre for c in get_cost_centre_state(db).rows}
     rows = body.to_rows()

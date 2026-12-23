@@ -18,11 +18,11 @@ class EyRateUpdate(BaseModel):
 
 
 @router.get("")
-def read_rates(user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def read_rates(user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     return ey_rate_response(db)
 
 
 @router.put("")
-def update_rates(body: EyRateUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def update_rates(body: EyRateUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     save_ey_rates(db, body.rates, user.email)
     return ey_rate_response(db)

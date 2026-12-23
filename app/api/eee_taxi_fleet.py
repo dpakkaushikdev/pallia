@@ -25,26 +25,26 @@ MAX_BUDGET_SECONDS = 20.0
 
 
 @router.get("")
-def read(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def read(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Every cab as the store has it. Nothing is asked of Intellicar here: /refresh does that."""
     return fleet.page(db)
 
 
 @router.get("/refresh")
-def refresh(budget: float = 8.0, _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def refresh(budget: float = 8.0, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Ask Intellicar where the stalest cabs are, within the budget, then the page as it stands."""
     done = fleet.refresh_state(db, budget_seconds=max(1.0, min(budget, MAX_BUDGET_SECONDS)))
     return {**fleet.page(db), "refresh": done}
 
 
 @router.get("/sync")
-def sync(_: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def sync(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Today's and yesterday's running for the fleet (one call each, when due), and the week-old trail pruned."""
     return {**fleet.sync_days(db), "pruned": fleet.prune(db)}
 
 
 @router.get("/trail")
-def trail(vehicle_no: str, day: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db)):
+def trail(vehicle_no: str, day: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """A cab's trail on a day: from the store, else read from Intellicar once and kept."""
     try:
         when = date.fromisoformat(day) if day else ist_today()
@@ -61,7 +61,7 @@ def trail(vehicle_no: str, day: str = "", _: User = Depends(_eee_user), db: Sess
 
 
 @push_router.post("/push")
-async def push(request: Request, x_intellicar_secret: str = Header(default=""), db: Session = Depends(get_db)):
+async def push(request: Request, x_intellicar_secret: str = Header(default=""), db: Session = Depends(get_db, scope="function")):
     """Intellicar's data push (https://docs.intellicar.in/data-push-pipline): a batch of GPS and CAN records."""
     if not settings.intellicar_push_secret:
         raise HTTPException(503, "The push is not set up on this server (INTELLICAR_PUSH_SECRET).")

@@ -39,7 +39,7 @@ def create_access_token(data: dict[str, Any], expires_delta: timedelta | None = 
     return jwt.encode(to_encode, settings.auth_jwt_secret, algorithm=ALGORITHM)
 
 
-def get_current_user_optional(token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User | None:
+def get_current_user_optional(token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db, scope="function")) -> User | None:
     if not token:
         return None
     try:
@@ -95,7 +95,7 @@ def authenticate_user(db: Session, email: str, password: str) -> User | None:
     return user
 
 
-def get_current_user(token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
+def get_current_user(token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db, scope="function")) -> User:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
@@ -156,7 +156,7 @@ def require_permission(module: str):
 
 
 def check_eee_right(request: Request, current_user: User = Depends(get_current_active_user),
-                    db: Session = Depends(get_db)) -> None:
+                    db: Session = Depends(get_db, scope="function")) -> None:
     """Every EEE-Taxi request: the user needs the right on its page (app/services/eee_rights.py)."""
     from app.models import EeeTaxiDriverEntry
     from app.services import eee_user_groups
