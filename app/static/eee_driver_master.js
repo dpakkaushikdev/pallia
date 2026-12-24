@@ -532,7 +532,6 @@ async function dmLoad() {
     Object.assign(_dm, { rows: data.rows, fromTruein: !!data.from_truein, attendance: data.attendance || {},
       photos: data.photos || {}, rental: data.rental || {}, locations: data.locations || {}, vehicles: null,
       meta: data.from_truein ? ` · copied from Truein, last checked ${checked}` : data.updated_by ? ` · last saved by ${data.updated_by}` : "" });
-    _mstHasPassword = data.has_edit_password;
     dmMessage(data.sync_error ? "The last check with Truein did not work, so the list is as it was before: " + data.sync_error : "");
     dmRender();
   } catch (error) { dmMessage("Could not load the driver master: " + error.message, false, () => dmLoad()); }

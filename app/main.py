@@ -61,7 +61,7 @@ from app.api import eee_taxi_hiring as eee_taxi_hiring_api
 from app.api import eee_taxi_hr as eee_taxi_hr_api
 from app.api import eee_taxi_mis as eee_taxi_mis_api
 from app.api import pallia_verification as pallia_verification_api
-from app.api import ey_rates as ey_rates_api
+from app.api import rate_cards as rate_cards_api
 from app.config import settings
 from app.database import SessionLocal, init_db
 from app.models import ApiUsageEvent, User
@@ -103,7 +103,7 @@ app.include_router(dashboard_api.router)
 app.include_router(eee_taxi_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_documents_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_rates_api.router, dependencies=_EEE_RIGHTS)
-app.include_router(ey_rates_api.router, dependencies=_EEE_RIGHTS)
+app.include_router(rate_cards_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_cost_centres_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_clients_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_tally_api.router, dependencies=_EEE_RIGHTS)

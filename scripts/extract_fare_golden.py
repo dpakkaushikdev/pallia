@@ -29,18 +29,15 @@ from sqlalchemy.orm import Session
 from app.database import SessionLocal
 from app.models import EeeTaxiMisTrip, EeeTaxiRateCard
 from app.services import decathlon_rates as dec
-from app.services.capgemini_rates import CAPGEMINI_RATE_ID, get_capgemini_rates
-from app.services.dalmia_rates import AIRPORT, DALMIA, DALMIA_RATE_ID
-from app.services.decathlon_rates import DECATHLON, DECATHLON_RATE_ID
+from app.services.capgemini_rates import CAPGEMINI
+from app.services.dalmia_rates import AIRPORT, DALMIA
+from app.services.decathlon_rates import DECATHLON
 from app.services.eee_taxi_mis import MisTrip
-from app.services.eee_taxi_mis_fares import EY, P2P, PWC, RENTAL, quote, rental_package_fares, with_cab_model
-from app.services.ey_rates import EY_RATE_ID
-from app.services.mongodb_rates import MONGODB_RATE_ID, get_mongodb_rates
+from app.services.eee_taxi_mis_fares import ENGINES, EY, P2P, PWC, RENTAL, quote, rental_package_fares, with_cab_model
+from app.services.mongodb_rates import MONGODB
 
-CAPGEMINI, MONGODB = "Capgemini", "MongoDB"
 CLIENTS = (PWC, EY, DALMIA, DECATHLON, CAPGEMINI, MONGODB)
-RATE_ROWS = {PWC: 1, EY: EY_RATE_ID, MONGODB: MONGODB_RATE_ID, CAPGEMINI: CAPGEMINI_RATE_ID,
-             DALMIA: DALMIA_RATE_ID, DECATHLON: DECATHLON_RATE_ID}
+RATE_ROWS = {client: engine.card.rate_id for client, engine in ENGINES.items()}
 # The fields the engines read off a trip, and nothing else.
 INPUTS = ("trip_type", "pickup_zone", "drop_zone", "pickup_time", "drop_time", "trip_duration", "total_kms", "package",
           "vehicle_model", "dalmia_location", "guard_route", "hired")
@@ -80,21 +77,10 @@ def mongodb_direction(trip: MisTrip) -> str:
 
 
 def price(db: Session, row: dict) -> tuple[Decimal | None, str]:
-    """The engine's fare for a golden row, as the MIS would fill it: the four rate-card clients through ``quote``,
-    Capgemini through its slabs, MongoDB through its zone list. Shared by the extractor and the test."""
-    company = row["company"]
+    """The engine's fare for a golden row: the MIS's own ``quote``, for every client. Shared by the extractor and the test."""
     fields = {key: row.get(key, "") for key in INPUTS}
-    trip = MisTrip(date=row["date"], company_name=company, **fields)
-    if company == CAPGEMINI:
-        fare = get_capgemini_rates(db).fare(trip.pickup_zone, trip.drop_zone, trip.total_kms, trip.guard_route == "Yes")
-        return fare, "Capgemini slab" if fare is not None else "No Capgemini fare for these zones and km"
-    if company == MONGODB:
-        rates = get_mongodb_rates(db)
-        direction = row.get("direction", "")
-        zone = trip.drop_zone if direction == "logout" else trip.pickup_zone if direction == "login" else ""
-        fare = rates.fare_for(zone) if zone else max(
-            (f for f in (rates.fare_for(trip.pickup_zone), rates.fare_for(trip.drop_zone)) if f is not None), default=None)
-        return fare, f"MongoDB zone {zone or 'costlier end'}" if fare is not None else "Zone not on the MongoDB list"
+    # The MongoDB uploader writes the direction first in the remarks; the corpus keeps that one word and no remarks.
+    trip = MisTrip(date=row["date"], company_name=row["company"], remarks=row.get("direction", "").title(), **fields)
     got = quote(db, trip)
     return got.fare, got.note
 

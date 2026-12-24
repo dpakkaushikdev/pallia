@@ -730,7 +730,6 @@ async function vmLoad() {
     Object.assign(_vm, { rows: data.rows, live: data.live || {}, docs: data.docs || {}, out: data.out || {}, ov,
       kinds: data.kinds || [], rental: data.rental || {}, dispatchers: data.dispatchers || [], asOf: data.as_of || null, configured: data.configured,
       meta: data.updated_by ? ` · last saved by ${data.updated_by}` : " · from Vehicle Master.csv" });
-    _mstHasPassword = data.has_edit_password;
     vmMessage("");
     vmRender();
   } catch (error) { vmMessage("Could not load the vehicle master: " + error.message, false, () => vmLoad()); }

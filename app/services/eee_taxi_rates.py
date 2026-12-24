@@ -11,12 +11,11 @@ Every fare calculation takes a ``RateCard`` explicitly, so a batch uses one
 consistent snapshot even if an admin edits the rates while it is running.
 Editing is protected by a separate edit password (stored as a hash).
 
-If no row has been saved yet, ``DEFAULT_RATE_CARD`` is used.
+``DEFAULT_RATE_CARD`` is only what the row is first written with (``app.services.rate_cards``).
 """
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
 from decimal import Decimal
 from typing import Optional
 
@@ -24,7 +23,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiRateCard
-from app.utils.clock import utcnow
+from app.services.rate_cards import CardType, read_card, seed_card
 
 AIRPORT_AREA = "Airport"
 
@@ -283,49 +282,26 @@ def _from_json(data: dict) -> RateCard:
     return RateCardIn(**merged).to_rate_card()
 
 
-@dataclass(frozen=True)
-class RateCardState:
-    card: RateCard
-    updated_by: Optional[str]
-    updated_at: Optional[datetime]
-    has_edit_password: bool
+CARD = CardType(
+    key="pwc", rate_id=1, client="PWC", model=RateCardIn, default=lambda: DEFAULT_RATE_CARD,
+    load=_from_json, dump=rate_card_to_dict, accept=RateCardIn.to_rate_card,
+    labels={"small_fare": "Package A fare", "small_hours": "Package A hours", "small_kms": "Package A kms",
+            "large_fare": "Package B fare", "large_hours": "Package B hours", "large_kms": "Package B kms",
+            "partial_hour_minutes": "round up extra hour after (minutes)", "upgrade_minutes": "upgrade after (minutes)",
+            "upgrade_kms": "upgrade at (kms)"},
+)
 
 
 def get_rate_card(db: Session) -> RateCard:
-    """The card as the row holds it. The row is seeded from ``DEFAULT_RATE_CARD`` once, then the code's figures are
-    never read again (``app.services.rate_cards``, 24 Dec 2026)."""
-    from app.services.rate_cards import card_rates
-    return _from_json(card_rates(db, 1))
+    return read_card(db, CARD)
 
 
-def get_rate_card_state(db: Session) -> RateCardState:
-    from app.services.rate_cards import seed_card
-    row = seed_card(db, 1)
-    return RateCardState(_from_json(row.rates), row.updated_by, row.updated_at, bool(row.edit_password_hash))
-
-
-def _get_or_create_row(db: Session) -> EeeTaxiRateCard:
-    row = db.get(EeeTaxiRateCard, 1)
-    if row is None:
-        row = EeeTaxiRateCard(id=1, rates={})
-        db.add(row)
-    return row
-
-
-def save_rate_card(db: Session, card: RateCard, updated_by: str) -> None:
-    row = _get_or_create_row(db)
-    row.rates = rate_card_to_dict(card)
-    row.updated_by = updated_by
-    row.updated_at = utcnow()
-    db.commit()
-
-
+# ── The masters edit password, kept on PWC's row ────────────────────────────
 def get_edit_password_hash(db: Session) -> Optional[str]:
-    row = db.get(EeeTaxiRateCard, 1)
+    row = db.get(EeeTaxiRateCard, CARD.rate_id)
     return row.edit_password_hash if row else None
 
 
 def set_edit_password_hash(db: Session, password_hash: str) -> None:
-    row = _get_or_create_row(db)
-    row.edit_password_hash = password_hash
+    seed_card(db, CARD).edit_password_hash = password_hash
     db.commit()

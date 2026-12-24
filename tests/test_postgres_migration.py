@@ -144,12 +144,14 @@ def test_a_database_like_live_is_adopted_and_keeps_its_columns_and_rows(pg_url):
         with engine.connect() as c:
             return (sorted(map(tuple, c.execute(text("SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns "
                                                      "WHERE table_schema = 'public' AND table_name <> 'alembic_version'")))),
-                    sorted(c.execute(text("SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename <> 'alembic_version'")).scalars()))
+                    sorted(map(tuple, c.execute(text("SELECT tablename, indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename <> 'alembic_version'")))))
     before = shape()
     assert migrations.upgrade(engine) == migrations.revisions()
     columns, indexes = shape()
     assert set(before[0]) <= set(columns)     # later revisions add; none of live's columns moved
-    assert set(indexes) - set(before[1]) == {"ix_eee_taxi_challans_debit_month"} and set(before[1]) <= set(indexes)   # 0002 puts it back
+    tables = {column[0] for column in before[0]}   # a table a later revision adds brings indexes of its own
+    added = {index for table, index in set(indexes) - set(before[1]) if table in tables}
+    assert added == {"ix_eee_taxi_challans_debit_month"} and set(before[1]) <= set(indexes)   # 0002 puts it back
     with engine.connect() as c:
         assert migrations.current(c) == migrations.revisions()[-1]
         assert c.execute(text("SELECT count(*) FROM eee_taxi_mis_clients")).scalar() == 1

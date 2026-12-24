@@ -301,11 +301,10 @@ class EeeTaxiDocumentFile(Base):
 
 
 class EeeTaxiRateCard(Base):
-    """Single-row table holding the editable EEE-Taxi rate card.
+    """One row a client's rate card (``app.services.rate_cards``): PWC 1, EY 2, MongoDB 3, Capgemini 4, Dalmia 5, Decathlon 6.
 
-    ``rates`` is the JSON form of ``app.services.eee_taxi_rates.RateCard``;
-    ``edit_password_hash`` protects edits on the Masters page (rate card and
-    cost centres share it).
+    ``rates`` is the card as its module's ``CARD`` writes it; ``edit_password_hash``, on PWC's row alone, is the
+    password the Documents tab and the Pallia verification pages still ask for.
     """
     __tablename__ = "eee_taxi_rate_card"
 
@@ -314,6 +313,20 @@ class EeeTaxiRateCard(Base):
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     edit_password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+
+class EeeTaxiRateCardChange(Base):
+    """One save of a rate card (Q-9, 24 Dec 2026): who, when, and each figure's old and new value in words, with the whole
+    card as it stood after. Written by ``app.services.rate_cards.save_card`` and by nothing else; a line is never changed
+    or removed."""
+    __tablename__ = "eee_taxi_rate_card_changes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    rate_id: Mapped[int] = mapped_column(Integer, index=True)
+    saved_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    saved_by: Mapped[str] = mapped_column(String(255))
+    changes: Mapped[list] = mapped_column(JSON)
+    rates: Mapped[dict] = mapped_column(JSON)
 
 
 class EeeTaxiCostCentre(Base):

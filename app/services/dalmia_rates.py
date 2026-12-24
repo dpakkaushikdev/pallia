@@ -29,12 +29,7 @@ from typing import Annotated, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
-from loguru import logger
-from pydantic import ValidationError
-
-from app.models import EeeTaxiRateCard
-from app.services.eee_taxi_rates import get_edit_password_hash
-from app.utils.clock import utcnow
+from app.services.rate_cards import CardType, read_card
 
 DALMIA = "Dalmia"
 DALMIA_RATE_ID = 5
@@ -288,33 +283,11 @@ def _upgraded(raw: dict) -> dict:
     return data
 
 
+CARD = CardType(key="dalmia", rate_id=DALMIA_RATE_ID, client=DALMIA, model=DalmiaRates, default=DalmiaRates,
+                load=lambda rates: DalmiaRates.model_validate(_upgraded(rates)), falls_back=True,
+                extras=lambda rates: {"vehicles": [v.name for v in rates.vehicles],
+                                      "locations": [p.location for p in rates.airport]})
+
+
 def get_dalmia_rates(db: Session) -> DalmiaRates:
-    from app.services.rate_cards import card_rates
-    try:
-        return DalmiaRates.model_validate(_upgraded(card_rates(db, DALMIA_RATE_ID)))
-    except ValidationError as exc:   # a card saved under older rules must not stop the trip form for every client
-        logger.error("Saved Dalmia rate card is not valid, using the sheet's figures: {}", exc)
-        return DalmiaRates()
-
-
-def dalmia_rate_response(db: Session) -> dict:
-    row = db.get(EeeTaxiRateCard, DALMIA_RATE_ID)
-    rates = get_dalmia_rates(db)
-    return {
-        "rates": rates.model_dump(mode="json"),
-        "vehicles": [v.name for v in rates.vehicles], "locations": [p.location for p in rates.airport],
-        "updated_by": row.updated_by if row else None,
-        "updated_at": row.updated_at.isoformat() + "Z" if row and row.updated_at else None,
-        "has_edit_password": bool(get_edit_password_hash(db)),
-    }
-
-
-def save_dalmia_rates(db: Session, rates: DalmiaRates, editor: str) -> None:
-    row = db.get(EeeTaxiRateCard, DALMIA_RATE_ID)
-    if row is None:
-        row = EeeTaxiRateCard(id=DALMIA_RATE_ID)
-        db.add(row)
-    row.rates = rates.model_dump(mode="json")
-    row.updated_by = editor
-    row.updated_at = utcnow()
-    db.commit()
+    return read_card(db, CARD)

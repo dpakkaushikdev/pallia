@@ -1295,6 +1295,7 @@
       <div class="sec-hd">
         <div class="meta" id="rcMeta">Loading…</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn secondary sm" onclick="rateHistory('pwc')">Change history</button>
           <span id="rcLockedActions" class="hidden">
             <button class="btn sm" onclick="rcStartEdit()">Edit rates</button>
           </span>
@@ -1374,6 +1375,7 @@
         <div class="sec-hd">
           <div class="meta" id="eyMeta">Loading...</div>
           <div style="display:flex;gap:8px;">
+            <button class="btn secondary sm" onclick="rateHistory('ey')">Change history</button>
             <button class="btn sm" id="eyEdit" onclick="eyStartEdit()">Edit EY rates</button>
             <button class="btn secondary sm hidden" id="eyCancel" onclick="eyCancelEdit()">Cancel</button>
             <button class="btn sm hidden" id="eySave" onclick="eyReview()">Review &amp; save</button>
@@ -1401,6 +1403,7 @@
         <div class="sec-hd">
           <div class="meta" id="mgMeta">Loading...</div>
           <div style="display:flex;gap:8px;">
+            <button class="btn secondary sm" onclick="rateHistory('mongo')">Change history</button>
             <button class="btn sm" id="mgEdit" onclick="mgStartEdit()">Edit MongoDB rates</button>
             <button class="btn secondary sm hidden" id="mgCancel" onclick="mgCancelEdit()">Cancel</button>
             <button class="btn secondary sm hidden" id="mgAdd" onclick="mgAddRow()">Add zone</button>
@@ -1417,6 +1420,7 @@
         <div class="sec-hd">
           <div class="meta" id="cgMeta">Loading...</div>
           <div style="display:flex;gap:8px;">
+            <button class="btn secondary sm" onclick="rateHistory('capgemini')">Change history</button>
             <button class="btn sm" id="cgEdit" onclick="cgStartEdit()">Edit Capgemini rates</button>
             <button class="btn secondary sm hidden" id="cgCancel" onclick="cgCancelEdit()">Cancel</button>
             <button class="btn secondary sm hidden" id="cgAdd" onclick="cgAddSlab()">Add km slab</button>
@@ -1439,6 +1443,7 @@
         <div class="sec-hd">
           <div class="meta" id="dlMeta">Loading...</div>
           <div style="display:flex;gap:8px;">
+            <button class="btn secondary sm" onclick="rateHistory('dalmia')">Change history</button>
             <button class="btn sm" id="dlEdit" onclick="dlStartEdit()">Edit Dalmia rates</button>
             <button class="btn secondary sm hidden" id="dlCancel" onclick="dlCancelEdit()">Cancel</button>
             <button class="btn sm hidden" id="dlSave" onclick="dlSave()">Save</button>
@@ -1473,6 +1478,7 @@
         <div class="sec-hd">
           <div class="meta" id="dtMeta">Loading...</div>
           <div style="display:flex;gap:8px;">
+            <button class="btn secondary sm" onclick="rateHistory('decathlon')">Change history</button>
             <button class="btn sm" id="dtEdit" onclick="dtStartEdit()">Edit Decathlon rates</button>
             <button class="btn secondary sm hidden" id="dtCancel" onclick="dtCancelEdit()">Cancel</button>
             <button class="btn sm hidden" id="dtSave" onclick="dtSave()">Save</button>
@@ -2936,7 +2942,8 @@ async function downloadWithAuth(url, fallbackName) {
 
 function rcEsc(v) { return esc(v); }
 // Small modal helper: fields = [{id,label,type}], returns {values} or null on cancel.
-function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", cancelText = "Cancel", danger = false, onOk, onCancel }) {
+function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", cancelText = "Cancel", danger = false, closeOnly = false, onOk = () => {}, onCancel }) {
+  if (closeOnly) okText = "Close";   // something to read: one button
   const wrap = document.createElement("div");
   wrap.className = "modal-backdrop";
   wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" style="max-width:520px;">
@@ -2951,7 +2958,7 @@ function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", c
           : `<input type="${f.type || "password"}" data-f="${f.id}" value="${rcEsc(f.value ?? "")}" autocomplete="off">`}`).join("")}
       <div class="text-err" data-err style="min-height:18px;margin-top:10px;"></div>
       <div class="modal-actions">
-        <button class="btn secondary" data-cancel>${rcEsc(cancelText)}</button>
+        <button class="btn secondary${closeOnly ? " hidden" : ""}" data-cancel>${rcEsc(cancelText)}</button>
         <button class="btn${danger ? " danger" : ""}" data-ok>${rcEsc(okText)}</button>
       </div>
     </div>`;

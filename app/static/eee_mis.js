@@ -1020,19 +1020,8 @@ function misBookingGaps(v, awaitingCrew) {
     .concat(MIS_MODEL_CLIENTS.includes(v.company_name) && v.hired === "Yes" && !awaitingCrew && !v.vehicle_model ? ["Model Name"] : []);
 }
 function misCrewGaps(v) { return misBookingGaps(v).filter(label => MIS_BOOKING.some(([key, name]) => name === label && MIS_CREW.includes(key))); }
-// A Capgemini fare from the rate master (Masters, Capgemini rates); null when it is to be typed by hand.
-function misCapgeminiFare(v) {
-  const rates = _mis.lookups && _mis.lookups.capgemini_rates;
-  if (!rates) return null;
-  const zones = (rates.flat_zones || []).map(z => z.toLowerCase());
-  let base = null;
-  if ([v.pickup_zone, v.drop_zone].some(z => z && zones.includes(z.trim().toLowerCase()))) base = Number(rates.flat_fare);
-  else if (v.total_kms !== "" && Number.isFinite(Number(v.total_kms))) {
-    const slab = rates.slabs.find(s => Number(v.total_kms) <= Number(s.up_to_km));
-    base = slab ? Number(slab.fare) : null;
-  }
-  return base === null ? null : base + (v.guard_route === "Yes" ? Number(rates.guard_fare) : 0);
-}
+// Priced by the server from the client's rate card (misQuoteSoon): the clients with a Trip Type, and Capgemini.
+function misQuoted(v) { return misRated(v) || v.company_name === MIS_CAPGEMINI; }
 function misRated(v) { return MIS_RATE_CLIENTS.includes(v.company_name) && !!v.trip_type; }
 // A select whose choices are the client's own (Trip Type, Model Name): refilled when the client changes, keeping the
 // value when the new client has it too.
@@ -1166,12 +1155,13 @@ function misHubControls(form, v) {
     hubOut.placeholder = v.company_name === MIS_DECATHLON ? "Store: pick or type" : "";
   }
 }
-// Ask the server for the rate card fare (the invoice code works it out) and put it in, unless the fare was typed over.
+// Ask the server for the rate card fare (eee_taxi_mis_fares.py, every client's rule in one place) and put it in, unless
+// the fare was typed over. A fare the card gave goes again when the trip becomes one the card cannot price.
 let _misQuoteTimer = null;
 function misQuoteSoon(form, base) {
   clearTimeout(_misQuoteTimer);
   const v = { ...base, ...misFormValues(form) };
-  if (!misRated(v) || !v.date) {
+  if (!misQuoted(v) || !v.date) {
     delete form.dataset.quoteNote;
     const fare = form.querySelector('[data-m="trip_fare"]');
     if (fare && fare.dataset.auto === "quote") fare.dataset.auto = "1";   // no longer the rate card's: back to package + extras
@@ -1191,9 +1181,10 @@ function misQuoteSoon(form, base) {
       // Km to Km slab or airport fare.
       // A package the dispatcher picks or the kms pick (Decathlon) is never changed by the quote.
       if (pack && !(pack.tagName === "SELECT" && !pack.disabled) && (pack.tagName === "SELECT" || got.package)) pack.value = got.package || "";
-      if (got.fare && fillable) {
-        fare.value = got.fare; fare.dataset.auto = "quote";
-        MIS_QUOTE_PARTS.forEach(key => { const input = form.querySelector(`[data-m="${key}"]`); if (input) input.value = got[key] === "0" ? "" : got[key]; });
+      if (got.fare ? fillable : fare.dataset.auto === "quote") {
+        fare.value = got.fare; fare.dataset.auto = got.fare ? "quote" : "1";
+        // Capgemini's card has no extras and sends none, so what was typed in those boxes stays.
+        MIS_QUOTE_PARTS.forEach(key => { const input = form.querySelector(`[data-m="${key}"]`); if (input && key in got) input.value = got[key] === "0" ? "" : got[key]; });
       }
       form.dataset.quoteNote = got.fare ? (fare.dataset.auto === "quote" ? `${got.note}. Type over it to change.` : `Rate card says ${got.fare} (${got.note}).`) : got.note;
       misRecalc(form, base);
@@ -1290,13 +1281,9 @@ function misRecalc(form, base, changed = "") {
   if (fareInput) {
     const parts = MIS_FARE_PARTS.map(key => v[key]).filter(x => x !== "" && Number.isFinite(Number(x)));
     const sum = parts.reduce((s, x) => s + Number(x), 0);
-    const capgemini = v.company_name === MIS_CAPGEMINI ? misCapgeminiFare(v) : null;
-    if (capgemini !== null && (!fareInput.value || fareInput.dataset.auto === "1")) { fareInput.value = misTrim(capgemini); fareInput.dataset.auto = "1"; }
-    else if (capgemini === null && !misRated(v) && parts.length && sum > 0 && (!fareInput.value || fareInput.dataset.auto === "1")) { fareInput.value = misTrim(sum); fareInput.dataset.auto = "1"; }
+    if (!misRated(v) && parts.length && sum > 0 && (!fareInput.value || fareInput.dataset.auto === "1")) { fareInput.value = misTrim(sum); fareInput.dataset.auto = "1"; }
     else if (v.company_name === MIS_CAPGEMINI && fareInput.dataset.auto === "1" && !parts.length) fareInput.value = "";
-    const capHint = v.company_name !== MIS_CAPGEMINI ? "" : capgemini !== null && fareInput.dataset.auto === "1" ? "From the Capgemini rate master. Type over it to change."
-      : capgemini === null && v.total_kms ? "Above the rate master's km slabs: type the fare (add the guard's fare on a guard route)." : "";
-    misHint(form, "trip_fare", platform ? `The day's earnings on ${v.company_name}` : misRated(v) ? (form.dataset.quoteNote || "") : capHint || (fareInput.dataset.auto === "1" && parts.length ? "Package + extras + night charge. Type over it to change." : ""));
+    misHint(form, "trip_fare", platform ? `The day's earnings on ${v.company_name}` : misQuoted(v) ? (form.dataset.quoteNote || "") : (fareInput.dataset.auto === "1" && parts.length ? "Package + extras + night charge. Type over it to change." : ""));
     const hour = v.pickup_time ? Number(v.pickup_time.slice(0, 2)) : -1;
     misHint(form, "night_charge", (hour >= 23 || (hour >= 0 && hour < 5)) && !v.night_charge ? "Pick-up is in night hours" : "", false);
   }
@@ -2008,16 +1995,16 @@ function misShortcut(event) {
   if (event.key === "/") { event.preventDefault(); $("#misSearch").focus(); }
 }
 
-// ── Masters page: MongoDB rate list (one fare per billing zone; shares the masters password) ──
-const MG_URL = "/api/eee-taxi/mis/mongodb-rates";
-let _mg = { saved: null, password: null };
+// ── Masters page: MongoDB rate list (one fare per billing zone) ──
+const MG_URL = "/api/eee-taxi/rate-cards/mongo";
+let _mg = { saved: null, editing: false };
 function mgMessage(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function mgFill(zones) {
-  const off = _mg.password ? "" : "disabled";
+  const off = _mg.editing ? "" : "disabled";
   $("#mgRows").innerHTML = zones.map(z => `<tr><td><input type="text" data-mg="zone" maxlength="60" value="${rcEsc(z.zone)}" ${off} aria-label="Billing zone"></td>
     <td><input type="number" data-mg="fare" min="1" step="any" value="${rcEsc(z.fare)}" ${off} aria-label="Fare in rupees"></td></tr>`).join("");
-  ["#mgCancel", "#mgAdd", "#mgSave"].forEach(sel => $(sel).classList.toggle("hidden", !_mg.password));
-  $("#mgEdit").classList.toggle("hidden", !!_mg.password);
+  ["#mgCancel", "#mgAdd", "#mgSave"].forEach(sel => $(sel).classList.toggle("hidden", !_mg.editing));
+  $("#mgEdit").classList.toggle("hidden", _mg.editing);
 }
 function mgRead() {
   return [...$$("#mgRows tr")].map(tr => ({ zone: tr.querySelector('[data-mg="zone"]').value.trim(), fare: tr.querySelector('[data-mg="fare"]').value.trim() })).filter(z => z.zone);
@@ -2028,26 +2015,26 @@ function mgShow(data) {
   mgFill(_mg.saved);
 }
 async function mgLoad() {
-  if (_mg.password) return;
+  if (_mg.editing) return;
   try {
     const data = await api(MG_URL);
-    _mstHasPassword = data.has_edit_password;
     mgShow(data);
   } catch (error) { mgMessage("Could not load the MongoDB rate list: " + error.message, false, () => mgLoad()); }
 }
 function mgStartEdit() {
   if (!_mg.saved) return;
-  mstUnlock(password => { _mg.password = password; mgFill(_mg.saved); mgMessage("Editing the MongoDB rate list. Save when ready.", true); });
+  _mg.editing = true; mgFill(_mg.saved); mgMessage("Editing the MongoDB rate list. Save when ready.", true);
 }
-function mgCancelEdit() { _mg.password = null; mgFill(_mg.saved); appSay(""); }
+function mgCancelEdit() { _mg.editing = false; mgFill(_mg.saved); appSay(""); }
 function mgAddRow() { mgFill([...mgRead(), { zone: "", fare: "" }]); }
 async function mgSave() {
   const zones = mgRead();
   if (!zones.length || zones.some(z => !(Number(z.fare) > 0))) { mgMessage("Every zone needs a fare above 0."); return; }
   try {
-    const data = await api(MG_URL, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ edit_password: _mg.password, rates: { zones } }) });
-    _mg.password = null;
+    const data = await api(MG_URL, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rates: { zones } }) });
+    _mg.editing = false;
     mgShow(data);
+    mstDashSaved("mongo", data);
     mgMessage("MongoDB rate list saved. The next MongoDB upload uses these fares.", true);
   } catch (error) { mgMessage("Could not save: " + error.message); }
 }

@@ -11,12 +11,12 @@ from app.database import SessionLocal, init_db
 from app.main import app
 from app.models import EeeTaxiRateCard
 from app.services.capgemini_rates import CAPGEMINI_RATE_ID, get_capgemini_rates
-from app.services.dalmia_rates import DALMIA_RATE_ID, DalmiaRates, get_dalmia_rates, save_dalmia_rates
+from app.services.dalmia_rates import CARD as DALMIA_CARD, DALMIA_RATE_ID, DalmiaRates, get_dalmia_rates
 from app.services.decathlon_rates import DECATHLON_RATE_ID, get_decathlon_rates
 from app.services.eee_taxi_rates import get_rate_card
 from app.services.ey_rates import EY_RATE_ID, get_ey_rates
 from app.services.mongodb_rates import MONGODB_RATE_ID, get_mongodb_rates
-from app.services.rate_cards import SEEDED_BY, seed_rate_cards
+from app.services.rate_cards import SEEDED_BY, save_card, seed_rate_cards
 
 ALL = (1, EY_RATE_ID, MONGODB_RATE_ID, CAPGEMINI_RATE_ID, DALMIA_RATE_ID, DECATHLON_RATE_ID)
 
@@ -45,7 +45,7 @@ def test_a_reader_prices_from_the_row_and_a_change_on_the_master_is_what_it_read
     with SessionLocal() as db:
         assert get_dalmia_rates(db).night_charge == DalmiaRates().night_charge   # seeded on first read, same figures
         changed = get_dalmia_rates(db).model_copy(update={"night_charge": Decimal("250")})
-        save_dalmia_rates(db, changed, "hr@eeetaxi.com")
+        save_card(db, DALMIA_CARD, changed, "hr@eeetaxi.com")
     with SessionLocal() as db:
         assert get_dalmia_rates(db).night_charge == Decimal("250")
         row = db.get(EeeTaxiRateCard, DALMIA_RATE_ID)

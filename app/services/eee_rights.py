@@ -144,12 +144,15 @@ def to_permissions(rights: dict[str, str], group_id: str | None = None,
 
 # ── What each request needs ─────────────────────────────────────────────────
 _ID = r"[^/]+"
+# The addresses the rate cards had before 24 Dec 2026, for a page still open (app/api/rate_cards.py, FORMER).
+_FORMER_RATES = r"rates|ey/rates|mis/(mongodb|capgemini|dalmia|decathlon)-rates"
 _ACT = {"GET": SEE, "POST": ADD, "PUT": EDIT, "PATCH": EDIT, "DELETE": DELETE}
 
 # (methods or "*", path after /api/eee-taxi, pages (any one will do) or OPEN, action or None for the method's own)
 _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     # Lists every form reads; their own pages check changes below.
-    ("GET", r"/(drivers|vehicles|clients|cost-centres|rates|ey/rates|mis/lookups|mis/mongodb-rates|mis/capgemini-rates|mis/dalmia-rates|mis/decathlon-rates)", OPEN, None),
+    ("GET", r"/(drivers|vehicles|clients|cost-centres|mis/lookups)", OPEN, None),
+    ("GET", rf"/(rate-cards/{_ID}|{_FORMER_RATES})", OPEN, None),
     # Billing: invoices
     ("POST", r"/(calculate|fare-check|preview)", ("billing.invoices",), SEE),
     ("POST", r"/batch", ("billing.invoices",), ADD),
@@ -170,7 +173,8 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     # Masters
     ("POST", r"/rates/unlock", ("masters.rates",), SEE),
     ("POST", r"/rates/password(/reset)?", ("masters.rates",), EDIT),
-    ("PUT", r"/(rates|ey/rates|mis/mongodb-rates|mis/capgemini-rates|mis/dalmia-rates|mis/decathlon-rates)", ("masters.rates",), EDIT),
+    ("PUT", rf"/(rate-cards/{_ID}|{_FORMER_RATES})", ("masters.rates",), EDIT),
+    ("GET", rf"/rate-cards/{_ID}/history", ("masters.rates",), SEE),
     ("*", r"/cost-centres(/import-tally)?", ("masters.cost_centres",), EDIT),
     ("*", r"/clients(/import)?", ("masters.clients",), EDIT),
     ("POST", r"/mis/clients", ("mis.trips", "masters.clients"), ADD),

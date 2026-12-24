@@ -16,6 +16,7 @@ from app.models import (EeeTaxiBatch, EeeTaxiDocumentEntry, EeeTaxiDocumentFile,
 from app.services import file_store
 from app.services.eee_taxi_files import MAX_IMAGE_SIDE, set_invoice_file, shrink_image
 from app.services.file_store import FileStoreError
+from tests.conftest import make_user
 
 DOCUMENTS = "/api/eee-taxi/documents"
 
@@ -23,7 +24,7 @@ DOCUMENTS = "/api/eee-taxi/documents"
 @pytest.fixture(scope="module")
 def client():
     with TestClient(app) as client:
-        client.post("/api/auth/register", json={"email": "admin@test.com", "password": "Password123"})
+        make_user("admin@test.com")
         yield client
         with SessionLocal() as db:
             for entry in db.query(EeeTaxiDocumentEntry).all():

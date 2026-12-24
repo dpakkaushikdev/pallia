@@ -1,9 +1,7 @@
-"""EEE-Taxi rate card API.
+"""The masters edit password: set, change, reset and check it.
 
-Any user with the eee_taxi permission (or an admin) can read the rate card.
-Changing it needs the separate masters edit password, which is checked on
-every save (the "unlock" call only lets the page know the password is right).
-The same password guards the cost centre master (``eee_taxi_cost_centres``).
+No rate card or other master asks for it since 18 Dec 2026 (rights by page decide); the Documents tab still does before a
+saved entry is changed, and so do the Pallia verification pages. The rate cards are ``app/api/rate_cards.py``.
 """
 from __future__ import annotations
 
@@ -20,22 +18,12 @@ from app.services.auth import (
     require_permission,
     verify_password,
 )
-from app.services.eee_taxi_rates import (
-    DEFAULT_RATE_CARD,
-    RateCardIn,
-    get_edit_password_hash,
-    get_rate_card_state,
-    rate_card_to_dict,
-    save_rate_card,
-    set_edit_password_hash,
-)
+from app.services.eee_taxi_rates import get_edit_password_hash, set_edit_password_hash
 
 router = APIRouter(prefix="/api/eee-taxi/rates", tags=["eee-taxi"])
 
 _MIN_PASSWORD = 6
 
-# Viewing and editing are open to every EEE-Taxi user; edits are gated by the
-# shared rate card edit password rather than by the admin role.
 _eee_user = require_permission("eee_taxi")
 
 
@@ -46,22 +34,6 @@ class UnlockIn(BaseModel):
 class PasswordIn(BaseModel):
     current_password: str = Field(default="", max_length=128)
     new_password: str = Field(min_length=_MIN_PASSWORD, max_length=128)
-
-
-class RateCardUpdateIn(BaseModel):
-    edit_password: str = Field(default="", max_length=128)   # ignored since 18 Dec 2026
-    rates: RateCardIn
-
-
-def _response(db: Session) -> dict:
-    state = get_rate_card_state(db)
-    return {
-        "rates": rate_card_to_dict(state.card),
-        "defaults": rate_card_to_dict(DEFAULT_RATE_CARD),
-        "updated_by": state.updated_by,
-        "updated_at": state.updated_at.isoformat() + "Z" if state.updated_at else None,
-        "has_edit_password": state.has_edit_password,
-    }
 
 
 def check_edit_password(db: Session, password: str, user: User) -> None:
@@ -78,14 +50,6 @@ def check_edit_password(db: Session, password: str, user: User) -> None:
     if not verify_password(password, stored):
         logger.warning("Wrong masters edit password entered by {}", user.email)
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Wrong masters edit password.")
-
-
-@router.get("")
-def read_rates(
-    _: User = Depends(_eee_user),
-    db: Session = Depends(get_db, scope="function"),
-) -> dict:
-    return _response(db)
 
 
 @router.post("/unlock")
@@ -110,18 +74,3 @@ def reset_password(body: PasswordIn, admin: User = Depends(require_admin), db: S
     set_edit_password_hash(db, get_password_hash(body.new_password))
     logger.warning("Masters edit password reset by admin {}", admin.email)
     return {"ok": True}
-
-
-@router.put("")
-def update_rates(
-    body: RateCardUpdateIn,
-    user: User = Depends(_eee_user),
-    db: Session = Depends(get_db, scope="function"),
-) -> dict:
-    before = rate_card_to_dict(get_rate_card_state(db).card)
-    card = body.rates.to_rate_card()
-    save_rate_card(db, card, updated_by=user.email)
-    after = rate_card_to_dict(card)
-    changed = sorted(k for k in after if before.get(k) != after[k])
-    logger.info("EEE-Taxi rate card updated by {}; changed: {}", user.email, changed or "nothing")
-    return _response(db)

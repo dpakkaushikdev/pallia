@@ -26,7 +26,8 @@ from app.services.eee_taxi_tally import voucher_for_row
 from app.services.ey_clients import ey_tax
 from app.services.ey_csv import parse_ey_csv
 from app.services.ey_fares import calculate_ey_fare, fare_description, apply_ey_fares, generate_ey_calc_csv, parse_ey_overrides
-from app.services.ey_rates import EyRateCard, get_ey_rates, save_ey_rates
+from app.services.ey_rates import CARD as EY_CARD, EyRateCard, get_ey_rates
+from app.services.rate_cards import save_card
 from app.services.ey_tally import ey_tally_ledgers
 from app.services.tally_export import render_tally_xml
 from tests.test_eee_taxi_csv import HEADER, TRIP_1
@@ -414,7 +415,7 @@ def test_ey_full_flow_pdf_xml_snapshot_and_separate_listing(ey_client):
     assert start.json()["first_invoice"] == "HR/HO/26-27/0157"
     # A master change after upload must not affect this batch or its XML.
     with SessionLocal() as db:
-        save_ey_rates(db, EyRateCard(p2p_minimum=999, tally_company="EY Test Haryana Company"), "test")
+        save_card(db, EY_CARD, EyRateCard(p2p_minimum=999, tally_company="EY Test Haryana Company"), "test")
         batch = db.get(EeeTaxiBatch, batch_id)
         assert batch_rows(batch, batch_rates(batch))[0].trip_fare == 322
     gen = client.post(f"/api/eee-taxi/batch/{batch_id}/generate-next")
@@ -527,7 +528,7 @@ def test_ey_tally_defaults_upgrade_to_names_from_imported_tally_xml():
         tally_sales_interstate="CAR RENTAL - INTERSTATE (5%)", tally_igst="OUTPUT IGST @5%",
     )
     with SessionLocal() as db:
-        save_ey_rates(db, old_defaults, "test")
+        save_card(db, EY_CARD, old_defaults, "test")
         migrated = get_ey_rates(db)
 
     assert migrated.tally_company == "EEE-TAXI MOBILITY SOLUTIONS PRIVATE LIMITED( HR)"
@@ -562,7 +563,7 @@ def test_ey_tally_migration_preserves_custom_ledger_names():
     custom = EyRateCard(tally_sales_interstate="Custom Interstate", tally_igst="Custom IGST",
                         tally_toll="Custom Local Toll", tally_toll_interstate="Custom Interstate Toll")
     with SessionLocal() as db:
-        save_ey_rates(db, custom, "test")
+        save_card(db, EY_CARD, custom, "test")
         migrated = get_ey_rates(db)
     assert migrated.tally_sales_interstate == "Custom Interstate"
     assert migrated.tally_igst == "Custom IGST"

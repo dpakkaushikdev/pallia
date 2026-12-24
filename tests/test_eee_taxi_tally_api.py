@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from app.database import SessionLocal
 from app.main import app  # conftest.py points DATABASE_URL at a temp DB first
 from app.models import EeeTaxiBatch, EeeTaxiCostCentre, EeeTaxiInvoice, EeeTaxiInvoiceStatus
+from tests.conftest import make_user
 
 HEADER = (
     'Date,Dispatcher Name,Driver ID,Driver Name,Driver Cont No,Cab No,DS no/Route No,Entity,Entity Gst,'
@@ -66,7 +67,7 @@ def client():
             ])
             db.add(EeeTaxiCostCentre(vehicle_no="HR55BB4906", cost_centre="HR55BB4906"))
             db.commit()
-        c.post("/api/auth/register", json={"email": "admin@test.com", "password": "Password123"})
+        make_user("admin@test.com")
         yield c
         _clear()
 

@@ -591,6 +591,12 @@ details.ocr-details pre { font-family: var(--font-mono); background: var(--panel
 .pg-pill.ok {background:var(--ok-bg);color:var(--ok);} .pg-pill.bad {background:#fee2e2;color:#b91c1c;} .pg-pill.off {background:var(--panel-3);color:var(--faint);}
 .pg-pill.warn {background:#fef3c7;color:#b45309;}
 .pg-stat.bad b {color:#b91c1c;}
+/* A rate card's change history (rateHistory, eee_rates.js): one block a save. */
+.rate-saves {max-height:min(60vh, 520px);overflow:auto;margin-top:6px;}
+.rate-saves section {padding:10px 0;border-top:1px solid var(--border);} .rate-saves section:first-child {border-top:0;}
+.rate-saves h4 {margin:0 0 4px;font-size:13.5px;} .rate-saves h4 span {font-weight:400;color:var(--muted);overflow-wrap:anywhere;}
+.rate-saves ul {margin:0;padding:0;list-style:none;font-size:13.5px;line-height:1.7;} .rate-saves p {margin:0;font-size:13.5px;color:var(--muted);}
+.rate-saves s, .rate-saves em {color:var(--muted);} .rate-saves em {font-style:normal;font-size:12px;}
 .mst-dash {margin:0 0 14px;} .mst-dash:empty {display:none;}
 /* ---- The shared page code (pg.js, 19 Dec 2026): the Overview/Data split, the Filters dialog,
    the total line and the Overview's breakdown bars. The cards, chips and rows above are unchanged. ---- */

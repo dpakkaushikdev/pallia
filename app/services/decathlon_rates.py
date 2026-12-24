@@ -20,13 +20,10 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Optional
 
-from loguru import logger
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
-from app.models import EeeTaxiRateCard
-from app.services.eee_taxi_rates import get_edit_password_hash
-from app.utils.clock import utcnow
+from app.services.rate_cards import CardType, read_card
 
 DECATHLON = "Decathlon"
 DECATHLON_RATE_ID = 6
@@ -286,32 +283,10 @@ def rental(rates: DecathlonRates, name: str, package_fare: Decimal | None, kms: 
                          extra_km, extra_time, charge)
 
 
+CARD = CardType(key="decathlon", rate_id=DECATHLON_RATE_ID, client=DECATHLON, model=DecathlonRates, default=DecathlonRates,
+                falls_back=True, labels={"suv": "SUV", "sedan": "Sedan"},
+                extras=lambda rates: {"classes": list(CLASSES), "locations": list(LOCATIONS), "default_stores": list(STORES)})
+
+
 def get_decathlon_rates(db: Session) -> DecathlonRates:
-    from app.services.rate_cards import card_rates
-    try:
-        return DecathlonRates.model_validate(card_rates(db, DECATHLON_RATE_ID))
-    except ValidationError as exc:   # a card saved under older rules must not stop the trip form for every client
-        logger.error("Saved Decathlon rate card is not valid, using the list's figures: {}", exc)
-        return DecathlonRates()
-
-
-def decathlon_rate_response(db: Session) -> dict:
-    row = db.get(EeeTaxiRateCard, DECATHLON_RATE_ID)
-    return {
-        "rates": get_decathlon_rates(db).model_dump(mode="json"),
-        "classes": list(CLASSES), "locations": list(LOCATIONS), "default_stores": list(STORES),
-        "updated_by": row.updated_by if row else None,
-        "updated_at": row.updated_at.isoformat() + "Z" if row and row.updated_at else None,
-        "has_edit_password": bool(get_edit_password_hash(db)),
-    }
-
-
-def save_decathlon_rates(db: Session, rates: DecathlonRates, editor: str) -> None:
-    row = db.get(EeeTaxiRateCard, DECATHLON_RATE_ID)
-    if row is None:
-        row = EeeTaxiRateCard(id=DECATHLON_RATE_ID)
-        db.add(row)
-    row.rates = rates.model_dump(mode="json")
-    row.updated_by = editor
-    row.updated_at = utcnow()
-    db.commit()
+    return read_card(db, CARD)

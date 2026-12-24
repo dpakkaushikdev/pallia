@@ -114,7 +114,9 @@ def test_capgemini_rates_are_edited_by_anyone_with_edit(client, headers):
     rates = client.get(url, headers=headers).json()["rates"]
     assert rates == {"flat_zones": ["Noida", "Ghaziabad"], "flat_fare": "1200", "guard_fare": "350",
                      "slabs": [{"up_to_km": "25", "fare": "850"}, {"up_to_km": "60", "fare": "900"}]}
-    assert client.get(f"{ENDPOINT}/lookups", headers=headers).json()["capgemini_rates"] == rates
+    asked = client.post(f"{ENDPOINT}/quote", json={"date": "2026-12-09", "company_name": "Capgemini", "pickup_zone": "Noida",
+                                                 "guard_route": "Yes"}, headers=headers).json()
+    assert asked["fare"] == "1550" and "night_charge" not in asked   # the card has no extras, so what was typed there stays
     with SessionLocal() as db:
         had_rate_card = db.get(EeeTaxiRateCard, 1) is not None
         password_before = get_edit_password_hash(db)

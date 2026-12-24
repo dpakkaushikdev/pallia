@@ -1,38 +1,44 @@
-"""PWC and EY fares for MIS trips, from the same rate cards and code as their invoices (the user, 8 Dec 2026).
+"""Every client's fare for an MIS trip, in one place (Q-9, 24 Dec 2026): ``ENGINES`` says how each client with a rate card
+is priced, ``quote`` prices a trip and ``fill_fare`` puts the fare on one being saved. The figures are the card's
+(``app.services.rate_cards``); a rule is the client's own function here or in its rate module.
 
-Nothing here changes how a fare is worked out: a trip's fields are handed to the invoice code as one row would be.
-PWC: Rental -> ``eee_taxi_rental_calc.calculate_rental_fare``, P2P -> ``RateCard.card_fare`` (route fare by zone).
-EY: both -> ``ey_fares.calculate_ey_fare`` (P2P by minutes and km, Rental by package 4/40, 6/60, 8/80).
-Dalmia (the user, 10 Dec 2026): Rental -> ``calculate_rental_fare`` with PWC's card and upgrade rule (upgrade minutes
-and kms) but the vehicle's own 4/40 and 8/80 fares and extra km rate, extra time by the minute (hour rate / 60), and no
-night charge (Dalmia's sheet has none); P2P -> the airport transfer fare of the trip's Dalmia location and vehicle type (``dalmia_rates``).
-Decathlon (the user, 10 Dec 2026): Km to Km, Airport Transfer and Rental from its own card by Sedan or SUV
-(``decathlon_rates``), with its night charge.
+PWC and EY (the user, 8 Dec 2026) are priced by the same code as their invoices: a trip's fields are handed to it as one
+row would be. PWC: Rental -> ``eee_taxi_rental_calc.calculate_rental_fare``, P2P -> ``RateCard.card_fare`` (route fare by
+zone). EY: both -> ``ey_fares.calculate_ey_fare`` (P2P by minutes and km, Rental by package 4/40, 6/60, 8/80).
+Dalmia (10 and 18 Dec 2026): its own packages, upgrade thresholds, extra time by the minute and night window; P2P -> the
+airport transfer fare of the trip's Dalmia location and vehicle type.
+Decathlon (10 Dec 2026): Km to Km, Airport Transfer and Rental by Sedan or SUV, with its night charge.
+Capgemini (8 Dec 2026): a flat fare for its zones, else by km slab, plus the guard's fare.
+MongoDB: the costliest billing zone among the guests; its trips come priced by the uploader, which asks the same list.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from types import SimpleNamespace
+from typing import Any, Callable
 
 from sqlalchemy.orm import Session
 
+from app.services import capgemini_rates, eee_taxi_rates, ey_rates, mongodb_rates
 from app.services import dalmia_rates as dal
 from app.services import decathlon_rates as dec
-from app.services.dalmia_rates import DALMIA, DalmiaRates, get_dalmia_rates
-from app.services.decathlon_rates import DECATHLON, DecathlonRates, get_decathlon_rates
-from app.services.ey_csv import duration_minutes
-from app.services.eee_taxi_rates import RateCard, get_rate_card
-from app.services.eee_taxi_rental_calc import calculate_rental_fare
-from app.services.ey_fares import calculate_ey_fare
-from app.services.ey_rates import EyRateCard, get_ey_rates
+from app.services.capgemini_rates import CAPGEMINI, CapgeminiRates
+from app.services.dalmia_rates import DALMIA, DalmiaRates
+from app.services.decathlon_rates import DECATHLON, DecathlonRates
 from app.services.eee_taxi_cost_centres import normalize_vehicle_no
+from app.services.eee_taxi_mis import TRIP_TYPES_BY_CLIENT, MisTrip, parse_trip
+from app.services.eee_taxi_rates import RateCard
+from app.services.eee_taxi_rental_calc import calculate_rental_fare
 from app.services.eee_taxi_vehicles import vehicle_make_map
+from app.services.ey_csv import duration_minutes
+from app.services.ey_fares import calculate_ey_fare
+from app.services.ey_rates import EyRateCard
+from app.services.mongodb_rates import MONGODB, MongoRateList
+from app.services.rate_cards import CardType, read_card
 
 PWC, EY = "PWC", "EY"
-RATE_CLIENTS = (PWC, EY, DALMIA, DECATHLON)
 P2P, RENTAL = "P2P", "Rental"
-TRIP_TYPES = (P2P, RENTAL, dec.KM_TO_KM, dec.AIRPORT_TRANSFER)
 ZERO = Decimal("0")
 
 
@@ -44,12 +50,15 @@ class MisQuote:
     extra_km: Decimal = ZERO
     extra_time: Decimal = ZERO
     night: Decimal = ZERO
+    # Whether the card prices the extras too. Capgemini's does not: what was typed in those columns stays.
+    has_extras: bool = True
 
     def as_json(self) -> dict:
         text = lambda value: f"{value:.2f}".rstrip("0").rstrip(".")
+        extras = {"extra_km_charges": text(self.extra_km), "extra_time_charges": text(self.extra_time),
+                  "night_charge": text(self.night)}
         return {"fare": text(self.fare) if self.fare is not None else "", "note": self.note, "package": self.package,
-                "extra_km_charges": text(self.extra_km), "extra_time_charges": text(self.extra_time),
-                "night_charge": text(self.night)}
+                **(extras if self.has_extras else {})}
 
 
 def _number(value: str) -> Decimal | None:
@@ -66,21 +75,28 @@ def _row(trip, kms: Decimal, package: int, booking_type: str) -> SimpleNamespace
                            total_kms=kms, billing_kms=kms)
 
 
-def package_choices(db: Session) -> dict[str, list[dict]]:
-    """Each client's rental packages for the form's drop-down: the package's fare is what Package holds."""
-    pwc, ey, dalmia, decathlon = get_rate_card(db), get_ey_rates(db), get_dalmia_rates(db), get_decathlon_rates(db)
-    return {
-        PWC: [{"fare": pwc.small_fare, "label": f"{pwc.small_hours} hrs / {pwc.small_kms} km"},
-              {"fare": pwc.large_fare, "label": f"{pwc.large_hours} hrs / {pwc.large_kms} km"}],
-        EY: [{"fare": p.fare, "label": f"{p.hours} hrs / {p.kms} km"} for p in ey.packages],
-        # By vehicle: Tigor and Citroen share 900 for 4/40, so the form shows the trip's own vehicle's packages.
-        DALMIA: [{"fare": int(package.fares[v.name]), "label": package.label, "vehicle": v.name}
-                 for v in dalmia.vehicles for package in dalmia.rental_packages(v.name)],
-        DECATHLON: [{"fare": int(fare), "label": f"{hours} hrs / {kms} km", "vehicle": name, "kms": kms}
-                    for name in dec.CLASSES for hours, kms, fare in decathlon.package_fares(name)],
-    }
+# ── Each client's rental packages for the form's drop-down: the package's fare is what Package holds ─────────────────
+def _pwc_packages(card: RateCard) -> list[dict]:
+    return [{"fare": card.small_fare, "label": f"{card.small_hours} hrs / {card.small_kms} km"},
+            {"fare": card.large_fare, "label": f"{card.large_hours} hrs / {card.large_kms} km"}]
 
 
+def _ey_packages(card: EyRateCard) -> list[dict]:
+    return [{"fare": p.fare, "label": f"{p.hours} hrs / {p.kms} km"} for p in card.packages]
+
+
+def _dalmia_packages(card: DalmiaRates) -> list[dict]:
+    """By vehicle: Tigor and Citroen share 900 for 4/40, so the form shows the trip's own vehicle's packages."""
+    return [{"fare": int(package.fares[v.name]), "label": package.label, "vehicle": v.name}
+            for v in card.vehicles for package in card.rental_packages(v.name)]
+
+
+def _decathlon_packages(card: DecathlonRates) -> list[dict]:
+    return [{"fare": int(fare), "label": f"{hours} hrs / {kms} km", "vehicle": name, "kms": kms}
+            for name in dec.CLASSES for hours, kms, fare in card.package_fares(name)]
+
+
+# ── How each client is priced ─────────────────────────────────────────────────────────────────────────────────────
 def _rental_inputs(trip, smallest: int) -> tuple[Decimal, int] | str:
     """A rental starts from the smallest package; the invoice code's upgrade rule picks the one the hours and km
     reach (the user, 8 Dec 2026: the user chooses Rental only, 71 km is 8/80)."""
@@ -121,7 +137,7 @@ def _ey(trip, rates: EyRateCard) -> MisQuote:
                     fare.km_charge, fare.time_charge, fare.night)
 
 
-def _dalmia(trip, pwc: RateCard, rates: DalmiaRates) -> MisQuote:
+def _dalmia(trip, rates: DalmiaRates) -> MisQuote:
     """Priced wholly from the Dalmia card: its packages, their own upgrade thresholds and its night window."""
     name = trip.vehicle_model
     if not name:
@@ -192,41 +208,117 @@ def _clock(value: str) -> int | None:
         return None
 
 
+def _capgemini(trip, rates: CapgeminiRates) -> MisQuote:
+    guard = trip.guard_route == "Yes"
+    fare = rates.fare(trip.pickup_zone, trip.drop_zone, trip.total_kms, guard)
+    if fare is not None:
+        return MisQuote(fare, "Capgemini rate card" + (" with the guard's fare" if guard else ""), has_extras=False)
+    if _number(trip.total_kms) is None:
+        return MisQuote(None, "Needs Total kms.", has_extras=False)
+    return MisQuote(None, "Above the Capgemini card's km slabs: type the fare (add the guard's fare on a guard route).",
+                    has_extras=False)
+
+
+def _mongodb(trip, rates: MongoRateList) -> MisQuote:
+    """The billing zone is the pick-up's on a login and the drop's on a logout; the uploader writes which one it was
+    first in the remarks. Without it, the costlier end the list knows."""
+    direction = (trip.remarks or "").split(" ")[0].lower()
+    zone = {"login": trip.pickup_zone, "logout": trip.drop_zone}.get(direction, "")
+    ends = [zone] if zone else [end for end in (trip.pickup_zone, trip.drop_zone) if rates.fare_for(end) is not None]
+    billed, fare, _ = rates.costliest(ends)
+    if fare is None:
+        return MisQuote(None, "Its zone is not on the MongoDB rate list: type the fare.", has_extras=False)
+    return MisQuote(fare, f"MongoDB zone {billed}", has_extras=False)
+
+
+@dataclass(frozen=True)
+class Engine:
+    """One client: its card, how a trip is priced from it, and what the form needs."""
+    card: CardType
+    price: Callable[[Any, Any], MisQuote]                       # (trip, the card) -> the fare
+    packages: Callable[[Any], list[dict]] | None = None         # its rental packages for the form
+    cab_model: Callable[[Any], Callable[[str], str]] | None = None   # the card -> a make's Model Name, when priced by it
+    # A trip saved with no Trip Fare is given the card's. Not MongoDB's: its trips come priced by the uploader, and one
+    # left without a fare is a cab no guest boarded or a zone not on the list, which must not be billed by itself.
+    fills: bool = True
+
+
+ENGINES: dict[str, Engine] = {
+    PWC: Engine(eee_taxi_rates.CARD, _pwc, _pwc_packages),
+    EY: Engine(ey_rates.CARD, _ey, _ey_packages),
+    MONGODB: Engine(mongodb_rates.CARD, _mongodb, fills=False),
+    CAPGEMINI: Engine(capgemini_rates.CARD, _capgemini),
+    DALMIA: Engine(dal.CARD, _dalmia, _dalmia_packages, cab_model=lambda card: card.vehicle_for_make),
+    DECATHLON: Engine(dec.CARD, _decathlon, _decathlon_packages, cab_model=lambda card: dec.own_cab_class),
+}
+
+
+def package_choices(db: Session) -> dict[str, list[dict]]:
+    """Every client's rental packages."""
+    return {client: engine.packages(read_card(db, engine.card)) for client, engine in ENGINES.items() if engine.packages}
+
+
 def rental_package_fares(db: Session, company: str) -> frozenset[int]:
-    if company in (DALMIA, DECATHLON):
-        return frozenset(int(c["fare"]) for c in package_choices(db)[company])
-    return get_rate_card(db).rental_packages if company == PWC else get_ey_rates(db).rental_packages
-
-
-MODEL_CLIENTS = (DALMIA, DECATHLON)
+    engine = ENGINES[company]
+    return frozenset(int(choice["fare"]) for choice in engine.packages(read_card(db, engine.card)))
 
 
 def cab_models(db: Session, company: str = DALMIA) -> dict[str, str]:
     """The client's Model Name of every cab of the vehicle master that has one: Dalmia 'HR55ZZ0001' -> 'Tigor',
     Decathlon -> 'Sedan'. Dalmia's comes from the Makes keywords on its card, so a new model is a row there."""
-    model_of = get_dalmia_rates(db).vehicle_for_make if company == DALMIA else dec.own_cab_class
+    engine = ENGINES[company]
+    model_of = engine.cab_model(read_card(db, engine.card))
     return {normalize_vehicle_no(plate): kind for plate, make in vehicle_make_map(db).items() if (kind := model_of(make))}
 
 
 def with_cab_model(db: Session, trip):
     """An own cab on a Dalmia or Decathlon trip is priced as its make in the vehicle master, whatever was sent; a hired
     one keeps the Model Name the dispatcher chose."""
-    if trip.company_name not in MODEL_CLIENTS or trip.hired:
+    engine = ENGINES.get(trip.company_name)
+    if engine is None or engine.cab_model is None or trip.hired:
         return trip
     return trip.model_copy(update={"vehicle_model": cab_models(db, trip.company_name).get(trip.cab_no, "")})
 
 
+def _priced_by_card(trip) -> Engine | None:
+    """The engine of the trip's client; None when it has no card, or is priced by Trip Type and has none yet."""
+    if trip.company_name in TRIP_TYPES_BY_CLIENT and not trip.trip_type:
+        return None
+    return ENGINES.get(trip.company_name)
+
+
 def quote(db: Session, trip) -> MisQuote:
-    """The rate card's fare for a PWC, EY, Dalmia or Decathlon trip with a Trip Type; ``fare`` is None when it cannot be
-    worked out yet. A Dalmia or Decathlon trip's own cab is to have its Model Name from the master already
-    (``with_cab_model``)."""
-    if trip.company_name not in RATE_CLIENTS or trip.trip_type not in TRIP_TYPES:
+    """The rate card's fare for a trip; ``fare`` is None, with the reason, when it cannot be worked out yet. A Dalmia or
+    Decathlon trip's own cab is to have its Model Name from the master already (``with_cab_model``)."""
+    engine = _priced_by_card(trip)
+    if engine is None:
         return MisQuote(None)
     try:
-        if trip.company_name == DALMIA:
-            return _dalmia(trip, get_rate_card(db), get_dalmia_rates(db))
-        if trip.company_name == DECATHLON:
-            return _decathlon(trip, get_decathlon_rates(db))
-        return _pwc(trip, get_rate_card(db)) if trip.company_name == PWC else _ey(trip, get_ey_rates(db))
+        return engine.price(trip, read_card(db, engine.card))
     except ValueError as exc:   # the invoice code refuses a time or duration it cannot read
         return MisQuote(None, str(exc))
+
+
+def fill_fare(db: Session, trip: MisTrip) -> MisTrip:
+    """A trip being saved, with its rate card's package and, when no Trip Fare was typed, its fare.
+
+    Package holds the package's fare as the old Excel MIS did, which the invoice uploader reads: a Rental keeps the
+    package its hours and km reach; a P2P keeps no rental package fare, or the invoice would take it for a rental.
+    A Decathlon Km to Km or airport transfer keeps its slab's or airport's fare, as the team's sheet did."""
+    trip = with_cab_model(db, trip)
+    engine = _priced_by_card(trip)
+    if engine is None or not engine.fills:
+        return trip
+    values = trip.model_dump()
+    if trip.trip_type == P2P and trip.package.isdigit() and int(trip.package) in rental_package_fares(db, trip.company_name):
+        values["package"] = ""
+    found = quote(db, trip)
+    if found.fare is not None:
+        parts = found.as_json()
+        fare, package = parts.pop("fare"), parts.pop("package")
+        parts.pop("note")
+        if package:
+            values["package"] = package
+        if not trip.trip_fare:
+            values.update(trip_fare=fare, total_trip_fare="", **parts)   # parts: the extras, when the card prices them
+    return parse_trip(values)

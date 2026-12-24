@@ -1,10 +1,9 @@
 // The masters that are still written as forms: the PWC rate card, Client entities, Cost centres, the EY card, and the
-// masters page's own glue (mstShow, mstUnlock, mstRowForm). Moved out of index.html on 24 Dec 2026 (Q-4).
+// masters page's own glue (mstShow, mstRowForm). Moved out of index.html on 24 Dec 2026 (Q-4).
 // Declares only: $ and $$ are declared in index.html after every <script src>, so nothing here may run at load.
 
 // ── EEE-Taxi rate card ────────────────────────────────────────────
-let _rc = { saved: null, defaults: null, password: null, editing: false };
-let _mstHasPassword = false;   // one edit password guards every section of the Masters page
+let _rc = { saved: null, defaults: null, editing: false };
 
 // The Masters tabs a user may see (rights by page); the page opens on the first of them.
 function mstRights() {
@@ -40,6 +39,22 @@ function mstShow(which) {
   // cards are one page). Not while Maintenance is showing the vehicle master, which keeps its own address.
   if (!_maintPage) pageAddress(`eee-rates/${MST_FAMILY[which] || which}`);
   railSync();   // each master is a page of its own on the rail and the home screen (shell.js)
+}
+
+// Every save of a rate card, newest first: who, when and each figure's old and new value (rate_cards.py keeps them).
+async function rateHistory(key) {
+  let data;
+  try { data = await api(`/api/eee-taxi/rate-cards/${key}/history`); }
+  catch (e) { appSay("Could not load the change history: " + e.message, { tone: "err", action: { label: "Retry", fn: () => rateHistory(key) } }); return; }
+  const line = c => `<li><span>${esc(c.what)}</span> ${c.was === null ? `<b>${esc(c.now)}</b> <em>added</em>`
+    : c.now === null ? `<s>${esc(c.was)}</s> <em>removed</em>` : `<s>${esc(c.was)}</s> <b>${esc(c.now)}</b>`}</li>`;
+  rcModal({
+    title: `${data.client} rates: change history`, closeOnly: true,
+    bodyHtml: data.saves.length
+      ? `<div class="rate-saves">${data.saves.map(s => `<section><h4>${esc(whenText(s.at, { year: true }))} <span>${esc(s.by)}</span></h4>
+          ${s.changes.length ? `<ul>${s.changes.map(line).join("")}</ul>` : "<p>Saved with nothing changed.</p>"}</section>`).join("")}</div>`
+      : `<p class="modal-sub">Nobody has saved this card since the history began on 24 December 2026.</p>`,
+  });
 }
 
 const RC_LABELS = {
@@ -111,13 +126,11 @@ function rcUpdateHint() {
 
 async function rcLoad() {
   _rc.editing = false;
-  _rc.password = null;
   rcHideMsg();
   try {
-    const data = await api("/api/eee-taxi/rates");
+    const data = await api("/api/eee-taxi/rate-cards/pwc");
     _rc.saved = data.rates;
     _rc.defaults = data.defaults;
-    _mstHasPassword = data.has_edit_password;
     rcFill(data.rates);
     $("#rcMeta").textContent = rcMetaText(data);
   } catch (e) {
@@ -184,27 +197,22 @@ function rcDiff(before, after) {
   return lines;
 }
 
-function rcEnterEditMode(password) {
-  _rc.password = password;
+function rcEnterEditMode() {
   _rc.editing = true;
   rcApplyMode();
 }
 
-// The masters ask for no password (the user, 18 Dec 2026: "no need to keep any password on master just user based
-// access and all access to admin"): the page's own Edit right decides whether the button is there at all, and an
-// admin has every right. Kept as one call so every master still goes through the same door.
-function mstUnlock(onUnlocked) {
-  onUnlocked("");
-}
+// The masters ask for no password (the user, 18 Dec 2026): the server checks the Edit right on the page. A page is
+// being edited when its own `editing` says so, never when a password is there: until 24 Dec 2026 five rate cards
+// went by the password, which had been empty since that day, so their Edit button did nothing.
 function rcStartEdit() {
   rcHideMsg();
-  mstUnlock(rcEnterEditMode);
+  rcEnterEditMode();
 }
 
 function rcCancelEdit() {
   rcFill(_rc.saved);
   _rc.editing = false;
-  _rc.password = null;
   rcApplyMode();
   rcShowMsg("Edits discarded. The rate card is locked again.", true);
 }
@@ -231,21 +239,21 @@ function rcReview() {
     bodyHtml: list,
     okText: "Confirm & save",
     onOk: async () => {
-      const data = await api("/api/eee-taxi/rates", {
+      const data = await api("/api/eee-taxi/rate-cards/pwc", {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ edit_password: _rc.password, rates: after }),
+        body: JSON.stringify({ rates: after }),
       });
       _rc.saved = data.rates;
       _rc.editing = false;
-      _rc.password = null;
       rcFill(data.rates);
       $("#rcMeta").textContent = rcMetaText(data);
+      mstDashSaved("pwc", data);
       rcShowMsg(`Saved ${changes.length} change${changes.length > 1 ? "s" : ""}. The rate card is locked again.`, true);
     },
   });
 }
 
-let _cc = { saved: [], password: null, editing: false };
+let _cc = { saved: [], editing: false };
 
 function ccShowMsg(text, ok, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function ccHideMsg() { appSay(""); }
@@ -301,13 +309,11 @@ function ccMetaText(data) {
 
 async function ccLoad() {
   _cc.editing = false;
-  _cc.password = null;
   ccHideMsg();
   ccHideImportNote();
   try {
     const data = await api("/api/eee-taxi/cost-centres");
     _cc.saved = data.rows;
-    _mstHasPassword = data.has_edit_password;
     ccFill(data.rows);
     $("#ccMeta").textContent = ccMetaText(data);
   } catch (e) {
@@ -318,12 +324,11 @@ async function ccLoad() {
 
 function ccStartEdit() {
   ccHideMsg();
-  mstUnlock(pw => { _cc.password = pw; _cc.editing = true; ccApplyMode(); });
+  _cc.editing = true; ccApplyMode();
 }
 
 function ccCancelEdit() {
   _cc.editing = false;
-  _cc.password = null;
   ccFill(_cc.saved);
   ccHideImportNote();
   ccShowMsg("Edits discarded. The cost centres are locked again.", true);
@@ -396,11 +401,10 @@ function ccReview() {
     onOk: async () => {
       const data = await api("/api/eee-taxi/cost-centres", {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ edit_password: _cc.password, rows: after }),
+        body: JSON.stringify({ rows: after }),
       });
       _cc.saved = data.rows;
       _cc.editing = false;
-      _cc.password = null;
       ccFill(data.rows);
       ccHideImportNote();
       $("#ccMeta").textContent = ccMetaText(data);
@@ -509,8 +513,8 @@ function mstConfirmDelete(title, onDelete) {
   rcModal({ title, sub: "The row is removed when you save the master.", okText: "Delete", onOk: () => onDelete() });
 }
 
-// Buyer entity masters are separate for PWC and EY and share the masters password.
-let _cm = { saved: [], editing: false, password: null };
+// Buyer entity masters are separate for PWC and EY.
+let _cm = { saved: [], editing: false };
 const CM_STATES = {"01":"Jammu and Kashmir","02":"Himachal Pradesh","03":"Punjab","04":"Chandigarh","05":"Uttarakhand","06":"Haryana","07":"Delhi","08":"Rajasthan","09":"Uttar Pradesh","10":"Bihar","11":"Sikkim","12":"Arunachal Pradesh","13":"Nagaland","14":"Manipur","15":"Mizoram","16":"Tripura","17":"Meghalaya","18":"Assam","19":"West Bengal","20":"Jharkhand","21":"Odisha","22":"Chhattisgarh","23":"Madhya Pradesh","24":"Gujarat","25":"Daman and Diu","26":"Dadra and Nagar Haveli","27":"Maharashtra","28":"Andhra Pradesh","29":"Karnataka","30":"Goa","31":"Lakshadweep","32":"Kerala","33":"Tamil Nadu","34":"Puducherry","35":"Andaman and Nicobar Islands","36":"Telangana","37":"Andhra Pradesh","38":"Ladakh"};
 function cmProfile() { return $("#cmProfile").value; }
 function cmShowMsg(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
@@ -568,7 +572,7 @@ function cmMetaText(data) {
   return data.updated_at ? `${label} · last changed by ${data.updated_by} on ${new Date(data.updated_at).toLocaleString("en-IN")}` : label;
 }
 async function cmLoad() {
-  _cm = { saved: [], editing: false, password: null };
+  _cm = { saved: [], editing: false };
   if ($("#cmFilterState").options.length === 1) {
     for (const name of [...new Set(Object.values(CM_STATES))].sort()) $("#cmFilterState").add(new Option(name, name));
   }
@@ -576,7 +580,6 @@ async function cmLoad() {
   try {
     const data = await api(`/api/eee-taxi/clients?client_profile=${encodeURIComponent(cmProfile())}`);
     _cm.saved = data.rows;
-    _mstHasPassword = data.has_edit_password;
     cmFill(data.rows);
     $("#cmMeta").textContent = cmMetaText(data);
   } catch (e) {
@@ -586,11 +589,10 @@ async function cmLoad() {
 }
 function cmStartEdit() {
   cmShowMsg("");
-  mstUnlock(password => { $("#cmFilterName").value = ""; $("#cmFilterState").value = ""; _cm.password = password; _cm.editing = true; cmRender(); });
+  $("#cmFilterName").value = ""; $("#cmFilterState").value = ""; _cm.editing = true; cmRender();
 }
 function cmCancelEdit() {
   _cm.editing = false;
-  _cm.password = null;
   cmFill(_cm.saved);
   cmShowMsg("Edits discarded. The client master is locked again.", true);
 }
@@ -603,12 +605,12 @@ async function cmImportWorkbook() {
   const input = $("#cmWorkbook"), file = input.files?.[0];
   if (!file) return;
   try {
-    if (cmProfile() !== "pwc" || !_cm.editing || !_cm.password) throw new Error("Unlock PWC master editing before importing.");
+    if (cmProfile() !== "pwc" || !_cm.editing) throw new Error("Unlock PWC master editing before importing.");
     if (!await ask(`Replace all ${_cm.saved.length} PWC registrations with the data in “${file.name}”? EY data will not change.`,
         { title: "Replace the PWC entity master", okText: "Replace", danger: true })) return;
-    const form = new FormData(); form.append("file", file); form.append("edit_password", _cm.password);
+    const form = new FormData(); form.append("file", file);
     const data = await api("/api/eee-taxi/clients/import?client_profile=pwc", {method:"POST", body:form});
-    _cm.saved = data.rows; _cm.editing = false; _cm.password = null;
+    _cm.saved = data.rows; _cm.editing = false;
     $("#cmFilterName").value = ""; $("#cmFilterState").value = "";
     cmRender(); $("#cmMeta").textContent = cmMetaText(data);
     cmShowMsg(`Replaced the PWC entity master with ${data.rows.length} registrations from the workbook.`, true);
@@ -651,10 +653,9 @@ function cmReview() {
     okText: "Save client master",
     onOk: async () => {
       const url = `/api/eee-taxi/clients?client_profile=${encodeURIComponent(cmProfile())}`;
-      const data = await api(url, {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({edit_password: _cm.password, rows})});
+      const data = await api(url, {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({rows})});
       _cm.saved = data.rows;
       _cm.editing = false;
-      _cm.password = null;
       cmFill(data.rows);
       $("#cmMeta").textContent = cmMetaText(data);
       cmShowMsg(`Saved ${changes.length} change${changes.length === 1 ? "" : "s"}.`, true);
@@ -662,8 +663,8 @@ function cmReview() {
   });
 }
 
-// EY has independent rate fields and persistence; the masters password is shared.
-let _ey = { saved: null, password: null };
+// EY has independent rate fields and persistence.
+let _ey = { saved: null, editing: false };
 const EY_FIELDS = {
   eyP2pFields: { p2p_per_minute: "Per minute (Rs)", p2p_per_km: "Per km (Rs)", p2p_grace_minutes: "Grace minutes", p2p_minimum: "Minimum fare (Rs)" },
   eyRentalFields: { extra_km_rate: "Extra km (Rs)", extra_minute_rate: "Extra minute (Rs)", rental_grace_minutes: "Extra-time grace minutes", night_charge: "Rental night charge (Rs)", night_start_hour: "Night starts hour (0–23)", night_start_minute: "Night starts minute (0–59)", night_end_hour: "Night ends hour (0–23)", night_end_minute: "Night ends minute (0–59)" },
@@ -681,7 +682,7 @@ function eyFill(rates) {
   eyApplyMode();
 }
 function eyApplyMode() {
-  const editing = !!_ey.password;
+  const editing = _ey.editing;
   $$("#mstEy input").forEach(el => { el.disabled = !editing; });
   $("#eyEdit").classList.toggle("hidden", editing);
   $("#eyEdit").disabled = !_ey.saved;
@@ -689,21 +690,20 @@ function eyApplyMode() {
   $("#eySave").classList.toggle("hidden", !editing);
 }
 async function eyLoad() {
-  if (_ey.password) return;
+  if (_ey.editing) return;
   try {
-    const data = await api("/api/eee-taxi/ey/rates");
+    const data = await api("/api/eee-taxi/rate-cards/ey");
     _ey.saved = data.rates;
-    _mstHasPassword = data.has_edit_password;
     $("#eyMeta").textContent = "EY · " + rcMetaText(data);
     eyFill(data.rates);
   } catch (e) { eyMessage("Could not load the EY rates: " + e.message, false, () => eyLoad()); }
 }
 function eyStartEdit() {
   if (!_ey.saved) return;
-  mstUnlock(password => { _ey.password = password; eyApplyMode(); eyMessage("Editing EY rates. Review and save when ready.", true); });
+  _ey.editing = true; eyApplyMode(); eyMessage("Editing EY rates. Review and save when ready.", true);
 }
 function eyCancelEdit() {
-  _ey.password = null;
+  _ey.editing = false;
   eyFill(_ey.saved);
   eyMessage("");
 }
@@ -721,11 +721,12 @@ function eyReview() {
     bodyHtml: `<table class="data-table"><thead><tr><th>Setting</th><th>Before</th><th>After</th></tr></thead><tbody>${changed.map(k => `<tr><td>${rcEsc(labels[k] || k)}</td><td>${rcEsc(showValue(_ey.saved[k]))}</td><td>${rcEsc(showValue(next[k]))}</td></tr>`).join("")}</tbody></table>`,
     okText: "Save EY master",
     onOk: async () => {
-      const data = await api("/api/eee-taxi/ey/rates", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({edit_password: _ey.password, rates: next})});
+      const data = await api("/api/eee-taxi/rate-cards/ey", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({rates: next})});
       _ey.saved = data.rates;
-      _ey.password = null;
+      _ey.editing = false;
       eyFill(data.rates);
       $("#eyMeta").textContent = "EY · " + rcMetaText(data);
+      mstDashSaved("ey", data);
       eyMessage("EY master saved.", true);
     }
   });

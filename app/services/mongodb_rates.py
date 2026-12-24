@@ -12,10 +12,9 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
-from app.models import EeeTaxiRateCard
-from app.services.eee_taxi_rates import get_edit_password_hash
-from app.utils.clock import utcnow
+from app.services.rate_cards import CardType, read_card
 
+MONGODB = "MongoDB"
 MONGODB_RATE_ID = 3
 MAX_ZONES = 40
 
@@ -61,28 +60,20 @@ class MongoRateList(BaseModel):
         key = zone_key(zone)
         return next((row.fare for row in self.zones if zone_key(row.zone) == key), None)
 
+    def costliest(self, zones: list[str]) -> tuple[str, Decimal | None, list[str]]:
+        """The zone a cab is billed at when its guests are billed in several: the costliest, with its fare. No fare
+        when one of them is not on the list (they come back third), since that one might be the costliest."""
+        named = list(dict.fromkeys(zone for zone in zones if zone))
+        priced = [(self.fare_for(zone), zone) for zone in named]
+        unknown = [zone for fare, zone in priced if fare is None]
+        if unknown or not priced:
+            return (named[0] if named else ""), None, unknown
+        fare, zone = max(priced, key=lambda pair: pair[0])
+        return zone, fare, []
+
+
+CARD = CardType(key="mongo", rate_id=MONGODB_RATE_ID, client=MONGODB, model=MongoRateList, default=MongoRateList)
+
 
 def get_mongodb_rates(db: Session) -> MongoRateList:
-    from app.services.rate_cards import card_rates
-    return MongoRateList.model_validate(card_rates(db, MONGODB_RATE_ID))
-
-
-def mongodb_rate_response(db: Session) -> dict:
-    row = db.get(EeeTaxiRateCard, MONGODB_RATE_ID)
-    return {
-        "rates": get_mongodb_rates(db).model_dump(mode="json"),
-        "updated_by": row.updated_by if row else None,
-        "updated_at": row.updated_at.isoformat() + "Z" if row and row.updated_at else None,
-        "has_edit_password": bool(get_edit_password_hash(db)),
-    }
-
-
-def save_mongodb_rates(db: Session, rates: MongoRateList, editor: str) -> None:
-    row = db.get(EeeTaxiRateCard, MONGODB_RATE_ID)
-    if row is None:
-        row = EeeTaxiRateCard(id=MONGODB_RATE_ID)
-        db.add(row)
-    row.rates = rates.model_dump(mode="json")
-    row.updated_by = editor
-    row.updated_at = utcnow()
-    db.commit()
+    return read_card(db, CARD)

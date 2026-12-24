@@ -1,21 +1,21 @@
 // Masters page: Capgemini rate master (the user, 8 Dec 2026). The New trip form fills a Capgemini trip's fare from it:
 // a flat fare when the pickup or drop zone is one of the chosen zones, else the first km slab the trip fits in, plus
-// the guard's fare on a guard route. Shares the masters password. Uses $, $$, api, rcEsc, rcMetaText, mstUnlock.
-const CG_URL = "/api/eee-taxi/mis/capgemini-rates";
-let _cg = { saved: null, zones: [], password: null };
+// the guard's fare on a guard route. Uses $, $$, api, rcEsc, rcMetaText.
+const CG_URL = "/api/eee-taxi/rate-cards/capgemini";
+let _cg = { saved: null, zones: [], editing: false };
 
 function cgMessage(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function cgFill(rates) {
-  const off = _cg.password ? "" : "disabled";
+  const off = _cg.editing ? "" : "disabled";
   const chosen = rates.flat_zones.map(z => z.toLowerCase());
   $("#cgZones").innerHTML = _cg.zones.map(z => `<label class="mis-tick"><input type="checkbox" data-cg-zone value="${rcEsc(z)}"${chosen.includes(z.toLowerCase()) ? " checked" : ""} ${off}>${rcEsc(z)}</label>`).join("");
   $("#cgFlatFare").value = rates.flat_fare;
   $("#cgGuardFare").value = rates.guard_fare;
-  [$("#cgFlatFare"), $("#cgGuardFare")].forEach(input => { input.disabled = !_cg.password; });
+  [$("#cgFlatFare"), $("#cgGuardFare")].forEach(input => { input.disabled = !_cg.editing; });
   $("#cgSlabs").innerHTML = rates.slabs.map(s => `<tr><td><input type="number" data-cg="up_to_km" min="1" step="any" value="${rcEsc(s.up_to_km)}" ${off} aria-label="Up to km"></td>
     <td><input type="number" data-cg="fare" min="1" step="any" value="${rcEsc(s.fare)}" ${off} aria-label="Fare in rupees"></td></tr>`).join("");
-  ["#cgCancel", "#cgAdd", "#cgSave"].forEach(sel => $(sel).classList.toggle("hidden", !_cg.password));
-  $("#cgEdit").classList.toggle("hidden", !!_cg.password);
+  ["#cgCancel", "#cgAdd", "#cgSave"].forEach(sel => $(sel).classList.toggle("hidden", !_cg.editing));
+  $("#cgEdit").classList.toggle("hidden", _cg.editing);
 }
 function cgRead() {
   return {
@@ -33,18 +33,17 @@ function cgShow(data) {
   cgFill(_cg.saved);
 }
 async function cgLoad() {
-  if (_cg.password) return;
+  if (_cg.editing) return;
   try {
     const data = await api(CG_URL);
-    _mstHasPassword = data.has_edit_password;
     cgShow(data);
   } catch (error) { cgMessage("Could not load the Capgemini rates: " + error.message, false, () => cgLoad()); }
 }
 function cgStartEdit() {
   if (!_cg.saved) return;
-  mstUnlock(password => { _cg.password = password; cgFill(_cg.saved); cgMessage("Editing the Capgemini rates. Save when ready.", true); });
+  _cg.editing = true; cgFill(_cg.saved); cgMessage("Editing the Capgemini rates. Save when ready.", true);
 }
-function cgCancelEdit() { _cg.password = null; cgFill(_cg.saved); appSay(""); }
+function cgCancelEdit() { _cg.editing = false; cgFill(_cg.saved); appSay(""); }
 function cgAddSlab() { const rates = cgRead(); cgFill({ ...rates, slabs: [...rates.slabs, { up_to_km: "", fare: "" }] }); }
 async function cgSave() {
   const rates = cgRead();
@@ -52,9 +51,10 @@ async function cgSave() {
   if (!(Number(rates.guard_fare) >= 0) || rates.guard_fare === "") { cgMessage("Type the guard route fare (0 for none)."); return; }
   if (!rates.slabs.length || rates.slabs.some(s => !(Number(s.up_to_km) > 0) || !(Number(s.fare) > 0))) { cgMessage("Every km slab needs its kms and a fare above 0."); return; }
   try {
-    const data = await api(CG_URL, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ edit_password: _cg.password, rates }) });
-    _cg.password = null;
+    const data = await api(CG_URL, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rates }) });
+    _cg.editing = false;
     cgShow(data);
+    mstDashSaved("capgemini", data);
     cgMessage("Capgemini rates saved. New and edited Capgemini trips use them (reload the MIS page if it is open).", true);
   } catch (error) { cgMessage("Could not save: " + error.message); }
 }

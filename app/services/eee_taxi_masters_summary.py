@@ -11,22 +11,13 @@ from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiMisTrip as Trip
 from app.models import EeeTaxiRateCard
-from app.services.capgemini_rates import CAPGEMINI, CAPGEMINI_RATE_ID
-from app.services.dalmia_rates import DALMIA, DALMIA_RATE_ID
-from app.services.decathlon_rates import DECATHLON, DECATHLON_RATE_ID
 from app.services.eee_taxi_client_master import client_master_response
 from app.services.eee_taxi_clients import is_local
 from app.services.eee_taxi_cost_centres import get_cost_centre_state
-from app.services.eee_taxi_mis_fares import EY, PWC
 from app.services.eee_taxi_mis_query import _closed, field, ist_today
 from app.services.eee_taxi_vehicles import get_vehicle_rows
-from app.services.ey_rates import EY_RATE_ID
-from app.services.mongodb_rates import MONGODB_RATE_ID
+from app.services.rate_cards import cards as rate_cards
 
-MONGODB = "MongoDB"
-# Each rate master on the page: its row of eee_taxi_rate_card (for who changed it last) and its MIS client name.
-CARDS = {"pwc": (1, PWC), "ey": (EY_RATE_ID, EY), "mongo": (MONGODB_RATE_ID, MONGODB), "capgemini": (CAPGEMINI_RATE_ID, CAPGEMINI),
-         "dalmia": (DALMIA_RATE_ID, DALMIA), "decathlon": (DECATHLON_RATE_ID, DECATHLON)}
 PROFILES = ("pwc", "ey")
 _EMPTY = {"trips": 0, "closed": 0, "fare": 0, "kms": 0, "avg": 0, "avg_kms": 0, "types": {}}
 
@@ -68,8 +59,8 @@ def summary(db: Session, today: date | None = None) -> dict:
     today = today or ist_today()
     first = today.replace(day=1)
     clients = trips_by_client(db, first, today)
-    cards = {key: {"client": client, **_when(db.get(EeeTaxiRateCard, row_id)), **clients.get(client, _EMPTY)}
-             for key, (row_id, client) in CARDS.items()}
+    cards = {key: {"client": card.client, **_when(db.get(EeeTaxiRateCard, card.rate_id)), **clients.get(card.client, _EMPTY)}
+             for key, card in rate_cards().items()}
     entities = {}
     for profile in PROFILES:
         got = client_master_response(db, profile)

@@ -6,9 +6,7 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.orm import Session
 
-from app.models import EeeTaxiRateCard
-from app.services.eee_taxi_rates import get_edit_password_hash
-from app.utils.clock import utcnow
+from app.services.rate_cards import CardType, read_card
 
 
 class EyPackage(BaseModel):
@@ -83,47 +81,32 @@ class EyRateCard(BaseModel):
         return frozenset(p.fare for p in self.packages)
 
 
-DEFAULT_EY_RATES = EyRateCard()
 EY_RATE_ID = 2  # PWC always uses row 1, including the shared masters password.
 
 
-def get_ey_rates(db: Session) -> EyRateCard:
-    from app.services.rate_cards import card_rates
-    # Upgrade only the former built-in values to the exact names seen in the
-    # user's Tally-imported EY vouchers. Preserve any names they customized.
-    values = dict(card_rates(db, EY_RATE_ID))
-    prior_defaults = {
-        "tally_company": ("", "EEE-TAXI MOBILITY SOLUTIONS PRIVATE LIMITED( HR)"),
-        "tally_sales_local": ("CAR RENTAL - LOCAL (5%)", "CAR RENTAL -  LOCAL( 5%)"),
-        "tally_sales_interstate": ("CAR RENTAL - INTERSTATE (5%)", "Car Rental - Interstate"),
-        "tally_toll": ("Toll & Parking", "Toll and Parking"),
-        "tally_cgst": ("OUTPUT CGST @2.5%", "OUTPUT CGST @ 2.5.%"),
-        "tally_sgst": ("OUTPUT SGST @2.5%", "OUTPUT SGST @ 2.5%"),
-        "tally_igst": ("OUTPUT IGST @5%", "Output Igst @ 5%"),
-    }
-    for name, (old, new) in prior_defaults.items():
+# The ledger names the card was first built with -> the exact names seen in the user's Tally-imported EY vouchers.
+_FORMER_NAMES = {
+    "tally_company": ("", "EEE-TAXI MOBILITY SOLUTIONS PRIVATE LIMITED( HR)"),
+    "tally_sales_local": ("CAR RENTAL - LOCAL (5%)", "CAR RENTAL -  LOCAL( 5%)"),
+    "tally_sales_interstate": ("CAR RENTAL - INTERSTATE (5%)", "Car Rental - Interstate"),
+    "tally_toll": ("Toll & Parking", "Toll and Parking"),
+    "tally_cgst": ("OUTPUT CGST @2.5%", "OUTPUT CGST @ 2.5.%"),
+    "tally_sgst": ("OUTPUT SGST @2.5%", "OUTPUT SGST @ 2.5%"),
+    "tally_igst": ("OUTPUT IGST @5%", "Output Igst @ 5%"),
+}
+
+
+def _load(rates: dict) -> EyRateCard:
+    """Only the former built-in names are upgraded; any name the user customised is kept."""
+    values = dict(rates)
+    for name, (old, new) in _FORMER_NAMES.items():
         if values.get(name, old) == old:
             values[name] = new
     return EyRateCard.model_validate(values)
 
 
-def ey_rate_response(db: Session) -> dict:
-    row = db.get(EeeTaxiRateCard, EY_RATE_ID)
-    return {
-        "rates": get_ey_rates(db).model_dump(mode="json"),
-        "defaults": DEFAULT_EY_RATES.model_dump(mode="json"),
-        "updated_by": row.updated_by if row else None,
-        "updated_at": row.updated_at.isoformat() + "Z" if row and row.updated_at else None,
-        "has_edit_password": bool(get_edit_password_hash(db)),
-    }
+CARD = CardType(key="ey", rate_id=EY_RATE_ID, client="EY", model=EyRateCard, default=EyRateCard, load=_load)
 
 
-def save_ey_rates(db: Session, rates: EyRateCard, editor: str) -> None:
-    row = db.get(EeeTaxiRateCard, EY_RATE_ID)
-    if row is None:
-        row = EeeTaxiRateCard(id=EY_RATE_ID)
-        db.add(row)
-    row.rates = rates.model_dump(mode="json")
-    row.updated_by = editor
-    row.updated_at = utcnow()
-    db.commit()
+def get_ey_rates(db: Session) -> EyRateCard:
+    return read_card(db, CARD)

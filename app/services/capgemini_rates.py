@@ -12,10 +12,8 @@ from decimal import Decimal, InvalidOperation
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
-from app.models import EeeTaxiRateCard
 from app.services.eee_taxi_mis_zones import ZONES, canonical_zone
-from app.services.eee_taxi_rates import get_edit_password_hash
-from app.utils.clock import utcnow
+from app.services.rate_cards import CardType, read_card
 
 CAPGEMINI = "Capgemini"
 CAPGEMINI_RATE_ID = 4
@@ -74,28 +72,9 @@ class CapgeminiRates(BaseModel):
         return base + (self.guard_fare if guard_route else Decimal(0))
 
 
+CARD = CardType(key="capgemini", rate_id=CAPGEMINI_RATE_ID, client=CAPGEMINI, model=CapgeminiRates, default=CapgeminiRates,
+                extras=lambda rates: {"zones": list(ZONES)})
+
+
 def get_capgemini_rates(db: Session) -> CapgeminiRates:
-    from app.services.rate_cards import card_rates
-    return CapgeminiRates.model_validate(card_rates(db, CAPGEMINI_RATE_ID))
-
-
-def capgemini_rate_response(db: Session) -> dict:
-    row = db.get(EeeTaxiRateCard, CAPGEMINI_RATE_ID)
-    return {
-        "rates": get_capgemini_rates(db).model_dump(mode="json"),
-        "zones": list(ZONES),
-        "updated_by": row.updated_by if row else None,
-        "updated_at": row.updated_at.isoformat() + "Z" if row and row.updated_at else None,
-        "has_edit_password": bool(get_edit_password_hash(db)),
-    }
-
-
-def save_capgemini_rates(db: Session, rates: CapgeminiRates, editor: str) -> None:
-    row = db.get(EeeTaxiRateCard, CAPGEMINI_RATE_ID)
-    if row is None:
-        row = EeeTaxiRateCard(id=CAPGEMINI_RATE_ID)
-        db.add(row)
-    row.rates = rates.model_dump(mode="json")
-    row.updated_by = editor
-    row.updated_at = utcnow()
-    db.commit()
+    return read_card(db, CARD)

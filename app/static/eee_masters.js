@@ -27,6 +27,13 @@ async function mstDashLoad() {
   }
   mstDashRender();
 }
+// A card just saved: its reply says who and when, so "Rates last changed" follows without asking for the figures again.
+function mstDashSaved(key, data) {
+  const card = _mstDash.body && _mstDash.body.cards[key];
+  if (!card) return;
+  Object.assign(card, { updated_at: data.updated_at, updated_by: data.updated_by });
+  mstDashRender();
+}
 function mstDashRender() {
   const body = _mstDash.body;
   if (!body) return;

@@ -10,6 +10,7 @@ from openpyxl import Workbook
 from app.database import SessionLocal
 from app.main import app  # conftest.py points DATABASE_URL at a temp DB first
 from app.models import EeeTaxiCostCentre, EeeTaxiRateCard
+from tests.conftest import make_user
 
 EDIT_PASSWORD = "EditPass1"
 URL = "/api/eee-taxi/cost-centres"
@@ -44,7 +45,7 @@ def client():
     # (Tables exist only once TestClient has run the app's startup.)
     with TestClient(app) as c:
         _reset_masters()
-        c.post("/api/auth/register", json={"email": "admin@test.com", "password": "Password123"})
+        make_user("admin@test.com")
         yield c
         _reset_masters()
 

@@ -14,9 +14,8 @@ from decimal import Decimal
 
 from app.services.eee_taxi_mis import MisTrip, format_number, parse_trip
 from app.services.eee_taxi_mis_zones import guess_zone
-from app.services.mongodb_rates import MongoRateList
+from app.services.mongodb_rates import MONGODB, MongoRateList
 
-COMPANY = "MongoDB"
 REQUIRED = {"Trip ID", "Date", "Name", "Direction", "Employee Status", "Planned Pickup Time",
             "Actual Pickup Time", "Actual Drop Time", "Billing Zone", "Registration"}
 MAX_GUEST_ROWS = 5000
@@ -63,18 +62,6 @@ def _address(rows: list[dict[str, str]], column: str, office: str) -> str:
                  if row.get(column) and not (prefix and row[column].upper().startswith(prefix))), "")
 
 
-def _fare(guests: list[dict[str, str]], rates: MongoRateList) -> tuple[str, Decimal | None, list[str]]:
-    """Costliest zone among the guests, its fare, and any zone the rate list does not have."""
-    zones = list(dict.fromkeys(g["Billing Zone"] for g in guests if g.get("Billing Zone")))
-    priced = [(rates.fare_for(zone), zone) for zone in zones]
-    unknown = [zone for fare, zone in priced if fare is None]
-    known = [(fare, zone) for fare, zone in priced if fare is not None]
-    if unknown or not known:
-        return (zones[0] if zones else ""), None, unknown
-    fare, zone = max(known, key=lambda pair: pair[0])
-    return zone, fare, []
-
-
 def group_to_trip(trip_id: str, guests: list[dict[str, str]], dispatcher: str,
                   rates: MongoRateList) -> tuple[dict[str, str], str]:
     """One MIS trip (as a dict of MIS keys) for the guests of one Trip ID, plus a warning or ''."""
@@ -87,7 +74,7 @@ def group_to_trip(trip_id: str, guests: list[dict[str, str]], dispatcher: str,
 
     office = _place(_first(guests, "Office", "Trip Office"))
     office_zone = guess_zone(office)
-    zone, fare, unknown = _fare(guests, rates)
+    zone, fare, unknown = rates.costliest([g.get("Billing Zone", "") for g in guests])
     logout = _first(guests, "Direction").upper() == "LOGOUT"
     if logout:
         last_out = sorted(guests, key=lambda g: g.get("Actual Drop Time") or g.get("Planned Drop Time", ""), reverse=True)
@@ -118,7 +105,7 @@ def group_to_trip(trip_id: str, guests: list[dict[str, str]], dispatcher: str,
         "driver_contact": _phone(_first(guests, "Actual Driver Contact No", "Planned Driver Contact No")),
         "cab_no": _first(guests, "Registration"),
         "route_no": trip_id,
-        "company_name": COMPANY,
+        "company_name": MONGODB,
         "guest_name": "/".join(dict.fromkeys(g["Name"] for g in planned if g.get("Name")))[:500],
         **route,
         "pickup_time": start.strftime("%H:%M") if start else "",
