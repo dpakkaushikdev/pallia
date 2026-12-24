@@ -93,3 +93,34 @@ def test_logins_for_every_active_driver_at_once(db):
         changed = client.patch(f"/api/auth/users/{user_id}", json={"password": "Shama@2026"}, headers=admin)
         assert changed.status_code == 200 and changed.json()["driver_password"] == "Shama@2026"
         _login(client, "shama9832@example.com", "Shama@2026")
+
+
+def test_one_person_has_one_kind_of_login(db):
+    """24 Dec 2026: a driver's login given the Dispatcher user type looped the home and took the app down. A
+    driver's login is of the Driver type alone with no page rights; the Driver type goes to no office account.
+    Office work is an account of its own, with another e-mail."""
+    with TestClient(app) as client:
+        admin = _login(client, "logins-admin@test.com", "Password123")
+        client.post(f"{DRIVERS}/logins", headers=admin)
+        users = {u["email"]: u for u in client.get("/api/auth/users", headers=admin).json()}
+        aman = users["aman9831@example.com"]
+        groups = {g["name"]: g for g in client.get("/api/auth/groups", headers=admin).json()}
+        dispatcher, driver = groups["Dispatcher"]["id"], groups["Driver"]["id"]
+
+        # The driver's login cannot be made a dispatcher, nor given a page tick beyond his type.
+        refused = client.patch(f"/api/auth/users/{aman['id']}", headers=admin, json={"business": "eee_taxi", "group_id": dispatcher})
+        assert refused.status_code == 400 and "driver's login" in refused.json()["detail"]
+        refused = client.patch(f"/api/auth/users/{aman['id']}", headers=admin, json={"business": "eee_taxi", "group_id": driver, "rights": {"mis.trips": "s"}})
+        assert refused.status_code == 400
+        # Its own type again, with nothing beyond it, is fine (the Edit form always sends the type back).
+        assert client.patch(f"/api/auth/users/{aman['id']}", headers=admin, json={"business": "eee_taxi", "group_id": driver, "rights": {}}).status_code == 200
+        # An office account cannot be given the Driver type, on making it or afterwards.
+        made = client.post("/api/auth/register", headers=admin, json={
+            "email": "office-not-driver@test.com", "password": "Password123", "business": "eee_taxi", "group_id": driver})
+        assert made.status_code == 400 and "Driver type is only for a driver's own login" in made.json()["detail"]
+        office = client.post("/api/auth/register", headers=admin, json={
+            "email": "office-not-driver@test.com", "password": "Password123", "business": "eee_taxi", "group_id": dispatcher}).json()
+        assert client.patch(f"/api/auth/users/{office['id']}", headers=admin, json={"business": "eee_taxi", "group_id": driver}).status_code == 400
+        with SessionLocal() as session:
+            session.query(User).filter(User.email == "office-not-driver@test.com").delete()
+            session.commit()

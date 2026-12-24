@@ -9,6 +9,7 @@ from app.database import get_db
 from app.models import User, UserRole
 from app.models import EeeTaxiUserGroup
 from app.services import eee_rights, eee_user_groups
+from app.services import eee_taxi_driver_logins as driver_logins
 from app.schemas import TokenOut, UserCreateIn, UserLoginIn, UserOut, UserUpdateIn, ALL_MODULES
 from app.services.auth import (
     AccountLocked,
@@ -67,6 +68,23 @@ def _eee_permissions(db: Session, rights: dict[str, str] | None, group_id: str |
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
 
 
+def _one_kind_of_login(db: Session, user: User | None, group_id: str | None, rights: dict | None) -> None:
+    """One person, one kind of login (the user, 24 Dec 2026, after a driver's login given the Dispatcher type looped the
+    home and took the app down): a driver's login (``driver_id`` set) is of the Driver type alone with no page rights,
+    and the Driver type goes to no other account. Office work is an account of its own, with another e-mail."""
+    driver_type = driver_logins.driver_group(db)
+    is_driver_type = bool(driver_type and group_id == driver_type.id)
+    if user is not None and user.driver_id:
+        if not is_driver_type or any(eee_rights.clean_rights(rights or {}).values()):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                detail="This is a driver's login: it is of the Driver type and has no page rights. "
+                                       "For office work give the person an account of his own, with another e-mail (+ Add User).")
+    elif is_driver_type:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="The Driver type is only for a driver's own login. Make one with + Add User, EEE-Taxi, Driver, "
+                                   "picking the driver from the master.")
+
+
 @router.get("/needs-setup")
 def needs_setup(db: Session = Depends(get_db, scope="function")):
     """Returns true when zero users exist — lets the login page show first-run setup."""
@@ -99,6 +117,7 @@ def register_user(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Choose Pallia or EEE-Taxi for a user account.")
         permissions = [m for m in body.permissions if m in allowed]
         if business == "eee_taxi" and (body.rights is not None or body.group_id):
+            _one_kind_of_login(db, None, body.group_id, body.rights)
             permissions = _eee_permissions(db, body.rights, body.group_id)
         if not permissions:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Select at least one module for this business.")
@@ -200,6 +219,7 @@ def update_user(
             # A type not sent keeps the user's own; their ticks not sent keep what they had beyond it.
             group_id = eee_rights.group_id_of(user.permissions) if body.group_id is None else body.group_id
             rights = body.rights if body.rights is not None else eee_rights.own_ticks(user.permissions)
+            _one_kind_of_login(db, user, group_id, rights)
             user.permissions = _eee_permissions(db, rights, group_id)
         elif body.permissions is not None:
             user.permissions = [m for m in body.permissions if m in allowed]

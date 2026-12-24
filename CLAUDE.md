@@ -673,6 +673,22 @@ full, read `api_usage_events` by minute and by user before anything else -- a fl
 client loop, and the server cannot stop it; the phone must close the app to pick up the fix. The user has not
 said whether a driver login should ever carry an office user type; nothing refuses it.
 
+**The user's answer, the same morning: "same person can not have two type of login"**, and for Vinod: "delete
+driver login for vinod kumar driver make him just dispatcher ... stop his access of dispatcher account until he
+provides a separate id". **Done on live at his word, 24 Dec 2026:** his one row lost `driver_id` and
+`driver_password`, kept its Dispatcher type and e-mail, and was switched off (`is_active = false`). Nothing else
+moved: his trips, entries and collections are keyed by his Truein ID and by name, `api_usage_events` by the row's
+id, and the row still exists. **The rule, in `_one_kind_of_login` in `app/api/auth.py`** (register and update): a
+row with `driver_id` is of the Driver type alone with no page tick beyond it, and the Driver type goes to no
+other account; the message says to make a second account with another e-mail. E-mail was already unique
+(`users.email`, and `save_login` refuses another account's address). Test
+`test_one_person_has_one_kind_of_login`. **A driver who is also office staff gets two accounts**: the driver
+login's address need not be Truein's -- the Add User form only *offers* it and the admin may type any address,
+such as `<name>.driver@eeetaxi.com`; no mail is ever sent to it, it is only his username. **A changed e-mail in
+Truein changes nothing here**: the login row keeps the address it was made with, `sync_drivers` never touches
+`users`, and the Driver logins plan makes one only for an Active driver *without* one (by Truein ID), so the old
+login keeps working and no second one appears; the data is keyed by the Truein ID either way.
+
 ## Scheduled syncs: Vercel's cron keeps the store fresh with nobody on a page (23 Dec 2026)
 
 The user, after the login outage: "km-today is always zero, why?", "fix the issue if we need scheduled syncs
