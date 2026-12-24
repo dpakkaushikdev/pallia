@@ -294,7 +294,7 @@ function pgFiltersMake(spec) {
   box.setAttribute("role", "dialog");
   box.setAttribute("aria-modal", "true");
   box.addEventListener("click", event => { if (event.target === box) pgFiltersClose(spec.id); });
-  box.innerHTML = `<div class="modal mis-form" onclick="event.stopPropagation()">
+  box.innerHTML = `<div class="modal mis-form">
     <h3>${pgEsc(spec.title || "Filters")}</h3>
     ${spec.note ? `<p class="modal-sub">${pgEsc(spec.note)}</p>` : ""}
     <div class="mis-grid pg-fgrid">${spec.fields.map(pgFiltersField).join("")}</div>

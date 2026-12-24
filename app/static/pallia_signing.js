@@ -44,8 +44,8 @@ function dscInit() {   // the DSC pickers under the three PIN boxes, and the two
   row.append(label, select, refresh);
   document.getElementById(inputId).after(row);
   }
-  $("#zipSignModal").addEventListener("click", closeZipSignModal);
-  $("#accountsSignModal").addEventListener("click", closeAccountsSignModal);
+  [["#zipSignModal", closeZipSignModal], ["#accountsSignModal", closeAccountsSignModal]].forEach(([id, close]) =>
+    $(id).addEventListener("click", event => { if (event.target === event.currentTarget) close(); }));
 }
 
 async function refreshDscTokens(inputId) {

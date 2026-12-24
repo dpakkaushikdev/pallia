@@ -117,6 +117,24 @@ def test_no_inline_handler_carries_a_value():
     assert found == []
 
 
+def test_no_popup_stops_a_click_from_reaching_the_document():
+    """onAttr's buttons are answered by one listener on the document, so a box that stops its clicks kills every such
+    button inside it, silently (24 Dec 2026: the client and branch of a cash collection, a driver's documents, the
+    phone's filter sheet). A backdrop closes on a click of its own instead: `if (event.target === this) close()`."""
+    stopped, closes_on_any_click = [], []
+    for path in sorted(STATIC.glob("*.js")) + [STATIC / "index.html"]:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if re.search(r'onclick="event\.stopPropagation\(\);?"', line):
+                stopped.append(f"{path.name}:{number}")
+            for tag in re.findall(r'<div [^>]*(?:modal-backdrop|id="mSheet")[^`]*?>', line.replace("=>", "")):
+                handler = re.search(r'onclick="([^"]*)"', tag)
+                if handler and not handler.group(1).startswith("if (event.target === this) "):
+                    closes_on_any_click.append(f"{path.name}:{number}: {handler.group(1)}")
+    assert stopped == [] and closes_on_any_click == []
+    signing = _read("pallia_signing.js")
+    assert "event.target === event.currentTarget" in signing and 'addEventListener("click", closeZipSignModal)' not in signing
+
+
 def test_the_document_fires_the_handlers_once():
     page = _read("index.html")
     assert page.count('onFire(event, "click")') == 1 and page.count('onFire(event, "change")') == 1

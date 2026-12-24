@@ -361,7 +361,7 @@ function hrColumnsOpen(name) {
   box.className = "modal-backdrop";
   box.setAttribute("role", "dialog");
   box.setAttribute("aria-modal", "true");
-  box.innerHTML = `<div class="modal pg-cols" onclick="event.stopPropagation()">
+  box.innerHTML = `<div class="modal pg-cols">
     <h3>Columns</h3>
     <p class="modal-sub">Which columns show, and in what order. Kept for you on this device.</p>
     <ol></ol>

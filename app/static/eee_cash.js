@@ -277,9 +277,13 @@ function cxPickBranch(branch) {
   cxButtons("#cxBranchBtns", _cx.lookups.branches, branch, "cxPickBranch");
 }
 
+// The client is a drop-down that opens blank and must be selected (the user, 24 Dec 2026); the one selected opens its
+// cash, online, order ID and evidence below.
 function cxPickClient(client) {
   _cx.client = client;
-  cxButtons("#cxClientBtns", _cx.lookups.clients, client, "cxPickClient");
+  $("#cxClient").value = client;
+  $("#cxClient").classList.remove("invalid");
+  $("#cxClientHint").classList.toggle("hidden", !!client);
   $("#cxClientBox").classList.toggle("hidden", !client);
   $("#cxClientLegend").textContent = client;
   $("#cxCashLabel").textContent = `${client} cash (Rs)`;
@@ -320,6 +324,7 @@ function cxOpen(id) {
   const driver = row ? _cx.lookups.drivers.find(found => found.id === row.driver_id) : null;
   driverPickSet($("#cxDriver"), driver, row ? row.driver_name : "");
   const client = row && row.client && row.client !== CX_SEVERAL ? row.client : "";
+  $("#cxClient").innerHTML = ["", ..._cx.lookups.clients].map(name => `<option value="${hrEsc(name)}">${hrEsc(name || "Select the client")}</option>`).join("");
   cxPickClient(client);
   const money = client ? row.money[client] : { cash: 0, online: 0, order: "" };
   $("#cxCash").value = money.cash || 0;
@@ -382,7 +387,11 @@ function cxFormData() {
   const sameDriver = row && !driver && $("#cxDriver").value.trim() === row.driver_name;
   if (!$("#cxDate").value) throw new Error("Enter the date.");
   if (!driver && !sameDriver) throw new Error("Pick the driver from the list: drivers come from the driver master.");
-  if (!_cx.client) throw new Error("Pick the client: Uber, MMT, Rapido or Daily Rental.");
+  if (!_cx.client) {
+    $("#cxClient").classList.add("invalid");
+    $("#cxClient").focus();
+    throw new Error(`Select the client: ${_cx.lookups.clients.join(", ")}.`);
+  }
   const data = { collected_date: $("#cxDate").value, branch: _cx.branch, driver_id: driver ? driver.id : row.driver_id, client: _cx.client,
     cash: cxWhole("#cxCash", `${_cx.client} cash`), online: cxWhole("#cxOnline", `${_cx.client} online`), order_id: $("#cxOrder").value,
     vehicle_no: $("#cxVehicle").value, parking_toll: cxWhole("#cxParking", "Parking/Toll"), misc_expense: cxWhole("#cxMisc", "Miscellaneous expense"),

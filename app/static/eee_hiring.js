@@ -225,8 +225,8 @@ function dhToMaster(trueinId) {
 function dhBuildModal() {
   if ($("#dhModal")) return;
   document.body.insertAdjacentHTML("beforeend", `
-    <div id="dhModal" class="modal-backdrop hidden" onclick="dhClose()">
-      <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="dhTitle" onclick="event.stopPropagation()">
+    <div id="dhModal" class="modal-backdrop hidden" onclick="if (event.target === this) dhClose()">
+      <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="dhTitle">
         <h3 id="dhTitle">Driver</h3>
         <p class="modal-sub" id="dhSub"></p>
         <fieldset><legend>From Truein</legend><div class="mis-grid dh-facts" id="dhFacts"></div></fieldset>

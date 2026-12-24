@@ -78,7 +78,7 @@ function mBuild() {
   document.body.insertAdjacentHTML("beforeend", `
     <div id="mSearchBox"><input type="search" id="mSearch" placeholder="Search" aria-label="Search the list" oninput="mSearchTyped()" /></div>
     <button type="button" id="mFab" onclick="mAdd()" aria-label="New entry">${mSvg("plus")}</button>
-    <div id="mSheet" onclick="mSheetClose()"><div class="m-sheet" role="dialog" aria-modal="true" aria-label="Filter" onclick="event.stopPropagation()"></div></div>
+    <div id="mSheet" onclick="if (event.target === this) mSheetClose()"><div class="m-sheet" role="dialog" aria-modal="true" aria-label="Filter"></div></div>
     <div id="mViewer" role="dialog" aria-modal="true" aria-label="Photo">
       <div class="m-vbar"><button type="button" class="m-ic" onclick="mViewerClose()" aria-label="Close the photo">${mSvg("close")}</button><span id="mViewerName"></span></div>
       <div class="m-vbody" id="mViewerBody"></div><div class="m-vtabs" id="mViewerTabs"></div></div>

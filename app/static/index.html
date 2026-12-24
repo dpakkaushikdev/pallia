@@ -1909,9 +1909,9 @@
 </div><!-- /appShell -->
 
 <!-- PIN Modal -->
-<div id="chModal" class="modal-backdrop hidden" onclick="chClose()">
+<div id="chModal" class="modal-backdrop hidden" onclick="if (event.target === this) chClose()">
   <!-- The same form as a new MIS trip and the Masters: .modal.mis-form, a fieldset a section, fields in .mis-grid. -->
-  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="chModalTitle" onclick="event.stopPropagation()">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="chModalTitle">
     <h3 id="chModalTitle">New challan</h3>
     <p class="modal-sub">Pick the vehicle and the driver from the lists: they come from the masters.</p>
     <fieldset><legend>Challan</legend><div class="mis-grid">
@@ -1948,8 +1948,8 @@
   </div>
 </div>
 
-<div id="hrAdjustModal" class="modal-backdrop hidden" onclick="hrAdjustClose()">
-  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="hrAdjustTitle" onclick="event.stopPropagation()">
+<div id="hrAdjustModal" class="modal-backdrop hidden" onclick="if (event.target === this) hrAdjustClose()">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="hrAdjustTitle">
     <h3 id="hrAdjustTitle">Adjust the salary</h3>
     <p class="modal-sub" id="hrAdjustWhat"></p>
     <fieldset><legend>Adjustment</legend><div class="mis-grid">
@@ -1967,8 +1967,8 @@
   </div>
 </div>
 
-<div id="hrGrantModal" class="modal-backdrop hidden" onclick="hrGrantClose()">
-  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="hrGrantTitle" onclick="event.stopPropagation()">
+<div id="hrGrantModal" class="modal-backdrop hidden" onclick="if (event.target === this) hrGrantClose()">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="hrGrantTitle">
     <h3 id="hrGrantTitle">Grant the attendance incentive</h3>
     <p class="modal-sub" id="hrGrantWhat"></p>
     <fieldset><legend>HR's remark</legend><div class="mis-grid">
@@ -1984,8 +1984,8 @@
   </div>
 </div>
 
-<div id="hrSubmitModal" class="modal-backdrop hidden" onclick="hrSubmitClose()">
-  <div class="modal mis-form ch-modal ch-pay" role="dialog" aria-modal="true" aria-labelledby="hrSubmitTitle" onclick="event.stopPropagation()">
+<div id="hrSubmitModal" class="modal-backdrop hidden" onclick="if (event.target === this) hrSubmitClose()">
+  <div class="modal mis-form ch-modal ch-pay" role="dialog" aria-modal="true" aria-labelledby="hrSubmitTitle">
     <h3 id="hrSubmitTitle">Submit salary</h3>
     <p class="modal-sub" id="hrSubmitWhat"></p>
     <fieldset><legend>Proof of payment</legend><div class="mis-grid">
@@ -2000,8 +2000,8 @@
   </div>
 </div>
 
-<div id="chPayModal" class="modal-backdrop hidden" onclick="chClose()">
-  <div class="modal mis-form ch-modal ch-pay" role="dialog" aria-modal="true" aria-labelledby="chPayTitle" onclick="event.stopPropagation()">
+<div id="chPayModal" class="modal-backdrop hidden" onclick="if (event.target === this) chClose()">
+  <div class="modal mis-form ch-modal ch-pay" role="dialog" aria-modal="true" aria-labelledby="chPayTitle">
     <h3 id="chPayTitle">Mark paid</h3>
     <p class="modal-sub" id="chPayWhat"></p>
     <fieldset><legend>Proof of payment</legend><div class="mis-grid">
@@ -2016,9 +2016,9 @@
   </div>
 </div>
 
-<div id="dcModal" class="modal-backdrop hidden" onclick="dcClose()">
+<div id="dcModal" class="modal-backdrop hidden" onclick="if (event.target === this) dcClose()">
   <!-- The standard form: .modal.mis-form, a fieldset a section, fields in .mis-grid. -->
-  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="dcModalTitle" onclick="event.stopPropagation()">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="dcModalTitle">
     <h3 id="dcModalTitle">New debit or credit</h3>
     <p class="modal-sub">The driver comes from the driver master, and what it is for from the debit credit master.</p>
     <fieldset><legend>Driver</legend><div class="mis-grid">
@@ -2055,16 +2055,16 @@
   </div>
 </div>
 
-<div id="cxModal" class="modal-backdrop hidden" onclick="cxClose()">
+<div id="cxModal" class="modal-backdrop hidden" onclick="if (event.target === this) cxClose()">
   <!-- The standard form: .modal.mis-form, a fieldset a section, fields in .mis-grid. -->
-  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="cxModalTitle" onclick="event.stopPropagation()">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="cxModalTitle">
     <h3 id="cxModalTitle">New cash collection</h3>
     <p class="modal-sub">As the AppSheet Cash Collection form: pick the client, and its fields open below.</p>
     <fieldset><legend>Driver</legend><div class="mis-grid">
       <label>Date<input type="date" id="cxDate" /></label>
       <div class="cx-row"><span class="field">Branch</span><div class="seg cx-seg" id="cxBranchBtns" role="group" aria-label="Branch"></div></div>
       <label class="wide">Driver<div class="drv-pick"><input type="text" id="cxDriver" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cxDrvList" /><ul class="drv-list hidden" id="cxDrvList" role="listbox" aria-label="Drivers"></ul></div></label>
-      <div class="cx-row"><span class="field">Client Name</span><div class="seg cx-seg" id="cxClientBtns" role="group" aria-label="Client Name"></div></div>
+      <label class="wide">Client Name (required)<select id="cxClient" required aria-describedby="cxClientHint" onchange="cxPickClient(this.value)"></select><span class="field-hint" id="cxClientHint">Cash, online and order ID open here once the client is selected.</span></label>
     </div></fieldset>
     <fieldset id="cxClientBox" class="hidden"><legend id="cxClientLegend">Client</legend><div class="mis-grid">
       <label id="cxVehicleBox" class="hidden">Vehicle No.<input type="text" id="cxVehicle" maxlength="20" autocomplete="off" placeholder="DL52GD3166" /></label>
@@ -2101,8 +2101,8 @@
   </div>
 </div>
 
-<div id="akDocModal" class="modal-backdrop hidden" onclick="akClose()">
-  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="akDocTitle" onclick="event.stopPropagation()">
+<div id="akDocModal" class="modal-backdrop hidden" onclick="if (event.target === this) akClose()">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="akDocTitle">
     <h3 id="akDocTitle">New bill</h3>
     <p class="modal-sub" id="akDocSub"></p>
     <fieldset><legend id="akDocLegend">Bill</legend><div class="mis-grid">
@@ -2136,8 +2136,8 @@
   </div>
 </div>
 
-<div id="akOpeningModal" class="modal-backdrop hidden" onclick="akClose()">
-  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="akOpeningTitle" onclick="event.stopPropagation()">
+<div id="akOpeningModal" class="modal-backdrop hidden" onclick="if (event.target === this) akClose()">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="akOpeningTitle">
     <h3 id="akOpeningTitle">Opening count</h3>
     <p class="modal-sub">The physical count stock starts from: each item's quantity and its value on the day counted. No bill or issue is taken before this date. Leave an item at 0 when there is none.</p>
     <fieldset><legend>Counted on</legend><div class="mis-grid">
@@ -2155,8 +2155,8 @@
   </div>
 </div>
 
-<div id="akItemModal" class="modal-backdrop hidden" onclick="akClose()">
-  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="akItemTitle" onclick="event.stopPropagation()">
+<div id="akItemModal" class="modal-backdrop hidden" onclick="if (event.target === this) akClose()">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="akItemTitle">
     <h3 id="akItemTitle">New item</h3>
     <fieldset><legend>Item</legend><div class="mis-grid">
       <label class="wide">Name<input type="text" id="akItemName" maxlength="80" autocomplete="off" /></label>
@@ -2172,8 +2172,8 @@
   </div>
 </div>
 
-<div id="utModal" class="modal-backdrop hidden" onclick="utClose()">
-  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="utEditTitle" onclick="event.stopPropagation()" style="max-width:640px;">
+<div id="utModal" class="modal-backdrop hidden" onclick="if (event.target === this) utClose()">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="utEditTitle" style="max-width:640px;">
     <h3 id="utEditTitle">New user type</h3>
     <p class="modal-sub" id="utUsers"></p>
     <fieldset><legend>User type</legend><div class="mis-grid">
@@ -2189,8 +2189,8 @@
   </div>
 </div>
 
-<div id="khModal" class="modal-backdrop hidden" onclick="khClose()">
-  <form class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="khModalTitle" onclick="event.stopPropagation()" onsubmit="event.preventDefault(); khSave()" novalidate>
+<div id="khModal" class="modal-backdrop hidden" onclick="if (event.target === this) khClose()">
+  <form class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="khModalTitle" onsubmit="event.preventDefault(); khSave()" novalidate>
     <h3 id="khModalTitle">Cash in</h3>
     <p class="modal-sub" id="khModalSub">A line of the khata book.</p>
     <div class="seg kh-kind" id="khKindPick" role="group" aria-label="Money in or money out">
@@ -2224,8 +2224,8 @@
   </form>
 </div>
 
-<div id="khOpeningModal" class="modal-backdrop hidden" onclick="khClose()">
-  <form class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="khOpeningTitle" onclick="event.stopPropagation()" onsubmit="event.preventDefault(); khOpeningSave()" novalidate>
+<div id="khOpeningModal" class="modal-backdrop hidden" onclick="if (event.target === this) khClose()">
+  <form class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="khOpeningTitle" onsubmit="event.preventDefault(); khOpeningSave()" novalidate>
     <h3 id="khOpeningTitle">Opening balance</h3>
     <p class="modal-sub">The cash in hand on the day the khata starts. Nothing can be dated before it. An admin sets or corrects it.</p>
     <fieldset><legend>Opening</legend><div class="mis-grid">
@@ -2240,8 +2240,8 @@
   </form>
 </div>
 
-<div id="pwModal" class="modal-backdrop hidden" onclick="pwClose()">
-  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="pwTitle" onclick="event.stopPropagation()">
+<div id="pwModal" class="modal-backdrop hidden" onclick="if (event.target === this) pwClose()">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="pwTitle">
     <h3 id="pwTitle">Change my password</h3>
     <p class="modal-sub">At least 8 characters, no spaces. You stay signed in.</p>
     <fieldset><legend>Password</legend><div class="mis-grid">
@@ -2257,8 +2257,8 @@
   </div>
 </div>
 
-<div id="dcMasterModal" class="modal-backdrop hidden" onclick="dcClose()">
-  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="dcMasterTitle" onclick="event.stopPropagation()">
+<div id="dcMasterModal" class="modal-backdrop hidden" onclick="if (event.target === this) dcClose()">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="dcMasterTitle">
     <h3 id="dcMasterTitle">Debit credit master</h3>
     <p class="modal-sub" id="dcMasterSub"></p>
     <div class="dc-master-wrap">
@@ -2284,8 +2284,8 @@
   </div>
 </div>
 
-<div id="chUploadModal" class="modal-backdrop hidden" onclick="chClose()">
-  <div class="modal ch-modal" role="dialog" aria-modal="true" aria-labelledby="chUploadTitle" onclick="event.stopPropagation()">
+<div id="chUploadModal" class="modal-backdrop hidden" onclick="if (event.target === this) chClose()">
+  <div class="modal ch-modal" role="dialog" aria-modal="true" aria-labelledby="chUploadTitle">
     <h3 id="chUploadTitle">Check before adding</h3>
     <div id="chUploadBody"></div>
     <div class="modal-actions">
@@ -2295,8 +2295,8 @@
   </div>
 </div>
 
-<div id="ueUploadModal" class="modal-backdrop hidden" onclick="misUberClose()">
-  <div class="modal ch-modal" role="dialog" aria-modal="true" aria-labelledby="ueUploadTitle" onclick="event.stopPropagation()">
+<div id="ueUploadModal" class="modal-backdrop hidden" onclick="if (event.target === this) misUberClose()">
+  <div class="modal ch-modal" role="dialog" aria-modal="true" aria-labelledby="ueUploadTitle">
     <h3 id="ueUploadTitle">Check before adding</h3>
     <div id="ueUploadBody"></div>
     <div class="modal-actions">
@@ -2308,7 +2308,7 @@
 
 
 <div id="zipSignModal" class="modal-backdrop hidden">
-  <div class="modal" onclick="event.stopPropagation()">
+  <div class="modal">
     <h3>Sign invoice PDFs with DSC</h3>
     <p class="modal-sub">Enter your USB token PIN. It is sent only to PalliaSignHelper running on this PC. Keep the DSC token connected until signing finishes.</p>
     <label class="field">Token PIN</label>
@@ -2322,7 +2322,7 @@
 </div>
 
 <div id="accountsSignModal" class="modal-backdrop hidden">
-  <div class="modal" onclick="event.stopPropagation()">
+  <div class="modal">
     <h3>Sign Accounts PDFs with DSC</h3>
     <p class="modal-sub">Enter your USB token PIN. It is sent only to PalliaSignHelper on this PC. Each PDF is checked again for both footer lines before signing.</p>
     <label class="field">Token PIN</label>
@@ -2337,7 +2337,7 @@
 
 <!-- Create / Edit User Modal -->
 <div id="userModal" class="modal-backdrop hidden">
-  <div class="modal" onclick="event.stopPropagation()" style="max-width:480px;">
+  <div class="modal" style="max-width:480px;">
     <h3 id="userModalTitle">Add User</h3>
     <p class="modal-sub" id="userModalSub">Create a new user account and assign module access.</p>
     <input type="hidden" id="userModalId" value="" />
@@ -2407,8 +2407,8 @@
 </div>
 
 <!-- Driver logins for every Active driver at once (the user, 15 Dec 2026), with the company's password rule. -->
-<div class="modal-backdrop hidden" id="umLoginsModal" role="dialog" aria-modal="true" aria-labelledby="umLoginsTitle" onclick="umLoginsClose()">
-  <div class="modal" style="max-width:780px;" onclick="event.stopPropagation()">
+<div class="modal-backdrop hidden" id="umLoginsModal" role="dialog" aria-modal="true" aria-labelledby="umLoginsTitle" onclick="if (event.target === this) umLoginsClose()">
+  <div class="modal" style="max-width:780px;">
     <h3 id="umLoginsTitle">Driver logins</h3>
     <p class="modal-sub">A login for every Active driver of the driver master who has none: his e-mail as Truein holds it, and the password by the rule, <b>the first three letters of his name in capitals, @, his date of birth as ddmmyy</b> (Aman Mishra born 9 January 1998: AMA@090198). The passwords stay readable on the Users page; a driver can change his own, and Edit changes it for him.</p>
     <div id="umLoginsBody"></div>
@@ -2421,7 +2421,7 @@
 </div>
 
 <div class="modal-backdrop hidden" id="edPreview" role="dialog" aria-modal="true" aria-labelledby="edPreviewTitle">
-  <div class="modal" style="max-width:1000px;width:95vw;" onclick="event.stopPropagation()">
+  <div class="modal" style="max-width:1000px;width:95vw;">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;"><strong id="edPreviewTitle"></strong><button class="btn secondary sm" id="edPreviewClose">Close</button></div>
     <div id="edPreviewBody"></div>
   </div>

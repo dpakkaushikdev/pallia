@@ -233,3 +233,16 @@ def test_the_excel_download_covers_the_dates_chosen(client):
     assert foot.cell(row=foot.max_row, column=1).value == "Total of 1 collections"
     assert foot.cell(row=foot.max_row, column=13).value == "=SUM(M2:M2)"
     assert client.get(f"{API}/export", params={"date_from": days[2], "date_to": days[1]}, headers=headers).status_code == 422
+
+
+def test_the_client_is_a_required_drop_down_that_opens_blank(client):
+    """The user, 24 Dec 2026: "select client should be drop down and should be required, initial no value"."""
+    from pathlib import Path
+    static = Path(__file__).resolve().parents[1] / "app" / "static"
+    page, script = (static / "index.html").read_text(encoding="utf-8"), (static / "eee_cash.js").read_text(encoding="utf-8")
+
+    unnamed = _send(client, _headers(client), _data(client=""))
+
+    assert '<select id="cxClient" required' in page and "cxClientBtns" not in page + script
+    assert "Select the client" in script and 'if (!_cx.client) {' in script
+    assert unnamed.status_code in (400, 422)
