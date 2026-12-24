@@ -16,6 +16,7 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import anyio
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -68,12 +69,19 @@ from app.services.supabase import record_api_event
 from app.utils.logging_config import setup_logging
 
 
+THREADS = 80   # anyio's thread pool for sync endpoints and the usage log (its default is 40)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     setup_logging()
     logger.info("Starting Automation Bot v{}", __version__)
     settings.ensure_dirs()
     init_db()
+    # Every plain `def` endpoint and the usage log run on anyio's thread pool, 40 threads by default. On 24 Dec
+    # 2026 a flood of slow requests used them all, and every other request's session sat idle in a transaction
+    # waiting for a thread. The limit per account is the real guard; this gives honest bursts more room.
+    anyio.to_thread.current_default_thread_limiter().total_tokens = THREADS
     yield
     logger.info("Shutting down")
 
@@ -187,8 +195,11 @@ async def capture_api_usage(request: Request, call_next):
 
 # The limit on one caller (app/services/rate_limit.py, 24 Dec 2026). Outermost on purpose: a refused request
 # must cost no thread, no database connection and no log row. Static files, the page and the manifest are not
-# API calls and are not counted; a signed-out caller is counted by address, a signed-in one by account.
+# API calls and are not counted. A signed-in caller is counted by account; a signed-out one by address, with
+# five times the room, because a hub's WiFi puts a hundred drivers' phones behind one address and at 08:00 many
+# of them sign in within the same minute.
 limiter = RateLimiter(settings.rate_limit_per_minute)
+limiter_signed_out = RateLimiter(settings.rate_limit_per_minute * 5)
 _UNLIMITED_PATHS = ("/static/", "/favicon.ico", "/sw.js", "/manifest.webmanifest", "/.well-known/", "/healthz")
 
 
@@ -198,11 +209,15 @@ async def throttle(request: Request, call_next):
     if request.method == "OPTIONS" or path == "/" or path.startswith(_UNLIMITED_PATHS):
         return await call_next(request)
     who = _caller(request.headers.get("Authorization", ""))
-    key = f"user:{who}" if who else f"ip:{(request.headers.get('x-forwarded-for') or '').split(',')[0].strip() or (request.client.host if request.client else '')}"
-    allowed, wait = limiter.allow(key)
+    if who:
+        gate, key = limiter, f"user:{who}"
+    else:
+        address = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (request.client.host if request.client else "")
+        gate, key = limiter_signed_out, f"ip:{address}"
+    allowed, wait = gate.allow(key)
     if not allowed:
         logger.warning("Rate limit: {} refused on {} {}", key, request.method, path)
-        return JSONResponse({"detail": f"Too many requests from this account: {limiter.per_minute} a minute at most. "
+        return JSONResponse({"detail": f"Too many requests from this {'account' if who else 'address'}: {gate.per_minute} a minute at most. "
                                        f"Wait {wait} seconds. If the page keeps asking by itself, reload it and tell the admin."},
                             status_code=429, headers={"Retry-After": str(wait)})
     return await call_next(request)

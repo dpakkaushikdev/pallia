@@ -19,9 +19,9 @@ def test_the_limiter_counts_a_sliding_minute_a_caller():
 
 
 def test_a_caller_past_the_limit_is_answered_429_with_retry_after_and_nothing_is_done():
-    kept = main.limiter.per_minute
-    main.limiter.per_minute = 3
-    main.limiter.reset()
+    kept = main.limiter.per_minute, main.limiter_signed_out.per_minute
+    main.limiter.per_minute = main.limiter_signed_out.per_minute = 3
+    main.limiter.reset(); main.limiter_signed_out.reset()
     try:
         with TestClient(app) as client:
             for _ in range(3):
@@ -32,14 +32,15 @@ def test_a_caller_past_the_limit_is_answered_429_with_retry_after_and_nothing_is
             # The page, its files and the service worker are never counted: a refused phone can still reload.
             assert client.get("/").status_code == 200 and client.get("/sw.js").status_code == 200
     finally:
-        main.limiter.per_minute = kept
-        main.limiter.reset()
+        main.limiter.per_minute, main.limiter_signed_out.per_minute = kept
+        main.limiter.reset(); main.limiter_signed_out.reset()
 
 
 def test_the_limit_is_on_by_default_and_tests_run_above_it():
     from app.config import Settings
     assert Settings.model_fields["rate_limit_per_minute"].default == 120
     assert main.limiter.per_minute >= 1000   # tests/conftest.py raises it; the suite hammers one account
+    assert main.limiter_signed_out.per_minute == main.limiter.per_minute * 5   # a hub's WiFi is one address for a hundred phones
 
 
 def test_a_pool_that_cannot_give_a_connection_is_a_503_not_a_hung_function():

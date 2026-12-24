@@ -106,3 +106,32 @@ def test_eight_wrong_passwords_lock_the_account_for_fifteen_minutes(client, admi
         user = db.query(User).filter(User.email == NEW_USER["email"]).one()
         assert (user.failed_logins, user.locked_until) == (0, None)
     assert _login(client, "nobody", email="nobody@test.com").status_code == 401   # an unknown e-mail is never told apart
+
+
+def test_a_signed_in_user_renews_the_token_and_a_driver_keeps_his_for_a_month(client, admin):
+    """24 Dec 2026: an 8-hour token signed a dispatcher out in the middle of a filter; the page now renews it while
+    in use. A driver's phone keeps its token for DRIVER_TOKEN_DAYS, as a phone app does."""
+    from jose import jwt
+    from app.config import settings
+    assert client.post("/api/auth/refresh").status_code == 401                  # nobody signed in: nothing to renew
+    fresh = client.post("/api/auth/refresh", headers=admin)
+    assert fresh.status_code == 200 and fresh.json()["access_token"]
+    renewed = {"Authorization": "Bearer " + fresh.json()["access_token"]}
+    assert client.get("/api/auth/me", headers=renewed).json()["email"] == ADMIN
+    hours = (jwt.decode(fresh.json()["access_token"], settings.auth_jwt_secret, algorithms=["HS256"])["exp"]
+             - jwt.decode(admin["Authorization"][7:], settings.auth_jwt_secret, algorithms=["HS256"])["exp"]) / 3600
+    assert 0 <= hours < 1                                                        # a full 8 hours again, counted from now
+    with SessionLocal() as db:
+        db.query(User).filter(User.email == "driver-token@test.com").delete()
+        db.add(User(email="driver-token@test.com", hashed_password=get_password_hash("Password123"), role=UserRole.USER, is_active=True,
+                    permissions=["eee_taxi"], driver_id="EEED/VK/7777"))
+        db.commit()
+    try:
+        token = client.post("/api/auth/login", json={"email": "driver-token@test.com", "password": "Password123"}).json()["access_token"]
+        claims = jwt.decode(token, settings.auth_jwt_secret, algorithms=["HS256"])
+        import time
+        assert claims["exp"] - time.time() > settings.driver_token_days * 86400 - 3600
+    finally:
+        with SessionLocal() as db:
+            db.query(User).filter(User.email == "driver-token@test.com").delete()
+            db.commit()

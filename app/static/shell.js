@@ -368,8 +368,7 @@ function homePeriodPick(name) {
 function shellOpen(id) {
   const page = shellPage(id);
   if (!page || !page.can()) return;
-  if (typeof _m !== "undefined" && _m.on) history.pushState({ m: "page" }, "", location.href);
-  page.open();
+  page.open();   // the page's own address goes into the history (pageAddress), so Back returns here
 }
 
 // A link to a page: a plain click opens it here; a right-click, Ctrl+click or middle click is the browser's.

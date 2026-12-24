@@ -4335,8 +4335,35 @@ function showApp() {
   $("#appShell").classList.add("visible");
   shellStart();     // the rail and the home screen of tiles
   mStart();         // a phone-width screen gets the phone's bar and cards (eee_mobile.js)
+  authKeepAlive();  // the token is renewed while the page is in use (never signed out mid-work)
   if (openPageFromAddress()) return;
   shellLanding();   // home, or the one page the user has
+}
+
+// The session slides while the page is in use (24 Dec 2026; the user: "when i was trying to apply client
+// filter in MIS tab i used to get signed out"). A token lasts 8 hours from sign-in, so a dispatcher signed in at
+// 08:30 was thrown out at 16:30 by whatever he clicked next, and a filter on the MIS is a click. Every ten
+// minutes, while the tab is in front of someone, a token with under two hours left is exchanged for a fresh one;
+// a tab left idle for 8 hours still ends at the sign-in page, as before.
+const AUTH_REFRESH_EVERY_MS = 10 * 60 * 1000, AUTH_REFRESH_WITHIN_MS = 2 * 60 * 60 * 1000;
+let _authTimer = null;
+function authExpiresAt(token) {
+  try { return JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).exp * 1000; } catch (_) { return 0; }
+}
+async function authRefreshIfDue() {
+  if (!authToken || document.visibilityState !== "visible") return;
+  const left = authExpiresAt(authToken) - Date.now();
+  if (left <= 0 || left > AUTH_REFRESH_WITHIN_MS) return;
+  try {
+    const fresh = await api("/api/auth/refresh", { method: "POST" });
+    if (fresh && fresh.access_token) { authToken = fresh.access_token; localStorage.setItem("authToken", authToken); }
+  } catch (_) { /* a token that cannot be renewed ends at the sign-in page on its own */ }
+}
+function authKeepAlive() {
+  if (_authTimer) return;
+  _authTimer = setInterval(authRefreshIfDue, AUTH_REFRESH_EVERY_MS);
+  document.addEventListener("visibilitychange", authRefreshIfDue);
+  authRefreshIfDue();
 }
 
 // Each page has its own address (#eee-mis, #eee-hr/salary, #eee-rates/vehicles), so it can be opened in a
@@ -4362,9 +4389,30 @@ function openPageFromAddress() {
   return true;
 }
 
+// Every page opened is an entry in the browser's history (24 Dec 2026, the user: "can i use native mobile
+// controls to go back"), so the phone's Back button, the swipe from the edge and the browser's own Back and
+// Forward step through the pages the way they do in any app. Until then an open pushed a copy of the same URL
+// so that Back had something to pop, and always went home. A page that sets a finer address a moment after its
+// pane's (#eee-hr, then #eee-hr/salary) counts as one step: a second address within NAV_ONE_STEP_MS replaces the
+// entry rather than adding one. An open driven by Back itself (_navPopping) never pushes.
+const NAV_ONE_STEP_MS = 400;
+let _navAddress = "", _navPopping = false, _navPushedAt = 0;
 function pageAddress(address) {
-  if (location.hash !== `#${address}`) history.replaceState(null, "", `#${address}`);
+  _navAddress = address;
+  if (location.hash === `#${address}`) return;
+  const now = Date.now(), oneStep = _navPopping || now - _navPushedAt < NAV_ONE_STEP_MS;
+  history[oneStep ? "replaceState" : "pushState"]({ page: address }, "", `#${address}`);
+  if (!oneStep) _navPushedAt = now;
 }
+// Back or Forward landed on an address: open that page without adding to the history. No address is the home.
+function navOpenCurrent() {
+  _navPopping = true;
+  try { if (!openPageFromAddress()) homeOpen(); }
+  finally { _navPopping = false; }
+}
+// A pop-up was open when Back was pressed: it closes, and the page stays where it was. The history entry Back
+// took away is put back, under the page's own address (location.href has already moved on by now).
+function navStay() { history.pushState({ page: _navAddress }, "", `#${_navAddress}`); }
 
 // ── Sidebar ──────────────────────────────────────────────────────────────────
 // The icons of the app are SHELL_ICON in shell.js, one list for the home tiles, the rail and the flyout.

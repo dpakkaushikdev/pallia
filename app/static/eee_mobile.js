@@ -153,18 +153,20 @@ function mHomeOpened() {
   mSync();
 }
 
-// The phone's Back button: closes what is open on top, else goes home.
+// Back, on a phone or a computer (popstate): closes what is open on top and stays, else opens the page the
+// history now points at -- the previous one -- through navOpenCurrent (index.html). Until 24 Dec 2026 it went
+// home whatever came before, and the browser's Back on a computer did nothing at all.
 function mBackPressed() {
-  if (!_m.on) return;
-  const stay = () => history.pushState({ m: "page" }, "", location.href);
-  if ($("#mViewer").classList.contains("open")) { mViewerClose(); stay(); return; }
-  if ($("#mDetail").classList.contains("open")) { mDetailClose(); stay(); return; }
-  if ($("#mSheet").classList.contains("open")) { mSheetClose(); stay(); return; }
-  if (!$("#cxModal").classList.contains("hidden")) { cxClose(); stay(); return; }
-  if (!$("#dcModal").classList.contains("hidden")) { dcClose(); stay(); return; }
+  if (_m.on) {
+    if ($("#mViewer").classList.contains("open")) { mViewerClose(); navStay(); return; }
+    if ($("#mDetail").classList.contains("open")) { mDetailClose(); navStay(); return; }
+    if ($("#mSheet").classList.contains("open")) { mSheetClose(); navStay(); return; }
+  }
+  if (!$("#cxModal").classList.contains("hidden")) { cxClose(); navStay(); return; }
+  if (!$("#dcModal").classList.contains("hidden")) { dcClose(); navStay(); return; }
   const open = $$(".modal-backdrop:not(.hidden)");   // any other pop-up: closed as its backdrop closes it
-  if (open.length) { open.forEach(modal => modal.classList.add("hidden")); stay(); return; }
-  if (!_shell.home) homeOpen();
+  if (open.length) { open.forEach(modal => modal.classList.add("hidden")); navStay(); return; }
+  navOpenCurrent();
 }
 
 function mSearchToggle() {

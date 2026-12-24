@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     # Requests one account (or, signed out, one address) may make a minute before the rest are answered 429 (24 Dec
     # 2026: one phone in a loop sent seven a second and took the app down). 0 switches the limit off.
     rate_limit_per_minute: int = 120
+    # A driver's own login stays signed in this long on his phone (24 Dec 2026): a phone app, not an office desk.
+    driver_token_days: int = 30
 
     # --- EEE-Taxi ---
     eee_taxi_output_dir: Path = Path("./data/eee_taxi")

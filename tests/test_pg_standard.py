@@ -545,6 +545,20 @@ def test_the_browser_brakes_a_page_in_a_loop_and_the_server_never_holds_a_sessio
     assert '"pool_size": 2, "max_overflow": 3, "pool_timeout": 10' in database
     main = (root / "app" / "main.py").read_text(encoding="utf-8")
     assert "@app.exception_handler(PoolTimeoutError)" in main and "async def throttle(" in main
+    assert "current_default_thread_limiter().total_tokens = THREADS" in main
+
+
+def test_back_steps_through_the_pages_and_the_session_slides_while_in_use():
+    """24 Dec 2026: the user asked for the phone's native Back, and was being signed out mid-work by an 8-hour
+    token. Every page open is a history entry (no pushed copy of the same URL in shellOpen), Back opens the
+    previous page or closes a pop-up and stays, and the page renews its token while in front of someone."""
+    page = _read("index.html")
+    assert 'history[oneStep ? "replaceState" : "pushState"]' in page and "function navOpenCurrent()" in page
+    assert "function authKeepAlive()" in page and 'api("/api/auth/refresh", { method: "POST" })' in page
+    assert 'document.visibilityState !== "visible"' in page
+    assert 'history.pushState({ m: "page" }, "", location.href)' not in _read("shell.js")
+    mobile = _read("eee_mobile.js")
+    assert "navOpenCurrent();" in mobile and "navStay();" in mobile and 'history.pushState({ m: "page" }' not in mobile
 
 
 def test_a_page_that_polls_stops_when_nobody_is_looking():

@@ -738,6 +738,32 @@ and all six are closed; each has a test, most in `tests/test_rate_limit.py`, `te
 - **My readings, not confirmed:** 120 a minute and 40 an address in 10 s as the two limits; the health job's three
   lines; the log kept 90 days; the 90 s cap.
 
+**The second review, the same afternoon** (the user: "review again and find any bugs that can again crash the
+app"; "when i was trying to apply client filter in MIS tab i used to get signed out ... many times"; "can i use
+native mobile controls to go back"):
+- **The sign-outs were the token's 8 hours.** The log showed the 401s of 23 Dec with no account behind them -- an
+  expired token decodes to nobody -- on `/api/eee-taxi/mis` and `/mis/values`: a dispatcher signed in at 08:30 was
+  thrown out at 16:30 by the next click, and on the MIS every filter was a click. **The session slides now**:
+  `POST /api/auth/refresh` gives a signed-in user a fresh token, and the page (`authKeepAlive`, `authRefreshIfDue`
+  in `index.html`) asks every 10 minutes while the tab is in front of someone and the token has under 2 hours
+  left. A tab idle 8 hours still ends at the sign-in page. **A driver's login lasts `DRIVER_TOKEN_DAYS` (30)**, as
+  a phone app's does (`_token_for` in `app/api/auth.py`); 150 drivers signing in every morning was the alternative.
+  Test `test_a_signed_in_user_renews_the_token_and_a_driver_keeps_his_for_a_month`.
+- **Two holes in the morning's own work, closed:** the signed-out limit was the same 120 a minute **by address**, and
+  a hub's WiFi puts a hundred drivers' phones behind one address at 08:00 -- it is now five times the account's
+  (`limiter_signed_out`); and anyio's thread pool stayed at its default 40, which is what the flood exhausted -- it
+  is 80 (`THREADS` in `app/main.py`). The stuck-session read was also run against live (it answers; 0 stuck).
+- **Back is the browser's history now** (`pageAddress` pushes an entry a page, `navOpenCurrent` opens the page an
+  entry names, `navStay` keeps the page when Back only closed a pop-up; `mBackPressed` in `eee_mobile.js` runs at
+  every width). The phone's Back button, the swipe from the edge and a computer's Back and Forward step through the
+  pages opened, and close a form or a viewer first; until then Back always went home and a computer's Back did
+  nothing. A finer address set within 400 ms of its pane's (`#eee-hr` then `#eee-hr/salary`) is one step. Back from
+  the home leaves the app on Android, as any app does. Checked with Playwright at 1400px and 390px: two pages, Back,
+  Forward, a form closed by Back with the page kept, Back to the home, no console error.
+- **Looked at and left:** every list and export is bounded (`page_size` capped, the MIS export truncates, Driver
+  Revenue 400 days, the cash report 93 days); uploads 4 to 5 MB; the cron and Intellicar's push count as one address
+  under the signed-out limit; the login already locks an account after eight wrong passwords.
+
 ## Scheduled syncs: Vercel's cron keeps the store fresh with nobody on a page (23 Dec 2026)
 
 The user, after the login outage: "km-today is always zero, why?", "fix the issue if we need scheduled syncs

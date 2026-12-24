@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from datetime import timedelta
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.models import User, UserRole
 from app.models import EeeTaxiUserGroup
@@ -151,10 +154,26 @@ def login_user(body: UserLoginIn, db: Session = Depends(get_db, scope="function"
                             headers={"Retry-After": str(exc.minutes * 60)}) from None
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
-    access_token = create_access_token(data={"sub": user.email})
+    access_token = _token_for(user)
     user.last_login = utcnow()
     db.commit()
     return TokenOut(access_token=access_token)
+
+
+def _token_for(user: User) -> str:
+    """An office account's token lasts AUTH_TOKEN_EXPIRE_MINUTES (8 hours) and is renewed while the page is in use;
+    a driver's phone keeps his for DRIVER_TOKEN_DAYS, as a phone app does."""
+    longer = timedelta(days=settings.driver_token_days) if user.driver_id else None
+    return create_access_token(data={"sub": user.email}, expires_delta=longer)
+
+
+@router.post("/refresh", response_model=TokenOut)
+def refresh_token(current_user: User = Depends(get_current_active_user)) -> TokenOut:
+    """A fresh token for a signed-in user whose token is still good (24 Dec 2026). The page asks for one while it
+    is in use and the old token has under two hours left, so a dispatcher at the desk since the morning is not
+    signed out in the middle of a filter at 16:30 -- which is what "I keep getting signed out on the MIS" was.
+    An expired token cannot renew itself: that is the sign-in page, as before."""
+    return TokenOut(access_token=_token_for(current_user))
 
 
 @router.get("/me", response_model=UserOut)
