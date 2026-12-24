@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiDriverMaster
+from app.services.masters_cache import parsed_once
 from app.utils.clock import utcnow
 
 # Inactive and Deactive mean the same, so only two statuses are kept.
@@ -110,8 +111,7 @@ class DriverRows(BaseModel):
 
 
 def get_driver_rows(db: Session) -> list[DriverRow]:
-    stored = db.get(EeeTaxiDriverMaster, 1)
-    return DriverRows(rows=stored.rows).rows if stored and stored.rows else []
+    return parsed_once(db, EeeTaxiDriverMaster, lambda stored: DriverRows(rows=stored.rows).rows if stored.rows else []) or []
 
 
 def save_driver_rows(db: Session, rows: list[DriverRow], editor: str) -> None:

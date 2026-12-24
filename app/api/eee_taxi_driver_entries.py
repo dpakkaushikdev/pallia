@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from app.api.eee_taxi_documents import validate_file
+from app.api.uploads import read_upload
 from app.database import get_db
 from app.models import EeeTaxiDriverEntry, User, UserRole
 from app.services import eee_taxi_salary_months as salary_months
@@ -21,13 +21,12 @@ from app.services.eee_taxi_driver_entries import (CASH, EXPORT_NAMES, OWN_SECTIO
 from app.services.eee_taxi_notifications import notify
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_files import (
-    THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_keys, proof_thumb, shrink_image, store_proof,
+    THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_keys, proof_thumb,
 )
 from app.services.file_store import FileStoreError
 
 router = APIRouter(prefix="/api/eee-taxi/driver-entries", tags=["eee-taxi"])
 _eee_user = require_permission("eee_taxi")
-MAX_EVIDENCE_BYTES = 4 * 1024 * 1024   # Vercel refuses a request over about 4.5 MB
 MAX_ROWS = 10_000
 
 
@@ -50,23 +49,6 @@ def _entry(data: str) -> EntryIn:
         raise HTTPException(400, message or "The entry could not be read.") from exc
 
 
-def _evidence(upload: UploadFile | None) -> tuple[bytes, str, str, str] | None:
-    """The evidence as (bytes, content type, suffix, file name), a photo shrunk to print size; None when none came."""
-    if upload is None:
-        return None
-    data = upload.file.read(MAX_EVIDENCE_BYTES + 1)
-    if not data:
-        return None
-    if len(data) > MAX_EVIDENCE_BYTES:
-        raise HTTPException(413, "The evidence must be 4 MB or smaller.")
-    content_type, suffix = validate_file(data)
-    if content_type != "application/pdf":
-        data, content_type, suffix = shrink_image(data, content_type, suffix)
-    name = "".join(ch for ch in (upload.filename or "").replace("\\", "/").split("/")[-1] if ord(ch) >= 32).strip()
-    stem = name.rsplit(".", 1)[0] if "." in name else name
-    return data, content_type, suffix, (stem or "evidence")[:200] + suffix
-
-
 def _section(section: str) -> str:
     """The page asking: "maintenance" for Maintenance -> Maintenance Debit, "uniform" for Operations -> Uniform & Kit,
     "" for Operations -> Driver Debit Credit."""
@@ -86,10 +68,7 @@ def _save(db: Session, row: EeeTaxiDriverEntry, data: EntryIn, evidence, drivers
     db.flush()   # the evidence is kept under the row's id
     if evidence is None:
         return []
-    content, content_type, suffix, name = evidence
-    stale = store_proof(row, "driver-entries", content, content_type, suffix, thumb=True)
-    row.proof_name, row.proof_type = name, content_type
-    return stale
+    return evidence.store(row, "driver-entries", thumb=True)
 
 
 MAX_CASH_DAYS = 93   # three months at a time
@@ -179,7 +158,7 @@ def export_entries(data: ExportIn, section: str = "", user: User = Depends(_eee_
 def add_entry(data: str = Form(...), evidence: UploadFile | None = File(None), section: str = "",
               user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """A new debit or credit. It needs its evidence, a photo or a PDF."""
-    entry, file = _entry(data), _evidence(evidence)
+    entry, file = _entry(data), read_upload(evidence, "The evidence", "evidence")
     if file is None:
         raise HTTPException(400, "Attach the evidence: take a photo or upload a photo or PDF.")
     drivers = _drivers(db)
@@ -198,7 +177,7 @@ def change_entry(entry_id: str, data: str = Form(...), evidence: UploadFile | No
                  user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Change an entry; evidence sent with it replaces the one kept."""
     row, drivers = _row(db, entry_id), _drivers(db)
-    stale = _save(db, row, _entry(data), _evidence(evidence), drivers, user, section)
+    stale = _save(db, row, _entry(data), read_upload(evidence, "The evidence", "evidence"), drivers, user, section)
     db.commit()
     file_store.delete(stale)
     return row_response(row, drivers)

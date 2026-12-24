@@ -335,10 +335,11 @@ function chPayOpen(id) {
 }
 
 async function chPaySave() {
-  const row = _ch.paying, file = $("#chPayFile").files[0], say = text => { $("#chPayMessage").textContent = text || ""; };
+  const row = _ch.paying, picked = $("#chPayFile").files[0], say = text => { $("#chPayMessage").textContent = text || ""; };
   if (!row) return;
-  if (!file) { say("Attach the proof of payment: a PDF or a photo."); return; }
-  if (file.size > 5 * 1024 * 1024) { say("The proof of payment must be 5 MB or smaller."); return; }
+  if (!picked) { say("Attach the proof of payment: a PDF or a photo."); return; }
+  const file = await dcFit(picked);
+  if (file.size > DC_MAX_BYTES) { say("The proof of payment must be 4 MB or smaller."); return; }
   const form = new FormData();
   form.append("proof", file);
   form.append("note", $("#chPayNote2").value);

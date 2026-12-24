@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
-from app.api.eee_taxi_documents import validate_file
+from app.api.uploads import need_upload
 from app.database import get_db
 from app.models import EeeTaxiKhataEntry, User
 from app.services import eee_taxi_khata as khata
@@ -13,12 +13,11 @@ from app.services import file_store
 from app.services.auth import require_admin, require_permission
 from app.services.eee_taxi_driver_entries import drivers_by_id
 from app.services.eee_taxi_drivers import get_driver_rows
-from app.services.eee_taxi_files import proof_bytes, shrink_image, store_proof
+from app.services.eee_taxi_files import proof_bytes
 from app.utils.clock import utcnow
 
 router = APIRouter(prefix="/api/eee-taxi/khata", tags=["eee-taxi"])
 _eee_user = require_permission("eee_taxi")
-MAX_PROOF_BYTES = 5 * 1024 * 1024
 
 
 def _drivers(db: Session):
@@ -93,18 +92,8 @@ def proof_upload(entry_id: str, proof: UploadFile = File(...), user: User = Depe
     entry = _entry(db, entry_id)
     if entry.ref_type == khata.OPENING:
         raise HTTPException(400, "The opening balance has no proof.")
-    data = proof.file.read(MAX_PROOF_BYTES + 1)
-    if not data:
-        raise HTTPException(400, "Attach the bill or receipt: a PDF or a photo.")
-    if len(data) > MAX_PROOF_BYTES:
-        raise HTTPException(413, "The file must be 5 MB or smaller.")
-    content_type, suffix = validate_file(data)
-    if content_type != "application/pdf":
-        data, content_type, suffix = shrink_image(data, content_type, suffix)
-    name = "".join(ch for ch in (proof.filename or "").replace("\\", "/").split("/")[-1] if ord(ch) >= 32).strip()
-    stem = name.rsplit(".", 1)[0] if "." in name else name
-    stale = store_proof(entry, "khata", data, content_type, suffix)
-    entry.proof_name, entry.proof_type = (stem or f"khata-{entry.id[:8]}")[:200] + suffix, content_type
+    kept = need_upload(proof, "Attach the bill or receipt: a PDF or a photo.", what="The bill", fallback=f"khata-{entry.id[:8]}")
+    stale = kept.store(entry, "khata")
     entry.updated_by, entry.updated_at = user.email, utcnow()
     db.commit()
     file_store.delete(stale)

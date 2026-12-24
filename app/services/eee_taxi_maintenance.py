@@ -488,11 +488,12 @@ def own_requests(db: Session, driver: DriverRow) -> list[dict]:
     """A driver's own issues, newest first, with how each was decided."""
     rows = (db.query(Request).filter(Request.driver_id == driver.truein_id).order_by(Request.created_at.desc()).limit(100).all())
     files = files_of(db, "request", [row.id for row in rows])
+    cards = {card.id: card for card in db.query(JobCard).filter(JobCard.id.in_({row.job_card_id for row in rows if row.job_card_id}))}
     out = []
     for row in rows:
         shown = request_response(row, files.get(row.id))
         if row.job_card_id:
-            card = db.get(JobCard, row.job_card_id)
+            card = cards.get(row.job_card_id)
             shown["job"] = {"number": card.number, "status": card.status, "status_label": STATUS_LABELS.get(card.status, card.status),
                             "workshop_name": card.workshop_name, "closed_at": _iso(card.closed_at)} if card else None
         out.append(shown)

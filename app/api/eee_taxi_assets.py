@@ -6,14 +6,15 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
-from app.api.eee_taxi_driver_entries import _drivers, _evidence
+from app.api.eee_taxi_driver_entries import _drivers
+from app.api.uploads import need_upload
 from app.database import get_db
 from app.models import EeeTaxiAssetDoc, EeeTaxiAssetItem, User
 from app.services import file_store
 from app.services.auth import require_admin, require_permission
 from app.services.eee_taxi_assets import (BILL, BillIn, IssueIn, ItemIn, OpeningIn, add_bill, add_issue, page, remove_doc,
                                           save_item, seed_items, set_opening)
-from app.services.eee_taxi_files import proof_bytes, store_proof
+from app.services.eee_taxi_files import proof_bytes
 from app.services.eee_taxi_notifications import notify
 
 router = APIRouter(prefix="/api/eee-taxi/assets", tags=["eee-taxi"])
@@ -87,16 +88,12 @@ def new_bill(data: str = Form(...), bill_copy: UploadFile | None = File(None), u
              db: Session = Depends(get_db, scope="function")):
     """A purchase bill: stock in. Its photo or PDF is required."""
     form = _read(BillIn, data)
-    upload = _evidence(bill_copy)
-    if upload is None:
-        raise HTTPException(400, "Attach the bill: a photo or PDF of it.")
+    bill = need_upload(bill_copy, "Attach the bill: a photo or PDF of it.", what="The bill", fallback="bill")
     try:
         doc = add_bill(db, form, user.email)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    content, content_type, suffix, name = upload
-    store_proof(doc, "asset-bills", content, content_type, suffix)
-    doc.proof_name, doc.proof_type = name, content_type
+    bill.store(doc, "asset-bills")
     db.commit()
     return _page(db)
 

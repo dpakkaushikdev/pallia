@@ -1,8 +1,6 @@
 """Shared EEE document records; the attached files are kept in file storage."""
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
-from hashlib import sha256
-import io
 from typing import Literal
 from urllib.parse import quote
 
@@ -18,12 +16,12 @@ from app.models import EeeTaxiDocumentEntry, EeeTaxiDocumentFile, EeeTaxiDocumen
 from app.api.eee_taxi_rates import check_edit_password
 from app.services.auth import require_permission
 from app.services import file_store
-from app.services.eee_taxi_files import document_bytes, document_keys, shrink_image, store_document
+from app.api.uploads import need_upload
+from app.services.eee_taxi_files import document_bytes, document_keys, store_document
 from app.utils.clock import utcnow
 
 router = APIRouter(prefix="/api/eee-taxi/documents", tags=["eee-taxi-documents"])
 eee_user = require_permission("eee_taxi")
-MAX_FILE_BYTES = 3 * 1024 * 1024
 CATEGORIES = ["ds", "parking", "toll_mcd", "gps"]
 IMAGE_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
 
@@ -250,29 +248,6 @@ def read_entry(entry_id: str, _: User = Depends(eee_user), db: Session = Depends
     return entry_dict(entry_or_404(db, entry_id))
 
 
-def validate_file(data):
-    from PIL import Image
-    if data.startswith(b"%PDF-"):
-        from pypdf import PdfReader
-        try:
-            if not PdfReader(io.BytesIO(data)).pages:
-                raise ValueError("Empty PDF")
-        except Exception as exc:
-            raise HTTPException(400, "This PDF cannot be read.") from exc
-        return "application/pdf", ".pdf"
-    try:
-        with Image.open(io.BytesIO(data)) as image:
-            types = {"PNG": ("image/png", ".png"), "JPEG": ("image/jpeg", ".jpg"),
-                     "WEBP": ("image/webp", ".webp")}
-            result = types.get(image.format)
-            image.verify()
-            if result:
-                return result
-    except Exception:   # noqa: BLE001 - Pillow raises SyntaxError, not an OSError, on a broken PNG (23 Dec 2026): a 400, never a 500
-        pass
-    raise HTTPException(400, "Upload a PDF, PNG, JPG or WebP image.")
-
-
 @router.post("/{entry_id}/files")
 def upload_file(entry_id: str, category: str = Form(...), file: UploadFile = File(...),
                 edit_password: str = Form(""), user: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
@@ -280,20 +255,9 @@ def upload_file(entry_id: str, category: str = Form(...), file: UploadFile = Fil
     authorize_edit(db, entry, edit_password, user)
     if category not in categories(entry.client_profile):
         raise HTTPException(400, "This document category does not apply to the selected client.")
-    data = file.file.read(MAX_FILE_BYTES + 1)
-    if len(data) > MAX_FILE_BYTES:
-        raise HTTPException(413, "Each document must be 3 MB or smaller.")
-    content_type, suffix = validate_file(data)
-    # The fingerprint is of the file as uploaded, so the same file is still
-    # recognised as a duplicate after it has been shrunk.
-    digest = sha256(data).hexdigest()
-    if content_type != "application/pdf":
-        data, content_type, suffix = shrink_image(data, content_type, suffix)
-    filename = (file.filename or "screenshot").replace("\\", "/").split("/")[-1]
-    filename = "".join(ch for ch in filename if ord(ch) >= 32).strip()[:240] or "document"
-    if not filename.lower().endswith(suffix):
-        stem, _, extension = filename.rpartition(".")
-        filename = (stem if stem and extension.lower() in IMAGE_EXTENSIONS else filename) + suffix
+    # The digest is of the file as uploaded, so the same file is still recognised as a duplicate after it has been shrunk.
+    kept = need_upload(file, "The file is empty.", what="Each document", fallback="screenshot")
+    data, content_type, suffix, filename, digest = kept.data, kept.content_type, kept.suffix, kept.name, kept.digest
     if not any(f.category == category and f.sha256 == digest for f in entry.files):
         column_data, storage_key = store_document(entry.id, data, content_type, suffix)
         entry.files.append(EeeTaxiDocumentFile(category=category, filename=filename,

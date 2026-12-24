@@ -8,13 +8,13 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
-from app.api.eee_taxi_driver_entries import _evidence
+from app.api.uploads import need_upload
 from app.database import get_db
 from app.models import EeeTaxiSpareDoc, EeeTaxiSpareItem, User
 from app.services import eee_taxi_spares as spares
 from app.services import file_store
 from app.services.auth import require_admin, require_permission
-from app.services.eee_taxi_files import proof_bytes, store_proof
+from app.services.eee_taxi_files import proof_bytes
 
 router = APIRouter(prefix="/api/eee-taxi/spares", tags=["eee-taxi"])
 _eee_user = require_permission("eee_taxi")
@@ -112,17 +112,13 @@ def new_bill(data: str = Form(...), bill_copy: UploadFile | None = File(None), u
              db: Session = Depends(get_db, scope="function")):
     """A purchase bill: stock in. Its photo or PDF is required, as on the kit's bills."""
     form = _read(spares.BillIn, data)
-    upload = _evidence(bill_copy)
-    if upload is None:
-        raise HTTPException(400, "Attach the bill: a photo or PDF of it.")
+    bill = need_upload(bill_copy, "Attach the bill: a photo or PDF of it.", what="The bill", fallback="bill")
     try:
         doc = spares.add_bill(db, form, user.email)
     except ValueError as exc:
         db.rollback()
         raise HTTPException(400, str(exc)) from exc
-    content, content_type, suffix, name = upload
-    store_proof(doc, "spare-bills", content, content_type, suffix)
-    doc.proof_name, doc.proof_type = name, content_type
+    bill.store(doc, "spare-bills")
     db.commit()
     return _page(db)
 

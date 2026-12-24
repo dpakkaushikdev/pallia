@@ -395,10 +395,11 @@ function hrSubmitOpen() {
 function hrSubmitClose() { $("#hrSubmitModal").classList.add("hidden"); }
 
 async function hrSubmitSave() {
-  const sheet = _hr.sheet, file = $("#hrSubmitFile").files[0], say = text => { $("#hrSubmitMessage").textContent = text || ""; };
+  const sheet = _hr.sheet, picked = $("#hrSubmitFile").files[0], say = text => { $("#hrSubmitMessage").textContent = text || ""; };
   if (!sheet) return;
-  if (!file) { say("Attach the proof of payment: a PDF or a photo."); return; }
-  if (file.size > 5 * 1024 * 1024) { say("The proof of payment must be 5 MB or smaller."); return; }
+  if (!picked) { say("Attach the proof of payment: a PDF or a photo."); return; }
+  const file = await dcFit(picked);
+  if (file.size > DC_MAX_BYTES) { say("The proof of payment must be 4 MB or smaller."); return; }
   const form = new FormData();
   form.append("month", sheet.from.slice(0, 7));
   form.append("proof", file);

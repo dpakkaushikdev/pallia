@@ -204,8 +204,9 @@ async function edUpload(category, files) {
   edSetBusy(true);
   let saved = 0;
   try {
-    for (const file of files) {
-      if (file.size > 3 * 1024 * 1024) throw new Error(`${file.name}: each document must be 3 MB or smaller.`);
+    for (const picked of files) {
+      const file = await dcFit(picked);
+      if (file.size > DC_MAX_BYTES) throw new Error(`${file.name}: each document must be 4 MB or smaller.`);
       const data = new FormData(); data.append("edit_password",ed.password); data.append("category", category); data.append("file", file, file.name);
       edStatus(`Saving ${edNames[category]}: ${file.name}…`);
       ed.entry = await api(`${edBase}/${entryId}/files`, {method: "POST", body: data});

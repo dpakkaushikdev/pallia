@@ -7,13 +7,13 @@ from loguru import logger
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.eee_taxi_driver_entries import _evidence
+from app.api.uploads import need_upload
 from app.database import get_db
 from app.models import EeeTaxiDriverDoc, EeeTaxiDriverFile, User
 from app.services import file_store
 from app.services.auth import require_permission
 from app.services.eee_taxi_drivers import get_driver_rows
-from app.services.eee_taxi_files import THUMB_TYPE, proof_bytes, proof_keys, proof_thumb, store_proof
+from app.services.eee_taxi_files import THUMB_TYPE, proof_bytes, proof_keys, proof_thumb
 from app.services.eee_taxi_hiring import (DOC_KEYS, DOC_NAMES, MAX_ADDITIONAL, SEVERAL, DetailsIn, details_of, doc_response,
                                           missing, overview, save_details)
 from app.services.eee_taxi_mis import id_key
@@ -40,13 +40,6 @@ def _doc(db: Session, doc_id: str) -> EeeTaxiDriverDoc:
     if doc is None:
         raise HTTPException(404, "That document is no longer kept.")
     return doc
-
-
-def _upload(upload: UploadFile) -> tuple[bytes, str, str, str]:
-    found = _evidence(upload)
-    if found is None:
-        raise HTTPException(400, "Choose a photo or a PDF.")
-    return found
 
 
 def _file(db: Session, driver) -> dict:
@@ -92,7 +85,7 @@ def add_doc(driver: str = Form(...), kind: str = Form(...), file: UploadFile = F
         raise HTTPException(409, f"{DOC_NAMES[kind]} is already on this driver's file. Use Change to put another in its place.")
     if there >= MAX_ADDITIONAL:
         raise HTTPException(400, f"A file holds at most {MAX_ADDITIONAL} additional documents.")
-    content, content_type, suffix, name = _upload(file)
+    kept = need_upload(file, "Choose a photo or a PDF.", what="The document")
     doc = EeeTaxiDriverDoc(driver_key=key, kind=kind, created_by=user.email[:120])
     db.add(doc)
     try:
@@ -100,8 +93,7 @@ def add_doc(driver: str = Form(...), kind: str = Form(...), file: UploadFile = F
     except IntegrityError as exc:   # two people added the same document at the same moment
         db.rollback()
         raise HTTPException(409, f"{DOC_NAMES[kind]} was just added to this driver's file. Open the file again.") from exc
-    store_proof(doc, FOLDER, content, content_type, suffix, thumb=True)
-    doc.proof_name, doc.proof_type = name, content_type
+    kept.store(doc, FOLDER, thumb=True)
     db.commit()
     logger.info("Driver hiring: {} added to {} by {}", kind, key, user.email)
     return _file(db, found)
@@ -111,15 +103,14 @@ def add_doc(driver: str = Form(...), kind: str = Form(...), file: UploadFile = F
 def change_doc(doc_id: str, file: UploadFile = File(...), user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     """Puts another photo or PDF in a document's place."""
     old = _doc(db, doc_id)
-    content, content_type, suffix, name = _upload(file)
+    kept = need_upload(file, "Choose a photo or a PDF.", what="The document")
     doc = EeeTaxiDriverDoc(driver_key=old.driver_key, kind=old.kind, created_by=user.email[:120])
     stale = proof_keys(old)
     db.delete(old)
     db.flush()    # the old one goes first: a file holds one document a kind
     db.add(doc)   # a new id, so a small picture kept of the old one is never shown for the new
     db.flush()
-    store_proof(doc, FOLDER, content, content_type, suffix, thumb=True)
-    doc.proof_name, doc.proof_type = name, content_type
+    kept.store(doc, FOLDER, thumb=True)
     db.commit()
     file_store.delete(stale)
     logger.info("Driver hiring: {} of {} changed by {}", doc.kind, doc.driver_key, user.email)

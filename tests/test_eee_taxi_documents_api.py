@@ -154,7 +154,7 @@ def test_bad_or_oversize_files_are_rejected(client, admin):
     entry = create(client, admin)
     assert upload(client, admin, entry, data=b"<html>not an image</html>").status_code == 400
     assert upload(client, admin, entry, data=b"%PDF-broken").status_code == 400
-    assert upload(client, admin, entry, data=b"x" * (3 * 1024 * 1024 + 1)).status_code == 413
+    assert upload(client, admin, entry, data=b"x" * (4 * 1024 * 1024 + 1)).status_code == 413
     assert upload(client, admin, entry, category="unknown").status_code == 400
 
 

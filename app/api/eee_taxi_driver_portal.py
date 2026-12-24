@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import EeeTaxiCashFile, EeeTaxiDriverDoc, EeeTaxiDriverEntry, User
 from app.api.eee_taxi_maintenance import keep_photos, plates
-from app.api.eee_taxi_documents import validate_file
+from app.api.uploads import need_upload
 from app.services import eee_taxi_app_attendance as att
 from app.services import eee_taxi_driver_locations as locations
 from app.services import eee_taxi_driver_portal as portal
@@ -20,7 +20,7 @@ from app.services import eee_taxi_maintenance as maint
 from app.services import eee_taxi_notifications as notes
 from app.services import eee_taxi_payslip as payslip
 from app.services.auth import get_current_active_user
-from app.services.eee_taxi_files import THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_thumb, shrink_image, store_proof
+from app.services.eee_taxi_files import THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_thumb
 from app.services.eee_taxi_mis import id_key
 from app.services.file_store import FileStoreError
 
@@ -66,7 +66,6 @@ def location(body: LocationIn, driver=Depends(_me), db: Session = Depends(get_db
 
 
 # ---- attendance in this app: punch in and out on his own phone (the user, 20 Dec 2026) ----
-MAX_SELFIE_BYTES = 4 * 1024 * 1024
 
 
 def _device_at(text: str) -> datetime | None:
@@ -87,29 +86,21 @@ def punch_today(driver=Depends(_me), db: Session = Depends(get_db, scope="functi
 
 
 @router.post("/punch")
-async def punch(kind: str = Form(...), lat: float | None = Form(default=None), lng: float | None = Form(default=None),
+def punch(kind: str = Form(...), lat: float | None = Form(default=None), lng: float | None = Form(default=None),
                 accuracy_m: float | None = Form(default=None), device_at: str = Form(default=""),
                 selfie: UploadFile | None = File(default=None), driver=Depends(_me), db: Session = Depends(get_db, scope="function")):
     """An In or an Out with where the phone is and a selfie for HR to look at (no face matching, the user's
     choice). Outside every branch location it is kept and marked, not refused. Nothing of it reaches the
     salary while Truein is the record: HR sees it beside Truein's on the Attendance page."""
-    data = await selfie.read() if selfie is not None else b""
-    if not data:
-        raise HTTPException(422, "Take the selfie: it goes with the punch.")
-    if len(data) > MAX_SELFIE_BYTES:
-        raise HTTPException(413, "The selfie is over 4 MB.")
-    content_type, suffix = validate_file(data)
-    if not content_type.startswith("image/"):
-        raise HTTPException(422, "The selfie is a photo.")
-    data, content_type, suffix = shrink_image(data, content_type, suffix)
+    kept = need_upload(selfie, "Take the selfie: it goes with the punch.", status=422, what="The selfie", picture=True)
     try:
         row = att.punch(db, driver, kind.strip().lower(), lat, lng, accuracy_m, _device_at(device_at))
     except ValueError as exc:
         db.rollback()
         raise HTTPException(422, str(exc)) from exc
-    row.proof_name, row.proof_type = f"{row.kind}-{row.day.isoformat()}{suffix}", content_type
     try:
-        store_proof(row, "punches", data, content_type, suffix, thumb=True)
+        kept.store(row, "punches", thumb=True)
+        row.proof_name = f"{row.kind}-{row.day.isoformat()}{kept.suffix}"
     except FileStoreError as exc:
         db.rollback()
         raise HTTPException(502, f"The selfie could not be kept: {exc}") from exc
@@ -236,7 +227,7 @@ def issues(driver=Depends(_me), db: Session = Depends(get_db, scope="function"))
 
 
 @router.post("/issues", status_code=201)
-async def file_issue(data: str = Form(...), photos: list[UploadFile] = File(default=[]), driver=Depends(_me),
+def file_issue(data: str = Form(...), photos: list[UploadFile] = File(default=[]), driver=Depends(_me),
                      user: User = Depends(get_current_active_user), db: Session = Depends(get_db, scope="function")):
     """The driver reports a problem with a cab, with photos; the maintenance manager is told and decides."""
     try:
@@ -245,7 +236,7 @@ async def file_issue(data: str = Form(...), photos: list[UploadFile] = File(defa
         raise HTTPException(422, "The form could not be read: " + str(exc).splitlines()[0]) from exc
     try:
         row = maint.file_request(db, body, plates(db), {}, user, driver=driver)
-        kept = await keep_photos(db, "request", row.id, None, photos)
+        kept = keep_photos(db, "request", row.id, None, photos)
         told = maint.announce(db, row)
     except ValueError as exc:
         db.rollback()

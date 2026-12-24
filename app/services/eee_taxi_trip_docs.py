@@ -16,7 +16,7 @@ from sqlalchemy import select
 
 from app.models import EeeTaxiDocumentAudit, EeeTaxiDocumentEntry, EeeTaxiDocumentFile
 from app.services import eee_taxi_trip_map as trip_map
-from app.services.eee_taxi_files import store_document
+from app.services.eee_taxi_files import shrink_image, store_document
 from app.utils.clock import utcnow
 from app.utils.logging_config import logger
 
@@ -207,6 +207,12 @@ def replace_file(db, entry, category: str, data: bytes, filename: str, content_t
     return put_file(db, entry, category, data, filename, content_type, who)
 
 
+def _file_map(db, entry, trip, picture: bytes, who: str) -> None:
+    """The map as it is filed: drawn as a PNG, kept as whatever is smaller (a quarter of it, as a JPEG)."""
+    data, content_type, suffix = shrink_image(picture, "image/png", ".png")
+    replace_file(db, entry, "gps", data, map_name(entry.route_no, trip.date).removesuffix(".png") + suffix, content_type, who)
+
+
 def has(entry, category: str) -> bool:
     return any(f.category == category for f in entry.files)
 
@@ -328,7 +334,7 @@ def keep_map(db, trip, data: bytes, who: str) -> dict:
     """File a previewed map as the trip's GPS document, in place of any map there before."""
     profile = _map_wanted_or_raise(trip)
     entry = entry_for(db, profile, trip.route_no, who, trip_day(trip))
-    replace_file(db, entry, "gps", data, map_name(entry.route_no, trip.date), "image/png", who)
+    _file_map(db, entry, trip, data, who)
     db.commit()
     return {"kept": True, "route_no": entry.route_no, "size": len(data)}
 
@@ -348,7 +354,7 @@ def draw_map(db, trip, who: str, force: bool = False) -> dict:
         return {"drawn": False, "already": True, "route_no": entry.route_no}
     db.commit()   # the entry stands; no pooled backend is held through the tracker and tile calls (24 Dec 2026)
     drawn, points = picture(trip, cab, entry.route_no)
-    replace_file(db, entry, "gps", drawn, map_name(entry.route_no, trip.date), "image/png", who)
+    _file_map(db, entry, trip, drawn, who)
     db.commit()
     return {"drawn": True, "already": False, "route_no": entry.route_no, "points": points, "size": len(drawn)}
 

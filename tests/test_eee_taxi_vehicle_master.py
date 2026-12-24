@@ -164,7 +164,7 @@ def test_the_loader_takes_appsheets_fields_and_papers_without_touching_make_or_a
         again = loader.load_files(db, theirs, loader.file_index(str(tmp_path)), write=True, plates={ONE, TWO})
         assert (again["loaded"], again["already"], again["not_in_folder"]) == (0, 1, 1)
         doc = db.query(EeeTaxiVehicleDoc).one()
-        assert (doc.vehicle_no, doc.kind, doc.created_by, doc.proof_type) == (ONE, "insurance", "load_vehicle_master", "image/jpeg")
+        assert (doc.vehicle_no, doc.kind, doc.created_by, doc.proof_type.split("/")[0]) == (ONE, "insurance", "load_vehicle_master", "image")
     user = _user(client, "office@vm.test.com", {"masters.vehicles": "s"})
     listed = client.get(f"{API}/{ONE}/docs", headers=user).json()
     assert listed["docs"][0]["appsheet"] is True and "RC" in listed["missing"]

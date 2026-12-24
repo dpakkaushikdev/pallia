@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
-from app.api.eee_taxi_documents import validate_file
+from app.api.uploads import need_upload
 from app.models import EeeTaxiSalaryMonth, User
 from app.services import truein
 from app.services.auth import require_admin, require_permission
@@ -26,7 +26,7 @@ from app.services.eee_taxi_challans import challans_by_driver, debits_by_driver
 from app.services import eee_taxi_cash_pending as cash_pending
 from app.services.eee_taxi_notifications import month_text, notify
 from app.services.eee_taxi_driver_entries import entries_by_driver
-from app.services.eee_taxi_files import proof_bytes, shrink_image, store_proof
+from app.services.eee_taxi_files import proof_bytes
 from app.services import eee_taxi_salary_months as salary_months
 from app.services.eee_taxi_driver_sync import sync_drivers
 from app.services.eee_taxi_drivers import get_driver_rows
@@ -80,7 +80,6 @@ def _challans(db: Session, start: date, end: date) -> dict[str, list[dict]] | No
         return None
 
 
-MAX_PROOF_BYTES = 5 * 1024 * 1024
 
 
 def _debits(db: Session, month: str) -> dict[str, list[dict]]:
@@ -166,22 +165,12 @@ def submit_salary(month: str = Form(...), proof: UploadFile = File(...), user: U
         raise HTTPException(400, "A month can be submitted only once it is over.")
     if salary_months.submitted(db, month):
         raise HTTPException(409, "This month's salary is already submitted.")
-    data = proof.file.read(MAX_PROOF_BYTES + 1)
-    if not data:
-        raise HTTPException(400, "Attach the proof of payment: a PDF or a photo.")
-    if len(data) > MAX_PROOF_BYTES:
-        raise HTTPException(413, "The proof of payment must be 5 MB or smaller.")
-    content_type, suffix = validate_file(data)
-    if content_type != "application/pdf":
-        data, content_type, suffix = shrink_image(data, content_type, suffix)
+    kept = need_upload(proof, "Attach the proof of payment: a PDF or a photo.", what="The proof of payment", fallback=f"salary-payment-{month}")
     sheet = _sheet(db, first.isoformat(), last.isoformat())
     if sheet.get("submission") or not sheet.get("full_month"):
         raise HTTPException(409, "This month's salary cannot be submitted now. Get the data again.")
-    name = "".join(ch for ch in (proof.filename or "").replace("\\", "/").split("/")[-1] if ord(ch) >= 32).strip()
-    stem = name.rsplit(".", 1)[0] if "." in name else name
-    record = EeeTaxiSalaryMonth(id=uuid.uuid4().hex, month=month, submitted_by=user.email, submitted_at=utcnow(),
-                                proof_name=(stem or f"salary-payment-{month}")[:200] + suffix, proof_type=content_type)
-    store_proof(record, "salary", data, content_type, suffix)
+    record = EeeTaxiSalaryMonth(id=uuid.uuid4().hex, month=month, submitted_by=user.email, submitted_at=utcnow())
+    kept.store(record, "salary")
     debited, settled, to_recover = salary_months.submit(db, record, sheet)
     # Each paid driver's own login is told his slip is ready (app/services/eee_taxi_notifications.py).
     for row in sheet["rows"]:

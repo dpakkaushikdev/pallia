@@ -1450,7 +1450,6 @@ function misContext(t) {
 const MIS_DOC_LABELS = { ds: "DS", parking: "Parking", toll_mcd: "Toll / MCD", gps: "GPS map",
                          email_screenshot: "Email screenshot" };
 const MIS_DOC_ACCEPT = ".pdf,image/png,image/jpeg,image/webp";
-const MIS_DOC_MAX_BYTES = 3 * 1024 * 1024;
 const MIS_DOC_API = id => `/api/eee-taxi/mis/${encodeURIComponent(id)}/documents`;
 
 // The times the map and the tracker's km are asked for, as they stand on the form (the close form has no date or
@@ -1574,12 +1573,13 @@ function misDocsRows(form, state) {
 }
 
 // Files picked for a category, kept until the trip saves. A file the server would refuse is refused here.
-function misDocsPick(form, state, key, files) {
+async function misDocsPick(form, state, key, files) {
   const picked = form._docPick || (form._docPick = {});
   const list = picked[key] || (picked[key] = []);
   let added = 0;
-  for (const file of files) {
-    if (file.size > MIS_DOC_MAX_BYTES) { misDocSay(form, `${file.name} is over 3 MB.`); continue; }
+  for (const chosen of files) {
+    const file = await dcFit(chosen);
+    if (file.size > DC_MAX_BYTES) { misDocSay(form, `${file.name} is over 4 MB.`); continue; }
     if (!/^(image\/(png|jpeg|webp)|application\/pdf)$/.test(file.type) && !/\.(pdf|png|jpe?g|webp)$/i.test(file.name)) {
       misDocSay(form, `${file.name}: attach a PDF, PNG, JPG or WebP.`);
       continue;

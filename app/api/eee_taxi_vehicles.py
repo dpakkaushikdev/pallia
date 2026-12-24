@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.eee_taxi_documents import validate_file
+from app.api.uploads import need_upload
 from app.database import get_db
 from app.models import EeeTaxiVehicleDoc, EeeTaxiVehicleMaster, EeeTaxiVehicleState, User
 from app.services import eee_taxi_fleet as fleet
@@ -20,7 +20,7 @@ from app.services import eee_taxi_vehicle_overview as overview_of
 from app.services import eee_user_groups, file_store
 from app.services.auth import require_permission
 from app.services.eee_taxi_cost_centres import normalize_vehicle_no
-from app.services.eee_taxi_files import FileStoreError, proof_bytes, shrink_image, store_proof
+from app.services.eee_taxi_files import FileStoreError, proof_bytes
 from app.services.eee_taxi_master_excel import VEHICLE_COLUMNS, XLSX_MEDIA_TYPE, build_master_workbook, download_name
 from app.services.eee_taxi_rates import get_edit_password_hash
 from app.services.eee_taxi_vehicles import (MAX_DISPATCHERS, VehicleRows, get_dispatchers, get_vehicle_rows,
@@ -28,7 +28,6 @@ from app.services.eee_taxi_vehicles import (MAX_DISPATCHERS, VehicleRows, get_di
 
 router = APIRouter(prefix="/api/eee-taxi/vehicles", tags=["eee-taxi"])
 _eee_user = require_permission("eee_taxi")
-MAX_DOC_BYTES = 4 * 1024 * 1024
 PRIVATE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 
 
@@ -83,19 +82,6 @@ def _doc(db: Session, plate: str, doc_id: str) -> EeeTaxiVehicleDoc:
     if doc is None or doc.vehicle_no != plate:
         raise HTTPException(404, "No such document on this cab.")
     return doc
-
-
-async def _upload(file: UploadFile) -> tuple[bytes, str, str, str]:
-    data = await file.read()
-    if not data:
-        raise HTTPException(400, "The file is empty.")
-    if len(data) > MAX_DOC_BYTES:
-        raise HTTPException(413, "The file is over 4 MB.")
-    content_type, suffix = validate_file(data)
-    if content_type.startswith("image/"):
-        data, content_type, suffix = shrink_image(data, content_type, suffix)
-    name = (file.filename or f"document{suffix}")[:240]
-    return data, content_type, suffix, name
 
 
 @router.get("")
@@ -161,11 +147,11 @@ def read_docs(plate: str, _: User = Depends(_eee_user), db: Session = Depends(ge
 
 
 @router.post("/{plate}/docs", status_code=201)
-async def add_doc(plate: str, kind: str = Form(...), file: UploadFile = File(...),
+def add_doc(plate: str, kind: str = Form(...), file: UploadFile = File(...),
                   user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Adds a paper to a cab. One a kind: a kind already there is replaced with PUT, not added again."""
     plate = _plate(db, plate)
-    content, content_type, suffix, name = await _upload(file)
+    kept = need_upload(file, "The file is empty.")
     try:
         doc = docs.add(db, plate, kind, user.email)
     except ValueError as exc:
@@ -174,23 +160,21 @@ async def add_doc(plate: str, kind: str = Form(...), file: UploadFile = File(...
     except IntegrityError as exc:   # two people added the same paper at the same moment
         db.rollback()
         raise HTTPException(409, f"{docs.DOC_NAMES.get(kind, kind)} was just added to {plate}. Open the cab again.") from exc
-    store_proof(doc, docs.FOLDER, content, content_type, suffix)
-    doc.proof_name, doc.proof_type = name, content_type
+    kept.store(doc, docs.FOLDER)
     db.commit()
     logger.info("Vehicle master: {} added to {} by {}", kind, plate, user.email)
     return docs.file_of(db, plate)
 
 
 @router.put("/{plate}/docs/{doc_id}")
-async def change_doc(plate: str, doc_id: str, file: UploadFile = File(...),
+def change_doc(plate: str, doc_id: str, file: UploadFile = File(...),
                      user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Puts another photo or PDF in a paper's place."""
     plate = _plate(db, plate)
     old = _doc(db, plate, doc_id)
-    content, content_type, suffix, name = await _upload(file)
+    kept = need_upload(file, "The file is empty.")
     doc, stale = docs.replace(db, old, user.email)
-    store_proof(doc, docs.FOLDER, content, content_type, suffix)
-    doc.proof_name, doc.proof_type = name, content_type
+    kept.store(doc, docs.FOLDER)
     db.commit()
     file_store.delete(stale)
     logger.info("Vehicle master: {} of {} replaced by {}", doc.kind, plate, user.email)

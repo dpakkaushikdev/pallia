@@ -20,7 +20,7 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 
-from app.api.eee_taxi_documents import validate_file
+from app.api.uploads import validate_file
 from app.database import SessionLocal, engine, init_db
 from app.models import EeeTaxiVehicleDoc as Doc
 from app.services import file_store

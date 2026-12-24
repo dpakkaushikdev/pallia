@@ -314,7 +314,7 @@ async function dhPicked(input) {
   _dh.busy = true; dhFormSay("Sending the document…");
   try {
     const small = await dcShrink(picked);
-    if (small.size > 4 * 1024 * 1024) throw new Error("The document must be 4 MB or smaller.");
+    if (small.size > DC_MAX_BYTES) throw new Error("The document must be 4 MB or smaller.");
     const form = new FormData();
     form.append("file", small, small.name);
     if (target.docId) {

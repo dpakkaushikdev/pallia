@@ -401,10 +401,25 @@ home parses the driver master three times a request; 46 services with no test fi
   `tests/test_observability.py`. **In a test, make the tables with `init_db()`, never `create_all`** on the shared engine:
   the next revision then finds its column already there.
 
+- [x] **Q-8 Uploads and the master cache** — **every photo and PDF comes in through `app/api/uploads.py`**: `read_upload` /
+  `need_upload` size it, open it to see what it is, shrink it and name it; `Kept.store(row, folder, thumb)` keeps it and
+  gives back the storage keys to delete after the commit. A new upload endpoint uses these and is a plain `def`, **never
+  `async def`**: eight were, and one photo being shrunk held up every other request of the instance
+  (`test_an_endpoint_that_takes_a_photo_never_runs_on_the_event_loop`). **One limit, 4 MB** (the user, 24 Dec 2026;
+  `MAX_UPLOAD_MB`), where it had been 3, 4 and 5; Vercel refuses over about 4.5, so 5 never worked. The pages that send a
+  file as picked (the challan and salary proofs, Documents, the trip's documents) shrink one over the limit first
+  (`dcFit`). **Smaller pictures** (the user: "if you feel you can further compress this"), measured on stored files: a PNG is
+  tried as a JPEG and as a PNG of 256 colours and the smaller is kept -- a GPS map 1,025 KB to 210, an e-mail screenshot
+  65 to 25 with its letters sharp; under 20 KB is left alone; the map the app draws is kept the same way. **In the invoice**
+  a JPEG goes in as it is (it was saved again at 92), a 256-colour screenshot without loss (132 KB to 36), and
+  `rl_config.useA85 = 0` takes a quarter off every picture. **The masters are parsed once a request**
+  (`masters_cache.parsed_once`, copies to every caller, parsed again after a save); a driver's own issues read their job
+  cards in one query. Tests: `tests/test_uploads.py`. **Not done, offered to the user:** about 440 MB of October and
+  November pictures were stored before anything was shrunk (19 Nov) and would come to roughly 100; it rewrites invoice
+  evidence that no backup holds, so only on his word.
+
 **Left, in order**
 
-- [ ] **Q-8 Uploads and the master cache** — one upload dependency and one size cap for the 16 routers; the master
-  parsed once a request (the driver home reads it three times); the job-card N+1 batched.
 - [ ] **Q-9 Rate-card registry** — one base for the six rate modules, one fare dispatcher (Capgemini's leaves the
   router, MongoDB's leaves the uploader), generic rate endpoints; a new client becomes data. Guarded by Q-1.
 - [ ] **Q-10 MIS header** — 6 toolbars to 2, Overview and Trips tabs, uploads and layout under the Manage menu.
@@ -423,7 +438,7 @@ home parses the driver master three times a request; 46 services with no test fi
 
 **Not doing, told to the user:** typing the responses of 270 endpoints (the one refactor that can silently break a
 page), a framework or build step, anything about business coverage. **His to decide, to be asked at the step:**
-whether the three upload caps become one value (Q-8), Delete against Remove (Q-17), whether the MIS keeps two Get
+Delete against Remove (Q-17), whether the MIS keeps two Get
 data buttons or one (Q-10).
 
 ## UI-1 to UI-12: the UI upgrade of 19 Dec 2026, the running checklist

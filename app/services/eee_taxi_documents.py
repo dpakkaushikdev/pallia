@@ -54,16 +54,24 @@ def missing_documents(row, client_profile, present):
 def _image_pdf(image_data, page_size):
     """Turn a screenshot into one full-size invoice-paper PDF page."""
     from PIL import Image, ImageOps
+    from reportlab import rl_config
     from reportlab.lib.utils import ImageReader
     from reportlab.pdfgen import canvas
 
+    rl_config.useA85 = 0   # a picture's bytes as they are: written as text, reportlab's default, each is a quarter bigger
     with Image.open(io.BytesIO(image_data)) as source:
-        image = ImageOps.exif_transpose(source).convert("RGBA")
-        white = Image.new("RGBA", image.size, "white")
-        white.alpha_composite(image)
-        flattened = io.BytesIO()
-        white.convert("RGB").save(flattened, format="JPEG", quality=92)
-    flattened.seek(0)
+        if source.format == "JPEG" and source.mode in ("RGB", "L") and source.getexif().get(0x0112, 1) == 1:
+            flattened = io.BytesIO(image_data)   # as it is: saving a JPEG again only makes it bigger and softer (Q-8)
+        elif source.mode == "P" and "transparency" not in source.info:
+            flattened = source.convert("RGB")    # a screenshot of 256 colours: packed without loss, a third of its JPEG
+        else:
+            image = ImageOps.exif_transpose(source).convert("RGBA")
+            white = Image.new("RGBA", image.size, "white")
+            white.alpha_composite(image)
+            flattened = io.BytesIO()
+            white.convert("RGB").save(flattened, format="JPEG", quality=88, optimize=True)
+    if isinstance(flattened, io.BytesIO):
+        flattened.seek(0)
     output = io.BytesIO()
     page = canvas.Canvas(output, pagesize=page_size, pageCompression=1)
     page.drawImage(ImageReader(flattened), 0, 0, width=page_size[0], height=page_size[1],

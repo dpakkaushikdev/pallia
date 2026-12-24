@@ -9,17 +9,16 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.orm import Session
 
-from app.api.eee_taxi_documents import validate_file
+from app.api.uploads import read_upload
 from app.database import get_db
 from app.models import EeeTaxiBranchExpense, User
 from app.services import eee_taxi_expenses as expenses
 from app.services import file_store
 from app.services.auth import require_admin, require_permission
-from app.services.eee_taxi_files import proof_bytes, shrink_image, store_proof
+from app.services.eee_taxi_files import proof_bytes
 
 router = APIRouter(prefix="/api/eee-taxi/expenses", tags=["eee-taxi"])
 _eee_user = require_permission("eee_taxi")
-MAX_BILL_BYTES = 4 * 1024 * 1024
 
 
 class TypesIn(BaseModel):
@@ -41,20 +40,12 @@ def _parse(data: str) -> expenses.ExpenseIn:
         raise HTTPException(422, "The expense could not be read: " + str(exc).splitlines()[0]) from exc
 
 
-async def _bill(expense: EeeTaxiBranchExpense, bill: UploadFile | None) -> list[str]:
+def _bill(expense: EeeTaxiBranchExpense, bill: UploadFile | None) -> list[str]:
     """Keeps the bill (a photo or PDF) on the expense; returns the storage keys it replaced."""
-    if bill is None:
+    kept = read_upload(bill, "The bill", "bill")
+    if kept is None:
         return []
-    data = await bill.read()
-    if not data:
-        return []
-    if len(data) > MAX_BILL_BYTES:
-        raise HTTPException(413, "The bill is over 4 MB.")
-    content_type, suffix = validate_file(data)
-    if content_type.startswith("image/"):
-        data, content_type, suffix = shrink_image(data, content_type, suffix)
-    stale = store_proof(expense, "expenses", data, content_type, suffix)
-    expense.proof_name, expense.proof_type = (bill.filename or f"bill{suffix}")[:240], content_type
+    stale = kept.store(expense, "expenses")
     expense.appsheet_bill = False
     return stale
 
@@ -85,11 +76,11 @@ def set_types(body: TypesIn, user: User = Depends(require_admin), db: Session = 
 
 
 @router.post("", status_code=201)
-async def add(data: str = Form(...), bill: UploadFile | None = File(None), user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+def add(data: str = Form(...), bill: UploadFile | None = File(None), user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     body = _parse(data)
     try:
         expense = expenses.add(db, body, user.email)
-        await _bill(expense, bill)
+        _bill(expense, bill)
         told = expenses.announce(db, expense)
     except ValueError as exc:
         db.rollback()
@@ -99,13 +90,13 @@ async def add(data: str = Form(...), bill: UploadFile | None = File(None), user:
 
 
 @router.put("/{expense_id}")
-async def update(expense_id: str, data: str = Form(...), bill: UploadFile | None = File(None),
+def update(expense_id: str, data: str = Form(...), bill: UploadFile | None = File(None),
                  user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     expense = _expense(db, expense_id)
     body = _parse(data)
     try:
         expenses.update(db, expense, body, user.email)
-        stale = await _bill(expense, bill)
+        stale = _bill(expense, bill)
     except ValueError as exc:
         db.rollback()
         raise HTTPException(400, str(exc)) from exc

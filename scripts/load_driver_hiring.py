@@ -26,7 +26,7 @@ from app.models import EeeTaxiDriverDoc as Doc
 from app.models import EeeTaxiDriverFile as HiringFile
 from app.services import file_store
 from app.services.eee_taxi_drivers import get_driver_rows
-from app.api.eee_taxi_documents import validate_file
+from app.api.uploads import validate_file
 from app.services.eee_taxi_files import shrink_image, store_proof
 from app.services.eee_taxi_hiring import DATE_KEYS, DETAILS, DOCS, SEVERAL, DetailsIn, save_details
 from app.services.eee_taxi_mis import id_key

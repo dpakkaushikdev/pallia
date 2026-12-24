@@ -11,14 +11,14 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.orm import Session
 
-from app.api.eee_taxi_documents import validate_file
+from app.api.uploads import need_upload, read_upload
 from app.database import get_db
 from app.models import User
 from app.services import eee_taxi_maintenance as maint
 from app.services import file_store
 from app.services.auth import require_permission
 from app.services.eee_taxi_drivers import get_driver_rows
-from app.services.eee_taxi_files import THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_keys, proof_thumb, shrink_image, store_proof
+from app.services.eee_taxi_files import THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_keys, proof_thumb
 from app.services.eee_taxi_hiring import photo_ids
 from app.services.eee_taxi_mis import id_key
 from app.services.eee_taxi_vehicles import get_vehicle_rows
@@ -26,7 +26,6 @@ from app.services.file_store import FileStoreError
 
 router = APIRouter(prefix="/api/eee-taxi/maint", tags=["eee-taxi"])
 _eee_user = require_permission("eee_taxi")
-MAX_FILE_BYTES = 4 * 1024 * 1024
 MAX_PHOTOS = 6
 NO_STORE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 
@@ -87,19 +86,7 @@ def _parse(model, data: str):
         raise HTTPException(422, "The form could not be read: " + str(exc).splitlines()[0]) from exc
 
 
-async def _photo_bytes(file: UploadFile) -> tuple[bytes, str, str]:
-    data = await file.read()
-    if not data:
-        raise HTTPException(400, "The photo is empty.")
-    if len(data) > MAX_FILE_BYTES:
-        raise HTTPException(413, "A photo is at most 4 MB.")
-    content_type, suffix = validate_file(data)
-    if not content_type.startswith("image/"):
-        raise HTTPException(400, "A photo of the cab is a picture, not a PDF.")
-    return shrink_image(data, content_type, suffix)
-
-
-async def keep_photos(db: Session, kind: str, ref_id: str, job_card_id: str | None, photos: list[UploadFile]) -> list[maint.File]:
+def keep_photos(db: Session, kind: str, ref_id: str, job_card_id: str | None, photos: list[UploadFile]) -> list[maint.File]:
     """Keeps up to MAX_PHOTOS pictures on an issue or a card, each shrunk with a small picture beside it."""
     if len(photos) > MAX_PHOTOS:
         raise HTTPException(400, f"Up to {MAX_PHOTOS} photos at a time.")
@@ -107,13 +94,12 @@ async def keep_photos(db: Session, kind: str, ref_id: str, job_card_id: str | No
     for photo in photos:
         if not photo or not photo.filename:
             continue
-        data, content_type, suffix = await _photo_bytes(photo)
-        row = maint.File(ref_kind=kind, ref_id=ref_id, job_card_id=job_card_id, proof_name=(photo.filename or f"photo{suffix}")[:240],
-                         proof_type=content_type)
+        kept_photo = need_upload(photo, "The photo is empty.", what="A photo of the cab", fallback="photo", picture=True)
+        row = maint.File(ref_kind=kind, ref_id=ref_id, job_card_id=job_card_id)
         db.add(row)
         db.flush()
         try:
-            store_proof(row, "maint", data, content_type, suffix, thumb=True)
+            kept_photo.store(row, "maint", thumb=True)
         except FileStoreError as exc:
             raise HTTPException(502, f"The photo could not be kept: {exc}") from exc
         kept.append(row)
@@ -159,12 +145,12 @@ def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="f
 # ---- issues ----
 
 @router.post("/requests", status_code=201)
-async def file_request(data: str = Form(...), photos: list[UploadFile] = File(default=[]), user: User = Depends(_eee_user),
+def file_request(data: str = Form(...), photos: list[UploadFile] = File(default=[]), user: User = Depends(_eee_user),
                        db: Session = Depends(get_db, scope="function")):
     body = _parse(maint.RequestIn, data)
     try:
         row = maint.file_request(db, body, plates(db), drivers(db), user)
-        kept = await keep_photos(db, "request", row.id, None, photos)
+        kept = keep_photos(db, "request", row.id, None, photos)
         told = maint.announce(db, row)
     except ValueError as exc:
         db.rollback()
@@ -269,7 +255,7 @@ def put_lines(job_id: str, body: LinesIn, user: User = Depends(_eee_user), db: S
 
 
 @router.put("/jobs/{job_id}/bill")
-async def set_bill(job_id: str, data: str = Form(...), bill_copy: UploadFile | None = File(None), user: User = Depends(_eee_user),
+def set_bill(job_id: str, data: str = Form(...), bill_copy: UploadFile | None = File(None), user: User = Depends(_eee_user),
                    db: Session = Depends(get_db, scope="function")):
     """The vendor's bill on the card, with its copy (a photo or PDF) when one is given."""
     card = _job(db, job_id)
@@ -277,16 +263,9 @@ async def set_bill(job_id: str, data: str = Form(...), bill_copy: UploadFile | N
     stale: list[str] = []
     try:
         maint.set_bill(db, card, body, user)
-        if bill_copy is not None and bill_copy.filename:
-            raw = await bill_copy.read()
-            if len(raw) > MAX_FILE_BYTES:
-                raise HTTPException(413, "The bill copy is over 4 MB.")
-            if raw:
-                content_type, suffix = validate_file(raw)
-                if content_type.startswith("image/"):
-                    raw, content_type, suffix = shrink_image(raw, content_type, suffix)
-                stale = store_proof(card, "jobs", raw, content_type, suffix)
-                card.proof_name, card.proof_type = (bill_copy.filename or f"bill{suffix}")[:240], content_type
+        kept = read_upload(bill_copy, "The bill copy", "bill")
+        if kept is not None:
+            stale = kept.store(card, "jobs")
     except ValueError as exc:
         db.rollback()
         raise HTTPException(400, str(exc)) from exc
@@ -310,9 +289,9 @@ def bill_copy(job_id: str, inline: bool = False, _: User = Depends(_eee_user), d
 
 
 @router.post("/jobs/{job_id}/photos", status_code=201)
-async def add_job_photos(job_id: str, photos: list[UploadFile] = File(...), _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+def add_job_photos(job_id: str, photos: list[UploadFile] = File(...), _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     card = _job(db, job_id)
-    await keep_photos(db, "job", card.id, card.id, photos)
+    keep_photos(db, "job", card.id, card.id, photos)
     db.commit()
     return _one(db, card)
 

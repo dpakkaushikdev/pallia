@@ -286,7 +286,7 @@ def test_a_file_that_is_neither_a_pdf_nor_a_picture_is_refused(client, headers, 
         + b"\x00\x00\x00\x1cIDAT" + b"x" * 28 + b"\x00\x00\x00\x00" + b"\x00\x00\x00\x00IEND\xaeB`\x82"
     out = client.post(f"{ENDPOINT}/{trip_id}/documents", headers=headers, data={"category": "ds"},
                       files={"file": ("shot.png", broken, "image/png")})
-    assert out.status_code == 400 and "opens" in out.json()["detail"]
+    assert out.status_code == 400 and "Upload a PDF" in out.json()["detail"]
     # And a sound one, as a pasted screenshot arrives, is filed.
     import io as _io
 

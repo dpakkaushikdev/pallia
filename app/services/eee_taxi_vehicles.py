@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiVehicleMaster
 from app.services.eee_taxi_cost_centres import normalize_vehicle_no
+from app.services.masters_cache import parsed_once
 from app.utils.clock import utcnow
 
 CSV_FIELDS = {
@@ -113,9 +114,8 @@ def parse_vehicle_csv(data: bytes) -> list[VehicleRow]:
 
 
 def get_vehicle_rows(db: Session) -> list[VehicleRow]:
-    stored = db.get(EeeTaxiVehicleMaster, 1)
-    if stored is not None:
-        rows = VehicleRows(rows=stored.rows).rows
+    rows = parsed_once(db, EeeTaxiVehicleMaster, lambda stored: VehicleRows(rows=stored.rows).rows)
+    if rows is not None:
         # Upgrade copies saved before the fleet make correction as well as
         # the bundled CSV, without replacing any other vehicle details.
         for row in rows:

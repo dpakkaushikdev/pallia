@@ -7,7 +7,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy.orm import Session
 
-from app.api.eee_taxi_documents import validate_file
+from app.api.uploads import need_upload
 from app.database import get_db
 from app.models import EeeTaxiDriverDoc, EeeTaxiDriverMaster, User
 from app.services import eee_taxi_driver_logins as logins
@@ -17,7 +17,7 @@ from app.services import file_store
 from app.services.auth import require_admin, require_permission
 from app.services.eee_taxi_driver_sync import attendance_today, sync_drivers
 from app.services.eee_taxi_drivers import DriverRow, DriverRows, get_driver_rows, save_driver_rows
-from app.services.eee_taxi_files import THUMB_TYPE, proof_bytes, proof_thumb, shrink_image, store_proof
+from app.services.eee_taxi_files import THUMB_TYPE, proof_bytes, proof_thumb
 from app.services.eee_taxi_hiring import photo_ids
 from app.services.eee_taxi_master_excel import DRIVER_COLUMNS, XLSX_MEDIA_TYPE, build_master_workbook, download_name
 from app.services.eee_taxi_mis import id_key
@@ -116,7 +116,6 @@ def save(body: DriverUpdate, user: User = Depends(_eee_user), db: Session = Depe
 
 
 # ---- a Daily Rental driver's security deposit and cab ----
-MAX_PROOF_BYTES = 5 * 1024 * 1024
 
 
 def _driver(db: Session, driver_id: str) -> DriverRow:
@@ -153,18 +152,8 @@ def rental_proof_upload(driver_id: str, proof: UploadFile = File(...), user: Use
     record = rental.record_of(db, id_key(driver.truein_id))
     if record is None:
         raise HTTPException(400, "Save the deposit first, then attach its proof.")
-    data = proof.file.read(MAX_PROOF_BYTES + 1)
-    if not data:
-        raise HTTPException(400, "Attach the proof of the deposit: a PDF or a photo.")
-    if len(data) > MAX_PROOF_BYTES:
-        raise HTTPException(413, "The proof must be 5 MB or smaller.")
-    content_type, suffix = validate_file(data)
-    if content_type != "application/pdf":
-        data, content_type, suffix = shrink_image(data, content_type, suffix)
-    name = "".join(ch for ch in (proof.filename or "").replace("\\", "/").split("/")[-1] if ord(ch) >= 32).strip()
-    stem = name.rsplit(".", 1)[0] if "." in name else name
-    stale = store_proof(record, "rental-deposits", data, content_type, suffix)
-    record.proof_name, record.proof_type = (stem or f"deposit-{driver.driver_id}")[:200] + suffix, content_type
+    kept = need_upload(proof, "Attach the proof of the deposit: a PDF or a photo.", what="The proof", fallback=f"deposit-{driver.driver_id}")
+    stale = kept.store(record, "rental-deposits")
     record.updated_by, record.updated_at = user.email, utcnow()
     db.commit()
     file_store.delete(stale)

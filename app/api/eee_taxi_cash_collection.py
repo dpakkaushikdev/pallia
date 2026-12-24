@@ -8,7 +8,8 @@ from fastapi.responses import Response
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from app.api.eee_taxi_driver_entries import _drivers, _evidence
+from app.api.eee_taxi_driver_entries import _drivers
+from app.api.uploads import Kept, read_upload
 from app.database import get_db
 from app.models import EeeTaxiCashCollection, EeeTaxiCashFile, User, UserRole
 from app.services import file_store
@@ -16,7 +17,7 @@ from app.services.auth import require_permission
 from app.services.eee_taxi_cash_collection import (
     EXPENSE, ONLINE, CollectionIn, apply, appsheet_photos, collections_workbook, lookups, row_response,
 )
-from app.services.eee_taxi_files import THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_keys, proof_thumb, store_proof
+from app.services.eee_taxi_files import THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_keys, proof_thumb
 from app.services.eee_taxi_notifications import notify
 from app.services.file_store import FileStoreError
 from app.utils.clock import utcnow
@@ -61,6 +62,10 @@ def _months(month: str) -> tuple[datetime, datetime] | None:
     raise HTTPException(400, "Pick the month from the list.")
 
 
+def _photos(online: UploadFile | None, expense: UploadFile | None) -> dict[str, Kept | None]:
+    return {ONLINE: read_upload(online, "The online evidence", "evidence"), EXPENSE: read_upload(expense, "The expense evidence", "evidence")}
+
+
 def _save(db: Session, row: EeeTaxiCashCollection, data: CollectionIn, uploads: dict, user: User) -> list[str]:
     """Save the collection and the photos sent with it. Returns the storage keys of photos it replaces."""
     kept = {file.kind for file in _files(db, [row.id]).get(row.id, [])} if row.id else set()
@@ -76,15 +81,13 @@ def _save(db: Session, row: EeeTaxiCashCollection, data: CollectionIn, uploads: 
     for kind, upload in uploads.items():
         if upload is None:
             continue
-        content, content_type, suffix, name = upload
         for old in db.query(EeeTaxiCashFile).filter_by(collection_id=row.id, kind=kind):
             stale.extend(proof_keys(old))
             db.delete(old)
         file = EeeTaxiCashFile(collection_id=row.id, kind=kind)
         db.add(file)
         db.flush()
-        store_proof(file, "cash-collections", content, content_type, suffix, thumb=True)
-        file.proof_name, file.proof_type = name, content_type
+        upload.store(file, "cash-collections", thumb=True)
     return stale
 
 
@@ -115,7 +118,7 @@ def list_collections(month: str = "", date_from: date | None = None, date_to: da
 def add_collection(data: str = Form(...), online_evidence: UploadFile | None = File(None),
                    expense_evidence: UploadFile | None = File(None), user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     row = EeeTaxiCashCollection(source="manual", created_by=user.email)
-    _save(db, row, _collection(data), {ONLINE: _evidence(online_evidence), EXPENSE: _evidence(expense_evidence)}, user)
+    _save(db, row, _collection(data), _photos(online_evidence, expense_evidence), user)
     shown = row_response(row, _files(db, [row.id]).get(row.id, []), _drivers(db))
     # The driver's own login is told (app/services/eee_taxi_notifications.py).
     notify(db, row.driver_id, "cash_collection", f"Cash collection of Rs {shown['cash'] + shown['online']:,} recorded",
@@ -128,7 +131,7 @@ def add_collection(data: str = Form(...), online_evidence: UploadFile | None = F
 def change_collection(collection_id: str, data: str = Form(...), online_evidence: UploadFile | None = File(None),
                       expense_evidence: UploadFile | None = File(None), user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     row = _row(db, collection_id)
-    stale = _save(db, row, _collection(data), {ONLINE: _evidence(online_evidence), EXPENSE: _evidence(expense_evidence)}, user)
+    stale = _save(db, row, _collection(data), _photos(online_evidence, expense_evidence), user)
     db.commit()
     file_store.delete(stale)
     return row_response(row, _files(db, [row.id]).get(row.id, []), _drivers(db))

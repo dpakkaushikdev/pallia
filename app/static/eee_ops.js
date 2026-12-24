@@ -657,11 +657,15 @@ function dcClose() {
 }
 
 // A phone photo is several MB: it is scaled down in the browser, so it is quick to send and within the limit.
+// A file for a page that sends it as picked: only one over the limit is made smaller first, so a phone photo of 6 MB is taken.
+async function dcFit(file) { return file.size > DC_MAX_BYTES ? dcShrink(file) : file; }
 async function dcShrink(file) {
   if (!file.type.startsWith("image/")) return file;
   try {
     const image = await createImageBitmap(file);
     const scale = Math.min(1, DC_PHOTO_SIDE / Math.max(image.width, image.height));
+    // A screenshot is left to the server, which keeps its letters sharp in a third of the size (Q-8).
+    if (scale === 1 && file.type === "image/png" && file.size < 1024 * 1024) return file;
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(image.width * scale);
     canvas.height = Math.round(image.height * scale);

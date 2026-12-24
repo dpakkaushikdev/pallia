@@ -585,7 +585,7 @@ function vmUpload(plate, kind, docId) {
     if (!file) return;
     try {
       const sent = file.type.startsWith("image/") && typeof dcShrink === "function" ? await dcShrink(file) : file;
-      if (sent.size > 4 * 1024 * 1024) throw new Error("The file is over 4 MB.");
+      if (sent.size > DC_MAX_BYTES) throw new Error("The file is over 4 MB.");
       const body = new FormData();
       body.append("kind", kind);
       body.append("file", sent, sent.name || file.name);

@@ -8,7 +8,7 @@ from fastapi.responses import Response
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from app.api.eee_taxi_documents import validate_file
+from app.api.uploads import MAX_BYTES, MAX_MB, need_upload
 from app.database import get_db
 from app.models import EeeTaxiChallan, User
 from app.services import file_store
@@ -16,12 +16,10 @@ from app.services.auth import require_permission
 from app.services.eee_taxi_challans import (ChallanIn, Masters, apply, import_challans, lookups, mark_paid, mark_unpaid,
                                             read_workbook, row_response, same_challan)
 from app.services.eee_taxi_salary_months import locked_months
-from app.services.eee_taxi_files import proof_bytes, shrink_image, store_proof
+from app.services.eee_taxi_files import proof_bytes
 
 router = APIRouter(prefix="/api/eee-taxi/challans", tags=["eee-taxi"])
 _hr_user = require_permission("eee_taxi")
-MAX_UPLOAD_BYTES = 5 * 1024 * 1024
-MAX_PROOF_BYTES = 5 * 1024 * 1024
 MAX_ROWS = 5000
 MAX_REPLACE_KEYS = 20_000
 
@@ -96,18 +94,9 @@ def pay_challan(challan_id: str, proof: UploadFile = File(...), note: str = Form
                 db: Session = Depends(get_db, scope="function")):
     """Marks a challan paid. Needs the proof of payment, a PDF or a photo, which is kept with the challan."""
     row = _row(db, challan_id)
-    data = proof.file.read(MAX_PROOF_BYTES + 1)
-    if not data:
-        raise HTTPException(400, "Attach the proof of payment: a PDF or a photo.")
-    if len(data) > MAX_PROOF_BYTES:
-        raise HTTPException(413, "The proof of payment must be 5 MB or smaller.")
-    content_type, suffix = validate_file(data)
-    if content_type != "application/pdf":
-        data, content_type, suffix = shrink_image(data, content_type, suffix)
-    name = "".join(ch for ch in (proof.filename or "").replace("\\", "/").split("/")[-1] if ord(ch) >= 32).strip()
-    stem = name.rsplit(".", 1)[0] if "." in name else name
-    stale = store_proof(row, "challans", data, content_type, suffix)
-    mark_paid(row, ((stem or f"payment-{row.challan_no}")[:200] + suffix), content_type, " ".join(note.split())[:120], user.email)
+    kept = need_upload(proof, "Attach the proof of payment: a PDF or a photo.", what="The proof of payment", fallback=f"payment-{row.challan_no}")
+    stale = kept.store(row, "challans")
+    mark_paid(row, kept.name, kept.content_type, " ".join(note.split())[:120], user.email)
     db.commit()
     file_store.delete(stale)
     return row_response(row, _masters(db))
@@ -155,9 +144,9 @@ def upload_challans(file: UploadFile = File(...), dry_run: bool = Form(False), r
     never set by an upload."""
     if not (file.filename or "").lower().endswith(".xlsx"):
         raise HTTPException(400, "Upload the challan list as an Excel file (.xlsx).")
-    content = file.file.read(MAX_UPLOAD_BYTES + 1)
-    if len(content) > MAX_UPLOAD_BYTES:
-        raise HTTPException(413, "That file is larger than 5 MB.")
+    content = file.file.read(MAX_BYTES + 1)
+    if len(content) > MAX_BYTES:
+        raise HTTPException(413, f"That file must be {MAX_MB} MB or smaller.")
     keys = _replace_keys(replace)
     try:
         found, refused = read_workbook(content)

@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     # A driver's own login stays signed in this long on his phone (24 Dec 2026): a phone app, not an office desk.
     driver_token_days: int = 30
 
+    # The largest photo or PDF taken anywhere (the user, 24 Dec 2026). Vercel refuses a request over about 4.5 MB.
+    max_upload_mb: int = 4
+
     # --- Limits and warnings (Q-7, 24 Dec 2026): the knobs one wants to turn during an incident. On Vercel a changed
     # variable takes effect at the next deployment; "Redeploy" there is enough, no code change. ---
     worker_threads: int = 80            # the thread pool of every plain endpoint and the request log

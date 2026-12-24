@@ -24,6 +24,7 @@ INVOICE_FILES = {
 PDF = "application/pdf"
 # A printed A4 page at about 170 dpi; phone photos and scans are far larger.
 MAX_IMAGE_SIDE = 2000
+SMALL_ENOUGH = 20 * 1024   # a picture this light is kept as it came
 JPEG_QUALITY = 80
 # The small picture a list shows beside an entry: a few KB, made once and kept by the phone, so a list of
 # fifty photos costs less than one full photo. The full photo is read only when someone opens it.
@@ -192,21 +193,31 @@ def document_keys(files) -> list[str]:
 
 
 def shrink_image(data: bytes, content_type: str, suffix: str) -> tuple[bytes, str, str]:
-    """Scale a scan or phone photo down to print size; keep the original if that is not smaller."""
+    """Scale a scan or phone photo down to print size; keep the original if that is not smaller.
+
+    A PNG is tried both ways (Q-8, measured on stored files): a map is a quarter of its size as a JPEG, while a
+    screenshot of text is bigger as a JPEG and a third of its size as a PNG of 256 colours, its letters still sharp."""
     from PIL import Image, ImageOps
 
+    if len(data) <= SMALL_ENOUGH:
+        return data, content_type, suffix
     try:
         with Image.open(io.BytesIO(data)) as source:
             image = ImageOps.exif_transpose(source).convert("RGBA")
             image.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
             page = Image.new("RGBA", image.size, "white")
             page.alpha_composite(image)
-            output = io.BytesIO()
-            page.convert("RGB").save(output, format="JPEG", quality=JPEG_QUALITY, optimize=True)
+            flat, output = page.convert("RGB"), io.BytesIO()
+            flat.save(output, format="JPEG", quality=JPEG_QUALITY, optimize=True, progressive=True)
+            small, kind = output.getvalue(), ("image/jpeg", ".jpg")
+            if content_type == "image/png":
+                output = io.BytesIO()
+                flat.quantize(256).save(output, format="PNG", optimize=True)
+                if len(output.getvalue()) < len(small):
+                    small, kind = output.getvalue(), ("image/png", ".png")
     except (OSError, ValueError) as exc:
         logger.warning("Image kept at its original size: {}", exc)
         return data, content_type, suffix
-    smaller = output.getvalue()
-    if len(smaller) >= len(data):
+    if len(small) >= len(data):
         return data, content_type, suffix
-    return smaller, "image/jpeg", ".jpg"
+    return small, *kind

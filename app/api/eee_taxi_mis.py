@@ -13,6 +13,7 @@ from urllib.parse import quote as url_quote
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
+from app.api.uploads import MAX_BYTES, MAX_MB, PICTURES, need_upload, validate_file
 from app.database import get_db
 from app.services import eee_taxi_bin, eee_taxi_trip_docs
 from app.models import EeeTaxiDeletedRow
@@ -72,7 +73,6 @@ def _load_clients(db: Session = Depends(get_db, scope="function")) -> None:
 
 
 router = APIRouter(prefix="/api/eee-taxi/mis", tags=["eee-taxi"], dependencies=[Depends(_load_clients)])
-MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 MAX_UBER_BYTES = 2 * 1024 * 1024
 PAGE_SIZE = 50
 MAX_PAGE_SIZE = 200
@@ -587,9 +587,6 @@ def restore_rows(body: TripIds, user: User = Depends(_eee_user), db: Session = D
 
 # ---- a trip's supporting documents, filed at close (the user, 22 Dec 2026) ----
 
-MAX_DOC_BYTES = 3 * 1024 * 1024
-DOC_TYPES = {b"%PDF-": ("application/pdf", ".pdf")}
-
 
 def _trip_or_404(db, trip_id):
     row = db.get(EeeTaxiMisTrip, trip_id)
@@ -646,51 +643,16 @@ def add_trip_document(trip_id: str, category: str = Form(...), file: UploadFile 
         raise HTTPException(400, f"{trip.company_name}'s invoices carry no supporting documents.")
     if category not in eee_taxi_trip_docs.categories_for(profile):
         raise HTTPException(400, "That document does not apply to this client.")
-    data = file.file.read(MAX_DOC_BYTES + 1)
-    if len(data) > MAX_DOC_BYTES:
-        raise HTTPException(413, "Each document must be 3 MB or smaller.")
-    content_type, suffix = _document_kind(data)
-    if content_type != "application/pdf":
-        from app.services.eee_taxi_files import shrink_image
-        data, content_type, suffix = shrink_image(data, content_type, suffix)
-    name = (file.filename or "document").replace("\\", "/").split("/")[-1]
-    name = "".join(ch for ch in name if ord(ch) >= 32).strip()[:200] or "document"
-    if not name.lower().endswith(suffix):
-        name += suffix
+    kept = need_upload(file, "The file is empty.", what="Each document")
     try:
         entry = eee_taxi_trip_docs.entry_for(db, profile, trip.route_no, user.email, eee_taxi_trip_docs.trip_day(trip))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    added = eee_taxi_trip_docs.put_file(db, entry, category, data, name, content_type, user.email)
+    added = eee_taxi_trip_docs.put_file(db, entry, category, kept.data, kept.name, kept.content_type, user.email)
     db.commit()
     return {"added": added, "route_no": entry.route_no,
             "filed": eee_taxi_trip_docs.filed(db, profile, trip.route_no),
             "files": eee_taxi_trip_docs.files_filed(db, profile, trip.route_no)}
-
-
-def _document_kind(data: bytes) -> tuple[str, str]:
-    """A PDF or a picture, as the Documents tab checks it. Anything else is refused."""
-    import io
-
-    if data.startswith(b"%PDF-"):
-        from pypdf import PdfReader
-        try:
-            if not PdfReader(io.BytesIO(data)).pages:
-                raise ValueError("empty")
-        except Exception as exc:
-            raise HTTPException(400, "This PDF cannot be read.") from exc
-        return DOC_TYPES[b"%PDF-"]
-    from PIL import Image
-    try:
-        with Image.open(io.BytesIO(data)) as picture:
-            kinds = {"PNG": ("image/png", ".png"), "JPEG": ("image/jpeg", ".jpg"), "WEBP": ("image/webp", ".webp")}
-            found = kinds.get(picture.format)
-            picture.verify()
-            if found:
-                return found
-    except Exception:   # noqa: BLE001 - a picture Pillow cannot read (it raises SyntaxError on a broken PNG) is a 400, never a 500
-        pass
-    raise HTTPException(400, "Attach a PDF, PNG, JPG or WebP that opens.")
 
 
 @router.post("/{trip_id}/gps-map")
@@ -745,8 +707,8 @@ def trip_gps_keep(trip_id: str, file: UploadFile = File(...), user: User = Depen
                   db: Session = Depends(get_db, scope="function")):
     """File the map the dispatcher previewed and accepted, as drawn, in place of any map there before."""
     _, trip = _trip_or_404(db, trip_id)
-    data = file.file.read(MAX_DOC_BYTES + 1)
-    if len(data) > MAX_DOC_BYTES or _document_kind(data) != ("image/png", ".png"):
+    data = file.file.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES or validate_file(data) != PICTURES["PNG"]:
         raise HTTPException(400, "That is not a map this page drew.")
     try:
         return eee_taxi_trip_docs.keep_map(db, trip, data, user.email)
@@ -810,9 +772,9 @@ def upload_mmt(file: UploadFile = File(...), dispatcher_name: str = Form("", max
     ``dry_run`` reads the file and reports what would happen, with the drivers and
     cabs that would need fixing, and adds nothing.
     """
-    data = file.file.read(MAX_UPLOAD_BYTES + 1)
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(413, "MMT file must be smaller than 5 MB.")
+    data = file.file.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise HTTPException(413, f"MMT file must be {MAX_MB} MB or smaller.")
     try:
         trips, errors = parse_mmt_export(data, dispatcher_name.strip())
     except ValueError as exc:
@@ -849,9 +811,9 @@ def upload_mongodb(file: UploadFile = File(...), dispatcher_name: str = Form("",
     reports what would happen, with the drivers and cabs that would need fixing,
     and changes nothing.
     """
-    data = file.file.read(MAX_UPLOAD_BYTES + 1)
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(413, "MongoDB file must be smaller than 5 MB.")
+    data = file.file.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise HTTPException(413, f"MongoDB file must be {MAX_MB} MB or smaller.")
     try:
         trips, messages = parse_mongodb_report(data, dispatcher_name.strip(), get_mongodb_rates(db))
     except ValueError as exc:

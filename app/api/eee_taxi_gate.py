@@ -9,20 +9,19 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
-from app.api.eee_taxi_documents import validate_file
+from app.api.uploads import need_upload
 from app.database import get_db
 from app.models import EeeTaxiGateEntry, EeeTaxiGateFile, User
 from app.services import eee_taxi_gate as gate
 from app.services import file_store
 from app.services.auth import require_permission
-from app.services.eee_taxi_files import THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_keys, proof_thumb, shrink_image, store_proof
+from app.services.eee_taxi_files import THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_keys, proof_thumb
 from app.services.eee_taxi_hiring import photo_ids
 from app.services.eee_taxi_vehicles import set_availability
 from app.services.file_store import FileStoreError
 
 router = APIRouter(prefix="/api/eee-taxi/gate", tags=["eee-taxi"])
 _eee_user = require_permission("eee_taxi")
-MAX_PHOTO_BYTES = 4 * 1024 * 1024   # Vercel refuses a request over about 4.5 MB; the page shrinks photos first
 
 
 def _entry(db: Session, entry_id: str) -> EeeTaxiGateEntry:
@@ -94,7 +93,7 @@ def remove(entry_id: str, _: User = Depends(_eee_user), db: Session = Depends(ge
 
 
 @router.post("/{entry_id}/photos/{phase}/{kind}")
-async def add_photo(entry_id: str, phase: str, kind: str, file: UploadFile = File(...),
+def add_photo(entry_id: str, phase: str, kind: str, file: UploadFile = File(...),
                     _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """One photo of the way out or in; the same side again replaces the earlier one."""
     entry = _entry(db, entry_id)
@@ -102,25 +101,16 @@ async def add_photo(entry_id: str, phase: str, kind: str, file: UploadFile = Fil
         raise HTTPException(400, "That is not one of the gate's photos.")
     if phase == gate.IN and entry.status != gate.IN:
         raise HTTPException(400, "Bring the cab in first, then add the photos of the way in.")
-    data = await file.read()
-    if not data:
-        raise HTTPException(400, "The photo is empty.")
-    if len(data) > MAX_PHOTO_BYTES:
-        raise HTTPException(413, "The photo is over 4 MB.")
-    content_type, suffix = validate_file(data)
-    if not content_type.startswith("image/"):
-        raise HTTPException(400, "A gate photo is a picture, not a PDF.")
-    data, content_type, suffix = shrink_image(data, content_type, suffix)
+    kept = need_upload(file, "The photo is empty.", what="A gate photo", fallback=kind, picture=True)
     stale: list[str] = []
     for old in db.query(EeeTaxiGateFile).filter(EeeTaxiGateFile.entry_id == entry.id, EeeTaxiGateFile.phase == phase,
                                                 EeeTaxiGateFile.kind == kind).all():
         stale.extend(proof_keys(old))
         db.delete(old)
-    photo = EeeTaxiGateFile(entry_id=entry.id, phase=phase, kind=kind, proof_name=(file.filename or f"{kind}{suffix}")[:240],
-                            proof_type=content_type)
+    photo = EeeTaxiGateFile(entry_id=entry.id, phase=phase, kind=kind)
     db.add(photo)
     db.flush()
-    store_proof(photo, "gate", data, content_type, suffix, thumb=True)
+    kept.store(photo, "gate", thumb=True)
     db.commit()
     file_store.delete(stale)
     return _one(db, entry)
