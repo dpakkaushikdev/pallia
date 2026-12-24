@@ -1035,6 +1035,20 @@ Guard: `test_nothing_is_read_from_the_server_until_get_data_is_pressed` in `test
   December arrive in January, so a January open shows few until Last month is asked for); a challan with no date
   always listed; the sort waiting for Get data like a filter; Clear filters also waiting for the press.
 
+## Autologix: the platform the dispatchers create trips on today (24 Dec 2026)
+
+The user: "https://app.autologix.io/ ... take notes we the 'eee-taxi' is currently using this for trip
+creation". Read through Sanjay Kumar's account with Playwright (the Chrome extension was not connected);
+nothing was changed there. **The notes are `docs/autologix-notes.md`.** The short of it: Autologix is a cab
+operator's duty board. **MakeMyTrip's corporate bookings arrive there by themselves** with MMT's reference
+(`NC...`, `CARP...`), the dispatcher allots a driver and a cab, and the driver's app moves the duty through
+on the way / ready / ongoing / fulfilled / completed; the Trip Report export is what our MIS's "Upload MMT
+file" reads a day later. Dalmia, EY, Decathlon and the rest are typed in there by hand **and** in our MIS.
+Its rate cards are request type x package x vehicle group -> base, per hour, per km (same shape as ours;
+EY's is empty there); its masters are duplicated and dirtier than ours (925 drivers, 254 vehicles). The
+account's plan **expired on 31 Aug 2025** and still works. What we lack to replace it: the MMT feed
+itself, the driver app's status steps, way points, escort, booking/billing POC and labels on a trip.
+
 ## The client's ZIP names each PDF by the DS number alone (23 Dec 2026)
 
 The user, on the Invoice Generation page: the "Invoices with documents ZIP" named each PDF
