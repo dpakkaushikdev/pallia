@@ -42,6 +42,25 @@ def config(conn=None):
     return made
 
 
+def open_tables(conn) -> list[str]:
+    """The public tables whose row-level security is off."""
+    return list(conn.execute(text("SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace "
+                                  "AND relkind IN ('r', 'p') AND NOT relrowsecurity ORDER BY relname")).scalars())
+
+
+def close_tables(conn) -> list[str]:
+    """Row-level security on for every public table, with no policy: nobody but the owner and the service role reads
+    or writes a row. Supabase serves the public schema over HTTP and gives its ``anon`` role every right on a new
+    table, so until 24 Dec 2026 anyone holding the project's public key could read ``users``. The app connects as the
+    owner, which row-level security does not hold back. Run after every revision, so a new table is never left open."""
+    if conn.dialect.name != "postgresql":
+        return []
+    names = open_tables(conn)
+    for name in names:
+        conn.execute(text(f'ALTER TABLE public."{name}" ENABLE ROW LEVEL SECURITY'))
+    return names
+
+
 def upgrade(engine) -> list[str]:
     """Run whatever revisions the database is missing and return their numbers."""
     known = revisions()
@@ -68,5 +87,6 @@ def upgrade(engine) -> list[str]:
         todo = [one for one in known if at is None or one > at]
         if todo:
             command.upgrade(config(conn), "head")
+            close_tables(conn)
             logger.info("Database schema moved from {} to {}", at or "no version", known[-1])
     return todo

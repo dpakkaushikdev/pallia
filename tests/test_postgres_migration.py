@@ -129,7 +129,7 @@ def test_the_revisions_build_on_postgres_what_the_models_say(pg_url):
     engine.dispose()
 
 
-def test_a_database_like_live_is_adopted_without_a_change_to_it(pg_url):
+def test_a_database_like_live_is_adopted_and_keeps_its_columns_and_rows(pg_url):
     """Live on 24 Dec 2026: every table and column there, a few indexes missing, no version number."""
     from app import migrations, models  # noqa: F401
     from app.database import Base
@@ -146,7 +146,9 @@ def test_a_database_like_live_is_adopted_without_a_change_to_it(pg_url):
                     sorted(c.execute(text("SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename <> 'alembic_version'")).scalars()))
     before = shape()
     assert migrations.upgrade(engine) == migrations.revisions()
-    assert shape() == before
+    columns, indexes = shape()
+    assert columns == before[0]
+    assert set(indexes) - set(before[1]) == {"ix_eee_taxi_challans_debit_month"} and set(before[1]) <= set(indexes)   # 0002 puts it back
     with engine.connect() as c:
         assert migrations.current(c) == migrations.revisions()[-1]
         assert c.execute(text("SELECT count(*) FROM eee_taxi_mis_clients")).scalar() == 1
@@ -162,3 +164,38 @@ def test_two_instances_starting_together_run_the_revisions_once(pg_url):
         done = list(pool.map(migrations.upgrade, (first, second)))
     assert sorted(done) == [[], migrations.revisions()]
     first.dispose(), second.dispose()
+
+
+def test_the_public_role_reads_and_writes_nothing_and_the_app_still_does(pg_url):
+    """Supabase serves the public schema over HTTP as the role anon and grants it every table (24 Dec 2026: 61 of live's
+    62 tables, users among them, were open to anyone with the project's public key)."""
+    from sqlalchemy.orm import Session
+    from app import migrations
+    from app.models import EeeTaxiMisClient
+    engine = _database(pg_url, "supa")
+    with engine.begin() as c:
+        c.execute(text("CREATE ROLE anon NOLOGIN"))
+        c.execute(text("CREATE ROLE app_owner NOLOGIN NOSUPERUSER NOBYPASSRLS"))   # stricter than live's, which bypasses
+        c.execute(text("GRANT ALL ON SCHEMA public TO anon, app_owner"))
+        c.execute(text("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon"))
+    migrations.upgrade(engine)
+    with engine.begin() as c:
+        assert migrations.open_tables(c) == []
+        c.execute(text("ALTER TABLE eee_taxi_mis_clients OWNER TO app_owner"))
+    with Session(engine) as db:
+        db.execute(text("SET LOCAL ROLE app_owner"))
+        db.add(EeeTaxiMisClient(name="PWC", created_by="a"))
+        db.commit()
+        db.execute(text("SET LOCAL ROLE app_owner"))
+        assert db.query(EeeTaxiMisClient).count() == 1        # the owner, as the app is
+    with engine.connect() as c:
+        c.execute(text("SET LOCAL ROLE anon"))
+        assert c.execute(text("SELECT count(*) FROM eee_taxi_mis_clients")).scalar() == 0
+        assert c.execute(text("DELETE FROM eee_taxi_mis_clients")).rowcount == 0
+        with pytest.raises(Exception, match="row-level security"):
+            c.execute(text("INSERT INTO eee_taxi_mis_clients (name, created_by, created_at) VALUES ('X', 'x', now())"))
+    # A table a later revision adds comes up open, and is closed in the same upgrade.
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE later (id INTEGER)"))
+        assert migrations.close_tables(c) == ["later"]
+    engine.dispose()
