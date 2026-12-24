@@ -368,9 +368,9 @@ function shellOpen(id) {
 
 // A link to a page: a plain click opens it here; a right-click, Ctrl+click or middle click is the browser's.
 function shellLinkClicked(event) {
-  // A Top clients row: the MIS, with that client ticked (the same drill-through a rate card's cards have).
+  // A Top clients row: the MIS on that client's trips of the period on show (the drill-through a rate card's cards have).
   const client = event.target.closest("[data-client]");
-  if (client && typeof mstToMis === "function") { event.preventDefault(); mstToMis(client.dataset.client); return; }
+  if (client && typeof mstToMis === "function") { event.preventDefault(); const per = _shell.periods[_shell.period] || {}; mstToMis(client.dataset.client, per.from, per.to); return; }
   const link = event.target.closest("a[data-page], a[data-module]");
   if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
   event.preventDefault();

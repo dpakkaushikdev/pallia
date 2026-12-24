@@ -269,72 +269,75 @@
  <div class="ed-table-wrap"><table class="data-table"><thead><tr><th><input type="checkbox" id="ehAll" aria-label="Select all visible entries"></th><th>DS no/Route No</th><th>Client</th><th>Document date</th><th>DS</th><th>Parking</th><th>Toll / MCD</th><th>GPS</th><th>Email Screenshot</th><th>Status</th><th>Updated</th><th>Edited by / date</th><th>Actions</th></tr></thead><tbody id="ehEntries"></tbody></table></div>
  <div style="display:flex;gap:8px;align-items:center;margin-top:12px;"><button class="btn secondary sm" id="ehPrevious">Previous</button><span class="meta" id="ehPageInfo"></span><button class="btn secondary sm" id="ehNext">Next</button></div></div></div>
     <div class="tab-pane" id="pane-eee-mis">
-      <div class="mis-top">
-        <div>
+     <div class="pg" id="misPane">
+      <div class="pg-head">
+        <div class="pg-title">
           <h1>Trip MIS</h1>
-          <p class="meta">Dispatchers book trips here; whoever closes the duty adds fare, drop time and kms. Click a trip to edit it.</p>
+          <span class="pg-sub" id="misSub" role="status"></span>
+          <div class="seg pg-tabs" id="misTabs"></div>
+        </div>
+        <div class="pg-acts">
+          <button type="button" class="btn mis-add" onclick="misNew()">New trip <kbd>N</kbd></button>
+          <button type="button" class="pg-ic" onclick="pgHelp('misHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
+          <div class="pg-menu" id="misMenu">
+            <button type="button" class="pg-ic" onclick="pgMenu('misMenu')" aria-label="Uploads, Excel and table layout" title="Uploads, Excel and table layout" aria-haspopup="menu">&#8943;</button>
+            <div class="pg-menu-list" role="menu">
+              <button type="button" class="mis-add" role="menuitem" onclick="misMenuPick(() => $('#misFile').click())" title="MMT portal export (.xlsx, sheet Trip Report). Trips already in the MIS are skipped.">Upload MMT file</button>
+              <button type="button" class="mis-add" role="menuitem" onclick="misMenuPick(() => $('#misMongoFile').click())" title="MongoDB raw data report (.csv). Guests sharing a Trip ID become one trip, priced from the MongoDB rate list.">Upload MongoDB file</button>
+              <button type="button" class="mis-add" role="menuitem" onclick="misMenuPick(() => $('#misUberFile').click())" title="Uber's driver performance file for one day (.csv). Each driver who was online becomes one MIS row for the day, with Uber as the client. The same day again updates, never doubles.">Upload Uber file</button>
+              <button type="button" role="menuitem" onclick="misMenuPick(misExport)" title="Every trip of the dates, client and search chosen (not just this page), in the same columns as the month sheet">Download Excel</button>
+              <hr>
+              <button type="button" role="menuitemradio" data-layout="desk" onclick="misMenuPick(() => misSetLayout('desk'))">Desk table</button>
+              <button type="button" role="menuitemradio" data-layout="sheet" onclick="misMenuPick(() => misSetLayout('sheet'))">Full sheet</button>
+            </div>
+          </div>
+          <input type="file" id="misFile" accept=".xlsx" class="hidden" onchange="misUpload(this)">
+          <input type="file" id="misMongoFile" accept=".csv" class="hidden" onchange="misUpload(this, 'mongodb')">
+          <input type="file" id="misUberFile" accept=".csv,.xlsx" class="hidden" onchange="misUberPicked(this)">
         </div>
       </div>
+      <div class="pg-help" id="misHelp"><b>Trips</b> is where duties are booked and closed: whoever closes a duty adds its
+        fare, drop time and kms. A <b>period chip</b> or an <b>arrow</b> shows those days at once; dates typed in, a client,
+        a search and the arrow beside a column heading wait for <b>Get data</b>. Tick a trip, then <b>Edit</b> or
+        <b>Delete</b> it; the red bin holds what was deleted. The <b>&#8943;</b> menu has the MMT, MongoDB and Uber uploads,
+        the Excel download, and the choice between the <b>Desk table</b> and the <b>Full sheet</b> of every column.
+        <b>Overview</b> adds up a month or a year. Press <b>N</b> for a new trip and <b>/</b> to search.</div>
       <div id="misStale" class="extraction-note err hidden" role="alert">This page has been updated since you opened it. <button class="btn sm" onclick="location.reload()">Reload now</button> to get the latest version before you upload or book trips.</div>
-      <section class="mis-dash" aria-labelledby="misDashTitle">
-        <div class="mis-dash-head">
-          <div><span class="mis-eyebrow">Dashboard</span><h2 id="misDashTitle"></h2></div>
-          <label class="mis-pick">Year<select id="misDashYear" onchange="misDashShow()"><option value="">All years</option></select></label>
-          <label class="mis-pick">Month<select id="misDashMonth" onchange="misDashShow()"><option value="">All months</option></select></label>
-          <button type="button" class="btn secondary sm get-data" id="misDashGet" onclick="misDashGet()">Get data</button>
+      <div id="misOverview" class="hidden">
+        <div class="pg-filters">
+          <label class="pg-pick">Year<select id="misDashYear" onchange="misDashShow()"><option value="">All years</option></select></label>
+          <label class="pg-pick">Month<select id="misDashMonth" onchange="misDashShow()"><option value="">All months</option></select></label>
+          <button type="button" class="btn secondary get-data" id="misDashGet" onclick="misDashGet()">Get data</button>
         </div>
         <div class="mis-cards mis-nine" id="misCards" role="status"></div>
-      </section>
-      <section class="mis-filters" aria-label="Trips to show">
-        <span class="mis-eyebrow">Trips to show</span>
-        <div class="mis-bar">
-          <div class="mis-pick">Client<div class="mis-multi" id="misCompany">
-            <button type="button" class="mis-multi-btn" id="misCompanyBtn" onclick="misClientMenuToggle()" aria-haspopup="listbox" aria-expanded="false" aria-controls="misCompanyPop">All clients</button>
-            <div class="mis-multi-pop hidden" id="misCompanyPop" role="listbox" aria-multiselectable="true" aria-label="Clients"></div>
-          </div></div>
-          <div class="mis-dates">
-            <button class="btn secondary" onclick="misStep(-1)" aria-label="Earlier dates">&#8249;</button>
-            <input type="date" id="misFrom" onchange="misShowDates()" aria-label="Trip date from">
-            <span class="meta">to</span>
-            <input type="date" id="misTo" onchange="misShowDates()" aria-label="Trip date to">
-            <button class="btn secondary" onclick="misStep(1)" aria-label="Later dates">&#8250;</button>
-          </div>
-          <button class="btn secondary get-data" id="misGet" onclick="misGetData()">Get data</button>
-          <span class="mis-range" id="misRange"></span>
-          <span class="mis-presets" id="misPresets">
+      </div>
+      <div id="misTrips">
+      <div class="pg-filters" id="misAsk" aria-label="Trips to show">
+        <span class="pg-chips" id="misPresets">
           <button type="button" class="mis-chip" data-key="yesterday" onclick="misPreset('yesterday')">Yesterday</button>
           <button type="button" class="mis-chip" data-key="today" onclick="misPreset('today')">Today</button>
           <button type="button" class="mis-chip" data-key="tomorrow" onclick="misPreset('tomorrow')">Tomorrow</button>
           <button type="button" class="mis-chip" data-key="month" onclick="misPreset('month')">This month</button>
           <button type="button" class="mis-chip" data-key="lastMonth" onclick="misPreset('lastMonth')">Last month</button>
-          </span>
+        </span>
+        <div class="mis-dates">
+          <button type="button" class="btn secondary" onclick="misStep(-1)" aria-label="Earlier dates">&#8249;</button>
+          <input type="date" id="misFrom" onchange="misShowDates()" aria-label="Trip date from">
+          <span class="meta">to</span>
+          <input type="date" id="misTo" onchange="misShowDates()" aria-label="Trip date to">
+          <button type="button" class="btn secondary" onclick="misStep(1)" aria-label="Later dates">&#8250;</button>
         </div>
-        <div class="mis-tabrow">
-          <div class="mis-tabs" id="misViews" role="tablist" aria-label="Trips to show"></div>
-          <div class="mis-money" id="misMoney" role="status" aria-label="Fare and revenue of these dates"></div>
+        <div class="mis-multi" id="misCompany">
+          <button type="button" class="mis-multi-btn" id="misCompanyBtn" onclick="misClientMenuToggle()" aria-haspopup="listbox" aria-expanded="false" aria-controls="misCompanyPop">All clients</button>
+          <div class="mis-multi-pop hidden" id="misCompanyPop" role="listbox" aria-multiselectable="true" aria-label="Clients"></div>
         </div>
-      </section>
-      <div class="mis-bar mis-do">
-        <button class="btn" onclick="misOpenForm()">New trip <kbd>N</kbd></button>
-        <button class="btn secondary" id="misUploadBtn" onclick="$('#misFile').click()" title="MMT portal export (.xlsx, sheet Trip Report). Trips already in the MIS are skipped.">Upload MMT file</button>
-        <button class="btn secondary" id="misMongoBtn" onclick="$('#misMongoFile').click()" title="MongoDB raw data report (.csv). Guests sharing a Trip ID become one trip, priced from the MongoDB rate list.">Upload MongoDB file</button>
-        <button class="btn secondary" id="misUberBtn" onclick="$('#misUberFile').click()" title="Uber's driver performance file for one day (.csv). Each driver who was online becomes one MIS row for the day, with Uber as the client. The same day again updates, never doubles.">Upload Uber file</button>
-        <button class="btn secondary" id="misExport" onclick="misExport()" title="Every trip of the dates, client and search chosen (not just this page), in the same columns as the month sheet">Download Excel</button>
-        <input type="file" id="misFile" accept=".xlsx" class="hidden" onchange="misUpload(this)">
-        <input type="file" id="misMongoFile" accept=".csv" class="hidden" onchange="misUpload(this, 'mongodb')">
-        <input type="file" id="misUberFile" accept=".csv,.xlsx" class="hidden" onchange="misUberPicked(this)">
-        <span class="mis-spacer"></span>
-        <label class="mis-me">Dispatcher<input type="text" id="misDispatcher" maxlength="120" placeholder="Your name" autocomplete="off"></label>
+        <input type="search" id="misSearch" class="pg-search" maxlength="120" placeholder="Guest, driver, cab, route…" oninput="misOnSearch()" aria-label="Search trips by guest, driver, cab, route or place">
+        <button type="button" class="btn secondary get-data" id="misGet" onclick="misGetData()">Get data</button>
+        <button type="button" class="btn secondary" id="misClearFilters" hidden onclick="hrFilterClear('mis')">Clear filters</button>
       </div>
-      <div class="mis-bar">
-        <input type="search" id="misSearch" class="mis-search" maxlength="120" placeholder="Search guest, driver, cab, route or place, then press Enter or Get data  ( / )" oninput="misOnSearch()" aria-label="Search trips">
-        <button type="button" class="btn secondary sm" id="misClearFilters" hidden onclick="hrFilterClear('mis')">Clear filters</button>
-        <span class="mis-spacer"></span>
-        <button class="btn secondary sm" id="misSummaryBtn" onclick="misToggleSummary()">Summary</button>
-        <div class="seg" id="misLayout" aria-label="Table layout">
-          <button class="seg-btn" data-layout="desk" onclick="misSetLayout('desk')">Desk</button>
-          <button class="seg-btn" data-layout="sheet" onclick="misSetLayout('sheet')">Full sheet</button>
-        </div>
+      <div class="mis-tabrow">
+        <div class="mis-tabs" id="misViews" role="tablist" aria-label="Which trips"></div>
+        <div class="mis-money" id="misMoney" role="status" aria-label="Fare and revenue of these dates"></div>
       </div>
       <div id="misSummary" class="hidden">
         <div class="seg" id="misGroups" aria-label="Group trips by"></div>
@@ -351,12 +354,14 @@
         <div class="ed-table-wrap"><table class="data-table mis-bin-table">
           <thead><tr id="misBinHead"></tr></thead><tbody id="misBinRows"></tbody></table></div>
       </div>
-      <div class="ed-list-toolbar"><div class="meta" id="misCount"></div><div class="mis-pager" id="misPagerTop"></div><div class="ed-bulk-tools"><span class="meta" id="misSelected"></span><button class="btn secondary sm" id="misEdit" onclick="misEditSelected()" disabled title="Edit the one trip selected">Edit</button><button class="btn danger sm" id="misDelete" onclick="misDeleteSelected()" disabled>Delete</button><button type="button" class="mis-bin-btn" id="misBinBtn" onclick="misBinToggle()" aria-label="Recycle bin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg><b id="misBinCountBadge" hidden>0</b></button></div></div>
+      <div class="ed-list-toolbar"><div class="meta" id="misCount"></div><div class="ed-bulk-tools"><span class="meta" id="misSelected"></span><div class="mis-turn" id="misPagerTop"></div><button type="button" class="btn secondary sm" id="misSummaryBtn" onclick="misToggleSummary()" title="Add these trips up by client, date, dispatcher, driver, cab or zone">Summary</button><button class="btn secondary sm" id="misEdit" onclick="misEditSelected()" disabled title="Edit the one trip selected">Edit</button><button class="btn danger sm" id="misDelete" onclick="misDeleteSelected()" disabled>Delete</button><button type="button" class="mis-bin-btn" id="misBinBtn" onclick="misBinToggle()" aria-label="Recycle bin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg><b id="misBinCountBadge" hidden>0</b></button></div></div>
       <div class="mis-tablebox" id="misTableBox">
         <div class="ed-table-wrap"><table class="data-table"><thead><tr id="misHead"></tr></thead><tbody id="misRows"></tbody></table></div>
         <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="misLoaderText" role="status"></span></div>
       </div>
       <div class="mis-pager" id="misPagerBottom"></div>
+      </div>
+     </div>
       <datalist id="misZones"></datalist><datalist id="misPackages"></datalist><datalist id="misDriverIds"></datalist>
       <datalist id="misCabs"></datalist>
       <datalist id="misDispatchers"></datalist>

@@ -40,3 +40,13 @@ def make_user(email: str, password: str = "Password123", role: str = "admin", pe
         user.failed_logins, user.locked_until = 0, None
         db.commit()
     return email
+
+
+def clear_edit_password() -> None:
+    """No edit password yet, whichever files ran before in this process (24 Dec 2026): several leave one set, and a test
+    that sets the first one passed or failed by which part of the suite it had been put in."""
+    from app.database import SessionLocal
+    from app.models import EeeTaxiRateCard
+    with SessionLocal() as db:
+        db.query(EeeTaxiRateCard).update({"edit_password_hash": None})
+        db.commit()

@@ -7,11 +7,10 @@ const MST_DASH_CARDS = { rc: "pwc", ey: "ey", mg: "mongo", cg: "capgemini", dl: 
 let _mstDash = { body: null, wired: false };
 
 // A rate master's trips and revenue are that client's MIS trips of the month, so the card opens the MIS
-// with the client ticked rather than leaving the reader to find it (UI-9, the drill-through).
-function mstToMis(client) {
-  if (!client || typeof shellOpen !== "function" || !eeeCan("mis.trips")) return;
-  shellOpen("mis.trips");
-  if (typeof misClientsSet === "function") misClientsSet([client]);
+// on exactly those trips rather than leaving the reader to find them (UI-9, the drill-through).
+function mstToMis(client, from, to) {
+  if (!client || typeof misOpenFor !== "function" || !eeeCan("mis.trips")) return;
+  misOpenFor(client, from, to);
 }
 function mstDashWhen(card) {
   return card && card.updated_at ? `${card.updated_by ? card.updated_by + " · " : ""}${dcDayText(card.updated_at.slice(0, 10))}` : "Not changed yet";
@@ -42,7 +41,7 @@ function mstDashRender() {
     const box = document.getElementById(`${prefix}Dash`), c = body.cards[key];
     if (!box || !c) return;
     const types = Object.entries(c.types || {}).sort((a, b) => b[1] - a[1]).map(([type, n]) => `${type} ${n}`).join(" · ");
-    const toMis = eeeCan("mis.trips") ? () => mstToMis(c.client) : null;
+    const toMis = eeeCan("mis.trips") ? () => mstToMis(c.client, body.from, body.to) : null;
     const seeTrips = toMis ? `Open the MIS for ${c.client}` : "";
     pgCards(`#${prefix}Dash`, [
       { key: "trips", label: `${c.client} trips in ${month}`, value: c.trips, tone: "lead", title: seeTrips,

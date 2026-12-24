@@ -453,11 +453,31 @@ home parses the driver master three times a request; 46 services with no test fi
   the Masters page. The row, seed, address, rights, dashboard cards and history come with the registry; the earlier
   promise that "a new client becomes data" was too much, as every card so far prices by a different rule.
   **Tests run in parts:** `python -m scripts.run_tests` runs every file once over 4 processes, each with a database of
-  its own, in about a minute.
+  its own, in about a minute. **When different tests fail each time with a `MemoryError`, the PC is out of memory** (Chrome
+  and VS Code took all but 1.6 GB on 24 Dec 2026), not the code: `--parts 2`.
+
+- [x] **Q-10 MIS header** — **the first trip is 385px down the page and not 1,193** (702 and not 2,483 on a phone), in
+  two rows where there were six toolbars. The page is on the `pg-*` head: **Overview** (the month's cards, with Year, Month and their Get
+  data) and **Trips** (one asking row: period chips, dates, clients, search, Get data; then the six lists as one line of
+  tabs with Fare and Revenue at its end; then the count, page turning, Summary, Edit, Delete and the red bin). **New
+  trip** is the one primary button; **the three uploads, Download Excel, Desk table and Full sheet are in the "..."
+  menu**. Both Get data buttons stay (the user, 24 Dec 2026).
+  **Each tab reads only its own figures, and only while it is on screen** (`misTab`, `misLoadTab`, `_mis.have`):
+  opening the page or saving a trip used to add up the month's dashboard every time as well. `misReload` clears both and
+  reads the one on screen. The tab last open is kept (`misPrefs.tab`); the first time it is Trips for whoever has Add
+  and Overview for a reader. A reader is offered no New trip and no upload.
+  **The Dispatcher box is gone from the page**: the name an MMT or MongoDB upload goes in under is asked in "Check before
+  uploading" (`[data-uploader]`), filled with whoever is signed in, and an upload cannot go without one.
+  **A fault found and fixed: since 23 Dec 2026 a rate card's figure (Masters) and a Top clients row (home) opened the
+  MIS on everybody's trips.** They ticked the client, and since that day a tick waits for Get data. The click is the
+  asking now (`misOpenFor`, `misWant`): that client alone, in the dates the figure counted.
+  Guards: `test_the_mis_header_is_two_rows_and_each_tab_reads_only_its_own` and
+  `test_a_clients_figure_opens_that_clients_trips`. Checked with Playwright at 1366px and 390px by pressing every button.
+  **My readings, not confirmed:** the lists' tabs are one line and not tiles; the page turner above the table shows only
+  when there is a second page; the Overview's cards are as they were (making them drill is Q-11).
 
 **Left, in order**
 
-- [ ] **Q-10 MIS header** — 6 toolbars to 2, Overview and Trips tabs, uploads and layout under the Manage menu.
 - [ ] **Q-11 Page standard** — the 13 CSS-only pages onto `pgRender`, the MIS's own widgets into `pg.js`, the dead
   `pgFilters*` adopted or deleted. Absorbs what is left of UI-11 below.
 - [ ] **Q-12 Period picker** — one component for the seven date patterns; Salary loads on open with a month box.
@@ -473,8 +493,7 @@ home parses the driver master three times a request; 46 services with no test fi
 
 **Not doing, told to the user:** typing the responses of 270 endpoints (the one refactor that can silently break a
 page), a framework or build step, anything about business coverage. **His to decide, to be asked at the step:**
-Delete against Remove (Q-17), whether the MIS keeps two Get
-data buttons or one (Q-10).
+Delete against Remove (Q-17).
 
 ## UI-1 to UI-12: the UI upgrade of 19 Dec 2026, the running checklist
 
@@ -740,7 +759,7 @@ The user (19 Dec 2026): "i need a complete UI upgradation ... make pages as same
 
 - [x] **UI-9 Cards** — **one stat card for the whole app.** Six pages each hand-wrote the same thing — `akStat` and `akPlainStat` (Uniform & Kit), `gtStat` (the gate), `bxStat` (Branch expenses), `vmStat` (the vehicle master), `mstDashCard` (the masters' dashboards) and `dyCard` (the Day report) — so they drifted: some were clickable and some were not, and the Day report drew `.mis-card`, a second card standard of its own. All six are deleted; every strip is now `pgCards(selector, stats)` from `pg.js`.
   **The keys left the HTML.** Each copy wired its own `onclick="xChip('...')"`, which is what `pgOn` was built to stop (a vendor's or a driver's apostrophe in a key breaks the page). The checked pages now have **0 inline onclicks** on a card.
-  **The masters' cards are drill-throughs** (`mstToMis`): a rate card's *trips* and *revenue* are that client's MIS trips of the month, so clicking one opens **MIS Trips with the client ticked** (`shellOpen("mis.trips")` then `misClientsSet([client])`), with a tooltip saying so. It is offered only with See on MIS Trips. The other cards on those dashboards stay plain, because there is nothing to open.
+  **The masters' cards are drill-throughs** (`mstToMis`): a rate card's *trips* and *revenue* are that client's MIS trips of the month, so clicking one opens **MIS Trips on that client alone, in the month so far** (`misOpenFor`, since 24 Dec 2026), with a tooltip saying so. It is offered only with See on MIS Trips. The other cards on those dashboards stay plain, because there is nothing to open.
   Guards in `tests/test_pg_standard.py`: the six names cannot come back, no stat strip may have its `innerHTML` assigned, and `.mis-card` is gone from the Day report. Checked with Playwright at 1400px: all seven strips draw (5, 4, 4, 9, 7, 4, 4 cards), none with an inline onclick; the vehicle master's **Papers expired** still filters 90 rows to 1 and marks itself; the PWC card lands on the MIS with PWC ticked. Nothing else on screen moved.
 
 - [x] **UI-10 Six pages** — the conversions. The list said eight; **Branch expenses and the IN/OUT gate were already on the standard** (they were built that way), so the work was six: **Driver Hiring** (the template, shown to the user first), **Users**, **Khata book**, **Challans**, **Fleet** and **Driver Revenue**. Both `dcCard().replace()` hacks are gone with Driver Hiring and Users.
@@ -1410,7 +1429,7 @@ delete took, so a dispatcher undoes his own mistake without finding an admin. Te
   already back is counted and skipped, so pressing Undo twice cannot double a booking.
 - **Two ways back.** `POST /mis/delete` now answers with `row_ids`, and the message the delete leaves
   carries an **Undo** button (`misDeletedMessage`, `misUndoDelete`) -- one tap in the ten seconds
-  someone notices. **Recycle bin** (the button beside Download Excel) is for when they notice tomorrow.
+  someone notices. **Recycle bin** (the red bin beside Delete) is for when they notice tomorrow.
   **30 days** (`KEEP_DAYS`), swept whenever the bin is opened, so nothing schedules it.
 - **Its button is a red bin with the number it holds, beside Delete** (the user, 22 Dec 2026: "recycle
   bin shouldbe there in red color bin only, also soing count if no of rows it contain"). It moved out of
@@ -1537,7 +1556,7 @@ Operations is a sidebar group like HR (EEE-Taxi, Operations, Driver Debit Credit
 **New trip form and Capgemini fares (the user, 8 Dec 2026; built 8 Dec 2026).** Code: `BOOKING_KEYS`, `booking_gaps`, `DEAD_RUN_*` in `app/services/eee_taxi_mis.py`, `_check_booking` in `app/api/eee_taxi_mis.py`, `app/services/capgemini_rates.py`, `MIS_BOOKING` in `app/static/eee_mis.js` (the fare through `quote`, the card at `/rate-cards/capgemini`, since Q-9), the master in `app/static/eee_capgemini.js`; tests in `tests/test_eee_taxi_mis_booking.py` (other MIS tests build a full booking with `_booked` in `tests/test_eee_taxi_mis.py`).
 
 - **Opening a trip from the New trip form needs every booking field** (the user): Date, Company Name, DS no/Route No, Dispatcher Name, Guest Name, Cab and driver from, Driver Name, Driver ID (Truein), Driver Cont No, Cab No, Pickup Address, Pickup Zone, Pick up Time, Drop Location, Drop Zone (marked * on the form). The same for every corporate client, **hired cabs included**. Uber and Rapido keep their own short form. **The MMT and MongoDB uploaders and Copy to date are not held to it.** The server checks it on every trip created by hand, and on the edits of trips created by hand from 8 Dec 2026 00:00 IST (`BOOKING_RULE_FROM`), so an older trip can still be closed as it is (my choice: the close form sends the booking unchanged). **My readings:** a hired driver has no Truein ID, so a hired trip is not asked for Driver ID (its name, contact and cab are asked); the server does not guess a driver from the name alone (as before), the form fills ID and mobile when a name is picked from the list; a hired driver's contact is typed.
-- **Dispatcher Name is whoever creates the trip and cannot be typed** (the user, 10 Dec 2026: "Dispatcher name should be auto filled the user who creating the trip ... it should be uneditable"): the New trip form and Book again show the signed-in user's full name (Users page; else his e-mail) in a read-only field. The server sets it on `create` whatever is sent (full name, else e-mail) and keeps a trip's dispatcher on an edit (`update`). Every active account was given a full name on 10 Dec 2026 (Deepak Kaushik's, deepakkaushik8919@gmail.com, at his word). The page's own Dispatcher box is still the name for the MMT and MongoDB uploads.
+- **Dispatcher Name is whoever creates the trip and cannot be typed** (the user, 10 Dec 2026: "Dispatcher name should be auto filled the user who creating the trip ... it should be uneditable"): the New trip form and Book again show the signed-in user's full name (Users page; else his e-mail) in a read-only field. The server sets it on `create` whatever is sent (full name, else e-mail) and keeps a trip's dispatcher on an edit (`update`). Every active account was given a full name on 10 Dec 2026 (Deepak Kaushik's, deepakkaushik8919@gmail.com, at his word). An MMT or MongoDB upload asks the name in its own check box (Q-10).
 - **Cab No is like XX12XX1234** (the user, 10 Dec 2026: "even if cab is Hired there should be data validation in Cab number"): two letters, two digits, one or two letters, four digits (`CAB_NO` in `app/api/eee_taxi_mis.py`, `MIS_CAB_NO` in `eee_mis.js`), own fleet and hired, on every hand-made trip (`_check_booking`); written in capitals without spaces. All 90 cabs of the vehicle master fit; of 70 hired numbers typed before, 8 did not ("3245", "HR55AM9641INNOVA", "T0526DL92700", "HR5AV8836", "DL1ZC5740" and the like). **Not confirmed:** an old Delhi plate with a one-digit RTO (DL1ZC5740) is refused; uploads (MMT, MongoDB, Uber) are not checked.
 - **A chosen driver is locked; Driver Cont No is 10 digits** (the user, 10 Dec 2026: "once driver selected ID and name should be uneditable"): when the trip's driver is one of the master (own fleet), Driver Name, Driver ID and Driver Cont No are read-only, filled from the master (the server already replaces them with the master's on save, `MasterIndex.fill`); the x beside the name clears the three to choose another (`misDriverLock`). A hired driver is typed. Driver Cont No keeps digits only as typed (a pasted +91 or leading 0 is dropped) and must be 10 digits: the form says so and the server refuses another length on a hand-made trip (`_check_booking`).
 - **A pipeline booking may wait for its cab and driver** (the dispatchers, through the user, 9 Dec 2026: for a later day they do not know which cab or driver will be free). **Add to pipeline** saves a new trip without Driver Name, Driver ID, Driver Cont No and Cab No (`CREW_KEYS`, `MIS_CREW` on the page); every other booking field is still needed, and plain Save still needs all of them (its message points to Add to pipeline when only the cab and driver are missing). While it is in the pipeline the trip is saved again without them, shows **To assign** in the driver and cab cells, and is **not counted under Needs fixing** for lacking them (`crew_issues(awaiting_crew=...)`, `awaiting` on `Crew`); a cab or driver it does name is still checked against the masters. **My readings, not confirmed:** the cab and driver must be in before the duty is closed ("Before closing the duty fill in ...") and before the trip is taken out of the pipeline (`_check_leaving_pipeline`: "... Assign the cab and driver first, or delete the trip if the booking is cancelled"), so the pipeline is not a way round the booking rule; a cancelled booking is deleted; the leniency does not look at the trip's date. Tests: the pipeline tests at the end of `tests/test_eee_taxi_mis_booking.py`.

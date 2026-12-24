@@ -6,7 +6,7 @@ import io
 
 import pytest
 
-from tests.conftest import make_user
+from tests.conftest import clear_edit_password, make_user
 from fastapi.testclient import TestClient
 
 from app.main import app  # conftest.py points DATABASE_URL at a temp DB first
@@ -81,6 +81,7 @@ def test_saving_needs_edit_on_the_page_and_no_password(client, admin):
 
 
 def test_set_password_then_unlock(client, admin):
+    clear_edit_password()
     assert client.post("/api/eee-taxi/rates/password", json={"new_password": "EditPass1"}, headers=admin).status_code == 200
     assert client.get("/api/eee-taxi/rates", headers=admin).json()["has_edit_password"] is True
     assert client.post("/api/eee-taxi/rates/unlock", json={"password": "wrong"}, headers=admin).status_code == 403

@@ -10,7 +10,7 @@ from openpyxl import Workbook
 from app.database import SessionLocal
 from app.main import app  # conftest.py points DATABASE_URL at a temp DB first
 from app.models import EeeTaxiCostCentre, EeeTaxiRateCard
-from tests.conftest import make_user
+from tests.conftest import clear_edit_password, make_user
 
 EDIT_PASSWORD = "EditPass1"
 URL = "/api/eee-taxi/cost-centres"
@@ -106,6 +106,7 @@ def test_import_rejects_a_file_that_is_not_excel(client, admin):
 
 
 def test_save_and_read_back(client, admin):
+    clear_edit_password()
     assert client.post("/api/eee-taxi/rates/password", json={"new_password": EDIT_PASSWORD}, headers=admin).status_code == 200
     resp = _put(client, admin, [
         {"vehicle_no": "hr55 bb2832", "cost_centre": "HR55BB2832"},

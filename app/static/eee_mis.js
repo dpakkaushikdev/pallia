@@ -24,7 +24,7 @@ const MIS_PLATFORM_ONLY = ["no_of_trips"];
 const MIS_VIEWS = [["all", "All"], ["open", "Open"], ["closed", "Closed"], ["fix", "Needs fixing"], ["pipeline", "Pipeline"], ["docs", "Docs to file"]];
 const MIS_VIEW_TITLES = { docs: "Closed EY and PWC trips in these dates whose invoice documents are not all filed" };
 // [endpoint, button, button text, client] for each client file the page can read.
-const MIS_UPLOADS = { mmt: ["/upload-mmt", "#misUploadBtn", "Upload MMT file", "MMT"], mongodb: ["/upload-mongodb", "#misMongoBtn", "Upload MongoDB file", "MongoDB"] };
+const MIS_UPLOADS = { mmt: ["/upload-mmt", "MMT"], mongodb: ["/upload-mongodb", "MongoDB"] };
 const MIS_GROUPS = [["company_name", "Client"], ["date", "Date"], ["dispatcher_name", "Dispatcher"], ["driver_name", "Driver"], ["cab_no", "Cab"], ["pickup_zone", "Pickup zone"]];
 const MIS_FARE_PARTS = ["package", "extra_km_charges", "extra_time_charges", "night_charge"];
 const MIS_TOTAL_PARTS = ["trip_fare", "gst", "mcd", "parking", "toll"];
@@ -160,14 +160,16 @@ function misSyncDates(root, all = false) {
     text.classList.remove("bad");
   });
 }
-// Whoever is signed in (the user, 10 Dec 2026: the dispatcher is the user who creates the trip); the name typed
-// in the page's Dispatcher box only for an account with no full name on the Users page.
+// Whoever is signed in (the user, 10 Dec 2026: the dispatcher is the user who creates the trip); the e-mail only for
+// an account with no full name on the Users page.
 function misAccountName() { return ((currentUser && currentUser.full_name) || "").trim(); }
-function misMe() { return misAccountName() || (currentUser && currentUser.email) || $("#misDispatcher").value.trim(); }
+function misMe() { return misAccountName() || (currentUser && currentUser.email) || ""; }
 
 // ── loading ──
 async function misInit() {
-  if (!_mis.started) {
+  const first = !_mis.started, wanted = _mis.openFor;
+  _mis.openFor = null;
+  if (first) {
     _mis.started = true;
     try { Object.assign(_mis, JSON.parse(misStore("misPrefs") || "{}")); } catch (error) { console.warn("Bad saved MIS preferences ignored", error); }
     if (!MIS_PAGE_SIZES.includes(_mis.pageSize)) _mis.pageSize = MIS_PAGE_SIZES[0];
@@ -185,16 +187,52 @@ async function misInit() {
     // Enter in a date box or the search box is the same as pressing Get data (keyup: the box has taken the typed text by then).
     $("#misFrom").closest(".mis-dates").addEventListener("keyup", event => { if (event.key === "Enter" && event.target.classList.contains("mis-date-text")) misGetData(); });
     $("#misSearch").addEventListener("keyup", event => { if (event.key === "Enter") misGetData(); });
-    $("#misDispatcher").value = misAccountName() || misStore("misDispatcher") || "";
-    $("#misDispatcher").addEventListener("change", e => misStore("misDispatcher", e.target.value.trim()));
     $("#misRows").addEventListener("click", misRowClick);
     $("#misSummaryBody").addEventListener("click", misSummaryClick);
     document.addEventListener("keydown", misShortcut);
   }
-  await Promise.all([misLoadLookups(), misLoad(), misLoadDash()]);
+  $$("#pane-eee-mis .mis-add").forEach(button => button.classList.toggle("hidden", !eeeCan("mis.trips", "a")));
+  _mis.have = {};   // both tabs are read afresh when the page is opened again
+  if (wanted) misWant(wanted);
+  // The desk opens on the trips; whoever only reads the MIS opens on the Overview. The tab last open is kept.
+  const tab = wanted ? "trips" : ["overview", "trips"].includes(_mis.tab) ? _mis.tab : eeeCan("mis.trips", "a") ? "trips" : "overview";
+  if (first) pgTabs({ key: "mis", nav: "#misTabs", start: tab, views: { overview: "#misOverview", trips: "#misTrips" },
+    labels: { overview: "Overview", trips: "Trips" }, on: misTab });
+  else if (tab !== _mis.tab) pgTab("mis", tab);
+  else misLoadTab();
+  await misLoadLookups();
+}
+// The two tabs (24 Dec 2026, Q-10). Each reads its own figures and only while it is on screen: opening the page, or
+// booking a trip, used to add up the whole month's dashboard as well, which nobody booking a trip was looking at.
+function misTab(view) {
+  _mis.tab = view;
+  misSavePrefs();
+  misShowSub();
+  if (!_mis.have[view]) misLoadTab();
+}
+function misLoadTab() { return _mis.tab === "overview" ? misLoadDash() : misLoad(); }
+function misToTrips() { pgTab("mis", "trips"); }
+// The line under the title: the days or the month whose figures are on screen.
+function misShowSub() {
+  $("#misSub").textContent = _mis.tab === "overview" ? misDashLabel() : (misDatesPending() ? "Showing " : "") + misRangeLabel();
+}
+function misNew() { misToTrips(); misOpenForm(); }
+// The menu's uploads, download and layouts are all about the trips, so they open that tab.
+function misMenuPick(act) { pgMenu("misMenu"); misToTrips(); act(); }
+// A client's card on the Masters page or a Top clients row on the home: that client's trips, all of them, in the
+// dates the card counted. The click is the asking. (From 23 to 24 Dec 2026 it only ticked the client and showed all.)
+function misOpenFor(client, from, to) {
+  _mis.openFor = { client, from, to };
+  shellOpen("mis.trips");
+}
+function misWant({ client, from, to }) {
+  Object.assign(_mis, { filters: { company_name: new Set([client]) }, sort: null, view: "all", page: 1 });
+  $("#misSearch").value = "";
+  if (from && to) misUseDates(from, to);
+  misAsk();
 }
 function misSavePrefs() {
-  misStore("misPrefs", JSON.stringify({ layout: _mis.layout, summary: _mis.summary, groupBy: _mis.groupBy, pageSize: _mis.pageSize }));
+  misStore("misPrefs", JSON.stringify({ tab: _mis.tab, layout: _mis.layout, summary: _mis.summary, groupBy: _mis.groupBy, pageSize: _mis.pageSize }));
 }
 function misOptions(sel, values) {
   $(sel).innerHTML = [...new Set(values.map(v => (v || "").trim()).filter(Boolean))].slice(0, 400).map(v => `<option value="${rcEsc(v)}">`).join("");
@@ -253,6 +291,7 @@ async function misLoad() {
     // The last trip of the last page was deleted or closed: show the page that is left.
     if (_mis.page > pages) { _mis.page = pages; await misLoad(); return; }
     Object.assign(_mis, { trips: data.trips, total: data.total, sum: data.summary });
+    _mis.have.trips = true;
     misBinCount(data.bin_waiting);      // the bin's number rides with the list, so it is never stale
     const t = data.trips;
     misRemember("#misPackages", ["City to Airport", "Airport to City", ...t.map(x => x.package)]);
@@ -281,8 +320,8 @@ async function misNextOpen() {
 }
 // A changed filter starts again from the first page.
 function misRefilter() { _mis.page = 1; return misLoad(); }
-// After trips are added, changed or deleted the dashboard numbers move too.
-function misReload() { return Promise.all([misLoad(), misLoadDash()]); }
+// After trips are added, changed or deleted: the tab on screen now, the other when it is next opened.
+function misReload() { _mis.have = {}; return misLoadTab(); }
 
 // ── dashboard: totals of the year and month chosen ──
 // A changed Year or Month lights the dashboard's own Get data; nothing is added up until it is pressed.
@@ -357,7 +396,7 @@ function misContractLine(one) {
 }
 async function misLoadDash() {
   const request = _mis.dashSeq = (_mis.dashSeq || 0) + 1;
-  $("#misDashTitle").textContent = misDashLabel();
+  misShowSub();
   $("#misCards").classList.add("loading");
   if (!$("#misCards").children.length) $("#misCards").innerHTML = '<div class="mis-row"><div class="mis-card lead"><span>Total trips</span><b>…</b><small>Adding up</small></div></div>';
   try {
@@ -372,6 +411,7 @@ async function misLoadDash() {
     $("#misDashMonth").value = _mis.dashMonth;
     misDashShow();
     $("#misCards").innerHTML = misDashCards(data);
+    _mis.have.overview = true;
   } catch (error) { misMessage("Could not load the dashboard numbers: " + error.message, false, () => misLoadDash()); }
   finally { if (request === _mis.dashSeq) $("#misCards").classList.remove("loading"); }
 }
@@ -393,7 +433,7 @@ function misDatesPending() { return $("#misFrom").value !== _mis.from || $("#mis
 function misShowDates() {
   const dates = misDatesPending(), filters = misFiltersPending(), pending = dates || filters;
   misMarkPresets();
-  $("#misRange").textContent = (dates ? "Showing " : "") + misRangeLabel();
+  misShowSub();
   $("#misGet").classList.toggle("secondary", !pending);
   $("#misGet").title = pending
     ? `The ${[dates ? "dates" : "", filters ? "filters" : ""].filter(Boolean).join(" and ")} changed. Press to get those trips.`
@@ -451,9 +491,9 @@ function misRender() {
   $("#misViews").innerHTML = MIS_VIEWS.map(([id, label]) => `<button class="mis-tab${_mis.view === id ? " active" : ""}${(id === "open" || id === "fix" || id === "docs") && counts[id] ? " warn" : ""}" role="tab" data-view="${id}" aria-selected="${_mis.view === id}"${MIS_VIEW_TITLES[id] ? ` title="${MIS_VIEW_TITLES[id]}"` : ""} ${onAttr("misSetView", id)}><span>${label}</span><b>${misCount(counts[id])}</b></button>`).join("");
   // Money of every trip in the dates, client and search chosen, whichever tab is open.
   const apart = " Daily Rental and Part time drivers' trips are shown apart: their fares are not the company's own revenue.";
-  $("#misMoney").innerHTML = `<div class="mis-sum fare" title="Trip Fare of every trip in these dates, before GST, MCD, parking and toll.${apart}"><span>Fare</span><b>${misMoney(sum.trip_fare)}</b>${misSumSplit(sum, "fare")}</div>
-    <div class="mis-sum revenue" title="Total Trip Fare of every trip in these dates: fare with GST, MCD, parking and toll.${apart}"><span>Revenue</span><b>${misMoney(sum.total_trip_fare)}</b>${misSumSplit(sum, "total")}</div>`;
-  $$("#misLayout .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.layout === _mis.layout));
+  $("#misMoney").innerHTML = `<div class="mis-sum fare" title="Trip Fare of every trip in these dates, before GST, MCD, parking and toll.${apart}"><span>Fare</span> <b>${misMoney(sum.trip_fare)}</b>${misSumSplit(sum, "fare")}</div>
+    <div class="mis-sum revenue" title="Total Trip Fare of every trip in these dates: fare with GST, MCD, parking and toll.${apart}"><span>Revenue</span> <b>${misMoney(sum.total_trip_fare)}</b>${misSumSplit(sum, "total")}</div>`;
+  $$("#misMenu [data-layout]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.layout === _mis.layout)));
   misRenderSummary();
   const first = (_mis.page - 1) * _mis.pageSize + 1;
   $("#misCount").textContent = (_mis.total ? `Showing ${misCount(first)} to ${misCount(first + trips.length - 1)} of ${misCount(_mis.total)} ${_mis.total === 1 ? "trip" : "trips"}` : "No trips to show") +
@@ -560,7 +600,10 @@ function misRenderPager() {
     `<span>Page <b>${misCount(page)}</b> of <b>${misCount(pages)}</b></span>` +
     go(page + 1, "Next ›", "Next page", page >= pages) + go(pages, "Last »", "Last page", page >= pages) +
     `<label>Trips per page <select onchange="misSetPageSize(this.value)">${MIS_PAGE_SIZES.map(size => `<option${size === _mis.pageSize ? " selected" : ""}>${size}</option>`).join("")}</select></label>`;
-  $$(".mis-pager").forEach(pager => { pager.innerHTML = html; });
+  $("#misPagerBottom").innerHTML = html;
+  // Above the table only the two that turn the page, and only when there is a page to turn to.
+  $("#misPagerTop").innerHTML = pages < 2 ? "" : go(page - 1, "‹", "Previous page", page <= 1) +
+    `<span>Page <b>${misCount(page)}</b> of <b>${misCount(pages)}</b></span>` + go(page + 1, "›", "Next page", page >= pages);
 }
 async function misGoPage(page) {
   _mis.page = Math.max(1, page);
@@ -779,51 +822,60 @@ function misUploadDialog(fileName, report, kind, done = false) {
         ${table("Drivers not found in master", ["Driver name in file", "Mobile in file", "Problem", "Trips"], report.fix_drivers.map(d => [d.name || "(blank)", d.mobile || "(blank)", d.problem, d.trips]), report.drivers_to_fix - report.fix_drivers.length)}
         ${table("Cab Nos not found in master", ["Cab No in file", "Problem", "Trips"], report.fix_cabs.map(c => [c.cab_no || "(blank)", c.problem, c.trips]), report.cabs_to_fix - report.fix_cabs.length)}
         ${table(kind === "mmt" ? "Rows that could not be read" : "Trips that need a look", ["Detail", ""], report.errors.slice(0, 50).map(e => [e, ""]), report.errors.length - 50)}
+        ${done || !changes ? "" : `<label class="mis-uploader">Dispatcher Name on these trips<input type="text" data-uploader maxlength="120" list="misDispatchers" autocomplete="off" value="${rcEsc(misUploader())}"></label>`}
         <div class="modal-actions">${done || !changes ? '<button type="button" class="btn" data-cancel>Close</button>'
           : `<button type="button" class="btn secondary" data-cancel>Cancel, add nothing</button><button type="button" class="btn" data-ok>Upload ${misPlural(changes, "trip")}</button>`}</div>
       </div>`;
     document.body.appendChild(wrap);
     const finish = answer => { wrap.remove(); resolve(answer); };
     wrap.querySelectorAll("[data-cancel]").forEach(button => { button.onclick = () => finish(false); });
-    if (wrap.querySelector("[data-ok]")) wrap.querySelector("[data-ok]").onclick = () => finish(true);
+    const name = wrap.querySelector("[data-uploader]");
+    // Resolves to the dispatcher's name, so an upload can never go in without one.
+    if (wrap.querySelector("[data-ok]")) wrap.querySelector("[data-ok]").onclick = () => { name.value.trim() ? finish(name.value.trim()) : name.focus(); };
+    if (name) name.addEventListener("input", () => { wrap.querySelector("[data-ok]").disabled = !name.value.trim(); });
     wrap.addEventListener("keydown", event => { if (event.key === "Escape") finish(false); });
     (wrap.querySelector("[data-ok]") || wrap.querySelector(".modal-actions [data-cancel]")).focus();
   });
 }
+// The trips go in under a dispatcher's name: whoever is signed in, unless another is typed in the check (24 Dec 2026;
+// it was a box on the page). Kept on this PC for an account that has no name of its own.
+function misUploader() { return misAccountName() || misStore("misDispatcher") || misMe(); }
 async function misUpload(input, kind = "mmt") {
-  const [endpoint, buttonSel, buttonText, client] = MIS_UPLOADS[kind];
+  const [endpoint, client] = MIS_UPLOADS[kind];
   const file = input.files[0];
   input.value = "";
   if (!file) return;
-  const dispatcher = $("#misDispatcher").value.trim();
-  if (!dispatcher) { misMessage("Enter your name in the Dispatcher box, then upload the file again."); $("#misDispatcher").focus(); return; }
-  misStore("misDispatcher", dispatcher);
-  const send = dryRun => {
+  if (_mis.uploading) { misMessage("Another file is still being uploaded. Wait for it to finish."); return; }
+  const send = (dryRun, dispatcher) => {
     const form = new FormData();
     form.append("file", file);
     form.append("dispatcher_name", dispatcher);
     form.append("dry_run", dryRun ? "true" : "false");
     return api("/api/eee-taxi/mis" + endpoint, { method: "POST", body: form });
   };
-  const button = $(buttonSel);
-  button.disabled = true;
-  button.textContent = "Checking…";
+  _mis.uploading = true;
+  appSay(`Checking ${file.name}…`, { stay: true });
   try {
     // First a check that saves nothing; the trips go in only after the user has seen what needs fixing.
-    if (!await misUploadDialog(file.name, await send(true), kind)) { misMessage("Nothing was added from " + file.name + ".", true); return; }
-    button.textContent = "Uploading…";
-    const result = await send(false);
+    const report = await send(true, misUploader());
+    misMessage("");
+    const dispatcher = await misUploadDialog(file.name, report, kind);
+    if (!dispatcher) { misMessage("Nothing was added from " + file.name + ".", true); return; }
+    misStore("misDispatcher", dispatcher);
+    appSay(`Uploading ${file.name}…`, { stay: true });
+    const result = await send(false, dispatcher);
     // Move the filters so the uploaded trips are on screen.
     misUseDates(result.first_date && (!_mis.from || result.first_date < _mis.from) ? result.first_date : _mis.from,
       result.last_date && _mis.to && result.last_date > _mis.to ? result.last_date : _mis.to);
     if (result.added || result.updated) misClientsKeep(client);
     _mis.page = 1;
     await misReload();
+    misMessage("");
     misMessage(`Added ${misPlural(result.added, "trip")} from ${file.name}.` + (result.updated ? ` Completed ${misPlural(result.updated, "open trip")}.` : "") +
       (result.still_open ? ` ${result.still_open} came in Open with no fare because nobody had boarded; upload the report again after the shift to complete them.` : ""), true);
     await misUploadDialog(file.name, result, kind, true);
-  } catch (error) { misMessage("Upload failed: " + error.message); }
-  finally { button.disabled = false; button.textContent = buttonText; }
+  } catch (error) { misMessage(""); misMessage("Upload failed: " + error.message); }
+  finally { _mis.uploading = false; }
 }
 // ── Uber's "driver performance" file: one day, one MIS row a driver. Checked first, added on confirming. ──
 function misUberSend(file, dryRun) {
@@ -903,8 +955,9 @@ async function misExport() {
   const params = misQuery();
   if (_mis.view === "open") params.set("status", "Open");
   if (_mis.view === "closed") params.set("status", "Closed");
-  const button = $("#misExport");
-  button.disabled = true;
+  if (_mis.exporting) return;
+  _mis.exporting = true;
+  appSay("Making the Excel file…", { stay: true });
   try {
     const resp = await fetch("/api/eee-taxi/mis/export?" + params, { headers: { Authorization: `Bearer ${authToken}` } });
     if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || resp.statusText);
@@ -914,8 +967,10 @@ async function misExport() {
     link.download = ((resp.headers.get("content-disposition") || "").match(/filename="([^"]+)"/) || [])[1] || "MIS.xlsx";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-  } catch (error) { misMessage("Download failed: " + error.message); }
-  finally { button.disabled = false; }
+    misMessage("");
+    misMessage(`Downloaded ${link.download}.`, true);
+  } catch (error) { misMessage(""); misMessage("Download failed: " + error.message); }
+  finally { _mis.exporting = false; }
 }
 
 // ── master matching (same rule as the server) ──
@@ -1991,8 +2046,8 @@ function misShortcut(event) {
   const dialogOpen = [...document.querySelectorAll(".modal-backdrop")].some(m => m.getClientRects().length);
   if (!$("#pane-eee-mis").classList.contains("active") || dialogOpen) return;
   if (event.ctrlKey || event.metaKey || event.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(event.target.tagName)) return;
-  if (event.key === "n" || event.key === "N") { event.preventDefault(); misOpenForm(); }
-  if (event.key === "/") { event.preventDefault(); $("#misSearch").focus(); }
+  if (event.key === "n" || event.key === "N") { event.preventDefault(); if (eeeCan("mis.trips", "a")) misNew(); }
+  if (event.key === "/") { event.preventDefault(); misToTrips(); $("#misSearch").focus(); }
 }
 
 // ── Masters page: MongoDB rate list (one fare per billing zone) ──

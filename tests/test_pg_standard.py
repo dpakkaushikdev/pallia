@@ -569,3 +569,28 @@ def test_a_page_that_polls_stops_when_nobody_is_looking():
     assert "FL_IDLE_STOP_MS" in fleet
     assert "const FL_EVERY_MS = 60000;" in fleet
 
+
+def test_the_mis_header_is_two_rows_and_each_tab_reads_only_its_own():
+    """24 Dec 2026, Q-10: six toolbars and 37 controls stood above the first trip. The page is Overview and Trips now;
+    the uploads, the Excel and the layout are in the menu, and opening or saving a trip no longer adds up the dashboard."""
+    page, mis = _read("index.html"), _read("eee_mis.js")
+    pane = page[page.index('id="pane-eee-mis"'):page.index('id="misPagerBottom"')]
+    assert pane.count('class="pg-filters"') == 2, "one asking row a tab"
+    menu = pane[pane.index('id="misMenu"'):pane.index('id="misHelp"')]
+    for item in ("Upload MMT file", "Upload MongoDB file", "Upload Uber file", "Download Excel", "Desk table", "Full sheet"):
+        assert item in menu, item
+    for gone in ("misDispatcher", "misUploadBtn", "misMongoBtn", "misUberBtn", "misExport", "misLayout", "misRange", "misDashTitle"):
+        assert f'id="{gone}"' not in page and f'"#{gone}"' not in mis, gone
+    assert "function misReload() { _mis.have = {}; return misLoadTab(); }" in mis
+    assert 'return _mis.tab === "overview" ? misLoadDash() : misLoad();' in mis
+    assert "misLoad(), misLoadDash()" not in mis
+
+
+def test_a_clients_figure_opens_that_clients_trips():
+    """From 23 to 24 Dec 2026 a rate card's figure and a Top clients row ticked the client and listed everybody's trips:
+    a tick waits for Get data. The click is the asking, for the dates the figure counted."""
+    masters, shell, mis = _read("eee_masters.js"), _read("shell.js"), _read("eee_mis.js")
+    assert "misOpenFor(client, from, to);" in masters and "mstToMis(c.client, body.from, body.to)" in masters
+    assert "mstToMis(client.dataset.client, per.from, per.to)" in shell
+    want = mis[mis.index("function misWant("):]
+    assert "misAsk();" in want[:want.index("\n}\n")]
