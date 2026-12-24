@@ -656,6 +656,23 @@ up. **The user declined a server-side `idle_in_transaction_session_timeout` on t
 fixes are enough")**, so do not propose it again; if a login ever slows to seconds again, `pg_stat_activity`
 is the first thing to read, and the two tests in `tests/test_api_usage_logging.py` are the rule.
 
+## The second morning nobody could log in (24 Dec 2026): one phone in a loop
+
+Same symptom as the day before -- the site not answering, fifteen pooled sessions "idle in transaction"
+waiting on `ClientRead` right after their first `SELECT users` -- and a different cause. `api_usage_events`
+gave it in one query: **`/api/eee-taxi/me/home` 4,444 times in 50 minutes, all from vinod.kumar@eeetaxi.com**
+(5,879 in three hours; a normal morning is 350 requests in all). His account is a **driver login that is also
+of the Dispatcher user type**, and `homeRender` in `shell.js` looped for exactly that: his modules carry
+figures, `shellSummary` gives a driver `null` and never sets `_shell.sum`, so the "draw again when the figures
+land" branch fired at once, for ever, and every pass fetched his driver home. Seven requests a second from one
+phone starved the function's threadpool (each request's auth dependency had opened its session before the
+handler waited for a thread, which is the idle transaction), and the pooler had nothing left for anyone.
+**Fix:** the redraw waits for a summary that actually landed (`sum && _shell.home`) and a driver never asks;
+guard `test_the_home_never_redraws_itself_on_a_summary_that_did_not_land`. **The lesson:** when the pooler is
+full, read `api_usage_events` by minute and by user before anything else -- a flood from one account is a
+client loop, and the server cannot stop it; the phone must close the app to pick up the fix. The user has not
+said whether a driver login should ever carry an office user type; nothing refuses it.
+
 ## Scheduled syncs: Vercel's cron keeps the store fresh with nobody on a page (23 Dec 2026)
 
 The user, after the login outage: "km-today is always zero, why?", "fix the issue if we need scheduled syncs
