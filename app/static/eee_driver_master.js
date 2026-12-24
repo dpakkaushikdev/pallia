@@ -188,7 +188,7 @@ function dmBars(sel, key, rows, label) {
   pgBreakdown(sel, { title: label, items, onPick: key === "department" ? dmDrill : null });
 }
 function dmRow(one) {
-  return `<button type="button" class="dash-row ${one.tone}" onclick="dmDrillCard('${dmEsc(one.key)}')">`
+  return `<button type="button" class="dash-row ${one.tone}" ${onAttr("dmDrillCard", one.key)}>`
     + `<i></i><span class="t">${dmEsc(one.t)}<small>${dmEsc(one.s)}</small></span><b>${one.n}</b></button>`;
 }
 function dmOverview(f) {
@@ -244,9 +244,9 @@ function dmRender() {
 // A list copied from Truein has no Delete: the next sync would bring the driver back.
 function dmActs(row) {
   const index = _dm.rows.indexOf(row);
-  return `<button type="button" class="ch-quick" onclick="event.stopPropagation(); dmDetails(${index})">View</button>`
-    + (dmCan("e") ? ` <button type="button" class="ch-quick" onclick="event.stopPropagation(); dmEditRow(${index})">Edit</button>` : "")
-    + (dmCan("d") && !_dm.fromTruein ? ` <button type="button" class="ch-quick danger" onclick="event.stopPropagation(); dmDeleteRow(${index})">Delete</button>` : "");
+  return `<button type="button" class="ch-quick" ${onAttr("dmDetails", index)} data-stop>View</button>`
+    + (dmCan("e") ? ` <button type="button" class="ch-quick" ${onAttr("dmEditRow", index)} data-stop>Edit</button>` : "")
+    + (dmCan("d") && !_dm.fromTruein ? ` <button type="button" class="ch-quick danger" ${onAttr("dmDeleteRow", index)} data-stop>Delete</button>` : "");
 }
 function dmButtons() {
   const primary = $("#dmPrimary");
@@ -320,7 +320,7 @@ function dmRentalSection(row) {
   const facts = [
     ["Security deposit", r && r.deposit_amount ? `Rs ${Number(r.deposit_amount).toLocaleString("en-IN")}` : ""],
     ["Paid on", r ? dmDate(r.deposit_paid_on) : ""],
-    ["Proof of payment", r && r.has_proof ? `<button type="button" class="ch-quick" onclick="dmRentalProof('${dmEsc(row.driver_id)}', this)">Open ${dmEsc(r.proof_name)}</button>` : ""],
+    ["Proof of payment", r && r.has_proof ? `<button type="button" class="ch-quick" ${onAttr("dmRentalProof", row.driver_id)} data-el>Open ${dmEsc(r.proof_name)}</button>` : ""],
     ["Cab assigned", r && r.vehicle_no ? `<b>${dmEsc(r.vehicle_no)}</b>` : row.status === "Deactive" ? "None (Deactive)" : "None"],
     ["Since", r ? dmDate(r.assigned_on) : ""],
     ["Note", r ? dmEsc(r.deposit_note) : ""],
@@ -513,6 +513,11 @@ function dmInit() {
     pgTabs({ key: "dm", nav: "#dmTabs", start: "overview",
              views: { overview: "#dmOverview", data: "#dmData" },
              labels: { overview: "Overview", data: "Data" } });
+    // A click on a row opens the driver (pgOn on #dmBody fires on any click inside the row, its buttons
+    // included). The buttons' old inline handlers began with event.stopPropagation(), which ran before the
+    // row's listener; data-stop runs at the document, after the row has fired. So a data-stop button on a row
+    // is fired here in the capture phase, and onFire's stopPropagation keeps the click off the row and off
+    // the document's own listener (it never fires twice).
     $("#dmHelp").innerHTML = "<p>Every driver and member of staff, as the MIS, the salary sheet and Driver Hiring know them. "
       + "<b>Overview</b> is the team as it stands &mdash; what it is made of, whose licence or details need putting right, and who is on duty "
       + "&mdash; and every figure on it opens those drivers under <b>Data</b>, which is the list itself. "

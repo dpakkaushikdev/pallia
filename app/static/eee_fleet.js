@@ -186,7 +186,7 @@ function flDetail() {
   ];
   box.hidden = false;
   box.innerHTML = `<div class="dv-top"><b>${hrEsc(c.vehicle_no)} <span class="meta">${hrEsc(c.make)}</span></b>
-      <div class="dv-acts" style="margin:0"><button type="button" class="ch-quick" onclick="flTrail()">Trail for the day</button><button type="button" class="ch-quick" onclick="flPick('${hrEsc(c.vehicle_no)}')">×</button></div></div>
+      <div class="dv-acts" style="margin:0"><button type="button" class="ch-quick" onclick="flTrail()">Trail for the day</button><button type="button" class="ch-quick" ${onAttr("flPick", c.vehicle_no)}>×</button></div></div>
     <dl class="dm-facts" style="margin-top:8px">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
     <div class="meta" id="flTrailNote"></div>`;
 }

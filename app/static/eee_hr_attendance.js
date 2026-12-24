@@ -155,7 +155,7 @@ function atCorrections() {
   const days = count => `${count} ${count === 1 ? "day" : "days"}`;
   $("#atFixCount").textContent = all.length ? `${days(counts.fix)} to fix in Truein, ${days(counts.check)} to check` : "Nothing this month";
   const kinds = [["fix", "To fix in Truein"], ["check", "To check"], ["all", "All"]];
-  $("#atKinds").innerHTML = kinds.map(([kind, label]) => `<button type="button" class="mis-chip${_at.kind === kind ? " on" : ""}" aria-pressed="${_at.kind === kind}" onclick="atKind('${kind}')">${label} (${counts[kind]})</button>`).join("");
+  $("#atKinds").innerHTML = kinds.map(([kind, label]) => `<button type="button" class="mis-chip${_at.kind === kind ? " on" : ""}" aria-pressed="${_at.kind === kind}" ${onAttr("atKind", kind)}>${label} (${counts[kind]})</button>`).join("");
   const shown = all.filter(item => _at.kind === "all" || item.flag === _at.kind);
   $("#atFixRows").innerHTML = shown.map(item => `<tr>
     <td class="at-when">${hrEsc(atDayText(item.date))}</td>
@@ -248,15 +248,15 @@ function apRender() {
   const rows = all.filter(r => _ap.kind === "all" || r[_ap.kind]);
   $("#apCount").textContent = _ap.body ? `${_ap.body.punches} punch${_ap.body.punches === 1 ? "" : "es"} · ${counts.differs} day${counts.differs === 1 ? "" : "s"} differ` : "";
   $("#apKinds").innerHTML = [["all", "All days"], ["differs", "Differs from Truein"], ["outside", "Outside the geofence"], ["late", "Sent late"]]
-    .map(([kind, label]) => `<button type="button" class="mis-chip${_ap.kind === kind ? " on" : ""}" onclick="apPick('${kind}')">${label}<b>${counts[kind]}</b></button>`).join("");
+    .map(([kind, label]) => `<button type="button" class="mis-chip${_ap.kind === kind ? " on" : ""}" ${onAttr("apPick", kind)}>${label}<b>${counts[kind]}</b></button>`).join("");
   // A punch with HR's hand on it says so: the original time struck through, HR's reason in the tooltip.
   const punch = p => p ? `${p.original_time ? `<span class="ap-was"><s>${hrEsc(p.original_time)}</s></span> ` : ""}${hrEsc(p.time)}`
     + `${p.late ? ' <span class="pg-pill warn" title="Sent late from the phone">late</span>' : ""}`
     + `${p.source === "hr" ? ` <span class="pg-pill off" title="${hrEsc(p.edit_reason)}">by HR</span>` : p.edited_by ? ` <span class="pg-pill off" title="${hrEsc(p.edit_reason)}">corrected</span>` : ""}` : "–";
   const gone = cell => (cell.removed || []).map(p => `<div class="ap-gone" title="${hrEsc(p.remove_reason)}">${hrEsc(p.kind === "in" ? "In" : "Out")} ${hrEsc(p.time)} removed by ${hrEsc((p.removed_by || "").split("@")[0])}</div>`).join("");
   const canEdit = eeeCan("hr.attendance", "e"), canDelete = eeeCan("hr.attendance", "d");
-  const acts = cell => [cell.in, cell.out].filter(Boolean).map(p => (canEdit ? `<button type="button" class="ch-quick" onclick="apCorrect('${p.id}')">Correct ${p.kind}</button>` : "")
-    + (canDelete ? `<button type="button" class="ch-quick danger" onclick="apRemove('${p.id}')">Remove ${p.kind}</button>` : "")).join("");
+  const acts = cell => [cell.in, cell.out].filter(Boolean).map(p => (canEdit ? `<button type="button" class="ch-quick" ${onAttr("apCorrect", p.id)}>Correct ${p.kind}</button>` : "")
+    + (canDelete ? `<button type="button" class="ch-quick danger" ${onAttr("apRemove", p.id)}>Remove ${p.kind}</button>` : "")).join("");
   const where = cell => { const p = cell.in || cell.out; if (!p) return "–"; return p.branch ? `${hrEsc(p.branch)} · ${hrEsc(p.spot)} · ${p.distance_m} m` : hrEsc(p.note || "No position"); };
   const selfie = cell => { const p = cell.in || cell.out; return p && p.has_selfie ? `<img class="ap-selfie" alt="Selfie" loading="lazy" data-id="${p.id}" title="Open the selfie">` : "–"; };
   $("#apRows").innerHTML = rows.map(r => `<tr${r.differs ? ' class="ap-differs"' : ""}><td>${hrEsc(atDayText(r.day))}</td><td><b>${hrEsc(r.name)}</b>${r.inTruein ? "" : ' <span class="meta">not in Truein this month</span>'}</td>

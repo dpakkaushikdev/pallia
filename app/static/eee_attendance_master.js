@@ -47,7 +47,7 @@ function amRender() {
   $("#amPrimary").classList.toggle("hidden", !amCan("e"));
   $("#amAddShift").hidden = !amCan("e");
   const acts = (kind, at) => amCan("e")
-    ? `<td class="pg-acts-cell"><button type="button" class="ch-quick" onclick="am${kind}Form(${at})">Edit</button> <button type="button" class="ch-quick danger" onclick="am${kind}Delete(${at})">Delete</button></td>`
+    ? `<td class="pg-acts-cell"><button type="button" class="ch-quick" ${onAttr("am" + kind + "Form", at)}>Edit</button> <button type="button" class="ch-quick danger" ${onAttr("am" + kind + "Delete", at)}>Delete</button></td>`
     : "<td></td>";
   $("#amBranchRows").innerHTML = _am.branches.map((b, at) => `<tr${b.active ? "" : ' class="meta"'}><td><b>${amEsc(b.name)}</b>${b.active ? "" : " · switched off"}</td>
       <td>${b.spots.length ? b.spots.map(s => `<span class="am-spot">${amEsc(s.label)} · ${s.lat.toFixed(5)}, ${s.lng.toFixed(5)}</span>`).join("") : '<span class="meta">No location yet</span>'}</td>

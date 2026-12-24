@@ -215,7 +215,7 @@ function chRender() {
     meta: `${hrEsc(row.vehicle_no || "")}${row.offence ? " · " + hrEsc(row.offence) : ""}${row.driver_name ? " · " + hrEsc(row.driver_name) : ""}`,
     side: hrMoney(row.amount),
     sideNote: row.paid ? "Paid" : "Not paid",
-    acts: `<button type="button" class="btn secondary xs" onclick="chOpen('${row.id}')">Edit</button>`,
+    acts: `<button type="button" class="btn secondary xs" ${onAttr("chOpen", row.id)}>Edit</button>`,
   })).join("") || `<div class="hr-empty">${_ch.rows.length ? "No challan matches." : "No challans yet."}</div>`;
   const unpaid = rows.filter(row => !row.paid);
   $("#chSub").textContent = `${rows.length.toLocaleString("en-IN")} challan${rows.length === 1 ? "" : "s"} · `
@@ -226,7 +226,7 @@ function chRender() {
 
 function chPager(pages) {
   const page = _ch.page;
-  const go = (to, text, label, off) => `<button type="button" class="btn secondary sm" onclick="chGoPage(${to})" aria-label="${label}"${off ? " disabled" : ""}>${text}</button>`;
+  const go = (to, text, label, off) => `<button type="button" class="btn secondary sm" ${onAttr("chGoPage", to)} aria-label="${label}"${off ? " disabled" : ""}>${text}</button>`;
   const html = go(1, "« First", "First page", page <= 1) + go(page - 1, "‹ Previous", "Previous page", page <= 1) +
     `<span>Page <b>${page}</b> of <b>${pages}</b></span>` + go(page + 1, "Next ›", "Next page", page >= pages) + go(pages, "Last »", "Last page", page >= pages);
   $$(".ch-pager").forEach(pager => { pager.innerHTML = html; });

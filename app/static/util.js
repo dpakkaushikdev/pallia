@@ -20,6 +20,31 @@ function esc(value) {
   return String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
 
+// ---- A handler that carries a value (Q-3) ----
+
+// `<button ${onAttr("vmPapers", plate)}>` in place of an inline onclick that interpolates the plate. One listener on the document
+// (wired in index.html, onFire) calls window[fn](...args) on a click, or on a change when the element carries
+// data-on="change". The values travel as JSON in the attribute, so an apostrophe, a quote or a backslash in a
+// driver's or a vendor's name never reaches a parser, which is what the inline string let through (HTML-escaping
+// inside onclick="fn('...')" is no protection: the browser decodes the entities before the JS parser sees them).
+// Add data-el to receive the element as the last argument, data-stop to keep the click off the row behind.
+function onAttr(fn, ...args) {
+  return `data-fn="${esc(fn)}" data-args="${esc(JSON.stringify(args))}"`;
+}
+
+function onFire(event, kind) {
+  const hit = event.target.closest("[data-fn]");
+  if (!hit || (hit.dataset.on || "click") !== kind) return;
+  const fn = window[hit.dataset.fn];
+  if (typeof fn !== "function") { console.warn("data-fn names no function:", hit.dataset.fn); return; }
+  let args = [];
+  try { args = JSON.parse(hit.dataset.args || "[]"); } catch { args = []; }
+  if ("stop" in hit.dataset) event.stopPropagation();
+  if (hit.tagName === "A") event.preventDefault();
+  if ("el" in hit.dataset) args.push(hit);
+  fn(...args);
+}
+
 // ---- Numbers and money (India's grouping: 12,34,567) ----
 
 // "12,34,567" or "1,234.5". places is the most decimals shown; exact shows exactly that many ("1,234.50").

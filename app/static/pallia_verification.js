@@ -154,7 +154,7 @@ async function pMasterRatesSave() {
 function pMasterRender() {
   const root = document.getElementById("pMasterVehicles");
   if (!root) return;
-  root.innerHTML = pMasterVehicles.map((item, index) => `<tr><td>${pEscape(item.exc || "—")}</td><td>${pEscape(item.registration_no)}</td><td>${pEscape(item.registration_date || "—")}</td><td>${pEscape(item.make || "—")}</td><td>${pEscape(item.model || "—")}</td><td><button type="button" class="btn danger xs" onclick="pMasterRemove(${index})">Delete</button></td></tr>`).join("") || '<tr><td colspan="6" class="meta">No vehicles in the Pallia master yet.</td></tr>';
+  root.innerHTML = pMasterVehicles.map((item, index) => `<tr><td>${pEscape(item.exc || "—")}</td><td>${pEscape(item.registration_no)}</td><td>${pEscape(item.registration_date || "—")}</td><td>${pEscape(item.make || "—")}</td><td>${pEscape(item.model || "—")}</td><td><button type="button" class="btn danger xs" ${onAttr("pMasterRemove", index)}>Delete</button></td></tr>`).join("") || '<tr><td colspan="6" class="meta">No vehicles in the Pallia master yet.</td></tr>';
   const count = document.getElementById("pMasterCount"); if (count) count.textContent = `${pMasterVehicles.length} vehicles`;
   const save = document.getElementById("pMasterSave"); if (save) save.disabled = !pMasterDirty();
 }
@@ -257,7 +257,7 @@ function pVerifyRender() {
   const query=(document.getElementById("pVerifySearch")?.value||"").trim().toUpperCase();
   const selectedRoot=document.getElementById("pVerifySelectedList");
   const selectedItems=pMasterVehicles.filter(item=>pVerifySelected.has(item.registration_no));
-  selectedRoot.innerHTML=selectedItems.map(item=>`<span class="vehicle-tag">${pEscape(item.registration_no)}<button type="button" aria-label="Remove ${pEscape(item.registration_no)} from selection" onclick="pVerifyRemove('${pEscape(item.registration_no)}')">&times;</button></span>`).join("")||'<span class="meta">No vehicles selected.</span>';
+  selectedRoot.innerHTML=selectedItems.map(item=>`<span class="vehicle-tag">${pEscape(item.registration_no)}<button type="button" aria-label="Remove ${pEscape(item.registration_no)} from selection" ${onAttr("pVerifyRemove", item.registration_no)}>&times;</button></span>`).join("")||'<span class="meta">No vehicles selected.</span>';
   const visible=pMasterVehicles.filter(item=>!pVerifySelected.has(item.registration_no)&&`${item.registration_no} ${item.make} ${item.model}`.toUpperCase().includes(query));
   root.innerHTML=visible.map(item=>`<label style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-bottom:1px solid var(--border);cursor:pointer;"><input type="checkbox" data-p-vehicle="${pEscape(item.registration_no)}" onchange="pVerifySelect(this)"><span><strong>${pEscape(item.registration_no)}</strong><span class="meta" style="display:block">${pEscape([item.make,item.model].filter(Boolean).join(" · "))}</span></span></label>`).join("")||'<div class="meta" style="padding:12px;">No available vehicles found.</div>';
   const count=document.getElementById("pVerifySelected");if(count)count.textContent=`${pVerifySelected.size} selected`;

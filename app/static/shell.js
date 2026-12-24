@@ -524,7 +524,7 @@ function homeDash(groups) {
   // Trips, since every figure in it is a figure of that page.
   const chips = HOME_PERIODS.map(one =>
     `<button type="button" class="mis-chip${_shell.period === one.id ? " on" : ""}" data-key="${one.id}"
-       onclick="homePeriodPick('${one.id}')">${shellEsc(one.label)}</button>`).join("");
+       ${onAttr("homePeriodPick", one.id)}>${shellEsc(one.label)}</button>`).join("");
   const open = per ? Math.max(0, (per.corp_trips || 0) - (per.closed || 0)) : 0;
   const kpis = per ? [
     { v: shellNum(per.trips), l: "Trips", tone: "flat", page: "mis.trips",
@@ -959,7 +959,7 @@ function homeStats() {
 
 function railRender() {
   $("#railNav").innerHTML = `<button type="button" class="rail-btn" data-group="home" onclick="homeOpen()" title="Home"><i>${shellSvg("home")}</i><span>Home</span></button>` +
-    shellGroups().map(group => `<button type="button" class="rail-btn" data-group="${group.id}" style="${shellTone(group)}" onclick="railPick('${group.id}')" title="${shellEsc(group.title)}"><i>${shellSvg(group.icon)}</i><span>${shellEsc(group.label)}</span></button>`).join("");
+    shellGroups().map(group => `<button type="button" class="rail-btn" data-group="${group.id}" style="${shellTone(group)}" ${onAttr("railPick", group.id)} title="${shellEsc(group.title)}"><i>${shellSvg(group.icon)}</i><span>${shellEsc(group.label)}</span></button>`).join("");
 }
 
 // A module opens its own page of cards (the user, 19 Dec 2026: "OPs will go to another page with the

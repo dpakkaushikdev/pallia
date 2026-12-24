@@ -228,7 +228,7 @@ function cxRow(row) {
 
 function cxPager(pages) {
   const page = _cx.page;
-  const go = (to, text, label, off) => `<button type="button" class="btn secondary sm" onclick="cxGoPage(${to})" aria-label="${label}"${off ? " disabled" : ""}>${text}</button>`;
+  const go = (to, text, label, off) => `<button type="button" class="btn secondary sm" ${onAttr("cxGoPage", to)} aria-label="${label}"${off ? " disabled" : ""}>${text}</button>`;
   const html = go(1, "« First", "First page", page <= 1) + go(page - 1, "‹ Previous", "Previous page", page <= 1) +
     `<span>Page <b>${page}</b> of <b>${pages}</b></span>` + go(page + 1, "Next ›", "Next page", page >= pages) + go(pages, "Last »", "Last page", page >= pages);
   $$(".cx-pager").forEach(pager => { pager.innerHTML = html; });
@@ -272,7 +272,7 @@ async function cxPhoto(button) {
 
 function cxButtons(box, values, picked, onPick) {
   $(box).innerHTML = values.map(value => `<button type="button" class="seg-btn${value === picked ? " active" : ""}" aria-pressed="${value === picked}"
-    onclick="${onPick}(this.dataset.value)" data-value="${hrEsc(value)}">${hrEsc(value)}</button>`).join("");
+    ${onAttr(onPick, value)}>${hrEsc(value)}</button>`).join("");
 }
 
 function cxPickBranch(branch) {

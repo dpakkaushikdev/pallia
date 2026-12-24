@@ -566,7 +566,7 @@ function dcRender() {
 
 function dcPager(pages) {
   const page = _dc.page;
-  const go = (to, text, label, off) => `<button type="button" class="btn secondary sm" onclick="dcGoPage(${to})" aria-label="${label}"${off ? " disabled" : ""}>${text}</button>`;
+  const go = (to, text, label, off) => `<button type="button" class="btn secondary sm" ${onAttr("dcGoPage", to)} aria-label="${label}"${off ? " disabled" : ""}>${text}</button>`;
   const html = go(1, "« First", "First page", page <= 1) + go(page - 1, "‹ Previous", "Previous page", page <= 1) +
     `<span>Page <b>${page}</b> of <b>${pages}</b></span>` + go(page + 1, "Next ›", "Next page", page >= pages) + go(pages, "Last »", "Last page", page >= pages);
   $$(".dc-pager").forEach(pager => { pager.innerHTML = html; });

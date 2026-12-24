@@ -56,7 +56,7 @@ function bxShown() {
 }
 function bxPill(e) { return `<span class="bx-pill ${e.status}">${e.status === "pending" ? "Pending" : e.status === "approved" ? "Approved" : "Rejected"}</span>`; }
 function bxBill(e) {
-  if (e.has_bill) return `<button type="button" class="ch-quick" onclick="bxBillOpen('${bxEsc(e.id)}')">Open</button>`;
+  if (e.has_bill) return `<button type="button" class="ch-quick" ${onAttr("bxBillOpen", e.id)}>Open</button>`;
   return e.appsheet_bill ? '<span class="meta">In AppSheet</span>' : '<span class="meta">None</span>';
 }
 function bxDecision(e) {
@@ -66,11 +66,11 @@ function bxDecision(e) {
 function bxActs(e) {
   const acts = [];
   if (e.status === "pending" && bxClears()) {
-    acts.push(`<button type="button" class="btn sm" onclick="bxApprove('${bxEsc(e.id)}')">Approve</button>`);
-    acts.push(`<button type="button" class="btn secondary xs" onclick="bxReject('${bxEsc(e.id)}')">Reject</button>`);
+    acts.push(`<button type="button" class="btn sm" ${onAttr("bxApprove", e.id)}>Approve</button>`);
+    acts.push(`<button type="button" class="btn secondary xs" ${onAttr("bxReject", e.id)}>Reject</button>`);
   }
-  if (e.status === "pending" && (eeeCan("accounts.expenses", "e") || e.entered_by === (currentUser && currentUser.email))) acts.push(`<button type="button" class="btn secondary xs" onclick="bxOpen('${bxEsc(e.id)}')">Edit</button>`);
-  if (e.status !== "approved" && eeeCan("accounts.expenses", "d")) acts.push(`<button type="button" class="btn secondary xs dc-del" onclick="bxRemove('${bxEsc(e.id)}')">Delete</button>`);
+  if (e.status === "pending" && (eeeCan("accounts.expenses", "e") || e.entered_by === (currentUser && currentUser.email))) acts.push(`<button type="button" class="btn secondary xs" ${onAttr("bxOpen", e.id)}>Edit</button>`);
+  if (e.status !== "approved" && eeeCan("accounts.expenses", "d")) acts.push(`<button type="button" class="btn secondary xs dc-del" ${onAttr("bxRemove", e.id)}>Delete</button>`);
   return acts.join(" ");
 }
 function bxRow(e) {
@@ -99,7 +99,7 @@ function bxRender() {
     { key: "all", label: "This month", value: c.entries, note: top },
   ].map(card => ({ ...card, on: _bx.chip === card.key, onClick: bxChip })));
   $("#bxChips").innerHTML = [["pending", "Pending"], ["approved", "Approved"], ["rejected", "Rejected"], ["all", "All"]].map(([chip, label]) =>
-    `<button type="button" class="mis-chip${_bx.chip === chip ? " on" : ""}" onclick="bxChip('${chip}')">${label}</button>`).join("");
+    `<button type="button" class="mis-chip${_bx.chip === chip ? " on" : ""}" ${onAttr("bxChip", chip)}>${label}</button>`).join("");
   $("#bxRows").innerHTML = rows.map(bxRow).join("") || '<tr><td colspan="9" class="hr-empty">No expense matches.</td></tr>';
   $("#bxList").innerHTML = rows.map(bxCard).join("") || '<div class="hr-empty">No expense matches.</div>';
   $("#bxCount").textContent = `${rows.length} of ${p.expenses.length} expenses`;
@@ -193,9 +193,11 @@ async function bxBell() {
   bell.innerHTML = `${shellSvg("bell")}${mine.unseen ? `<b class="bx-bell-n">${mine.unseen > 99 ? "99+" : mine.unseen}</b>` : ""}`;
   bell.onclick = () => bxNotesOpen(mine);
 }
+// A note in the bell's list: close the list (the last pop-up on the body) and open the page it points at.
+function bxNoteGo(page) { document.body.lastElementChild.remove(); shellOpen(page); }
 function bxNotesOpen(mine) {
   const when = iso => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   rcModal({ title: "Notifications", sub: mine.notes.length ? `${mine.unseen} new` : "Nothing yet.", okText: "Close",
-    bodyHtml: `<div class="bx-notes" style="margin-top:8px">${mine.notes.map(n => `<div class="bx-item${n.seen ? "" : " unseen"}" onclick="document.body.lastElementChild.remove(); shellOpen('${n.kind === "health" ? "health" : "accounts.expenses"}')"><b>${bxEsc(n.title)}</b><span class="bx-note">${bxEsc(n.text)}</span><span class="bx-note">${bxEsc(when(n.at))}</span></div>`).join("")}</div>`,
+    bodyHtml: `<div class="bx-notes" style="margin-top:8px">${mine.notes.map(n => `<div class="bx-item${n.seen ? "" : " unseen"}" ${onAttr("bxNoteGo", n.kind === "health" ? "health" : "accounts.expenses")}><b>${bxEsc(n.title)}</b><span class="bx-note">${bxEsc(n.text)}</span><span class="bx-note">${bxEsc(when(n.at))}</span></div>`).join("")}</div>`,
     onOk: async () => { if (mine.unseen) { await api(`${BX_NOTES}/seen`, { method: "POST" }); bxBell(); } } });
 }

@@ -76,9 +76,9 @@ function khRender() {
       <td>${row.driver_name ? `<b>${hrEsc(row.driver_name)}</b><span class="hr-sub">${hrEsc(row.driver_id)}</span>` : ""}</td>
       <td>${hrEsc(row.vehicle_no || "")}</td>
       <td class="dc-remarks">${hrEsc(row.remarks || "")}</td>
-      <td>${row.has_proof ? `<button type="button" class="ch-quick" onclick="khProof('${row.id}', this)">Open</button>` : '<span class="ch-no">–</span>'}</td>
+      <td>${row.has_proof ? `<button type="button" class="ch-quick" ${onAttr("khProof", row.id)} data-el>Open</button>` : '<span class="ch-no">–</span>'}</td>
       <td><span class="hr-sub">${hrEsc(row.entered_by || "")}</span></td>
-      <td>${canEdit && !row.locked ? `<button type="button" class="btn secondary xs" onclick="khOpen('${row.kind}', '${row.id}')">Edit</button>` : ""}</td>
+      <td>${canEdit && !row.locked ? `<button type="button" class="btn secondary xs" ${onAttr("khOpen", row.kind, row.id)}>Edit</button>` : ""}</td>
     </tr>`).join("") || `<tr><td colspan="13" class="hr-empty">${body.opening ? "No line matches." : "Set the opening balance to start the khata."}</td></tr>`;
   $("#khCount").textContent = `${rows.length.toLocaleString("en-IN")} line${rows.length === 1 ? "" : "s"}`;
   const t = body.totals, top = t.by_category.slice(0, 3).map(([name, amount]) => `${name} ${hrMoney(amount)}`).join(" · ");
@@ -99,7 +99,7 @@ function khRender() {
     meta: `${hrEsc(dcDayText(row.entry_date))}${row.branch ? " · " + hrEsc(row.branch) : ""}${row.driver_name ? " · " + hrEsc(row.driver_name) : ""}`,
     side: `<span class="${row.kind === "in" ? "dc-credit" : "dc-debit"}">${row.kind === "in" ? "+" : "−"}${hrMoney(row.amount)}</span>`,
     sideNote: `Balance ${hrMoney(row.balance)}`,
-    acts: canEdit && !row.locked ? `<button type="button" class="btn secondary xs" onclick="khOpen('${row.kind}', '${row.id}')">Edit</button>` : "",
+    acts: canEdit && !row.locked ? `<button type="button" class="btn secondary xs" ${onAttr("khOpen", row.kind, row.id)}>Edit</button>` : "",
   })).join("") || `<div class="hr-empty">${body.opening ? "No line matches." : "Set the opening balance to start the khata."}</div>`;
 }
 

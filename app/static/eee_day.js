@@ -80,7 +80,7 @@ function dyChips() {
   const clients = [...new Set(r.trips.map(t => t.company).concat((r.contracts || []).map(c => c.client)))].sort((a, b) => dyClientRevenue(b) - dyClientRevenue(a));
   const teams = DY_TEAMS.filter(team => r.drivers.some(d => d.team === team) || r.trips.some(t => t.team === team));
   const shifts = ["Day", "Night"].filter(shift => r.drivers.some(d => d.shift === shift));
-  const chip = (set, kind, value, label) => `<button type="button" class="mis-chip${set.has(value) ? " on" : ""}" onclick="dyToggle('${kind}', this.dataset.v)" data-v="${hrEsc(value)}" aria-pressed="${set.has(value)}">${hrEsc(label)}</button>`;
+  const chip = (set, kind, value, label) => `<button type="button" class="mis-chip${set.has(value) ? " on" : ""}" ${onAttr("dyToggle", kind, value)} data-v="${hrEsc(value)}" aria-pressed="${set.has(value)}">${hrEsc(label)}</button>`;
   $("#dyClients").innerHTML = chip(_dy.clients, "clients", "", "All") + clients.map(c => chip(_dy.clients, "clients", c, c)).join("");
   $("#dyTeams").innerHTML = chip(_dy.teams, "teams", "", "All") + teams.map(t => chip(_dy.teams, "teams", t, t)).join("");
   $("#dyShifts").innerHTML = chip(_dy.shifts, "shifts", "", "All") + shifts.map(s => chip(_dy.shifts, "shifts", s, s)).join("");

@@ -50,13 +50,13 @@ function gtChecks(entry) {
 function gtPhotoCount(entry) {
   const count = Object.keys(entry.photos.out || {}).length + Object.keys(entry.photos.in || {}).length;
   if (entry.appsheet_photos && !count) return '<span class="meta">In AppSheet</span>';
-  return count ? `<button type="button" class="btn secondary xs" onclick="gtPhotosOpen('${gtEsc(entry.id)}')">${count} photo${count === 1 ? "" : "s"}</button>` : '<span class="meta">None</span>';
+  return count ? `<button type="button" class="btn secondary xs" ${onAttr("gtPhotosOpen", entry.id)}>${count} photo${count === 1 ? "" : "s"}</button>` : '<span class="meta">None</span>';
 }
 function gtActs(entry) {
   const acts = [];
-  if (entry.status === "out" && gtCan("a")) acts.push(`<button type="button" class="btn sm" onclick="gtInOpen('${gtEsc(entry.id)}')">IN</button>`);
-  if (gtCan("e")) acts.push(`<button type="button" class="btn secondary xs" onclick="gtFixOpen('${gtEsc(entry.id)}')">Edit</button>`);
-  if (gtCan("d")) acts.push(`<button type="button" class="btn secondary xs dc-del" onclick="gtRemove('${gtEsc(entry.id)}')">Delete</button>`);
+  if (entry.status === "out" && gtCan("a")) acts.push(`<button type="button" class="btn sm" ${onAttr("gtInOpen", entry.id)}>IN</button>`);
+  if (gtCan("e")) acts.push(`<button type="button" class="btn secondary xs" ${onAttr("gtFixOpen", entry.id)}>Edit</button>`);
+  if (gtCan("d")) acts.push(`<button type="button" class="btn secondary xs dc-del" ${onAttr("gtRemove", entry.id)}>Delete</button>`);
   return acts.join(" ");
 }
 function gtCharge(entry) {
@@ -99,7 +99,7 @@ function gtRender() {
       note: "by the guard's readings, cabs back", onClick: () => gtChip("all") },
   ]);
   $("#gtChips").innerHTML = [["out", "Out now"], ["all", `All of ${p.days} days`]].map(([chip, label]) =>
-    `<button type="button" class="mis-chip${_gt.chip === chip ? " on" : ""}" onclick="gtChip('${chip}')">${gtEsc(label)}</button>`).join("");
+    `<button type="button" class="mis-chip${_gt.chip === chip ? " on" : ""}" ${onAttr("gtChip", chip)}>${gtEsc(label)}</button>`).join("");
   $("#gtRows").innerHTML = rows.map(gtRow).join("") || `<tr><td colspan="12" class="hr-empty">${_gt.chip === "out" ? "No cab is out." : "Nothing in these days."}</td></tr>`;
   $("#gtList").innerHTML = rows.map(gtCard).join("") || `<div class="hr-empty">${_gt.chip === "out" ? "No cab is out." : "Nothing in these days."}</div>`;
   $("#gtCount").textContent = `${rows.length} of ${p.entries.length} entries`;
@@ -315,7 +315,7 @@ function gtPhotosOpen(id) {
   if (!entry) return;
   const labels = Object.fromEntries([..._gt.page.photos.out, ..._gt.page.photos.in]);
   const gallery = phase => Object.entries(entry.photos[phase] || {}).map(([kind, photo]) =>
-    `<figure><img alt="${gtEsc(labels[kind] || kind)}" data-pic="${GT_API}/${encodeURIComponent(id)}/photos/${photo.id}/thumb?v=${gtEsc(photo.v)}" onclick="gtPhotoFull('${gtEsc(id)}','${gtEsc(photo.id)}')"><figcaption>${gtEsc(labels[kind] || kind)}</figcaption></figure>`).join("") || '<p class="meta">No photos.</p>';
+    `<figure><img alt="${gtEsc(labels[kind] || kind)}" data-pic="${GT_API}/${encodeURIComponent(id)}/photos/${photo.id}/thumb?v=${gtEsc(photo.v)}" ${onAttr("gtPhotoFull", id, photo.id)}><figcaption>${gtEsc(labels[kind] || kind)}</figcaption></figure>`).join("") || '<p class="meta">No photos.</p>';
   const { form } = gtModal(`
     <h3>${gtEsc(entry.vehicle_no)} · ${gtEsc(entry.driver_name)}</h3>
     <p class="modal-sub">Out ${gtWhen(entry.out_at)}${entry.in_at ? ` · In ${gtWhen(entry.in_at)}` : ""}. Tap a photo for the full picture.</p>

@@ -37,6 +37,9 @@ function pgOn(sel, match) {
   if (!box || box.dataset.pgwired === match) return;
   box.dataset.pgwired = match;
   const fire = event => {
+    // A button that carries its own handler (onAttr, util.js) is never a row click: the document's onFire runs
+    // after this listener, so a data-stop there could not keep the row's click off (Q-3, 24 Dec 2026).
+    if (event.target.closest("[data-fn]")) return;
     const hit = event.target.closest(match);
     if (!hit || !box.contains(hit)) return;
     const items = _pgDrawn.get(sel) || [];

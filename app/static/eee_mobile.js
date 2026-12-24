@@ -195,7 +195,7 @@ function mFiltered() {
 function mPickRow(title, key, values) {
   const now = _m.pick[_m.kind][key];
   return `<h3>${title}</h3><div class="m-pick">${[["", "All"], ...values].map(([value, label]) =>
-    `<button type="button" class="${value === now ? "on" : ""}" aria-pressed="${value === now}" onclick="mPick('${key}', this.dataset.v)" data-v="${hrEsc(value)}">${hrEsc(label)}</button>`).join("")}</div>`;
+    `<button type="button" class="${value === now ? "on" : ""}" aria-pressed="${value === now}" ${onAttr("mPick", key, value)}>${hrEsc(label)}</button>`).join("")}</div>`;
 }
 
 function mSheetOpen() {
@@ -217,6 +217,8 @@ function mSheetOpen() {
 }
 
 function mSheetClose() { $("#mSheet").classList.remove("open"); }
+// The x on a filter chip: clears that one filter and closes the sheet.
+function mPickClear(key) { mPick(key, ""); mSheetClose(); }
 
 function mPeriod() {
   const cx = _m.kind === "cx";
@@ -284,9 +286,9 @@ function mCanDelete(kind, row) {
 // View, Edit and Delete on a card (the user, 16 Dec 2026: "with delete edit view option"), each by its right.
 function mActs(kind, row) {
   const what = `${row.driver_name || "this entry"}`;
-  return `<div class="m-acts"><button type="button" class="m-act" onclick="mShow('${kind}', this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="View the entry of ${hrEsc(what)}">${mSvg("view")}</button>${
-    mCanEdit(kind, row) ? `<button type="button" class="m-act" onclick="mEdit('${kind}', this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Edit the entry of ${hrEsc(what)}">${mSvg("edit")}</button>` : ""}${
-    mCanDelete(kind, row) ? `<button type="button" class="m-act del" onclick="mDelete('${kind}', this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Delete the entry of ${hrEsc(what)}">${mSvg("bin")}</button>` : ""}</div>`;
+  return `<div class="m-acts"><button type="button" class="m-act" ${onAttr("mShow", kind, row.id)} aria-label="View the entry of ${hrEsc(what)}">${mSvg("view")}</button>${
+    mCanEdit(kind, row) ? `<button type="button" class="m-act" ${onAttr("mEdit", kind, row.id)} aria-label="Edit the entry of ${hrEsc(what)}">${mSvg("edit")}</button>` : ""}${
+    mCanDelete(kind, row) ? `<button type="button" class="m-act del" ${onAttr("mDelete", kind, row.id)} aria-label="Delete the entry of ${hrEsc(what)}">${mSvg("bin")}</button>` : ""}</div>`;
 }
 
 // The driver's own photo, from his file in HR -> Driver Hiring, else his initials (eee_faces.js).
@@ -302,7 +304,7 @@ function mPhotoId(kind, row) {
 function mPicture(kind, row, files) {
   const many = files.length > 1 ? `<i>${files.length}</i>` : "";
   const says = files.length ? `, ${files.length} document${files.length > 1 ? "s" : ""} attached` : "";
-  return `<button type="button" class="m-pic" onclick="mShow('${kind}', this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Open the entry of ${hrEsc(row.driver_name)}${says}">${
+  return `<button type="button" class="m-pic" ${onAttr("mShow", kind, row.id)} aria-label="Open the entry of ${hrEsc(row.driver_name)}${says}">${
     driverFace(row.driver_name, mPhotoId(kind, row), "lg")}${files.length ? `<small title="${hrEsc(says.slice(2))}">${mSvg("doc")}${many}</small>` : ""}</button>`;
 }
 
@@ -398,15 +400,15 @@ function mCards(kind, rows, more = false) {
   if (!more) _m.shown[kind] = M_STEP;
   mSync();
   const list = rows.filter(row => mPasses(kind, row)), shown = list.slice(0, _m.shown[kind]);
-  const periods = `<div class="m-periods">${M_PERIODS.map(([key, label]) => `<button type="button" class="${_m.period[kind] === key ? "on" : ""}" onclick="mPeriodPick('${kind}', '${key}')">${label}</button>`).join("")}</div>`;
+  const periods = `<div class="m-periods">${M_PERIODS.map(([key, label]) => `<button type="button" class="${_m.period[kind] === key ? "on" : ""}" ${onAttr("mPeriodPick", kind, key)}>${label}</button>`).join("")}</div>`;
   const chips = Object.entries(_m.pick[kind]).filter(([, value]) => value).map(([key, value]) =>
-    `<span class="m-chip">${hrEsc(value === "open" ? "Not taken yet" : value === "settled" ? "Taken" : value === "recoverable" ? "Recoverable" : value)}<button type="button" onclick="mPick('${key}', ''); mSheetClose()" aria-label="Remove this filter">✕</button></span>`).join("");
+    `<span class="m-chip">${hrEsc(value === "open" ? "Not taken yet" : value === "settled" ? "Taken" : value === "recoverable" ? "Recoverable" : value)}<button type="button" ${onAttr("mPickClear", key)} aria-label="Remove this filter">✕</button></span>`).join("");
   const empty = kind === "cx" ? `No cash collection ${mPeriodText(kind).toLowerCase()}. Tap + to add one.` : `No entry ${mPeriodText(kind).toLowerCase()}.`;
   $(`#${kind}Mobile`).innerHTML = `${periods}${mDash(kind, list)}
     <div class="m-sum"><span>${hrEsc(mPeriodText(kind))}</span><b>${list.length.toLocaleString("en-IN")} of ${rows.length.toLocaleString("en-IN")} loaded</b></div>
     ${chips ? `<div class="m-chips">${chips}</div>` : ""}
     ${shown.map(kind === "cx" ? mCashCard : mEntryCard).join("") || `<div class="m-empty">${hrEsc(empty)}</div>`}
-    ${list.length > shown.length ? `<button type="button" class="m-morebtn" onclick="mMore('${kind}')">Show ${Math.min(M_STEP, list.length - shown.length)} more of ${(list.length - shown.length).toLocaleString("en-IN")}</button>` : ""}`;
+    ${list.length > shown.length ? `<button type="button" class="m-morebtn" ${onAttr("mMore", kind)}>Show ${Math.min(M_STEP, list.length - shown.length)} more of ${(list.length - shown.length).toLocaleString("en-IN")}</button>` : ""}`;
   mWatchPictures($(`#${kind}Mobile`));
   facesWatch($(`#${kind}Mobile`));
 }
@@ -455,7 +457,7 @@ function mShow(kind, id) {
       <div><b>${hrEsc(row.driver_name || row.driver_id)}</b><span>${hrEsc(kind === "cx" ? [row.client || "Several", mWhen(row.collected_at)].join(" · ") : [row.amount_type, mWhen(row.entry_at)].join(" · "))}</span></div>
       <b class="m-damt${kind === "dc" ? (row.amount_type === "Credit" ? " credit" : " debit") : ""}">${amount}</b></div>
     <h3>Documents</h3>
-    ${files.length ? `<div class="m-docs">${files.map((file, i) => `<button type="button" class="m-doc${file.thumb ? "" : " pdf"}" onclick="mView('${kind}', '${hrEsc(id)}', ${i})" aria-label="Open ${hrEsc(file.label)}">${
+    ${files.length ? `<div class="m-docs">${files.map((file, i) => `<button type="button" class="m-doc${file.thumb ? "" : " pdf"}" ${onAttr("mView", kind, id, i)} aria-label="Open ${hrEsc(file.label)}">${
       file.thumb ? `<img alt="" data-thumb="${hrEsc(file.thumb)}" />` : "PDF"}<span>${hrEsc(file.label)}</span></button>`).join("")}</div>`
       : `<p class="m-dnone">${row.in_appsheet ? "The document is still in AppSheet." : "No document attached."}</p>`}
     <h3>Details</h3>
@@ -545,7 +547,7 @@ async function mViewerShow(at) {
   viewer.at = at;
   $("#mViewerName").textContent = `${viewer.who} · ${file.label}`;
   $("#mViewerTabs").innerHTML = viewer.files.length > 1 ? viewer.files.map((one, i) =>
-    `<button type="button" class="${i === at ? "on" : ""}" onclick="mViewerShow(${i})">${hrEsc(one.label)}</button>`).join("") : "";
+    `<button type="button" class="${i === at ? "on" : ""}" ${onAttr("mViewerShow", i)}>${hrEsc(one.label)}</button>`).join("") : "";
   const body = $("#mViewerBody");
   body.innerHTML = "<p>Opening…</p>";
   try {

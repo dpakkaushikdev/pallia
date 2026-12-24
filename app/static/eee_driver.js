@@ -19,7 +19,7 @@ function dvInit() {
   pageAddress(`eee-me/${_dv.view}`);
   const pane = $("#dvPane");
   pane.innerHTML = `<div class="dv-nav">${Object.entries(DV_VIEWS).map(([key, label]) =>
-    `<button type="button" class="mis-chip${key === _dv.view ? " on" : ""}" onclick="dvGo('${key}')">${hrEsc(label)}</button>`).join("")}</div>
+    `<button type="button" class="mis-chip${key === _dv.view ? " on" : ""}" ${onAttr("dvGo", key)}>${hrEsc(label)}</button>`).join("")}</div>
     <div id="dvBody"><p class="meta">Getting your details…</p></div>`;
   ({ home: dvHome, cash: dvCash, entries: dvEntries, salary: dvSalary, kit: dvKit, pending: dvPending, issues: dvIssues })[_dv.view]();
 }
@@ -75,7 +75,7 @@ async function dvHeroFace(photo) {
 }
 
 function dvCard(key, value, label, small, cls) {
-  return `<button type="button" class="dv-stat${_dv.detail === key ? " on" : ""}${cls ? " " + cls : ""}" onclick="dvShow('${key}')"><b>${value}</b><span>${hrEsc(label)}</span><small>${small ? hrEsc(small) : "&nbsp;"}</small></button>`;
+  return `<button type="button" class="dv-stat${_dv.detail === key ? " on" : ""}${cls ? " " + cls : ""}" ${onAttr("dvShow", key)}><b>${value}</b><span>${hrEsc(label)}</span><small>${small ? hrEsc(small) : "&nbsp;"}</small></button>`;
 }
 
 // The four questions a driver asks, in order (the user, 20 Dec 2026, "driver dashboard changes, yes go"):
@@ -117,7 +117,7 @@ function dvPunchBar() {
   const open = t.open, last = open ? t.in : t.out;
   const waiting = dvQueue().length;
   const said = last ? `${open ? "In" : "Out"} ${hrEsc(last.time)}${last.branch ? ` at ${hrEsc(last.branch)}` : ""}${last.within ? "" : ` <span class="dv-warn">· ${hrEsc(last.note || "outside the geofence")}</span>`}` : "No punch in the app today";
-  return `<div class="dv-punch" id="dvPunch"><button type="button" class="btn${open ? " out" : ""}" onclick="dvPunch('${open ? "out" : "in"}')" ${_dv.punching ? "disabled" : ""}>${_dv.punching ? "Sending…" : open ? "Punch out" : "Punch in"}</button>
+  return `<div class="dv-punch" id="dvPunch"><button type="button" class="btn${open ? " out" : ""}" ${onAttr("dvPunch", open ? "out" : "in")} ${_dv.punching ? "disabled" : ""}>${_dv.punching ? "Sending…" : open ? "Punch out" : "Punch in"}</button>
     <span><b>${said}</b><br><small>${waiting ? `${waiting} punch${waiting === 1 ? "" : "es"} waiting to be sent · ` : ""}<b>Trial beside Truein — punch on Truein as usual.</b> ${t.geofence ? "Counts within a branch location; a selfie goes with it." : "A selfie goes with it."}${_dv.punchNote ? ` <span class="dv-warn">${hrEsc(_dv.punchNote)}</span>` : ""}</small></span>
     <input type="file" accept="image/*" capture="user" id="dvSelfie" hidden></div>`;
 }
@@ -227,7 +227,7 @@ async function dvShow(key) {
   if (_dv.detail === key) { panel.innerHTML = html; if (window.innerWidth <= 760) panel.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
 }
 function dvPanel(title, body, page, pageLabel) {
-  return `<div class="dv-top"><div class="dv-kicker">${title}</div><div class="dv-acts" style="margin:0">${page ? `<button type="button" class="ch-quick" onclick="shellOpen('${page}')">${hrEsc(pageLabel || "Open the page")}</button>` : ""}<button type="button" class="ch-quick" onclick="dvShow('${_dv.detail}')" aria-label="Close">×</button></div></div>${body}`;
+  return `<div class="dv-top"><div class="dv-kicker">${title}</div><div class="dv-acts" style="margin:0">${page ? `<button type="button" class="ch-quick" ${onAttr("shellOpen", page)}>${hrEsc(pageLabel || "Open the page")}</button>` : ""}<button type="button" class="ch-quick" ${onAttr("dvShow", _dv.detail)} aria-label="Close">×</button></div></div>${body}`;
 }
 async function dvGet(path) {
   if (!_dv.cache[path]) _dv.cache[path] = await api(`${DV_API}${path}`);
@@ -255,7 +255,7 @@ function dvAttendancePanel() {
   const left = Math.max(0, m.days_to_work - m.present);
   const line = !left ? "Days to work complete" : current ? `${left} more day${left === 1 ? "" : "s"} to complete ${m.days_to_work}` : `${left} day${left === 1 ? "" : "s"} short of ${m.days_to_work}`;
   const facts = [["Present", m.present], ["Absent", m.absent], ["Hours", dvHours(m.hours_worked)], ["Overtime", dvHours(m.ot_hours)], ["No punch-out", m.missed.length]];
-  const tabs = a.months.map((one, ix) => `<button type="button" class="mis-chip${ix === _dv.monthIx ? " on" : ""}" onclick="dvPickMonth(${ix})">${ix === 0 ? "This month" : "Last month"}</button>`).join("");
+  const tabs = a.months.map((one, ix) => `<button type="button" class="mis-chip${ix === _dv.monthIx ? " on" : ""}" ${onAttr("dvPickMonth", ix)}>${ix === 0 ? "This month" : "Last month"}</button>`).join("");
   return dvPanel(`Attendance · ${hrEsc(m.month_text)}`, `<div class="dv-nav" style="margin:8px 0">${tabs}</div>
     ${current ? `<div class="meta">Today: ${hrEsc(today)}</div>` : ""}
     <div class="dv-days"><b>${m.present}</b><span>of ${m.days_to_work} days to work${current ? ` · ${m.days_so_far} day${m.days_so_far === 1 ? "" : "s"} gone` : ""} · ${m.shift_hours} h a day, ${m.weekly_offs} offs</span></div>
@@ -294,10 +294,12 @@ async function dvEntriesPanel() {
     ${dvRows(body.rows, r => `<div class="dv-line"><b>${hrEsc(r.reason)} · ${hrEsc(dvDay(r.entry_at))}<small class="meta"> ${hrEsc(dvState(r))}</small></b><span class="${r.amount_type === "Debit" ? "dc-debit" : "dc-credit"}">${dvMoney(r.amount)}</span></div>`, "No debit or credit against you.")}`,
     "me.entries", "My debits and credits");
 }
+// A month on the home's salary panel: remembers the slip and opens My salary slips on it.
+function dvSlipOpen(month) { _dv.slip = month; shellOpen("me.salary"); }
 async function dvSalaryPanel() {
   let body;
   try { body = await dvGet("/salary"); } catch (error) { return dvPanel("Salary slips", `<div class="meta">${hrEsc(error.message)}</div>`); }
-  return dvPanel("Salary slips", dvRows(body.months, m => `<button type="button" class="dv-line dv-click" onclick="_dv.slip = '${m.month}'; shellOpen('me.salary')"><b>${hrEsc(m.month_text)}<small class="meta"> ${m.days_present != null ? m.days_present + " days present" : ""}</small></b><span>${dvMoney(m.net_pay)}</span></button>`,
+  return dvPanel("Salary slips", dvRows(body.months, m => `<button type="button" class="dv-line dv-click" ${onAttr("dvSlipOpen", m.month)}><b>${hrEsc(m.month_text)}<small class="meta"> ${m.days_present != null ? m.days_present + " days present" : ""}</small></b><span>${dvMoney(m.net_pay)}</span></button>`,
     "No salary slip yet. A slip shows once HR has submitted the month's salary."), "me.salary", "My salary slips");
 }
 async function dvKitPanel() {
@@ -423,7 +425,7 @@ async function dvCash() {
         <div class="meta">${hrEsc(dvWhen(r.collected_at))} · ${hrEsc(r.branch)}${r.vehicle_no ? " · " + hrEsc(r.vehicle_no) : ""}</div>
         <div class="meta">Cash ${dvMoney(r.cash)} · Online ${dvMoney(r.online)}${r.order_ids ? " · Order " + hrEsc(r.order_ids) : ""}${r.parking_toll + r.misc_expense ? " · Expenses " + dvMoney(r.parking_toll + r.misc_expense) : ""}</div>
         ${r.remarks ? `<div class="meta">${hrEsc(r.remarks)}</div>` : ""}
-        <div class="dv-acts">${r.files.map(f => `<button type="button" class="btn secondary xs" onclick="dvOpen('${DV_API}/cash-collections/${r.id}/files/${f.id}', this)">${f.kind === "online" ? "Payment photo" : "Expense photo"}</button>`).join("")}${!r.files.length && r.in_appsheet ? '<span class="meta">Photos in AppSheet</span>' : ""}</div>
+        <div class="dv-acts">${r.files.map(f => `<button type="button" class="btn secondary xs" ${onAttr("dvOpen", `${DV_API}/cash-collections/${r.id}/files/${f.id}`)} data-el>${f.kind === "online" ? "Payment photo" : "Expense photo"}</button>`).join("")}${!r.files.length && r.in_appsheet ? '<span class="meta">Photos in AppSheet</span>' : ""}</div>
       </div>`).join("") : '<div class="dv-empty">No cash collection recorded for you yet.</div>'}`;
 }
 function dvMonthText(month) {
@@ -450,7 +452,7 @@ async function dvEntries() {
         <b>${hrEsc(r.reason)}</b>
         <div class="meta">${hrEsc(dvDay(r.entry_at))} · ${hrEsc(r.branch || "")}${r.debit_month ? " · from the salary of " + hrEsc(dvMonthText(r.debit_month)) : ""} · ${hrEsc(dvState(r))}</div>
         ${r.remarks ? `<div class="meta">${hrEsc(r.remarks)}</div>` : ""}
-        <div class="dv-acts">${r.evidence ? `<button type="button" class="btn secondary xs" onclick="dvOpen('${DV_API}/entries/${r.id}/evidence', this)">Document</button>` : r.in_appsheet ? '<span class="meta">Document in AppSheet</span>' : ""}</div>
+        <div class="dv-acts">${r.evidence ? `<button type="button" class="btn secondary xs" ${onAttr("dvOpen", `${DV_API}/entries/${r.id}/evidence`)} data-el>Document</button>` : r.in_appsheet ? '<span class="meta">Document in AppSheet</span>' : ""}</div>
       </div>`).join("") : '<div class="dv-empty">No debit or credit against you.</div>'}`;
 }
 
@@ -459,18 +461,20 @@ async function dvSalary() {
   if (_dv.slip) { dvSlip(_dv.slip); return; }
   let body;
   try { body = await api(`${DV_API}/salary`); } catch (error) { dvSay(error.message); return; }
-  $("#dvBody").innerHTML = body.months.length ? `<p class="meta">A slip shows once HR has submitted the month's salary.</p>` + body.months.map(m => `<button type="button" class="dv-card dv-click" onclick="_dv.slip = '${m.month}'; dvSalary()">
+  $("#dvBody").innerHTML = body.months.length ? `<p class="meta">A slip shows once HR has submitted the month's salary.</p>` + body.months.map(m => `<button type="button" class="dv-card dv-click" ${onAttr("dvSlipShow", m.month)}>
       <div class="dv-top"><b>${hrEsc(m.month_text)}</b><b class="dv-amt">${dvMoney(m.net_pay)}</b></div>
       <div class="meta">Net pay · ${m.days_present != null ? m.days_present + " days present · " : ""}submitted ${hrEsc(dvWhen(m.submitted_at))}</div></button>`).join("")
     : '<div class="dv-empty">No salary slip yet. A slip shows here once HR has submitted the month\'s salary.</div>';
 }
+// A month on My salary slips: remembers the slip and redraws the page on it.
+function dvSlipShow(month) { _dv.slip = month; dvSalary(); }
 async function dvSlip(month) {
   let slip;
   try { slip = await api(`${DV_API}/salary/${encodeURIComponent(month)}`); } catch (error) { dvSay(error.message); return; }
   $("#dvBody").innerHTML = `<button type="button" class="mis-chip" onclick="_dv.slip = ''; dvSalary()">‹ All months</button>
     <div class="dv-card"><div class="dv-top"><b>Salary slip, ${hrEsc(slip.month_text)}</b><b class="dv-amt">${dvMoney(slip.net_pay)}</b></div>
       <div class="meta">Submitted ${hrEsc(dvWhen(slip.submitted_at))}</div>
-      <div class="dv-acts"><button type="button" class="btn sm" onclick="dvSlipPdf('${hrEsc(month)}', this)">Download the slip (PDF)</button></div>
+      <div class="dv-acts"><button type="button" class="btn sm" ${onAttr("dvSlipPdf", month)} data-el>Download the slip (PDF)</button></div>
       <dl class="dm-facts dv-slip">${slip.lines.map(l => `<div><dt>${hrEsc(l.label)}</dt><dd>${hrEsc(typeof l.value === "number" ? l.value.toLocaleString("en-IN") : String(l.value))}</dd></div>`).join("")}</dl></div>`;
 }
 

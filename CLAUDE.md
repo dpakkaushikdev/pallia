@@ -285,10 +285,29 @@ home parses the driver master three times a request; 46 services with no test fi
   design, not a helper, and belongs to Q-5. Checked with Playwright at 1400px (28 pages) and 390px (6) against a
   throwaway database: no console error, every alias answering. Suite 1,101.
 
+- [x] **Q-3 Handlers** — **no inline handler carries a value any more.** `onclick="fn('${name}')"` was the one
+  injection class the app had: HTML-escaping does nothing inside it, because the browser decodes the entities
+  before the JS parser reads the string, and one site (`deleteUser`) interpolated the e-mail with no escape at all.
+  The 126 sites across 27 files are now `${onAttr("fn", a, b)}` in the tag (`util.js`): the values ride as JSON in
+  `data-args`, and **one document listener, `onFire`** (wired once in `index.html` beside the `input` listener, for
+  `click` and for `change`), calls `window[fn](...args)`. `data-on="change"` for a change handler, `data-el` to
+  receive the element last (the old `this`), `data-stop` for the old `event.stopPropagation()`, and an `<a>`
+  gets `preventDefault` by itself. A two-statement handler became a small named function (`mjJobFormFrom`,
+  `bxNoteGo`, `mPickClear`, `dvSlipOpen`, `dvSlipShow`); `historySelect` takes the checkbox element as well as a
+  boolean. **The guard:** `test_no_inline_handler_carries_a_value` refuses any `on*="...${` in the static files
+  (`data-on=` and `aria-controls=` are not handlers and the regex knows it). **One ordering fault found by two of
+  the three conversion passes and fixed in `pgOn`:** a container listener such as `pgOn`'s runs before the
+  document's, so `data-stop` could not keep a row's click off a button inside a `pgRender` row (Edit on a driver
+  would also open the details). `pgOn` now ignores a click that landed on any `[data-fn]` element: a button that
+  carries its own handler is never a row click. A handler with no `${` (a static one) is left as it is; those are
+  Q-4's and Q-11's to tidy, not an injection. Checked with Playwright at 1400px and 390px: a value holding an
+  apostrophe, a quote, a tag and a backslash reaches the function intact; the home chips, the rail, the MIS tabs
+  fire; no `data-fn` on any page names a function that does not exist; no console error on 28 pages. (The first
+  run hit the app's own 120-a-minute limit by opening 56 pages in a minute: a check server wants
+  `RATE_LIMIT_PER_MINUTE=0`.)
+
 **Left, in order**
 
-- [ ] **Q-3 Handlers** — every inline handler carrying data becomes `data-*` plus one delegated listener (`pgOn`),
-  and a test that forbids `onclick="...${` for good.
 - [ ] **Q-4 Split** — the 3,400 inline script lines into seven files, the CSS into its own file, the 22 static
   modals out of the body.
 - [ ] **Q-5 Messages** — one toast and one confirm dialog on every page, Retry on a failed load, raw API text behind a

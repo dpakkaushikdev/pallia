@@ -4763,8 +4763,8 @@ function umRender() {
     on: u => !u.is_active,
     acts: u => `<div style="display:flex;gap:6px;flex-wrap:wrap;">
         <button class="btn secondary xs" onclick="umEdit(this.dataset.id)" data-id="${rcEsc(u.id)}">Edit</button>
-        <button class="btn ${u.is_active ? "secondary" : "ghost"} xs" onclick="toggleUserActive('${u.id}', ${!u.is_active})">${u.is_active ? "Deactivate" : "Activate"}</button>
-        ${u.id !== currentUser.id ? `<button class="btn danger xs" onclick="deleteUser('${u.id}', '${u.email}')">Delete</button>` : ""}
+        <button class="btn ${u.is_active ? "secondary" : "ghost"} xs" ${onAttr("toggleUserActive", u.id, !u.is_active)}>${u.is_active ? "Deactivate" : "Activate"}</button>
+        ${u.id !== currentUser.id ? `<button class="btn danger xs" ${onAttr("deleteUser", u.id, u.email)}>Delete</button>` : ""}
       </div>`,
   });
   $("#umCount").textContent = `${rows.length} of ${all.length} users`;
@@ -4883,14 +4883,14 @@ function rightsGrid(id) {
     return `${head}<tr><td>${rcEsc(label)}</td>${EEE_ACTIONS.map(([act, word]) => {
       const fromType = (locked[key] || "").includes(act);
       const state = fromType ? 'checked disabled title="From the user type"' : (have[key] || "").includes(act) ? "checked" : "";
-      return `<td><input type="checkbox" data-page="${key}" data-act="${act}" aria-label="${rcEsc(`${label}: ${word}`)}" ${state} onchange="rightsTick('${id}', this)"></td>`;
+      return `<td><input type="checkbox" data-page="${key}" data-act="${act}" aria-label="${rcEsc(`${label}: ${word}`)}" ${state} ${onAttr("rightsTick", id)} data-on="change" data-el></td>`;
     }).join("")}</tr>`;
   }).join("");
   const quick = [["s", "See all"], ["sae", "See, add, edit all"], ["saed", "Everything"], ["", "Clear"]].map(([acts, word]) =>
-    `<button type="button" class="btn secondary xs" onclick="rightsAll('${id}', '${acts}')">${word}</button>`).join("");
+    `<button type="button" class="btn secondary xs" ${onAttr("rightsAll", id, acts)}>${word}</button>`).join("");
   $("#" + id).innerHTML = `<div class="um-rights-tools">Quick set: ${quick}</div>
     <table class="um-rights"><thead><tr><th>Page</th>${EEE_ACTIONS.map(([act, word]) =>
-      `<th><button type="button" class="linkish" onclick="rightsColumn('${id}', '${act}')" title="Tick or untick the whole column">${word}</button></th>`).join("")}</tr></thead>
+      `<th><button type="button" class="linkish" ${onAttr("rightsColumn", id, act)} title="Tick or untick the whole column">${word}</button></th>`).join("")}</tr></thead>
     <tbody>${rows}</tbody></table>
     <p class="meta">${typed ? "Grey ticks come from the user type and are changed there, for everyone of that type. Tick more here to give this one user extra rights. " : ""}Add, Edit or Delete ticks See too: a page that cannot be seen cannot be changed.</p>`;
 }
@@ -5997,7 +5997,7 @@ function eetRenderInvoices(invoices) {
       : "";
     const dlBtn = (inv.status === "done" && inv.has_signed_pdf)
       ? `<button class="btn secondary sm"
-           onclick="eetDownloadOne('${inv.id}')" style="font-size:11px;padding:3px 10px;">
+           ${onAttr("eetDownloadOne", inv.id)} style="font-size:11px;padding:3px 10px;">
            Download
          </button>`
       : "";
@@ -6705,6 +6705,7 @@ function historySelectionUpdate() {
   $("#histDeleteSelected").disabled = _historyBusy || !count;
 }
 function historySelect(id, checked) {
+  if (checked instanceof Element) checked = checked.checked;
   if (checked) _historySelected.add(id); else _historySelected.delete(id);
   historySelectionUpdate();
 }
@@ -6751,7 +6752,7 @@ function historyMoney(value) { return fmtMoney(value, { places: 2, exact: true, 
 function historyRender() {
   const statusLabels = { pending: "Pending", generating: "Generating", awaiting_signature: "Awaiting signature", done: "Signed / complete", failed: "Failed" };
   const rows = _historyInvoices.map(i => `<tr>
-    <td><input type="checkbox" class="hist-select" aria-label="Select invoice ${rcEsc(i.invoice_no || i.id)}" onchange="historySelect('${rcEsc(i.id)}', this.checked)"></td>
+    <td><input type="checkbox" class="hist-select" aria-label="Select invoice ${rcEsc(i.invoice_no || i.id)}" ${onAttr("historySelect", i.id)} data-on="change" data-el></td>
     <td>${i.created_at ? rcEsc(new Date(i.created_at).toLocaleString("en-IN")) : "—"}</td>
     <td>${rcEsc((i.client_profile || "pwc").toUpperCase())}</td>
     <td class="inv">${rcEsc(i.invoice_no || "Not assigned")}</td>
@@ -6764,8 +6765,8 @@ function historyRender() {
     <td>${rcEsc(statusLabels[i.status] || i.status || "Unknown")}${i.error_message ? `<div class="tx-problem">${rcEsc(i.error_message)}</div>` : ""}</td>
     <td>${rcEsc(i.created_by || "—")}</td>
     <td>${i.exported_at ? `Exported ${rcEsc(new Date(i.exported_at).toLocaleString("en-IN"))}` : "Not exported"}</td>
-    <td>${i.status === "done" ? `<button class="btn secondary sm" onclick="downloadWithAuth('/api/eee-taxi/batch/${encodeURIComponent(i.batch_id)}/invoice/${encodeURIComponent(i.id)}/download', '${rcEsc(i.invoice_no || "invoice.pdf")}')">Download</button>` : "—"}</td>
-    ${eeeCan("billing.history", "d") ? `<td><button class="btn secondary sm" onclick="historyDelete('${rcEsc(i.id)}')">Delete</button></td>` : ""}
+    <td>${i.status === "done" ? `<button class="btn secondary sm" ${onAttr("downloadWithAuth", `/api/eee-taxi/batch/${encodeURIComponent(i.batch_id)}/invoice/${encodeURIComponent(i.id)}/download`, i.invoice_no || "invoice.pdf")}>Download</button>` : "—"}</td>
+    ${eeeCan("billing.history", "d") ? `<td><button class="btn secondary sm" ${onAttr("historyDelete", i.id)}>Delete</button></td>` : ""}
   </tr>`).join("");
   $("#histAdminHead").classList.toggle("hidden", !eeeCan("billing.history", "d"));
   $("#histTable tbody").innerHTML = rows;
@@ -7047,6 +7048,9 @@ function rcAddZone()  { $("#rcZones tbody").insertAdjacentHTML("beforeend", rcZo
 document.addEventListener("input", ev => {
   if (ev.target && ev.target.dataset && ev.target.dataset.rc === "upgrade_minutes") rcUpdateHint();
 });
+// The one listener behind every handler that carries a value (onAttr / onFire in util.js, Q-3).
+document.addEventListener("click", event => onFire(event, "click"));
+document.addEventListener("change", event => onFire(event, "change"));
 
 // ── EEE-Taxi billing: P2P fare check ──────────────────────────────
 let _eetFareIssues = [];
@@ -7156,7 +7160,7 @@ function eetRenderReview() {
       <td class="num">${txMoney(r.toll)}</td>
       <td class="num">${txMoney(r.gst)}</td>
       <td class="num"><b>${txMoney(r.total)}</b></td>
-      <td><button class="btn secondary sm" onclick="eetToggleRow(${r.row_index})">${out ? "Undo" : "Remove"}</button></td>
+      <td><button class="btn secondary sm" ${onAttr("eetToggleRow", r.row_index)}>${out ? "Undo" : "Remove"}</button></td>
     </tr>`;
   }).join("");
   const warned = _eetReviewRows.filter(r => r.warnings.length).length;

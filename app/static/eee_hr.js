@@ -367,8 +367,8 @@ function hrSubmitBar(sheet) {
     bar.className = "hr-submit hr-submitted";
     bar.innerHTML = `<b>${hrMonthText(month)} salary submitted</b>
       <span>by ${hrEsc(done.submitted_by)} on ${hrEsc(hrStampText(done.submitted_at))} · net pay ${hrMoney(done.net_pay)} · challans debited ${hrMoney(done.challan_debit)} · debits ${hrMoney(sheet.totals.debit || 0)} · salary advances ${hrMoney(sheet.totals.salary_advance || 0)} · maintenance debits ${hrMoney(sheet.totals.maintenance_debit || 0)} · credits ${hrMoney(sheet.totals.credit || 0)}</span>
-      <button type="button" class="btn secondary xs" onclick="hrOpenSalaryProof('${hrEsc(done.id)}', this)">Open payment proof</button>
-      ${isAdmin() ? `<button type="button" class="btn secondary xs" onclick="hrReopen('${month}')">Reopen</button>` : ""}`;
+      <button type="button" class="btn secondary xs" ${onAttr("hrOpenSalaryProof", done.id)} data-el>Open payment proof</button>
+      ${isAdmin() ? `<button type="button" class="btn secondary xs" ${onAttr("hrReopen", month)}>Reopen</button>` : ""}`;
     bar.hidden = false;
     return;
   }

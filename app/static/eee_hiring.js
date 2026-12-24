@@ -276,14 +276,14 @@ function dhDocs() {
   const file = _dh.file, canAdd = eeeCan(DH_PAGE, "a"), canEdit = eeeCan(DH_PAGE, "e"), canDelete = eeeCan(DH_PAGE, "d");
   const tile = (kind, doc) => {
     const picture = !doc ? `<div class="dh-pic dh-none">${kind.required ? "Missing" : "Not added"}</div>`
-      : doc.image ? `<button type="button" class="dh-pic" onclick="dhView('${doc.id}')" title="Open"><img data-thumb="${doc.id}" alt=""></button>`
-        : `<button type="button" class="dh-pic dh-pdf" onclick="dhView('${doc.id}')" title="Open">PDF</button>`;
+      : doc.image ? `<button type="button" class="dh-pic" ${onAttr("dhView", doc.id)} title="Open"><img data-thumb="${doc.id}" alt=""></button>`
+        : `<button type="button" class="dh-pic dh-pdf" ${onAttr("dhView", doc.id)} title="Open">PDF</button>`;
     const note = doc ? `<span class="hr-sub">${doc.from_appsheet ? "From AppSheet" : hrEsc(doc.by.split("@")[0])}${doc.added ? " · " + doc.added.split("-").reverse().join("-") : ""}</span>` : "";
     const acts = doc
-      ? `<button type="button" class="btn secondary xs" onclick="dhView('${doc.id}')">View</button>`
-        + (canEdit ? `<button type="button" class="btn secondary xs" onclick="dhChoose('${kind.key}', '${doc.id}')">Change</button>` : "")
-        + (canDelete ? `<button type="button" class="btn secondary xs dh-remove" onclick="dhRemove('${doc.id}')">Remove</button>` : "")
-      : (canAdd ? `<button type="button" class="btn xs" onclick="dhChoose('${kind.key}', '')">Add</button>` : "");
+      ? `<button type="button" class="btn secondary xs" ${onAttr("dhView", doc.id)}>View</button>`
+        + (canEdit ? `<button type="button" class="btn secondary xs" ${onAttr("dhChoose", kind.key, doc.id)}>Change</button>` : "")
+        + (canDelete ? `<button type="button" class="btn secondary xs dh-remove" ${onAttr("dhRemove", doc.id)}>Remove</button>` : "")
+      : (canAdd ? `<button type="button" class="btn xs" ${onAttr("dhChoose", kind.key, "")}>Add</button>` : "");
     return `<div class="dh-doc ${doc ? "" : kind.required ? "dh-short" : ""}">${picture}<div class="dh-doc-text"><b>${hrEsc(kind.name)}${kind.required ? ' <i title="Required">*</i>' : ""}</b>${note}<div class="dh-acts">${acts}</div></div></div>`;
   };
   $("#dhDocs").innerHTML = _dh.docs.map(kind => {

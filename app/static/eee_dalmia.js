@@ -21,7 +21,7 @@ function dlCell(attrs, value, label, type = "number") {
 }
 function dlRemoveCell(what, index) {
   if (!_dl.password) return "<td></td>";
-  return `<td><button type="button" class="btn secondary xs" onclick="dlRemove('${what}', ${index})">Remove</button></td>`;
+  return `<td><button type="button" class="btn secondary xs" ${onAttr("dlRemove", what, index)}>Remove</button></td>`;
 }
 function dlFill(rates) {
   const names = dlNames(rates), off = _dl.password ? "" : "disabled";

@@ -102,6 +102,23 @@ def test_no_file_but_util_js_escapes_or_names_a_month_itself():
     assert copies == []
 
 
+def test_no_inline_handler_carries_a_value():
+    """onclick="fn('${name}')" is the one injection class the app had (Q-3): HTML-escaping does nothing inside it,
+    because the browser decodes the entities before the JS parser reads the string. A handler that carries a value
+    is `${onAttr("fn", value)}` -- the value rides as JSON in a data attribute and onFire calls the function."""
+    found = []
+    for path in sorted(STATIC.glob("*.js")) + [STATIC / "index.html"]:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for hit in re.finditer(r'(?<![\w-])on[a-z]+="[^"]*\$\{', line):
+                found.append(f"{path.name}:{number}: {line[hit.start():hit.start() + 70]}")
+    assert found == []
+
+
+def test_the_document_fires_the_handlers_once():
+    page = _read("index.html")
+    assert page.count('onFire(event, "click")') == 1 and page.count('onFire(event, "change")') == 1
+
+
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node is not installed on this PC")
 def test_the_words_the_helpers_give():
     """Checked in Node: the output is built from the ISO text and the month tables, never from a locale."""
@@ -120,6 +137,7 @@ const out = {
   whenOffset: whenText("2026-12-07T09:00:00+00:00"), whenMicro: whenText("2026-12-07T09:00:00.123456"), whenJunk: whenText("2026-12-07"),
   shift: shiftDay("2026-12-31", 1), shiftBack: shiftDay("2026-03-01", -1),
   today: istToday(), istDate: istDate(new Date("2026-12-24T19:00:00Z")),
+  onAttr: onAttr("vmPapers", "O'Brien <x>", 3, true),
 };
 process.stdout.write(JSON.stringify(out));
 """
@@ -135,5 +153,6 @@ process.stdout.write(JSON.stringify(out));
         "whenOffset": "7 Dec, 14:30", "whenMicro": "7 Dec, 09:00", "whenJunk": "",
         "shift": "2027-01-01", "shiftBack": "2026-02-28",
         "today": got["today"], "istDate": "2026-12-25",
+        "onAttr": 'data-fn="vmPapers" data-args="[&quot;O&#39;Brien &lt;x&gt;&quot;,3,true]"',
     }
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", got["today"])

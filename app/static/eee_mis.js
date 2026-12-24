@@ -451,7 +451,7 @@ function misRender() {
   const counts = { all: sum.trips, open: sum.open, closed: sum.closed, fix: sum.need_fixing, pipeline: sum.pipeline, docs: sum.docs_missing || 0 };
   misShowDates();
   misSyncDates($("#pane-eee-mis"));
-  $("#misViews").innerHTML = MIS_VIEWS.map(([id, label]) => `<button class="mis-tab${_mis.view === id ? " active" : ""}${(id === "open" || id === "fix" || id === "docs") && counts[id] ? " warn" : ""}" role="tab" data-view="${id}" aria-selected="${_mis.view === id}"${MIS_VIEW_TITLES[id] ? ` title="${MIS_VIEW_TITLES[id]}"` : ""} onclick="misSetView('${id}')"><span>${label}</span><b>${misCount(counts[id])}</b></button>`).join("");
+  $("#misViews").innerHTML = MIS_VIEWS.map(([id, label]) => `<button class="mis-tab${_mis.view === id ? " active" : ""}${(id === "open" || id === "fix" || id === "docs") && counts[id] ? " warn" : ""}" role="tab" data-view="${id}" aria-selected="${_mis.view === id}"${MIS_VIEW_TITLES[id] ? ` title="${MIS_VIEW_TITLES[id]}"` : ""} ${onAttr("misSetView", id)}><span>${label}</span><b>${misCount(counts[id])}</b></button>`).join("");
   // Money of every trip in the dates, client and search chosen, whichever tab is open.
   const apart = " Daily Rental and Part time drivers' trips are shown apart: their fares are not the company's own revenue.";
   $("#misMoney").innerHTML = `<div class="mis-sum fare" title="Trip Fare of every trip in these dates, before GST, MCD, parking and toll.${apart}"><span>Fare</span><b>${misMoney(sum.trip_fare)}</b>${misSumSplit(sum, "fare")}</div>
@@ -479,7 +479,7 @@ function misRender() {
 function misHeadCell(col, cls = "") {
   const classes = [cls, col.number ? "num" : ""].filter(Boolean).join(" ");
   // A plain column holds a summary (Documents), not a value worth filtering by: no arrow.
-  const button = col.plain ? "" : `<button type="button" class="hr-fbtn" data-col="${col.key}" onclick="hrFilterOpen('mis', '${col.key}', this)" aria-haspopup="dialog" aria-expanded="false" aria-label="Filter or sort ${rcEsc(col.name)}">${HR_FILTER_ICON}</button>`;
+  const button = col.plain ? "" : `<button type="button" class="hr-fbtn" data-col="${col.key}" ${onAttr("hrFilterOpen", "mis", col.key)} data-el aria-haspopup="dialog" aria-expanded="false" aria-label="Filter or sort ${rcEsc(col.name)}">${HR_FILTER_ICON}</button>`;
   return `<th${classes ? ` class="${classes}"` : ""}><span class="hr-th">${rcEsc(col.head || col.name)}
     ${button}</span></th>`;
 }
@@ -558,7 +558,7 @@ function misEmptyText() {
 }
 function misRenderPager() {
   const pages = Math.max(1, Math.ceil(_mis.total / _mis.pageSize)), page = _mis.page;
-  const go = (to, text, label, off) => `<button class="btn secondary sm" onclick="misGoPage(${to})" aria-label="${label}"${off ? " disabled" : ""}>${text}</button>`;
+  const go = (to, text, label, off) => `<button class="btn secondary sm" ${onAttr("misGoPage", to)} aria-label="${label}"${off ? " disabled" : ""}>${text}</button>`;
   const html = go(1, "« First", "First page", page <= 1) + go(page - 1, "‹ Previous", "Previous page", page <= 1) +
     `<span>Page <b>${misCount(page)}</b> of <b>${misCount(pages)}</b></span>` +
     go(page + 1, "Next ›", "Next page", page >= pages) + go(pages, "Last »", "Last page", page >= pages) +
@@ -658,7 +658,7 @@ function misRenderSummary() {
   $("#misSummary").classList.toggle("hidden", !_mis.summary);
   $("#misSummaryBtn").classList.toggle("active", _mis.summary);
   if (!_mis.summary) return;
-  $("#misGroups").innerHTML = MIS_GROUPS.map(([key, label]) => `<button class="seg-btn${_mis.groupBy === key ? " active" : ""}" onclick="misSetGroup('${key}')">${label}</button>`).join("");
+  $("#misGroups").innerHTML = MIS_GROUPS.map(([key, label]) => `<button class="seg-btn${_mis.groupBy === key ? " active" : ""}" ${onAttr("misSetGroup", key)}>${label}</button>`).join("");
   const byDate = _mis.groupBy === "date";
   const rows = _mis.groups.map(g => ({ name: g.name || "(blank)", trips: g.trips, open: g.open, kms: g.total_kms, fare: g.total_trip_fare }));
   const top = rows.slice(0, 40), most = Math.max(1, ...top.map(g => g.trips));

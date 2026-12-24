@@ -114,25 +114,25 @@ function mjIssuesShown() {
     && (!q || [r.vehicle_no, r.driver_name, r.category, r.complaint, r.raised_by].some(v => (v || "").toLowerCase().includes(q))));
 }
 function mjJobActs(j) {
-  const acts = [`<button type="button" class="ch-quick" onclick="event.stopPropagation(); mjDetails('${mjEsc(j.id)}')">View</button>`];
+  const acts = [`<button type="button" class="ch-quick" ${onAttr("mjDetails", j.id)} data-stop>View</button>`];
   if (mjCan("e")) {
-    if (j.status === "open" && j.type === "Outside") acts.push(`<button type="button" class="ch-quick" onclick="event.stopPropagation(); mjStatus('${mjEsc(j.id)}', 'workshop')">To workshop</button>`);
-    if (j.status === "open" || j.status === "workshop") acts.push(`<button type="button" class="ch-quick" onclick="event.stopPropagation(); mjStatus('${mjEsc(j.id)}', 'ready')">Ready</button>`);
-    if (j.status !== "closed") acts.push(`<button type="button" class="ch-quick" onclick="event.stopPropagation(); mjStatus('${mjEsc(j.id)}', 'closed')">Close card</button>`);
-    else acts.push(`<button type="button" class="ch-quick" onclick="event.stopPropagation(); mjStatus('${mjEsc(j.id)}', 'open')">Reopen</button>`);
+    if (j.status === "open" && j.type === "Outside") acts.push(`<button type="button" class="ch-quick" ${onAttr("mjStatus", j.id, "workshop")} data-stop>To workshop</button>`);
+    if (j.status === "open" || j.status === "workshop") acts.push(`<button type="button" class="ch-quick" ${onAttr("mjStatus", j.id, "ready")} data-stop>Ready</button>`);
+    if (j.status !== "closed") acts.push(`<button type="button" class="ch-quick" ${onAttr("mjStatus", j.id, "closed")} data-stop>Close card</button>`);
+    else acts.push(`<button type="button" class="ch-quick" ${onAttr("mjStatus", j.id, "open")} data-stop>Reopen</button>`);
   }
-  if (mjCan("d")) acts.push(`<button type="button" class="ch-quick danger" onclick="event.stopPropagation(); mjRemoveJob('${mjEsc(j.id)}')">Delete</button>`);
+  if (mjCan("d")) acts.push(`<button type="button" class="ch-quick danger" ${onAttr("mjRemoveJob", j.id)} data-stop>Delete</button>`);
   return acts.join(" ");
 }
 function mjIssueActs(r) {
   const acts = [];
-  if (r.photos.length) acts.push(`<button type="button" class="ch-quick" onclick="mjGallery('${mjEsc(r.id)}', 'request')">Photos</button>`);
+  if (r.photos.length) acts.push(`<button type="button" class="ch-quick" ${onAttr("mjGallery", r.id, "request")}>Photos</button>`);
   if (r.status === "pending" && mjCan("e")) {
-    acts.push(`<button type="button" class="btn sm" onclick="mjApprove('${mjEsc(r.id)}')">Approve</button>`);
-    acts.push(`<button type="button" class="btn secondary xs" onclick="mjDecline('${mjEsc(r.id)}')">Decline</button>`);
+    acts.push(`<button type="button" class="btn sm" ${onAttr("mjApprove", r.id)}>Approve</button>`);
+    acts.push(`<button type="button" class="btn secondary xs" ${onAttr("mjDecline", r.id)}>Decline</button>`);
   }
-  if (r.status === "approved" && r.job_card_id) acts.push(`<button type="button" class="ch-quick" onclick="mjDetails('${mjEsc(r.job_card_id)}')">Job card</button>`);
-  if (r.status !== "approved" && mjCan("d")) acts.push(`<button type="button" class="ch-quick danger" onclick="mjRemoveIssue('${mjEsc(r.id)}')">Delete</button>`);
+  if (r.status === "approved" && r.job_card_id) acts.push(`<button type="button" class="ch-quick" ${onAttr("mjDetails", r.job_card_id)}>Job card</button>`);
+  if (r.status !== "approved" && mjCan("d")) acts.push(`<button type="button" class="ch-quick danger" ${onAttr("mjRemoveIssue", r.id)}>Delete</button>`);
   return acts.join(" ");
 }
 function mjRender() {
@@ -156,8 +156,8 @@ function mjRender() {
       note: offRoad == null ? "opened in the period" : `${offRoad.toFixed(1)} days off road on average`, onClick: () => mjChip("closed") },
     { key: "cost", label: "Cost", value: hrMoney(cost), note: `${pgNum(inPeriod.length)} card${inPeriod.length === 1 ? "" : "s"} opened in the period` },
   ]);
-  $("#mjJobChips").innerHTML = MJ_JOB_CHIPS.map(([chip, label]) => `<button type="button" class="mis-chip${_mj.chip === chip ? " on" : ""}" onclick="mjChip('${chip}')">${label}</button>`).join("");
-  $("#mjIssueChips").innerHTML = MJ_ISSUE_CHIPS.map(([chip, label]) => `<button type="button" class="mis-chip${_mj.ichip === chip ? " on" : ""}" onclick="mjIssueChip('${chip}')">${label}</button>`).join("");
+  $("#mjJobChips").innerHTML = MJ_JOB_CHIPS.map(([chip, label]) => `<button type="button" class="mis-chip${_mj.chip === chip ? " on" : ""}" ${onAttr("mjChip", chip)}>${label}</button>`).join("");
+  $("#mjIssueChips").innerHTML = MJ_ISSUE_CHIPS.map(([chip, label]) => `<button type="button" class="mis-chip${_mj.ichip === chip ? " on" : ""}" ${onAttr("mjIssueChip", chip)}>${label}</button>`).join("");
   pgRender({ name: "mjJobs", body: "#mjJobBody", table: "#mjJobRows", list: "#mjJobList", count: "#mjJobCount", foot: "#mjJobFoot", noun: "job cards",
     columns: MJ_JOB_COLUMNS, rows: mjJobsShown, total: () => jobs.length, empty: "No job card matches.", key: j => j.id,
     click: j => mjDetails(j.id), acts: mjJobActs });
@@ -262,6 +262,8 @@ function mjRemoveIssue(id) {
 }
 
 // ---- the job card ----
+// The details' Edit button: close the details pop-up this button sits in, then open the form.
+function mjJobFormFrom(id, el) { el.closest(".modal-backdrop").remove(); mjJobForm(id); }
 async function mjJobForm(id) {
   let look;
   try { look = await mjLookups(); } catch (error) { mjSay("Could not get the cabs: " + error.message); return; }
@@ -335,7 +337,7 @@ function mjDetails(id) {
   if (!j) return;
   const row = (label, value) => `<div class="mj-field"><span>${label}</span><b>${value}</b></div>`;
   const bill = j.bill_no || j.bill_amount ? `${mjEsc(j.bill_no || "no number")} · ${hrMoney(j.bill_amount)}${j.bill_gst ? " · GST" : ""} · ${j.bill_standing === "paid" ? "Paid" : j.bill_standing === "warranty" ? "Under warranty" : "Not paid"}${j.bill_date ? ` · ${hrDayText(j.bill_date)}` : ""}` : "None yet";
-  const gallery = j.photos.map(ph => `<figure><img alt="photo" data-pic="${MJ_API}/photos/${ph.id}/thumb" onclick="mjPhotoFull('${ph.id}')"><figcaption>${mjEsc(mjDay(ph.at))}${mjCan("d") ? ` <button type="button" class="ch-quick danger" onclick="mjPhotoRemove('${ph.id}', '${mjEsc(j.id)}')">Remove</button>` : ""}</figcaption></figure>`).join("");
+  const gallery = j.photos.map(ph => `<figure><img alt="photo" data-pic="${MJ_API}/photos/${ph.id}/thumb" ${onAttr("mjPhotoFull", ph.id)}><figcaption>${mjEsc(mjDay(ph.at))}${mjCan("d") ? ` <button type="button" class="ch-quick danger" ${onAttr("mjPhotoRemove", ph.id, j.id)}>Remove</button>` : ""}</figcaption></figure>`).join("");
   const { form } = mjModal(`
     <div class="mj-detail">
     <h3>${mjEsc(j.number)} · ${mjEsc(j.vehicle_no)} ${mjPill(j.status, j.status_label)}</h3>
@@ -350,19 +352,19 @@ function mjDetails(id) {
       ${j.remarks ? row("Remarks", mjEsc(j.remarks).replace(/\n/g, "<br>")) : ""}
     </div>
     <fieldset><legend>Parts and labour</legend>${mjLinesHtml(j)}
-      ${mjCan("e") && j.status !== "closed" ? `<button type="button" class="ch-quick" onclick="mjLinesOpen('${mjEsc(j.id)}')">Edit lines</button>` : ""}</fieldset>
+      ${mjCan("e") && j.status !== "closed" ? `<button type="button" class="ch-quick" ${onAttr("mjLinesOpen", j.id)}>Edit lines</button>` : ""}</fieldset>
     ${j.spares && j.spares.length ? `<fieldset><legend>Parts from the stores</legend>
       <table class="data-table mj-lines"><tbody>${j.spares.map(s => `<tr><td>${mjEsc(s.item)}</td><td class="num">${pgNum(s.quantity)} ${mjEsc(s.unit)}</td><td class="num">${hrMoney(s.amount)}</td></tr>`).join("")}
         <tr class="mj-total"><td colspan="2">Spares</td><td class="num"><b>${hrMoney(j.spares_total)}</b></td></tr></tbody></table></fieldset>` : ""}
     <fieldset><legend>Vendor bill</legend><p class="meta">${bill}</p>
-      ${j.has_bill_copy ? `<button type="button" class="ch-quick" onclick="mjBillOpen('${mjEsc(j.id)}')">Open the copy</button> ` : ""}
-      ${mjCan("e") ? `<button type="button" class="ch-quick" onclick="mjBillForm('${mjEsc(j.id)}')">${j.bill_no || j.bill_amount ? "Edit bill" : "Add bill"}</button>` : ""}</fieldset>
+      ${j.has_bill_copy ? `<button type="button" class="ch-quick" ${onAttr("mjBillOpen", j.id)}>Open the copy</button> ` : ""}
+      ${mjCan("e") ? `<button type="button" class="ch-quick" ${onAttr("mjBillForm", j.id)}>${j.bill_no || j.bill_amount ? "Edit bill" : "Add bill"}</button>` : ""}</fieldset>
     <fieldset><legend>Photos</legend><div class="gt-gallery">${gallery || '<p class="meta">No photos.</p>'}</div>
-      ${mjCan("a") ? `<label class="ch-quick mj-upload">Add photos<input type="file" accept="image/*" multiple hidden onchange="mjPhotosAdd('${mjEsc(j.id)}', this)"></label>` : ""}</fieldset>
+      ${mjCan("a") ? `<label class="ch-quick mj-upload">Add photos<input type="file" accept="image/*" multiple hidden ${onAttr("mjPhotosAdd", j.id)} data-on="change" data-el></label>` : ""}</fieldset>
     <div class="mis-foot"><span data-err></span></div>
     <div class="modal-actions">
       <button type="button" class="btn secondary" data-cancel>Back</button>
-      ${mjCan("e") && j.status !== "closed" ? `<button type="button" class="btn secondary" onclick="this.closest('.modal-backdrop').remove(); mjJobForm('${mjEsc(j.id)}')">Edit</button>` : ""}
+      ${mjCan("e") && j.status !== "closed" ? `<button type="button" class="btn secondary" ${onAttr("mjJobFormFrom", j.id)} data-el>Edit</button>` : ""}
       ${mjJobActs(j).replace(/class="ch-quick"/g, 'class="btn secondary"').replace(/<button[^>]*>View<\/button>\s*/, "")}
     </div></div>`, "mj-wide");
   form.querySelectorAll("img[data-pic]").forEach(img => mjPictureUrl(img.dataset.pic).then(url => { img.src = url; }).catch(() => { img.alt = "Could not load"; }));
@@ -457,7 +459,7 @@ function mjGallery(id, kind) {
   const { form } = mjModal(`
     <h3>${mjEsc(r.vehicle_no)} · photos</h3>
     <p class="modal-sub">${mjEsc(r.complaint)}. Tap a photo for the full picture.</p>
-    <div class="gt-gallery">${r.photos.map(ph => `<figure><img alt="photo" data-pic="${MJ_API}/photos/${ph.id}/thumb" onclick="mjPhotoFull('${ph.id}')"><figcaption>${mjEsc(mjDay(ph.at))}</figcaption></figure>`).join("")}</div>
+    <div class="gt-gallery">${r.photos.map(ph => `<figure><img alt="photo" data-pic="${MJ_API}/photos/${ph.id}/thumb" ${onAttr("mjPhotoFull", ph.id)}><figcaption>${mjEsc(mjDay(ph.at))}</figcaption></figure>`).join("")}</div>
     <div class="mis-foot"><span data-err></span></div>
     <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Close</button></div>`);
   form.querySelectorAll("img[data-pic]").forEach(img => mjPictureUrl(img.dataset.pic).then(url => { img.src = url; }).catch(() => { img.alt = "Could not load"; }));

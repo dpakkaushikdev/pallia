@@ -190,7 +190,7 @@ function akMoves() {
       <td class="num">${akRupees(line.amount)}</td><td class="num">${doc.history ? '<span class="ch-no">–</span>' : akNum(held)}</td></tr>`;
   }).reverse();
   box.innerHTML = `<div class="dv-top"><div class="dv-kicker"><b>${hrEsc(item.name)}</b> · ${akNum(item.quantity)} in stock, ${akRupees(item.value)}</div>
-      <button type="button" class="ch-quick" onclick="akPick('${hrEsc(item.id)}')" aria-label="Close">×</button></div>
+      <button type="button" class="ch-quick" ${onAttr("akPick", item.id)} aria-label="Close">×</button></div>
     <div class="ed-table-wrap" style="margin-top:8px"><table class="data-table"><thead><tr><th>Date</th><th>What</th><th class="num">In</th><th class="num">Out</th><th class="num">Value</th><th class="num">Stock after</th></tr></thead>
     <tbody>${rows.join("") || '<tr><td colspan="6" class="hr-empty">No movement yet.</td></tr>'}</tbody></table></div>`;
 }

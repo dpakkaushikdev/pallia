@@ -115,7 +115,7 @@ function hrSorted(rows, table = FILTER_TABLES.hr) {
 // filtering by (the Users page's Rights). hrPassesColumns never looks at it, because it never has a filter.
 function hrHead(table = FILTER_TABLES.hr) {
   $(table.head).innerHTML = table.columns.map(col => `<th${col.number ? ' class="num"' : ""}><span class="hr-th">${col.head || col.name}
-    ${col.plain ? "" : `<button type="button" class="hr-fbtn" data-col="${col.key}" onclick="hrFilterOpen('${table.name}', '${col.key}', this)" aria-haspopup="dialog" aria-expanded="false" aria-label="Filter or sort ${col.name}">${HR_FILTER_ICON}</button>`}</span></th>`).join("")
+    ${col.plain ? "" : `<button type="button" class="hr-fbtn" data-col="${col.key}" ${onAttr("hrFilterOpen", table.name, col.key)} data-el aria-haspopup="dialog" aria-expanded="false" aria-label="Filter or sort ${col.name}">${HR_FILTER_ICON}</button>`}</span></th>`).join("")
     + (table.tail || "");
 }
 

@@ -117,9 +117,9 @@ function drModelName(model) { return model || "No cab of ours"; }
 function drChips() {
   const choices = _dr.report.choices;
   const chip = (set, kind, value, label, note) =>
-    `<button type="button" class="mis-chip${set.has(value) ? " on" : ""}" onclick="drPick('${kind}', this.dataset.v)"`
-    + ` data-v="${hrEsc(value)}" aria-pressed="${set.has(value)}">${hrEsc(label)}${note ? `<b>${hrEsc(note)}</b>` : ""}</button>`;
-  const all = (set, kind) => `<button type="button" class="mis-chip${set.size ? "" : " on"}" onclick="drPick('${kind}', '')">All</button>`;
+    `<button type="button" class="mis-chip${set.has(value) ? " on" : ""}" ${onAttr("drPick", kind, value)}`
+    + ` aria-pressed="${set.has(value)}">${hrEsc(label)}${note ? `<b>${hrEsc(note)}</b>` : ""}</button>`;
+  const all = (set, kind) => `<button type="button" class="mis-chip${set.size ? "" : " on"}" ${onAttr("drPick", kind, "")}>All</button>`;
   $("#drClients").innerHTML = all(_dr.clients, "clients")
     + choices.clients.map(([name, money]) => chip(_dr.clients, "clients", name, name || "No client", hrMoney(Math.round(money)))).join("");
   $("#drModels").innerHTML = all(_dr.models, "models")

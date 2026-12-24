@@ -67,20 +67,20 @@ function spRender() {
   ]);
   const kinds = p.lookups.categories.filter(c => items.some(i => i.category === c));
   $("#spChips").innerHTML = [["all", "All"], ...kinds.map(c => [c, c]), ["low", "Running low"], ["off", "Switched off"]]
-    .map(([chip, label]) => `<button type="button" class="mis-chip${_sp.chip === chip ? " on" : ""}" onclick="spChip('${spEsc(chip)}')">${spEsc(label)}</button>`).join("");
+    .map(([chip, label]) => `<button type="button" class="mis-chip${_sp.chip === chip ? " on" : ""}" ${onAttr("spChip", chip)}>${spEsc(label)}</button>`).join("");
   const rows = spItems();
-  $("#spRows").innerHTML = rows.map(i => `<tr${i.active ? "" : ' class="sp-off"'} onclick="spMovements('${spEsc(i.id)}')">
+  $("#spRows").innerHTML = rows.map(i => `<tr${i.active ? "" : ' class="sp-off"'} ${onAttr("spMovements", i.id)}>
       <td><b>${spEsc(i.name)}</b>${i.part_no ? `<div class="meta">${spEsc(i.part_no)}</div>` : ""}</td>
       <td>${spEsc(i.category)}</td>
       <td class="num"${i.low ? ' class="num sp-low"' : ""}><b>${pgNum(i.quantity)}</b> <span class="meta">${spEsc(i.unit)}</span>${i.low ? '<div class="sp-low">low</div>' : ""}</td>
       <td class="num">${hrMoney(i.value)}</td><td class="num">${hrMoney(i.average_cost)}</td>
       <td class="num">${i.low_stock || "–"}</td>
-      <td class="pg-acts-cell">${spCan("e") ? `<button type="button" class="ch-quick" onclick="event.stopPropagation(); spItemForm('${spEsc(i.id)}')">Edit</button>` : ""}</td></tr>`).join("")
+      <td class="pg-acts-cell">${spCan("e") ? `<button type="button" class="ch-quick" ${onAttr("spItemForm", i.id)} data-stop>Edit</button>` : ""}</td></tr>`).join("")
     || '<tr><td colspan="7" class="hr-empty">No item matches.</td></tr>';
-  $("#spList").innerHTML = rows.map(i => `<div class="pg-row" onclick="spMovements('${spEsc(i.id)}')">
+  $("#spList").innerHTML = rows.map(i => `<div class="pg-row" ${onAttr("spMovements", i.id)}>
       <div class="pg-row-main"><b>${spEsc(i.name)}</b><span class="meta">${spEsc(i.category)}${i.part_no ? " · " + spEsc(i.part_no) : ""}</span></div>
       <div class="pg-row-side"><b>${pgNum(i.quantity)} ${spEsc(i.unit)}</b><small>${hrMoney(i.value)}${i.low ? " · low" : ""}</small></div>
-      <div class="pg-row-acts">${spCan("e") ? `<button type="button" class="ch-quick" onclick="event.stopPropagation(); spItemForm('${spEsc(i.id)}')">Edit</button>` : ""}</div></div>`).join("")
+      <div class="pg-row-acts">${spCan("e") ? `<button type="button" class="ch-quick" ${onAttr("spItemForm", i.id)} data-stop>Edit</button>` : ""}</div></div>`).join("")
     || '<div class="hr-empty">No item matches.</div>';
   $("#spCount").textContent = `${rows.length} of ${items.length} items`;
   spDocTable("#spBillRows", "#spBillList", bills, "bill");
@@ -89,8 +89,8 @@ function spRender() {
 function spLinesText(d) { return d.lines.map(l => `${spEsc(l.item)} × ${l.quantity}`).join(" · "); }
 function spDocActs(d) {
   const acts = [];
-  if (d.kind === "bill" && d.has_proof) acts.push(`<button type="button" class="ch-quick" onclick="spBillOpen('${spEsc(d.id)}')">Bill</button>`);
-  if (spCan("d")) acts.push(`<button type="button" class="ch-quick danger" onclick="spRemove('${spEsc(d.id)}')">Delete</button>`);
+  if (d.kind === "bill" && d.has_proof) acts.push(`<button type="button" class="ch-quick" ${onAttr("spBillOpen", d.id)}>Bill</button>`);
+  if (spCan("d")) acts.push(`<button type="button" class="ch-quick danger" ${onAttr("spRemove", d.id)}>Delete</button>`);
   return acts.join(" ");
 }
 function spDocTable(rowsSel, listSel, docs, kind) {

@@ -234,7 +234,7 @@ function vmOverview(rows, f) {
   $("#vmPapersSub").textContent = list.length
     ? "Worst first. Each one opens those cabs." : "Every document on every cab is in date.";
   $("#vmPapersList").innerHTML = list.length
-    ? list.map(one => `<button type="button" class="dash-row ${one.tone}" onclick="vmDrillCard('${vmEsc(one.key)}')">
+    ? list.map(one => `<button type="button" class="dash-row ${one.tone}" ${onAttr("vmDrillCard", one.key)}>
         <i></i><span class="t">${vmEsc(one.t)}<small>${vmEsc(one.s)}</small></span><b>${one.n}</b></button>`).join("")
     : '<p class="dash-none">Nothing has run out and nothing is due in the next ' + VM_DUE_DAYS + ' days.</p>';
 
@@ -271,14 +271,14 @@ function vmBand(rows, f) {
         ? `<a href="#eee-fleet" onclick="event.preventDefault(); shellOpen('ops.fleet')" title="Open the Fleet page">${body}</a>`
         : `<div>${body}</div>`;
     }
-    return `<a href="#eee-rates/vehicles" onclick="event.preventDefault(); vmDrillCard('${t.chip}')" title="Open these cabs">${body}</a>`;
+    return `<a href="#eee-rates/vehicles" ${onAttr("vmDrillCard", t.chip)} title="Open these cabs">${body}</a>`;
   }).join("");
 }
 
 // One ranked row, as the home's Top clients and Top drivers draw theirs: a place, the cab, a line of
 // detail, the figure, and a bar against the leader. It opens the cab's details.
 function vmRankRow(n, plate, meta, figure, share) {
-  return `<button type="button" class="dash-rank${n < 3 ? " top" : ""}" onclick="vmDetails('${vmEsc(plate)}')" title="Open ${vmEsc(plate)}">
+  return `<button type="button" class="dash-rank${n < 3 ? " top" : ""}" ${onAttr("vmDetails", plate)} title="Open ${vmEsc(plate)}">
     <span class="dash-pos p${n + 1}">${n + 1}</span><span class="t">${vmEsc(plate)}<small>${vmEsc(meta)}</small></span>
     <em>${vmEsc(figure)}</em><i class="dash-share"><s style="width:${Math.max(2, Math.round(share * 100))}%"></s></i></button>`;
 }
@@ -316,7 +316,7 @@ function vmDocBars(rows, f) {
   const seg = (cls, v) => v ? `<b class="${cls}" style="width:${(v / n) * 100}%"></b>` : "";
   $("#vmDocBars").innerHTML = VM_PAPERS.map(([key, name]) => {
     const p = f.paper(key), ok = rows.length - p.expired - p.due - p.none;
-    return `<button type="button" class="vm-stack" onclick="vmDrillCard('${key}')" title="Open the cabs whose ${vmEsc(name.toLowerCase())} is expired or due">
+    return `<button type="button" class="vm-stack" ${onAttr("vmDrillCard", key)} title="Open the cabs whose ${vmEsc(name.toLowerCase())} is expired or due">
       <span class="t">${vmEsc(name)}</span><i>${seg("ok", ok)}${seg("warn", p.due)}${seg("bad", p.expired)}${seg("off", p.none)}</i>
       <small>${ok} valid · ${p.due} due · ${p.expired} expired · ${p.none} no date</small></button>`;
   }).join("");
@@ -343,7 +343,7 @@ function vmNeeds(rows, f) {
   ].filter(Boolean);
   $("#vmNeedSub").textContent = list.length ? "Worst first. Each row opens those cabs." : "";
   $("#vmNeedList").innerHTML = list.length
-    ? list.map(one => `<button type="button" class="dash-row ${one.tone}" onclick="vmDrillCard('${one.key}')">
+    ? list.map(one => `<button type="button" class="dash-row ${one.tone}" ${onAttr("vmDrillCard", one.key)}>
         <i></i><span class="t">${vmEsc(one.t)}<small>${vmEsc(one.s)}</small></span><b>${one.n}</b></button>`).join("")
     : '<p class="dash-none">Nothing needs anyone right now.</p>';
 }
@@ -438,9 +438,9 @@ function vmDeskRow(row) {
   ];
   // The papers are what this page is kept for, so every row carries the button; Edit and Delete show to
   // whoever has that right on the page, as they do on every other list.
-  const acts = `<td class="vm-acts"><button type="button" class="ch-quick" onclick="vmPapers('${vmEsc(row.vehicle_no)}')">${vmCan("a") ? "Documents" : "View documents"}</button>`
-    + (vmCan("e") ? ` <button type="button" class="ch-quick" onclick="vmEditRow(${index})">Edit</button>` : "")
-    + (vmCan("d") ? ` <button type="button" class="ch-quick danger" onclick="vmDeleteRow(${index})">Delete</button>` : "") + "</td>";
+  const acts = `<td class="vm-acts"><button type="button" class="ch-quick" ${onAttr("vmPapers", row.vehicle_no)}>${vmCan("a") ? "Documents" : "View documents"}</button>`
+    + (vmCan("e") ? ` <button type="button" class="ch-quick" ${onAttr("vmEditRow", index)}>Edit</button>` : "")
+    + (vmCan("d") ? ` <button type="button" class="ch-quick danger" ${onAttr("vmDeleteRow", index)}>Delete</button>` : "") + "</td>";
   return `<tr class="vm-row" data-plate="${vmEsc(row.vehicle_no)}">${cells.join("")}${acts}</tr>`;
 }
 function vmCard(row) {
@@ -452,8 +452,8 @@ function vmCard(row) {
       ${warn.length ? `<span class="meta vm-warn">${warn.map(([name, e]) => `${vmEsc(name)}: ${vmEsc(e.label.toLowerCase())}`).join(" · ")}</span>` : ""}
       ${missing.length ? `<span class="meta vm-warn">Missing ${vmEsc(missing.join(", "))}</span>` : ""}</div>
     <div class="pg-row-side"><span class="pg-pill ${tone}">${live}</span>${vmCharge(l) ? `<small class="meta">${vmEsc(vmCharge(l))}</small>` : ""}${l && l.km_today != null ? `<small class="meta">${l.km_today} km today</small>` : ""}</div>
-    <div class="pg-row-acts"><button type="button" class="ch-quick" onclick="vmDetails('${vmEsc(row.vehicle_no)}')">View</button>
-      <button type="button" class="ch-quick" onclick="vmPapers('${vmEsc(row.vehicle_no)}')">${vmCan("a") ? "Documents" : "View documents"} ${vmPapersCount(row)}</button>${vmCan("e") ? ` <button type="button" class="ch-quick" onclick="vmEditRow(${_vm.rows.indexOf(row)})">Edit</button>` : ""}${vmCan("d") ? ` <button type="button" class="ch-quick danger" onclick="vmDeleteRow(${_vm.rows.indexOf(row)})">Delete</button>` : ""}</div></div>`;
+    <div class="pg-row-acts"><button type="button" class="ch-quick" ${onAttr("vmDetails", row.vehicle_no)}>View</button>
+      <button type="button" class="ch-quick" ${onAttr("vmPapers", row.vehicle_no)}>${vmCan("a") ? "Documents" : "View documents"} ${vmPapersCount(row)}</button>${vmCan("e") ? ` <button type="button" class="ch-quick" ${onAttr("vmEditRow", _vm.rows.indexOf(row))}>Edit</button>` : ""}${vmCan("d") ? ` <button type="button" class="ch-quick danger" ${onAttr("vmDeleteRow", _vm.rows.indexOf(row))}>Delete</button>` : ""}</div></div>`;
 }
 
 // ---- the papers of one cab, opened straight from the list (18 Dec 2026) ----
@@ -465,7 +465,7 @@ function vmPapersCell(row) {
   const missing = vmMissing(row), count = vmPapersCount(row);
   const pill = missing.length ? `<span class="pg-pill bad" title="Missing ${vmEsc(missing.join(", "))}">${count}</span>` : `<span class="pg-pill ok">${count}</span>`;
   const extra = (_vm.docs[row.vehicle_no] || []).filter(d => !_vm.kinds.some(k => k.required && k.key === d.kind)).length;
-  return `<button type="button" class="vm-papers" onclick="vmPapers('${vmEsc(row.vehicle_no)}')" title="Open the documents of ${vmEsc(row.vehicle_no)}">${pill}${extra ? `<small class="meta">+${extra} more</small>` : ""}</button>`;
+  return `<button type="button" class="vm-papers" ${onAttr("vmPapers", row.vehicle_no)} title="Open the documents of ${vmEsc(row.vehicle_no)}">${pill}${extra ? `<small class="meta">+${extra} more</small>` : ""}</button>`;
 }
 // A pop-up of its own for the cab's documents: Add, Replace, Remove and Open, by the page's rights.
 function vmPapers(plate) {
@@ -548,7 +548,7 @@ function vmDocsHtml(plate) {
   const docs = _vm.docs[plate] || [];
   return _vm.kinds.map(kind => {
     const mine = docs.filter(d => d.kind === kind.key);
-    const add = vmCan("a") ? `<button type="button" class="ch-quick" onclick="vmUpload('${vmEsc(plate)}', '${kind.key}', '')">${mine.length ? "Add another" : "Add"}</button>` : "";
+    const add = vmCan("a") ? `<button type="button" class="ch-quick" ${onAttr("vmUpload", plate, kind.key, "")}>${mine.length ? "Add another" : "Add"}</button>` : "";
     if (kind.key === "other") {
       return mine.map(d => vmDocLine(plate, kind, d)).join("") + (add && mine.length < 10 ? `<div class="vm-doc"><span>${vmEsc(kind.name)}</span><span class="meta">${mine.length ? `${mine.length} on file` : "None"}</span><span class="vm-doc-acts">${add}</span></div>` : "");
     }
@@ -560,7 +560,7 @@ function vmDocLine(plate, kind, d) {
   const url = `${VM_API}/${encodeURIComponent(plate)}/docs/${d.id}?inline=true`;
   return `<div class="vm-doc"><span>${vmEsc(kind.name)} <span class="pg-pill ok">${d.pdf ? "PDF" : "Photo"}</span></span>
     <span class="meta">${vmEsc(d.file_name)} · ${vmEsc(d.appsheet ? "from AppSheet" : d.added_by)} ${vmEsc(vmDay(d.added_at))}</span>
-    <span class="vm-doc-acts"><a class="ch-quick" href="${url}" onclick="return vmOpenDoc(event, this.href)">Open</a>${vmCan("e") ? `<button type="button" class="ch-quick" onclick="vmUpload('${vmEsc(plate)}', '${kind.key}', '${d.id}')">Replace</button>` : ""}${vmCan("d") ? `<button type="button" class="ch-quick" onclick="vmRemoveDoc('${vmEsc(plate)}', '${d.id}')">Remove</button>` : ""}</span></div>`;
+    <span class="vm-doc-acts"><a class="ch-quick" href="${url}" onclick="return vmOpenDoc(event, this.href)">Open</a>${vmCan("e") ? `<button type="button" class="ch-quick" ${onAttr("vmUpload", plate, kind.key, d.id)}>Replace</button>` : ""}${vmCan("d") ? `<button type="button" class="ch-quick" ${onAttr("vmRemoveDoc", plate, d.id)}>Remove</button>` : ""}</span></div>`;
 }
 function vmRedrawDocs(plate) {
   const box = document.getElementById("vmDocs");
