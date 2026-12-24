@@ -72,7 +72,7 @@ def test_a_driver_box_holds_the_name_alone_and_keeps_his_id():
         assert "dcDriverText(" not in page.split("driverPick(", 1)[-1].replace("label: dcDriverText", "") or True
         assert '.value = driver ? dcDriverText' not in page, script
         assert '.value = known ? dcDriverText' not in page, script
-    assert ".drv-meta" in (STATIC / "index.html").read_text(encoding="utf-8")
+    assert ".drv-meta" in (STATIC / "app.css").read_text(encoding="utf-8")   # the CSS left index.html on 24 Dec 2026 (Q-4)
 
 
 def test_the_mis_form_fills_the_id_and_contact_from_the_driver_picked():

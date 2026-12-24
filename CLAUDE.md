@@ -306,10 +306,34 @@ home parses the driver master three times a request; 46 services with no test fi
   run hit the app's own 120-a-minute limit by opening 56 pages in a minute: a check server wants
   `RATE_LIMIT_PER_MINUTE=0`.)
 
+- [x] **Q-4 Split** — **`index.html` is 3,023 lines, down from 7,504.** The 1,614 lines of inline CSS are
+  `app/static/app.css`, linked before `shell.css` so the cascade is as it was, and cached like any file. The
+  3,391 lines of inline script for eight pages are seven files, each declaring only: `admin_api.js` (the API
+  Dashboard), `admin_users.js` (Users and User Rights: the list, the pop-up, the rights grid, the user types, the
+  driver logins, `EEE_PAGES`), `pallia_signing.js` (Invoice Signing and Accounts Signing against the local helper,
+  `dscInit`, `_arrayBufferToBase64`), `eee_billing.js` (the invoice run, the USB signing, the fare check, the review),
+  `eee_rates.js` (the PWC card, Client entities, Cost centres, the EY card, and the masters page's glue `mstShow`,
+  `mstUnlock`, `mstRowForm`), `eee_tally.js`, `eee_invoice_history.js`. **What stays inline is the core, 513
+  lines**: `$`, `$$`, `api` and the brake, auth and the sliding token, the router (`switchTab`, `pageAddress`,
+  `TAB_DEFS`, `eeeCan`...), `rcEsc`, `rcModal`, `authHeaders`, `downloadWithAuth`, `getInitials`, `doSetup`, the
+  boot and the three document listeners. **The four statements that ran at load inside a page block** -- the DSC
+  picker rows under the three PIN boxes, the two signing modals' close-on-backdrop, and today into the invoice date
+  -- are `dscInit()` and `eetInitDate()` now, called from the boot, because a page file loads before `$` exists.
+  **Deleted as dead**, no caller anywhere: the LR bot's image zoom and pan (`_zoom`, `_applyZoom`, `adjustZoom`,
+  `resetZoom`, `_setupUploadZoom`, `loadAuthImage`), its LR card lock (`lockLRCard`, `unlockLRCard`,
+  `_editableLRs`) and `txDelete`. Guards in `tests/test_split.py`: the seven files and `util.js`/`pg.js` declare
+  only, every file is loaded before the core, the core stays under 600 lines and holds no page-prefixed function,
+  `index.html` has no `<style>`, the dead names are gone. Seven older tests that read index.html for a rule now read
+  `app.css` or the page's file. **The 22 static modals stayed in the body, on purpose**: moving them into templates
+  changes how each is opened and closed (every `$("#xModal")` across the files), which is a rewrite of their
+  wiring and not a move, and belongs with Q-5's one dialog. Checked with Playwright at 1400px and 390px: 36 pages,
+  no console error; before sign-in the DSC rows and the invoice date are in place (the boot inits ran); the Users
+  pop-up opens, the rate card enters edit mode with its 20 route rows, Tally and the API Dashboard draw. Suite 1,116.
+  **Then, in a commit of its own, the dead sidebar CSS** (`.sb-*`, 32 rules, dead since 14 Dec 2026) and the two
+  `.sb-item` toggles in `switchTab` went.
+
 **Left, in order**
 
-- [ ] **Q-4 Split** — the 3,400 inline script lines into seven files, the CSS into its own file, the 22 static
-  modals out of the body.
 - [ ] **Q-5 Messages** — one toast and one confirm dialog on every page, Retry on a failed load, raw API text behind a
   human sentence, a `window.onerror` hook; the 19 native dialogs gone.
 - [ ] **Q-6 Alembic** — the current 59-table schema as revision one, the 56 ALTERs retired from startup.

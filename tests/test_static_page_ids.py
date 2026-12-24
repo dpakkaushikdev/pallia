@@ -31,7 +31,8 @@ def test_every_dsc_pin_box_the_signing_script_names_is_in_the_page():
     but `dscFields` still named it, so `getElementById(inputId).after(row)` threw on every sign-in."""
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     in_page = set(re.findall(r'\bid="([^"]+)"', page))
-    block = re.search(r"const dscFields = \{(.*?)\};", page, re.S).group(1)
+    script = (STATIC / "pallia_signing.js").read_text(encoding="utf-8")   # the signing script left index.html on 24 Dec 2026 (Q-4)
+    block = re.search(r"const dscFields = \{(.*?)\};", script, re.S).group(1)
     block = re.sub(r"//[^\n]*", "", block)          # a comment in the map names no box
     named = re.findall(r"([A-Za-z]\w*)\s*:", block)
     assert named and sorted(set(named) - in_page) == []
@@ -74,6 +75,6 @@ def test_every_helper_the_page_calls_is_defined():
 
 def test_the_signing_pages_can_turn_a_pdf_into_base64():
     """The one helper and its four callers, named here so a deletion has to notice them."""
-    page = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert "function _arrayBufferToBase64(buffer)" in page
-    assert page.count("_arrayBufferToBase64(") == 5
+    assert "function _arrayBufferToBase64(buffer)" in (STATIC / "pallia_signing.js").read_text(encoding="utf-8")
+    everything = "".join(path.read_text(encoding="utf-8") for path in sorted(STATIC.glob("*.js")) + [STATIC / "index.html"])
+    assert everything.count("_arrayBufferToBase64(") == 5

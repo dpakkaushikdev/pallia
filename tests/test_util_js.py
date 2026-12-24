@@ -19,8 +19,11 @@ UTIL = ("esc", "fmtNum", "fmtMoney", "istDate", "istToday", "shiftDay", "dayText
         "monthText", "whenText")
 # Every helper that used to be a copy, and the util function its one-line alias must call.
 ALIASES = {
-    "index.html": {"today": "istToday", "rcEsc": "esc", "escapeZipFilename": "esc", "txMoney": "fmtMoney",
-                   "historyMoney": "fmtMoney", "umDayText": "dmyText"},
+    "index.html": {"today": "istToday", "rcEsc": "esc"},
+    "pallia_signing.js": {"escapeZipFilename": "esc"},
+    "eee_tally.js": {"txMoney": "fmtMoney"},
+    "eee_invoice_history.js": {"historyMoney": "fmtMoney"},
+    "admin_users.js": {"umDayText": "dmyText"},
     "pg.js": {"pgEsc": "esc", "pgNum": "fmtNum"},
     "shell.js": {"shellEsc": "esc", "shellNum": "fmtNum", "shellMonthName": "monthText", "shellToday": "dayWeek",
                  "shellDay": "dayShort"},

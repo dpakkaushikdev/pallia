@@ -274,7 +274,7 @@ def test_the_top_drivers_lead_the_page_with_a_big_face_in_a_ring():
     assert ".pod-ring .drv-face { width: 100%; height: 100%;" in css
     assert ".pod-ring b { position: absolute" in css
     assert ".dash-today" in css
-    assert ".drv-face.podium {width:100%;height:100%;font-size:24px;}" in _read("index.html")
+    assert ".drv-face.podium {width:100%;height:100%;font-size:24px;}" in _read("app.css")
 
 
 def test_the_trend_carries_the_stretch_before_it_and_the_average():
@@ -366,7 +366,7 @@ def test_the_hidden_sidebar_and_its_machinery_are_gone():
     """The rail and the home screen replaced the sidebar on 14 Dec 2026, but it was still built on every
     sign-in because four things read it. All four are rehomed — the logo to SHELL_BRAND (UI-4), deep links
     to shellByAddress and the defaults to shellDefaults (UI-3), the open mark to railSync — so it went."""
-    page = _read("index.html")
+    page = _read("index.html") + _read("admin_users.js")   # the Users page's script left index.html on 24 Dec 2026 (Q-4)
     for gone in ('<aside id="sidebar">', "function buildSidebar(", "function sidebarLink(",
                  "function addHrPages(", "function addOpsPages(", "function addMaintPages(",
                  "hrPagesOpen", "opsPagesOpen", "maintPagesOpen",
@@ -460,7 +460,7 @@ def test_every_quick_period_row_lights_the_chip_the_boxes_hold():
 
 
 def test_a_lit_chip_has_one_rule_for_every_page():
-    page = _read("index.html")
+    page = _read("app.css")
     rules = re.findall(r"^\s*([^{\n]*\.mis-chip\.on[^{\n]*)\{", page, re.M)
     assert rules == [".mis-chip.on, .mis-chip.on:hover "], rules
 
@@ -515,7 +515,7 @@ def test_nothing_is_read_from_the_server_until_get_data_is_pressed():
         assert gone not in page, gone
     for name in ("eee_challans.js", "eee_ops.js", "eee_cash.js"):
         assert 'params.set("date_from"' in _read(name), name   # the list is the dates asked for, never the table whole
-    assert ".btn.get-data:not(.secondary)" in page         # every Get data lights the same way
+    assert ".btn.get-data:not(.secondary)" in _read("app.css")   # every Get data lights the same way
 
 
 def test_the_home_never_redraws_itself_on_a_summary_that_did_not_land():
