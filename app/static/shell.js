@@ -488,9 +488,13 @@ function homeRender() {
   if (typeof facesWatch === "function") facesWatch($("#homePane"));
   // The figures fill in when they land, and the home is drawn once more to show them. Only while there
   // is nothing to draw with: once _shell.sum is set shellSummary resolves at once, and re-rendering on
-  // that would ask again and spin the page until the tab died.
-  if (!_shell.sum && groups.some(group => group.stat || group.pages.some(page => page.kpi))) {
-    shellSummary().then(() => { if (_shell.home) homeRender(); });
+  // that would ask again and spin the page until the tab died. The same spin, found 24 Dec 2026: a
+  // driver's login that is also of an office user type has modules with figures, but shellSummary gives a
+  // driver null and never sets _shell.sum -- so the home re-drew itself for ever, and every pass fetched
+  // his driver home: one phone sent 5,879 requests in three hours and took the app down for everyone.
+  // Never re-render on a summary that did not land, and never ask for a driver.
+  if (!driver && !_shell.sum && groups.some(group => group.stat || group.pages.some(page => page.kpi))) {
+    shellSummary().then(sum => { if (sum && _shell.home) homeRender(); });
   }
 }
 

@@ -518,6 +518,17 @@ def test_nothing_is_read_from_the_server_until_get_data_is_pressed():
     assert ".btn.get-data:not(.secondary)" in page         # every Get data lights the same way
 
 
+def test_the_home_never_redraws_itself_on_a_summary_that_did_not_land():
+    """24 Dec 2026: a driver's login of an office user type looped the home -- shellSummary gives a driver
+    null, _shell.sum stayed unset, and each redraw fetched /me/home again. One phone, 5,879 requests in
+    three hours, the pooler full of idle transactions, nobody could sign in. The redraw must be guarded by
+    the summary having landed, and a driver must never ask for one."""
+    shell = _read("shell.js")
+    assert "if (!driver && !_shell.sum && groups.some(" in shell
+    assert "shellSummary().then(sum => { if (sum && _shell.home) homeRender(); });" in shell
+    assert "shellSummary().then(() => { if (_shell.home) homeRender(); });" not in shell
+
+
 def test_a_page_that_polls_stops_when_nobody_is_looking():
     """Vercel bills the CPU of every call, and the Fleet page polled twice a minute whether or not the tab
     was in front of anyone (21 Dec 2026, the day the free allowance ran out)."""
