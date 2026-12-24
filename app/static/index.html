@@ -2822,9 +2822,6 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "eee-challans" && !maintPage) maintPage = "challan";
   _maintPage = maintPage;
   homeLeave();   // the home screen of tiles gives way to the page (shell.js)
-  $$(".sb-item").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
-  $$(".sb-sub-item").forEach(b => b.classList.toggle("active", maintPage ? b.dataset.maint === maintPage
-    : b.dataset.ops ? tabId === "eee-operations" && b.dataset.ops === _opsPage : !b.dataset.maint && b.dataset.tab === tabId));
   $$(".tab-pane").forEach(p => p.classList.remove("active"));
   const pane = $(`#pane-${tabId}`);
   if (pane) pane.classList.add("active");
