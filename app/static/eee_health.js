@@ -11,7 +11,7 @@ function hlInit() {
   hlLoad();
 }
 function hlSay(text) { $("#hlMessage").textContent = text || ""; }
-function hlWhen(iso) { return iso ? new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "–"; }
+function hlWhen(iso) { return iso ? whenText(iso, { seconds: true }) : "–"; }
 function hlMs(ms) { return ms == null ? "–" : ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`; }
 
 async function hlLoad() {

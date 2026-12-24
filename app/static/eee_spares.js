@@ -7,7 +7,7 @@ const SP_API = "/api/eee-taxi/spares";
 const SP_RIGHT = "maint.spares";
 const _sp = { page: null, chip: "all", file: null, lines: [], wired: false, item: null };
 
-function spEsc(text) { return rcEsc(text == null ? "" : String(text)); }
+function spEsc(text) { return esc(text); }
 function spSay(text, ok = false) {
   const box = $("#spMessage");
   box.className = text ? "extraction-note " + (ok ? "ok" : "err") : "";

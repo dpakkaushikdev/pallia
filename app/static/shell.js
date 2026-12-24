@@ -119,9 +119,7 @@ function shellSvg(name) {
 function shellTone(group) {
   return `--tone:${group.tone};--tone-soft:${group.soft}`;
 }
-function shellEsc(value) {
-  return String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
+function shellEsc(value) { return esc(value); }
 
 const _shell = { home: false, mod: "", sum: null, asking: null, period: "month", periods: {} };
 // home: the home screen is up (a page is not) — eee_mobile.js reads it, so its meaning must not change.
@@ -313,12 +311,9 @@ function shellMoney(n) {
   return `${sign}\u20b9${Math.round(size).toLocaleString("en-IN")}`;
 }
 
-function shellNum(n) { return (Number(n) || 0).toLocaleString("en-IN"); }
+function shellNum(n) { return fmtNum(Number(n) || 0); }
 
-function shellMonthName(month) {
-  const [year, m] = String(month || "").split("-");
-  return m ? `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(m) - 1]} ${year}` : "";
-}
+function shellMonthName(month) { return monthText(month, true); }
 
 // One read a sign-in, cached in _shell.sum. It never blocks the home: the cards draw at once and fill in
 // when it lands. A driver never calls it (his own figures come from dvDashboard), nor does a Pallia-only
@@ -452,9 +447,7 @@ function homeLeave() {
   if (home) home.hidden = true;
 }
 
-function shellToday() {
-  return new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
-}
+function shellToday() { return dayWeek(istToday(), true); }
 
 function homeRender() {
   const user = currentUser;
@@ -516,10 +509,7 @@ function homeKpi(one) {
 }
 
 // "22 Dec", for the line that says which days the period chips are showing.
-function shellDay(iso) {
-  const when = new Date(`${iso}T00:00:00`);
-  return isNaN(when) ? String(iso || "") : when.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-}
+function shellDay(iso) { return dayShort(iso); }
 
 function homeDash(groups) {
   const sum = _shell.sum || {};

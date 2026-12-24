@@ -71,7 +71,7 @@ function pVehicleRecord(item) {
     make:String(item?.make || ""), model:String(item?.model || "")
   };
 }
-function pEscape(value) { return String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[ch])); }
+function pEscape(value) { return esc(value); }
 function pMasterDirty() { return JSON.stringify(pMasterVehicles) !== JSON.stringify(pMasterSavedVehicles); }
 async function pMasterLoad() {
   pMasterRatesEditing = false;

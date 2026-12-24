@@ -8,8 +8,8 @@ const DV_VIEWS = { home: "Notifications", cash: "My cash collections", entries: 
   kit: "My uniform and kit", pending: "My cash pending", issues: "Report a problem" };
 const _dv = { view: "home", month: "", slip: "", unseen: 0, location: null };
 
-function dvDay(iso) { return iso ? new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : ""; }
-function dvWhen(iso) { return iso ? new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""; }
+function dvDay(iso) { return iso ? dayText(iso) : ""; }
+function dvWhen(iso) { return whenText(iso); }
 function dvMoney(value) { return hrMoney(Number(value) || 0); }
 
 // switchTab ends here for the driver's pane: the view _dv.view is drawn.

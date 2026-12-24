@@ -56,10 +56,7 @@ function khFillLists() {
   button.classList.toggle("hidden", started ? !canAdd : !isAdmin());
 }
 
-function khMonthText(month) {   // "2026-12" -> "December 2026"
-  const [year, number] = month.split("-").map(Number);
-  return new Date(Date.UTC(year, number - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
-}
+function khMonthText(month) { return monthText(month); }
 
 function khRender() {
   const body = _kh.body;

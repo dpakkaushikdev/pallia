@@ -6,7 +6,7 @@ const AM_API = "/api/eee-taxi/attendance-master";
 const AM_PAGE = "masters.attendance";
 let _am = { branches: [], shifts: [], radius: { default: 150, min: 30, max: 2000 }, spotsABranch: 2, wired: false };
 
-function amEsc(value) { return rcEsc(value == null ? "" : String(value)); }
+function amEsc(value) { return esc(value); }
 function amCan(act) { return eeeCan(AM_PAGE, act); }
 function amMessage(text, ok = false) {
   const box = $("#amMsg");

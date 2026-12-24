@@ -6,27 +6,18 @@
 // tab: which of HR's two pages is on screen, "salary" or "attendance" (picked in the sidebar).
 const _hr = { sheet: null, from: "", to: "", loadSeq: 0, started: false, filters: {}, sort: null, tab: "salary" };
 
-function hrEsc(value) {
-  return String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
-}
+function hrEsc(value) { return esc(value); }
 
 function hrIso(year, month, day) {   // month is 1-12; day 0 gives the last day of the month before
   const d = new Date(Date.UTC(year, month - 1, day));
   return d.toISOString().slice(0, 10);
 }
 
-function hrToday() {   // today in India, whatever the PC's clock zone
-  return new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
-}
+function hrToday() { return istToday(); }
 
-function hrMoney(amount) {
-  return amount == null ? "–" : "₹" + Number(amount).toLocaleString("en-IN", { maximumFractionDigits: 2 });
-}
+function hrMoney(amount) { return fmtMoney(amount, { places: 2 }); }
 
-function hrDayText(iso) {
-  const [year, month, day] = iso.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-}
+function hrDayText(iso) { return dayText(iso); }
 
 function hrInit() {
   if (_hr.started) return;
@@ -368,10 +359,7 @@ function hrStampText(iso) {   // a UTC time from the server, in the browser's ow
   return new Date(iso + "Z").toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-function hrMonthText(month) {
-  const [year, number] = month.split("-").map(Number);
-  return new Date(Date.UTC(year, number - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
-}
+function hrMonthText(month) { return monthText(month); }
 
 function hrSubmitBar(sheet) {
   const bar = $("#hrSubmitBar"), done = sheet.submission, month = sheet.from.slice(0, 7);

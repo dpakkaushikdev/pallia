@@ -38,15 +38,9 @@ function hrTab(name) {
   railSync();   // the rail and the phone's bar follow the page (shell.js)
 }
 
-function atMonthText(month) {   // "2026-11" -> "November 2026"
-  const [year, number] = month.split("-").map(Number);
-  return new Date(Date.UTC(year, number - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
-}
+function atMonthText(month) { return monthText(month); }
 
-function atDayText(iso) {   // "2026-11-19" -> "Thu 19 Nov"
-  const [year, month, day] = iso.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-}
+function atDayText(iso) { return dayWeek(iso); }
 
 function atInit() {
   if (_at.started) { atRefreshIfStale(); return; }

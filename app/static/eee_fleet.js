@@ -88,7 +88,7 @@ function flAgo(iso) {
   if (minutes < 48 * 60) return `${Math.round(minutes / 60)} h ago`;
   return `${Math.round(minutes / 1440)} days ago`;
 }
-function flWhen(iso) { return iso ? new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""; }
+function flWhen(iso) { return whenText(iso); }
 
 function flShown() {
   const search = ($("#flSearch").value || "").trim().toLowerCase();

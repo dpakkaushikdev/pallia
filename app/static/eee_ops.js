@@ -11,7 +11,7 @@ const DC_API = "/api/eee-taxi/driver-entries";
 // The page of each kind of entry, for its rights (app/services/eee_rights.py SECTION_PAGES).
 const DC_RIGHTS = { "": "ops.debit_credit", maintenance: "maint.debit", uniform: "ops.uniform_kit", cash: "ops.cash_pending" };
 const DC_PAGE_SIZE = 50;
-const DC_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DC_MONTHS = MONTHS_SHORT;   // util.js
 const DC_MAX_BYTES = 4 * 1024 * 1024;   // the server's limit: Vercel refuses a request over about 4.5 MB
 const DC_PHOTO_SIDE = 1600;        // a phone photo is scaled to this before it is sent
 const DC_PHOTO_QUALITY = 0.75;   // sharp enough to read a receipt, about a quarter lighter than 0.82
@@ -64,7 +64,7 @@ function dcWords() { return DC_PAGES[_dc.section] || DC_PAGES[""]; }
 function dcApi(path = "") { return `${DC_API}${path}${_dc.section ? `?section=${_dc.section}` : ""}`; }
 // The master's lines of this page: the maintenance lines on Maintenance Debit, the others on Driver Debit Credit.
 function dcLines() { return _dc.lookups.types.filter(line => (line.section || "") === _dc.section); }
-function dcMonthText(month) { return month ? `${DC_MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}` : ""; }
+function dcMonthText(month) { return monthText(month, true); }
 
 // The words and boxes that differ between the two pages.
 function dcMode() {
@@ -161,16 +161,9 @@ function dcSay(text, ok = false) {
   $("#dcMessage").classList.toggle("ok", !!ok);
 }
 
-function dcDayText(iso) {   // "2026-12-07" -> "7 Dec 2026"
-  if (!iso) return "";
-  const [year, month, date] = iso.slice(0, 10).split("-").map(Number);
-  return `${date} ${DC_MONTHS[month - 1]} ${year}`;
-}
+function dcDayText(iso) { return iso ? dayText(iso) : ""; }
 
-function dcToday() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-}
+function dcToday() { return istToday(); }   // India's day (the PC's own until 24 Dec 2026)
 
 // The entries dated in the From and To boxes, and apart from them what is still open or Recoverable outside those dates.
 async function dcLoad() {
@@ -334,7 +327,7 @@ const DC_CASH_PLATFORMS = [["MMT Cash Pending", "MMT"], ["Uber Cash Pending", "U
 const CXD = { from: "", to: "", client: "", find: "", view: "driver", rows: [] };
 const CXD_CLIENTS = ["MMT", "Uber", "Rapido"];
 const CXD_PERIOD_END = 6;   // the 6th ends a salary month's cash (7 Dec to 6 Jan is December)
-function cxdToday() { return new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10); }
+function cxdToday() { return istToday(); }
 function cxdPeriodMonth(iso) {   // the salary month whose cash a day belongs to: "2026-12"
   const [y, m, d] = iso.split("-").map(Number);
   if (d > CXD_PERIOD_END) return `${y}-${String(m).padStart(2, "0")}`;

@@ -7,7 +7,7 @@
 
 const CH_API = "/api/eee-taxi/challans";
 const CH_PAGE_SIZE = 50;
-const CH_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const CH_MONTHS = MONTHS_SHORT;   // util.js
 // editing: the row in the form (null for a new challan). paying: the row being marked paid.
 // file: the Excel list checked and waiting to be added. existing: its challans already in the register.
 // choices: register key -> "remove" | "replace" for those. page: the page of the list shown.
@@ -71,11 +71,7 @@ function chPeriodText() {
 
 function chDayText(iso) { return chWhenText(iso, false); }
 
-function chMonthText(month) {   // "2026-11" -> "Nov 2026"
-  if (!month) return "";
-  const [year, number] = month.split("-").map(Number);
-  return `${CH_MONTHS[number - 1]} ${year}`;
-}
+function chMonthText(month) { return monthText(month, true); }
 
 function chSay(text) { $("#chMessage").textContent = text || ""; }
 
@@ -113,8 +109,7 @@ function chFillLists() {
 
 function chWhenText(iso, withClock = true) {   // "2026-11-05T14:30" -> "5 Nov 2026, 14:30"
   if (!iso) return "";
-  const [day, clock] = iso.split("T"), [year, month, date] = day.split("-").map(Number);
-  const text = `${date} ${CH_MONTHS[month - 1]} ${year}`;
+  const [day, clock] = iso.split("T"), text = dayText(day);
   return withClock && clock && clock !== "00:00" ? `${text}, ${clock}` : text;
 }
 

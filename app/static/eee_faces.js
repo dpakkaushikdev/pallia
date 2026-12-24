@@ -7,9 +7,7 @@ const _faces = new Map();      // photo id -> its small picture's address, for t
 const _facesWatched = new Set();
 let _faceWatch = null;
 
-function faceEsc(text) {
-  return String(text ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
+function faceEsc(text) { return esc(text); }
 
 function faceInitials(name) {
   const words = String(name || "").split(/\s+/).filter(word => /^[a-z]/i.test(word));

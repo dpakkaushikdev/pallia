@@ -268,10 +268,25 @@ home parses the driver master three times a request; 46 services with no test fi
   use, so no fare moves** (the golden corpus proves it). Tests `tests/test_rate_cards_seed.py`. Q-9 still stands:
   it is about the six copy-pasted modules, not about where the numbers live.
 
+- [x] **Q-2 Utilities** — **`app/static/util.js`, the one copy of escaping, numbers, money, India's day and the
+  words for a date**, loaded first (`test_util_js_is_the_first_script_loaded`): `esc`, `fmtNum`, `fmtMoney`
+  (`places`, `exact`, `blank`, `symbol`), `istDate`, `istToday`, `shiftDay`, `dayText` ("7 Dec 2026"), `dayShort`,
+  `dayWeek` ("Thu 19 Nov", long "Thursday, 24 December"), `dmyText`, `monthText`, `whenText` ("7 Dec, 14:30"; an
+  instant with Z or an offset is moved to India, a wall-clock stamp is printed as it is), and the four name tables.
+  **Nothing in it calls `toLocaleDateString`**: the words are built from the ISO text and the tables, and checked in
+  Node (`test_the_words_the_helpers_give`), so Chrome's "Sept" and en-IN's comma after the weekday can never leak in.
+  **The 55 page copies are one-line aliases now** (`rcEsc`, `hrMoney`, `misDay`, `vmWhen`, `dcToday`, ...), listed
+  in `ALIASES` of `tests/test_util_js.py`, which refuses a body growing back; no file but util.js may hold the escape
+  regex or a month table (`CH_MONTHS`, `DC_MONTHS`, `MIS_MONTHS` point at util's). **What moved on screen, all
+  deliberate:** a timestamp reads 24-hour everywhere ("7 Dec, 14:30", was "02:30 pm" on Fleet, the vehicle master,
+  Job cards, Health and the driver's home); "Thu 19 Nov" has no comma on the MIS and Attendance; Invoice History's
+  blank is the en dash like every other page; `today()` in `index.html` and `dcToday` are India's day (one was UTC,
+  the other the PC's clock). **Toast and confirm were in this step's line and are not here**: a message system is a
+  design, not a helper, and belongs to Q-5. Checked with Playwright at 1400px (28 pages) and 390px (6) against a
+  throwaway database: no console error, every alias answering. Suite 1,101.
+
 **Left, in order**
 
-- [ ] **Q-2 Utilities** — one shared file for escape, money, number, day, month, when, IST today, toast and confirm;
-  the 50-odd copies deleted behind thin aliases so the 36 files migrate one at a time; the UTC `today()` fixed.
 - [ ] **Q-3 Handlers** — every inline handler carrying data becomes `data-*` plus one delegated listener (`pgOn`),
   and a test that forbids `onclick="...${` for good.
 - [ ] **Q-4 Split** — the 3,400 inline script lines into seven files, the CSS into its own file, the 22 static

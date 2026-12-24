@@ -8,17 +8,14 @@ const BX_API = "/api/eee-taxi/expenses";
 const BX_NOTES = "/api/eee-taxi/notifications";
 let _bx = { page: null, chip: "pending", file: null };
 
-function bxEsc(text) { return rcEsc(text == null ? "" : String(text)); }
+function bxEsc(text) { return esc(text); }
 function bxSay(text, ok = false) {
   const box = $("#bxMessage");
   box.className = text ? "extraction-note " + (ok ? "ok" : "err") : "";
   box.textContent = text || "";
 }
 function bxClears() { return eeeCan("accounts.khata", "e"); }
-function bxMonthText(month) {
-  const [y, m] = month.split("-");
-  return new Date(Number(y), Number(m) - 1, 1).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
-}
+function bxMonthText(month) { return monthText(month); }
 
 function bxInit() {
   if (!$("#bxMonth").value) {

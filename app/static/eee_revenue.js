@@ -14,9 +14,9 @@ function ueLoader(pane) {   // the same waiting cab as the other pages, copied w
   box.appendChild(loader);
 }
 
-function ueNum(value, digits = 2) { return Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: digits }); }
-function ueMonthText(month) { return hrDayText(month + "-01").replace(/^1 /, ""); }
-function drShiftDay(iso, days) { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); }
+function ueNum(value, digits = 2) { return fmtNum(value || 0, { places: digits }); }
+function ueMonthText(month) { return monthText(month, true); }
+function drShiftDay(iso, days) { return shiftDay(iso, days); }
 function drMonthStart(iso) { return `${iso.slice(0, 7)}-01`; }
 function drMonthEnd(iso) { return drShiftDay(drMonthStart(drShiftDay(drMonthStart(iso), 32)), -1); }
 

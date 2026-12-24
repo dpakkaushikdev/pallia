@@ -32,7 +32,7 @@ let _vm = { rows: [], live: {}, docs: {}, kinds: [], rental: {}, dispatchers: []
   out: {},      // the cabs the guard has taken OUT, by plate (the IN/OUT rule, 22 Dec 2026)
   ov: null };   // the Overview's figures from beyond the master (/vehicles/overview), null until read
 
-function vmEsc(value) { return rcEsc(value == null ? "" : String(value)); }
+function vmEsc(value) { return esc(value); }
 function vmMessage(text, ok = false) {
   const box = $("#vmMsg");
   box.className = text ? "extraction-note " + (ok ? "ok" : "err") : "hidden";
@@ -49,9 +49,9 @@ function vmAgo(iso) {
   const days = Math.floor(hours / 24);
   return days === 1 ? "yesterday" : `${days} days ago`;
 }
-function vmWhen(iso) { return iso ? new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""; }
-function vmDay(iso) { return iso ? dcDayText(iso.slice(0, 10)) : ""; }
-function vmDmy(iso) { return iso ? iso.split("-").reverse().join("/") : ""; }
+function vmWhen(iso) { return whenText(iso); }
+function vmDay(iso) { return iso ? dayText(iso) : ""; }
+function vmDmy(iso) { return dmyText(iso); }
 
 // A paper's validity against today: expired, due within 30 days, valid, or no date.
 function vmExpiry(text) {
@@ -242,7 +242,7 @@ function vmOverview(rows, f) {
 
 // ---- the Overview, detailed like the home (the user, 22 Dec 2026) ----
 
-function vmNum(n) { return Math.round(Number(n) || 0).toLocaleString("en-IN"); }
+function vmNum(n) { return fmtNum(Math.round(Number(n) || 0)); }
 
 // The band: the fleet right now. Each tile opens those cabs under Data; Km today opens the Fleet page.
 function vmBand(rows, f) {

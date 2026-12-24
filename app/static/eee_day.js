@@ -40,8 +40,8 @@ function dyInit() {
 }
 
 function dySay(text) { $("#dyMessage").textContent = text || ""; }
-function dyNum(value, digits = 0) { return Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: digits, minimumFractionDigits: digits }); }
-function dyShift(iso, days) { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); }
+function dyNum(value, digits = 0) { return fmtNum(value || 0, { places: digits, exact: true }); }
+function dyShift(iso, days) { return shiftDay(iso, days); }
 
 // The quick chips: yesterday (the morning report), today so far, the day before.
 function dyPickDay(offset, load = true) {

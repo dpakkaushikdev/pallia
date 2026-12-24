@@ -12,9 +12,7 @@
 // filled before this change ("NAME (TRUEIN ID)") still reads. Uses $, driverFace, facesWatch, authHeaders.
 const DRIVER_PICK_SHOWN = 80;
 
-function driverPickEsc(text) {
-  return String(text ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
+function driverPickEsc(text) { return esc(text); }
 
 // The markup of a picking box: the input, the x that clears a locked driver (the MIS), and the list.
 function driverPickMarkup(inputHtml, listId) {

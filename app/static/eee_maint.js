@@ -15,17 +15,14 @@ const _mj = { page: null, lookups: null, chip: "active", ichip: "pending", pictu
 const _mjJobs = { filters: {}, sort: null };
 const _mjIssues = { filters: {}, sort: null };
 
-function mjEsc(text) { return rcEsc(text == null ? "" : String(text)); }
+function mjEsc(text) { return esc(text); }
 function mjSay(text, ok = false) {
   const box = $("#mjMessage");
   box.className = text ? "extraction-note " + (ok ? "ok" : "err") : "";
   box.textContent = text || "";
 }
 function mjCan(act) { return eeeCan(MJ_RIGHT, act); }
-function mjWhen(iso) {
-  if (!iso) return "–";
-  return new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-}
+function mjWhen(iso) { return iso ? whenText(iso) : "–"; }
 function mjDay(iso) { return iso ? hrDayText(iso.slice(0, 10)) : "–"; }
 function mjDriverText(d) { return `${d.name} (${d.truein_id})`; }
 function mjPill(status, label) { return `<span class="mj-pill ${mjEsc(status)}">${mjEsc(label)}</span>`; }

@@ -44,7 +44,7 @@ const DM_SECTIONS = [
   ["Emergency contact", ["emergency_contact_name", "emergency_contact_number", "emergency_contact_relationship"]],
 ];
 
-function dmEsc(value) { return rcEsc(value == null ? "" : String(value)); }
+function dmEsc(value) { return esc(value); }
 function dmCan(act) { return eeeCan(DM_PAGE, act); }
 function dmMessage(text, ok = false) {
   const box = $("#dmMsg");
@@ -314,7 +314,7 @@ function dmLocationSection(row) {
 function dmIsRental(row) { return /daily\s*rental/i.test(row.department || ""); }
 function dmRentalOf(row) { return _dm.rental[row.truein_id] || null; }
 function dmRentalPlate(row) { const r = dmIsRental(row) ? dmRentalOf(row) : null; return (r && r.vehicle_no) || ""; }
-function dmDate(iso) { return iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : ""; }
+function dmDate(iso) { return iso ? dayText(iso) : ""; }
 function dmRentalSection(row) {
   const r = dmRentalOf(row);
   const facts = [

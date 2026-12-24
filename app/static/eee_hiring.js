@@ -21,7 +21,7 @@ function dhIso(text) {
   const value = String(text || "").trim(), dmy = value.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
   return dmy ? `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}` : value.slice(0, 10);
 }
-function dhDayText(iso) { const [y, m, d] = String(iso).split("-"); return d ? `${d}/${m}/${y}` : iso; }
+function dhDayText(iso) { return dmyText(iso); }
 
 // Excel-like filter and sort on each heading (eee_hr_filter.js). Documents filters by what is missing.
 // One array drives the heading, the filter popup, the row on a computer and the card on a phone (pg.js):

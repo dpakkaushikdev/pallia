@@ -2,12 +2,9 @@ const ed = {entry: null, entriesById: {}, busy: false, offset: 0, total: 0, list
 const edNames = {invoice: "Previously uploaded invoice (remove)", ds: "DS", parking: "Parking", toll_mcd: "Toll / MCD", gps: "GPS", email_screenshot: "Email Screenshot"};
 const edBase = "/api/eee-taxi/documents";
 const edEl = id => document.getElementById(id);
-const edEscape = value => String(value).replace(/[&<>"']/g, ch => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[ch]));
+const edEscape = value => esc(value);
 
-function edToday() {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Kolkata", year:"numeric", month:"2-digit", day:"2-digit"}).formatToParts(new Date()).map(part => [part.type, part.value]));
-  return `${parts.year}-${parts.month}-${parts.day}`;
-}
+function edToday() { return istToday(); }
 
 function edReset() {
   ed.listVersion++; ed.historyVersion++;

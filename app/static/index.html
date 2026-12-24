@@ -4071,6 +4071,7 @@
     <div id="edPreviewBody"></div>
   </div>
 </div>
+<script src="/static/util.js?v=20261224-1"></script>
 <script src="/static/pg.js?v=20261219-1"></script>
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_faces.js?v=20261210-1"></script>
@@ -4113,7 +4114,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", () => navigato
 // ── Helpers ──────────────────────────────────────────────────────────────────
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
-const today = () => new Date().toISOString().split("T")[0];
+const today = () => istToday();   // India's day (UTC until 24 Dec 2026: a day behind before 05:30)
 const ALL_MODULES = ["billing", "accounts", "api", "eee_taxi", "eee_hr"];
 // The three modules that are not EEE-Taxi, each granted on its own (the user, 19 Dec 2026: "all are
 // just modules"). "api" was called "others" until that day, after the empty Others tab it came from.
@@ -4669,7 +4670,7 @@ async function refreshApiDashboard() {
 // ── User Management: the dashboard, the search and the Excel-like filter and sort on every column (eee_hr_filter.js) ──
 const _um = { users: [], plan: null, filters: {}, sort: null, show: "all", started: false };
 function umDay(iso) { return iso ? String(iso).slice(0, 10) : ""; }
-function umDayText(iso) { const [y, m, d] = String(iso).split("-"); return d ? `${d}/${m}/${y}` : iso; }
+function umDayText(iso) { return dmyText(iso); }
 function umBusinessText(u) { return u.role === "admin" || u.business === "both" ? "Both" : u.business === "eee_taxi" ? "EEE-Taxi" : "Signing & API"; }
 function umTypeText(u) { return u.role === "admin" ? "Admin" : u.business === "eee_taxi" ? (u.group_name || "No type") : "Module user"; }
 // One array drives the heading, the filter popup, the row and the phone card (pg.js).
@@ -5382,9 +5383,7 @@ async function signInvoiceZip() {
   }
 }
 
-function escapeZipFilename(value) {
-  return String(value).replace(/[&<>\"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[ch]);
-}
+function escapeZipFilename(value) { return esc(value); }
 
 function resetZipInvoiceReview() {
   $("#zipInvoiceReview").classList.add("hidden");
@@ -6312,9 +6311,7 @@ const RC_LABELS = {
   upgrade_kms: "Upgrade at (kms)",
 };
 
-function rcEsc(v) {
-  return String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
+function rcEsc(v) { return esc(v); }
 function rcInputs() { return $$("#pane-eee-rates [data-rc]"); }
 function rcNum(v) { return v === "" || v == null ? "" : String(Number(v)); }
 
@@ -6562,7 +6559,7 @@ function txShowMsg(text, ok) {
   el.className = "extraction-note " + (ok ? "ok" : "err");
   el.textContent = text;
 }
-function txMoney(v) { return Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function txMoney(v) { return fmtMoney(v, { places: 2, exact: true, symbol: "" }); }
 
 function txStatus(i) {
   if (i.problem) return `<span class="tx-problem">${rcEsc(i.problem)}</span>`;
@@ -6749,9 +6746,7 @@ function historyShowMsg(text, ok) {
   el.textContent = text;
 }
 
-function historyMoney(value) {
-  return value == null ? "—" : Number(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
+function historyMoney(value) { return fmtMoney(value, { places: 2, exact: true, symbol: "" }); }
 
 function historyRender() {
   const statusLabels = { pending: "Pending", generating: "Generating", awaiting_signature: "Awaiting signature", done: "Signed / complete", failed: "Failed" };

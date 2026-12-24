@@ -106,8 +106,8 @@ function akRender() {
   akKitRender();
 }
 
-function akNum(value) { return Number(value).toLocaleString("en-IN"); }
-function akRupees(value) { return `Rs ${Number(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
+function akNum(value) { return fmtNum(value); }
+function akRupees(value) { return fmtMoney(value, { places: 2, exact: true, symbol: "Rs " }); }
 
 // ---- Stock: the stat strip (each card a filter), the chips, the list, an item's movements ----
 

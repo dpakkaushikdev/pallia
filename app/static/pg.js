@@ -15,13 +15,9 @@
 
 // ── Small shared bits ────────────────────────────────────────────────────────
 
-function pgEsc(value) {
-  return String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
-}
+function pgEsc(value) { return esc(value); }
 
-function pgNum(value, places = 0) {
-  return value == null ? "–" : Number(value).toLocaleString("en-IN", { maximumFractionDigits: places });
-}
+function pgNum(value, places = 0) { return fmtNum(value, { places }); }
 
 // A preference that may not persist (a private window throws). The same shape as misStore in eee_mis.js.
 function pgStore(key, value) {

@@ -50,7 +50,7 @@ const MIS_DISPATCH_KEYS = MIS_SECTIONS.filter(s => s[0] === "dispatch").flatMap(
 // Kept for "Save & add another": the next booking is usually the same day and client.
 const MIS_KEEP = ["date", "company_name", "dispatcher_name", "drop_location", "drop_zone"];
 const MIS_PAGE_SIZES = [50, 100, 200];
-const MIS_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MIS_MONTHS = MONTHS_LONG;   // util.js
 // Nothing is read from the server while the dates, clients, column filters or search are still being chosen (the user,
 // 17 and 23 Dec 2026): a change lights Get data, and one press sends everything chosen together. What the table
 // shows is `_mis.asked`, a snapshot taken at that press; the boxes and the ticks are what is chosen.
@@ -97,14 +97,14 @@ function misMessage(text, ok = false) {
   $("#misMsg").className = text ? "extraction-note " + (ok ? "ok" : "err") : "hidden";
   $("#misMsg").textContent = text;
 }
-function misIso(d) { return new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10); }
-function misIstToday() { return misIso(new Date()); }
-function misShift(iso, days) { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); }
-function misDmy(iso) { return iso ? iso.split("-").reverse().join("/") : ""; }
-function misDay(iso) { return iso ? new Date(iso + "T00:00:00Z").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }) : ""; }
+function misIso(d) { return istDate(d); }
+function misIstToday() { return istToday(); }
+function misShift(iso, days) { return shiftDay(iso, days); }
+function misDmy(iso) { return dmyText(iso); }
+function misDay(iso) { return iso ? dayWeek(iso) : ""; }
 function misNum(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
-function misCount(n) { return Math.round(misNum(n)).toLocaleString("en-IN"); }
-function misMoney(n) { return "₹" + misNum(n).toLocaleString("en-IN", { maximumFractionDigits: 0 }); }
+function misCount(n) { return fmtNum(Math.round(misNum(n))); }
+function misMoney(n) { return fmtMoney(misNum(n)); }
 function misPlural(n, word) { return `${n} ${word}${n === 1 ? "" : "s"}`; }
 function misDigits(s) { return (s || "").replace(/\D/g, "").slice(-10); }
 function misTrim(n) { return String(Math.round(n * 100) / 100); }

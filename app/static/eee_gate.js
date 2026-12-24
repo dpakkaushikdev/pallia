@@ -7,21 +7,18 @@ const GT_API = "/api/eee-taxi/gate";
 const GT_RIGHT = "ops.in_out";
 let _gt = { page: null, lookups: null, chip: "out", pictures: new Map() };
 
-function gtEsc(text) { return rcEsc(text == null ? "" : String(text)); }
+function gtEsc(text) { return esc(text); }
 function gtSay(text, ok = false) {
   const box = $("#gtMessage");
   box.className = text ? "extraction-note " + (ok ? "ok" : "err") : "";
   box.textContent = text || "";
 }
-function gtNum(value, digits = 0) {
-  return value == null || value === "" ? "–" : Number(value).toLocaleString("en-IN", { maximumFractionDigits: digits });
-}
+function gtNum(value, digits = 0) { return fmtNum(value, { places: digits }); }
 // "2026-12-18T09:21" (India's time, as the guard reads it) -> "09:21, 18 Dec"
-function gtWhen(iso) {
+function gtWhen(iso) {   // "2026-12-18T09:21" (India's time, as the guard reads it) -> "09:21, 18 Dec"
   if (!iso) return "–";
   const [day, clock] = iso.split("T");
-  const d = new Date(day + "T00:00:00");
-  return `${clock || ""}, ${d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`;
+  return `${clock || ""}, ${dayShort(day)}`;
 }
 function gtCan(act) { return eeeCan(GT_RIGHT, act); }
 
