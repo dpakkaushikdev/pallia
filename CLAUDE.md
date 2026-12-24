@@ -213,6 +213,88 @@ The user (16 Dec 2026, on the Uniform & Kit screenshots): "it looks like things 
 - **The phone's generic table rule** (`eee_mobile.css`, the long `:not(:is(...))` list) must leave `.pg-body` alone, or the table shows beside the cards.
 - Checked with the review script of the scratchpad (Playwright at 390px and 1400px against a throwaway database) for every tab; `tests/test_static_page_ids.py` covers the ids.
 
+## Q-1 to Q-18: the quality upgrade of 24 Dec 2026, the running checklist
+
+The user, 24 Dec 2026, after a critic's review of the app (backend 7.5, code 6, UI 7, user friendliness 6.5): "can u
+bring backend, code and UI, user friendliness to 8 ... take time review then tell", then "go". Three reviewers read
+every static file, router and service; the findings and the plan were given to him and he said go. **Run it exactly
+like the UI list below: one step at a time, stop after each, say which it was and how many are left, wait.** The order
+matters: later steps lean on earlier ones (the shared utilities before lazy loading, the fare corpus before the
+rate-card registry, Alembic before the masters become tables).
+
+**What the review measured, so the next session does not re-derive it:** `index.html` 7,504 lines (1,614 CSS, 2,444
+markup, 3,391 inline script for eight pages with no file of their own: Invoice Signing, Accounts Signing, the four
+rate-card masters, Tally, Invoice History, API Dashboard, Users, User Rights); 15 escape helpers, 12 money
+formatters, 20 date formatters, 5 copies of "today in IST" and one UTC `today()` that is wrong before 05:30; 695
+inline handlers, ~95 carrying data into the handler string (HTML escaping is no protection there;
+`deleteUser` interpolates the e-mail unescaped); 21 message functions, 6 modal implementations, 7 date-picker
+patterns, 19 native alert/confirm; of 44 pages 3 on `pgRender`, 13 on `pg-*` CSS with hand-drawn rows; the
+`pgFilters*` dialog has no caller; the MIS has 6 toolbars and 31 controls before the first row; Masters fires 13
+requests an open; Salary alone does not load on open; no link from a trip to its driver, a driver to his debits, a
+cab to its challans. Backend: the two masters are one JSON row each with no lock (42 plain-string columns point
+into them, 12 foreign keys in the whole schema, `id_key()` at 125 call sites); 56 ALTER TABLEs in one startup
+function and no schema version; six copy-pasted rate modules and the fare dispatch split across three places; 16
+routers each writing the upload-and-thumb body by hand with five different size caps; an unhandled error is plain
+text with no security headers and never reaches `api_usage_events`, so the health alarm cannot count it; the driver
+home parses the driver master three times a request; 46 services with no test file of their own.
+**One finding rejected:** the script `?v=` strings looked stale, but `_versioned_index` hashes them at serve time.
+
+**Done**
+
+- [x] **Q-1 Golden fare corpus** — `tests/fixtures/fare_golden.json` (943 KB, 2,686 real MIS trips of 1 Oct to
+  23 Dec 2026, the 500 newest a client for PWC, EY, Dalmia, Decathlon, Capgemini and MongoDB, with the six rate cards
+  as they stood) and `tests/test_fare_golden.py`: **every trip the engine reproduced on the day of the freeze must
+  still be reproduced**, client by client, the trip named when one moves. Written by
+  `python -m scripts.extract_fare_golden` (read-only against live; `price(db, row)` in it is the one pricing path the
+  extractor and the test share, so they cannot drift). A row carries only what the engines read (zones, times,
+  duration, km, package, model, Dalmia location, guard route, the MongoDB direction) and the fare: no guest, driver,
+  address, cab or route. A trip loaded from the sheet has no Trip Type, so one is inferred from its fields and marked
+  `trip_type_inferred`. **The gap, frozen with it:** PWC 252 of 269 agree, EY 402 of 422, Decathlon 464 of 500,
+  Capgemini 465 of 500, MongoDB 403 of 500, **Dalmia 231 of 495** -- 130 of its airport transfers carry plain "Delhi"
+  as the zone, which is not one of the card's five Delhi parts, so the engine cannot price them and the team typed
+  900; 56 of its 8/80 rentals differ by a few rupees of extra time (the sheet's rounding against the engine's by the
+  minute). A disagreeing row is kept with `agrees` false and not asserted. **Refresh the file only when a rate card
+  has legitimately changed, and compare the summary counts before and after**: a refresh re-freezes whatever the
+  engine gives, so it can hide a regression as easily as record one. **Found on the way: only PWC's rate card row has
+  ever been saved on live; EY, MongoDB, Capgemini, Dalmia and Decathlon run on the code's own defaults** (the row is
+  empty), so for those five "edit the master" has in practice meant a code change -- which is what Q-9 is for.
+
+**Left, in order**
+
+- [ ] **Q-2 Utilities** — one shared file for escape, money, number, day, month, when, IST today, toast and confirm;
+  the 50-odd copies deleted behind thin aliases so the 36 files migrate one at a time; the UTC `today()` fixed.
+- [ ] **Q-3 Handlers** — every inline handler carrying data becomes `data-*` plus one delegated listener (`pgOn`),
+  and a test that forbids `onclick="...${` for good.
+- [ ] **Q-4 Split** — the 3,400 inline script lines into seven files, the CSS into its own file, the 22 static
+  modals out of the body.
+- [ ] **Q-5 Messages** — one toast and one confirm dialog on every page, Retry on a failed load, raw API text behind a
+  human sentence, a `window.onerror` hook; the 19 native dialogs gone.
+- [ ] **Q-6 Alembic** — the current 59-table schema as revision one, the 56 ALTERs retired from startup.
+- [ ] **Q-7 Observability** — a request id in every log line, JSON logs on Vercel, a JSON 500 that carries the
+  security headers and is counted in `api_usage_events`; the salary constants, upload caps and thresholds into config.
+- [ ] **Q-8 Uploads and the master cache** — one upload dependency and one size cap for the 16 routers; the master
+  parsed once a request (the driver home reads it three times); the job-card N+1 batched.
+- [ ] **Q-9 Rate-card registry** — one base for the six rate modules, one fare dispatcher (Capgemini's leaves the
+  router, MongoDB's leaves the uploader), generic rate endpoints; a new client becomes data. Guarded by Q-1.
+- [ ] **Q-10 MIS header** — 6 toolbars to 2, Overview and Trips tabs, uploads and layout under the Manage menu.
+- [ ] **Q-11 Page standard** — the 13 CSS-only pages onto `pgRender`, the MIS's own widgets into `pg.js`, the dead
+  `pgFilters*` adopted or deleted. Absorbs what is left of UI-11 below.
+- [ ] **Q-12 Period picker** — one component for the seven date patterns; Salary loads on open with a month box.
+- [ ] **Q-13 Trip form** — remembers the last client and route, Repeat last trip on the toolbar, the zone suggested
+  from the address.
+- [ ] **Q-14 Cross-links** — trip to driver, driver to debits and cash, cab to challans and job cards.
+- [ ] **Q-15 Masters** — one request an open, not 13; the MIS lookups cached for the session.
+- [ ] **Q-16 Phone cards** — Cash Pending, Challans, Day report, Driver Revenue, Attendance master.
+- [ ] **Q-17 Access and copy** — labels wired to inputs, a word beside every colour, focus rings back on the home,
+  one Delete verb, Add challan out of the menu.
+- [ ] **Q-18 Masters as tables** — vehicle and driver masters as real rows behind the same functions, then foreign
+  keys one table at a time. The only step that changes production data: PITR on for the hour.
+
+**Not doing, told to the user:** typing the responses of 270 endpoints (the one refactor that can silently break a
+page), a framework or build step, anything about business coverage. **His to decide, to be asked at the step:**
+whether the three upload caps become one value (Q-8), Delete against Remove (Q-17), whether the MIS keeps two Get
+data buttons or one (Q-10).
+
 ## UI-1 to UI-12: the UI upgrade of 19 Dec 2026, the running checklist
 
 **Each step has a name, `UI-1` to `UI-12`** (the user, 19 Dec 2026: "name these ui changes something so that i can ask how many are remaining and continue from there. i also need to do some task in between the UI changes"). **Stop after each one, say which it was and how many are left, and wait.** When he asks how many remain, read the ticks below. He will be doing other work between them, so never run two together and never leave one half-finished at the end of a turn.
