@@ -22,7 +22,7 @@ from app.services.eee_taxi_contracts import day_lines
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_earnings import number
 from app.services.eee_taxi_mis import id_key
-from app.services.eee_taxi_mis_zones import PLATFORMS
+from app.services.eee_taxi_mis_zones import NOT_INCOME, PLATFORMS
 from app.services.eee_taxi_revenue_report import _trip_hours
 
 # The driver's department in Truein, as the daily report names the team.
@@ -127,6 +127,8 @@ def day_report(db: Session, day: date, with_truein: bool = True) -> dict:
         fare, total = number(data.get("trip_fare")), number(data.get("total_trip_fare"))
         trips.append({
             "id": row.id, "company": client_label(row.company_name), "platform": platform, "hired": hired,
+            # A run to the workshop: its fare is the driver's credit and no income, so the day's own figures leave it out.
+            "credit": row.company_name in NOT_INCOME,
             "driver_key": driver_key, "driver_id": data.get("driver_id") or "", "driver_name": name,
             "team": team_of(driver) if driver else ("Hired" if hired else ""),
             "shift": shift_of(driver),
@@ -153,7 +155,8 @@ def day_report(db: Session, day: date, with_truein: bool = True) -> dict:
 
 def _totals(report: dict) -> dict:
     """The figures the Summary sheet prints, worked out the way the page does with no filter on."""
-    trips = report["trips"]
+    trips = [t for t in report["trips"] if not t.get("credit")]
+    credited = [t for t in report["trips"] if t.get("credit")]
     corporate = [t for t in trips if not t["platform"]]
     executed = {t["driver_key"] for t in corporate if t["driver_key"] and not t["hired"]}
     contracts = report.get("contracts") or []
@@ -178,7 +181,8 @@ def _totals(report: dict) -> dict:
     return {"corporate_trips": len(corporate), "uber_rides": sum(t["rides"] for t in trips if t["company"] == "Uber"),
             "rapido_rides": sum(t["rides"] for t in trips if t["company"] == "Rapido"), "revenue": revenue,
             "present": present, "executed": len(executed),
-            "avg_trips_per_driver": len(corporate) / len(executed) if executed else 0, "clients": clients}
+            "avg_trips_per_driver": len(corporate) / len(executed) if executed else 0, "clients": clients,
+            "credited": sum(t["fare"] for t in credited), "credited_runs": len(credited)}
 
 
 def _corp_hours(day, data: dict) -> float:
@@ -256,6 +260,9 @@ def day_workbook(report: dict) -> bytes:
     summary.append(["Total", sum(c["trips"] for c in totals["clients"]), round(totals["revenue"], 2), "", "", 100 if totals["revenue"] else 0, round(sum(c["hours"] for c in totals["clients"]), 2)])
     for cell in summary[summary.max_row]:
         cell.font = Font(bold=True)
+    if totals["credited_runs"]:   # on the Drivers sheet it is each driver's revenue, so the two sheets differ by it
+        summary.append([])
+        summary.append(["Maintenance runs, not income", totals["credited_runs"], round(totals["credited"], 2), "Credited to the drivers alone"])
     for index in range(1, 8):
         summary.column_dimensions[get_column_letter(index)].width = 22
 

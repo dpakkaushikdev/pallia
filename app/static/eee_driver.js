@@ -530,7 +530,7 @@ async function dvIssues() {
   let body;
   try { body = await api(`${DV_API}/issues`); } catch (error) { dvSay(error.message); return; }
   const pill = r => `<span class="hr-pill ${r.status === "approved" ? "earned" : r.status === "declined" ? "missed" : "on-track"}">${r.status === "pending" ? "Waiting" : r.status === "approved" ? "Taken up" : "Declined"}</span>`;
-  $("#dvBody").innerHTML = `<form class="dv-card dv-issue" id="dvIssueForm" novalidate>
+  $("#dvBody").innerHTML = `<form class="dv-card" id="dvIssueForm" novalidate>
       <b>Report a problem with the cab</b>
       <p class="meta">Say what is wrong and add photos. The maintenance manager decides and you are told here.</p>
       <label class="field">Cab<select id="dvIssueCab"><option value="">Pick the cab</option>${body.cabs.map(c => `<option value="${hrEsc(c)}">${hrEsc(c)}</option>`).join("")}</select></label>

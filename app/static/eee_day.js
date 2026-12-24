@@ -77,7 +77,7 @@ async function dyLoad() {
 
 function dyChips() {
   const r = _dy.report;
-  const clients = [...new Set(r.trips.map(t => t.company).concat((r.contracts || []).map(c => c.client)))].sort((a, b) => dyClientRevenue(b) - dyClientRevenue(a));
+  const clients = [...new Set(dyIncome(r.trips).map(t => t.company).concat((r.contracts || []).map(c => c.client)))].sort((a, b) => dyClientRevenue(b) - dyClientRevenue(a));
   const teams = DY_TEAMS.filter(team => r.drivers.some(d => d.team === team) || r.trips.some(t => t.team === team));
   const shifts = ["Day", "Night"].filter(shift => r.drivers.some(d => d.shift === shift));
   const chip = (set, kind, value, label) => `<button type="button" class="mis-chip${set.has(value) ? " on" : ""}" ${onAttr("dyToggle", kind, value)} data-v="${hrEsc(value)}" aria-pressed="${set.has(value)}">${hrEsc(label)}</button>`;
@@ -113,6 +113,9 @@ function dyClearFilters() {
 }
 function dyFiltered() { return _dy.clients.size || _dy.teams.size || _dy.shifts.size || Object.keys(_dy.filters).length || $("#dySearch").value.trim(); }
 
+// A run to the workshop carries a fare for its driver and none for the business (the user, 24 Dec 2026), so the
+// cards, the clients and the hours leave it out while the driver table keeps it.
+function dyIncome(trips) { return trips.filter(t => !t.credit); }
 // The trips the chips let through. A driver's team and shift are on each trip (hired cabs are team Hired).
 function dyTrips() {
   return _dy.report.trips.filter(t => (!_dy.clients.size || _dy.clients.has(t.company))
@@ -154,7 +157,7 @@ function dyDriverRows() {
 
 function dyRender() {
   if (!_dy.report) return;
-  const r = _dy.report, trips = dyTrips();
+  const r = _dy.report, trips = dyIncome(dyTrips());
   const rows = hrSorted(dyDriverRows().filter(row => hrPassesColumns(row, null, FILTER_TABLES.dy)), FILTER_TABLES.dy);
   dyCards(trips, rows);
   dyClientTable(trips);
@@ -179,7 +182,8 @@ function dyCards(trips, rows) {
   const presentNoTrip = rows.filter(d => d.present && !d.corp && !d.rides).length;
   const noPunch = rows.filter(d => (d.corp || d.rides) && d.present === false).length;
   const kmsTrips = corp.filter(t => t.kms > 0), kms = add(kmsTrips, t => t.kms);
-  const corpHours = add(corp, t => t.hours), trueinHours = add(rows, d => d.truein_hours);
+  const credited = dyTrips().filter(t => t.credit), credit = add(credited, t => t.fare);
+  const corpHours = add(corp, t => t.hours) + add(credited, t => t.hours), trueinHours = add(rows, d => d.truein_hours);
   const closed = corp.filter(t => t.closed).length, open = corp.length - closed;
   const fix = dyFixLines(), fixRev = dyFixRevenue(), fixTrips = fix.reduce((s, c) => s + c.trips, 0), all = revenue + fixRev;
   const share = part => all ? `${(part / all * 100).toFixed(1)}%` : "–";
@@ -191,7 +195,7 @@ function dyCards(trips, rows) {
       note: `${hrDayText(r.date)}${filtered}. Every trip but Uber and Rapido` },
     { key: "revenue", label: "Revenue", value: hrMoney(all),
       line: `${dyNum(corp.length + uberRides + rapidoRides + fixTrips)} trips in all`,
-      note: `Corporate ${hrMoney(corpRev)} (${share(corpRev)}) · Uber ${hrMoney(uberRev)} (${share(uberRev)}) · Rapido ${hrMoney(rapidoRev)} (${share(rapidoRev)})${fixNote ? ` · ${fixNote}` : ""}. Before GST, MCD, parking and toll` },
+      note: `Corporate ${hrMoney(corpRev)} (${share(corpRev)}) · Uber ${hrMoney(uberRev)} (${share(uberRev)}) · Rapido ${hrMoney(rapidoRev)} (${share(rapidoRev)})${fixNote ? ` · ${fixNote}` : ""}. Before GST, MCD, parking and toll${credited.length ? `. ${credited.length} Maintenance ${credited.length === 1 ? "run" : "runs"} (${hrMoney(credit)}) credited to the drivers alone, not revenue` : ""}` },
     { key: "present", label: "Drivers present", value: present === null ? "–" : dyNum(present),
       line: present === null ? r.attendance.reason : `${dyNum(executed)} ran a corporate trip`,
       note: present === null ? "" : `${presentNoTrip} present with no trip${noPunch ? ` · ${noPunch} ran with no punch` : ""}` },
@@ -205,7 +209,7 @@ function dyCards(trips, rows) {
       line: `a corporate trip · ${dyNum(kms)} km in all`,
       note: kmsTrips.length < corp.length ? `${corp.length - kmsTrips.length} trips with no kms yet` : "Every trip has its kms" },
     { key: "eph", label: "Earnings an hour",
-      value: trueinHours ? hrMoney(revenue / trueinHours) : corpHours ? hrMoney(revenue / corpHours) : "–",
+      value: trueinHours ? hrMoney((revenue + credit) / trueinHours) : corpHours ? hrMoney((revenue + credit) / corpHours) : "–",
       line: trueinHours ? `${dyNum(trueinHours, 1)} Truein hours` : `${dyNum(corpHours, 1)} trip hours`,
       note: trueinHours ? `Revenue over the drivers' Truein hours · ${dyNum(corpHours, 1)} hours on corporate trips` : "Revenue over pick-up to drop of the corporate trips" },
   ]);

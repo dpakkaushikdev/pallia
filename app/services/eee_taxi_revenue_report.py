@@ -2,7 +2,9 @@
 
 All of it is read from the MIS. Uber and Rapido are the MIS rows of the two (one a driver's day: Trip Fare is the
 day's earnings, Driver Hours the hours online). Corporate is every other trip: the day's Trip Fare, the number of
-trips, and the hours from pick-up to drop. Hired cabs are left out, as their driver is not ours. Bench, Bench Hour, OT and Truein Hours are kept empty, as the workbook keeps them.
+trips, and the hours from pick-up to drop. A run to the workshop (client Maintenance) counts as one: it is no income of
+the company, but a driver must not lose an incentive by it (the user, 24 Dec 2026), and ``totals.maintenance`` says how
+much of the revenue it is. Hired cabs are left out, as their driver is not ours. Bench, Bench Hour, OT and Truein Hours are kept empty, as the workbook keeps them.
 """
 from __future__ import annotations
 
@@ -19,7 +21,7 @@ from app.services.eee_taxi_earnings import PLATFORM_NAMES, RAPIDO, UBER, UBER_DE
 from app.services.eee_taxi_mis import id_key, trip_duration
 from app.services.eee_taxi_mis_platforms import CASH, MIS_CASH, hours_number
 from app.services.eee_taxi_mis_query import field
-from app.services.eee_taxi_mis_zones import PLATFORMS
+from app.services.eee_taxi_mis_zones import NOT_INCOME, PLATFORMS
 from app.utils.clock import utcnow
 
 REPORT_COLUMNS = (
@@ -225,12 +227,77 @@ def revenue_report(db: Session, start: date, end: date, masters: Masters, client
             "totals": {**totals, "eph": round(totals["total_revenue"] / totals["total_hours"], 2) if totals["total_hours"] else 0,
                        "drivers": len({row["driver_key"] for row in done}), "uber_days": len(days[UBER]),
                        "rapido_days": len(days[RAPIDO]),
+                       "maintenance": round(sum(maintenance_of(row) for row in done), 2),
                        "no_code": sum(1 for row in done if not row["driver_code"])},
             "hired_left_out": hired}
 
 
+DRIVER_COLUMNS = (
+    ("driver_name", "Driver"), ("driver_code", "Driver Code"), ("driver_phone", "Phone"), ("team", "Team"), ("days", "Days"),
+    ("corporate_revenue", "Corporate Revenue"), ("corporate_trips", "Corporate Trips"), ("corporate_hour", "Corporate Hours"),
+    ("uber_earning", "Uber"), ("hours_online", "Uber Hours"), ("rapido_earning", "Rapido"), ("rapido_hours", "Rapido Hours"),
+    ("total_hours", "Total Hours"), ("total_revenue", "Total Revenue"), ("eph", "Earnings an hour"),
+    ("maintenance", "Of it Maintenance runs"),
+)
+_DRIVER_SUMS = tuple(key for key, _ in DRIVER_COLUMNS[5:14])
+
+
+def maintenance_of(row: dict) -> float:
+    """What a driver's day was credited for taking a cab to the workshop."""
+    return sum(one[2] for one in row["splits"] if one[0] in NOT_INCOME)
+
+
+def by_driver(rows: list[dict]) -> list[dict]:
+    """The period's total for each driver, the best first: what the page's "Who earned what" is, for the Excel."""
+    found: dict[str, dict] = {}
+    for row in rows:
+        one = found.setdefault(row["driver_key"], {**{key: row[key] for key in ("driver_name", "driver_code", "driver_phone", "team")},
+                                                   "days": 0, "maintenance": 0.0, **dict.fromkeys(_DRIVER_SUMS, 0.0)})
+        one["days"] += 1
+        one["maintenance"] += maintenance_of(row)
+        for key in _DRIVER_SUMS:
+            one[key] += row[key] or 0
+    for one in found.values():
+        one.update({key: round(one[key], 2) for key in (*_DRIVER_SUMS, "maintenance")})
+        one["eph"] = round(one["total_revenue"] / one["total_hours"], 2) if one["total_hours"] else 0
+    return sorted(found.values(), key=lambda one: (-one["total_revenue"], one["driver_name"].lower()))
+
+
+def _drivers_sheet(book, rows: list[dict]) -> None:
+    """A row a driver, with the Total line at the foot (the user, 24 Dec 2026: "in download excel let user fetch the
+    Driver revenue table")."""
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    page, drivers = book.create_sheet("Drivers"), by_driver(rows)
+    page.append([heading for _, heading in DRIVER_COLUMNS])
+    for cell in page[1]:
+        cell.font = Font(bold=True)
+        cell.fill = PatternFill("solid", fgColor="FFE600")
+        cell.alignment = Alignment(vertical="center", wrap_text=True)
+    for one in drivers:
+        page.append([one[key] for key, _ in DRIVER_COLUMNS])
+        for cell in page[page.max_row]:
+            if isinstance(cell.value, str):
+                cell.data_type = "s"
+    page.auto_filter.ref = page.dimensions       # before the Total line, so a filter never hides or sorts it
+    if drivers:
+        whole = {key: round(sum(one[key] for one in drivers), 2) for key in ("days", *_DRIVER_SUMS, "maintenance")}
+        whole["eph"] = round(whole["total_revenue"] / whole["total_hours"], 2) if whole["total_hours"] else 0
+        page.append(["Total", f"{len(drivers)} drivers", "", "", *(whole[key] for key, _ in DRIVER_COLUMNS[4:])])
+        for cell in page[page.max_row]:
+            cell.font = Font(bold=True)
+    for index, (key, heading) in enumerate(DRIVER_COLUMNS, 1):
+        longest = max([len(heading), *(len(str(one[key])) for one in drivers)])
+        page.column_dimensions[get_column_letter(index)].width = min(max(longest + 2, 10), 34)
+        if key not in ("driver_name", "driver_code", "driver_phone", "team", "days"):
+            for cell in page[get_column_letter(index)][1:]:
+                cell.number_format = "#,##0" if key == "corporate_trips" else "#,##0.00"
+    page.freeze_panes = "B2"
+
+
 def revenue_workbook(report: dict) -> bytes:
-    """The report as Excel, in the workbook's columns: one sheet named like the workbook's ('Nov-26')."""
+    """The report as Excel: the ops team's own sheet first, in the workbook's columns and named like the workbook's
+    ('Nov-26'), then a row a driver with the period's totals."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
@@ -257,6 +324,7 @@ def revenue_workbook(report: dict) -> bytes:
         page.column_dimensions[get_column_letter(index)].width = min(max(longest + 2, 10), 34)
     page.freeze_panes = "E2"
     page.auto_filter.ref = page.dimensions
+    _drivers_sheet(book, report["rows"])
     about = book.create_sheet("About")
     picked = report.get("picked") or {}
     narrowed = [f"{kind.title()}: {', '.join(names)}" for kind, names in picked.items() if names]
@@ -265,6 +333,7 @@ def revenue_workbook(report: dict) -> bytes:
                  "Uber and Rapido: their rows in the MIS, one a driver's day (Trip Fare is the day's earnings).",
                  "Corporate: the other MIS trips. Revenue is the Trip Fare, No. of Trips the trips of the day, Corporate Hour the time "
                  "from pick-up to drop. Hired cabs are left out.",
+                 "A Maintenance run (the cab taken to the workshop) is counted for its driver and is no income of the company.",
                  "Total Hours = Rapido Hours + Uber Hours Online + Corporate Hour. EPH = Total Revenue / Total Hours.",
                  "Bench, Bench Hour, OT and Truein Hours are kept empty."):
         about.append([line])

@@ -74,3 +74,14 @@ def test_the_lr_bots_zoom_and_lock_code_is_gone():
     for gone in ("function loadAuthImage(", "function _applyZoom(", "function lockLRCard(", "function unlockLRCard(",
                  "function _setupUploadZoom(", "function txDelete("):
         assert gone not in everything, gone
+
+
+def test_every_class_a_page_draws_has_a_look():
+    """The home stopped drawing bars on 22 Dec 2026 and its stylesheet dropped them, so Driver Revenue's chart was empty
+    for two days with no error anywhere. A class with no rule is a mistake like that one, unless a script looks it up."""
+    pages = {page.name: page.read_text(encoding="utf-8") for page in [*STATIC.glob("*.js"), STATIC / "index.html"]}
+    known = set(re.findall(r"\.([A-Za-z][\w-]*)", "".join(p.read_text(encoding="utf-8") for p in STATIC.glob("*.css"))))
+    asked = set(re.findall(r"\.([A-Za-z][\w-]*)", "".join(pages.values())))
+    lost = {f"{name} ({page})" for page, text in pages.items() for names in re.findall(r'class="([^"]*)"', text)
+            if "${" not in names for name in names.split() if name not in known and name not in asked}
+    assert not lost, sorted(lost)

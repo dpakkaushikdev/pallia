@@ -166,6 +166,8 @@ function drNarrow(rows) {
   return out;
 }
 
+// What a driver's day was credited for taking the cab to the workshop: his revenue, and no income of the company's.
+function drMaintenance(row) { return row.splits.reduce((sum, one) => sum + (one[0] === "Maintenance" ? one[2] : 0), 0); }
 // The totals of whatever is shown, in the shape the server sends for the whole period.
 function drTotals(rows) {
   const sum = key => rows.reduce((total, row) => total + (row[key] || 0), 0);
@@ -177,7 +179,7 @@ function drTotals(rows) {
   const totals = { rapido_earning: sum("rapido_earning"), uber_earning: sum("uber_earning"),
                    corporate_revenue: sum("corporate_revenue"), total_revenue: sum("total_revenue"),
                    total_hours: sum("total_hours"), corporate_trips: sum("corporate_trips") };
-  return { ...totals, eph: totals.total_hours ? totals.total_revenue / totals.total_hours : 0,
+  return { ...totals, maintenance: rows.reduce((total, row) => total + drMaintenance(row), 0), eph: totals.total_hours ? totals.total_revenue / totals.total_hours : 0,
            drivers: new Set(rows.map(row => row.driver_key)).size,
            uber_days: days.uber.size, rapido_days: days.rapido.size,
            no_code: rows.filter(row => !row.driver_code).length };
@@ -274,6 +276,8 @@ function drOverview(rows, totals) {
     { key: "hours", label: "Hours", value: ueNum(totals.total_hours, 0), note: "Online and on corporate trips" },
     { key: "eph", label: "Earnings an hour", value: hrMoney(Math.round(eph)),
       note: eph >= DR_LOW_EPH ? "Over the line" : `Under ${hrMoney(DR_LOW_EPH)}`, tone: eph >= DR_LOW_EPH ? "ok" : "bad" },
+    ...(totals.maintenance ? [{ key: "upkeep", label: "Maintenance runs", value: hrMoney(Math.round(totals.maintenance)),
+      note: "In the drivers' total, not company income" }] : []),
   ]);
 
   drChart(rows);
@@ -292,7 +296,7 @@ function drOverview(rows, totals) {
     + (drPicked() ? ` · ${drPickedText()}` : "");
 }
 
-// Day by day: a bar a day of the month so far, so a quiet day is a gap and not a missing bar.
+// Day by day: a bar a day, so a quiet day is a gap and not a missing bar; a bar a month once the period is over two.
 function drChart(rows) {
   const byDay = new Map();
   for (const row of rows) byDay.set(row.date, (byDay.get(row.date) || 0) + row.total_revenue);
@@ -303,13 +307,19 @@ function drChart(rows) {
     days.push([iso, Math.round(byDay.get(iso) || 0)]);
   }
   if (!days.length) { $("#drBars").innerHTML = ""; $("#drChartFoot").textContent = "No day in this period yet."; return; }
-  const top = Math.max(...days.map(one => one[1]), 1);
+  const months = new Map();
+  for (const [iso, sum] of days) months.set(iso.slice(0, 7), (months.get(iso.slice(0, 7)) || 0) + sum);
+  const daily = days.length <= 62, bars = daily ? days : [...months], words = when => (daily ? hrDayText(when) : ueMonthText(when));
+  $("#drChartCard h3").textContent = daily ? "Revenue, day by day" : "Revenue, month by month";
+  const top = Math.max(...bars.map(one => one[1]), 1), tallest = bars.findIndex(one => one[1] === top);
   const best = days.reduce((high, one) => (one[1] > high[1] ? one : high), days[0]);
   const earning = days.filter(one => one[1] > 0);
   const average = earning.length ? earning.reduce((sum, one) => sum + one[1], 0) / earning.length : 0;
-  $("#drBars").innerHTML = days.map(one =>
-    `<div style="height:${Math.max(3, Math.round((one[1] / top) * 100))}%" data-d="${Number(one[0].slice(8, 10))}"
-      title="${hrEsc(hrDayText(one[0]))}: ${hrEsc(hrMoney(one[1]))}"></div>`).join("");
+  $("#drBars").className = `dash-bars${daily ? " daily" : ""}${bars.length > 31 ? " many" : ""}`;
+  $("#drBars").innerHTML = bars.map((one, at) =>
+    `<div style="height:${Math.max(1, Math.round((one[1] / top) * 100))}%"${at === tallest ? ' class="best"' : ""} data-d="${daily ? Number(one[0].slice(8, 10)) : hrEsc(monthText(one[0]))}"
+      title="${hrEsc(words(one[0]))}: ${hrEsc(hrMoney(one[1]))}"></div>`).join("")
+    + (daily && average ? `<i style="bottom:${Math.round((average / top) * 100)}%"></i>` : "");
   $("#drChartFoot").innerHTML = `<span>Best day <b>${hrEsc(hrDayText(best[0]))} · ${hrEsc(hrMoney(best[1]))}</b></span>`
     + `<span>Average of the ${earning.length} days with revenue <b>${hrEsc(hrMoney(Math.round(average)))}</b></span>`;
 }

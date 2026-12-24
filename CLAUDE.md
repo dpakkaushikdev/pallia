@@ -531,10 +531,21 @@ Dashboard the best what you can do ... yearly and monthly filter and more intera
   only December being a day longer. It is revenue and never profit.
 - **Places are the MIS zones and not the typed addresses**; `report_zone` folds some 90 spellings into nine zones,
   Disposal, Elsewhere and Not given. A new misspelling it cannot place goes in `_ZONE_WORDS` or `_ZONE_SHORT`.
-- **Found on live, for the user to say:** "Maintenance" is a client of the MIS with some 560 trips and 6.6 lakh of fare
-  this year, and counts as revenue here as it does on the MIS. There is nothing before January 2026, so "last
-  year" has nothing to compare with until January 2027.
-- **Not asked for and left:** the Overview and Data tabs of the Vehicle master, the Driver master and Driver Revenue; the home.
+- **A Maintenance run is no income and is the driver's revenue** (the user, 24 Dec 2026: "it is a way to show that driver
+  was on ride till the maintenance shop ... it doesnt generate any revenue for us but we show it as a part of driver
+  revenue so that he wont lose the revenue based incentive"; some 560 runs and 6.6 lakh in 2026). `NOT_INCOME` in
+  `eee_taxi_mis_zones.py`, `is_income()` in `eee_taxi_mis_query.py`. **Out of every figure of the company:** the home's
+  revenue, trips, chart, clients, hours and cabs that ran, the Business dashboard, the Day report's cards and clients, the
+  vehicle master's top cabs. **In every figure of a driver:** Driver Revenue, the salary and its incentives, his own
+  home, the podium, earnings an hour. The MIS's Fare line names it apart. A new figure asks itself whose it is.
+  In the dashboard's rows it is a trip with no client (`f` nothing, `df` the driver's), so the Drivers card still
+  equals Driver Revenue driver by driver.
+- There is nothing before January 2026, so "last year" has nothing to compare with until January 2027.
+- **Driver Revenue's Download Excel has a Drivers sheet**, a row a driver with the period's totals (`by_driver`,
+  `DRIVER_COLUMNS`), after the ops team's day sheet; the Business dashboard's Excel has the same table as "Driver revenue".
+- **The Overview and Data tabs of the Vehicle master, the Driver master and Driver Revenue stay** (the user, 24 Dec 2026).
+- **Driver Revenue's day-by-day chart had been empty since 22 Dec 2026:** the home stopped using `.dash-bars` and its
+  stylesheet dropped it. `test_every_class_a_page_draws_has_a_look` now refuses a class no stylesheet and no script knows.
 
 ## UI-1 to UI-12: the UI upgrade of 19 Dec 2026, the running checklist
 

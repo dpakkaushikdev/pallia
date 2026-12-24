@@ -241,3 +241,21 @@ def test_the_fixed_tata_play_contract_is_a_client_line_a_day_and_the_mis_trips_r
     # The MIS itself is untouched: the trip is still the client's own name there.
     listed = client.get(ENDPOINT, params={"date_from": DAY.isoformat(), "date_to": DAY.isoformat()}, headers=headers).json()
     assert any(t["company_name"] == "TATA Play" for t in listed["trips"])
+
+
+def test_a_maintenance_run_is_on_the_drivers_line_and_in_no_figure_of_the_day(client, headers):
+    """The user, 24 Dec 2026: no income of ours, and still part of the driver's revenue."""
+    _seed(client, headers)
+    read = lambda: load_workbook(io.BytesIO(client.get(f"{ENDPOINT}/day/export", params={"date": DAY.isoformat()}, headers=headers).content))   # noqa: E731
+    before = read()
+    made = client.post(ENDPOINT, json=_trip("Maintenance", DRIVERS[0], route="WS", trip_fare="400", drop_time="12:00", total_kms="12",
+                                            trip_end_date=DAY.isoformat(), driver_hours="3"), headers=headers)
+    assert made.status_code == 201, made.text
+    trips = client.get(f"{ENDPOINT}/day", params={"date": DAY.isoformat()}, headers=headers).json()["trips"]
+    assert [t["company"] for t in trips if t["credit"]] == ["Maintenance"]
+    after = read()
+    rows = lambda book, name: list(book[name].iter_rows(values_only=True))   # noqa: E731
+    old, new = rows(before, "Summary"), rows(after, "Summary")
+    assert new[:len(old)] == old and new[-1][:3] == ("Maintenance runs, not income", 1, 400)
+    line = lambda book: next(row for row in rows(book, "Drivers") if row[1] == "EEED/VK/9001")   # noqa: E731
+    assert (line(after)[3], line(after)[4], line(after)[12]) == (line(before)[3] + 1, line(before)[4] + 400, line(before)[12] + 400)

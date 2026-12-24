@@ -525,7 +525,9 @@
         clients picked are added together, a client and a driver together mean that driver's trips for that client. A month
         still running is measured against <b>the same days</b> of the month before. <b>Average fare</b> and
         <b>earned a km</b> count closed corporate trips only; <b>earnings an hour</b> is our own drivers' revenue over their
-        hours, as on Driver Revenue. <b>Places</b> are the pick-up and drop zones typed on the trips.</div>
+        hours, as on Driver Revenue. A <b>Maintenance</b> run (the cab taken to the workshop) earns us nothing: it is counted
+        in the driver's own revenue, trips and hours, and nowhere else. <b>Places</b> are the pick-up and drop zones typed on
+        the trips.</div>
       <section class="bz-card" id="bzPeriod" aria-label="Period"></section>
       <section class="bz-bar" aria-label="Filters">
         <div class="bz-bar-top">
@@ -569,12 +571,12 @@
             <label>From<input type="date" id="drFrom" onchange="drDatesTyped()" /></label>
             <label>To<input type="date" id="drTo" onchange="drDatesTyped()" /></label>
             <button type="button" class="btn" id="drGet" onclick="drLoad()">Get data</button>
+            <button type="button" class="btn secondary" onclick="drDownload(this)" title="A row a driver with the period's totals, and the ops team's sheet with a row a day">Download Excel</button>
             <button type="button" class="pg-ic" onclick="pgHelp('drHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
             <div class="pg-menu" id="drMenu">
               <button type="button" class="pg-ic" onclick="pgMenu('drMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
               <div class="pg-menu-list" role="menu">
                 <button type="button" role="menuitem" onclick="pgMenu('drMenu'); drLoad()">Refresh</button>
-                <button type="button" role="menuitem" onclick="pgMenu('drMenu'); drDownload(this)">Download Excel</button>
               </div>
             </div>
           </div>
@@ -583,8 +585,10 @@
           Uber and Rapido rows for the month, and <b>Corporate</b> is every other trip, by the driver on it. Hours are
           the platforms' hours online plus pick-up to drop of the corporate trips; <b>EPH</b> is revenue over those
           hours. Hired cabs are left out, because their driver is not ours. <b>Overview</b> is the month at a glance;
-          <b>Data</b> is the ops team's own sheet, one row a driver a day, and Download Excel sends exactly
-          what is on screen, narrowed the same way. The <b>period chips</b> fetch at once; typing a <b>From</b> and
+          <b>Data</b> is the ops team's own sheet, one row a driver a day. <b>Download Excel</b> has both, narrowed as
+          on screen: <b>Drivers</b>, a row a driver with the period's totals, and the team's sheet, a row a driver a day.
+          A <b>Maintenance</b> run (the cab taken to the workshop) counts here, so that no driver loses an incentive by it;
+          it is no income of the company and the Business dashboard leaves it out. The <b>period chips</b> fetch at once; typing a <b>From</b> and
           <b>To</b> needs <b>Get data</b>. <b>Client</b>, <b>Model</b> and <b>Team</b> then narrow what was fetched
           without asking again: picking a client shows that client's money alone, so Uber and Rapido fall to zero
           unless they are picked too. <b>Model</b> is the cab's make in the vehicle master; a hired cab (BYD, MGZS)
@@ -674,7 +678,7 @@
             </div>
           </div>
         </div>
-        <div class="pg-help" id="dyHelp">The day as the dispatcher's morning report: trips, revenue by client, drivers present in Truein and the drivers who ran, each driver's trips, revenue, hours and earnings an hour. Everything is read once with Get data; the chips, the search and the column filters then work on what is in, without asking the server again. Earnings an hour is coloured as the team's own sheet: ₹250 and over green, ₹200 to ₹249 amber, under ₹200 red. The Excel download is that sheet, column for column.</div>
+        <div class="pg-help" id="dyHelp">The day as the dispatcher's morning report: trips, revenue by client, drivers present in Truein and the drivers who ran, each driver's trips, revenue, hours and earnings an hour. Everything is read once with Get data; the chips, the search and the column filters then work on what is in, without asking the server again. Earnings an hour is coloured as the team's own sheet: ₹250 and over green, ₹200 to ₹249 amber, under ₹200 red. The Excel download is that sheet, column for column. A <b>Maintenance</b> run (the cab taken to the workshop) is credited to its driver and is no income: it is in the driver's own line and in earnings an hour, and in no other figure.</div>
         <div class="pg-filters dy-days">
           <div class="pg-chips" role="group" aria-label="Quick days">
             <button type="button" class="mis-chip" data-key="-1" onclick="dyPickDay(-1)">Yesterday</button>
@@ -1087,7 +1091,7 @@
           <span class="pg-count" id="gtCount"></span>
         </div>
         <div class="pg-body">
-          <table class="data-table gt-table">
+          <table class="data-table">
             <thead><tr><th>Cab</th><th>Driver</th><th>Out</th><th>In</th><th class="num">Kms out</th><th class="num">Kms in</th><th class="num">Run</th><th class="num">Charge</th><th>Checks</th><th>Photos</th><th>Status</th><th><span class="ch-hide">Actions</span></th></tr></thead>
             <tbody id="gtRows"><tr><td colspan="12" class="hr-empty">Getting the gate register.</td></tr></tbody>
           </table>
@@ -1125,7 +1129,7 @@
           </div>
         </div>
         <div class="pg-help" id="akHelp"></div>
-        <div id="akStock" class="ak-part">
+        <div id="akStock">
           <div class="pg-stats" id="akCards"></div>
           <div class="pg-filters">
             <div class="pg-chips" id="akStockChips"></div>
@@ -1141,7 +1145,7 @@
           </div>
           <div class="pg-detail hidden" id="akMoves"></div>
         </div>
-        <div id="akBills" class="ak-part hidden">
+        <div id="akBills" class="hidden">
           <div class="pg-stats" id="akBillCards"></div>
           <div class="pg-filters">
             <input type="search" class="pg-search" id="akBillSearch" placeholder="Search bill no, vendor or item" oninput="akRender()" aria-label="Search bill no, vendor or item" />
@@ -1155,7 +1159,7 @@
             <div class="pg-list" id="akBillList"></div>
           </div>
         </div>
-        <div id="akIssues" class="ak-part hidden">
+        <div id="akIssues" class="hidden">
           <div class="pg-stats" id="akIssueCards"></div>
           <div class="pg-filters">
             <input type="search" class="pg-search" id="akIssueSearch" placeholder="Search driver, Truein ID, cab or item" oninput="akRender()" aria-label="Search driver, Truein ID, cab or item" />
@@ -1169,7 +1173,7 @@
             <div class="pg-list" id="akIssueList"></div>
           </div>
         </div>
-        <div id="akKitBox" class="ak-part pg-body pg-sheet hidden">
+        <div id="akKitBox" class="pg-body pg-sheet hidden">
           <div class="pg-kit">
             <label class="wide">Driver's kit<div class="drv-pick"><input type="text" id="akKitDriver" placeholder="Type a name or Truein ID, then pick from the list" autocomplete="off" oninput="akKitRender()" onchange="akKitRender()" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="akKitDrvList" /><ul class="drv-list hidden" id="akKitDrvList" role="listbox" aria-label="Drivers"></ul></div></label>
             <button type="button" class="btn hidden" id="akKitDebit" onclick="akKitDebit()">Debit this kit</button>
@@ -2038,7 +2042,7 @@
 </div>
 
 <div id="hrSubmitModal" class="modal-backdrop hidden" onclick="if (event.target === this) hrSubmitClose()">
-  <div class="modal mis-form ch-modal ch-pay" role="dialog" aria-modal="true" aria-labelledby="hrSubmitTitle">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="hrSubmitTitle">
     <h3 id="hrSubmitTitle">Submit salary</h3>
     <p class="modal-sub" id="hrSubmitWhat"></p>
     <fieldset><legend>Proof of payment</legend><div class="mis-grid">
@@ -2054,7 +2058,7 @@
 </div>
 
 <div id="chPayModal" class="modal-backdrop hidden" onclick="if (event.target === this) chClose()">
-  <div class="modal mis-form ch-modal ch-pay" role="dialog" aria-modal="true" aria-labelledby="chPayTitle">
+  <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="chPayTitle">
     <h3 id="chPayTitle">Mark paid</h3>
     <p class="modal-sub" id="chPayWhat"></p>
     <fieldset><legend>Proof of payment</legend><div class="mis-grid">
@@ -2246,7 +2250,7 @@
   <form class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="khModalTitle" onsubmit="event.preventDefault(); khSave()" novalidate>
     <h3 id="khModalTitle">Cash in</h3>
     <p class="modal-sub" id="khModalSub">A line of the khata book.</p>
-    <div class="seg kh-kind" id="khKindPick" role="group" aria-label="Money in or money out">
+    <div class="seg" id="khKindPick" role="group" aria-label="Money in or money out">
       <button type="button" data-kind="out" onclick="khKindPick('out')">Money out</button>
       <button type="button" data-kind="in" onclick="khKindPick('in')">Money in</button>
     </div>

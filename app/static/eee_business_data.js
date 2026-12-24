@@ -94,6 +94,10 @@ function bzBand(km) {
 }
 function bzStream(client) { return client === "Uber" ? 1 : client === "Rapido" ? 2 : 0; }
 
+// A row with no client is a run to the workshop: ``f``, ``n``, ``k`` and ``t`` (the business) hold nothing for it, and
+// ``df``, ``dn``, ``dk`` and ``dt`` (the driver's own) hold its fare, run, kms and hours, as Driver Revenue counts them.
+// For every other row the two are the same.
+//
 // The trips of the months from the first day to the last, and a line a day for each fixed contract. Days after
 // ``cut`` are kept and marked late, so one set of rows answers both "the same days" and "the whole of it".
 // ``share`` is how much of its month the period on show has reached (24 of 31 days). A contract is worth the same every
@@ -116,7 +120,8 @@ function bzRows(names, have, months, contracts, end, cut = end, share = 0) {
   const size = held.reduce((sum, [, one]) => sum + one.size, 0) + fixed.length;
   const keys = Object.fromEntries(BZ_DIMS.map(dim => [dim, new Int32Array(size).fill(-1)]));
   const rows = { size: 0, keys, f: new Float64Array(size), k: new Float64Array(size), t: new Float64Array(size),
-                 n: new Int32Array(size), x: new Uint8Array(size), late: new Uint8Array(size), first: bzEpoch(`${months[0]}-01`), last };
+                 n: new Int32Array(size), df: new Float64Array(size), dk: new Float64Array(size), dt: new Float64Array(size),
+                 dn: new Int32Array(size), x: new Uint8Array(size), late: new Uint8Array(size), first: bzEpoch(`${months[0]}-01`), last };
   const streams = names.client.map(bzStream);
   let at = 0;
   for (const [month, one] of held) {
@@ -124,16 +129,17 @@ function bzRows(names, have, months, contracts, end, cut = end, share = 0) {
     for (let i = 0; i < one.size; i++) {
       const date = first + one.d[i];
       if (date > last) continue;
-      const stream = streams[one.c[i]], dow = bzDow(date), hour = one.h[i], from = one.p[i], to = one.q[i];
+      const own = one.c[i] >= 0, stream = own ? streams[one.c[i]] : -1, dow = bzDow(date), hour = one.h[i], from = one.p[i], to = one.q[i];
       const driver = one.v[i], cab = one.b[i], hired = one.x[i] & BZ_HIRED;
       keys.date[at] = date; keys.client[at] = one.c[i]; keys.stream[at] = stream; keys.driver[at] = driver; keys.cab[at] = cab;
       keys.from[at] = from; keys.to[at] = to; keys.route[at] = from < 0 || to < 0 ? -1 : from * BZ_ZONES + to;
       keys.dow[at] = dow; keys.hour[at] = hour; keys.slot[at] = hour < 0 ? -1 : dow * 24 + hour;
       keys.team[at] = driver < 0 ? -1 : names.driver[driver].team;
       keys.own[at] = hired ? 1 : 0;
-      keys.band[at] = stream ? -1 : bzBand(one.k[i]);
+      keys.band[at] = stream === 0 ? bzBand(one.k[i]) : -1;
       keys.make[at] = cab < 0 ? -1 : names.cab[cab].make;
-      rows.f[at] = one.f[i]; rows.k[at] = one.k[i]; rows.t[at] = one.t[i]; rows.n[at] = one.n[i]; rows.x[at] = one.x[i];
+      rows.df[at] = one.f[i]; rows.dk[at] = one.k[i]; rows.dt[at] = one.t[i]; rows.dn[at] = one.n[i]; rows.x[at] = one.x[i];
+      if (own) { rows.f[at] = one.f[i]; rows.k[at] = one.k[i]; rows.t[at] = one.t[i]; rows.n[at] = one.n[i]; }
       rows.late[at] = date > lateFrom ? 1 : 0;
       at++;
     }
@@ -162,9 +168,10 @@ function bzBits(dims) { return dims.reduce((sum, dim) => sum | BZ_BIT[dim], 0); 
 
 // ---- the sums ----
 // f revenue, n trips, k kms, t hours; j and jf a corporate duty's count and fare once it is closed (an open one has no
-// fare yet, so it would drag an average down); jk its kms; o the trips still open; ef and et the revenue and hours of
-// our own drivers, whose quotient is the earnings an hour of Driver Revenue.
-const BZ_SUMS = ["f", "n", "k", "t", "j", "jf", "jk", "o", "ef", "et"];
+// fare yet, so it would drag an average down); jk its kms; o the trips still open; ef, en, ek and et the revenue, trips,
+// kms and hours of our own drivers with their runs to the workshop, as Driver Revenue has them; w what those runs gave.
+const BZ_SUMS = ["f", "n", "k", "t", "j", "jf", "jk", "o", "ef", "en", "ek", "et", "w"];
+const BZ_DRIVERS = { f: "ef", n: "en", k: "ek", t: "et" };   // the same measure, of the drivers
 
 function bzSum(rows, fail, ignore = 0, keys = null, size = 1) {
   const out = Object.fromEntries(BZ_SUMS.map(key => [key, new Float64Array(size)]));
@@ -178,7 +185,8 @@ function bzSum(rows, fail, ignore = 0, keys = null, size = 1) {
     if (stream === 0) {
       if (rows.x[i] & BZ_CLOSED) { out.j[at]++; out.jf[at] += fare; out.jk[at] += rows.k[i]; } else out.o[at]++;
     }
-    if (rows.keys.driver[i] >= 0) { out.ef[at] += fare; out.et[at] += rows.t[i]; }
+    if (rows.keys.driver[i] >= 0) { out.ef[at] += rows.df[i]; out.en[at] += rows.dn[i]; out.ek[at] += rows.dk[i]; out.et[at] += rows.dt[i]; }
+    if (stream < 0) out.w[at] += rows.df[i];
   }
   return out;
 }
@@ -191,7 +199,7 @@ function bzCount(rows, fail, ignore, dim) {
   const keep = 0xffff & ~ignore, keys = rows.keys[dim], days = new Map(), seen = new Set();
   const span = rows.last - rows.first + 1;
   for (let i = 0; i < rows.size; i++) {
-    if ((fail[i] & keep) || keys[i] < 0 || (!rows.n[i] && !rows.f[i])) continue;
+    if ((fail[i] & keep) || keys[i] < 0 || (!rows.dn[i] && !rows.df[i])) continue;
     const pair = keys[i] * span + rows.keys.date[i] - rows.first;
     if (seen.has(pair)) continue;
     seen.add(pair);

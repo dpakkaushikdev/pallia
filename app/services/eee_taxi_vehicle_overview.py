@@ -37,7 +37,7 @@ from app.models import EeeTaxiVehicleState as State
 from app.services.eee_taxi_app_attendance import distance_m
 from app.services.eee_taxi_driver_entries import now_ist
 from app.services.eee_taxi_home_summary import _safe, _sees
-from app.services.eee_taxi_mis_query import _amount, ist_today
+from app.services.eee_taxi_mis_query import _amount, is_income, ist_today
 from app.services.eee_taxi_mis_query import field as trip_field
 
 OUT = "out"
@@ -66,10 +66,10 @@ def _km(db: Session, first: date, last: date) -> dict[str, dict]:
 
 
 def _revenue(db: Session, first: date, last: date) -> dict[str, dict]:
-    """What each of our cabs earned this month: the MIS trip fare by cab number, hired plates left out."""
+    """What each of our cabs earned this month: the MIS trip fare by cab number, hired plates and runs to the workshop left out."""
     plate = func.upper(func.replace(trip_field("cab_no"), " ", "")).label("plate")
     rows = (db.query(plate, _amount("trip_fare"), func.count(Trip.id))
-            .filter(Trip.trip_date >= first, Trip.trip_date <= last,
+            .filter(Trip.trip_date >= first, Trip.trip_date <= last, is_income(),
                     func.lower(trip_field("hired")) != "yes", trip_field("cab_no") != "")
             .group_by("plate").all())
     return {found: {"fare": round(float(fare or 0)), "trips": int(trips or 0)} for found, fare, trips in rows if found}

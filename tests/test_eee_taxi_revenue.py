@@ -17,7 +17,7 @@ from app.services.eee_taxi_earnings import RAPIDO, UBER, Found, driver_key, mont
 from app.services.eee_taxi_mis import MIS_COLUMNS, parse_trip
 from app.services.eee_taxi_mis_platforms import hours_number, same_driver, save_days
 from app.services.eee_taxi_mis_query import fare_by_driver
-from app.services.eee_taxi_revenue_report import REPORT_COLUMNS
+from app.services.eee_taxi_revenue_report import DRIVER_COLUMNS, REPORT_COLUMNS
 from scripts.move_earnings_to_mis import as_found
 from scripts.load_revenue_workbook import fix_day, read_sheet, sheet_month
 
@@ -440,6 +440,31 @@ def test_the_report_downloads_as_excel_in_the_workbooks_columns(client):
                                   "Total Hours", "Total Revenue", "OT", "EPH", "Updated By"]
     assert rows[1][0] == datetime(2026, 11, 2) and rows[1][1] == "SOMEONE" and rows[1][6] == 279.93 and rows[1][19] is None
     assert len(rows) == 3
+
+
+def test_the_excel_has_a_row_a_driver_with_the_maintenance_runs_in_it_and_named(client):
+    """The user, 24 Dec 2026: "in download excel let user fetch the Driver revenue table", and a run to the workshop
+    stays in the driver's revenue though it is no income of ours."""
+    headers = _headers(client)
+    _ready(client, headers)
+    with SessionLocal() as db:
+        db.add(_corp(15, "EEED/VK/9001", "350", "Maintenance", day="2026-11-03", pickup_time="15:00", drop_time="16:00"))
+        db.commit()
+    body = _picked(client, headers)
+    assert body["totals"]["maintenance"] == 350
+    book = load_workbook(io.BytesIO(client.get(f"{API}/report/export?month=2026-11", headers=headers).content))
+    assert book.sheetnames == ["Nov-26", "Drivers", "About"]
+    head, *rows, total = book["Drivers"].iter_rows(values_only=True)
+    assert head == tuple(name for _, name in DRIVER_COLUMNS)
+    lines = {row[1]: dict(zip(head, row)) for row in rows}
+    for code, line in lines.items():
+        mine = [row for row in body["rows"] if row["driver_code"] == (code or "")]
+        assert line["Days"] == len(mine) and line["Total Revenue"] == round(sum(row["total_revenue"] for row in mine), 2)
+        assert line["Total Revenue"] == round(line["Corporate Revenue"] + line["Uber"] + line["Rapido"], 2)
+        assert line["Earnings an hour"] == (round(line["Total Revenue"] / line["Total Hours"], 2) if line["Total Hours"] else 0)
+    assert lines["EEED/VK/9001"]["Of it Maintenance runs"] == 350 and lines["EEED/VK/9001"]["Corporate Revenue"] == 1750
+    assert rows == sorted(rows, key=lambda row: -row[13])                       # the best first, as on the page
+    assert total[0] == "Total" and total[13] == body["totals"]["total_revenue"] and total[15] == 350
 
 
 def test_the_mis_download_has_no_of_trips_last_and_ubers_cash_as_cash_to_be_collected(client):

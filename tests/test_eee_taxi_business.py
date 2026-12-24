@@ -214,6 +214,31 @@ def test_the_page_adds_up_and_its_filters_meet(client, office):
 
 
 @needs_node
+def test_a_run_to_the_workshop_counts_for_its_driver_and_for_nothing_else(client, office):
+    """The user, 24 Dec 2026, on the client "Maintenance": no income, and still the driver's, or he would lose an incentive."""
+    ask = f"{ROOT}?months=2023-03&year=2023"
+    script = """
+      const rows = bzRows(names, have, ["2023-03"], [], reply.today), none = bzFail(rows, new Map()), asha = names.driver.findIndex(d => d.id === "EEED/VK/9101");
+      const by = bzSum(rows, none, 0, rows.keys.driver, names.driver.length), all = bzOne(bzSum(rows, none));
+      const capgemini = bzFail(rows, new Map([["client", new Set([names.at.client.get("Capgemini")])]]));
+      console.log(JSON.stringify({ all, driver: [by.ef[asha], by.en[asha], by.ek[asha], by.et[asha]], names: names.client, cabs: bzCount(rows, none, 0, "cab").size,
+        days: bzCount(rows, none, 0, "driver").get(asha), one: bzOne(bzSum(rows, capgemini, 0, rows.keys.driver, names.driver.length), asha) }));"""
+    before = client.get(ask, headers=office).json()
+    with SessionLocal() as db:
+        db.add(EeeTaxiMisTrip(**_row("Maintenance", date(2023, 3, 9), DRIVERS[0], total_kms="12", trip_fare="450")))
+        db.commit()
+    after = client.get(ask, headers=office).json()
+    assert after["year"]["clients"] == before["year"]["clients"] and "Maintenance" not in after["clients"]
+    assert [(one["runs"], one["credited"]) for one in after["year"]["around"] if one["month"] == 3] == [(1, 450)]
+    was, now = _node(before, script), _node(after, script)
+    assert {key: now["all"][key] for key in "f n k t j jf jk o".split()} == {key: was["all"][key] for key in "f n k t j jf jk o".split()}
+    assert now["cabs"] == was["cabs"] and now["names"] == was["names"]
+    assert [a - b for a, b in zip(now["driver"], was["driver"])] == [450, 1, 12, 2] and now["days"] == was["days"] + 1
+    assert (now["all"]["w"], now["all"]["ef"] - was["all"]["ef"]) == (450, 450)
+    assert now["one"]["ef"] == was["one"]["ef"] == 1000                # a client picked: that client's money alone
+
+
+@needs_node
 def test_a_day_online_with_no_ride_is_not_a_day_worked():
     """On live (24 Dec 2026) the card said 86 drivers worked and the list below it 83: three had sat online on Uber for a
     day and got no ride. A Rapido day that names a fare and no number of rides is work."""

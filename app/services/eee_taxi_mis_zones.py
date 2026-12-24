@@ -15,6 +15,12 @@ COMPANIES = (
 )
 # Not clients: the two ride platforms. A row of theirs is one driver's whole day there, not one trip.
 PLATFORMS = ("Uber", "Rapido")
+# Not income: a run to the workshop, entered with a fare so that its driver does not lose by it (the user, 24 Dec 2026:
+# "it doesnt generate any revenue for us but we show it as a part of driver revenue so that he wont lose the revenue
+# based incentive"). A figure of the company's business leaves it out (``is_income`` in eee_taxi_mis_query); a figure
+# of a driver's own keeps it: Driver Revenue, the salary sheet and its incentives, his own home, the podium.
+MAINTENANCE = "Maintenance"
+NOT_INCOME = (MAINTENANCE,)
 # A one-off client: the trip is filed under Others and its name is typed in ``company_other``.
 OTHERS = "Others"
 _added: tuple[str, ...] = ()   # clients added on the MIS page (table eee_taxi_mis_clients)

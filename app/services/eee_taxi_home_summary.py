@@ -12,6 +12,9 @@ Rules this file keeps to:
   90-cab or 336-driver JSON blob across the wire to learn its length. Every byte off Supabase is egress.
 * **Nothing here writes**, and no figure fails the home: a block that raises is left out and logged
   (``_safe``), so a broken aggregate costs its own card and never the screen.
+* **A Maintenance run is no income** (the user, 24 Dec 2026): it is out of the business's figures (revenue, trips, the
+  chart, the clients, the hours, the cabs that ran) and stays in the drivers' own (the podium, earnings an hour), as
+  it does in their salary.
 * The response is a few hundred bytes. Keep it that way: it is read once a sign-in and cached in the browser
   (``_shell.sum``); it is not a page of its own, and a figure that needs a filter belongs on its page.
 """
@@ -42,7 +45,7 @@ from app.services.eee_taxi_vehicles import date_of, get_vehicle_rows
 from app.services.eee_taxi_driver_entries import CASH, DEBIT
 from app.services.eee_taxi_khata import IN as KHATA_IN
 from app.services.eee_taxi_mis_query import (_amount, _closed, _closed_count, _is_platform, _trip_count,
-                                             field as trip_field, ist_today)
+                                             field as trip_field, is_income, ist_today)
 from app.services.eee_taxi_day_report import EPH_FAIR, EPH_GOOD
 from app.services.eee_taxi_mis_zones import PLATFORMS
 from app.services.eee_taxi_salary_months import SUBMITTED
@@ -144,7 +147,7 @@ def _corporate(db: Session, first: date, last: date):
     """The count and Trip Fare of the corporate trips of a period. Uber and Rapido are driver-days, not
     trips, and are left out, as the MIS dashboard's own Corp figures leave them out."""
     return (db.query(func.count(Trip.id), _amount("trip_fare"))
-            .filter(Trip.trip_date >= first, Trip.trip_date <= last, ~_is_platform()).one())
+            .filter(Trip.trip_date >= first, Trip.trip_date <= last, ~_is_platform(), is_income()).one())
 
 
 def _mis(db: Session, rights: dict[str, str], today: date) -> dict:
@@ -161,7 +164,7 @@ def _mis(db: Session, rights: dict[str, str], today: date) -> dict:
         # The band across the top of the home: today's duties, how many anyone has closed, and what they
         # have earned so far. A duty is usually closed the next day, so the fare climbs all evening.
         trips, closed, fare = (db.query(func.count(Trip.id), _closed_count(), _amount("trip_fare"))
-                               .filter(Trip.trip_date == today, ~_is_platform()).one())
+                               .filter(Trip.trip_date == today, ~_is_platform(), is_income()).one())
         return {"trips_today": trips, "closed_today": int(closed or 0), "fare_today": round(float(fare or 0))}
 
     out: dict = {}
@@ -213,7 +216,7 @@ def _revenue(db: Session, first: date, last: date) -> dict:
     same read, so the Top clients card costs no query of its own."""
     rows = (db.query(Trip.company_name, _amount("trip_fare"), func.count(Trip.id),
                      _trip_count(), _closed_count(), _amount("total_kms"))
-            .filter(Trip.trip_date >= first, Trip.trip_date <= last).group_by(Trip.company_name).all())
+            .filter(Trip.trip_date >= first, Trip.trip_date <= last, is_income()).group_by(Trip.company_name).all())
     out = {"revenue": 0.0, "corp": 0.0, "uber": 0.0, "rapido": 0.0,
            "trips": 0, "corp_trips": 0, "closed": 0, "kms": 0.0}
     clients = []
@@ -240,13 +243,13 @@ def _revenue(db: Session, first: date, last: date) -> dict:
 
 def _before(db: Session, first: date, last: date) -> int:
     return round(float(db.query(_amount("trip_fare"))
-                       .filter(Trip.trip_date >= first, Trip.trip_date <= last).scalar() or 0))
+                       .filter(Trip.trip_date >= first, Trip.trip_date <= last, is_income()).scalar() or 0))
 
 
 def _series(db: Session, first: date, last: date) -> list:
     """Total revenue a day between two days, empty days included so a quiet Sunday shows as a gap."""
     rows = (db.query(Trip.trip_date, _amount("trip_fare"))
-            .filter(Trip.trip_date >= first, Trip.trip_date <= last).group_by(Trip.trip_date).all())
+            .filter(Trip.trip_date >= first, Trip.trip_date <= last, is_income()).group_by(Trip.trip_date).all())
     got = {str(when): round(float(fare or 0)) for when, fare in rows}
     return [[when, got.get(when, 0)]
             for when in ((first + timedelta(days=n)).isoformat() for n in range((last - first).days + 1))]
@@ -269,7 +272,7 @@ def _by_hour(db: Session, first: date, last: date) -> list:
     two characters and anything that is not an hour is left out."""
     at = func.substr(trip_field("pickup_time"), 1, 2)
     rows = (db.query(at, func.count(Trip.id))
-            .filter(Trip.trip_date >= first, Trip.trip_date <= last, ~_is_platform(),
+            .filter(Trip.trip_date >= first, Trip.trip_date <= last, ~_is_platform(), is_income(),
                     trip_field("pickup_time") != "").group_by(at).all())
     hours = [0] * 24
     for text, n in rows:
@@ -344,9 +347,10 @@ def _hourly(drivers: list[dict]) -> dict:
 
 
 def _cabs_ran(db: Session, first: date, last: date) -> int:
-    """How many of our own cabs turned a wheel in the period. A hired plate is not one of ours."""
+    """How many of our own cabs worked in the period. A hired plate is not one of ours, and a run to the workshop
+    is no work."""
     return (db.query(func.count(func.distinct(func.upper(trip_field("cab_no")))))
-            .filter(Trip.trip_date >= first, Trip.trip_date <= last,
+            .filter(Trip.trip_date >= first, Trip.trip_date <= last, is_income(),
                     func.lower(trip_field("hired")) != "yes", trip_field("cab_no") != "").scalar() or 0)
 
 

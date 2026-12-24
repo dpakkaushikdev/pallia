@@ -13,6 +13,10 @@ What is counted, the same as the MIS, the home and Driver Revenue:
 * revenue is the Trip Fare: corporate trips, and a driver's day on Uber or Rapido (one row, with its No of Trips);
 * a fixed monthly contract (Tata Play ETS) is revenue with no trip behind it, so it goes out on its own
   (``contracts``) and the page spreads it over the days of the month, as the Day report does;
+* **a run to the workshop (client "Maintenance") is no income** (the user, 24 Dec 2026: "a way to show that driver was on
+  ride till the maintenance shop ... it doesnt generate any revenue for us but we show it as a part of driver revenue").
+  It goes out with no client, cab or place, only its driver, day, fare and hours, so the page counts it for the driver,
+  as Driver Revenue does, and nowhere else; ``around`` says how much of it there was each month;
 * a trip dated after today is a booking, not business done, and is left out (``ahead`` says how many);
 * a driver is found in the driver master as Driver Revenue finds him, and a hired cab's driver is nobody of ours.
 
@@ -26,7 +30,7 @@ from datetime import date
 from difflib import SequenceMatcher
 from functools import lru_cache
 
-from sqlalchemy import func
+from sqlalchemy import func, not_
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiBranchExpense as Expense
@@ -40,8 +44,8 @@ from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.services.eee_taxi_earnings import driver_key, number, place
 from app.services.eee_taxi_mis import id_key
 from app.services.eee_taxi_mis_platforms import hours_number
-from app.services.eee_taxi_mis_query import _amount, _closed, _closed_count, _trip_count, field, ist_today
-from app.services.eee_taxi_mis_zones import PLATFORMS, ZONES, canonical_zone
+from app.services.eee_taxi_mis_query import _amount, _closed, _closed_count, _trip_count, field, is_income, ist_today
+from app.services.eee_taxi_mis_zones import NOT_INCOME, PLATFORMS, ZONES, canonical_zone
 from app.services.eee_taxi_revenue_report import NOT_NAMED, _trip_hours
 
 MAX_MONTHS = 6          # a request: a year is asked for in two, so an answer stays far under Vercel's 4.5 MB
@@ -117,7 +121,8 @@ def trips_of(db: Session, months: list[str], photos: dict[str, str] | None = Non
 
     ``d`` day of the month, ``c`` client, ``v`` driver and ``b`` cab (-1 for none of ours), ``p`` and ``q`` the
     pick-up and drop zones and ``h`` the pick-up hour (-1 on a platform's day), ``k`` kms, ``f`` Trip Fare,
-    ``t`` hours, ``n`` trips the row stands for, ``x`` CLOSED and HIRED.
+    ``t`` hours, ``n`` trips the row stands for, ``x`` CLOSED and HIRED. A row with client -1 is a run to the
+    workshop: the driver's credit and no business of the company's.
     """
     today = ist_today()
     masters = Masters.build(db)
@@ -157,6 +162,13 @@ def trips_of(db: Session, months: list[str], photos: dict[str, str] | None = Non
              drop, kms, fare, hours, rides) in rows:
             company = (company or "").strip()
             platform, is_hired = company in PLATFORMS, hired.strip().lower() == "yes"
+            if company in NOT_INCOME:
+                if not is_hired:
+                    credit = (day.day, -1, driver_at(driver_id, driver, phone), -1, -1, -1, -1, _plain(number(kms)), _plain(number(fare)),
+                              _plain(_trip_hours(day, pickup, end_date, drop)), 1, CLOSED if closed else 0)
+                    for key, value in zip(COLUMNS, credit):
+                        cols[key].append(value)
+                continue
             line = (day.day, clients.at(company, company), -1 if is_hired else driver_at(driver_id, driver, phone),
                     cab_at(cab),
                     -1 if platform else zones.at(report_zone(pickup_zone), report_zone(pickup_zone)),
@@ -179,7 +191,7 @@ def year_table(db: Session, year: int) -> list[list]:
     month = func.extract("month", Trip.trip_date).label("month")
     rows = (db.query(month, Trip.company_name, _trip_count(), func.count(Trip.id), _closed_count(), _amount("trip_fare"),
                      _amount("total_kms"))
-            .filter(Trip.trip_date >= date(year, 1, 1), Trip.trip_date < date(year + 1, 1, 1), Trip.trip_date <= today)
+            .filter(Trip.trip_date >= date(year, 1, 1), Trip.trip_date < date(year + 1, 1, 1), Trip.trip_date <= today, is_income())
             .group_by(month, Trip.company_name).all())
     return [[int(at), (company or "").strip(), int(trips), int(entries) - int(closed), _plain(float(fare)), _plain(float(kms))]
             for at, company, trips, entries, closed, fare, kms in sorted(rows, key=lambda row: (int(row[0]), row[1]))]
@@ -187,7 +199,8 @@ def year_table(db: Session, year: int) -> list[list]:
 
 def around_table(db: Session, year: int) -> list[dict]:
     """What else the app holds of each month, beside its trips: traffic challans by the day of the offence, the cash
-    drivers handed in, what was debited to drivers, and the branches' cash expenses. It follows no filter of the page."""
+    drivers handed in, what was debited to drivers, the branches' cash expenses, and the runs to the workshop credited to
+    drivers. It follows no filter of the page."""
     first, after = date(year, 1, 1), date(year + 1, 1, 1)
     found: dict[int, dict] = {}
 
@@ -214,7 +227,11 @@ def around_table(db: Session, year: int) -> list[dict]:
     at = of(Expense.expense_date)
     put(db.query(at, func.sum(Expense.amount)).filter(Expense.expense_date >= first, Expense.expense_date < after,
                                                       Expense.status == "approved").group_by(at), "expenses")
-    return [{"month": key, "challans": 0, "penalty": 0, "handed_in": 0, "debits": 0, "expenses": 0, **found[key]}
+    at = of(Trip.trip_date)
+    put(db.query(at, func.count(Trip.id), _amount("trip_fare"))
+        .filter(Trip.trip_date >= first, Trip.trip_date < after, Trip.trip_date <= ist_today(), not_(is_income()),
+                func.lower(field("hired")) != "yes").group_by(at), "runs", "credited")
+    return [{"month": key, "challans": 0, "penalty": 0, "handed_in": 0, "debits": 0, "expenses": 0, "runs": 0, "credited": 0, **found[key]}
             for key in sorted(found)]
 
 

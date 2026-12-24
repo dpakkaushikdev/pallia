@@ -459,10 +459,11 @@ document.addEventListener("keydown", event => { if (event.key === "Escape") misC
 // The part of the Fare (suffix "fare") or Revenue ("total") driven by Daily Rental and Part Time drivers, which is not
 // the company's own revenue (the user, 17 Dec 2026); nothing is shown when there is none.
 function misSumSplit(sum, suffix) {
-  const rental = sum["rental_" + suffix] || 0, part = sum["part_time_" + suffix] || 0;
-  if (!rental && !part) return "";
-  const own = (suffix === "fare" ? sum.trip_fare : sum.total_trip_fare) - rental - part;
-  return `<small>Ours <b>${misMoney(own)}</b>${rental ? ` · Daily Rental <b>${misMoney(rental)}</b>` : ""}${part ? ` · Part time <b>${misMoney(part)}</b>` : ""}</small>`;
+  const rental = sum["rental_" + suffix] || 0, part = sum["part_time_" + suffix] || 0, upkeep = sum["maintenance_" + suffix] || 0;
+  if (!rental && !part && !upkeep) return "";
+  const own = (suffix === "fare" ? sum.trip_fare : sum.total_trip_fare) - rental - part - upkeep;
+  return `<small>Ours <b>${misMoney(own)}</b>${rental ? ` · Daily Rental <b>${misMoney(rental)}</b>` : ""}${part ? ` · Part time <b>${misMoney(part)}</b>` : ""}`
+    + `${upkeep ? ` · Maintenance, not income <b>${misMoney(upkeep)}</b>` : ""}</small>`;
 }
 function misEmptyText() {
   if (_mis.view === "pipeline") return "Nothing in the pipeline from today onward. For a future booking, open New trip and choose Add to pipeline.";
@@ -518,7 +519,7 @@ function misDocsCell(t) {
   if (!d) return "<td></td>";
   const short = d.have < d.need;
   const title = short ? `${d.have} of ${d.need} filed · still to file: ${d.missing.join(", ")}` : `All ${d.need} filed`;
-  return `<td class="mis-docs-cell"><span class="mis-docn ${short ? "short" : "ok"}" title="${rcEsc(title)}">${d.have}/${d.need}</span></td>`;
+  return `<td><span class="mis-docn ${short ? "short" : "ok"}" title="${rcEsc(title)}">${d.have}/${d.need}</span></td>`;
 }
 function misPick(t) { return `<td class="mis-pickcell"><input type="checkbox" data-pick="${rcEsc(t.id)}" ${_mis.selected.has(t.id) ? "checked" : ""} aria-label="Select trip of ${rcEsc(t.guest_name || t.route_no)}"></td>`; }
 // A pipeline booking still waiting for its cab or driver: said plainly, not flagged as a mistake.

@@ -545,6 +545,13 @@ def test_fare_breakup_names_daily_rental_and_part_time_drivers(client, headers):
     assert (summary["trip_fare"], summary["total_trip_fare"]) == (1900, 1970)
     assert (summary["rental_fare"], summary["rental_total"], summary["rental_trips"]) == (600, 600, 1)
     assert (summary["part_time_fare"], summary["part_time_total"], summary["part_time_trips"]) == (300, 320, 1)
+    assert (summary["maintenance_fare"], summary["maintenance_trips"]) == (0, 0)
+    # A run to the workshop is named apart too, whoever drove it: it is no income (the user, 24 Dec 2026).
+    made = client.post(ENDPOINT, json=_booked(company_name="Maintenance", driver_id="EEED/VK/9002", driver_name="RENTAL DRIVER",
+                                              driver_contact="9000000002", trip_fare="450", **closing), headers=headers)
+    assert made.status_code == 201, made.text
+    summary = client.get(ENDPOINT, headers=headers).json()["summary"]
+    assert (summary["trip_fare"], summary["rental_fare"], summary["maintenance_fare"], summary["maintenance_trips"]) == (2350, 600, 450, 1)
 
 
 def test_export_follows_several_clients_ticked_in_the_client_box(client, headers):

@@ -313,10 +313,15 @@ function bzMarkRows() {
   v.before = v.compare ? bzOne(bzSum(v.was, v.failWas)) : null;
 }
 // A dimension's groups as records, each with its sums and what it did before. ignore: filters this card leaves out.
+// A driver's figures are his own (BZ_DRIVERS), the runs to the workshop with them, so they are Driver Revenue's.
 function bzGroups(dim, size, ignore = [dim], measure = _bz.measure) {
   const v = _bz.view, bits = bzBits(ignore), out = [];
-  const now = bzSum(v.rows, v.fail, bits, v.rows.keys[dim], size);
-  const was = v.compare ? bzSum(v.was, v.failWas, bits, v.was.keys[dim], size) : null;
+  const add = (rows, fail) => {
+    const sums = bzSum(rows, fail, bits, rows.keys[dim], size);
+    if (dim === "driver") for (const [key, own] of Object.entries(BZ_DRIVERS)) sums[key] = sums[own];
+    return sums;
+  };
+  const now = add(v.rows, v.fail), was = v.compare ? add(v.was, v.failWas) : null;
   for (let key = 0; key < size; key++) {
     if (!now.f[key] && !now.n[key] && !(was && (was.f[key] || was.n[key]))) continue;
     out.push({ key, ...bzOne(now, key), was: was ? was[measure][key] : null, wasf: was ? was.f[key] : null });
@@ -693,7 +698,7 @@ function bzDrawDrivers(v) {
   worked.forEach(row => band[bzEphTone(row.eph)].push(row.key));
   const strip = [["good", `₹${BZ_EPH_GOOD} an hour and over`], ["fair", `₹${BZ_EPH_FAIR} to ${BZ_EPH_GOOD - 1}`], ["poor", `under ₹${BZ_EPH_FAIR}`]].map(([tone, words]) =>
     `<button type="button" class="${tone}" ${onAttr("bzPickMany", "driver", band[tone])} ${band[tone].length ? "" : "disabled"} title="Narrow the page to these drivers"><b>${fmtNum(band[tone].length)}</b><span>${words}</span></button>`).join("");
-  $("#bzDrivers").innerHTML = bzHead("Drivers", `${fmtNum(rows.filter(row => row.days).length)} drove · press a heading to sort, twice for the lowest first`) + `<div class="bz-bands">${strip}</div>`
+  $("#bzDrivers").innerHTML = bzHead("Drivers", `${fmtNum(rows.filter(row => row.days).length)} drove · press a heading to sort, twice for the lowest first${rows.some(row => row.w) ? ` · ${shellMoney(rows.reduce((sum, row) => sum + row.w, 0))} of it is Maintenance runs, credited to the driver and no revenue of ours` : ""}`) + `<div class="bz-bands">${strip}</div>`
     + bzTable({ id: "drivers", dim: "driver", rows, sort: { key: "value", dir: -1 }, cols: [
       { key: "name", label: "Driver", num: false, of: row => row.one.n, cell: row => bzName(row.one.n, row.one.team < 0 ? (row.one.id ? "" : "not in the driver master") : _bz.names.team[row.one.team], driverFace(row.one.n, row.one.photo, "sm")) },
       { key: "value", label: BZ_MEASURES[m], of: row => row[m], cell: row => bzBarCell(row[m], most) },
@@ -804,13 +809,14 @@ function bzDrawAround(v) {
     const table = _bz.years.get(Number(month.slice(0, 4))), one = table && table.around.find(row => row.month === Number(month.slice(5)));
     Object.keys(sum).forEach(key => { sum[key] += one ? one[key] : 0; });
     return sum;
-  }, { challans: 0, penalty: 0, handed_in: 0, debits: 0, expenses: 0 });
+  }, { challans: 0, penalty: 0, handed_in: 0, debits: 0, expenses: 0, runs: 0, credited: 0 });
   const now = add(v.range.months), page = (id, text) => (shellPage(id) && shellPage(id).can() ? `<a href="#${shellPage(id).address}" ${onAttr("shellOpen", id)}>${text} ›</a>` : "");
   const tile = (label, value, note, link) => `<div class="bz-aside"><span>${esc(label)}</span><b>${esc(value)}</b><small>${esc(note)}</small>${link}</div>`;
   $("#bzAround").innerHTML = tile("Traffic challans", fmtNum(now.challans), `${fmtMoney(now.penalty)} in penalties, by the day of the offence`, page("maint.challan", "Challans"))
     + tile("Cash handed in", shellMoney(now.handed_in), "by drivers, cash and online", page("ops.cash_collection", "Cash Collection"))
     + tile("Debited to drivers", shellMoney(now.debits), "penalties, advances, kit and repairs", page("ops.debit_credit", "Debit Credit"))
-    + tile("Branch expenses", shellMoney(now.expenses), "approved, by their date", page("accounts.expenses", "Branch expenses"));
+    + tile("Branch expenses", shellMoney(now.expenses), "approved, by their date", page("accounts.expenses", "Branch expenses"))
+    + tile("Maintenance runs", shellMoney(now.credited), `${fmtNum(now.runs)} runs to the workshop, credited to the drivers and not in the revenue`, page("mis.revenue", "Driver Revenue"));
   $("#bzAroundNote").textContent = `Of ${bzMonthsText(v.range.months)} as a whole: these follow the months, not the filters.`;
 }
 
@@ -874,6 +880,14 @@ function bzDrawStands(v) {
 
 // ---- Excel: the tables on show, with the filters written on the first sheet ----
 
+// A driver's own figures by business: [corporate with the runs to the workshop, Uber, Rapido], each { f, n, t }.
+function bzDriverStreams(v, key) {
+  if (!v.streams || v.streams.fail !== v.fail) {
+    const keys = v.rows.keys, at = keys.driver.map((driver, i) => (driver < 0 ? -1 : driver * 3 + Math.max(0, keys.stream[i])));
+    v.streams = { fail: v.fail, sums: bzSum(v.rows, v.fail, bzBits(["driver"]), at, _bz.names.driver.length * 3) };
+  }
+  return [0, 1, 2].map(stream => { const one = bzOne(v.streams.sums, key * 3 + stream); return { f: one.ef, n: one.en, t: one.et }; });
+}
 function bzSheets(v) {
   const m = _bz.measure, before = v.compare, round = value => (value == null ? null : Math.round(value * 100) / 100);
   const day = v.trend, many = day.buckets.length, sheets = [], add = (name, columns, rows) => { if (rows.length) sheets.push({ name, columns, rows: rows.slice(0, 3000) }); };
@@ -884,8 +898,10 @@ function bzSheets(v) {
     day.buckets.map((one, n) => [day.label(one), ...[0, 1, 2, 3].map(at => round(day.grid[at * many + n])), round(day.total[n]), ...(day.old ? [round(day.old[n])] : [])]));
   const sorted = rows => [...rows].sort((a, b) => b.f - a.f);
   add("Clients", [["Client", "text"], ["Revenue", "money"], ...was, ["Trips", "number"], ["Not closed", "number"], ["Average fare", "money"], ["Earned a km", "rate"], ["Kms", "number"]], sorted(v.clients).map(row => [row.name, round(row.f), ...old(row), row.n, row.o, round(row.avg), round(row.rate), round(row.k)]));
-  add("Drivers", [["Driver", "text"], ["Truein ID", "text"], ["Team", "text"], ["Revenue", "money"], ...was, ["Trips", "number"], ["Days", "number"], ["Hours", "rate"], ["Earnings an hour", "rate"], ["Kms", "number"]],
-    sorted(v.drivers).map(row => [row.one.n, row.one.id, row.one.team < 0 ? "" : _bz.names.team[row.one.team], round(row.f), ...old(row), row.n, row.days, round(row.t), round(row.eph), round(row.k)]));
+  add("Driver revenue", [["Driver", "text"], ["Truein ID", "text"], ["Team", "text"], ["Days", "number"], ["Corporate revenue", "money"], ["Corporate trips", "number"], ["Corporate hours", "rate"], ["Uber", "money"], ["Uber hours", "rate"],
+    ["Rapido", "money"], ["Rapido hours", "rate"], ["Total hours", "rate"], ["Total revenue", "money"], ["Earnings an hour", "rate"], ["Of it Maintenance runs", "money"], ...was, ["Kms", "number"]],
+    sorted(v.drivers).map(row => { const [corp, uber, rapido] = bzDriverStreams(v, row.key); return [row.one.n, row.one.id, row.one.team < 0 ? "" : _bz.names.team[row.one.team], row.days, round(corp.f), corp.n, round(corp.t), round(uber.f), round(uber.t),
+      round(rapido.f), round(rapido.t), round(row.t), round(row.f), round(row.eph), round(row.w), ...old(row), round(row.k)]; }));
   add("Cabs", [["Cab", "text"], ["Make", "text"], ["Revenue", "money"], ...was, ["Trips", "number"], ["Days", "number"], ["Revenue a day", "money"], ["Kms", "number"], ["Earned a km", "rate"]], sorted(v.cabs).map(row => [row.one.n, _bz.names.make[row.one.make], round(row.f), ...old(row), row.n, row.days, round(row.perday), round(row.k), round(row.rate)]));
   add("Routes", [["Route", "text"], ["Revenue", "money"], ...was, ["Trips", "number"], ["Average fare", "money"], ["Earned a km", "rate"], ["Kms a trip", "rate"]], sorted(v.routes).map(row => [row.name, round(row.f), ...old(row), row.n, round(row.avg), round(row.rate), round(row.km)]));
   add("Distance", [["Kms", "text"], ["Revenue", "money"], ...was, ["Trips", "number"], ["Average fare", "money"], ["Earned a km", "rate"]], v.bands.map(row => [BZ_BANDS[row.key][0], round(row.f), ...old(row), row.n, round(bzRatio(row.jf, row.j)), round(bzRatio(row.jf, row.jk))]));
@@ -901,7 +917,7 @@ async function bzExport(button) {
   try {
     const filters = [..._bz.picks].map(([dim, keys]) => [BZ_DIM_WORDS[dim], dim === "date" ? bzDaysText([...keys]) : [...keys].slice(0, 12).map(key => bzKeyText(dim, key)).join(", ") + (keys.size > 12 ? ` and ${keys.size - 12} more` : "")]);
     const about = [["Period", bzSpanText(v.range.from, v.range.to)], ["Measured against", v.compare ? bzSpanText(v.range.wasFrom, v.range.wasTo) : "nothing"], ...(filters.length ? filters : [["Filters", "none"]]),
-      ["Revenue", "Trip Fare of corporate trips and of drivers' days on Uber and Rapido, with the fixed monthly contract spread over its days. It is not profit."], ["Made", whenText(new Date().toISOString(), { year: true })]];
+      ["Revenue", "Trip Fare of corporate trips and of drivers' days on Uber and Rapido, with the fixed monthly contract spread over its days. It is not profit. Runs to the workshop (Maintenance) are in the drivers' revenue alone."], ["Made", whenText(new Date().toISOString(), { year: true })]];
     const resp = await fetch(`${BZ_API}/export`, { method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ title: "Business dashboard", period: bzMonthsText(v.range.months), about: about.map(([label, value]) => [label, String(value).slice(0, 400)]), sheets: bzSheets(v) }) });
     if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || resp.statusText);

@@ -38,6 +38,12 @@ body.m-on .dash-trend svg { min-height: 110px; }
 body.m-on .dash-days span:nth-child(even) { visibility: hidden; }
 body.m-on .dash-today { grid-template-columns: 1fr 1fr; }
 body.m-on .dash-three { grid-template-columns: 1fr; gap: 11px; }
+body.m-on #drSums { grid-template-columns: 1fr 1fr; }
+body.m-on .dash-table thead th.r, body.m-on .dash-table td.r { padding-left: 7px; }
+body.m-on .dash-table thead th { letter-spacing: 0; padding-right: 4px; }
+body.m-on .dash-table td { padding-right: 4px; }
+body.m-on .dash-bars { height: 130px; gap: 2px; }
+body.m-on .dash-bars.daily > div:not(:nth-child(5n+1))::after { content: none; }
 body.m-on .dash-foot { margin-top: 24px; font-size: 11.5px; gap: 6px 14px; }
 body.m-on .dash-row { padding: 11px; }
 body.m-on .dash-chips { gap: 6px; }

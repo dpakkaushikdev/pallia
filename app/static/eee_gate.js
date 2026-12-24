@@ -145,7 +145,7 @@ async function gtSendShots(entryId, shots) {
 function gtModal(html) {
   const wrap = document.createElement("div");
   wrap.className = "modal-backdrop";
-  wrap.innerHTML = `<form class="modal mis-form gt-form" role="dialog" aria-modal="true" novalidate>${html}</form>`;
+  wrap.innerHTML = `<form class="modal mis-form" role="dialog" aria-modal="true" novalidate>${html}</form>`;
   document.body.appendChild(wrap);
   const form = wrap.querySelector("form"), err = wrap.querySelector("[data-err]");
   const close = () => wrap.remove();

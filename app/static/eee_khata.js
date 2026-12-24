@@ -61,7 +61,7 @@ function khRender() {
   const rows = body.rows.filter(row => (!kind || row.kind === kind)
     && (!q || [row.category, row.driver_name, row.driver_id, row.vehicle_no, row.remarks, row.branch, row.entered_by].some(text => (text || "").toLowerCase().includes(q))));
   const canEdit = eeeCan("accounts.khata", "e");
-  $("#khRows").innerHTML = rows.map(row => `<tr${row.locked ? ' class="kh-locked"' : ""}>
+  $("#khRows").innerHTML = rows.map(row => `<tr${row.locked ? '' : ""}>
       <td class="ch-when">${hrEsc(dcDayText(row.entry_date))}</td>
       <td><span class="hr-pill ${row.kind === "in" ? "earned" : "missed"}">${row.kind === "in" ? "In" : "Out"}</span></td>
       <td><b>${hrEsc(row.category)}</b>${row.locked ? '<span class="hr-sub">Posted by the app</span>' : ""}</td>

@@ -19,7 +19,7 @@ from app.services import eee_taxi_home_summary as home
 from app.services.auth import get_password_hash
 from app.services.eee_rights import to_permissions
 from app.services.eee_taxi_drivers import DriverRow, save_driver_rows
-from app.services.eee_taxi_mis_query import ist_today
+from app.services.eee_taxi_mis_query import fare_by_driver, ist_today
 from app.services.eee_taxi_vehicles import VehicleRow, save_vehicle_rows
 from app.utils.clock import utcnow
 
@@ -270,6 +270,24 @@ def test_the_top_earners_are_corp_uber_and_rapido_by_driver(client):
     assert body["top"][0]["trips"] == 1 and body["top"][0]["hours"] == 8
     # His face comes with him: the hiring photo's id, which is all the browser needs (eee_faces.js).
     assert all("photo" in one for one in body["top"])
+
+
+def test_a_run_to_the_workshop_is_the_drivers_revenue_and_never_the_companys(client):
+    """The user, 24 Dec 2026, on the client "Maintenance": "it doesnt generate any revenue for us but we show it as a part
+    of driver revenue so that he wont lose the revenue based incentive"."""
+    _trips()
+    headers = _user(client, "upkeep@home.test.com", None, role=UserRole.ADMIN)
+    before = client.get(f"{PERIOD_API}?period=yesterday", headers=headers).json()
+    day = ist_today() - timedelta(days=1)
+    with SessionLocal() as db:
+        db.add(_trip("Maintenance", day, 700, driver="EEED/VK/7001", name="Home One", hours="4", kms="15"))
+        db.commit()
+        credited = fare_by_driver(db, day, day)["EEEDVK7001"]["fare"]      # what the salary sheet and its incentives read
+    after = client.get(f"{PERIOD_API}?period=yesterday", headers=headers).json()
+    for key in ("revenue", "corp", "trips", "corp_trips", "closed", "kms", "clients", "days", "hours", "cabs_ran"):
+        assert after[key] == before[key], key
+    mine = {one["name"]: one["revenue"] for one in after["top"]}
+    assert mine["Home One"] == {one["name"]: one["revenue"] for one in before["top"]}["Home One"] + 700 == credited
 
 
 def test_a_user_who_may_not_see_the_trips_gets_no_period_at_all(client):

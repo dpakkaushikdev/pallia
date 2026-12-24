@@ -648,7 +648,7 @@ function homeToday(sum) {
 
 // ---- the revenue panel: the figure, where the month is heading, and the trend with the stretch before ----
 function homeRevenue(per) {
-  if (!per) return `<section class="card dash-card dash-rev"><h3>Revenue</h3>
+  if (!per) return `<section class="card dash-card"><h3>Revenue</h3>
     <p class="dash-sub">Getting the figures…</p></section>`;
   const days = per.days || [], before = per.before_days || [];
   // A duty is closed the next day, so on the Today chip the revenue is a fraction of what the day earned
@@ -658,7 +658,7 @@ function homeRevenue(per) {
   const average = Math.round(earned.reduce((sum, one) => sum + one[1], 0) / (earned.length || 1));
   const best = days.length ? days.reduce((high, one) => (one[1] > high[1] ? one : high), days[0]) : null;
   const pace = homePace(per);
-  return `<section class="card dash-card dash-rev">
+  return `<section class="card dash-card">
     <h3>Revenue · ${shellEsc(per.label.toLowerCase())} <a href="#eee-business" data-page="reports.business">Business dashboard ›</a></h3>
     <div class="dash-rev-top">
       <div><b>${shellEsc(shellMoney(per.revenue))}</b>
@@ -857,7 +857,7 @@ function homeHourly(per) {
   const link = revenue && revenue.can()
     ? ` <a href="#${revenue.address}" data-page="mis.revenue">Driver Revenue ›</a>` : "";
   const counted = (band.good || 0) + (band.fair || 0) + (band.poor || 0);
-  return `<section class="card dash-card dash-hourly">
+  return `<section class="card dash-card">
     <h3>Earnings an hour${link}</h3>
     <p class="dash-sub">The team's own line: ₹250 and over good, under ₹200 to look at</p>
     <div class="dash-bands">
@@ -893,7 +893,7 @@ function homeFleetCash(per, sum) {
       ops.cash_drivers ? ` · ${shellNum(ops.cash_drivers)} drivers` : ""}</span></div>`);
   }
   if (!dial && !cash.length) return "";
-  return `<section class="card dash-card dash-fleet">
+  return `<section class="card dash-card">
     <h3>Cabs and cash${ran != null ? ` <a href="#eee-fleet" data-page="ops.fleet">Fleet ›</a>` : ""}</h3>
     <p class="dash-sub">How much of the fleet worked the period, and what came back</p>
     ${dial}${cash.length ? `<div class="dash-cash">${cash.join("")}</div>` : ""}</section>`;

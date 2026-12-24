@@ -122,7 +122,7 @@ function atCellTitle(row, index, code) {
 
 function atCell(row, rowIndex, code, index) {
   const look = AT_CODES[code] || AT_CODES[""], known = row.info[String(index + 1)] || {};
-  if (!code) return '<td class="at-c at-e"></td>';
+  if (!code) return '<td class="at-c"></td>';
   const flag = known.flag ? ` at-${known.flag}` : "";
   return `<td class="at-c at-${look.cls}${flag}" data-r="${rowIndex}" data-d="${index}" title="${hrEsc(atCellTitle(row, index, code))}">${look.text}</td>`;
 }

@@ -554,8 +554,22 @@ details.ocr-details pre { font-family: var(--font-mono); background: var(--panel
 }
 .pg-filters > .pg-search {max-width:320px; flex:1 1 200px;}
 .pg-filters .pg-chips {display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
-/* An earnings-an-hour under the line, in the Driver Revenue dashboard's table. */
-.dash-table td.dr-low {color:var(--err);font-weight:700;}
+#drSums {grid-template-columns:repeat(auto-fit, minmax(164px, 1fr));}   /* seven cards on one line, not six and one */
+/* The Driver Revenue dashboard's own chart and table. The home drew with these once; when it stopped, its stylesheet
+   dropped them and this page's bars were invisible for two days (found 24 Dec 2026), so they live with their page now. */
+.dash-bars {display:flex;align-items:flex-end;gap:5px;flex:1;height:170px;position:relative;margin-top:22px;}
+.dash-bars > div {flex:1;min-width:0;border-radius:5px 5px 2px 2px;position:relative;background:var(--accent);}
+.dash-bars > div.best {background:#059669;}
+.dash-bars > div::after {content:attr(data-d);position:absolute;bottom:-17px;left:-8px;right:-8px;text-align:center;font-size:10px;color:var(--faint);white-space:nowrap;}
+.dash-bars.many {gap:2px;}
+.dash-bars.many > div:not(:nth-child(5n+1))::after {content:none;}
+.dash-bars > i {position:absolute;left:0;right:0;border-top:2px dashed #e11d48;opacity:.55;pointer-events:none;}
+.dash-scroll {overflow-x:auto;max-width:100%;}
+.dash-table {width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px;}
+.dash-table thead th {text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:650;padding:0 14px 7px 0;white-space:nowrap;}
+.dash-table td {padding:7px 14px 7px 0;border-top:1px solid var(--border);white-space:nowrap;}
+.dash-table thead th.r, .dash-table td.r {text-align:right;padding-right:0;padding-left:14px;}
+.dash-table td.dr-low {color:var(--err);font-weight:700;}   /* an earnings-an-hour under the line */
 .pg-chips {display:flex;gap:6px;flex-wrap:wrap;}
 .pg-chips .mis-chip b {font-weight:700;margin-left:4px;}
 .pg-search {flex:1 1 200px;max-width:320px;}

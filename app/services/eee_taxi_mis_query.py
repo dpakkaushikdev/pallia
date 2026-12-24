@@ -24,7 +24,7 @@ from app.services.eee_taxi_mis import (
     CLOSING_KEYS, CLOSING_RULES_FROM, COLUMN_LABELS, DEAD_RUN_CLIENT, END_DATE_KEY, HOURS_KEY, PLATFORM_CLOSING_KEYS, Crew,
     MasterIndex, id_key,
 )
-from app.services.eee_taxi_mis_zones import PLATFORMS
+from app.services.eee_taxi_mis_zones import NOT_INCOME, PLATFORMS
 from app.utils.clock import utcnow
 
 VIEWS = ("all", "open", "closed", "fix", "pipeline", "docs")
@@ -81,6 +81,11 @@ def _crew_column(key: str) -> ColumnElement:
 
 def _is_platform() -> ColumnElement:
     return Trip.company_name.in_(PLATFORMS)
+
+
+def is_income() -> ColumnElement:
+    """The trips that are business done: all but the runs credited to a driver for going to the workshop."""
+    return Trip.company_name.notin_(NOT_INCOME)
 
 
 def _amount(key: str) -> ColumnElement:
@@ -153,17 +158,17 @@ FARE_SPLITS = (("rental", "daily rental"), ("part_time", "part time"))
 def _fare_split(db: Session, conditions: list[ColumnElement], columns: "Columns") -> dict:
     """Of the Fare and Revenue totals, the part driven by Daily Rental drivers and by Part Time drivers (their
     department in the driver master, by Driver ID): ``rental_fare``, ``rental_total``, ``rental_trips`` and the
-    same for ``part_time``."""
+    same for ``part_time``; and ``maintenance``, the runs to the workshop, whoever drove them, which are no income."""
     department = func.lower(columns.expr("department"))
+    parts = [(name, and_(is_income(), department.contains(word))) for name, word in FARE_SPLITS] + [("maintenance", not_(is_income()))]
     sums = []
-    for _, word in FARE_SPLITS:
-        hit = department.contains(word)
+    for _, hit in parts:
         for key in ("trip_fare", "total_trip_fare"):
             sums.append(func.coalesce(func.sum(case((hit, cast(func.nullif(field(key), ""), Numeric(16, 2))), else_=0)), 0))
         sums.append(func.coalesce(func.sum(case((hit, 1), else_=0)), 0))
     values = db.query(*sums).filter(*conditions).one()
     found = {}
-    for n, (name, _) in enumerate(FARE_SPLITS):
+    for n, (name, _) in enumerate(parts):
         fare, total, trips = values[n * 3:n * 3 + 3]
         found.update({f"{name}_fare": float(fare), f"{name}_total": float(total), f"{name}_trips": int(trips)})
     return found
@@ -355,7 +360,7 @@ def dashboard(db: Session, year: int | None, month: int | None) -> dict:
     the fixed monthly contracts (Tata Play ETS), which are no trips at all, theirs under ``contracts``.
     """
     period = _period(Trip.trip_date, year, month)
-    conditions = [*period, not_(_is_platform())]
+    conditions = [*period, not_(_is_platform()), is_income()]
     first, last = db.query(func.min(Trip.trip_date), func.max(Trip.trip_date)).one()
     years = list(range(last.year, first.year - 1, -1)) if first else []
     in_pipeline = db.query(func.count(Trip.id)).filter(*conditions, Trip.in_pipeline.is_(True)).scalar()
