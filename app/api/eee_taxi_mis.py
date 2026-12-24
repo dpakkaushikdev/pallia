@@ -34,7 +34,7 @@ from app.services.decathlon_rates import (
     set_stores as set_decathlon_stores,
 )
 from app.services.eee_taxi_challans import Masters
-from app.services.eee_taxi_driver_sync import attendance_today, sync_if_stale
+from app.services.eee_taxi_driver_sync import attendance_today
 from app.services.eee_taxi_drivers import get_driver_rows
 from app.services.eee_taxi_hiring import photo_ids
 from app.services.eee_taxi_earnings import read_uber_file, uber_range
@@ -263,7 +263,6 @@ def _page_version() -> str:
 @router.get("/lookups")
 def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Choices for the trip form: drivers (with today's clock-in from Truein), cabs and companies."""
-    sync_if_stale(db)
     today, photos = attendance_today(db), photo_ids(db)
     _dalmia_card = get_dalmia_rates(db)
     return {
@@ -313,7 +312,6 @@ def day(day: date | None = Query(None, alias="date"), _: User = Depends(_eee_use
     chosen = day or (ist_today() - timedelta(days=1))
     if chosen > ist_today():
         raise HTTPException(422, "That day has not come yet.")
-    sync_if_stale(db)
     return day_report(db, chosen)
 
 
@@ -322,7 +320,6 @@ def day_export(day: date | None = Query(None, alias="date"), _: User = Depends(_
     chosen = day or (ist_today() - timedelta(days=1))
     if chosen > ist_today():
         raise HTTPException(422, "That day has not come yet.")
-    sync_if_stale(db)
     return Response(day_workbook(day_report(db, chosen)),
                     headers={"Content-Disposition": f'attachment; filename="Day_report_{chosen}.xlsx"'},
                     media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
@@ -937,7 +934,6 @@ def upload_uber(file: UploadFile = File(...), day: str = Form(""), dry_run: bool
         raise HTTPException(400, "That file could not be read.") from exc
     if not found:
         raise HTTPException(400, "No driver in this file was online.")
-    sync_if_stale(db)
     masters = Masters.build(db)
     # A row the MIS cannot take is listed with its reason and left out; the rest go in. The person sees the
     # whole picture at the check step and decides (the user, 19 Dec 2026: "show user that this is the issue

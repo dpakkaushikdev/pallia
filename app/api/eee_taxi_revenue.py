@@ -8,7 +8,6 @@ from app.database import get_db
 from app.models import User
 from app.services.auth import require_permission
 from app.services.eee_taxi_challans import Masters
-from app.services.eee_taxi_driver_sync import sync_if_stale
 from app.services.eee_taxi_earnings import month_range
 from app.services.eee_taxi_mis_query import ist_today
 from app.services.eee_taxi_revenue_report import revenue_report, revenue_workbook
@@ -28,7 +27,6 @@ def whole_month(start: date, end: date) -> bool:
 
 
 def _masters(db: Session) -> Masters:
-    sync_if_stale(db)
     return Masters.build(db)
 
 

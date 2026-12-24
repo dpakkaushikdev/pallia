@@ -42,8 +42,6 @@ def _trip(company, driver, **more):
 def client(monkeypatch):
     monkeypatch.setattr(truein, "has_timesheet_keys", lambda: True)
     monkeypatch.setattr(truein, "fetch_timesheet_summary", lambda start, end: list(PUNCHES))
-    import app.api.eee_taxi_mis as mis_api
-    monkeypatch.setattr(mis_api, "sync_if_stale", lambda db: None)
     with TestClient(app) as c:
         with SessionLocal() as db:
             for model in (EeeTaxiMisTrip, EeeTaxiDriverMaster, EeeTaxiVehicleMaster):

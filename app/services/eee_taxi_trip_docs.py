@@ -346,6 +346,7 @@ def draw_map(db, trip, who: str, force: bool = False) -> dict:
     entry = entry_for(db, profile, trip.route_no, who, trip_day(trip))
     if has(entry, "gps") and not force:
         return {"drawn": False, "already": True, "route_no": entry.route_no}
+    db.commit()   # the entry stands; no pooled backend is held through the tracker and tile calls (24 Dec 2026)
     drawn, points = picture(trip, cab, entry.route_no)
     replace_file(db, entry, "gps", drawn, map_name(entry.route_no, trip.date), "image/png", who)
     db.commit()
@@ -387,6 +388,7 @@ def tracker_km(db, trip) -> dict:
     state = db.get(EeeTaxiVehicleState, cab)
     if state is not None and state.seen_at is not None and state.seen_at < when[0]:
         return {"filled": False, "note": f"{cab}'s tracker has not reported since {_ist(state.seen_at)}, before this trip began. Type the km."}
+    db.rollback()   # the read is done; nothing is held through the tracker call
     try:
         found = intellicar.distance_travelled(cab, *when)
     except intellicar.IntellicarError as exc:

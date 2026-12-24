@@ -124,16 +124,16 @@ def test_todays_clock_ins_are_read_at_most_every_ten_minutes_and_survive_a_refus
     truein["punch_reply"] = [{"empid": "EEED/VK/9001", "inTime": f"{today} 07:00:00", "outTime": f"{today} 08:00:00"},
                              {"empid": "eeed-vk 9001", "inTime": f"{today} 09:12:33", "outTime": "-"}]
     with SessionLocal() as db:
-        assert sync.attendance_today(db) == {"EEEDVK9001": {"in": "09:12", "out": ""}}     # the later punch
+        assert sync.attendance_today(db, refresh=True) == {"EEEDVK9001": {"in": "09:12", "out": ""}}     # the later punch
         truein["punch_reply"] = TrueinError("Truein said: Too many requests")
-        assert sync.attendance_today(db)["EEEDVK9001"]["in"] == "09:12" and truein["punches"] == 1
+        assert sync.attendance_today(db, refresh=True)["EEEDVK9001"]["in"] == "09:12" and truein["punches"] == 1
         db.get(EeeTaxiDriverMaster, 1).attendance_at = datetime.utcnow() - timedelta(minutes=11)
         db.commit()
-        assert sync.attendance_today(db)["EEEDVK9001"]["in"] == "09:12" and truein["punches"] == 2   # refused: last copy
+        assert sync.attendance_today(db, refresh=True)["EEEDVK9001"]["in"] == "09:12" and truein["punches"] == 2   # refused: last copy
         stored = db.get(EeeTaxiDriverMaster, 1)
         stored.attendance = {"day": "2020-01-01", "staff": {"EEEDVK9001": {"in": "09:00", "out": ""}}}
         db.commit()
-        assert sync.attendance_today(db) == {}                                              # yesterday's is not today's
+        assert sync.attendance_today(db, refresh=True) == {}                                              # yesterday's is not today's
 
 
 def test_driver_api_shows_truein_state_and_the_sync_button_reports_what_changed(truein, client, headers):
@@ -143,6 +143,11 @@ def test_driver_api_shows_truein_state_and_the_sync_button_reports_what_changed(
         db.query(EeeTaxiDriverMaster).delete()
         db.add(EeeTaxiDriverMaster(id=1, rows=[row.model_dump() for row in OLD]))
         db.commit()
+    # Since 24 Dec 2026 no page syncs Truein inside the request: the cron does, and the Sync button does by hand.
+    assert client.get("/api/eee-taxi/drivers", headers=headers).json()["synced_at"] is None
+    with SessionLocal() as db:
+        sync.sync_if_stale(db)
+        sync.attendance_today(db, refresh=True)
     body = client.get("/api/eee-taxi/drivers", headers=headers).json()
     assert body["from_truein"] is True and body["synced_at"] and body["sync_error"] is None
     assert [row["name"] for row in body["rows"]] == ["Test Driver", "LEFT DRIVER", "RETYPED ID"]

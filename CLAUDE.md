@@ -689,6 +689,55 @@ Truein changes nothing here**: the login row keeps the address it was made with,
 `users`, and the Driver logins plan makes one only for an Active driver *without* one (by Truein ID), so the old
 login keeps working and no second one appears; the data is keyed by the Truein ID either way.
 
+## The guards against a third morning (24 Dec 2026): pool, limit, brake, cron-owned Truein, Health
+
+The user, after the second outage: "give a thorough check of code, vercel, supabase settings so that wont
+repeat again", then "fix everything, do your best, use the most standard approaches". The review found six holes
+and all six are closed; each has a test, most in `tests/test_rate_limit.py`, `tests/test_health.py` and
+`test_the_browser_brakes_a_page_in_a_loop_and_the_server_never_holds_a_session_through_truein`.
+
+- **The pool is small and fails fast** (`app/database.py`): on Postgres `pool_size=2, max_overflow=3,
+  pool_timeout=10, pool_recycle=300`. SQLAlchemy's defaults (5 + 10, a 30 s wait) let one serverless instance take
+  every backend the pooler has -- it showed 15 on both mornings -- and then hang every request for half a minute.
+  A request that gets no connection in 10 s is answered **503 with Retry-After: 5** (`database_busy` in
+  `app/main.py`) instead of pinning a function. SQLite keeps its own pool.
+- **A limit per account** (`app/services/rate_limit.py`, `throttle` in `app/main.py`, `RATE_LIMIT_PER_MINUTE` in
+  settings, **120** a minute, 0 switches it off): a sliding minute a caller, in memory per instance, checked before
+  any work; over it, **429 with Retry-After** at no cost in threads, connections or log rows. Signed in, the key is
+  the account; signed out, the address. The page, its files, the service worker and the manifest are never
+  counted, so a refused phone can still reload. The outermost middleware on purpose. `tests/conftest.py` sets it
+  to a million because a test hammers one account; the limit's own test lowers it.
+- **The browser brakes a loop** (`apiBrake` in `index.html`, `API_BRAKE_MAX = 40` an address in
+  `API_BRAKE_WINDOW_MS = 10000`): the one request helper refuses an address asked for too often and says so; the
+  invoice run posts through `fetch` itself and is not counted. This morning's loop was 70 a 10 s.
+- **No request handler syncs Truein any more** (the cron does, every 15 minutes): `sync_if_stale(db)` is gone
+  from the challans, entries, drivers, HR, MIS and Driver Revenue routers, and `attendance_today(db)` reads the
+  copy on the master row -- only the cron passes `refresh=True`. Until then each such request held its database
+  session through a 20 s Truein call whenever the master was stale. The "Sync from Truein now" button still syncs
+  by hand (`POST /drivers/sync`). The fleet poll, the trail, the places, the trip map and the tracker-km read
+  now **commit before they call Intellicar or OpenStreetMap**, so no pooled backend is held through a call out.
+- **Every request's duration is logged** (`duration_ms` on `api_usage_events`, an ALTER TABLE check), **the log is
+  pruned behind 90 days**, and **a health job every 5 minutes** (`/api/cron/health` in `vercel.json`,
+  `eee_taxi_health.check`) tells every admin through the bell, once in 30 minutes, when a pooled session is idle
+  in a transaction over 60 s, one account sends 300 requests in 5 minutes, or 10 server errors land in 5 minutes
+  (kind `health` in the notifications; a bell note of that kind opens the Health page).
+- **Admin -> Health** (`GET /api/admin/health`, admins only; `app/static/eee_health.js`, prefix `hl`, pane
+  `#pane-admin-health`, tab `admin-health`, page `health` in the admin group, glyph `pulse`): requests by minute
+  for the hour and by account for 5 minutes, the slow ones, the database's sessions idle in a transaction (from
+  `pg_stat_activity`; "not Postgres" on SQLite), this instance's pool, the crons' last runs and the warnings sent.
+  Checked with Playwright at 1400px and 390px: six cards, the busiest account named, the brake stopping the 41st
+  call, the server's 429 after 120, another account untouched, no sideways scroll, no console error.
+- **Vercel's function max duration is 90 s** (set through the project API, `resourceConfig.functionDefaultTimeout`;
+  it was unset, so a hung request could hold a backend for the platform's default). The longest honest work -- the
+  salary sheet, a 50 s fleet poll -- is under it.
+- **Settings read that day and left as they are:** Supabase on the transaction pooler (6543), `max_connections` 60,
+  the pooler's own pool about 15, `statement_timeout` 120 s, `idle_in_transaction_session_timeout` 0 (the user
+  declined it on 23 Dec); Vercel in bom1 by `vercel.json`, Fluid on, crons as in the file. 900 MB of the 1 GB
+  database is invoice PDFs and documents still in table rows (`scripts.move_files_to_storage`), which is cost and
+  not a cause of downtime.
+- **My readings, not confirmed:** 120 a minute and 40 an address in 10 s as the two limits; the health job's three
+  lines; the log kept 90 days; the 90 s cap.
+
 ## Scheduled syncs: Vercel's cron keeps the store fresh with nobody on a page (23 Dec 2026)
 
 The user, after the login outage: "km-today is always zero, why?", "fix the issue if we need scheduled syncs

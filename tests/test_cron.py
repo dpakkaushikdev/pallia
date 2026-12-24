@@ -140,7 +140,7 @@ def test_the_three_jobs_run_their_syncs(secret, monkeypatch):
     monkeypatch.setattr(fleet, "sync_days", lambda db: ran.append("days") or {"synced": []})
     monkeypatch.setattr(fleet, "prune", lambda db: ran.append("prune") or 0)
     monkeypatch.setattr("app.api.cron.sync_if_stale", lambda db: ran.append("master"))
-    monkeypatch.setattr("app.api.cron.attendance_today", lambda db: ran.append("punches") or {"EEEDVK0528": {"in": "08:55", "out": ""}})
+    monkeypatch.setattr("app.api.cron.attendance_today", lambda db, refresh=False: ran.append("punches") or {"EEEDVK0528": {"in": "08:55", "out": ""}})
     with TestClient(app) as client:
         assert client.get("/api/cron/fleet-state", headers=secret).status_code == 200
         assert client.get("/api/cron/fleet-days", headers=secret).status_code == 200
@@ -214,6 +214,6 @@ def test_the_schedules_point_at_the_three_jobs():
     import pathlib
     crons = json.loads(pathlib.Path("vercel.json").read_text(encoding="utf-8"))["crons"]
     paths = {one["path"] for one in crons}
-    assert paths == {"/api/cron/fleet-state", "/api/cron/fleet-days", "/api/cron/truein"}
+    assert paths == {"/api/cron/fleet-state", "/api/cron/fleet-days", "/api/cron/truein", "/api/cron/health"}
     for one in crons:
         assert len(one["schedule"].split()) == 5

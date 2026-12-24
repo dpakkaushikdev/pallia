@@ -15,7 +15,6 @@ from app.services import file_store
 from app.services.auth import require_permission
 from app.services.eee_taxi_challans import (ChallanIn, Masters, apply, import_challans, lookups, mark_paid, mark_unpaid,
                                             read_workbook, row_response, same_challan)
-from app.services.eee_taxi_driver_sync import sync_if_stale
 from app.services.eee_taxi_salary_months import locked_months
 from app.services.eee_taxi_files import proof_bytes, shrink_image, store_proof
 
@@ -28,7 +27,6 @@ MAX_REPLACE_KEYS = 20_000
 
 
 def _masters(db: Session) -> Masters:
-    sync_if_stale(db)
     return Masters.build(db)
 
 

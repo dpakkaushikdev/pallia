@@ -17,6 +17,8 @@ os.environ["SUPABASE_KEY"] = ""
 os.environ["TRUEIN_SUBSCRIPTION_KEY"] = ""
 os.environ["TRUEIN_ACCESS_KEY_ID"] = ""
 os.environ["TRUEIN_SECRET_ACCESS_KEY"] = ""
+# A test hammers one account far harder than a person would; the limit has its own test (tests/test_rate_limit.py).
+os.environ["RATE_LIMIT_PER_MINUTE"] = "1000000"
 
 
 def make_user(email: str, password: str = "Password123", role: str = "admin", permissions: list | None = None) -> str:

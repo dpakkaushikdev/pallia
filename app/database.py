@@ -30,6 +30,13 @@ else:
     # different backend, so server-side prepared statements must be off.
     _connect_args = {"prepare_threshold": None}
 
+# The pool is small and fails fast on Postgres (24 Dec 2026). SQLAlchemy's defaults -- 5 connections plus 10 of
+# overflow, a 30 s wait for one -- let a single serverless instance take every backend the pooler has (it showed 15
+# on both mornings the app stopped) and then hang every request for half a minute. Two plus three is enough for the
+# few requests one instance serves at once; a request that cannot get one in 10 s is answered 503 (app.main) instead
+# of pinning a function for the pooler's sake; a connection idle for 5 minutes is dropped before Supavisor drops it.
+_pool = {} if _db_url.startswith("sqlite") else {"pool_size": 2, "max_overflow": 3, "pool_timeout": 10, "pool_recycle": 300}
+
 engine = create_engine(
     _db_url,
     echo=False,
@@ -37,6 +44,7 @@ engine = create_engine(
     connect_args=_connect_args,
     # Pooled Supabase connections can be dropped while idle; test before use.
     pool_pre_ping=not _db_url.startswith("sqlite"),
+    **_pool,
 )
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
@@ -107,6 +115,12 @@ def _migrate_existing_db() -> None:
                 conn.execute(text("ALTER TABLE users ADD COLUMN failed_logins INTEGER NOT NULL DEFAULT 0"))
             if "locked_until" not in existing:
                 conn.execute(text(f"ALTER TABLE users ADD COLUMN locked_until {DateTime().compile(dialect=engine.dialect)}"))
+            conn.commit()
+        if "api_usage_events" in inspector.get_table_names():
+            existing = {c["name"] for c in inspector.get_columns("api_usage_events")}
+            # How long each request took (24 Dec 2026): the one figure the log lacked on both outage mornings.
+            if "duration_ms" not in existing:
+                conn.execute(text("ALTER TABLE api_usage_events ADD COLUMN duration_ms INTEGER"))
             conn.commit()
         if "external_api_events" in inspector.get_table_names():
             existing = {c["name"] for c in inspector.get_columns("external_api_events")}

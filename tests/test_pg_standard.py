@@ -529,6 +529,24 @@ def test_the_home_never_redraws_itself_on_a_summary_that_did_not_land():
     assert "shellSummary().then(() => { if (_shell.home) homeRender(); });" not in shell
 
 
+def test_the_browser_brakes_a_page_in_a_loop_and_the_server_never_holds_a_session_through_truein():
+    """24 Dec 2026, after one phone's loop and two mornings of a full pooler: the page's one request helper
+    refuses an address asked for too often; no request handler syncs Truein inside the request (the cron does,
+    holding nothing anyone waits on); the pool is small and fails fast."""
+    page = _read("index.html")
+    assert "const API_BRAKE_MAX = 40, API_BRAKE_WINDOW_MS = 10000;" in page and "apiBrake(path);" in page
+    root = STATIC.parents[1]
+    for api_file in (root / "app" / "api").glob("eee_taxi_*.py"):
+        assert "sync_if_stale(" not in api_file.read_text(encoding="utf-8"), api_file.name
+        assert "refresh=True" not in api_file.read_text(encoding="utf-8"), api_file.name
+    cron = (root / "app" / "api" / "cron.py").read_text(encoding="utf-8")
+    assert "sync_if_stale(db)" in cron and "attendance_today(db, refresh=True)" in cron
+    database = (root / "app" / "database.py").read_text(encoding="utf-8")
+    assert '"pool_size": 2, "max_overflow": 3, "pool_timeout": 10' in database
+    main = (root / "app" / "main.py").read_text(encoding="utf-8")
+    assert "@app.exception_handler(PoolTimeoutError)" in main and "async def throttle(" in main
+
+
 def test_a_page_that_polls_stops_when_nobody_is_looking():
     """Vercel bills the CPU of every call, and the Fleet page polled twice a minute whether or not the tab
     was in front of anyone (21 Dec 2026, the day the free allowance ran out)."""

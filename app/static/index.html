@@ -1407,6 +1407,12 @@
     .home-act.bx-bell {position:relative;}
     .bx-bell-n {position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--err);color:#fff;font-size:11px;line-height:18px;text-align:center;}
     .bx-notes {display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow:auto;}
+    /* Admin -> Health (24 Dec 2026): six cards of tables, two a row on a computer, one on a phone. */
+    #hlPane .hl-grid {display:grid;grid-template-columns:repeat(auto-fit, minmax(440px, 1fr));gap:12px;padding:12px;border:0;background:none;overflow:visible;}
+    #hlPane .hl-card {padding:14px 16px;min-width:0;}
+    #hlPane .hl-card .ed-table-wrap {max-height:360px;min-height:0;}
+    #hlPane .hl-card td.cut {max-width:280px;}
+    body.m-on #hlPane .hl-grid {grid-template-columns:1fr;padding:8px;}
     .bx-notes .bx-item {padding:10px 12px;border:1px solid var(--border);border-radius:10px;cursor:pointer;}
     .bx-notes .bx-item.unseen {border-color:var(--accent);background:var(--accent-soft);}
     /* Operations: IN/OUT, the hub gate (eee_gate.js). */
@@ -3494,6 +3500,25 @@
     </div>
 
     <!-- ───── USER RIGHTS (admin): the user type master and each user's rights ───── -->
+    <div class="tab-pane" id="pane-admin-health">
+      <div id="hlPane" class="pg">
+        <div class="pg-head">
+          <div class="pg-title"><h1>Health</h1><span class="pg-sub" id="hlSub">How the app is doing right now</span></div>
+          <div class="pg-acts">
+            <button type="button" class="btn" onclick="hlLoad()">Refresh</button>
+            <button type="button" class="pg-ic" onclick="pgHelp('hlHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
+          </div>
+        </div>
+        <div class="pg-help" id="hlHelp">What the app records of itself, read off the request log and the database: requests by
+          the minute and by account, the slow ones, the database sessions left idle in a transaction (the signature of the
+          mornings of 23 and 24 Dec 2026), the connection pool and the scheduled jobs. A job every 5 minutes reads the same
+          figures and tells every admin through the bell when one account floods, sessions stick or errors pile up.
+          Nothing here changes anything.</div>
+        <div id="hlMessage" role="alert"></div>
+        <div class="pg-stats" id="hlCards"></div>
+        <div class="pg-body pg-sheet hl-grid" id="hlBody"><div class="hr-empty">Reading…</div></div>
+      </div>
+    </div>
     <div class="tab-pane" id="pane-user-rights">
       <div class="page-hd">
         <h1>User Rights</h1>
@@ -4062,6 +4087,7 @@
 <script src="/static/eee_khata.js?v=20261215-1"></script>
 <script src="/static/eee_gate.js?v=20261218-1"></script>
 <script src="/static/eee_expenses.js?v=20261218-1"></script>
+<script src="/static/eee_health.js?v=20261224-1"></script>
 <script src="/static/eee_fleet.js?v=20261216-1"></script>
 <script src="/static/eee_vehicles.js?v=20261218-1"></script>
 <script src="/static/eee_driver_master.js?v=20261219"></script>
@@ -4159,11 +4185,28 @@ function _setupUploadZoom() {
 let authToken = localStorage.getItem("authToken") || "";
 let currentUser = null;
 
+// The brake on a page in a loop (24 Dec 2026): one phone's home redrew itself for ever and asked the same address
+// seven times a second for hours, and nothing in the browser stopped it. No page has a reason to ask one address
+// more than API_BRAKE_MAX times in API_BRAKE_WINDOW_MS; past that the call is refused here, the user is told, and
+// the server is spared. The invoice run posts through fetch itself and is not counted.
+const API_BRAKE_MAX = 40, API_BRAKE_WINDOW_MS = 10000;
+const _apiHits = {};
+function apiBrake(path) {
+  const key = path.split("?")[0], now = Date.now();
+  const hits = (_apiHits[key] || []).filter(at => now - at < API_BRAKE_WINDOW_MS);
+  hits.push(now);
+  _apiHits[key] = hits;
+  if (hits.length <= API_BRAKE_MAX) return;
+  const error = new Error(`This page is asking the server too often (${key}). Reload the page; if it happens again, tell the admin.`);
+  error.status = 0;
+  throw error;
+}
 async function api(path, opts = {}) {
   opts.headers = opts.headers || {};
   if (authToken && !opts.headers.Authorization) {
     opts.headers.Authorization = `Bearer ${authToken}`;
   }
+  apiBrake(path);
   const res = await fetch(path, opts);
   // A 401 from the login call itself is a wrong password, not an expired session.
   if (res.status === 401 && path !== "/api/auth/login") { logout(); throw new Error("Session expired. Please sign in again."); }
@@ -4335,6 +4378,7 @@ const TAB_DEFS = [
   { id: "api-dashboard", label: "API Dashboard", module: "__admin__" },
   { id: "user-rights",   label: "User Rights",   module: "__admin__" },
   { id: "admin",         label: "Users",         module: "__admin__" },
+  { id: "admin-health",  label: "Health",        module: "__admin__" },
 ];
 
 function isAdmin() { return currentUser && currentUser.role === "admin"; }
@@ -4452,6 +4496,7 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "pallia-master") pMasterLoad();
   if (tabId === "admin") refreshUsers();
   if (tabId === "user-rights") urLoad();
+  if (tabId === "admin-health") hlInit();   // Admin -> Health (eee_health.js)
   if (tabId === "eee-rates") { rcLoad(); ccLoad(); eyLoad(); mgLoad(); cgLoad(); dlLoad(); dtLoad(); cmLoad(); vmInit(); dmInit(); amInit(); mstRights(); mstDashLoad(); }
   // Maintenance -> Master is the vehicle master alone, without the other masters' buttons.
   $("#pane-eee-rates").classList.toggle("maint-master", maintPage === "master");

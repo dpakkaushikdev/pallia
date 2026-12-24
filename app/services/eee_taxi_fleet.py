@@ -181,6 +181,7 @@ def refresh_state(db: Session, budget_seconds: float = 8.0, now: datetime | None
     states = {row.vehicle_no: row for row in db.query(EeeTaxiVehicleState).filter(EeeTaxiVehicleState.vehicle_no.in_(list(cabs) or [""]))}
     due = [cab for cab in cabs if cab not in states or states[cab].updated_at is None or now - states[cab].updated_at >= STATE_EVERY]
     due.sort(key=lambda cab: states[cab].updated_at if cab in states and states[cab].updated_at else datetime.min)
+    db.commit()   # the reads are done: nothing holds a pooled backend through the seconds of Intellicar calls below
     started = time.monotonic()
     for cab in due:
         if time.monotonic() - started > budget_seconds:
@@ -327,6 +328,7 @@ def sync_today(db: Session, budget_seconds: float = 45.0, now: datetime | None =
         return row.updated_at if row is not None and row.source == "each" and row.updated_at else datetime.min
 
     due = sorted((cab for cab in cabs if now - asked_at(cab) >= SYNC_EVERY), key=asked_at)
+    db.commit()   # the reads are done; each cab below is its own short transaction
     started = time.monotonic()
     for cab in due:
         if time.monotonic() - started > budget_seconds:
@@ -402,6 +404,7 @@ def trail(db: Session, vehicle_no: str, day: date) -> dict:
         return out
     out["from_store"] = False
     raw = []
+    db.commit()   # the reads are done: no backend is held through the history call
     for record in intellicar.gps_history(cab, start, min(end, utcnow())):
         lat, lng, at = _num(record.get("lat")), _num(record.get("lng")), _when(record, "commtime", "time", "timestamp")
         if lat is None or lng is None or at is None or (lat == 0 and lng == 0):
@@ -470,6 +473,7 @@ def place_of(db: Session, row: EeeTaxiVehicleState) -> str:
         return known
     if row.lat is None or row.lng is None:
         return ""
+    db.commit()   # no backend is held through the lookup
     text = _geocode(row.lat, row.lng)
     if text:
         row.place, row.place_lat, row.place_lng = text, row.lat, row.lng
@@ -496,6 +500,7 @@ def name_places(db: Session, most: int = PLACES_A_RUN, now: datetime | None = No
     rows = db.query(EeeTaxiVehicleState).filter(EeeTaxiVehicleState.lat.isnot(None), EeeTaxiVehicleState.lng.isnot(None)).all()
     waiting = [row for row in rows if place_known(row) is None and status_of(row, now) in ("parked", "no_signal")]
     waiting.sort(key=lambda row: (status_of(row, now) != "parked", -(row.seen_at or datetime.min).timestamp()))
+    db.commit()   # the reads are done: the seconds of lookups below hold no backend
     named = failed = 0
     for n, row in enumerate(waiting[:most]):
         if n:

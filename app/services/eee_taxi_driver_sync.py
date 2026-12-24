@@ -152,7 +152,13 @@ def sync_drivers(db: Session) -> dict:
 
 
 def sync_if_stale(db: Session) -> None:
-    """Refresh from Truein when the last attempt is older than ``SYNC_EVERY``; never fails the page."""
+    """Refresh from Truein when the last attempt is older than ``SYNC_EVERY``; never fails the caller.
+
+    Called by the Truein cron alone since 24 Dec 2026. Until then every list page (challans, entries, the MIS,
+    HR, the drivers) called it inside the request, holding its database session through a 20 s Truein call
+    whenever the master was stale: under load each such request pinned one of the pooler's few backends. The
+    cron runs every 15 minutes, so a page is never more than that behind, and holds nothing anyone is waiting on.
+    """
     if not is_configured():
         return
     stored = db.get(EeeTaxiDriverMaster, 1)
@@ -161,11 +167,12 @@ def sync_if_stale(db: Session) -> None:
     sync_drivers(db)
 
 
-def attendance_today(db: Session) -> dict[str, dict[str, str]]:
+def attendance_today(db: Session, refresh: bool = False) -> dict[str, dict[str, str]]:
     """Who has clocked in today: ``{Truein ID without punctuation: {"in": "09:12", "out": ""}}``.
 
-    Read from Truein at most every ``ATTENDANCE_EVERY`` and kept on the master
-    row in between; when Truein refuses, the last copy of today is served.
+    The copy kept on the master row. With ``refresh`` (the Truein cron, every 15 minutes) it is read from
+    Truein when older than ``ATTENDANCE_EVERY``; a page never asks Truein itself (24 Dec 2026, as sync_if_stale),
+    and when Truein refuses the last copy of today is served.
     """
     stored = db.get(EeeTaxiDriverMaster, 1)
     if stored is None:
@@ -174,7 +181,7 @@ def attendance_today(db: Session) -> dict[str, dict[str, str]]:
     today = now + IST_OFFSET
     saved = stored.attendance or {}
     fresh = stored.attendance_at and now - stored.attendance_at < ATTENDANCE_EVERY
-    if is_configured() and not (fresh and saved.get("day") == today.date().isoformat()):
+    if refresh and is_configured() and not (fresh and saved.get("day") == today.date().isoformat()):
         stored.attendance_at = now
         db.commit()
         try:

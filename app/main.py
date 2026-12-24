@@ -12,19 +12,23 @@ from __future__ import annotations
 
 import mimetypes
 import re
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from jose import jwt
 from loguru import logger
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.concurrency import run_in_threadpool
 
 from app import __version__
 from app.services.auth import check_eee_right
+from app.services.rate_limit import RateLimiter
 from app.utils.assets import script_version
+from app.api import admin_health as admin_health_api
 from app.api import auth as auth_api
 from app.api import cron as cron_api
 from app.api import dashboard as dashboard_api
@@ -95,6 +99,7 @@ async def security_headers(request, call_next):
 _EEE_RIGHTS = [Depends(check_eee_right)]
 
 app.include_router(auth_api.router)
+app.include_router(admin_health_api.router)
 app.include_router(dashboard_api.router)
 app.include_router(eee_taxi_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_documents_api.router, dependencies=_EEE_RIGHTS)
@@ -145,19 +150,24 @@ app.include_router(pallia_verification_api.router)
 _UNTRACKED_PATHS = ("/healthz", "/static/", "/favicon.ico")
 
 
-def _record_usage(auth_header: str, path: str, method: str, status_code: int) -> None:
-    email = None
-    if auth_header.startswith("Bearer "):
-        try:
-            email = jwt.decode(auth_header.split(" ", 1)[1], settings.auth_jwt_secret, algorithms=["HS256"]).get("sub")
-        except Exception:
-            email = None
+def _caller(auth_header: str) -> str | None:
+    """The e-mail in a bearer token, or None. The signature is checked, so a forged token names nobody."""
+    if not auth_header.startswith("Bearer "):
+        return None
+    try:
+        return jwt.decode(auth_header.split(" ", 1)[1], settings.auth_jwt_secret, algorithms=["HS256"]).get("sub")
+    except Exception:
+        return None
+
+
+def _record_usage(auth_header: str, path: str, method: str, status_code: int, duration_ms: int) -> None:
+    email = _caller(auth_header)
     try:
         with SessionLocal() as db:  # type: ignore[call-arg]
             user_id = None
             if email:
                 user_id = db.query(User.id).filter(User.email == email, User.is_active.is_(True)).scalar()
-            db.add(ApiUsageEvent(user_id=user_id, path=path, method=method, status_code=status_code))
+            db.add(ApiUsageEvent(user_id=user_id, path=path, method=method, status_code=status_code, duration_ms=duration_ms))
             db.commit()
         record_api_event({"user_id": user_id, "path": path, "method": method, "status_code": status_code})
     except Exception:
@@ -166,12 +176,45 @@ def _record_usage(auth_header: str, path: str, method: str, status_code: int) ->
 
 @app.middleware("http")
 async def capture_api_usage(request: Request, call_next):
+    started = time.monotonic()
     response = await call_next(request)
     path = request.url.path
     if request.method != "OPTIONS" and not path.startswith(_UNTRACKED_PATHS):
         await run_in_threadpool(_record_usage, request.headers.get("Authorization", ""), path, request.method,
-                                response.status_code)
+                                response.status_code, int((time.monotonic() - started) * 1000))
     return response
+
+
+# The limit on one caller (app/services/rate_limit.py, 24 Dec 2026). Outermost on purpose: a refused request
+# must cost no thread, no database connection and no log row. Static files, the page and the manifest are not
+# API calls and are not counted; a signed-out caller is counted by address, a signed-in one by account.
+limiter = RateLimiter(settings.rate_limit_per_minute)
+_UNLIMITED_PATHS = ("/static/", "/favicon.ico", "/sw.js", "/manifest.webmanifest", "/.well-known/", "/healthz")
+
+
+@app.middleware("http")
+async def throttle(request: Request, call_next):
+    path = request.url.path
+    if request.method == "OPTIONS" or path == "/" or path.startswith(_UNLIMITED_PATHS):
+        return await call_next(request)
+    who = _caller(request.headers.get("Authorization", ""))
+    key = f"user:{who}" if who else f"ip:{(request.headers.get('x-forwarded-for') or '').split(',')[0].strip() or (request.client.host if request.client else '')}"
+    allowed, wait = limiter.allow(key)
+    if not allowed:
+        logger.warning("Rate limit: {} refused on {} {}", key, request.method, path)
+        return JSONResponse({"detail": f"Too many requests from this account: {limiter.per_minute} a minute at most. "
+                                       f"Wait {wait} seconds. If the page keeps asking by itself, reload it and tell the admin."},
+                            status_code=429, headers={"Retry-After": str(wait)})
+    return await call_next(request)
+
+
+@app.exception_handler(PoolTimeoutError)
+async def database_busy(_: Request, exc: PoolTimeoutError):
+    """No connection could be had in the pool's wait (app/database.py): say so and let go, rather than hold the
+    function until the pooler recovers. The client retries; a frozen function would not have helped it."""
+    logger.error("Database pool exhausted: {}", str(exc)[:200])
+    return JSONResponse({"detail": "The database is busy right now. Wait a few seconds and try again."},
+                        status_code=503, headers={"Retry-After": "5"})
 
 
 # --- Static UI ---

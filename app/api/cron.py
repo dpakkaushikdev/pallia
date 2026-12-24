@@ -35,6 +35,7 @@ from app.config import settings
 from app.database import get_db
 from app.models import EeeTaxiDriverMaster
 from app.services import eee_taxi_fleet as fleet
+from app.services import eee_taxi_health as health
 from app.services import eee_taxi_jobs as jobs
 from app.services.eee_taxi_driver_sync import attendance_today, sync_if_stale
 
@@ -91,12 +92,19 @@ def truein(_: None = Depends(_cron), db: Session = Depends(get_db, scope="functi
     """Today's punches and the driver master, each only when its own interval is up."""
     def work():
         sync_if_stale(db)
-        punched = attendance_today(db)
+        punched = attendance_today(db, refresh=True)   # the one caller that asks Truein; every page reads the copy
         stored = db.get(EeeTaxiDriverMaster, 1)
         return {"punched_in": len(punched),
                 "attendance_at": stored.attendance_at.isoformat(timespec="seconds") + "Z" if stored and stored.attendance_at else None,
                 "master_synced_at": stored.synced_at.isoformat(timespec="seconds") + "Z" if stored and stored.synced_at else None}
     return _run(db, "truein", work)
+
+
+@router.get("/health")
+def health_check(_: None = Depends(_cron), db: Session = Depends(get_db, scope="function")):
+    """Every 5 minutes: stuck database sessions, one account flooding, server errors -- each told to the admins
+    through the bell the first time it is seen; and the request log pruned (app/services/eee_taxi_health.py)."""
+    return _run(db, "health", lambda: health.check(db))
 
 
 @router.get("/status")

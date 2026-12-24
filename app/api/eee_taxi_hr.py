@@ -28,7 +28,7 @@ from app.services.eee_taxi_notifications import month_text, notify
 from app.services.eee_taxi_driver_entries import entries_by_driver
 from app.services.eee_taxi_files import proof_bytes, shrink_image, store_proof
 from app.services import eee_taxi_salary_months as salary_months
-from app.services.eee_taxi_driver_sync import sync_drivers, sync_if_stale
+from app.services.eee_taxi_driver_sync import sync_drivers
 from app.services.eee_taxi_drivers import get_driver_rows
 from app.services.eee_taxi_mis_query import IST_OFFSET, fare_by_driver, ist_today
 from app.services.eee_taxi_punches import missed_punch_outs
@@ -121,7 +121,6 @@ def _sheet(db: Session, start_text: str, end_text: str) -> dict:
     end = min(end, today)
     if not truein.has_timesheet_keys():
         raise HTTPException(503, "The Truein attendance keys are not set on the server, so attendance cannot be read.")
-    sync_if_stale(db)
     drivers = get_driver_rows(db)
     if truein.is_configured() and drivers and not any(driver.shift for driver in drivers):
         # The master was last copied before shifts and gender were kept: copy it again now.
@@ -312,7 +311,6 @@ def attendance(month: str = Query(), _: User = Depends(_hr_user), db: Session = 
     if not truein.has_timesheet_keys():
         raise HTTPException(503, "The Truein attendance keys are not set on the server, so attendance cannot be read.")
     read_to = min(start.replace(day=calendar.monthrange(start.year, start.month)[1]), today)
-    sync_if_stale(db)
     drivers = get_driver_rows(db)
     # The punch log is read alongside the days: together they take a few seconds, one after the other twice that.
     with ThreadPoolExecutor(1) as pool:

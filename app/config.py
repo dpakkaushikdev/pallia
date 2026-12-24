@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     # The secret Vercel's cron sends as "Authorization: Bearer ..." to /api/cron/* (23 Dec 2026): Vercel adds the
     # header by itself when the CRON_SECRET variable is set on the project; empty means every cron call is refused.
     cron_secret: str = ""
+    # Requests one account (or, signed out, one address) may make a minute before the rest are answered 429 (24 Dec
+    # 2026: one phone in a loop sent seven a second and took the app down). 0 switches the limit off.
+    rate_limit_per_minute: int = 120
 
     # --- EEE-Taxi ---
     eee_taxi_output_dir: Path = Path("./data/eee_taxi")

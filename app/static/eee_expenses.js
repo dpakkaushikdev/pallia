@@ -199,6 +199,6 @@ async function bxBell() {
 function bxNotesOpen(mine) {
   const when = iso => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   rcModal({ title: "Notifications", sub: mine.notes.length ? `${mine.unseen} new` : "Nothing yet.", okText: "Close",
-    bodyHtml: `<div class="bx-notes" style="margin-top:8px">${mine.notes.map(n => `<div class="bx-item${n.seen ? "" : " unseen"}" onclick="document.body.lastElementChild.remove(); shellOpen('accounts.expenses')"><b>${bxEsc(n.title)}</b><span class="bx-note">${bxEsc(n.text)}</span><span class="bx-note">${bxEsc(when(n.at))}</span></div>`).join("")}</div>`,
+    bodyHtml: `<div class="bx-notes" style="margin-top:8px">${mine.notes.map(n => `<div class="bx-item${n.seen ? "" : " unseen"}" onclick="document.body.lastElementChild.remove(); shellOpen('${n.kind === "health" ? "health" : "accounts.expenses"}')"><b>${bxEsc(n.title)}</b><span class="bx-note">${bxEsc(n.text)}</span><span class="bx-note">${bxEsc(when(n.at))}</span></div>`).join("")}</div>`,
     onOk: async () => { if (mine.unseen) { await api(`${BX_NOTES}/seen`, { method: "POST" }); bxBell(); } } });
 }

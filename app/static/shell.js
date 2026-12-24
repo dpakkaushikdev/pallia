@@ -43,6 +43,7 @@ const SHELL_ICON = {
   lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>',
   users: '<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>',
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  pulse: '<path d="M2 12h4l3-8 4 16 3-8h6"/>',   // Admin -> Health: the app's own heartbeat (24 Dec 2026)
   bell: '<path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/>',
   key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/>',
   logout: '<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>',
@@ -258,6 +259,7 @@ const SHELL_GROUPS = [
     blurb: "The accounts and what each may see", pages: [
     { id: "user-rights", label: "User Rights", icon: "lock", ...shellPallia("user-rights") },
     { id: "admin", label: "Users", icon: "users", ...shellPallia("admin") },
+    { id: "health", label: "Health", icon: "pulse", ...shellPallia("admin-health") },
   ] },
   { id: "sign-invoices", label: "Invoices", title: "Invoice Signing", icon: "sign", tone: "#4f46e5", soft: "#eef2ff",
     blurb: "Sign a ZIP of invoices with the DSC token", pages: [

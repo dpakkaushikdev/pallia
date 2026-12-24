@@ -15,7 +15,7 @@ from app.services import eee_taxi_driver_locations as locations
 from app.services import eee_taxi_rental as rental
 from app.services import file_store
 from app.services.auth import require_admin, require_permission
-from app.services.eee_taxi_driver_sync import attendance_today, sync_drivers, sync_if_stale
+from app.services.eee_taxi_driver_sync import attendance_today, sync_drivers
 from app.services.eee_taxi_drivers import DriverRow, DriverRows, get_driver_rows, save_driver_rows
 from app.services.eee_taxi_files import THUMB_TYPE, proof_bytes, proof_thumb, shrink_image, store_proof
 from app.services.eee_taxi_hiring import photo_ids
@@ -61,7 +61,6 @@ def _response(db):
 
 @router.get("")
 def read(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
-    sync_if_stale(db)
     return _response(db)
 
 

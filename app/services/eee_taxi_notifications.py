@@ -14,7 +14,8 @@ from app.utils.clock import utcnow
 
 KINDS = {"cash_collection": "Cash collection", "debit": "Debit", "credit": "Credit", "asset": "Kit issued", "salary": "Salary slip",
          "expense": "Expense to clear", "expense_decision": "Expense cleared",
-         "maint_request": "Cab issue to decide", "maint_decision": "Cab issue decided"}
+         "maint_request": "Cab issue to decide", "maint_decision": "Cab issue decided",
+         "health": "Health warning"}   # the health job's word to the admins (24 Dec 2026)
 KEPT = 200   # the notes a driver sees, newest first
 
 

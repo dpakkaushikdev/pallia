@@ -17,7 +17,6 @@ from app.services import file_store
 from app.services.auth import require_admin, require_permission
 from app.services.eee_taxi_driver_entries import (CASH, OWN_SECTIONS, SECTIONS, SETTLED, TO_RECOVER, EntryIn, now_ist, TypeIn, all_types, apply,
                                                   drivers_by_id, lookups, row_response, save_type, status_of, type_response, why_closed)
-from app.services.eee_taxi_driver_sync import sync_if_stale
 from app.services.eee_taxi_notifications import notify
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_files import (
@@ -32,7 +31,6 @@ MAX_ROWS = 10_000
 
 
 def _drivers(db: Session) -> dict[str, DriverRow]:
-    sync_if_stale(db)
     return drivers_by_id(get_driver_rows(db))
 
 
