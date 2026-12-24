@@ -375,15 +375,34 @@ home parses the driver master three times a request; 46 services with no test fi
   Postgres (a fresh build equals the models, a database like live is adopted with nothing changed, two at once run it
   once). **Found by the Postgres test:** generated on SQLite, a false default is written `0`, which Postgres refuses;
   `render_item` in `env.py` writes `sa.false()`. **Live differs from 0001 in small ways, left as they are and told to
-  the user:** no index on `eee_taxi_challans.debit_month` and `debited_in`, `eee_taxi_invoices.route_no`,
-  `eee_taxi_notifications.user_id`; a few NOT NULLs looser; `api_usage_events` with older types and index names and no
+  the user** (its four missing indexes came with 0002): a few NOT NULLs looser; `api_usage_events` with older types and index names and no
   foreign key; and the retired `invoices` and `lrs` tables. **Splitting the suite into parallel parts** makes a few files
   fail with 401 (their fixtures register the first user, which needs a fresh database); in normal order it is green.
 
+- [x] **Row-level security on, for every public table** (24 Dec 2026, at the user's word, between Q-6 and Q-7). Found while
+  checking Q-6: Supabase serves the public schema over HTTP (PostgREST is running) and grants its `anon` role every
+  table, and 61 of live's 62 had it off, so whoever held the project's public key could read and delete `users`,
+  `eee_taxi_driver_files` and the rest. Turned on table by table on live; as `anon` the 129 users read as 0, as the app
+  they read as before. **There are no policies on purpose**: the app connects as the tables' owner and its Supabase key is
+  the service role, and both pass. `app.migrations.close_tables` closes any open table after every revision, so a new
+  table is never left open. Not known: whether anyone ever used the public key. `0002` adds the four indexes live lacked.
+- [x] **Q-7 Observability** — **every request has a reference** (`every_answer` in `app/main.py`, outermost: `X-Request-ID`
+  and the security headers on every answer, a 429 and a 500 included), on every line it logs. **An error nobody handled**
+  is JSON now, "... tell the admin this reference: ab12cd34ef56", and is **in `api_usage_events` with `request_id` and
+  `error`** (0003), so the health alarm counts it. `error` is the type and our own line
+  (`KeyError in app/services/x.py:412 fill`), **never the message, which can quote what was being saved**. **Admin,
+  Health has "Failed requests, last 24 hours"**: Vercel's log is a live tail, so that card is where a reference is looked
+  up. **On Vercel a log line is one JSON object** (`json_line`). **Two leaks closed on the way:** loguru's default printed
+  every variable's value in a traceback (`diagnose=False` now) and SQLAlchemy quoted the row in its errors
+  (`hide_parameters=True`). **Startup refuses the live database with the shipped `AUTH_JWT_SECRET`.** **The salary amounts,
+  the lock, health and sync figures are settings** (`app/config.py`, `salary_*` and the block above it), each with the
+  figure it had: a new overtime rate is `SALARY_OT_RATE` on Vercel and a redeploy, and reaches every month not yet
+  submitted. **The upload caps were left for Q-8**, where the user decides whether they become one. Tests:
+  `tests/test_observability.py`. **In a test, make the tables with `init_db()`, never `create_all`** on the shared engine:
+  the next revision then finds its column already there.
+
 **Left, in order**
 
-- [ ] **Q-7 Observability** — a request id in every log line, JSON logs on Vercel, a JSON 500 that carries the
-  security headers and is counted in `api_usage_events`; the salary constants, upload caps and thresholds into config.
 - [ ] **Q-8 Uploads and the master cache** — one upload dependency and one size cap for the 16 routers; the master
   parsed once a request (the driver home reads it three times); the job-card N+1 batched.
 - [ ] **Q-9 Rate-card registry** — one base for the six rate modules, one fare dispatcher (Capgemini's leaves the

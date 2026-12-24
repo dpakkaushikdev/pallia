@@ -56,6 +56,8 @@ function hlRender() {
         <td class="num">${pgNum(a.requests)}</td><td class="num">${a.errors || "0"}</td><td>${pgEsc(a.top_path)} <span class="meta">×${a.top_path_count}</span></td></tr>`), "Nobody in the last 5 minutes."))
     + card(`Slow requests, last hour (over ${hlMs(d.limits.slow_ms)})`, table(["When", "Request", "Status", "Took"],
       d.slow.map(s => `<tr><td>${hlWhen(s.at)}</td><td>${pgEsc(s.method)} ${pgEsc(s.path)}</td><td>${s.status}</td><td class="num">${hlMs(s.duration_ms)}</td></tr>`), "None."))
+    + card("Failed requests, last 24 hours", table(["When", "Request", "Status", "Reference", "Where it broke"],
+      d.failed.map(f => `<tr><td>${hlWhen(f.at)}</td><td>${pgEsc(f.method)} ${pgEsc(f.path)}</td><td>${f.status}</td><td><code>${pgEsc(f.request_id || "–")}</code></td><td>${pgEsc(f.error || "–")}</td></tr>`), "None."))
     + card("Database sessions idle in a transaction", stuck.available
       ? table(["PID", "Idle for", "Transaction age", "Last query"], stuck.sessions.map(s => `<tr><td>${s.pid}</td><td class="num">${s.idle_s} s</td><td class="num">${s.xact_s} s</td><td class="cut" title="${pgEsc(s.query)}">${pgEsc(s.query)}</td></tr>`), `None over ${d.limits.stuck_seconds} s. ${stuck.pooled_now} pooled sessions in all.`)
       : `<p class="meta">Not available: ${pgEsc(stuck.reason)}</p>`)

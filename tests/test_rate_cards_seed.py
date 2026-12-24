@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from fastapi.testclient import TestClient
 
-from app.database import Base, SessionLocal, engine
+from app.database import SessionLocal, init_db
 from app.main import app
 from app.models import EeeTaxiRateCard
 from app.services.capgemini_rates import CAPGEMINI_RATE_ID, get_capgemini_rates
@@ -22,7 +22,7 @@ ALL = (1, EY_RATE_ID, MONGODB_RATE_ID, CAPGEMINI_RATE_ID, DALMIA_RATE_ID, DECATH
 
 
 def _wipe():
-    Base.metadata.create_all(bind=engine)
+    init_db()
     with SessionLocal() as db:
         db.query(EeeTaxiRateCard).delete()
         db.commit()

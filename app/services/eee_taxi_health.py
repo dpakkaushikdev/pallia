@@ -16,22 +16,29 @@ from loguru import logger
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import engine
 from app.models import ApiUsageEvent, EeeTaxiNotification, User, UserRole
 from app.services import eee_taxi_jobs as jobs
 from app.services.eee_taxi_notifications import KINDS, notify_user, response
 from app.utils.clock import utcnow
 
-STUCK_SECONDS = 60          # a session idle in a transaction this long is one a frozen or starved request left behind
-FLOOD_PER_5_MIN = 300       # one account past this in five minutes is a loop or a script, not a person
-SLOW_MS = 5000              # a request slower than this is worth a line on the page
-ERRORS_PER_5_MIN = 10       # server errors in five minutes worth a warning
-KEEP_LOG_DAYS = 90          # the request log is pruned behind this
+STUCK_SECONDS = settings.health_stuck_seconds          # a session idle in a transaction this long is one a frozen or starved request left behind
+FLOOD_PER_5_MIN = settings.health_flood_per_5_min       # one account past this in five minutes is a loop or a script, not a person
+SLOW_MS = settings.health_slow_ms              # a request slower than this is worth a line on the page
+ERRORS_PER_5_MIN = settings.health_errors_per_5_min       # server errors in five minutes worth a warning
+KEEP_LOG_DAYS = settings.health_keep_log_days          # the request log is pruned behind this
 REMIND_MINUTES = 30         # the same warning is not repeated to the admins sooner than this
 HEALTH_KIND = "health"
 MINUTES_ON_PAGE = 60
 BY_ACCOUNT_MINUTES = 5
+FAILED_HOURS = 24
 TOP = 12
+
+
+def _utc(at: datetime) -> str:
+    """Live's column carries a time zone and a new database's does not: the page gets one shape, in UTC."""
+    return at.replace(tzinfo=None).isoformat(timespec="seconds") + "Z"
 
 
 def _minute(at: datetime) -> str:
@@ -84,8 +91,18 @@ def slow_requests(db: Session, minutes: int = MINUTES_ON_PAGE, now: datetime | N
     since = now - timedelta(minutes=minutes)
     rows = (db.query(ApiUsageEvent).filter(ApiUsageEvent.created_at >= since, ApiUsageEvent.duration_ms >= SLOW_MS)
             .order_by(ApiUsageEvent.duration_ms.desc()).limit(most).all())
-    return [{"at": row.created_at.isoformat(timespec="seconds") + "Z", "path": row.path, "method": row.method,
+    return [{"at": _utc(row.created_at), "path": row.path, "method": row.method,
              "status": row.status_code, "duration_ms": row.duration_ms} for row in rows]
+
+
+def failed_requests(db: Session, hours: int = FAILED_HOURS, now: datetime | None = None, most: int = TOP) -> list[dict]:
+    """The latest server errors with the reference the user was shown and where the code broke. Vercel's own log is a
+    live tail that forgets, so this is the only place a reference can be looked up afterwards."""
+    now = now or utcnow()
+    rows = (db.query(ApiUsageEvent).filter(ApiUsageEvent.created_at >= now - timedelta(hours=hours), ApiUsageEvent.status_code >= 500)
+            .order_by(ApiUsageEvent.created_at.desc()).limit(most).all())
+    return [{"at": _utc(row.created_at), "path": row.path, "method": row.method, "status": row.status_code,
+             "request_id": row.request_id or "", "error": row.error or ""} for row in rows]
 
 
 def stuck_sessions(db: Session) -> dict:
@@ -150,6 +167,7 @@ def snapshot(db: Session, now: datetime | None = None) -> dict:
         "by_minute": by_minute,
         "by_account": requests_by_account(db, now=now),
         "slow": slow_requests(db, now=now),
+        "failed": failed_requests(db, now=now),
         "stuck": stuck_sessions(db),
         "pool": pool_status(),
         "jobs": jobs.last_runs(db),

@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import settings
-from app.database import Base, SessionLocal, engine
+from app.database import SessionLocal, init_db
 from app.main import app
 from app.models import EeeTaxiVehicleDay, EeeTaxiVehicleMaster, EeeTaxiVehicleState
 from app.services import eee_taxi_fleet as fleet
@@ -25,7 +25,7 @@ def secret(monkeypatch):
 @pytest.fixture()
 def fleet_db(monkeypatch):
     """Two cabs in the master, a configured tracker, a clean store."""
-    Base.metadata.create_all(bind=engine)
+    init_db()
     monkeypatch.setattr(intellicar.settings, "intellicar_username", "fleet")
     monkeypatch.setattr(intellicar.settings, "intellicar_password", "secret")
     with SessionLocal() as db:
@@ -151,7 +151,7 @@ def test_the_three_jobs_run_their_syncs(secret, monkeypatch):
 
 def test_one_run_of_a_job_at_a_time_and_a_lapsed_lease_is_taken_over():
     from app.services import eee_taxi_jobs as jobs
-    Base.metadata.create_all(bind=engine)
+    init_db()
     with SessionLocal() as db:
         db.query(jobs.Run).delete()
         db.commit()

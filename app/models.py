@@ -95,6 +95,10 @@ class ApiUsageEvent(Base):
     method: Mapped[str] = mapped_column(String(10), nullable=False)
     status_code: Mapped[int] = mapped_column(Integer, nullable=False)
     duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)   # how long the request took (24 Dec 2026)
+    # The reference a failed request shows the user, and where the code broke: never the error's own words, which can
+    # quote what was being saved (Q-7, 24 Dec 2026).
+    request_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    error: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
     user: Mapped[User | None] = relationship(back_populates="api_events")

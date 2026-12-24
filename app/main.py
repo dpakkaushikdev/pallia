@@ -1,18 +1,18 @@
 """FastAPI application entrypoint.
 
 Wires:
-  * /api/billing/* endpoints (invoices, LRs, generate, download)
+  * the routers in app/api, EEE-Taxi's behind the rights check
+  * what every request passes through, outermost first: every_answer (its reference and the headers), throttle,
+    capture_api_usage (the request log, and the answer when the code breaks)
   * /  (static UI)
-
-The async worker is currently dormant because the only slow step
-(portal submission) is parked behind the disabled "Submit to TMS Portal"
-button. We'll re-enable it when we wire that path.
 """
 from __future__ import annotations
 
 import mimetypes
 import re
 import time
+import traceback
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -69,13 +69,14 @@ from app.services.supabase import record_api_event
 from app.utils.logging_config import setup_logging
 
 
-THREADS = 80   # anyio's thread pool for sync endpoints and the usage log (its default is 40)
+THREADS = settings.worker_threads   # anyio's thread pool for sync endpoints and the usage log (its default is 40)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     setup_logging()
     logger.info("Starting Automation Bot v{}", __version__)
+    settings.refuse_unsafe()
     settings.ensure_dirs()
     init_db()
     # Every plain `def` endpoint and the usage log run on anyio's thread pool, 40 threads by default. On 24 Dec
@@ -92,16 +93,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-
-@app.middleware("http")
-async def security_headers(request, call_next):
-    """The headers every answer carries (18 Dec 2026): no sniffing of a file's type, the pages framed only by the
-    site itself (its own PDF viewer), and no full address leaking to other sites. Vercel adds HSTS by itself."""
-    response = await call_next(request)
-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
-    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    return response
 
 # Every EEE-Taxi request is checked against the user's rights by page (app/services/eee_rights.py).
 _EEE_RIGHTS = [Depends(check_eee_right)]
@@ -168,32 +159,51 @@ def _caller(auth_header: str) -> str | None:
         return None
 
 
-def _record_usage(auth_header: str, path: str, method: str, status_code: int, duration_ms: int) -> None:
+def _record_usage(auth_header: str, path: str, method: str, status_code: int, duration_ms: int,
+                  request_id: str = "", error: str = "") -> None:
     email = _caller(auth_header)
     try:
         with SessionLocal() as db:  # type: ignore[call-arg]
             user_id = None
             if email:
                 user_id = db.query(User.id).filter(User.email == email, User.is_active.is_(True)).scalar()
-            db.add(ApiUsageEvent(user_id=user_id, path=path, method=method, status_code=status_code, duration_ms=duration_ms))
+            db.add(ApiUsageEvent(user_id=user_id, path=path, method=method, status_code=status_code, duration_ms=duration_ms,
+                                 request_id=request_id or None, error=error or None))
             db.commit()
         record_api_event({"user_id": user_id, "path": path, "method": method, "status_code": status_code})
     except Exception:
         logger.exception("Failed to record API usage event")
 
 
+def _where_it_broke(exc: BaseException) -> str:
+    """"KeyError in app/services/eee_taxi_mis.py:412 fill": the last line of our own code on the way down. The error's
+    message is left out, as it can quote what was being saved."""
+    ours = [frame for frame in traceback.extract_tb(exc.__traceback__) if f"{Path(__file__).parent}" in str(Path(frame.filename))]
+    at = f" in app/{Path(ours[-1].filename).relative_to(Path(__file__).parent).as_posix()}:{ours[-1].lineno} {ours[-1].name}" if ours else ""
+    return f"{type(exc).__name__}{at}"[:200]
+
+
 @app.middleware("http")
 async def capture_api_usage(request: Request, call_next):
+    """The request log, and the answer when the code breaks (Q-7, 24 Dec 2026). An error nobody handled used to pass
+    straight through here: plain text to the browser, no security headers, and no row, so the health job's count of
+    server errors could not see the one kind that matters."""
     started = time.monotonic()
-    response = await call_next(request)
-    path = request.url.path
+    path, request_id, error = request.url.path, request.state.request_id, ""
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        logger.exception("Unhandled error on {} {}", request.method, path)
+        error = _where_it_broke(exc)
+        response = JSONResponse({"detail": f"Something went wrong on the server. If it happens again, tell the admin this reference: {request_id}.",
+                                 "request_id": request_id}, status_code=500)
     if request.method != "OPTIONS" and not path.startswith(_UNTRACKED_PATHS):
         await run_in_threadpool(_record_usage, request.headers.get("Authorization", ""), path, request.method,
-                                response.status_code, int((time.monotonic() - started) * 1000))
+                                response.status_code, int((time.monotonic() - started) * 1000), request_id, error)
     return response
 
 
-# The limit on one caller (app/services/rate_limit.py, 24 Dec 2026). Outermost on purpose: a refused request
+# The limit on one caller (app/services/rate_limit.py, 24 Dec 2026). Outside the request log on purpose: a refused request
 # must cost no thread, no database connection and no log row. Static files, the page and the manifest are not
 # API calls and are not counted. A signed-in caller is counted by account; a signed-out one by address, with
 # five times the room, because a hub's WiFi puts a hundred drivers' phones behind one address and at 08:00 many
@@ -221,6 +231,21 @@ async def throttle(request: Request, call_next):
                                        f"Wait {wait} seconds. If the page keeps asking by itself, reload it and tell the admin."},
                             status_code=429, headers={"Retry-After": str(wait)})
     return await call_next(request)
+
+
+@app.middleware("http")
+async def every_answer(request: Request, call_next):
+    """Outermost, so every answer has it, a 429 and a 500 included: the request's own reference, on every line the
+    request logs and in X-Request-ID, and the security headers (18 Dec 2026: no sniffing of a file's type, the pages
+    framed only by the site itself, no full address leaking to other sites; Vercel adds HSTS by itself)."""
+    request.state.request_id = uuid.uuid4().hex[:12]
+    with logger.contextualize(request_id=request.state.request_id):
+        response = await call_next(request)
+    response.headers["X-Request-ID"] = request.state.request_id
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    return response
 
 
 @app.exception_handler(PoolTimeoutError)

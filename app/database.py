@@ -40,6 +40,7 @@ _pool = {} if _db_url.startswith("sqlite") else {"pool_size": 2, "max_overflow":
 engine = create_engine(
     _db_url,
     echo=False,
+    hide_parameters=True,   # an error's text goes to the log: without this it quotes the row, Aadhaar and password included
     future=True,
     connect_args=_connect_args,
     # Pooled Supabase connections can be dropped while idle; test before use.

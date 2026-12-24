@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.models import EeeTaxiDebitCreditType, EeeTaxiDriverEntry
 from app.services.eee_taxi_files import thumb_version
 from app.services.eee_taxi_drivers import DriverRow
@@ -34,7 +35,7 @@ IST = timedelta(hours=5, minutes=30)
 # Salaries up to October 2026 were paid before the web app: entries dated before this month read Debited or
 # Credited and are closed (the user, 7 Dec 2026).
 FIRST_OPEN_MONTH = "2026-11"
-SMALL_PENALTY = 200   # a debit line of this amount does not cost the quality incentive (the user, 7 Dec 2026)
+SMALL_PENALTY = settings.salary_small_penalty   # a debit line of this amount does not cost the quality incentive (the user, 7 Dec 2026)
 # Maintenance debits (accidents, maintenance) are entered in Maintenance -> Maintenance Debit and taken from the
 # salary of their debit month, as challans are (the user, 7 Dec 2026). The master lines that start as such:
 MAINTENANCE = "maintenance"

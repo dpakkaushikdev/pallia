@@ -27,9 +27,9 @@ ALLOWED_KEYS = set(INPUTS) | {"id", "date", "company", "trip_type_inferred", "di
 @pytest.fixture(scope="module", autouse=True)
 def frozen_rate_cards():
     """The six rate cards as they were on the day of the freeze, put back afterwards so no other module reads them."""
-    from app.database import Base, SessionLocal, engine
+    from app.database import SessionLocal, init_db
     from app.models import EeeTaxiRateCard
-    Base.metadata.create_all(bind=engine)   # this module opens no TestClient, so the tables may not exist yet
+    init_db()   # this module opens no TestClient, so the tables may not exist yet
     before: dict[int, dict | None] = {}
     with SessionLocal() as db:
         for rate_id, entry in GOLDEN["rate_cards"].items():

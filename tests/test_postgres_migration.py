@@ -131,11 +131,12 @@ def test_the_revisions_build_on_postgres_what_the_models_say(pg_url):
 
 def test_a_database_like_live_is_adopted_and_keeps_its_columns_and_rows(pg_url):
     """Live on 24 Dec 2026: every table and column there, a few indexes missing, no version number."""
-    from app import migrations, models  # noqa: F401
-    from app.database import Base
+    from alembic import command
+    from app import migrations
     engine = _database(pg_url, "live")
-    Base.metadata.create_all(engine)
     with engine.begin() as c:
+        command.upgrade(migrations.config(c), "0001")
+        c.execute(text("DROP TABLE alembic_version"))
         c.execute(text("DROP INDEX ix_eee_taxi_challans_debit_month"))
         c.execute(text("INSERT INTO eee_taxi_mis_clients (name, created_by, created_at) VALUES ('PWC', 'a', now())"))
 
@@ -147,7 +148,7 @@ def test_a_database_like_live_is_adopted_and_keeps_its_columns_and_rows(pg_url):
     before = shape()
     assert migrations.upgrade(engine) == migrations.revisions()
     columns, indexes = shape()
-    assert columns == before[0]
+    assert set(before[0]) <= set(columns)     # later revisions add; none of live's columns moved
     assert set(indexes) - set(before[1]) == {"ix_eee_taxi_challans_debit_month"} and set(before[1]) <= set(indexes)   # 0002 puts it back
     with engine.connect() as c:
         assert migrations.current(c) == migrations.revisions()[-1]

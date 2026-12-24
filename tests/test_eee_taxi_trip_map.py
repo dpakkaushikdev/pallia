@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from app.database import Base, SessionLocal, engine
+from app.database import SessionLocal, init_db
 from app.models import EeeTaxiDocumentEntry, EeeTaxiMisTrip
 from app.services import eee_taxi_trip_docs as docs
 from app.services import eee_taxi_trip_map as trip_map
@@ -23,7 +23,7 @@ def _trip(**over):
 @pytest.fixture()
 def papers():
     """A clean document store around each test: these entries are keyed by route and outlive a trip."""
-    Base.metadata.create_all(bind=engine)
+    init_db()
 
     def wipe():
         with SessionLocal() as db:

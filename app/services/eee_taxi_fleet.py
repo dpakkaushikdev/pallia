@@ -36,7 +36,7 @@ from app.utils.clock import utcnow
 
 STATE_EVERY = timedelta(minutes=2)        # a cab's position is asked of Intellicar at most this often
 CAN_EVERY = timedelta(minutes=10)         # its battery figures, which change slowly
-SYNC_EVERY = timedelta(hours=2)           # a cab's running today, one of its 24 history calls (12 a day)
+SYNC_EVERY = timedelta(hours=settings.fleet_day_sync_hours)           # a cab's running today, one of its 24 history calls (12 a day)
 PLACES_A_RUN = 8                          # positions put into words a run: Nominatim asks for a request a second, no more
 PLACE_GAP_SECONDS = 1.1
 TRAIL_KEEP = timedelta(days=7)

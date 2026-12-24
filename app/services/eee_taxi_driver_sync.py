@@ -19,14 +19,15 @@ from datetime import datetime, timedelta
 from loguru import logger
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.models import EeeTaxiDriverMaster
 from app.services.eee_taxi_drivers import DriverRow, DriverRows, get_driver_rows
 from app.services.eee_taxi_mis import id_key, name_key, normalize_phone
 from app.services.truein import TrueinError, fetch_punches, fetch_staff, is_configured
 from app.utils.clock import utcnow
 
-SYNC_EVERY = timedelta(minutes=30)
-ATTENDANCE_EVERY = timedelta(minutes=10)   # Truein allows one punches call every 40 seconds, shared with AppSheet
+SYNC_EVERY = timedelta(minutes=settings.truein_sync_minutes)
+ATTENDANCE_EVERY = timedelta(minutes=settings.truein_attendance_minutes)   # Truein allows one punches call every 40 seconds, shared with AppSheet
 IST_OFFSET = timedelta(minutes=330)
 EDITOR = "Truein sync"
 LICENCE_ID_TYPES = ("driving license", "driving licence")

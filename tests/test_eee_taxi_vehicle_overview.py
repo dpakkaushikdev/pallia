@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app.database import Base, SessionLocal, engine
+from app.database import SessionLocal, init_db
 from app.main import app
 from app.models import (EeeTaxiBranch, EeeTaxiBranchSpot, EeeTaxiChallan, EeeTaxiGateEntry, EeeTaxiJobCard, EeeTaxiMisTrip,
                         EeeTaxiVehicleDay, EeeTaxiVehicleMaster, EeeTaxiVehicleState, User, UserRole)
@@ -25,7 +25,7 @@ ALL = {"masters.vehicles": "s", "mis.trips": "s", "maint.challan": "s", "maint.j
 def seeded():
     """Three cabs: ONE ran and earned, with a challan and standing at the hub; TWO is OUT by the gate for 30
     hours and on an open job card; THREE did nothing at all."""
-    Base.metadata.create_all(bind=engine)     # the service tests run before any TestClient has made the tables
+    init_db()     # the service tests run before any TestClient has made the tables
     today = ist_today()
     with SessionLocal() as db:
         for model in (EeeTaxiVehicleDay, EeeTaxiMisTrip, EeeTaxiChallan, EeeTaxiJobCard, EeeTaxiGateEntry,

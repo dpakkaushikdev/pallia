@@ -21,7 +21,6 @@ pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 480
 
 
 def get_password_hash(password: str) -> str:
@@ -59,8 +58,8 @@ def get_user_by_email(db: Session, email: str) -> User | None:
     return db.query(User).filter(User.email == email).one_or_none()
 
 
-LOCK_AFTER = 8          # wrong passwords in a row that lock an account
-LOCK_MINUTES = 15
+LOCK_AFTER = settings.login_lock_after          # wrong passwords in a row that lock an account
+LOCK_MINUTES = settings.login_lock_minutes
 
 
 class AccountLocked(Exception):

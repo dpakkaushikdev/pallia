@@ -53,27 +53,29 @@ from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 
+from app.config import settings
 from app.services.eee_taxi_drivers import PART_TIME_SHARE_DEFAULT, DriverRow
 from app.services.eee_taxi_mis import id_key
 from app.utils.clock import utcnow
 
-BASE_SALARY = 20000
-NIPS_BASE_SALARY = 21000
-WEEKLY_OFFS = {15: 8, 12: 4, 11: 4}
+# The amounts are settings (app/config.py, salary_*), so a new rate is a variable on Vercel and not a code change.
+BASE_SALARY = settings.salary_base
+NIPS_BASE_SALARY = settings.salary_base_nips
+WEEKLY_OFFS = settings.salary_weekly_offs
 DEFAULT_SHIFT_HOURS = 12
-OT_RATE = 60   # rupees for an hour of overtime, the same for everyone
-ATTENDANCE_INCENTIVE = 3000
-TATA_PLAY_ATTENDANCE_INCENTIVE = 1000
+OT_RATE = settings.salary_ot_rate   # rupees for an hour of overtime, the same for everyone
+ATTENDANCE_INCENTIVE = settings.salary_attendance_incentive
+TATA_PLAY_ATTENDANCE_INCENTIVE = settings.salary_attendance_incentive_tata_play
 TATA_PLAY, NIPS, STAFF, DRIVER = "Tata Play", "NIPS", "Staff", "Driver"
 PART_TIME = "Part Time"
 PART_TIME_SHARE = PART_TIME_SHARE_DEFAULT   # per cent of the Trip Fare in the MIS, when the driver master has none
-TATA_PLAY_SHARE = 35   # per cent of a Tata Play driver's Trip Fare in the MIS, on top of the salary
-QUALITY_INCENTIVE, TATA_PLAY_QUALITY_INCENTIVE = 2000, 1000
-PARKING_CHALLAN_LET_OFF = 500   # a parking challan of up to this much does not cost the quality incentive
-SENIOR_INCENTIVE, TATA_PLAY_SENIOR_INCENTIVE = 2000, 1000
-TATA_PLAY_SENIOR_DAYS = 20      # days present in the month a Tata Play driver needs for the senior incentive
-SENIOR_TRIP_FARE = 65000        # the month's Trip Fare a driver (not Tata Play) needs for the senior incentive
-TOP_REVENUE_INCENTIVES = (3000, 2000, 1000)   # the month's 1st, 2nd and 3rd driver by revenue ...
+TATA_PLAY_SHARE = settings.salary_tata_play_share   # per cent of a Tata Play driver's Trip Fare in the MIS, on top of the salary
+QUALITY_INCENTIVE, TATA_PLAY_QUALITY_INCENTIVE = settings.salary_quality_incentive, settings.salary_quality_incentive_tata_play
+PARKING_CHALLAN_LET_OFF = settings.salary_parking_challan_let_off   # a parking challan of up to this much does not cost the quality incentive
+SENIOR_INCENTIVE, TATA_PLAY_SENIOR_INCENTIVE = settings.salary_senior_incentive, settings.salary_senior_incentive_tata_play
+TATA_PLAY_SENIOR_DAYS = settings.salary_senior_days_tata_play      # days present in the month a Tata Play driver needs for the senior incentive
+SENIOR_TRIP_FARE = settings.salary_senior_trip_fare        # the month's Trip Fare a driver (not Tata Play) needs for the senior incentive
+TOP_REVENUE_INCENTIVES = settings.salary_top_revenue_incentives   # the month's 1st, 2nd and 3rd driver by revenue ...
 TOP_REVENUE_DEPARTMENTS = {"ETS", "ADHOC"}    # ... among those of these departments in Truein
 NO_SALARY = {
     "Staff": "Staff: not on the drivers' salary sheet",
