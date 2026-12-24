@@ -19,18 +19,17 @@ GROUP_PREFIX = "g:"   # the user's type (EeeTaxiUserGroup id)
 
 # (key, group, page) in the order of the Users page.
 PAGES = (
-    ("mis.trips", "MIS", "Trips"),
-    ("mis.revenue", "MIS", "Driver Revenue"),
-    ("billing.invoices", "Billing", "Invoices"),
-    ("billing.history", "Billing", "Invoice History"),
-    ("billing.tally", "Billing", "Tally Export"),
-    ("billing.documents", "Billing", "Documents"),
+    ("mis.trips", "Operations", "Trip MIS"),   # first of Operations since 24 Dec 2026; its key is the old one
     ("ops.debit_credit", "Operations", "Driver Debit Credit"),
     ("ops.uniform_kit", "Operations", "Uniform & Kit"),
     ("ops.cash_collection", "Operations", "Cash Collection"),
     ("ops.cash_pending", "Operations", "Cash Pending"),
     ("ops.in_out", "Operations", "IN/OUT"),   # the hub gate: a cab out with a driver, and back in (18 Dec 2026)
     ("ops.fleet", "Operations", "Fleet"),     # where every cab is, from the Intellicar trackers (16 Dec 2026)
+    ("billing.invoices", "Billing", "Invoices"),
+    ("billing.history", "Billing", "Invoice History"),
+    ("billing.tally", "Billing", "Tally Export"),
+    ("billing.documents", "Billing", "Documents"),
     ("maint.master", "Maintenance", "Master"),
     ("maint.challan", "Maintenance", "Challan"),
     ("maint.debit", "Maintenance", "Maintenance Debit"),
@@ -49,6 +48,10 @@ PAGES = (
     ("accounts.expenses", "Accounts", "Branch expenses"),   # a branch's cash expenses, cleared by the accounts side (18 Dec 2026)
 )
 PAGE_KEYS = tuple(key for key, _, _ in PAGES)
+# A page that no longer has a tick. Reports (the Business dashboard, Driver Revenue, the Day report) are open to every
+# EEE-Taxi office account since 24 Dec 2026 (the user: "Dashboard and Reports should be for all"). Rights saved before
+# that day still name it, and so does a Users page left open: it is dropped, not refused.
+RETIRED = frozenset({"mis.revenue"})
 PAGE_NAMES = {key: f"{group}, {page}" for key, group, page in PAGES}
 HR_PAGES = ("hr.salary", "hr.attendance", "hr.hiring")
 # Removing was admin only on these before rights by page: a user on the old ticks still cannot.
@@ -95,7 +98,7 @@ def own_ticks(permissions: Iterable | None) -> dict[str, str]:
 def clean_rights(rights: dict[str, str] | None) -> dict[str, str]:
     """Every page with its actions cleaned; an unknown page is an error."""
     rights = rights or {}
-    unknown = set(rights) - set(PAGE_KEYS)
+    unknown = set(rights) - set(PAGE_KEYS) - RETIRED
     if unknown:
         raise ValueError(f"Unknown page: {', '.join(sorted(unknown))}.")
     return {key: clean(rights.get(key, "")) for key in PAGE_KEYS}
@@ -263,8 +266,10 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     # Intellicar says), so See is enough for all of it.
     ("*", r"/fleet(/.*)?", ("ops.fleet",), SEE),
     # MIS
-    ("GET", r"/revenue/.+", ("mis.revenue",), SEE),
-    ("GET", r"/mis/day(/export)?", ("mis.trips",), SEE),   # the Day report, a view of the MIS (18 Dec 2026)
+    # Reports: every office account reads them (24 Dec 2026). A driver's own login is refused before this list is read.
+    ("*", r"/reports/business(/export)?", OPEN, None),   # the export is a POST of the tables on screen: it writes nothing
+    ("GET", r"/revenue/.+", OPEN, None),
+    ("GET", r"/mis/day(/export)?", OPEN, None),
     ("POST", r"/mis/quote", ("mis.trips",), SEE),
     # An open trip is a booking still to be run: whoever may change it may delete it (the user, 18 Dec 2026).
     # The endpoint asks for Delete on top when any of the trips chosen is closed.

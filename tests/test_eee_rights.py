@@ -120,7 +120,7 @@ def test_director_sees_but_cannot_change(client, admin):
     assert me["rights"]["hr.salary"] == "s" and me["rights"]["mis.trips"] == "s"
     assert client.get("/api/eee-taxi/challans", headers=viewer).status_code == 200
     refused = client.post("/api/eee-taxi/mis/delete", headers=viewer, json={"ids": ["x"]})
-    assert refused.status_code == 403 and "change MIS, Trips" in refused.json()["detail"]
+    assert refused.status_code == 403 and "change Operations, Trip MIS" in refused.json()["detail"]
     assert client.put("/api/eee-taxi/drivers", headers=viewer, json={}).status_code == 403
 
 

@@ -731,12 +731,6 @@ body.m-on .vm-stack {grid-template-columns:1fr;} body.m-on .vm-stack small {grid
 .mis-card.total {background:#0f172a;border-color:#0f172a;color:#fff;}
 .mis-card.total::before {display:none;}
 .mis-card.total span {color:#fff;} .mis-card.total small {color:rgba(255,255,255,.8);}
-/* The MIS dashboard: a top row that adds up (Corp + Tata Play + Uber + Rapido = Total), then four
-   about corporate trips. Each row is a flex row that shares its width between whatever it holds, so
-   a contract card coming or going never leaves a gap and nothing counts columns. */
-.mis-cards.mis-nine {display:flex;flex-direction:column;gap:12px;}
-.mis-nine .mis-row {display:flex;gap:12px;flex-wrap:wrap;}
-.mis-nine .mis-row > .mis-card {flex:1 1 170px;min-width:0;}
 /* Which trips, and what they come to: one line under the asking row (24 Dec 2026, Q-10; tiles 60px tall until then). */
 .mis-tabrow {display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap;margin:0 0 10px;border-bottom:1px solid var(--border);}
 .mis-tabs {display:flex;gap:2px;}
@@ -1472,11 +1466,6 @@ body.m-on .mis-doc-acts {flex:1 0 100%;flex-wrap:wrap;}
 .mis-form .modal-actions {justify-content:flex-end;flex-wrap:wrap;}
 .mis-form .modal-actions .btn {flex:0 0 auto;}
 @media(max-width:1700px) {.mis-cards {grid-template-columns:repeat(3,minmax(0,1fr));} .mis-card b {font-size:30px;}}
-/* The dashboard's two rows wrap by themselves (flex-basis), so nothing here counts columns or moves a
-   card. The rules that did both were written for the grid this replaced, and below 1500px they put
-   Total revenue second however the page emitted the cards (22 Dec 2026). */
-@media(max-width:760px) {.mis-nine .mis-row > .mis-card {flex-basis:140px;}}
-@media(max-width:480px) {.mis-nine .mis-row > .mis-card {flex-basis:100%;}}
 @media(max-width:760px) {.mis-cards {grid-template-columns:repeat(2,minmax(0,1fr));} .mis-card b {font-size:22px;} .mis-grid {grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(max-width:480px) {.mis-cards {grid-template-columns:1fr;}}
 @media(prefers-reduced-motion:reduce) {.mis-card b, .mis-tab, .mis-chip {transition:none;}}

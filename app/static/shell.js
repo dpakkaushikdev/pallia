@@ -43,6 +43,7 @@ const SHELL_ICON = {
   lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>',
   users: '<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>',
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  bars: '<path d="M3 21h18"/><path d="M6.5 17v-4M12 17V4.5M17.5 17V9" stroke-width="3"/>',   // Reports -> Business dashboard (24 Dec 2026)
   pulse: '<path d="M2 12h4l3-8 4 16 3-8h6"/>',   // Admin -> Health: the app's own heartbeat (24 Dec 2026)
   bell: '<path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/>',
   key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/>',
@@ -131,6 +132,11 @@ const _shell = { home: false, mod: "", sum: null, asking: null, period: "month",
 // pages share, active (is it this page that the pane shows).
 const shellPallia = id => ({ can: () => canAccess(TAB_DEFS.find(tab => tab.id === id)), open: () => switchTab(id), tab: id, address: id });
 const shellEee = (right, tab) => ({ can: () => eeeCan(right), open: () => switchTab(tab), tab, address: tab });
+// Reports are open to every EEE-Taxi office account (the user, 24 Dec 2026: "Dashboard and Reports should be for all"),
+// as the server's rules have them (eee_rights.py); a driver's own login has none of it. everyone: the page is given to
+// all, so it does not count when a user of one page lands on that page (shellLanding).
+const shellReport = tab => ({ can: () => !!currentUser && !isDriverUser() && (isAdmin() || (currentUser.permissions || []).includes("eee_taxi")),
+  open: () => switchTab(tab), tab, address: tab, everyone: true });
 const shellOps = name => ({ can: () => eeeCan(OPS_RIGHT(name)), open: () => { _opsPage = name; switchTab("eee-operations"); },
   tab: "eee-operations", address: `eee-operations/${name}`, active: () => !_maintPage && _opsPage === name });
 // The panes of Maintenance are MAINT_TABS in index.html, which is declared after this script runs.
@@ -163,10 +169,14 @@ const SHELL_GROUPS = [
     { id: "me.issues", label: "Report a problem", icon: "flag", ...shellMe("issues") },
   ] },
   { id: "ops", label: "Ops", title: "Operations", icon: "wheel", tone: "#d97706", soft: "#fffbeb",
-    blurb: "Cash, kit, the gate and the fleet",
+    blurb: "Trips, cash, kit, the gate and the fleet",
     stat: sum => [{ v: shellNum(sum.out_now), label: "Cabs out now" },
                   { v: shellMoney(sum.cash_pending), label: "Cash pending" }], pages: [
-    // kpi(sum): the one figure this page's square carries, from the module's own block of the summary.
+    // kpi(sum, all): the one figure this page's square carries, from the module's own block of the summary (all: the
+    // whole of it). null when this user has no figure to see: the square is drawn plain.
+    { id: "mis.trips", label: "Trip MIS", icon: "trips", ...shellEee("mis.trips", "eee-mis"),
+      kpi: (sum, all) => (all.mis ? { v: shellNum(all.mis.trips_today), label: "Duties today",
+                     badge: all.mis.open_before_today ? { text: `${shellNum(all.mis.open_before_today)} to close`, tone: "amber" } : null } : null) },
     { id: "ops.debit_credit", label: "Driver Debit Credit", icon: "debit", ...shellOps("debit-credit"),
       kpi: sum => ({ v: shellMoney(sum.debits_month), label: "Debits this month", tone: sum.debits_month ? "dn" : "",
                      badge: sum.debits_waiting ? { text: `${shellNum(sum.debits_waiting)} to take`, tone: "amber" } : null }) },
@@ -186,13 +196,14 @@ const SHELL_GROUPS = [
       kpi: sum => ({ v: `${shellNum(sum.km_today)} km`, label: "Run today",
                      badge: sum.on_road ? { text: `${shellNum(sum.on_road)} on road`, tone: "green" } : null }) },
   ] },
-  { id: "mis", label: "MIS", title: "MIS", icon: "dashboard", tone: "#2563eb", soft: "#eff4ff",
-    blurb: "Trips, revenue and the day",
-    stat: sum => [{ v: shellNum(sum.trips), label: "Trips this month" },
-                  { v: shellMoney(sum.fare), label: "Fare this month" }], pages: [
-    { id: "mis.trips", label: "Trips", icon: "trips", ...shellEee("mis.trips", "eee-mis") },
-    { id: "mis.revenue", label: "Driver Revenue", icon: "chart", ...shellEee("mis.revenue", "eee-revenue") },
-    { id: "mis.day", label: "Day report", icon: "calendar", ...shellEee("mis.trips", "eee-day") },
+  { id: "reports", label: "Reports", title: "Reports", icon: "dashboard", tone: "#2563eb", soft: "#eff4ff",
+    blurb: "The whole business, each driver, and any one day", pages: [
+    { id: "reports.business", label: "Business dashboard", icon: "bars", ...shellReport("eee-business"),
+      kpi: (sum, all) => (all.period && all.period.revenue ? { v: shellMoney(all.period.revenue), label: "From trips this month" } : null) },
+    { id: "mis.revenue", label: "Driver Revenue", icon: "chart", ...shellReport("eee-revenue"),
+      kpi: (sum, all) => (all.period && (all.period.top || []).length ? { v: shellMoney(all.period.top[0].revenue), label: "The top driver this month" } : null) },
+    { id: "mis.day", label: "Day report", icon: "calendar", ...shellReport("eee-day"),
+      kpi: (sum, all) => (all.mis ? { v: shellMoney(all.mis.fare_today), label: "Earned today so far" } : null) },
   ] },
   { id: "ebilling", label: "Billing", title: "Billing", icon: "stack", tone: "#0d9488", soft: "#f0fdfa",
     blurb: "Invoices, Tally and the documents",
@@ -415,8 +426,8 @@ function shellSignedOut() {
 
 // Where the app opens after sign-in with no page in the address: home, or the one page a user has.
 function shellLanding() {
-  const pages = shellGroups().flatMap(group => group.pages);
-  if (pages.length === 1) shellOpen(pages[0].id); else homeOpen();
+  const own = shellGroups().flatMap(group => group.pages).filter(page => !page.everyone);
+  if (own.length === 1) shellOpen(own[0].id); else homeOpen();
 }
 
 // ---- home ----
@@ -648,7 +659,7 @@ function homeRevenue(per) {
   const best = days.length ? days.reduce((high, one) => (one[1] > high[1] ? one : high), days[0]) : null;
   const pace = homePace(per);
   return `<section class="card dash-card dash-rev">
-    <h3>Revenue · ${shellEsc(per.label.toLowerCase())} <a href="#eee-mis" data-page="mis.trips">MIS ›</a></h3>
+    <h3>Revenue · ${shellEsc(per.label.toLowerCase())} <a href="#eee-business" data-page="reports.business">Business dashboard ›</a></h3>
     <div class="dash-rev-top">
       <div><b>${shellEsc(shellMoney(per.revenue))}</b>
         <em class="${early ? "flat" : per.revenue >= per.before ? "up" : "dn"}">${shellEsc(
@@ -924,8 +935,8 @@ function homeModule(group) {
 // figure would have taken, so the drawing is the card. That is what stands in for a picture: nothing is
 // fetched, and the glyph tints with the module.
 function homeSquare(page, sum) {
-  const kpi = page.kpi ? (page.kpi(sum) || {}) : null;
-  const waiting = kpi && !_shell.sum;
+  const waiting = page.kpi && !_shell.sum;
+  const kpi = waiting ? {} : page.kpi ? page.kpi(sum, _shell.sum) : null;
   const badge = kpi && kpi.badge && !waiting
     ? `<span class="mod-badge ${shellEsc(kpi.badge.tone || "grey")}">${shellEsc(kpi.badge.text)}</span>` : "";
   const figure = !kpi ? ""

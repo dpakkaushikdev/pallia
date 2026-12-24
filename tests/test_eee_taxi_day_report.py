@@ -15,6 +15,7 @@ from app.services.eee_taxi_contracts import day_lines
 from app.services.eee_taxi_day_report import client_label, hours_number, shift_of, team_of
 from app.services.eee_taxi_drivers import DriverRow
 from app.services.eee_taxi_mis_query import ist_today
+from tests.conftest import make_user
 
 ENDPOINT = "/api/eee-taxi/mis"
 DAY = ist_today() - timedelta(days=1)
@@ -178,14 +179,18 @@ def test_the_excel_has_the_summary_the_drivers_and_the_trips(client, headers):
     assert book["Trips"].max_row == 6
 
 
-def test_the_day_report_needs_see_on_mis_trips(client):
+def test_the_day_report_is_open_to_the_office_and_closed_to_everyone_else(client):
+    """Reports are for all since 24 Dec 2026: no tick on the MIS is needed to read a day. A Pallia account is not the office."""
     with SessionLocal() as db:
         if db.query(User).filter(User.email == "nomis@test.com").first() is None:
             db.add(User(email="nomis@test.com", hashed_password=get_password_hash("Password123"), role=UserRole.USER, is_active=True,
                         permissions=["eee_taxi", "r:ops.cash_collection=s"]))
             db.commit()
-    token = client.post("/api/auth/login", json={"email": "nomis@test.com", "password": "Password123"}).json()["access_token"]
-    assert client.get(f"{ENDPOINT}/day", headers={"Authorization": f"Bearer {token}"}).status_code == 403
+    make_user("day-pallia@test.com", role="user", permissions=["accounts"])
+    for email, answer in (("nomis@test.com", 200), ("day-pallia@test.com", 403)):
+        token = client.post("/api/auth/login", json={"email": email, "password": "Password123"}).json()["access_token"]
+        assert client.get(f"{ENDPOINT}/day", headers={"Authorization": f"Bearer {token}"}).status_code == answer, email
+    assert client.get(f"{ENDPOINT}/day").status_code in (401, 403)
 
 
 def test_page_is_registered():
@@ -197,7 +202,7 @@ def test_page_is_registered():
     # Since UI-5 (19 Dec 2026) the one list of pages is SHELL_GROUPS; the hidden sidebar and its
     # EEE_TAB_PAGES map of tab -> right are gone, so the page's right is named there.
     shell = (static / "shell.js").read_text(encoding="utf-8")
-    assert '...shellEee("mis.trips", "eee-day")' in shell
+    assert '...shellReport("eee-day")' in shell
 
 
 def test_a_trip_with_no_driver_hours_falls_back_to_pick_up_to_drop(client):

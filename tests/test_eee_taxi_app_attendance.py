@@ -250,11 +250,11 @@ def test_hr_adds_a_punch_the_driver_could_not_make(db):
         me = _login(client, "punch9701@example.com")
         _punch(client, me, "in")
         today = (utcnow() + IST_OFFSET).date()
-        body = {"driver_id": "eeed/vk/9701", "day": today.isoformat(), "kind": "out", "time": "20:05", "reason": "Phone died; guard logged him out"}
+        body = {"driver_id": "eeed/vk/9701", "day": today.isoformat(), "kind": "out", "time": "23:59", "reason": "Phone died; guard logged him out"}
         got = client.post(HR, json=body, headers=admin)
         assert got.status_code == 200, got.text
         added = got.json()["punch"]
-        assert (added["kind"], added["time"], added["source"], added["within"], added["has_selfie"]) == ("out", "20:05", "hr", True, False)
+        assert (added["kind"], added["time"], added["source"], added["within"], added["has_selfie"]) == ("out", "23:59", "hr", True, False)
         assert added["note"].startswith("Added by HR:")
         # It closes the day for the driver like his own Out would.
         assert client.get(f"{ME}/punch/today", headers=me).json()["open"] is False

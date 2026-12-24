@@ -50,7 +50,6 @@ const MIS_DISPATCH_KEYS = MIS_SECTIONS.filter(s => s[0] === "dispatch").flatMap(
 // Kept for "Save & add another": the next booking is usually the same day and client.
 const MIS_KEEP = ["date", "company_name", "dispatcher_name", "drop_location", "drop_zone"];
 const MIS_PAGE_SIZES = [50, 100, 200];
-const MIS_MONTHS = MONTHS_LONG;   // util.js
 // Nothing is read from the server while the dates, clients, column filters or search are still being chosen (the user,
 // 17 and 23 Dec 2026): a change lights Get data, and one press sends everything chosen together. What the table
 // shows is `_mis.asked`, a snapshot taken at that press; the boxes and the ticks are what is chosen.
@@ -58,7 +57,7 @@ const MIS_CALENDAR_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill=
 
 // trips is one page of the chosen tab; sum is the counts and totals of the dates on screen.
 let _mis = { trips: [], total: 0, sum: {}, groups: [], lookups: null, selected: new Set(), started: false, from: "", to: "",
-  view: "all", layout: "desk", summary: false, groupBy: "company_name", page: 1, pageSize: MIS_PAGE_SIZES[0], dashYear: "", dashMonth: "",
+  view: "all", layout: "desk", summary: false, groupBy: "company_name", page: 1, pageSize: MIS_PAGE_SIZES[0],
   filters: {}, sort: null, asked: { filters: {}, sort: null, search: "" } };
 
 // Excel-like filter and sort on every column (the user, 10 Dec 2026), done by the server since the list comes a
@@ -177,11 +176,7 @@ async function misInit() {
     filterTable({ name: "mis", state: _mis, columns: [...MIS_DESK_COLS, ...MIS_SHEET_COLS], searched: () => [], render: misRender,
       head: "#misHead", clear: "#misClearFilters", search: "#misSearch", ready: () => true, loadValues: misColumnValues });
     filterListen();
-    // The dashboard opens on the month we are in.
     const today = misIstToday();
-    _mis.dashYear = today.slice(0, 4);
-    _mis.dashMonth = String(Number(today.slice(5, 7)));
-    $("#misDashMonth").innerHTML = '<option value="">All months</option>' + MIS_MONTHS.map((month, i) => `<option value="${i + 1}">${month}</option>`).join("");
     misUseDates(today, today);
     [$("#misFrom"), $("#misTo")].forEach(misWrapDate);
     // Enter in a date box or the search box is the same as pressing Get data (keyup: the box has taken the typed text by then).
@@ -192,47 +187,29 @@ async function misInit() {
     document.addEventListener("keydown", misShortcut);
   }
   $$("#pane-eee-mis .mis-add").forEach(button => button.classList.toggle("hidden", !eeeCan("mis.trips", "a")));
-  _mis.have = {};   // both tabs are read afresh when the page is opened again
   if (wanted) misWant(wanted);
-  // The desk opens on the trips; whoever only reads the MIS opens on the Overview. The tab last open is kept.
-  const tab = wanted ? "trips" : ["overview", "trips"].includes(_mis.tab) ? _mis.tab : eeeCan("mis.trips", "a") ? "trips" : "overview";
-  if (first) pgTabs({ key: "mis", nav: "#misTabs", start: tab, views: { overview: "#misOverview", trips: "#misTrips" },
-    labels: { overview: "Overview", trips: "Trips" }, on: misTab });
-  else if (tab !== _mis.tab) pgTab("mis", tab);
-  else misLoadTab();
+  misLoad();
   await misLoadLookups();
 }
-// The two tabs (24 Dec 2026, Q-10). Each reads its own figures and only while it is on screen: opening the page, or
-// booking a trip, used to add up the whole month's dashboard as well, which nobody booking a trip was looking at.
-function misTab(view) {
-  _mis.tab = view;
-  misSavePrefs();
-  misShowSub();
-  if (!_mis.have[view]) misLoadTab();
-}
-function misLoadTab() { return _mis.tab === "overview" ? misLoadDash() : misLoad(); }
-function misToTrips() { pgTab("mis", "trips"); }
-// The line under the title: the days or the month whose figures are on screen.
-function misShowSub() {
-  $("#misSub").textContent = _mis.tab === "overview" ? misDashLabel() : (misDatesPending() ? "Showing " : "") + misRangeLabel();
-}
-function misNew() { misToTrips(); misOpenForm(); }
-// The menu's uploads, download and layouts are all about the trips, so they open that tab.
-function misMenuPick(act) { pgMenu("misMenu"); misToTrips(); act(); }
+// The line under the title: the days on screen.
+function misShowSub() { $("#misSub").textContent = (misDatesPending() ? "Showing " : "") + misRangeLabel(); }
+function misNew() { misOpenForm(); }
+function misMenuPick(act) { pgMenu("misMenu"); act(); }
 // A client's card on the Masters page or a Top clients row on the home: that client's trips, all of them, in the
 // dates the card counted. The click is the asking. (From 23 to 24 Dec 2026 it only ticked the client and showed all.)
-function misOpenFor(client, from, to) {
-  _mis.openFor = { client, from, to };
+// clients: one name, several, or none for everybody (the Business dashboard's "Open the trips").
+function misOpenFor(clients, from, to) {
+  _mis.openFor = { clients: [clients].flat().filter(Boolean), from, to };
   shellOpen("mis.trips");
 }
-function misWant({ client, from, to }) {
-  Object.assign(_mis, { filters: { company_name: new Set([client]) }, sort: null, view: "all", page: 1 });
+function misWant({ clients, from, to }) {
+  Object.assign(_mis, { filters: clients.length ? { company_name: new Set(clients) } : {}, sort: null, view: "all", page: 1 });
   $("#misSearch").value = "";
   if (from && to) misUseDates(from, to);
   misAsk();
 }
 function misSavePrefs() {
-  misStore("misPrefs", JSON.stringify({ tab: _mis.tab, layout: _mis.layout, summary: _mis.summary, groupBy: _mis.groupBy, pageSize: _mis.pageSize }));
+  misStore("misPrefs", JSON.stringify({ layout: _mis.layout, summary: _mis.summary, groupBy: _mis.groupBy, pageSize: _mis.pageSize }));
 }
 function misOptions(sel, values) {
   $(sel).innerHTML = [...new Set(values.map(v => (v || "").trim()).filter(Boolean))].slice(0, 400).map(v => `<option value="${rcEsc(v)}">`).join("");
@@ -291,7 +268,6 @@ async function misLoad() {
     // The last trip of the last page was deleted or closed: show the page that is left.
     if (_mis.page > pages) { _mis.page = pages; await misLoad(); return; }
     Object.assign(_mis, { trips: data.trips, total: data.total, sum: data.summary });
-    _mis.have.trips = true;
     misBinCount(data.bin_waiting);      // the bin's number rides with the list, so it is never stale
     const t = data.trips;
     misRemember("#misPackages", ["City to Airport", "Airport to City", ...t.map(x => x.package)]);
@@ -320,102 +296,6 @@ async function misNextOpen() {
 }
 // A changed filter starts again from the first page.
 function misRefilter() { _mis.page = 1; return misLoad(); }
-// After trips are added, changed or deleted: the tab on screen now, the other when it is next opened.
-function misReload() { _mis.have = {}; return misLoadTab(); }
-
-// ── dashboard: totals of the year and month chosen ──
-// A changed Year or Month lights the dashboard's own Get data; nothing is added up until it is pressed.
-function misDashPending() { return $("#misDashYear").value !== _mis.dashYear || $("#misDashMonth").value !== _mis.dashMonth; }
-function misDashShow() {
-  const pending = misDashPending();
-  $("#misDashGet").classList.toggle("secondary", !pending);
-  $("#misDashGet").title = pending ? "The year or month was changed. Press to add up the new period." : "Add up these figures again";
-}
-function misDashGet() {
-  _mis.dashYear = $("#misDashYear").value;
-  _mis.dashMonth = $("#misDashMonth").value;
-  misDashShow();
-  return misLoadDash();
-}
-function misDashLabel() {
-  const month = _mis.dashMonth ? MIS_MONTHS[_mis.dashMonth - 1] : "";
-  if (month) return _mis.dashYear ? `${month} ${_mis.dashYear}` : `Every ${month}`;
-  return _mis.dashYear ? `Year ${_mis.dashYear}` : "All trips so far";
-}
-// Uber's or Rapido's trips. No of Trips is not a required field (the user, 3 Dec 2026): a day without one adds
-// nothing to the count and is not pointed out.
-function misPlatformTrips(p) {
-  return {
-    count: misCount(p.trips),
-    line: p.trips ? `${misCount(p.trips)} trips` : "",
-    note: p.entries ? `From ${misCount(p.entries)} driver-days` : "Nothing entered for these dates",
-  };
-}
-function misDashCards(d) {
-  const none = { earnings: 0, trips: 0, entries: 0, no_trip_count: 0 };
-  const uber = d.uber || none, rapido = d.rapido || none;
-  const uberTrips = misPlatformTrips(uber), rapidoTrips = misPlatformTrips(rapido);
-  const allTrips = misCount(d.trips + uber.trips + rapido.trips);
-  // A fixed monthly contract (Tata Play ETS) is corporate revenue that is no trip, so it has a card of
-  // its own (the user, 22 Dec 2026: "dont mix tata-play on same card need separate card for tata play").
-  // The month in progress is counted by its days, which is what the card's line says.
-  const contracts = (d.contracts || []).filter(one => one.months);
-  const fixed = contracts.reduce((sum, one) => sum + one.revenue, 0);
-  const fixedBilled = contracts.reduce((sum, one) => sum + one.billing, 0);
-  const perKm = d.total_kms ? "₹" + (d.trip_fare / d.total_kms).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "–";
-  const top = [
-    ["lead", "Total trips", allTrips, "", `Corp ${misCount(d.trips)} · Uber ${uberTrips.count} · Rapido ${rapidoTrips.count}`],
-    ["fare", "Corp revenue", misMoney(d.trip_fare), `${misCount(d.trips)} trips`,
-      `${misCount(d.closed)} closed · ${misCount(d.open)} open` + (d.pipeline ? ` · ${misCount(d.pipeline)} pipeline` : "")],
-  ];
-  contracts.forEach(one => top.push(["tata", one.name, misMoney(one.revenue), misContractLine(one),
-                                     `${misMoney(one.monthly)} a month`]));
-  top.push(["uber", "Uber", misMoney(uber.earnings), uberTrips.line, uberTrips.note],
-           ["rapido", "Rapido", misMoney(rapido.earnings), rapidoTrips.line, rapidoTrips.note],
-           ["total", "Total revenue", misMoney(d.trip_fare + fixed + uber.earnings + rapido.earnings),
-            `${allTrips} trips`, contracts.length ? "Corp + Tata Play + Uber + Rapido" : "Corp + Uber + Rapido"]);
-  const rest = [
-    ["km", "Corp kms", misCount(d.total_kms), "", d.closed ? `${misCount(d.total_kms / d.closed)} km a closed trip` : "No closed trips yet"],
-    ["rate", "Corp fare per km", perKm, "", "Corp trips"],
-    ["avg", "Average corp fare", d.closed ? misMoney(d.trip_fare / d.closed) : "–", "", "A closed corp trip"],
-    ["billed", "Corp billing", misMoney(d.total_trip_fare + fixedBilled), "", "With GST, MCD, parking and toll"],
-  ];
-  // Two rows, each sharing its width between whatever it holds: the top row grows a card when a
-  // contract runs in the period, and a flex row needs no column count to stay even (a grid would --
-  // and `repeat(var(--n), ...)` is not valid CSS, which is how that was found out).
-  const card = ([tone, label, value, line, note]) =>
-    `<div class="mis-card ${tone}"><span>${rcEsc(label)}</span><b>${value}</b>${line ? `<em>${line}</em>` : ""}<small>${note}</small></div>`;
-  return `<div class="mis-row">${top.map(one => card([one[0] + " top", ...one.slice(1)])).join("")}</div>`
-    + `<div class="mis-row">${rest.map(card).join("")}</div>`;
-}
-// "22 of 31 days" while the month runs, "3 months" over a longer stretch, nothing for one whole month.
-function misContractLine(one) {
-  if (one.days && one.days_in_month && one.months < 1.001) return `${one.days} of ${one.days_in_month} days`;
-  if (one.months > 1.001) return `${Math.round(one.months * 10) / 10} months`;
-  return "Full month";
-}
-async function misLoadDash() {
-  const request = _mis.dashSeq = (_mis.dashSeq || 0) + 1;
-  misShowSub();
-  $("#misCards").classList.add("loading");
-  if (!$("#misCards").children.length) $("#misCards").innerHTML = '<div class="mis-row"><div class="mis-card lead"><span>Total trips</span><b>…</b><small>Adding up</small></div></div>';
-  try {
-    const params = new URLSearchParams();
-    if (_mis.dashYear) params.set("year", _mis.dashYear);
-    if (_mis.dashMonth) params.set("month", _mis.dashMonth);
-    const data = await api("/api/eee-taxi/mis/dashboard?" + params);
-    if (request !== _mis.dashSeq) return;
-    const years = [...new Set([...data.years, Number(_mis.dashYear)].filter(Boolean))].sort((a, b) => b - a);
-    $("#misDashYear").innerHTML = '<option value="">All years</option>' + years.map(year => `<option>${year}</option>`).join("");
-    $("#misDashYear").value = _mis.dashYear;
-    $("#misDashMonth").value = _mis.dashMonth;
-    misDashShow();
-    $("#misCards").innerHTML = misDashCards(data);
-    _mis.have.overview = true;
-  } catch (error) { misMessage("Could not load the dashboard numbers: " + error.message, false, () => misLoadDash()); }
-  finally { if (request === _mis.dashSeq) $("#misCards").classList.remove("loading"); }
-}
-
 // ── date range ──
 // The dates on screen (_mis.from, _mis.to) change only here; the boxes can hold dates not asked for yet.
 function misUseDates(from, to) {
@@ -786,7 +666,7 @@ function misDeleteTrips(ids, after = () => {}) {
       const result = await misPost("/delete", { ids });
       _mis.selected.clear();
       after();
-      await misReload();
+      await misLoad();
       if (_mis.bin) await misBinLoad();      // the bin is open: the trips just deleted belong in it
       misDeletedMessage(result);
     } });
@@ -869,7 +749,7 @@ async function misUpload(input, kind = "mmt") {
       result.last_date && _mis.to && result.last_date > _mis.to ? result.last_date : _mis.to);
     if (result.added || result.updated) misClientsKeep(client);
     _mis.page = 1;
-    await misReload();
+    await misLoad();
     misMessage("");
     misMessage(`Added ${misPlural(result.added, "trip")} from ${file.name}.` + (result.updated ? ` Completed ${misPlural(result.updated, "open trip")}.` : "") +
       (result.still_open ? ` ${result.still_open} came in Open with no fare because nobody had boarded; upload the report again after the shift to complete them.` : ""), true);
@@ -945,7 +825,7 @@ async function misUberAdd() {
     misUseDates(!_mis.from || report.day < _mis.from ? report.day : _mis.from, _mis.to && report.day > _mis.to ? report.day : _mis.to);
     misClientsKeep("Uber");
     _mis.page = 1;
-    await misReload();
+    await misLoad();
     misUberReport(report, null);
   } catch (error) { $("#ueUploadBody").insertAdjacentHTML("beforeend", `<p class="ch-error" role="alert">${rcEsc(error.message)}</p>`); }
   finally { $("#ueUploadAdd").disabled = false; }
@@ -1956,7 +1836,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
       // will not answer must never undo a save (22 Dec 2026).
       const paper = form.querySelector("[data-docs]") ? await misDocsSend(form, base.id) : null;
       const order = _mis.trips.map(t => t.id), at = order.indexOf(base.id);
-      await misReload();
+      await misLoad();
       const said = [toPipeline ? (base.in_pipeline ? "Trip saved and removed from the pipeline." : "Trip saved in the MIS and added to the pipeline.") : isNew ? "Trip booked."
         : closing && closingGaps.length ? `Saved. The duty stays Open until ${closingGaps.join(", ")} ${closingGaps.length > 1 ? "are" : "is"} filled in.` : "Trip saved."];
       if (paper && paper.filed) said.push(`${paper.filed} document${paper.filed > 1 ? "s" : ""} filed.`);
@@ -2047,7 +1927,7 @@ function misShortcut(event) {
   if (!$("#pane-eee-mis").classList.contains("active") || dialogOpen) return;
   if (event.ctrlKey || event.metaKey || event.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(event.target.tagName)) return;
   if (event.key === "n" || event.key === "N") { event.preventDefault(); if (eeeCan("mis.trips", "a")) misNew(); }
-  if (event.key === "/") { event.preventDefault(); misToTrips(); $("#misSearch").focus(); }
+  if (event.key === "/") { event.preventDefault(); $("#misSearch").focus(); }
 }
 
 // ── Masters page: MongoDB rate list (one fare per billing zone) ──
@@ -2125,7 +2005,7 @@ async function misUndoDelete(rowIds, button) {
   if (button) button.disabled = true;
   try {
     const back = await misPost("/bin/restore-rows", { ids: rowIds });
-    await misReload();
+    await misLoad();
     if (_mis.bin) misBinLoad();
     misMessage(back.restored
       ? `Put ${misPlural(back.restored, "trip")} back.`
@@ -2223,7 +2103,7 @@ function misBinRestore() {
     okText: "Put back",
     onOk: async () => {
       const back = await misPost("/bin/restore", { ids });
-      await misReload();
+      await misLoad();
       await misBinLoad();
       misMessage(`Put ${misPlural(back.restored, "trip")} back.`
         + (back.already_there ? ` ${misPlural(back.already_there, "trip")} were already there.` : "")

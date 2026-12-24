@@ -156,12 +156,12 @@ function buildPermGrid(containerId, selected, business, disabled = false) {
 
 // ── EEE-Taxi rights by page (app/services/eee_rights.py: keep the two lists the same) ─────
 const EEE_PAGES = [
-  ["mis.trips", "MIS", "Trips"], ["mis.revenue", "MIS", "Driver Revenue"],
-  ["billing.invoices", "Billing", "Invoices"], ["billing.history", "Billing", "Invoice History"],
-  ["billing.tally", "Billing", "Tally Export"], ["billing.documents", "Billing", "Documents"],
+  ["mis.trips", "Operations", "Trip MIS"],   // the Reports have no tick: every office account reads them
   ["ops.debit_credit", "Operations", "Driver Debit Credit"], ["ops.uniform_kit", "Operations", "Uniform & Kit"],
   ["ops.cash_collection", "Operations", "Cash Collection"], ["ops.cash_pending", "Operations", "Cash Pending"],
   ["ops.in_out", "Operations", "IN/OUT"], ["ops.fleet", "Operations", "Fleet"],
+  ["billing.invoices", "Billing", "Invoices"], ["billing.history", "Billing", "Invoice History"],
+  ["billing.tally", "Billing", "Tally Export"], ["billing.documents", "Billing", "Documents"],
   ["maint.master", "Maintenance", "Master"], ["maint.challan", "Maintenance", "Challan"], ["maint.debit", "Maintenance", "Maintenance Debit"],
   ["maint.jobs", "Maintenance", "Job cards"],
   ["maint.spares", "Maintenance", "Spares"],

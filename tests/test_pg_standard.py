@@ -332,7 +332,9 @@ def test_a_modules_figures_are_a_block_the_summary_sends():
     start = service.index("    blocks = {")
     block = service[start:service.index("\n    }", start)]
     sent = set(re.findall(r'"([\w-]+)":', block))
-    assert drawing == sent, (drawing, sent)
+    # "mis" is a block of its own that no module is named for since 24 Dec 2026: the Trip MIS square (Operations) and the
+    # Day report's (Reports) read it out of the whole reply.
+    assert drawing == sent - {"mis"} and "all.mis.trips_today" in _read("shell.js"), (drawing, sent)
     # The figures are read off the block, never off the whole reply: a card cannot reach into another module.
     assert "group.stat(_shell.sum[group.id] || {})" in _read("shell.js")
 
@@ -476,7 +478,7 @@ def test_a_module_page_is_squares_with_the_pages_own_figure():
     band is ok". Each Operations page carries its own figure, so the strip of module stats that used to sit
     above the tiles is gone: a number is never in two places."""
     code = _read("shell.js")
-    block = code[code.index('{ id: "ops",'):code.index('{ id: "mis",')]
+    block = code[code.index('{ id: "ops",'):code.index('{ id: "reports",')]
     for page in OPS_PAGES_WITH_A_FIGURE:
         where = block.index(f'id: "{page}"')
         assert "kpi: sum =>" in block[where:where + 420], page
@@ -508,7 +510,7 @@ def test_nothing_is_read_from_the_server_until_get_data_is_pressed():
     assert "function misOnSearch() { misShowDates(); }" in mis
     assert "function misAsk()" in mis and "asked.filters" in mis
     page = _read("index.html")
-    for control in ('onchange="misDashShow()"', 'id="misDashGet"', 'onchange="bxMonthChanged()"', 'id="bxGet"',
+    for control in ('onchange="bxMonthChanged()"', 'id="bxGet"',
                     'id="chFrom"', 'id="chGet"', 'id="dcFrom"', 'id="dcGet"', 'onchange="dcPeriodChanged()"'):
         assert control in page, control
     for gone in ('onchange="misSetDash()"', 'onchange="bxLoad()"', 'id="chYear"', 'onchange="dcFilter()"'):
@@ -570,20 +572,20 @@ def test_a_page_that_polls_stops_when_nobody_is_looking():
     assert "const FL_EVERY_MS = 60000;" in fleet
 
 
-def test_the_mis_header_is_two_rows_and_each_tab_reads_only_its_own():
-    """24 Dec 2026, Q-10: six toolbars and 37 controls stood above the first trip. The page is Overview and Trips now;
-    the uploads, the Excel and the layout are in the menu, and opening or saving a trip no longer adds up the dashboard."""
+def test_the_mis_is_its_trips_under_two_rows_and_adds_up_no_dashboard():
+    """24 Dec 2026, Q-10: six toolbars and 37 controls stood above the first trip; the uploads, the Excel and the layout are
+    in the menu. The same day its Overview tab went at the user's word ("i didnt like a separate dashboard and data tabs"):
+    the page is the trips, and the figures are Reports, Business dashboard."""
     page, mis = _read("index.html"), _read("eee_mis.js")
     pane = page[page.index('id="pane-eee-mis"'):page.index('id="misPagerBottom"')]
-    assert pane.count('class="pg-filters"') == 2, "one asking row a tab"
+    assert pane.count('class="pg-filters"') == 1, "one asking row"
     menu = pane[pane.index('id="misMenu"'):pane.index('id="misHelp"')]
     for item in ("Upload MMT file", "Upload MongoDB file", "Upload Uber file", "Download Excel", "Desk table", "Full sheet"):
         assert item in menu, item
     for gone in ("misDispatcher", "misUploadBtn", "misMongoBtn", "misUberBtn", "misExport", "misLayout", "misRange", "misDashTitle"):
         assert f'id="{gone}"' not in page and f'"#{gone}"' not in mis, gone
-    assert "function misReload() { _mis.have = {}; return misLoadTab(); }" in mis
-    assert 'return _mis.tab === "overview" ? misLoadDash() : misLoad();' in mis
-    assert "misLoad(), misLoadDash()" not in mis
+    for gone in ("misTabs", "misOverview", "misCards", "misLoadDash", "misLoadTab", "/mis/dashboard"):
+        assert gone not in pane and gone not in mis, gone
 
 
 def test_a_clients_figure_opens_that_clients_trips():

@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/static/app.css?v=20261224-1" />
   <link rel="stylesheet" href="/static/shell.css?v=20261214-1" />
   <link rel="stylesheet" href="/static/eee_mobile.css?v=20261217-1" />
+  <link rel="stylesheet" href="/static/eee_business.css?v=20261224-1" />
 </head>
 <body>
 
@@ -274,7 +275,6 @@
         <div class="pg-title">
           <h1>Trip MIS</h1>
           <span class="pg-sub" id="misSub" role="status"></span>
-          <div class="seg pg-tabs" id="misTabs"></div>
         </div>
         <div class="pg-acts">
           <button type="button" class="btn mis-add" onclick="misNew()">New trip <kbd>N</kbd></button>
@@ -296,22 +296,13 @@
           <input type="file" id="misUberFile" accept=".csv,.xlsx" class="hidden" onchange="misUberPicked(this)">
         </div>
       </div>
-      <div class="pg-help" id="misHelp"><b>Trips</b> is where duties are booked and closed: whoever closes a duty adds its
+      <div class="pg-help" id="misHelp">Duties are booked and closed here: whoever closes a duty adds its
         fare, drop time and kms. A <b>period chip</b> or an <b>arrow</b> shows those days at once; dates typed in, a client,
         a search and the arrow beside a column heading wait for <b>Get data</b>. Tick a trip, then <b>Edit</b> or
         <b>Delete</b> it; the red bin holds what was deleted. The <b>&#8943;</b> menu has the MMT, MongoDB and Uber uploads,
         the Excel download, and the choice between the <b>Desk table</b> and the <b>Full sheet</b> of every column.
-        <b>Overview</b> adds up a month or a year. Press <b>N</b> for a new trip and <b>/</b> to search.</div>
+        Press <b>N</b> for a new trip and <b>/</b> to search. What the trips add up to is in <b>Reports</b>.</div>
       <div id="misStale" class="extraction-note err hidden" role="alert">This page has been updated since you opened it. <button class="btn sm" onclick="location.reload()">Reload now</button> to get the latest version before you upload or book trips.</div>
-      <div id="misOverview" class="hidden">
-        <div class="pg-filters">
-          <label class="pg-pick">Year<select id="misDashYear" onchange="misDashShow()"><option value="">All years</option></select></label>
-          <label class="pg-pick">Month<select id="misDashMonth" onchange="misDashShow()"><option value="">All months</option></select></label>
-          <button type="button" class="btn secondary get-data" id="misDashGet" onclick="misDashGet()">Get data</button>
-        </div>
-        <div class="mis-cards mis-nine" id="misCards" role="status"></div>
-      </div>
-      <div id="misTrips">
       <div class="pg-filters" id="misAsk" aria-label="Trips to show">
         <span class="pg-chips" id="misPresets">
           <button type="button" class="mis-chip" data-key="yesterday" onclick="misPreset('yesterday')">Yesterday</button>
@@ -360,7 +351,6 @@
         <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="misLoaderText" role="status"></span></div>
       </div>
       <div class="mis-pager" id="misPagerBottom"></div>
-      </div>
      </div>
       <datalist id="misZones"></datalist><datalist id="misPackages"></datalist><datalist id="misDriverIds"></datalist>
       <datalist id="misCabs"></datalist>
@@ -513,6 +503,58 @@
         </div>
         <div class="mis-pager ch-pager" id="chPagerBottom"></div>
       </div>
+    </div>
+
+    <!-- Reports: the Business dashboard (eee_business.js draws every card; eee_business_data.js does the sums) -->
+    <div class="tab-pane" id="pane-eee-business">
+     <div class="pg bz" id="bzPane">
+      <div class="pg-head">
+        <div class="pg-title">
+          <h1>Business dashboard</h1>
+          <span class="pg-sub" id="bzSub" role="status"></span>
+        </div>
+        <div class="pg-acts">
+          <button type="button" class="btn" onclick="bzExport(this)">Download Excel</button>
+          <button type="button" class="pg-ic" onclick="pgHelp('bzHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
+          <button type="button" class="pg-ic" onclick="bzRefresh()" aria-label="Read this month again" title="Read this month again">&#8635;</button>
+        </div>
+      </div>
+      <div class="pg-help" id="bzHelp"><b>Revenue</b> is the Trip Fare of corporate trips, what drivers earned on Uber and
+        Rapido, and the fixed Tata Play contract spread over its days. It is <b>not profit</b>: salaries, charging, repairs
+        and hired cabs are not taken off. <b>Press anything</b> to narrow the whole page to it, press it again to let go; two
+        clients picked are added together, a client and a driver together mean that driver's trips for that client. A month
+        still running is measured against <b>the same days</b> of the month before. <b>Average fare</b> and
+        <b>earned a km</b> count closed corporate trips only; <b>earnings an hour</b> is our own drivers' revenue over their
+        hours, as on Driver Revenue. <b>Places</b> are the pick-up and drop zones typed on the trips.</div>
+      <section class="bz-card" id="bzPeriod" aria-label="Period"></section>
+      <section class="bz-bar" aria-label="Filters">
+        <div class="bz-bar-top">
+          <div class="bz-find" id="bzFindBox">
+            <input type="search" id="bzFind" autocomplete="off" maxlength="60" placeholder="Filter by client, driver, cab or place…" role="combobox" aria-expanded="false" aria-controls="bzFindList" aria-label="Filter by client, driver, cab or place">
+            <div class="bz-find-list" id="bzFindList" role="listbox" hidden></div>
+          </div>
+          <div class="seg bz-seg bz-measures" id="bzMeasure" role="group" aria-label="What the charts count"></div>
+          <button type="button" class="bz-tool" id="bzTrips" onclick="bzOpenTrips()" title="The Trip MIS, with these clients and these days">Open the trips</button>
+        </div>
+        <div class="bz-picks"><span class="bz-chosen" id="bzPicks"></span><span class="bz-of" id="bzCount" role="status"></span></div>
+      </section>
+      <div class="bz-kpis" id="bzKpis"></div>
+      <section class="bz-card" id="bzStands"></section>
+      <div class="bz-grid">
+        <section class="bz-card bz-w8"><div id="bzTrendHead"></div><div id="bzTrend"></div></section>
+        <section class="bz-card bz-w4" id="bzMoves"></section>
+        <section class="bz-card bz-w8" id="bzClients"></section>
+        <div class="bz-w4 bz-mix" id="bzMix"></div>
+        <section class="bz-card bz-w12" id="bzYear"></section>
+        <section class="bz-card bz-w6" id="bzDrivers"></section>
+        <section class="bz-card bz-w6" id="bzCabs"></section>
+        <section class="bz-card bz-w7" id="bzPlaces"></section>
+        <section class="bz-card bz-w5" id="bzRoutes"></section>
+        <section class="bz-card bz-w7" id="bzTimes"></section>
+        <section class="bz-card bz-w5" id="bzBands"></section>
+      </div>
+      <section class="bz-card"><div class="bz-head"><div><h3>Beside the trips</h3><p id="bzAroundNote"></p></div></div><div class="bz-asides" id="bzAround"></div></section>
+     </div>
     </div>
 
     <div class="tab-pane" id="pane-eee-revenue">
@@ -2451,6 +2493,8 @@
 <script src="/static/eee_hr_attendance.js?v=20261209-h1"></script>
 <script src="/static/eee_hiring.js?v=20261210-p1"></script>
 <script src="/static/eee_challans.js?v=20261215-1"></script>
+<script src="/static/eee_business_data.js?v=20261224-1"></script>
+<script src="/static/eee_business.js?v=20261224-1"></script>
 <script src="/static/eee_revenue.js?v=20261204-1"></script>
 <script src="/static/eee_day.js?v=20261218-2"></script>
 <script src="/static/eee_khata.js?v=20261215-1"></script>
@@ -2777,7 +2821,7 @@ function maintOpen(name) {
   switchTab(MAINT_TABS[page], page);
 }
 const EEE_SUB_DEFS = [
-  { id: "eee-mis",        label: "EEE-Taxi — MIS" },
+  { id: "eee-mis",        label: "EEE-Taxi — Operations — Trip MIS" },
   { id: "eee-billing",    label: "EEE-Taxi — Billing" },
   { id: "eee-operations", label: "EEE-Taxi — Operations — Driver Debit Credit" },
   { id: "eee-history",    label: "EEE-Taxi — Invoice History" },
@@ -2787,8 +2831,9 @@ const EEE_SUB_DEFS = [
   { id: "eee-document-history", label: "EEE-Taxi — Document History" },
   { id: "eee-hr", label: "EEE-Taxi — HR" },
   { id: "eee-challans", label: "EEE-Taxi — Challans" },
-  { id: "eee-revenue", label: "EEE-Taxi — Driver Revenue" },
-  { id: "eee-day", label: "EEE-Taxi — Day report" },
+  { id: "eee-business", label: "EEE-Taxi — Reports — Business dashboard" },
+  { id: "eee-revenue", label: "EEE-Taxi — Reports — Driver Revenue" },
+  { id: "eee-day", label: "EEE-Taxi — Reports — Day report" },
   { id: "eee-khata", label: "EEE-Taxi — Accounts — Khata book" },
   { id: "eee-fleet", label: "EEE-Taxi — Operations — Fleet" },
   { id: "eee-me", label: "EEE-Taxi — My account" },
@@ -2843,8 +2888,9 @@ function switchTab(tabId, maintPage = null) {
     if (inOut) gtInit(); else if (cash) cxInit(); else dcInit(maintPage === "debit" ? "maintenance" : maintPage ? "" : OPS_SECTIONS[_opsPage]);
     if (kit) akInit();   // Uniform & Kit: Stock, Bills, Issue; its Debit tab is the entries list above (eee_assets.js)
   }
+  if (tabId === "eee-business") bzInit();   // Reports: the whole business in one page (eee_business.js)
   if (tabId === "eee-revenue") drInit();
-  if (tabId === "eee-day") dyInit();     // MIS: one day in full, as the dispatcher's daily report (eee_day.js)
+  if (tabId === "eee-day") dyInit();     // Reports: one day in full, as the dispatcher's daily report (eee_day.js)
   if (tabId === "eee-khata") khInit();   // Accounts: the khata book (eee_khata.js)
   if (tabId === "eee-expenses") bxInit();   // Accounts: branch expenses (eee_expenses.js)
   if (tabId === "eee-fleet") flInit();   // Operations: the Fleet map (eee_fleet.js)
