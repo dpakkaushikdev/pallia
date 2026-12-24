@@ -287,11 +287,9 @@ def rental(rates: DecathlonRates, name: str, package_fare: Decimal | None, kms: 
 
 
 def get_decathlon_rates(db: Session) -> DecathlonRates:
-    row = db.get(EeeTaxiRateCard, DECATHLON_RATE_ID)
-    if not (row and row.rates):
-        return DecathlonRates()
+    from app.services.rate_cards import card_rates
     try:
-        return DecathlonRates.model_validate(row.rates)
+        return DecathlonRates.model_validate(card_rates(db, DECATHLON_RATE_ID))
     except ValidationError as exc:   # a card saved under older rules must not stop the trip form for every client
         logger.error("Saved Decathlon rate card is not valid, using the list's figures: {}", exc)
         return DecathlonRates()

@@ -57,6 +57,17 @@ def init_db() -> None:
     settings.ensure_dirs()
     Base.metadata.create_all(bind=engine)
     _migrate_existing_db()
+    _seed_rate_cards()
+
+
+def _seed_rate_cards() -> None:
+    """The six rate cards written from the code's figures the first time, so every reader prices from the row
+    (``app.services.rate_cards``, 24 Dec 2026). Imported here, not at the top: the services import this module."""
+    from app.services.rate_cards import seed_rate_cards
+    with SessionLocal() as db:
+        seeded = seed_rate_cards(db)
+    if seeded:
+        logger.info("Rate cards seeded from the code's figures: {}", ", ".join(seeded))
 
 
 def _widen_varchar_columns(conn, inspector) -> None:

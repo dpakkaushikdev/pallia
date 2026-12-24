@@ -75,8 +75,8 @@ class CapgeminiRates(BaseModel):
 
 
 def get_capgemini_rates(db: Session) -> CapgeminiRates:
-    row = db.get(EeeTaxiRateCard, CAPGEMINI_RATE_ID)
-    return CapgeminiRates.model_validate(row.rates) if row and row.rates else CapgeminiRates()
+    from app.services.rate_cards import card_rates
+    return CapgeminiRates.model_validate(card_rates(db, CAPGEMINI_RATE_ID))
 
 
 def capgemini_rate_response(db: Session) -> dict:

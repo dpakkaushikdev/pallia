@@ -88,12 +88,10 @@ EY_RATE_ID = 2  # PWC always uses row 1, including the shared masters password.
 
 
 def get_ey_rates(db: Session) -> EyRateCard:
-    row = db.get(EeeTaxiRateCard, EY_RATE_ID)
-    if not row or not row.rates:
-        return EyRateCard()
+    from app.services.rate_cards import card_rates
     # Upgrade only the former built-in values to the exact names seen in the
     # user's Tally-imported EY vouchers. Preserve any names they customized.
-    values = dict(row.rates)
+    values = dict(card_rates(db, EY_RATE_ID))
     prior_defaults = {
         "tally_company": ("", "EEE-TAXI MOBILITY SOLUTIONS PRIVATE LIMITED( HR)"),
         "tally_sales_local": ("CAR RENTAL - LOCAL (5%)", "CAR RENTAL -  LOCAL( 5%)"),

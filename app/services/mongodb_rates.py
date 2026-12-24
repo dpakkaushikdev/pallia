@@ -63,8 +63,8 @@ class MongoRateList(BaseModel):
 
 
 def get_mongodb_rates(db: Session) -> MongoRateList:
-    row = db.get(EeeTaxiRateCard, MONGODB_RATE_ID)
-    return MongoRateList.model_validate(row.rates) if row and row.rates else MongoRateList()
+    from app.services.rate_cards import card_rates
+    return MongoRateList.model_validate(card_rates(db, MONGODB_RATE_ID))
 
 
 def mongodb_rate_response(db: Session) -> dict:

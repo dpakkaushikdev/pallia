@@ -292,16 +292,16 @@ class RateCardState:
 
 
 def get_rate_card(db: Session) -> RateCard:
-    row = db.get(EeeTaxiRateCard, 1)
-    return DEFAULT_RATE_CARD if row is None or not row.rates else _from_json(row.rates)
+    """The card as the row holds it. The row is seeded from ``DEFAULT_RATE_CARD`` once, then the code's figures are
+    never read again (``app.services.rate_cards``, 24 Dec 2026)."""
+    from app.services.rate_cards import card_rates
+    return _from_json(card_rates(db, 1))
 
 
 def get_rate_card_state(db: Session) -> RateCardState:
-    row = db.get(EeeTaxiRateCard, 1)
-    if row is None:
-        return RateCardState(DEFAULT_RATE_CARD, None, None, False)
-    card = _from_json(row.rates) if row.rates else DEFAULT_RATE_CARD
-    return RateCardState(card, row.updated_by, row.updated_at, bool(row.edit_password_hash))
+    from app.services.rate_cards import seed_card
+    row = seed_card(db, 1)
+    return RateCardState(_from_json(row.rates), row.updated_by, row.updated_at, bool(row.edit_password_hash))
 
 
 def _get_or_create_row(db: Session) -> EeeTaxiRateCard:

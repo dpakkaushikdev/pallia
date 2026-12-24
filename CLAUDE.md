@@ -255,9 +255,18 @@ home parses the driver master three times a request; 46 services with no test fi
   900; 56 of its 8/80 rentals differ by a few rupees of extra time (the sheet's rounding against the engine's by the
   minute). A disagreeing row is kept with `agrees` false and not asserted. **Refresh the file only when a rate card
   has legitimately changed, and compare the summary counts before and after**: a refresh re-freezes whatever the
-  engine gives, so it can hide a regression as easily as record one. **Found on the way: only PWC's rate card row has
-  ever been saved on live; EY, MongoDB, Capgemini, Dalmia and Decathlon run on the code's own defaults** (the row is
-  empty), so for those five "edit the master" has in practice meant a code change -- which is what Q-9 is for.
+  engine gives, so it can hide a regression as easily as record one.
+  **Found on the way, and fixed the same day: the rate cards live in the database and nowhere else.** On live only
+  PWC's rate card row had ever been saved (rinu.jk@, 7 Oct 2026); the table had no row at all for EY, MongoDB,
+  Capgemini, Dalmia or Decathlon, and each reader fell back to the figures in its module, so a change in the code
+  moved live fares for those five while the same change did nothing for PWC (the user: "is this the right way to do
+  that i change something in master and it changes variable in code?"). Now `app/services/rate_cards.py` writes the
+  code's figures **once** into each missing or empty row (`seed_rate_cards` at startup in `init_db`, and `seed_card`
+  on a first read of a database the app never started on), every `get_*_rates` prices from the row, and the seed is
+  never read again. A seeded row's `updated_by` is `SEEDED_BY`, so the Masters page says the card still carries the
+  code's figures until somebody saves it. **The next deploy creates the five rows on live with exactly the figures in
+  use, so no fare moves** (the golden corpus proves it). Tests `tests/test_rate_cards_seed.py`. Q-9 still stands:
+  it is about the six copy-pasted modules, not about where the numbers live.
 
 **Left, in order**
 
@@ -1554,6 +1563,10 @@ with it on 19 Dec 2026. What is left that is not obvious from the code:
    those engines were deleted. The API Dashboard groups by it; do not tidy the old values away.
 5. **`edit_password` is accepted and ignored** on every master's request model, so a page still open in
    someone's browser keeps working. The masters have had no password since 18 Dec 2026.
+6. **A rate lives in the `eee_taxi_rate_card` row, never in the code.** The figures in the six rate modules are a
+   seed, written into the row once (`app/services/rate_cards.py`); changing them in the code changes nothing on a
+   database that has started once. To change a rate, change it on the Masters page. (Until 24 Dec 2026 five of the
+   six cards were priced from the code because their rows had never been saved.)
 
 ## How to verify any change
 

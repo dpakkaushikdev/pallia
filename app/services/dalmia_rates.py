@@ -289,11 +289,9 @@ def _upgraded(raw: dict) -> dict:
 
 
 def get_dalmia_rates(db: Session) -> DalmiaRates:
-    row = db.get(EeeTaxiRateCard, DALMIA_RATE_ID)
-    if not (row and row.rates):
-        return DalmiaRates()
+    from app.services.rate_cards import card_rates
     try:
-        return DalmiaRates.model_validate(_upgraded(row.rates))
+        return DalmiaRates.model_validate(_upgraded(card_rates(db, DALMIA_RATE_ID)))
     except ValidationError as exc:   # a card saved under older rules must not stop the trip form for every client
         logger.error("Saved Dalmia rate card is not valid, using the sheet's figures: {}", exc)
         return DalmiaRates()
