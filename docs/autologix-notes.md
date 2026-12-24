@@ -31,10 +31,14 @@ Top bar: the company (EEE-Taxi), a gear to **Masters and Configurations**, the u
   Duty Receipt, Cancel Booking, Modify Duty, Duplicate the Duty**.
 - **Assign Driver** opens a searchable list of the account's drivers (name and phone) with a +
   to add a new one; Assign Vehicle the same for cabs.
-- **The MMT Corporate bookings arrive by themselves**, each with MakeMyTrip's External ID, the
-  passenger's name and phone, the airport or address, and the reporting time. They land as
-  Booked with no driver; the dispatcher allots. This is the MMT integration: the duties we later
-  pull into the MIS through "Upload MMT file" begin here.
+- **The MMT Corporate bookings are made by MMT's own team.** The user, 24 Dec 2026: "we have
+  given mmt login to create trip to mmt team from there they create their own trip and we assign
+  the driver after that we download the data from the autologix and upload here in MIS". So MMT's
+  people hold a client login on Autologix (a Corporate Customer's booker), book each trip
+  themselves with MakeMyTrip's External ID, the passenger's name and phone, the airport or
+  address and the reporting time; it lands as Booked with no driver; EEE-Taxi's dispatcher allots
+  the driver and cab; and later the Trip Report is downloaded and uploaded to our MIS through
+  "Upload MMT file". It is a client-facing booking screen, not a system-to-system feed.
 - Dalmia, EY, Decathlon and the rest are **typed in by hand** (the Requester Name on a duty is the
   EEE-Taxi user who booked it: Jishnu Nanda, Sumit kumar).
 
@@ -138,10 +142,26 @@ Configurations.
 
 ## What this means for our app
 
-1. **The MMT feed is the thing we do not have.** MakeMyTrip's corporate bookings reach Autologix
-   on their own with MMT's reference number; our MIS gets them a day later through the Trip
-   Report export. Replacing Autologix for trip creation means either taking that feed ourselves
-   (an MMT MyBiz vendor API, to be asked for) or keeping Autologix for MMT alone.
+The user, 24 Dec 2026: "we will soon gonna replace the autologix therefore i asked you to take a
+look at this". The replacement, as the flow above says, is three things, in the order the work
+happens today:
+
+1. **A client booking login.** MMT's team (and any other client who books for itself) signs in to
+   our app and creates its own trips: passenger name and phone, pickup, drop, date and time,
+   request type and package, vehicle type, flight number, special instructions, its own
+   reference number (MMT's `NC...` / `CARP...`), and sees the status and the driver once allotted.
+   That is a new user type -- a **client booker** -- with See and Add on its own trips only, the
+   way the driver's login sees only his own rows. The trip it makes is an MIS trip in the Pipeline
+   with no cab and driver (which the MIS already allows), so nothing is uploaded afterwards and
+   the MMT upload becomes unnecessary for those trips.
+2. **Allotment by the dispatcher**, which the MIS has: the pipeline trip's cab and driver are
+   filled in on Edit. Autologix adds a driver-accepts step (the green tick) and a vehicle-group
+   check against the client's rate card; both are small additions.
+3. **The driver's steps** -- on the way, ready for pickup, ongoing, fulfilled -- from his own
+   login, so the dispatcher sees where a duty stands without a phone call, and the drop time and
+   km come off the tracker at the end (the close form already fills them). Today the MIS has
+   Open and Closed; these would sit between.
+Then the Trip Report download and the MMT upload go, because the trips were ours from the start.
 2. **Hand-made bookings are already ours.** Dalmia, EY, Decathlon, PWC and the rest are typed into
    Autologix by the same dispatchers who type them into the MIS, twice. The MIS's New trip form
    already holds every field Autologix asks for except: way points, Trip Escort, a Booking and a
