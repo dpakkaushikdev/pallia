@@ -214,6 +214,19 @@ def test_the_page_adds_up_and_its_filters_meet(client, office):
 
 
 @needs_node
+def test_a_day_online_with_no_ride_is_not_a_day_worked():
+    """On live (24 Dec 2026) the card said 86 drivers worked and the list below it 83: three had sat online on Uber for a
+    day and got no ride. A Rapido day that names a fare and no number of rides is work."""
+    who = [{"k": key, "n": key, "id": key, "team": "ETS", "photo": ""} for key in ("ran", "idle", "rapido")]
+    cols = {"d": [1, 2, 3], "c": [0, 0, 1], "v": [0, 1, 2], "b": [-1] * 3, "p": [-1] * 3, "q": [-1] * 3, "h": [-1] * 3, "k": [0] * 3,
+            "f": [500, 0, 900], "t": [6, 4, 7], "n": [4, 0, 0], "x": [1] * 3}
+    got = _node({"clients": ["Uber", "Rapido"], "zones": [], "drivers": who, "cabs": [], "months": {"2026-12": cols}, "today": "2026-12-24"}, """
+      const rows = bzRows(names, have, ["2026-12"], [], "2026-12-24");
+      console.log(JSON.stringify([...bzCount(rows, bzFail(rows, new Map()), 0, "driver").keys()].map(at => names.driver[at].n)));""")
+    assert got == ["ran", "rapido"]
+
+
+@needs_node
 def test_a_fixed_contract_is_no_fall_because_a_month_is_longer():
     """24 of 31 December days against 24 of 30 November ones read as a fall of 25,806 on a contract that never moved."""
     empty = {"clients": [], "zones": [], "drivers": [], "cabs": [], "months": {}, "today": "2026-12-24"}

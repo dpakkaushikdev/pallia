@@ -1807,7 +1807,7 @@ Minimum before declaring done:
 
 1. `.\.venv\Scripts\python.exe -m ruff check app scripts tests` — passes.
 2. `.\.venv\Scripts\python.exe -m scripts.run_tests` — the whole suite in 4 parts at once, about a minute, green
-   (1,200 passed, 3 skipped on 24 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
+   (1,201 passed, 3 skipped on 24 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
    `-m pytest -p no:randomly -q` runs the same tests one after another. A failure here is a real
    regression, not environment noise.
 3. For anything on screen, open the page in Playwright at **1400px and 390px** against a throwaway

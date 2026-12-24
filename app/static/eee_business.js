@@ -693,7 +693,7 @@ function bzDrawDrivers(v) {
   worked.forEach(row => band[bzEphTone(row.eph)].push(row.key));
   const strip = [["good", `₹${BZ_EPH_GOOD} an hour and over`], ["fair", `₹${BZ_EPH_FAIR} to ${BZ_EPH_GOOD - 1}`], ["poor", `under ₹${BZ_EPH_FAIR}`]].map(([tone, words]) =>
     `<button type="button" class="${tone}" ${onAttr("bzPickMany", "driver", band[tone])} ${band[tone].length ? "" : "disabled"} title="Narrow the page to these drivers"><b>${fmtNum(band[tone].length)}</b><span>${words}</span></button>`).join("");
-  $("#bzDrivers").innerHTML = bzHead("Drivers", `${fmtNum(rows.filter(row => row.n).length)} drove · press a heading to sort, twice for the lowest first`) + `<div class="bz-bands">${strip}</div>`
+  $("#bzDrivers").innerHTML = bzHead("Drivers", `${fmtNum(rows.filter(row => row.days).length)} drove · press a heading to sort, twice for the lowest first`) + `<div class="bz-bands">${strip}</div>`
     + bzTable({ id: "drivers", dim: "driver", rows, sort: { key: "value", dir: -1 }, cols: [
       { key: "name", label: "Driver", num: false, of: row => row.one.n, cell: row => bzName(row.one.n, row.one.team < 0 ? (row.one.id ? "" : "not in the driver master") : _bz.names.team[row.one.team], driverFace(row.one.n, row.one.photo, "sm")) },
       { key: "value", label: BZ_MEASURES[m], of: row => row[m], cell: row => bzBarCell(row[m], most) },
@@ -735,15 +735,16 @@ function bzDrawPlaces(v) {
   const from = new Float64Array(zones), to = new Float64Array(zones);
   for (let a = 0; a < zones; a++) for (let b = 0; b < zones; b++) { const value = cells[a * BZ_ZONES + b]; from[a] += value; to[b] += value; }
   const order = [...Array(zones).keys()].filter(at => from[at] || to[at]).sort((a, b) => from[b] + to[b] - from[a] - to[a]);
+  const down = order.filter(at => from[at]), across = order.filter(at => to[at]);       // a place nobody is picked up at has no line
   const most = Math.max(...order.flatMap(a => order.map(b => cells[a * BZ_ZONES + b])), 1), whole = from.reduce((sum, one) => sum + one, 0);
   v.places = { order, from, to, whole };
   $("#bzPlaces").innerHTML = bzHead("Where the trips run", `${BZ_MEASURES[m]} of corporate trips, pick-up down the side and drop across the top. Press a figure for that route, a place for all of it`)
-    + (order.length ? `<div class="bz-scroll"><table class="bz-heat"><thead><tr><th>From \\ To</th>${order.map(b => `<th class="${bzPicked("to", b) ? "on" : ""}"><button type="button" ${onAttr("bzPick", "to", b)}>${esc(_bz.names.zone[b])}</button></th>`).join("")}<th>All</th></tr></thead>
-    <tbody>${order.map(a => `<tr><th class="${bzPicked("from", a) ? "on" : ""}"><button type="button" ${onAttr("bzPick", "from", a)}>${esc(_bz.names.zone[a])}</button></th>${order.map(b => {
+    + (order.length ? `<div class="bz-scroll"><table class="bz-heat"><thead><tr><th>From \\ To</th>${across.map(b => `<th class="${bzPicked("to", b) ? "on" : ""}"><button type="button" ${onAttr("bzPick", "to", b)}>${esc(_bz.names.zone[b])}</button></th>`).join("")}<th>All</th></tr></thead>
+    <tbody>${down.map(a => `<tr><th class="${bzPicked("from", a) ? "on" : ""}"><button type="button" ${onAttr("bzPick", "from", a)}>${esc(_bz.names.zone[a])}</button></th>${across.map(b => {
       const key = a * BZ_ZONES + b, value = cells[key], shade = bzShade(value, most);
       return `<td class="${bzMark("route", key)}">${value ? `<button type="button" style="background:${BZ_RAMP[Math.max(0, shade)]};color:${bzInk(shade)}" ${onAttr("bzPick", "route", key)} ${bzTipAttr(bzKeyText("route", key), [[BZ_MEASURES[m], bzFull(value)], ["Of all", bzPct(bzRatio(value, whole) * 100, 1)]])}>${esc(bzShort(value))}</button>` : ""}</td>`;
     }).join("")}<td class="sum">${esc(bzShort(from[a]))}</td></tr>`).join("")}</tbody>
-    <tfoot><tr><th>All</th>${order.map(b => `<td>${esc(bzShort(to[b]))}</td>`).join("")}<td class="sum">${esc(bzShort(whole))}</td></tr></tfoot></table></div>` : '<p class="bz-none">No corporate trip for these filters.</p>');
+    <tfoot><tr><th>All</th>${across.map(b => `<td>${esc(bzShort(to[b]))}</td>`).join("")}<td class="sum">${esc(bzShort(whole))}</td></tr></tfoot></table></div>` : '<p class="bz-none">No corporate trip for these filters.</p>');
 }
 function bzRouteRows() {
   return bzGroups("route", BZ_ZONES * BZ_ZONES, ["route", "from", "to"]).map(row => ({ ...row, name: bzKeyText("route", row.key), avg: row.j ? row.jf / row.j : null, rate: row.jk ? row.jf / row.jk : null, km: row.j ? row.jk / row.j : null,

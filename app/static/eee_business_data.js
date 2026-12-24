@@ -185,12 +185,13 @@ function bzSum(rows, fail, ignore = 0, keys = null, size = 1) {
 // One group of a bzSum as a plain record.
 function bzOne(sums, at = 0) { return Object.fromEntries(BZ_SUMS.map(key => [key, sums[key][at] || 0])); }
 
-// How many different things of a dimension the rows name, and how many (thing, day) pairs: cabs that ran, days run.
+// How many different things of a dimension the rows name, and how many (thing, day) pairs: cabs that ran, days run. A day
+// online on Uber with no ride and no fare is a row and is no work: the driver is not counted for it.
 function bzCount(rows, fail, ignore, dim) {
   const keep = 0xffff & ~ignore, keys = rows.keys[dim], days = new Map(), seen = new Set();
   const span = rows.last - rows.first + 1;
   for (let i = 0; i < rows.size; i++) {
-    if ((fail[i] & keep) || keys[i] < 0) continue;
+    if ((fail[i] & keep) || keys[i] < 0 || (!rows.n[i] && !rows.f[i])) continue;
     const pair = keys[i] * span + rows.keys.date[i] - rows.first;
     if (seen.has(pair)) continue;
     seen.add(pair);
