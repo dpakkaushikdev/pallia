@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from sqlalchemy import Numeric, String, and_, case, cast, extract, false, func, literal, not_, or_, true, tuple_
+from sqlalchemy import Integer, Numeric, String, and_, case, cast, extract, false, func, literal, not_, or_, true, tuple_
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -92,6 +92,24 @@ def _amount(key: str) -> ColumnElement:
     return func.coalesce(func.sum(cast(func.nullif(field(key), ""), Numeric(16, 2))), 0)
 
 
+# Trip Duration as the app writes it, "HH:MM", under a week: a longer one is a mistyped end date, and what an old sheet
+# left there ("#VALUE!", a date, a time with AM) is no duration.
+RUN_DURATION = r"^([0-9]{1,2}|1[0-5][0-9]|16[0-7]):[0-5][0-9]$"
+
+
+def _run_duration(db: Session, conditions: list[ColumnElement]) -> tuple[int, int]:
+    """Pick-up to drop of these trips added up in minutes, and how many of them have one (an open trip has none, nor an
+    Uber or Rapido day). The same durations are counted together first, so a trip's JSON is read once: worked out trip
+    by trip it was read five times, which added 3.5 s to a year on live where this adds 0.4 (0.03 to a month)."""
+    each = (db.query(field("trip_duration").label("spent"), func.count(Trip.id).label("trips"))
+            .filter(*conditions).group_by("spent").subquery())
+    size = func.length(each.c.spent)
+    minutes = cast(func.substr(each.c.spent, 1, size - 3), Integer) * 60 + cast(func.substr(each.c.spent, size - 1, 2), Integer)
+    real = each.c.spent.regexp_match(RUN_DURATION)
+    total, trips = db.query(func.sum(case((real, minutes * each.c.trips))), func.sum(case((real, each.c.trips)))).one()
+    return int(total or 0), int(trips or 0)
+
+
 def _filled(keys: tuple[str, ...]) -> ColumnElement:
     return and_(*(field(key) != "" for key in keys))
 
@@ -143,10 +161,13 @@ def _pipeline_scope(chosen: TripFilter) -> list[ColumnElement]:
 
 
 def _totals(db: Session, conditions: list[ColumnElement]) -> dict:
-    trips, closed, kms, fare, total = db.query(
-        func.count(Trip.id), _closed_count(), _amount("total_kms"), _amount("trip_fare"),
-        _amount("total_trip_fare")).filter(*conditions).one()
+    """The counts and sums; ``km_trips`` and ``run_trips`` are the trips that have kms and a duration, to average over."""
+    trips, closed, kms, km_trips, fare, total = db.query(
+        func.count(Trip.id), _closed_count(), _amount("total_kms"), func.count(func.nullif(field("total_kms"), "")),
+        _amount("trip_fare"), _amount("total_trip_fare")).filter(*conditions).one()
+    minutes, run_trips = _run_duration(db, conditions)
     return {"trips": trips, "closed": int(closed), "open": trips - int(closed), "total_kms": float(kms),
+            "km_trips": km_trips, "run_minutes": minutes, "run_trips": run_trips,
             "trip_fare": float(fare), "total_trip_fare": float(total)}
 
 

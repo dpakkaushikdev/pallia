@@ -579,7 +579,25 @@ body.m-on .vm-stack {grid-template-columns:1fr;} body.m-on .vm-stack small {grid
 .pg-filters .mis-dates input:not([type="date"]) {height:34px;box-sizing:border-box;padding:0 32px 0 10px;border-radius:8px;font-size:12.5px;}
 .pg-filters .mis-dates .btn {height:34px;width:30px;padding:0;font-size:18px;line-height:1;}
 .pg-filters .pg-multi-btn {height:34px;min-width:130px;max-width:220px;border-color:var(--input-border);border-radius:8px;font-size:12.5px;font-weight:500;}
-/* Every Get data button lights the same way when a box holds something the page does not show yet. */
+/* The MIS's asking row stands out (the user, 24 Dec 2026: "the date filter and filter button should be visible more"): a
+   panel of its own, taller controls, the dates in bold. */
+#misAsk {gap:8px 10px;padding:12px;border:1px solid var(--border-2);border-radius:12px;background:var(--panel);box-shadow:var(--shadow);}
+#misAsk .mis-chip {font-weight:600;}
+#misAsk .mis-chip:not(.on, :hover) {color:var(--text);}
+#misAsk .pg-date-text {font-weight:700;border-color:#b6c2d4;}
+#misAsk .pg-date-btn {color:var(--accent);}
+#misGet {display:inline-flex;align-items:center;justify-content:center;gap:7px;}
+#misGet svg {width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linejoin:round;}
+@media(min-width:761px) {
+  #misAsk :is(.btn, .mis-chip, .pg-search, .pg-multi-btn, .pg-date-text) {height:40px;font-size:14px;}
+  #misAsk .mis-chip {padding:0 11px;}
+  #misAsk .mis-dates .btn {width:32px;font-size:20px;}
+  #misAsk .pg-date-text {width:130px;padding-right:32px;}
+  #misAsk .pg-search {flex:1 1 130px;}   /* the one that gives way, so the row is one line at 1366px */
+}
+/* Every Get data button is blue, and fills when a box holds something the page does not show yet. */
+.btn.get-data.secondary {color:var(--accent-2);border-color:var(--accent);background:var(--accent-soft);font-weight:600;}
+.btn.get-data.secondary:hover {background:#dbe6fe;}
 .btn.get-data:not(.secondary) {box-shadow:0 0 0 4px var(--accent-glow);}
 .mis-chip {border:1px solid var(--border);background:var(--panel);color:var(--muted);border-radius:999px;padding:6px 12px;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;transition:color .12s,border-color .12s,background .12s;}
 .mis-chip:hover {color:var(--accent);border-color:var(--accent);background:var(--accent-soft);}
@@ -615,14 +633,13 @@ body.m-on .vm-stack {grid-template-columns:1fr;} body.m-on .vm-stack small {grid
 .mis-tab.active {color:var(--accent-2);border-bottom-color:var(--accent);}
 .mis-tab.active:not(.warn) b {background:var(--accent-soft);color:var(--accent-2);}
 .mis-tab:focus-visible {outline:2px solid var(--accent);outline-offset:-2px;border-radius:6px;}
-.mis-money {display:flex;align-items:flex-start;gap:4px 22px;flex-wrap:wrap;margin-left:auto;padding:4px 0;}
-.mis-sum {font-size:13px;color:var(--muted);line-height:1.35;}
-.mis-sum b {font-size:16px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap;}
-.mis-sum.fare b {color:var(--ok);}
-/* The part of the Fare and Revenue driven by Daily Rental and Part Time drivers, which is not the company's own
-   revenue (the user, 17 Dec 2026); shown only when there is any. */
-.mis-sum small {display:block;font-size:11.5px;}
-.mis-sum.fare small b, .mis-sum small b {font-size:11.5px;color:var(--text);}
+/* What the trips come to: six cards on one line, their figures the biggest thing on the page (the user, 24 Dec 2026: "i
+   would love to see bigger numbers in card"). */
+#misSums {grid-template-columns:repeat(6,minmax(0,1fr));}
+#misSums .pg-stat {max-width:none;}
+#misSums .pg-stat b {font-size:clamp(20px,1.9vw,30px);letter-spacing:-.02em;white-space:nowrap;}
+#misSums .pg-stat b i {margin-left:2px;font-size:.58em;font-style:normal;font-weight:600;letter-spacing:0;color:var(--muted);}
+@media(max-width:1100px) {#misSums {grid-template-columns:repeat(3,minmax(0,1fr));} #misSums .pg-stat b {font-size:22px;}}
 .mis-n {display:inline-block;min-width:18px;padding:0 6px;margin-left:4px;border-radius:999px;background:var(--panel-3);color:var(--muted);font-size:11.5px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums;}
 .mis-n.warn {background:var(--warn-bg);color:var(--warn);}
 #misSummaryBtn.active {color:var(--accent);border-color:var(--accent);background:var(--accent-soft);}
@@ -1002,8 +1019,8 @@ td.at-c[data-d]:hover {filter:brightness(.93);}
 .mis-cab {position:absolute;left:0;bottom:0;width:56px;height:28px;}
 .mis-loading .mis-cab {animation:misDrive 1.4s linear infinite;}
 @keyframes misDrive {from {transform:translateX(-60px);} to {transform:translateX(304px);}}
-.mis-tab b, .mis-sum b, #misCount {transition:opacity .15s;}
-.mis-loading :is(.mis-tab b, .mis-sum b, #misCount, .pg-pager) {opacity:.35;}
+.mis-tab b, #misSums b, #misCount {transition:opacity .15s;}
+.mis-loading :is(.mis-tab b, #misSums b, #misCount, .pg-pager) {opacity:.35;}
 .mis-time {font-variant-numeric:tabular-nums;font-weight:600;}
 .pg-body td.mis-sr {color:var(--muted);font-weight:600;min-width:34px;}
 .mis-miss {font-size:11.5px;color:var(--warn);margin-top:3px;}

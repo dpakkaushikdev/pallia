@@ -336,15 +336,11 @@ function misRender() {
   misShowDates();
   pgDateSync($("#pane-eee-mis"));
   $("#misViews").innerHTML = MIS_VIEWS.map(([id, label]) => `<button class="mis-tab${_mis.view === id ? " active" : ""}${(id === "open" || id === "fix" || id === "docs") && counts[id] ? " warn" : ""}" role="tab" data-view="${id}" aria-selected="${_mis.view === id}"${MIS_VIEW_TITLES[id] ? ` title="${MIS_VIEW_TITLES[id]}"` : ""} ${onAttr("misSetView", id)}><span>${label}</span><b>${misCount(counts[id])}</b></button>`).join("");
-  // Money of every trip in the dates, client and search chosen, whichever tab is open.
-  const apart = " Daily Rental and Part time drivers' trips are shown apart: their fares are not the company's own revenue.";
-  $("#misMoney").innerHTML = `<div class="mis-sum fare" title="Trip Fare of every trip in these dates, before GST, MCD, parking and toll.${apart}"><span>Fare</span> <b>${misMoney(sum.trip_fare)}</b>${misSumSplit(sum, "fare")}</div>
-    <div class="mis-sum revenue" title="Total Trip Fare of every trip in these dates: fare with GST, MCD, parking and toll.${apart}"><span>Revenue</span> <b>${misMoney(sum.total_trip_fare)}</b>${misSumSplit(sum, "total")}</div>`;
+  pgCards("#misSums", misSumCards(sum));
   $$("#misMenu [data-layout]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.layout === _mis.layout)));
   misRenderSummary();
   const first = (_mis.page - 1) * _mis.pageSize + 1;
-  $("#misCount").textContent = (_mis.total ? `Showing ${misCount(first)} to ${misCount(first + trips.length - 1)} of ${misCount(_mis.total)} ${_mis.total === 1 ? "trip" : "trips"}` : "No trips to show") +
-    (_mis.view === "pipeline" || !sum.trips ? "" : ` · all ${misCount(sum.trips)} in these dates ran ${misCount(sum.total_kms)} km`);
+  $("#misCount").textContent = (_mis.total ? `Showing ${misCount(first)} to ${misCount(first + trips.length - 1)} of ${misCount(_mis.total)} ${_mis.total === 1 ? "trip" : "trips"}` : "No trips to show");
   misClientMenu();
   pgRender({ name: misTable().name, body: "#misTableBox", table: "#misRows", lead: MIS_LEAD, key: t => t.id, rows: () => _mis.trips, empty: misEmptyText,
     // Close duty opens from its own button; a click elsewhere on the row only selects it (the user, 8 Dec 2026).
@@ -387,14 +383,29 @@ function misClientMenu() {
   pgMulti("#misCompany", { all: "All clients", noun: "clients", names: (_mis.lookups && _mis.lookups.companies) || [],
     picked: misClientsChosen() || [], onPick: misClientsSet });
 }
-// The part of the Fare (suffix "fare") or Revenue ("total") driven by Daily Rental and Part Time drivers, which is not
-// the company's own revenue (the user, 17 Dec 2026); nothing is shown when there is none.
-function misSumSplit(sum, suffix) {
-  const rental = sum["rental_" + suffix] || 0, part = sum["part_time_" + suffix] || 0, upkeep = sum["maintenance_" + suffix] || 0;
-  if (!rental && !part && !upkeep) return "";
-  const own = (suffix === "fare" ? sum.trip_fare : sum.total_trip_fare) - rental - part - upkeep;
-  return `<small>Ours <b>${misMoney(own)}</b>${rental ? ` · Daily Rental <b>${misMoney(rental)}</b>` : ""}${part ? ` · Part time <b>${misMoney(part)}</b>` : ""}`
-    + `${upkeep ? ` · Maintenance, not income <b>${misMoney(upkeep)}</b>` : ""}</small>`;
+// The cards: what every trip of the dates, clients and search chosen comes to, whichever list is open (the user, 24 Dec
+// 2026: "Show Cards a Trips, KMs, Run Duration Fare, Daily Rental, Total"). The money is the Trip Fare, before GST, MCD,
+// parking and toll, as every other page counts it. Fare is the Total less Daily Rental, so the two add up to the rupee;
+// a run to the workshop is no income and is in neither, and the Total says so.
+function misSumCards(sum) {
+  const upkeep = misNum(sum.maintenance_fare), part = misNum(sum.part_time_fare), minutes = misNum(sum.run_minutes);
+  const total = Math.round(misNum(sum.trip_fare) - upkeep), rental = Math.round(misNum(sum.rental_fare));
+  const each = Math.round(minutes / (sum.run_trips || 1));
+  const time = (all, unit) => `${misCount(Math.floor(all / 60))}${unit("h")} ${String(all % 60).padStart(2, "0")}${unit("m")}`;
+  return [
+    { label: "Trips", value: misCount(sum.trips), note: !sum.trips ? "" : sum.open ? `${misCount(sum.open)} still open` : "all closed",
+      title: "Every trip of these dates, as listed below. A driver's day on Uber or Rapido is one." },
+    { label: "Kms", value: misCount(sum.total_kms), note: sum.km_trips ? `${fmtNum(sum.total_kms / sum.km_trips, { places: 1 })} km a trip` : "",
+      title: "Total kms of these trips. Uber and Rapido days carry none." },
+    { label: "Run duration", value: time(minutes, u => `<i>${u}</i>`), note: sum.run_trips ? `${time(each, u => " " + u)} a trip` : "",
+      title: "Pick-up to drop, added up. An open trip has none yet, and Uber and Rapido days carry none." },
+    { label: "Fare", value: misMoney(total - rental), note: part ? `Part time ${misMoney(part)} in it` : "",
+      title: "Trip Fare before GST, MCD, parking and toll, without the Daily Rental drivers' trips." },
+    { label: "Daily Rental", value: misMoney(rental), note: sum.rental_trips ? `${misCount(sum.rental_trips)} ${sum.rental_trips === 1 ? "trip" : "trips"}` : "no trips",
+      title: "Trip Fare of the trips Daily Rental drivers drove." },
+    { label: "Total", value: misMoney(total), tone: "lead", note: upkeep ? `Maintenance ${misMoney(upkeep)} left out` : "Fare + Daily Rental",
+      title: `Fare + Daily Rental, before GST, MCD, parking and toll.${upkeep ? " A run to the workshop is the driver's revenue and no income of the company." : ""}` },
+  ];
 }
 function misEmptyText() {
   if (_mis.view === "pipeline") return "Nothing in the pipeline from today onward. For a future booking, open New trip and choose Add to pipeline.";

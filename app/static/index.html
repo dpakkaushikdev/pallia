@@ -330,7 +330,8 @@
         a search and the arrow beside a column heading wait for <b>Get data</b>. Tick a trip, then <b>Edit</b> or
         <b>Delete</b> it; the red bin holds what was deleted. The <b>&#8943;</b> menu has the MMT, MongoDB and Uber uploads,
         the Excel download, and the choice between the <b>Desk table</b> and the <b>Full sheet</b> of every column.
-        Press <b>N</b> for a new trip and <b>/</b> to search. What the trips add up to is in <b>Reports</b>.</div>
+        Press <b>N</b> for a new trip and <b>/</b> to search. The cards add up every trip of the dates,
+        clients and search chosen, whichever list is open; more figures are in <b>Reports</b>.</div>
       <div id="misStale" class="extraction-note err hidden" role="alert">This page has been updated since you opened it. <button class="btn sm" onclick="location.reload()">Reload now</button> to get the latest version before you upload or book trips.</div>
       <div class="pg-filters" id="misAsk" aria-label="Trips to show">
         <span class="pg-chips" id="misPresets">
@@ -349,12 +350,12 @@
         </div>
         <div class="pg-multi" id="misCompany" aria-label="Clients"></div>
         <input type="search" id="misSearch" class="pg-search" maxlength="120" placeholder="Guest, driver, cab, route…" oninput="misOnSearch()" aria-label="Search trips by guest, driver, cab, route or place">
-        <button type="button" class="btn secondary get-data" id="misGet" onclick="misGetData()">Get data</button>
+        <button type="button" class="btn secondary get-data" id="misGet" onclick="misGetData()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8.5V20l-4-2v-4.5z"/></svg>Get data</button>
         <button type="button" class="btn secondary" id="misClearFilters" hidden onclick="misClearFilters()">Clear filters</button>
       </div>
+      <div class="pg-stats" id="misSums" role="status" aria-label="What the trips of these dates come to"></div>
       <div class="mis-tabrow">
         <div class="mis-tabs" id="misViews" role="tablist" aria-label="Which trips"></div>
-        <div class="mis-money" id="misMoney" role="status" aria-label="Fare and revenue of these dates"></div>
       </div>
       <div id="misSummary" class="hidden">
         <div class="seg" id="misGroups" aria-label="Group trips by"></div>

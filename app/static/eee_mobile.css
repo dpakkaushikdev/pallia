@@ -124,8 +124,14 @@ body.m-on .mis-tabrow { gap: 0; }
 body.m-on .mis-tabs { flex: 1 1 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 body.m-on .mis-tabs::-webkit-scrollbar { display: none; }
 body.m-on .mis-tab { flex: none; min-height: 42px; margin-bottom: 0; }
-body.m-on .mis-money { width: 100%; margin-left: 0; padding: 7px 0; border-top: 1px solid var(--border); }
-body.m-on .mis-money .mis-sum { flex: 1 1 auto; }
+body.m-on #misAsk { padding: 10px; }
+body.m-on #misAsk .mis-dates { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr) 30px; }
+body.m-on #misAsk .mis-dates > .meta { display: none; }   /* "to": the two dates need its room to show the year */
+body.m-on #misAsk .mis-dates .btn { width: 30px; }
+body.m-on #misAsk .mis-dates .pg-date-text { padding: 0 22px 0 6px !important; font-size: 13px !important; font-weight: 600; letter-spacing: -.02em; }
+body.m-on #misSums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body.m-on #misSums .pg-stat.lead { grid-column: auto; }
+body.m-on #misSums .pg-stat b { font-size: 22px; }
 body.m-on #misPane .ed-list-toolbar { gap: 6px; }
 body.m-on #misCount { white-space: normal; }
 body.m-on #misPane .ed-bulk-tools { flex-wrap: wrap; justify-content: flex-start; margin: 0; padding: 0; }

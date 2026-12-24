@@ -576,6 +576,21 @@ def test_the_mis_is_its_trips_under_two_rows_and_adds_up_no_dashboard():
         assert gone not in pane and gone not in mis, gone
 
 
+def test_the_mis_adds_its_trips_up_in_six_cards():
+    """The user, 24 Dec 2026: "i am not seeing the CARD it is just showing number i would love to see bigger numbers in
+    card ... No need of Fare and Reveneue as both look same". The cards come with the list and cost no request of their own."""
+    page, mis, css = _read("index.html"), _read("eee_mis.js"), _read("app.css")
+    assert page.index('id="misAsk"') < page.index('id="misSums"') < page.index('id="misViews"'), "asked, added up, listed"
+    assert 'pgCards("#misSums", misSumCards(sum));' in mis
+    cards = mis[mis.index("function misSumCards("):]
+    cards = cards[:cards.index("\n}\n")]
+    assert re.findall(r'label: "([^"]+)"', cards) == ["Trips", "Kms", "Run duration", "Fare", "Daily Rental", "Total"]
+    assert "total_trip_fare" not in cards and "api(" not in cards
+    for gone in ("misMoney\"", "mis-money", "mis-sum ", "misSumSplit"):
+        assert gone not in page and gone not in mis and gone not in css, gone
+    assert ".btn.get-data.secondary {" in css, "Get data is blue on every page, lit or not"
+
+
 def test_a_clients_figure_opens_that_clients_trips():
     """From 23 to 24 Dec 2026 a rate card's figure and a Top clients row ticked the client and listed everybody's trips:
     a tick waits for Get data. The click is the asking, for the dates the figure counted."""
