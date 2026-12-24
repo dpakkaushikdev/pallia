@@ -60,7 +60,9 @@ def test_rates_require_login(client):
 def test_defaults_before_any_change(client, admin):
     data = client.get("/api/eee-taxi/rates", headers=admin).json()
     assert data["rates"]["small_fare"] == 950
-    assert data["updated_at"] is None
+    # A card nobody has saved is still a row, seeded from the code's figures and marked so (24 Dec 2026).
+    from app.services.rate_cards import SEEDED_BY
+    assert data["updated_by"] == SEEDED_BY and data["updated_at"]
 
 
 def test_calculation_uses_default_rates(client, admin):
