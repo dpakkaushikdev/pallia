@@ -7,7 +7,7 @@ production with StringDataRightTruncation. That is exactly what happened when
 the 18-character status 'awaiting_signature' met a VARCHAR(16) column.
 
 This test rebuilds the old schema on a throwaway Postgres, proves the old
-schema rejects the new value, runs init_db(), and checks the value stores
+schema rejects the new value, runs the startup upgrade, and checks the value stores
 cleanly afterwards with existing rows intact.
 
 Requires the `pgserver` package, which ships Postgres binaries:
@@ -69,7 +69,7 @@ def pg_url():
         server.cleanup()
 
 
-def test_startup_migration_widens_status_and_keeps_data(pg_url, monkeypatch):
+def test_startup_migration_widens_status_and_keeps_data(pg_url):
     engine = create_engine(pg_url)
     with engine.connect() as c:
         c.execute(text(OLD_BATCHES))
@@ -87,17 +87,9 @@ def test_startup_migration_widens_status_and_keeps_data(pg_url, monkeypatch):
             c.execute(text("UPDATE eee_taxi_invoices SET status='awaiting_signature' WHERE id='i1'"))
             c.commit()
 
-    # Run the app's startup path against this database.
-    monkeypatch.setenv("SUPABASE_DB_URL", "")
-    monkeypatch.setenv("DATABASE_URL", pg_url)
-    import app.config
-    import app.database
-
-    monkeypatch.setattr(app.config.settings, "supabase_db_url", "", raising=False)
-    monkeypatch.setattr(app.config.settings, "database_url", pg_url, raising=False)
-    monkeypatch.setattr(app.database, "engine", engine, raising=False)
-    app.database.Base.metadata.create_all(bind=engine)
-    app.database._migrate_existing_db()
+    # Run the app's startup path against this database, which has tables and no version: it is adopted.
+    from app import migrations
+    assert migrations.upgrade(engine) == migrations.revisions()
 
     assert _width(engine, "eee_taxi_invoices", "status") >= 18
     assert _width(engine, "eee_taxi_batches", "status") >= 18
@@ -116,6 +108,57 @@ def test_startup_migration_widens_status_and_keeps_data(pg_url, monkeypatch):
     assert {"sign_mode", "csv_data", "calc_csv_data", "card_fare_rows", "rates_snapshot"} <= batch_cols
 
     # Startup runs on every cold boot, so it has to be safe to repeat.
-    app.database._migrate_existing_db()
-    app.database._migrate_existing_db()
+    assert migrations.upgrade(engine) == []
     assert _width(engine, "eee_taxi_invoices", "status") >= 18
+
+
+def _database(pg_url, name):
+    admin = create_engine(pg_url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as c:
+        c.execute(text(f"CREATE DATABASE {name}"))
+    admin.dispose()
+    return create_engine(admin.url.set(database=name))
+
+
+def test_the_revisions_build_on_postgres_what_the_models_say(pg_url):
+    from tests.test_migrations import differences
+    from app import migrations
+    engine = _database(pg_url, "fresh")
+    assert migrations.upgrade(engine) == migrations.revisions()
+    assert differences(engine) == []
+    engine.dispose()
+
+
+def test_a_database_like_live_is_adopted_without_a_change_to_it(pg_url):
+    """Live on 24 Dec 2026: every table and column there, a few indexes missing, no version number."""
+    from app import migrations, models  # noqa: F401
+    from app.database import Base
+    engine = _database(pg_url, "live")
+    Base.metadata.create_all(engine)
+    with engine.begin() as c:
+        c.execute(text("DROP INDEX ix_eee_taxi_challans_debit_month"))
+        c.execute(text("INSERT INTO eee_taxi_mis_clients (name, created_by, created_at) VALUES ('PWC', 'a', now())"))
+
+    def shape():
+        with engine.connect() as c:
+            return (sorted(map(tuple, c.execute(text("SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns "
+                                                     "WHERE table_schema = 'public' AND table_name <> 'alembic_version'")))),
+                    sorted(c.execute(text("SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename <> 'alembic_version'")).scalars()))
+    before = shape()
+    assert migrations.upgrade(engine) == migrations.revisions()
+    assert shape() == before
+    with engine.connect() as c:
+        assert migrations.current(c) == migrations.revisions()[-1]
+        assert c.execute(text("SELECT count(*) FROM eee_taxi_mis_clients")).scalar() == 1
+    engine.dispose()
+
+
+def test_two_instances_starting_together_run_the_revisions_once(pg_url):
+    from concurrent.futures import ThreadPoolExecutor
+    from app import migrations
+    first = _database(pg_url, "race")
+    second = create_engine(first.url)
+    with ThreadPoolExecutor(2) as pool:
+        done = list(pool.map(migrations.upgrade, (first, second)))
+    assert sorted(done) == [[], migrations.revisions()]
+    first.dispose(), second.dispose()

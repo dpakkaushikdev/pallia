@@ -251,17 +251,16 @@ def test_invoice_document_copy_survives_bulk_cleanup(client, admin, edit_passwor
     assert "deleted" in [event["action"] for event in client.get(f"{URL}/{ey['id']}/audit",headers=admin).json()["events"]]
 
 
-def test_document_startup_migration_keeps_old_saved_entries(monkeypatch):
+def test_document_startup_migration_keeps_old_saved_entries():
     from sqlalchemy import create_engine, inspect, text
-    import app.database as database
+    from app.migrations.legacy import bring_to_baseline
     engine=create_engine("sqlite://")
     with engine.begin() as connection:
         connection.execute(text("CREATE TABLE eee_taxi_document_entries (id VARCHAR(32) PRIMARY KEY, route_no VARCHAR(64))"))
         connection.execute(text("INSERT INTO eee_taxi_document_entries VALUES ('old', 'DS-OLD')"))
         connection.execute(text("CREATE TABLE eee_taxi_invoices (id VARCHAR(32) PRIMARY KEY)"))
-    monkeypatch.setattr(database,"engine",engine)
-    database._migrate_existing_db()
-    database._migrate_existing_db()
+    bring_to_baseline(engine)
+    bring_to_baseline(engine)
     with engine.connect() as connection:
         row=connection.execute(text("SELECT route_no,is_saved,edit_protected,revision,used_revision FROM eee_taxi_document_entries")).one()
         assert tuple(row) == ('DS-OLD',1,1,1,0)

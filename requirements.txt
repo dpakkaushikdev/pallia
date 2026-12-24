@@ -21,3 +21,6 @@ python-jose[cryptography]>=3.0
 passlib>=1.7.4
 httpx>=0.27
 pypdf>=4.0
+
+# The schema revisions in app/migrations, run at startup when the database is behind (24 Dec 2026).
+alembic>=1.14,<2.0

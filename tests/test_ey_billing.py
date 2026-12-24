@@ -13,7 +13,6 @@ from openpyxl import Workbook
 from pypdf import PdfReader
 from sqlalchemy import create_engine, inspect, text
 
-from app import database
 from app.database import SessionLocal
 from app.main import app
 from app.models import EeeTaxiBatch, EeeTaxiInvoice, EeeTaxiInvoiceStatus, EeeTaxiCostCentre, EeeTaxiRateCard, User, UserRole
@@ -300,14 +299,14 @@ def test_ey_local_and_interstate_tax():
     assert ey_tax(Decimal("322"), False) == (Decimal("0"), Decimal("0"), Decimal("16.10"))
 
 
-def test_upgrade_migration_defaults_old_batches_to_pwc(monkeypatch):
+def test_upgrade_migration_defaults_old_batches_to_pwc():
     engine = create_engine("sqlite://")
     with engine.begin() as conn:
         conn.execute(text("CREATE TABLE eee_taxi_batches (id VARCHAR(32) PRIMARY KEY)"))
         conn.execute(text("INSERT INTO eee_taxi_batches (id) VALUES ('old')"))
-    monkeypatch.setattr(database, "engine", engine)
-    database._migrate_existing_db()
-    database._migrate_existing_db()
+    from app.migrations.legacy import bring_to_baseline
+    bring_to_baseline(engine)
+    bring_to_baseline(engine)
     with engine.connect() as conn:
         assert conn.execute(text("SELECT client_profile FROM eee_taxi_batches WHERE id='old'")).scalar() == "pwc"
     assert "client_profile" in {c["name"] for c in inspect(engine).get_columns("eee_taxi_batches")}

@@ -53,7 +53,8 @@ The user, 19 Dec 2026: "all are just modules". There is no Pallia-versus-EEE-Tax
 app/
 ├── main.py                       FastAPI app, lifespan, security headers, routers, static UI, /sw.js
 ├── config.py                     Pydantic-settings, reads .env
-├── database.py                   SQLAlchemy engine, session, Base, and the ALTER TABLE checks (no Alembic)
+├── database.py                   SQLAlchemy engine, session, Base, init_db (startup)
+├── migrations/                   The schema by numbered revision (Alembic): versions/NNNN_what.py, run at startup
 ├── models.py                     Every ORM model
 ├── schemas.py                    Pydantic request/response schemas
 ├── api/                          One router a feature: auth, dashboard, pallia_verification,
@@ -81,7 +82,7 @@ py -3.12 -m venv .venv
 copy .env.example .env
 ```
 
-**Starting the server with no override reaches the live Supabase database** (`.env` sets `SUPABASE_DB_URL`, and startup runs the `ALTER TABLE` checks against whatever it reaches). PowerShell deletes an environment variable when it is assigned an empty string, so it cannot do the override: start a throwaway run from the Bash tool with an inline prefix instead.
+**Starting the server with no override reaches the live Supabase database** (`.env` sets `SUPABASE_DB_URL`, and startup runs any missing schema revision against whatever it reaches). PowerShell deletes an environment variable when it is assigned an empty string, so it cannot do the override: start a throwaway run from the Bash tool with an inline prefix instead.
 
 ```bash
 SUPABASE_DB_URL= SUPABASE_URL= SUPABASE_KEY= TRUEIN_SUBSCRIPTION_KEY= TRUEIN_ACCESS_KEY_ID= TRUEIN_SECRET_ACCESS_KEY= \
@@ -116,7 +117,7 @@ git -c credential.helper= -c "http.https://github.com/.extraheader=Authorization
 # REST API: curl -H "Authorization: Bearer $TOKEN" https://api.github.com/repos/dpakkaushikdev/pallia
 ```
 
-**Supabase.** When `SUPABASE_DB_URL` is set it replaces `DATABASE_URL` (`app/config.py::sqlalchemy_database_url`). So `run.py` on this PC uses that Supabase database, not `data/app.db`. **The `.env` value is the LIVE database** (checked 19 Dec 2026: a read through it gave the day's own MIS trips, 53,483 rows, and today's cash collections). The caution that stood here from 5 Oct 2026 — that `.env` reached a different, staler database than Vercel — was true then and is **false now**; do not rely on it to assume a local run is harmless. **Anything you write from this PC lands on live, and so does a startup, which runs the `ALTER TABLE` checks.** For a read-only check use the app's engine (`from app.database import engine`), with `PYTHONPATH` set to the project when the script is in the scratchpad; each probe on its own connection, since a failed statement aborts the transaction. For anything else, see **Run it locally** for the throwaway-database prefix. There is no Alembic: new columns are added by the `ALTER TABLE` checks in `app/database.py`, which run at startup. Every new model column needs one there, or Postgres will be missing it. `tests/conftest.py` blanks the Supabase keys so tests never touch production. Keep it that way. `scripts/migrate_sqlite_to_supabase.py` copies an old SQLite DB into Supabase. Ask before writing or deleting production rows.
+**Supabase.** When `SUPABASE_DB_URL` is set it replaces `DATABASE_URL` (`app/config.py::sqlalchemy_database_url`). So `run.py` on this PC uses that Supabase database, not `data/app.db`. **The `.env` value is the LIVE database** (checked 19 Dec 2026: a read through it gave the day's own MIS trips, 53,483 rows, and today's cash collections). The caution that stood here from 5 Oct 2026 — that `.env` reached a different, staler database than Vercel — was true then and is **false now**; do not rely on it to assume a local run is harmless. **Anything you write from this PC lands on live, and so does a startup, which runs any schema revision live does not have yet -- including one you have only just written.** For a read-only check use the app's engine (`from app.database import engine`), with `PYTHONPATH` set to the project when the script is in the scratchpad; each probe on its own connection, since a failed statement aborts the transaction. For anything else, see **Run it locally** for the throwaway-database prefix. **The schema moves by Alembic revisions** (`app/migrations`, 24 Dec 2026): every changed model needs one, `python -m scripts.new_revision "what changed"`, or Postgres will be missing it (see Q-6). `tests/conftest.py` blanks the Supabase keys so tests never touch production. Keep it that way. `scripts/migrate_sqlite_to_supabase.py` copies an old SQLite DB into Supabase. Ask before writing or deleting production rows.
 
 **Vercel.** The app runs there as a serverless FastAPI function. Two consequences: no background threads (the browser drives generation one invoice per request), and the disk is per-instance and temporary.
 
@@ -359,9 +360,28 @@ home parses the driver master three times a request; 46 services with no test fi
   Retry loads the list; an error thrown on a timer is told once; 36 pages, no native dialog, no console error.
   Suite 1,122.
 
+- [x] **Q-6 Alembic** — **the schema moves by numbered revisions**, `app/migrations/versions/NNNN_what.py`, one straight
+  line, and `alembic_version` in the database says which it has. `init_db` calls `app.migrations.upgrade`: **up to date
+  is one version read, with no `create_all`, no catalogue walk and no Alembic import** (`tests/test_cold_start.py`
+  covers it); behind, the missing revisions run in one transaction under `pg_advisory_xact_lock`, so two instances
+  starting together run them once and a failed one leaves the schema as it was. A database **newer** than the code (a
+  rollback) is left alone with a warning, so **a revision adds and does not drop what the previous deploy still reads**.
+  **0001 is the 59 tables of 24 Dec 2026** and leaves a table that exists exactly as it is. The 56 ALTERs are
+  `app/migrations/legacy.py`, frozen: they run once, for a database with tables and no version. **To change the
+  schema:** edit the model, `python -m scripts.new_revision "what changed"` (it compares with a throwaway SQLite, never
+  the `.env` database), **read the file** (a rename comes out as a drop and an add; NOT NULL on a table with rows needs
+  a `server_default`), commit. There is no `alembic.ini` on purpose: a bare `alembic` command cannot reach live.
+  Tests: `tests/test_migrations.py` (models and revisions agree) and `tests/test_postgres_migration.py` on a real
+  Postgres (a fresh build equals the models, a database like live is adopted with nothing changed, two at once run it
+  once). **Found by the Postgres test:** generated on SQLite, a false default is written `0`, which Postgres refuses;
+  `render_item` in `env.py` writes `sa.false()`. **Live differs from 0001 in small ways, left as they are and told to
+  the user:** no index on `eee_taxi_challans.debit_month` and `debited_in`, `eee_taxi_invoices.route_no`,
+  `eee_taxi_notifications.user_id`; a few NOT NULLs looser; `api_usage_events` with older types and index names and no
+  foreign key; and the retired `invoices` and `lrs` tables. **Splitting the suite into parallel parts** makes a few files
+  fail with 401 (their fixtures register the first user, which needs a fresh database); in normal order it is green.
+
 **Left, in order**
 
-- [ ] **Q-6 Alembic** — the current 59-table schema as revision one, the 56 ALTERs retired from startup.
 - [ ] **Q-7 Observability** — a request id in every log line, JSON logs on Vercel, a JSON 500 that carries the
   security headers and is counted in `api_usage_events`; the salary constants, upload caps and thresholds into config.
 - [ ] **Q-8 Uploads and the master cache** — one upload dependency and one size cap for the 16 routers; the master
@@ -1635,8 +1655,9 @@ The eleven gotchas that stood here were all the LR billing bot's (the Gujarat te
 typo, the DO rows, the OCR plate fixes, the Gemini free-tier quotas, the dormant worker). They went
 with it on 19 Dec 2026. What is left that is not obvious from the code:
 
-1. **There is no Alembic.** A new model column needs an `ALTER TABLE` check in `app/database.py`, or
-   Postgres will not have it. `create_all` only ever adds tables.
+1. **A changed model needs a schema revision** (Alembic, since 24 Dec 2026): `python -m scripts.new_revision
+   "what changed"`, read the file it writes, commit it; the deploy runs it on live. `tests/test_migrations.py` fails
+   without one. Older sections of this file that say "an ALTER TABLE check" describe how it was done before.
 2. **`tests/conftest.py` blanks the Supabase and external keys** so the suite can never reach live.
    Keep it that way, and run with `-p no:randomly`.
 3. **No background threads on Vercel**, and the disk is per-instance and temporary. That is why files

@@ -11,7 +11,8 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import Enum, String, Text, inspect
 
-from app.database import Base, _widen_varchar_columns
+from app.database import Base
+from app.migrations.legacy import widen_varchar_columns
 from app import models  # noqa: F401  — registers the tables on Base.metadata
 
 
@@ -34,7 +35,7 @@ def test_enum_column_is_wide_enough(table, column, col_type):
     assert declared >= len(longest.value), (
         f"{table}.{column} is VARCHAR({declared}) but must hold "
         f"{longest.value!r} ({len(longest.value)} chars). "
-        f"Widen the column and add it to _widen_varchar_columns()."
+        f"Widen the column and write a revision for it (python -m scripts.new_revision)."
     )
 
 
@@ -65,7 +66,7 @@ def test_widen_is_a_no_op_on_sqlite():
 
     with engine.connect() as conn:
         # Would raise if it tried ALTER COLUMN ... TYPE, which SQLite rejects.
-        _widen_varchar_columns(conn, inspect(conn))
+        widen_varchar_columns(conn, inspect(conn))
 
 
 def test_eee_taxi_statuses_fit_the_widened_width():

@@ -12,7 +12,7 @@ import os
 import subprocess
 import sys
 
-HEAVY = ("openpyxl", "reportlab.platypus", "reportlab.lib.styles", "PIL.Image", "httpx", "pypdf")
+HEAVY = ("openpyxl", "reportlab.platypus", "reportlab.lib.styles", "PIL.Image", "httpx", "pypdf", "alembic")
 PROBE = (
     "import sys, app.main\n"
     "print(','.join(name for name in " + repr(HEAVY) + " if name in sys.modules))\n"
