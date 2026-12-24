@@ -19,10 +19,7 @@ function edReset() {
   edStatus("");
 }
 
-function edStatus(text, error = false) {
-  edEl("edStatus").textContent = text;
-  edEl("edStatus").className = error ? "text-err" : "meta";
-}
+function edStatus(text, error = false, retry = null) { appSay(text, { tone: error ? "err" : "info", action: retry ? { label: "Retry", fn: retry } : null }); }
 
 function edRecordDocuments(entry, category) {
   const files = entry.files.filter(file => file.category === category);
@@ -61,7 +58,7 @@ async function edList(prefix, reset = true) {
     edEl(prefix+"Previous").disabled = ed[offsetKey] === 0;
     edEl(prefix+"Next").disabled = ed[offsetKey]+pageSize >= data.total;
     if (history) { edEl("ehAll").checked = false; edUpdateSelection(); }
-  } catch(error) { edStatus(error.message,true); if(history) edEl("ehCount").textContent=error.message; }
+  } catch(error) { edStatus("Could not load the document entries: " + error.message, true, () => edList(prefix, false)); if(history) edEl("ehCount").textContent=error.message; }
 }
 function edLoad(reset=true) { return edList("ed",reset); }
 function edHistoryLoad(reset=true) { return edList("eh",reset); }
@@ -100,7 +97,7 @@ async function edFinish() {
 }
 async function edDelete(ids, history=false) {
   if(ed.busy || !ids.length) return;
-  if(!confirm(`Delete ${ids.length} document entry/entries and their uploaded files? Invoice copies will remain.`)) return;
+  if(!(await ask(`Delete ${ids.length} document entry/entries and their uploaded files? Invoice copies will remain.`, { title: "Delete document entries", okText: "Delete", danger: true }))) return;
   const password=await edAskPassword("Delete document entries"); if(!password) return;
   edSetBusy(true);
   try {
@@ -173,7 +170,7 @@ async function edCreate(event) {
 
 async function edCancel() {
   if(ed.busy || !ed.entry || ed.entry.is_saved || ed.entry.edit_protected) return;
-  if(!confirm("Cancel this new entry and discard its uploaded documents?")) return;
+  if(!(await ask("Cancel this new entry and discard its uploaded documents?", { title: "Discard the new entry", okText: "Discard", cancelText: "Keep it", danger: true }))) return;
   const id=ed.entry.id;
   edSetBusy(true);
   try {
@@ -225,7 +222,7 @@ async function edUpload(category, files) {
 
 async function edRemove(fileId) {
   if (ed.busy || !ed.entry || edLocked()) return;
-  if (!confirm("Remove this attachment from the document entry?")) return;
+  if (!(await ask("Remove this attachment from the document entry?", { title: "Remove the attachment", okText: "Remove", danger: true }))) return;
   edSetBusy(true);
   try {
     ed.entry = await api(`${edBase}/${ed.entry.id}/files/${fileId}`, {method: "DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({edit_password:ed.password})});

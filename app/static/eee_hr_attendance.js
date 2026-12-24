@@ -60,7 +60,7 @@ function atRefreshIfStale() {
   if (onScreen && current && !_at.loading && _at.sheet && Date.now() - Math.max(_at.readAt, _at.triedAt) >= AT_REFRESH_MS) atLoad(true);
 }
 
-function atSay(text) { $("#atMessage").textContent = text || ""; }
+function atSay(text, retry = null) { appSay(text, { tone: retry ? "err" : "info", action: retry ? { label: "Retry", fn: retry } : null }); }
 
 async function atLoad(quiet) {   // quiet: a refresh by itself, which must not blank the table being read
   const month = $("#atMonth").value, request = ++_at.loadSeq;
@@ -86,7 +86,8 @@ async function atLoad(quiet) {   // quiet: a refresh by itself, which must not b
   } catch (error) {
     // A refresh by itself that fails leaves the last reading on screen and says how old it is.
     if (request !== _at.loadSeq) return;
-    atSay(quiet ? `Truein could not be read just now, so this is the reading from ${atClock(_at.readAt)}. ${error.message}` : error.message);
+    if (quiet) atSay(`Truein could not be read just now, so this is the reading from ${atClock(_at.readAt)}. ${error.message}`);
+    else atSay("Could not load the attendance: " + error.message, () => atLoad());
     if (_at.month) $("#atMonth").value = _at.month;   // the table on screen is still that month's
   } finally {
     if (request === _at.loadSeq) {
@@ -273,7 +274,7 @@ async function apThumb(img) {
   try {
     const response = await fetch(`/api/eee-taxi/hr/app-punches/${img.dataset.id}/thumb`, { headers: authHeaders() });
     if (response.ok) img.src = URL.createObjectURL(await response.blob());
-  } catch (error) { /* the grey box stays */ }
+  } catch (error) { console.warn("The selfie's small picture could not be fetched; the grey box stays", error); }
 }
 async function apOpen(id) {
   const tab = window.open("", "_blank");

@@ -33,11 +33,7 @@ let _vm = { rows: [], live: {}, docs: {}, kinds: [], rental: {}, dispatchers: []
   ov: null };   // the Overview's figures from beyond the master (/vehicles/overview), null until read
 
 function vmEsc(value) { return esc(value); }
-function vmMessage(text, ok = false) {
-  const box = $("#vmMsg");
-  box.className = text ? "extraction-note " + (ok ? "ok" : "err") : "hidden";
-  box.textContent = text || "";
-}
+function vmMessage(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function vmCan(act) { return eeeCan("masters.vehicles", act) || eeeCan("maint.master", act); }
 function vmAgo(iso) {
   if (!iso) return "never";
@@ -542,7 +538,7 @@ async function vmPlace(plate) {
     if (_vm.live[plate]) _vm.live[plate].place = got.place;
     const box = document.getElementById("vmPlace");
     if (box && _vm.open === plate) box.textContent = got.place;
-  } catch (error) { /* the map link still works without the words */ }
+  } catch (error) { console.warn("The place of the cab could not be read; the map link still works without the words", error); }
 }
 function vmDocsHtml(plate) {
   const docs = _vm.docs[plate] || [];
@@ -730,18 +726,18 @@ async function vmLoad() {
   try {
     // The master and the Overview's figures from beyond it, side by side; the Overview draws without the
     // second if it fails, saying so, and the master itself never waits on it.
-    const [data, ov] = await Promise.all([api(`${VM_API}?full=1`), api(`${VM_API}/overview`).catch(() => null)]);
+    const [data, ov] = await Promise.all([api(`${VM_API}?full=1`), api(`${VM_API}/overview`).catch(error => { console.warn("The vehicle overview could not be read; the master draws without it", error); return null; })]);
     Object.assign(_vm, { rows: data.rows, live: data.live || {}, docs: data.docs || {}, out: data.out || {}, ov,
       kinds: data.kinds || [], rental: data.rental || {}, dispatchers: data.dispatchers || [], asOf: data.as_of || null, configured: data.configured,
       meta: data.updated_by ? ` · last saved by ${data.updated_by}` : " · from Vehicle Master.csv" });
     _mstHasPassword = data.has_edit_password;
     vmMessage("");
     vmRender();
-  } catch (error) { vmMessage("Could not load the vehicle master: " + error.message); }
+  } catch (error) { vmMessage("Could not load the vehicle master: " + error.message, false, () => vmLoad()); }
 }
 // The fleet page's budgeted poll (the stalest cabs first), then the store as it stands.
 async function vmRefresh() {
   vmMessage("Asking the trackers for the stalest cabs…", true);
-  try { if (eeeCan("ops.fleet", "s")) await api("/api/eee-taxi/fleet/refresh?budget=4"); } catch (error) { /* the store as it stands is still shown */ }
+  try { if (eeeCan("ops.fleet", "s")) await api("/api/eee-taxi/fleet/refresh?budget=4"); } catch (error) { console.warn("The trackers could not be polled; the store as it stands is still shown", error); }
   await vmLoad();
 }

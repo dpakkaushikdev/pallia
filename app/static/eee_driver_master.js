@@ -46,11 +46,7 @@ const DM_SECTIONS = [
 
 function dmEsc(value) { return esc(value); }
 function dmCan(act) { return eeeCan(DM_PAGE, act); }
-function dmMessage(text, ok = false) {
-  const box = $("#dmMsg");
-  box.className = text ? "extraction-note " + (ok ? "ok" : "err") : "hidden";
-  box.textContent = text || "";
-}
+function dmMessage(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function dmActive(row) { return row.status !== "Deactive"; }
 function dmPunch(row) { return _dm.attendance[row.truein_id] || null; }
 function dmOnDuty(row) { const p = dmPunch(row); return !!(p && p.in && !p.out); }
@@ -539,7 +535,7 @@ async function dmLoad() {
     _mstHasPassword = data.has_edit_password;
     dmMessage(data.sync_error ? "The last check with Truein did not work, so the list is as it was before: " + data.sync_error : "");
     dmRender();
-  } catch (error) { dmMessage("Could not load driver master: " + error.message); }
+  } catch (error) { dmMessage("Could not load the driver master: " + error.message, false, () => dmLoad()); }
 }
 async function dmSync() {
   const button = $("#dmPrimary");

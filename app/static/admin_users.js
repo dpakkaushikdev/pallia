@@ -123,7 +123,8 @@ async function umLoginsOpen() {
 async function umLoginsMake() {
   const plan = _um.plan;
   if (!plan || !plan.make.length) return;
-  if (!confirm(`Create ${plan.make.length} driver login${plan.make.length === 1 ? "" : "s"} now? Each driver can then sign in with his e-mail and the password shown.`)) return;
+  if (!await ask(`Create ${plan.make.length} driver login${plan.make.length === 1 ? "" : "s"} now? Each driver can then sign in with his e-mail and the password shown.`,
+      { title: "Create driver logins", okText: "Create", danger: false })) return;
   $("#umLoginsMake").disabled = true;
   try {
     const result = await api("/api/eee-taxi/drivers/logins", { method: "POST" });
@@ -301,10 +302,7 @@ function utRightsText(rights) {
   const pages = EEE_PAGES.filter(([key]) => rights[key]).length, changes = EEE_PAGES.filter(([key]) => /[aed]/.test(rights[key] || "")).length;
   return pages ? `${pages} of ${EEE_PAGES.length} pages, ${changes ? `changes on ${changes}` : "see only"}` : "no page yet";
 }
-function urSay(text) {
-  $("#urMessage").textContent = text;
-  $("#urMessage").style.display = text ? "" : "none";
-}
+function urSay(text, retry = null) { appSay(text, { tone: retry ? "err" : "info", action: retry ? { label: "Retry", fn: retry } : null }); }
 const UR_ACTS = { s: "See", a: "Add", e: "Edit", d: "Delete" };
 let _urUsers = [];
 async function urLoad() {
@@ -312,7 +310,7 @@ async function urLoad() {
     const [groups, users] = await Promise.all([api("/api/auth/groups"), api("/api/auth/users")]);
     _umGroups = groups;
     _urUsers = users.filter(u => u.role === "admin" || u.business === "eee_taxi");
-  } catch (e) { urSay(e.message); return; }
+  } catch (e) { urSay("Could not load the users and their rights: " + e.message, () => urLoad()); return; }
   const admins = _urUsers.filter(u => u.role === "admin").length;
   $("#utRows").innerHTML = `<tr><td><b>Admin</b><span class="hr-sub">Every right on every page, with the Users and User Rights screens. Fixed: it cannot be changed.</span></td>
       <td>Everything</td><td class="num">${admins}</td><td><span class="meta">Fixed</span></td></tr>` +
@@ -393,7 +391,8 @@ async function utSave() {
 }
 async function utRemove(id) {
   const group = _umGroups.find(g => g.id === id);
-  if (!group || !confirm(`Delete the user type ${group.name}?`)) return;
+  if (!group) return;
+  if (!await ask(`Delete the user type ${group.name}?`, { title: "Delete user type", okText: "Delete", danger: true })) return;
   try { await api(`/api/auth/groups/${id}`, { method: "DELETE" }); urSay(`The user type ${group.name} is deleted.`); await urLoad(); }
   catch (e) { urSay(e.message); }
 }
@@ -417,7 +416,7 @@ async function pwSave() {
     await api("/api/auth/me/password", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ current_password: current, new_password: next }) });
     pwClose();
-    alert("Your password is changed. Use the new one next time you sign in.");
+    appSay("Your password is changed. Use the new one next time you sign in.", { tone: "ok" });
   } catch (e) { say(e.message); }
   finally { $("#pwSave").disabled = false; }
 }
@@ -441,10 +440,7 @@ function getSelectedPerms(containerId) {
 }
 
 // What the last save did, above the user list: a pop-up that just closes leaves the admin guessing.
-function usersSay(text) {
-  $("#usersMessage").textContent = text;
-  $("#usersMessage").style.display = text ? "" : "none";
-}
+function usersSay(text, retry = null) { appSay(text, { tone: retry ? "err" : "info", action: retry ? { label: "Retry", fn: retry } : null }); }
 
 let _umSavedPassword = "";   // a driver's password as the Edit pop-up opened: the box holds it, and it is sent only when changed
 
@@ -570,11 +566,11 @@ async function toggleUserActive(id, active) {
   try {
     await api(`/api/auth/users/${id}`, { method: "PATCH", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ is_active: active }) });
     refreshUsers();
-  } catch(e) { alert(e.message); }
+  } catch(e) { appSay("Could not change the user: " + e.message, { tone: "err" }); }
 }
 
 async function deleteUser(id, email) {
-  if (!confirm(`Delete user "${email}"? This cannot be undone.`)) return;
+  if (!await ask(`Delete user "${email}"? This cannot be undone.`, { title: "Delete user", okText: "Delete", danger: true })) return;
   try { await api(`/api/auth/users/${id}`, { method: "DELETE" }); refreshUsers(); }
-  catch(e) { alert(e.message); }
+  catch(e) { appSay("Could not delete the user: " + e.message, { tone: "err" }); }
 }

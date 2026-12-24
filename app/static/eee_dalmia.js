@@ -9,10 +9,7 @@ const DL_VEHICLE_KEYS = [["makes", "Makes in the vehicle master", "text"], ["ext
 const DL_NIGHT_KEYS = [["night_charge", "Night charge (Rs)", "number"], ["night_from", "Night from", "time"], ["night_to", "Night to", "time"]];
 let _dl = { saved: null, password: null };
 
-function dlMessage(text, ok = false) {
-  $("#dlMsg").className = "extraction-note " + (ok ? "ok" : "err");
-  $("#dlMsg").textContent = text;
-}
+function dlMessage(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function dlNames(rates) { return rates.vehicles.map(v => v.name); }
 function dlCell(attrs, value, label, type = "number") {
   const off = _dl.password ? "" : "disabled";
@@ -103,13 +100,13 @@ async function dlLoad() {
     const data = await api(DL_URL);
     _mstHasPassword = data.has_edit_password;
     dlShow(data);
-  } catch (error) { dlMessage("Could not load the Dalmia rates: " + error.message); }
+  } catch (error) { dlMessage("Could not load the Dalmia rates: " + error.message, false, () => dlLoad()); }
 }
 function dlStartEdit() {
   if (!_dl.saved) return;
   mstUnlock(password => { _dl.password = password; dlFill(_dl.saved); dlMessage("Editing the Dalmia rates. Add or remove rows, then Save.", true); });
 }
-function dlCancelEdit() { _dl.password = null; dlFill(_dl.saved); $("#dlMsg").className = "hidden"; }
+function dlCancelEdit() { _dl.password = null; dlFill(_dl.saved); appSay(""); }
 async function dlSave() {
   const rates = dlRead();
   if (rates.vehicles.some(v => !v.name)) { dlMessage("Every vehicle type needs a name, or remove the row."); return; }

@@ -8,11 +8,7 @@ const GT_RIGHT = "ops.in_out";
 let _gt = { page: null, lookups: null, chip: "out", pictures: new Map() };
 
 function gtEsc(text) { return esc(text); }
-function gtSay(text, ok = false) {
-  const box = $("#gtMessage");
-  box.className = text ? "extraction-note " + (ok ? "ok" : "err") : "";
-  box.textContent = text || "";
-}
+function gtSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function gtNum(value, digits = 0) { return fmtNum(value, { places: digits }); }
 // "2026-12-18T09:21" (India's time, as the guard reads it) -> "09:21, 18 Dec"
 function gtWhen(iso) {   // "2026-12-18T09:21" (India's time, as the guard reads it) -> "09:21, 18 Dec"
@@ -32,7 +28,7 @@ async function gtLoad() {
     _gt.page = await api(GT_API);
     gtRender();
     gtSay("");
-  } catch (error) { gtSay("Could not load the gate register: " + error.message); }
+  } catch (error) { gtSay("Could not load the gate register: " + error.message, false, () => gtLoad()); }
   finally { $("#ioPane").classList.remove("mis-loading"); }
 }
 function gtChip(chip) { _gt.chip = chip; gtRender(); }
@@ -142,7 +138,7 @@ async function gtSendShots(entryId, shots) {
     const body = new FormData();
     body.append("file", file, `${kind}.jpg`);
     try { await api(`${GT_API}/${encodeURIComponent(entryId)}/photos/${phase}/${kind}`, { method: "POST", body }); sent += 1; }
-    catch (error) { failed += 1; }
+    catch (error) { console.warn(`Gate photo ${key} not sent`, error); failed += 1; }
   }
   return { sent, failed };
 }
@@ -164,7 +160,7 @@ function gtNumber(form, key) {
 
 async function gtOutOpen() {
   try { _gt.lookups = await api(`${GT_API}/lookups`); }
-  catch (error) { gtSay("Could not get the cabs and drivers: " + error.message); return; }
+  catch (error) { gtSay("Could not get the cabs and drivers: " + error.message, false, () => gtOutOpen()); return; }
   const look = _gt.lookups, shots = {};
   // Every cab offered here is IN by the gate's own rule (the user, 22 Dec 2026), so the master's old
   // typed availability is not shown beside it: it would read "Not Available" on a cab standing in the hub.

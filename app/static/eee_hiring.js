@@ -76,11 +76,7 @@ function dhDocsCell(row) {
 }
 
 function dhNames() { return Object.fromEntries(_dh.docs.map(doc => [doc.key, doc.name])); }
-function dhSay(text, ok = false) {
-  const box = $("#dhMessage");
-  box.textContent = text || "";
-  box.classList.toggle("ch-ok", !!ok);
-}
+function dhSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 
 function dhInit() {
   if (!_dh.started) {
@@ -107,7 +103,6 @@ function dhInit() {
         details Truein does not hold and to attach his documents. A card, or a document chip under the cards, lists
         those drivers; the arrow beside a column heading filters and sorts as in Excel, and a driver's name opens him
         in the driver master.</div>
-      <p class="ch-error" id="dhMessage" role="alert"></p>
       <div class="pg-stats" id="dhCards"></div>
       <div class="pg-filters">
         <label class="pg-pick">Drivers <select id="dhStatus">${["Active", "Deactive", "All"].map(s => `<option>${s}</option>`).join("")}</select></label>
@@ -147,7 +142,7 @@ async function dhLoad() {
     dhRender();
   } catch (error) {
     $("#dhRows").innerHTML = "";
-    dhSay(error.message || "The drivers could not be read.");
+    dhSay("Could not read the drivers: " + (error.message || "no reason given."), false, () => dhLoad());
   }
 }
 
@@ -252,7 +247,7 @@ async function dhOpen(trueinId) {
   dhSay("");
   try {
     _dh.file = await api(`${DH_API}/driver?driver=${encodeURIComponent(trueinId)}`);
-  } catch (error) { dhSay(error.message || "The driver's file could not be opened."); return; }
+  } catch (error) { dhSay("Could not open the driver's file: " + (error.message || "no reason given."), false, () => dhOpen(trueinId)); return; }
   dhFormSay("");
   dhForm();
   $("#dhModal").classList.remove("hidden");
@@ -337,7 +332,8 @@ async function dhPicked(input) {
 
 async function dhRemove(docId) {
   const doc = _dh.file.docs.find(d => d.id === docId);
-  if (!doc || !confirm(`Remove ${dhNames()[doc.kind]} from ${_dh.file.driver.name}'s file? This cannot be undone.`)) return;
+  if (!doc) return;
+  if (!(await ask(`Remove ${dhNames()[doc.kind]} from ${_dh.file.driver.name}'s file? This cannot be undone.`, { title: "Remove the document", okText: "Remove", danger: true }))) return;
   try {
     await api(`${DH_API}/docs/${docId}`, { method: "DELETE" });
     await dhAgain();

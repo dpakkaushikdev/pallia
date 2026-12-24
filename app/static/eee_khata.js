@@ -6,11 +6,7 @@
 const KH_API = "/api/eee-taxi/khata";
 const _kh = { body: null, started: false, editing: null, kind: "in", file: null };
 
-function khSay(text, ok = false) {
-  const box = $("#khMessage");
-  box.textContent = text;
-  box.className = ok ? "ok" : "";
-}
+function khSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 
 function khInit() {
   if (!_kh.started) {
@@ -31,7 +27,7 @@ async function khLoad() {
     khFillLists();
     khRender();
     khSay("");
-  } catch (error) { khSay(error.message); }
+  } catch (error) { khSay("Could not load the khata book: " + error.message, false, () => khLoad()); }
   finally { $("#khPane").classList.remove("mis-loading"); }
 }
 
@@ -197,7 +193,7 @@ async function khSave() {
 
 async function khRemove() {
   const row = _kh.editing;
-  if (!row || !window.confirm(`Remove this line of ${hrMoney(row.amount)} (${row.category})? This cannot be undone.`)) return;
+  if (!row || !(await ask(`Remove this line of ${hrMoney(row.amount)} (${row.category})? This cannot be undone.`, { okText: "Remove", danger: true }))) return;
   try {
     await api(`${KH_API}/${row.id}`, { method: "DELETE" });
     khClose();

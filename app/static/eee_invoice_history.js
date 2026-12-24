@@ -44,7 +44,8 @@ async function historyDownloadSelected() {
 async function historyDeleteSelected() {
   const ids = [..._historySelected];
   if (!eeeCan("billing.history", "d") || !ids.length || _historyBusy) return;
-  if (!confirm(`Delete ${ids.length} selected invoice records and saved PDFs? This cannot be undone and does not delete vouchers in Tally.`)) return;
+  if (!await ask(`Delete ${ids.length} selected invoice records and saved PDFs? This cannot be undone and does not delete vouchers in Tally.`,
+      { title: "Delete invoice records", okText: "Delete", danger: true })) return;
   _historyBusy = true; historySelectionUpdate();
   let deleted = 0;
   try {
@@ -55,11 +56,7 @@ async function historyDeleteSelected() {
   finally { _historyBusy = false; historySelectionUpdate(); }
 }
 
-function historyShowMsg(text, ok) {
-  const el = $("#histMsg");
-  el.className = "extraction-note " + (ok ? "ok" : "err");
-  el.textContent = text;
-}
+function historyShowMsg(text, ok, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 
 function historyMoney(value) { return fmtMoney(value, { places: 2, exact: true, symbol: "" }); }
 
@@ -98,7 +95,7 @@ async function historyLoad(resetPage = false) {
   if (!$("#histClient")) return;
   if (resetPage) _historyPage = 1;
   _historySelected.clear();
-  $("#histMsg").className = "hidden";
+  historyShowMsg("");
   $("#histSummary").textContent = "Loading…";
   const params = new URLSearchParams();
   if ($("#histClient").value) params.set("client_profile", $("#histClient").value);
@@ -113,7 +110,7 @@ async function historyLoad(resetPage = false) {
   } catch (e) {
     _historyInvoices = [];
     historyRender();
-    historyShowMsg("Could not load invoice history: " + e.message, false);
+    historyShowMsg("Could not load the invoice history: " + e.message, false, () => historyLoad());
   }
 }
 
@@ -128,7 +125,8 @@ async function historyDelete(id) {
   const item = _historyInvoices.find(i => i.id === id);
   if (!item) return;
   const tallyNote = item.exported_at ? " This app cannot delete a voucher already imported into Tally." : "";
-  if (!confirm(`Delete ${item.invoice_no || "this invoice record"}? Its saved PDF and app record will be removed. This cannot be undone.${tallyNote}`)) return;
+  if (!await ask(`Delete ${item.invoice_no || "this invoice record"}? Its saved PDF and app record will be removed. This cannot be undone.${tallyNote}`,
+      { title: "Delete invoice record", okText: "Delete", danger: true })) return;
   try {
     await api(`/api/eee-taxi/tally/invoices/${encodeURIComponent(id)}`, { method: "DELETE" });
     if (_historyInvoices.length === 1 && _historyPage > 1) _historyPage--;

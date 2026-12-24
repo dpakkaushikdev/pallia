@@ -8,11 +8,7 @@ let _am = { branches: [], shifts: [], radius: { default: 150, min: 30, max: 2000
 
 function amEsc(value) { return esc(value); }
 function amCan(act) { return eeeCan(AM_PAGE, act); }
-function amMessage(text, ok = false) {
-  const box = $("#amMsg");
-  box.className = text ? "extraction-note " + (ok ? "ok" : "err") : "hidden";
-  box.textContent = text || "";
-}
+function amMessage(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 
 function amInit() {
   if (!_am.wired) {
@@ -33,7 +29,7 @@ async function amLoad() {
     Object.assign(_am, { branches: data.branches, shifts: data.shifts, radius: data.radius, spotsABranch: data.spots_a_branch });
     amMessage("");
     amRender();
-  } catch (error) { amMessage("Could not load the attendance master: " + error.message); }
+  } catch (error) { amMessage("Could not load the attendance master: " + error.message, false, () => amLoad()); }
 }
 
 function amRender() {

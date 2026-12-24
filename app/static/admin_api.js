@@ -79,6 +79,7 @@ async function refreshApiDashboard() {
   } catch(e) {
     console.error("api dashboard", e);
     const message = "Could not load API usage. Check the selected date range and try again.";
+    appSay(message, { tone: "err", action: { label: "Retry", fn: () => refreshApiDashboard() } });
     $("#apiStatGrid").innerHTML = `<div class="card meta" role="alert">${message}</div>`;
     $("#apiByApiTable tbody").innerHTML = `<tr><td colspan="7" class="placeholder">${message}</td></tr>`;
     $("#apiRecentTable tbody").innerHTML = `<tr><td colspan="7" class="placeholder">${message}</td></tr>`;

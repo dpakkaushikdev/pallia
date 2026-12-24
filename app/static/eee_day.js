@@ -39,7 +39,7 @@ function dyInit() {
   dyLoad();
 }
 
-function dySay(text) { $("#dyMessage").textContent = text || ""; }
+function dySay(text, retry = null) { appSay(text, { tone: retry ? "err" : "info", action: retry ? { label: "Retry", fn: retry } : null }); }
 function dyNum(value, digits = 0) { return fmtNum(value || 0, { places: digits, exact: true }); }
 function dyShift(iso, days) { return shiftDay(iso, days); }
 
@@ -69,7 +69,7 @@ async function dyLoad() {
     dyChips();
     dyRender();
     dySay(_dy.report.attendance.available ? "" : `Drivers present and Truein hours are not shown: ${_dy.report.attendance.reason}`);
-  } catch (error) { dySay(error.message); }
+  } catch (error) { dySay("Could not load the day report: " + error.message, () => dyLoad()); }
   finally { $("#dyPane").classList.remove("mis-loading"); $("#dyGet").disabled = false; }
 }
 

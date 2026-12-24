@@ -8,11 +8,7 @@ const SP_RIGHT = "maint.spares";
 const _sp = { page: null, chip: "all", file: null, lines: [], wired: false, item: null };
 
 function spEsc(text) { return esc(text); }
-function spSay(text, ok = false) {
-  const box = $("#spMessage");
-  box.className = text ? "extraction-note " + (ok ? "ok" : "err") : "";
-  box.textContent = text || "";
-}
+function spSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function spCan(act) { return eeeCan(SP_RIGHT, act); }
 function spDay(iso) { return iso ? hrDayText(iso) : "–"; }
 
@@ -34,7 +30,7 @@ async function spLoad() {
     _sp.page = await api(SP_API);
     spRender();
     spSay("");
-  } catch (error) { spSay("Could not load the spares: " + error.message); }
+  } catch (error) { spSay("Could not load the spares: " + error.message, false, () => spLoad()); }
   finally { $("#spPane").classList.remove("mis-loading"); }
 }
 function spChip(chip) { _sp.chip = chip; pgTab("sp", "stock"); spRender(); }

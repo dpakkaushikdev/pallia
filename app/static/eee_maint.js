@@ -16,11 +16,7 @@ const _mjJobs = { filters: {}, sort: null };
 const _mjIssues = { filters: {}, sort: null };
 
 function mjEsc(text) { return esc(text); }
-function mjSay(text, ok = false) {
-  const box = $("#mjMessage");
-  box.className = text ? "extraction-note " + (ok ? "ok" : "err") : "";
-  box.textContent = text || "";
-}
+function mjSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function mjCan(act) { return eeeCan(MJ_RIGHT, act); }
 function mjWhen(iso) { return iso ? whenText(iso) : "–"; }
 function mjDay(iso) { return iso ? hrDayText(iso.slice(0, 10)) : "–"; }
@@ -94,7 +90,7 @@ async function mjLoad() {
     _mj.page = await api(`${MJ_API}?${query}`);
     mjRender();
     mjSay("");
-  } catch (error) { mjSay("Could not load the job cards: " + error.message); }
+  } catch (error) { mjSay("Could not load the job cards: " + error.message, false, () => mjLoad()); }
   finally { $("#mjPane").classList.remove("mis-loading"); }
 }
 async function mjLookups() {
@@ -200,7 +196,7 @@ async function mjPickFiles(input) {
 // Anyone of the office reports an issue with a cab; the maintenance manager decides.
 async function mjIssueForm() {
   let look;
-  try { look = await mjLookups(); } catch (error) { mjSay("Could not get the cabs: " + error.message); return; }
+  try { look = await mjLookups(); } catch (error) { mjSay("Could not get the cabs: " + error.message, false, () => mjIssueForm()); return; }
   _mj.files = [];
   const { form, err, close } = mjModal(`
     <h3>Report an issue with a cab</h3>
@@ -266,7 +262,7 @@ function mjRemoveIssue(id) {
 function mjJobFormFrom(id, el) { el.closest(".modal-backdrop").remove(); mjJobForm(id); }
 async function mjJobForm(id) {
   let look;
-  try { look = await mjLookups(); } catch (error) { mjSay("Could not get the cabs: " + error.message); return; }
+  try { look = await mjLookups(); } catch (error) { mjSay("Could not get the cabs: " + error.message, false, () => mjJobForm(id)); return; }
   const j = id ? _mj.page.jobs.find(x => x.id === id) : null;
   const chosen = j && j.driver_id ? look.drivers.find(d => d.truein_id === j.driver_id) || { name: j.driver_name, truein_id: j.driver_id } : null;
   const { form, err, close } = mjModal(`

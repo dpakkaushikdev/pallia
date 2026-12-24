@@ -15,7 +15,7 @@ const FL_EVERY_MS = 60000;
 const FL_IDLE_STOP_MS = 30 * 60000;
 const _fl = { body: null, map: null, markers: {}, layer: null, trailLayer: null, picked: "", filter: "", timer: null, fitted: false, leaflet: null };
 
-function flSay(text, ok = false) { const box = $("#flMessage"); box.textContent = text; box.className = ok ? "ok" : ""; }
+function flSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 
 // Leaflet, once: a stylesheet and a script from cdnjs; the page keeps working as a list if they do not load.
 function flLeaflet() {
@@ -62,13 +62,13 @@ function flInit() {
 async function flLoad() {
   $("#flPane").classList.add("mis-loading");
   try {
-    await api(`${FL_API}/sync`).catch(() => {});   // today's running, when due: one call, so the first picture has the kilometres
+    await api(`${FL_API}/sync`).catch(error => console.warn("The fleet's day sync did not run", error));   // today's running, when due: one call, so the first picture has the kilometres
     const body = await api(`${FL_API}/refresh`);
     _fl.body = body;
     await flLeaflet();
     flRender();
     flSay(body.configured ? "" : "Intellicar is not set up on this server: the username and password are missing.");
-  } catch (error) { flSay(error.message); }
+  } catch (error) { flSay("Could not load the fleet: " + error.message, false, () => flLoad()); }
   finally { $("#flPane").classList.remove("mis-loading"); }
 }
 
@@ -77,7 +77,7 @@ async function flRefresh() {
     const body = await api(`${FL_API}/refresh`);
     _fl.body = body;
     flRender();
-  } catch (error) { /* the last picture stays; the next tick tries again */ }
+  } catch (error) { console.warn("The fleet could not be refreshed; the last picture stays and the next tick tries again", error); }
 }
 
 function flAgo(iso) {

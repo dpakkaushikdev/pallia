@@ -5,10 +5,7 @@ const DT_URL = "/api/eee-taxi/mis/decathlon-rates";
 const DT_WHOLE = new Set(["hours", "kms", "outstation_min_km"]);   // whole numbers; the rest are rupees
 let _dt = { saved: null, password: null };
 
-function dtMessage(text, ok = false) {
-  $("#dtMsg").className = "extraction-note " + (ok ? "ok" : "err");
-  $("#dtMsg").textContent = text;
-}
+function dtMessage(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 // One number box; ``path`` is where it sits in the card ("packages.0.sedan").
 function dtInput(path, value, label) {
   const off = _dt.password ? "" : "disabled";
@@ -61,13 +58,13 @@ async function dtLoad() {
     const data = await api(DT_URL);
     _mstHasPassword = data.has_edit_password;
     dtShow(data);
-  } catch (error) { dtMessage("Could not load the Decathlon rates: " + error.message); }
+  } catch (error) { dtMessage("Could not load the Decathlon rates: " + error.message, false, () => dtLoad()); }
 }
 function dtStartEdit() {
   if (!_dt.saved) return;
   mstUnlock(password => { _dt.password = password; dtFill(_dt.saved); dtMessage("Editing the Decathlon rates. Save when ready.", true); });
 }
-function dtCancelEdit() { _dt.password = null; dtFill(_dt.saved); $("#dtMsg").className = "hidden"; }
+function dtCancelEdit() { _dt.password = null; dtFill(_dt.saved); appSay(""); }
 async function dtSave() {
   try {
     const data = await api(DT_URL, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ edit_password: _dt.password, rates: dtRead() }) });

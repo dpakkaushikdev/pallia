@@ -9,11 +9,7 @@ const BX_NOTES = "/api/eee-taxi/notifications";
 let _bx = { page: null, chip: "pending", file: null };
 
 function bxEsc(text) { return esc(text); }
-function bxSay(text, ok = false) {
-  const box = $("#bxMessage");
-  box.className = text ? "extraction-note " + (ok ? "ok" : "err") : "";
-  box.textContent = text || "";
-}
+function bxSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function bxClears() { return eeeCan("accounts.khata", "e"); }
 function bxMonthText(month) { return monthText(month); }
 
@@ -44,7 +40,7 @@ async function bxLoad() {
     bxMonthChanged();
     bxRender();
     bxSay("");
-  } catch (error) { bxSay("Could not load the expenses: " + error.message); }
+  } catch (error) { bxSay("Could not load the expenses: " + error.message, false, () => bxLoad()); }
   finally { $("#bxPane").classList.remove("mis-loading"); }
 }
 function bxChip(chip) { _bx.chip = chip; bxRender(); }
@@ -187,7 +183,7 @@ async function bxBell() {
   const acts = document.querySelector("#homePane .home-acts");
   if (!acts || !currentUser || !(canAccessEee() || canAccessHr())) return;
   let mine;
-  try { mine = await api(BX_NOTES); } catch (error) { return; }
+  try { mine = await api(BX_NOTES); } catch (error) { console.warn("The expense notifications could not be read", error); return; }
   let bell = acts.querySelector(".bx-bell");
   if (!bell) { bell = document.createElement("button"); bell.type = "button"; bell.className = "home-act bx-bell"; bell.title = "Notifications"; acts.prepend(bell); }
   bell.innerHTML = `${shellSvg("bell")}${mine.unseen ? `<b class="bx-bell-n">${mine.unseen > 99 ? "99+" : mine.unseen}</b>` : ""}`;

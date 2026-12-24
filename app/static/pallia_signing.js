@@ -117,7 +117,7 @@ async function signInvoiceZip() {
     });
     if (!response.ok) {
       let detail = `Signing failed (${response.status}).`;
-      try { detail = (await response.json()).detail || detail; } catch (_) {}
+      try { detail = (await response.json()).detail || detail; } catch (e) { console.warn("sign-zip reply was not JSON", e); }
       throw new Error(detail);
     }
     const { job_id: jobId } = await response.json();
@@ -202,7 +202,7 @@ async function followZipSigningJob(jobId, sourceFile) {
     const download = await fetch(`${SIGN_HELPER_URL}/sign-zip/${jobId}/download`, { signal: AbortSignal.timeout(2 * 60 * 1000) });
     if (!download.ok) {
       let detail = `Could not download the signed ZIP (${download.status}).`;
-      try { detail = (await download.json()).detail || detail; } catch (_) {}
+      try { detail = (await download.json()).detail || detail; } catch (e) { console.warn("signed ZIP reply was not JSON", e); }
       throw new Error(detail);
     }
     const signedZip = await download.blob();

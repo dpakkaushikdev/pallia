@@ -332,10 +332,35 @@ home parses the driver master three times a request; 46 services with no test fi
   **Then, in a commit of its own, the dead sidebar CSS** (`.sb-*`, 32 rules, dead since 14 Dec 2026) and the two
   `.sb-item` toggles in `switchTab` went.
 
+- [x] **Q-5 Messages** — **one message, one question, for the whole app.** `appSay(text, { tone, action, stay })` in
+  `util.js` is the one toast: a strip at the foot of the window (`#appToasts`, `.toast*` in `app.css`; above the
+  phone's bar in `eee_mobile.css`), ok green, err red, info dark, gone by itself (4/5/9 s) unless it carries an
+  action (a **Retry** button) or `stay`; three at most; `appSay("")` clears them all. `ask(text, { okText, danger })`
+  is the one question, a Promise of true or false drawn by `rcModal` (which gained `cancelText` and `danger`), and
+  `askText(...)` the one question that needs words (the salary reopen reason). **The 33 page message functions are
+  one-line aliases of appSay** (`cxSay`, `misMessage`, `hrSay`, `rcShowMsg`, `mToast`, ... listed in `SAYERS` of
+  `tests/test_messages.py`), each with a last `retry` argument, so no caller changed; a flag-less one (`chSay`,
+  `atSay`, `urSay`...) is red when it carries a Retry and dark otherwise. **Every main loader reports a failure as
+  "Could not load the ...: <reason>" with Retry** (33 loaders across the pages, `refreshUsers` in the core among
+  them); the **45 native `alert`/`confirm`/`prompt` boxes are gone** (Delete, Remove, Withdraw, Replace, Generate,
+  Discard / Keep it, each named on the button; a phone sees the app's dialog, not the OS's); **32 message strips left
+  `index.html`** with their CSS (`#chMessage`, `#dcMessage`, `#mToast`); the MIS's "Deleted N trips" is an action
+  toast whose button is **Undo**, and the "View map" after a close rides the same way; 20-odd silent `catch {}`
+  blocks now `console.warn`. **An error nobody caught is told**: `reportUncaught` in the core (`error` and
+  `unhandledrejection`), once in five seconds, "Something went wrong: ...", where before a render that threw left
+  a half-drawn page and said nothing. **Left as they are, on purpose:** a form's own error line (`dhFormSay`, the
+  trip form's `[data-err]`, the pop-ups' `utMessage`/`pwMessage`), `eetSetSignNote` (a progress panel during USB
+  signing) and the Pallia status cells, which are state and not news; `dvSay`, which draws the driver pane's empty
+  state. **Known and accepted:** `xSay("")` clears every toast on screen, not one page's. Guards in
+  `tests/test_messages.py`: no native dialog in any static file, every sayer a one-liner on appSay, no strip in the
+  page and no script writing to one, six loaders with Retry, the hook in the core. Checked with Playwright at 1400px
+  and 390px: a page message is one green toast; `ask` draws the app's dialog with a red Delete and Cancel answers
+  false; a cash-collection load broken with a 500 shows "Could not load the cash collections: ..." with Retry, and
+  Retry loads the list; an error thrown on a timer is told once; 36 pages, no native dialog, no console error.
+  Suite 1,122.
+
 **Left, in order**
 
-- [ ] **Q-5 Messages** — one toast and one confirm dialog on every page, Retry on a failed load, raw API text behind a
-  human sentence, a `window.onerror` hook; the 19 native dialogs gone.
 - [ ] **Q-6 Alembic** — the current 59-table schema as revision one, the 56 ALTERs retired from startup.
 - [ ] **Q-7 Observability** — a request id in every log line, JSON logs on Vercel, a JSON 500 that carries the
   security headers and is counted in `api_usage_events`; the salary constants, upload caps and thresholds into config.

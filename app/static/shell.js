@@ -324,7 +324,7 @@ function shellSummary() {
   if (!shellGroups().some(group => group.stat)) return Promise.resolve(null);
   _shell.asking = api("/api/eee-taxi/home/summary")
     .then(data => { _shell.sum = data || {}; shellKeepPeriod(_shell.sum.period); return _shell.sum; })
-    .catch(() => { _shell.sum = {}; return _shell.sum; })     // a figure nobody can read is no reason to break the home
+    .catch(e => { console.warn("home summary", e); _shell.sum = {}; return _shell.sum; })     // a figure nobody can read is no reason to break the home
     .finally(() => { _shell.asking = null; });
   return _shell.asking;
 }
@@ -346,7 +346,7 @@ function shellPeriod(name) {
   if (_shell.periods[name]) return Promise.resolve(_shell.periods[name]);
   return api(`/api/eee-taxi/home/period?period=${encodeURIComponent(name)}`)
     .then(data => { shellKeepPeriod(data); return _shell.periods[name] || {}; })
-    .catch(() => ({}));        // one chip that cannot be read is no reason to break the home
+    .catch(e => { console.warn("home period", e); return {}; });        // one chip that cannot be read is no reason to break the home
 }
 
 // The chip lights at once and the cards say they are fetching; the home is drawn again when they land,

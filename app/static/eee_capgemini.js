@@ -4,10 +4,7 @@
 const CG_URL = "/api/eee-taxi/mis/capgemini-rates";
 let _cg = { saved: null, zones: [], password: null };
 
-function cgMessage(text, ok = false) {
-  $("#cgMsg").className = "extraction-note " + (ok ? "ok" : "err");
-  $("#cgMsg").textContent = text;
-}
+function cgMessage(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function cgFill(rates) {
   const off = _cg.password ? "" : "disabled";
   const chosen = rates.flat_zones.map(z => z.toLowerCase());
@@ -41,13 +38,13 @@ async function cgLoad() {
     const data = await api(CG_URL);
     _mstHasPassword = data.has_edit_password;
     cgShow(data);
-  } catch (error) { cgMessage("Could not load the Capgemini rates: " + error.message); }
+  } catch (error) { cgMessage("Could not load the Capgemini rates: " + error.message, false, () => cgLoad()); }
 }
 function cgStartEdit() {
   if (!_cg.saved) return;
   mstUnlock(password => { _cg.password = password; cgFill(_cg.saved); cgMessage("Editing the Capgemini rates. Save when ready.", true); });
 }
-function cgCancelEdit() { _cg.password = null; cgFill(_cg.saved); $("#cgMsg").className = "hidden"; }
+function cgCancelEdit() { _cg.password = null; cgFill(_cg.saved); appSay(""); }
 function cgAddSlab() { const rates = cgRead(); cgFill({ ...rates, slabs: [...rates.slabs, { up_to_km: "", fare: "" }] }); }
 async function cgSave() {
   const rates = cgRead();

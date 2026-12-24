@@ -71,7 +71,7 @@ async function dvHeroFace(photo) {
     if (!response.ok) return;
     face.style.backgroundImage = `url("${URL.createObjectURL(await response.blob())}")`;
     face.classList.add("has");
-  } catch (error) { /* the initials stay */ }
+  } catch (error) { console.warn("The driver's photo could not be fetched; the initials stay", error); }
 }
 
 function dvCard(key, value, label, small, cls) {
@@ -121,8 +121,8 @@ function dvPunchBar() {
     <span><b>${said}</b><br><small>${waiting ? `${waiting} punch${waiting === 1 ? "" : "es"} waiting to be sent · ` : ""}<b>Trial beside Truein — punch on Truein as usual.</b> ${t.geofence ? "Counts within a branch location; a selfie goes with it." : "A selfie goes with it."}${_dv.punchNote ? ` <span class="dv-warn">${hrEsc(_dv.punchNote)}</span>` : ""}</small></span>
     <input type="file" accept="image/*" capture="user" id="dvSelfie" hidden></div>`;
 }
-function dvQueue() { try { return JSON.parse(localStorage.getItem(DV_QUEUE) || "[]"); } catch (error) { return []; } }
-function dvQueueSet(items) { try { localStorage.setItem(DV_QUEUE, JSON.stringify(items)); } catch (error) { /* a full store: the punch is lost, the next one tries again */ } }
+function dvQueue() { try { return JSON.parse(localStorage.getItem(DV_QUEUE) || "[]"); } catch (error) { console.warn("The punch queue could not be read", error); return []; } }
+function dvQueueSet(items) { try { localStorage.setItem(DV_QUEUE, JSON.stringify(items)); } catch (error) { console.warn("The punch queue could not be kept (a full store): the punch is lost, the next one tries again", error); } }
 function dvPosition() {
   return new Promise(resolve => {
     if (!navigator.geolocation) { resolve(null); return; }
@@ -383,7 +383,7 @@ async function dvHome() {
       </div>`).join("") : '<div class="dv-empty">Nothing yet. You will see here every cash collection recorded for you, every debit or credit against you, kit issued to you and your salary slips.</div>'}`;
   dvFace(d.photo);
   if (home.unseen) {
-    try { await api(`${DV_API}/notifications/seen`, { method: "POST" }); _dv.unseen = 0; } catch (error) { /* seen next time */ }
+    try { await api(`${DV_API}/notifications/seen`, { method: "POST" }); _dv.unseen = 0; } catch (error) { console.warn("The notifications could not be marked seen; next time", error); }
   }
 }
 async function dvFace(photo) {
@@ -396,7 +396,7 @@ async function dvFace(photo) {
     face.style.backgroundImage = `url("${URL.createObjectURL(await response.blob())}")`;
     face.classList.add("has");
     face.classList.remove("none");
-  } catch (error) { /* the initials stay */ }
+  } catch (error) { console.warn("The driver's photo could not be fetched; the initials stay", error); }
 }
 
 // The document of an entry or the photo of a collection: fetched with the sign-in token, shown in a new tab.
@@ -409,7 +409,7 @@ async function dvOpen(url, button) {
     const address = URL.createObjectURL(await response.blob());
     if (tab) tab.location.href = address; else window.location.assign(address);
     setTimeout(() => URL.revokeObjectURL(address), 60000);
-  } catch (error) { if (tab) tab.close(); alert(error.message); }
+  } catch (error) { if (tab) tab.close(); appSay(error.message, { tone: "err" }); }
   finally { button.disabled = false; }
 }
 

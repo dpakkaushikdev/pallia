@@ -10,7 +10,7 @@ function hlInit() {
   if (!_hl.started) _hl.started = true;
   hlLoad();
 }
-function hlSay(text) { $("#hlMessage").textContent = text || ""; }
+function hlSay(text, retry = null) { appSay(text, { tone: retry ? "err" : "info", action: retry ? { label: "Retry", fn: retry } : null }); }
 function hlWhen(iso) { return iso ? whenText(iso, { seconds: true }) : "–"; }
 function hlMs(ms) { return ms == null ? "–" : ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`; }
 
@@ -20,7 +20,7 @@ async function hlLoad() {
     _hl.data = await api(HL_API);
     hlRender();
     hlSay("");
-  } catch (error) { hlSay("Could not read the app's health: " + error.message); }
+  } catch (error) { hlSay("Could not read the app's health: " + error.message, () => hlLoad()); }
   finally { $("#hlPane").classList.remove("mis-loading"); }
 }
 

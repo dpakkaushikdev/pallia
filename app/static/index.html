@@ -240,7 +240,6 @@
           <div class="field-group"><label class="field" for="edClient">Client</label><select id="edClient"><option value="ey">EY</option><option value="pwc">PWC</option></select></div>
           <button class="btn" id="edSave" type="submit">Open / Create entry</button>
         </form>
-        <div id="edStatus" class="meta" role="status" style="margin-top:12px;"></div>
       </div>
       <div class="card" id="edEditor" hidden style="padding:20px;margin-top:16px;">
         <div class="card-title" id="edEntryTitle"></div>
@@ -327,7 +326,6 @@
         <span class="mis-spacer"></span>
         <label class="mis-me">Dispatcher<input type="text" id="misDispatcher" maxlength="120" placeholder="Your name" autocomplete="off"></label>
       </div>
-      <div id="misMsg" class="hidden" aria-live="polite"></div>
       <div class="mis-bar">
         <input type="search" id="misSearch" class="mis-search" maxlength="120" placeholder="Search guest, driver, cab, route or place, then press Enter or Get data  ( / )" oninput="misOnSearch()" aria-label="Search trips">
         <button type="button" class="btn secondary sm" id="misClearFilters" hidden onclick="hrFilterClear('mis')">Clear filters</button>
@@ -382,7 +380,6 @@
           <button class="btn secondary" id="hrDownload" onclick="hrDownload(this)" disabled>Download Excel</button>
         </div>
         <p class="meta" id="hrAbout">Salary for the days each driver was present, read from Truein when you press Get data. Correct a missed punch in Truein, press Get data again, and the salary follows.</p>
-        <div id="hrMessage" role="alert"></div>
         <div id="hrSubmitBar" class="hr-submit" hidden></div>
       </div>
       <div class="hr-sums" id="hrSums"></div>
@@ -415,7 +412,6 @@
             <a class="btn secondary" id="atTruein" href="https://dashboard.truein.com/account/login" target="_blank" rel="noopener noreferrer">Open Truein to correct &#8599;</a>
           </div>
           <p class="meta" id="atAbout">The month's attendance, one box a day for each driver, read from Truein.</p>
-          <div id="atMessage" role="alert"></div>
         </div>
         <div class="hr-sums" id="atSums"></div>
         <details class="card at-fixcard" id="atFix">
@@ -490,7 +486,6 @@
           marked by hand, with the proof of payment attached. <b>Debited from the driver</b> is never set here: it
           happens when HR submits the salary of the challan's debit month. Use the arrow beside a column heading to
           filter or sort as in Excel; with no sort, the last updated come first.</div>
-        <div id="chMessage" role="alert"></div>
         <div class="pg-stats" id="chCards"></div>
         <div class="pg-filters">
           <label class="pg-pick">From<input type="date" id="chFrom" onchange="chShowDates()" aria-label="Challans with an offence from this date" /></label>
@@ -547,7 +542,6 @@
           without asking again: picking a client shows that client's money alone, so Uber and Rapido fall to zero
           unless they are picked too. <b>Model</b> is the cab's make in the vehicle master; a hired cab (BYD, MGZS)
           has none here, as a hired trip is left out.</div>
-        <div id="drMessage" role="alert"></div>
 
         <div class="pg-filters dy-days">
           <div class="pg-chips" id="drDays" role="group" aria-label="Quick periods"></div>
@@ -634,7 +628,6 @@
           </div>
         </div>
         <div class="pg-help" id="dyHelp">The day as the dispatcher's morning report: trips, revenue by client, drivers present in Truein and the drivers who ran, each driver's trips, revenue, hours and earnings an hour. Everything is read once with Get data; the chips, the search and the column filters then work on what is in, without asking the server again. Earnings an hour is coloured as the team's own sheet: ₹250 and over green, ₹200 to ₹249 amber, under ₹200 red. The Excel download is that sheet, column for column.</div>
-        <div id="dyMessage" role="alert"></div>
         <div class="pg-filters dy-days">
           <div class="pg-chips" role="group" aria-label="Quick days">
             <button type="button" class="mis-chip" data-key="-1" onclick="dyPickDay(-1)">Yesterday</button>
@@ -694,7 +687,6 @@
           </div>
         </div>
         <div class="pg-help" id="bxHelp">A branch enters what it paid in cash with the bill; it waits as <b>Pending</b> and the accounts side (whoever may change the Khata book) is told at once. <b>Approve</b> takes the cash out of the khata book on the expense's date; <b>Reject</b> keeps it with the reason. Either way the one who entered it is told. A pending expense can still be changed or removed; an approved one is the khata's and stays. The kinds of expense are a list an admin keeps from the menu.</div>
-        <div id="bxMessage" role="alert"></div>
         <div class="pg-stats" id="bxCards"></div>
         <div class="pg-filters">
           <div class="pg-chips" id="bxChips"></div>
@@ -735,7 +727,6 @@
           </div>
         </div>
         <div class="pg-help" id="mjHelp">A driver reports a problem from his own app, anyone of the office from <b>Report an issue</b>; it waits under <b>Issues</b> for the maintenance manager (whoever may change this page), who is told at once. <b>Approve</b> opens a job card with the complaint, the photos and the cab's odometer from the tracker; <b>Decline</b> keeps the issue with the reason. Whoever filed it is told either way. A job card moves <b>Open</b>, <b>At workshop</b>, <b>Ready</b>, <b>Closed</b>; on it go the parts and labour as lines, the workshop's bill with its copy, and the photos. The days off road run from opening to closing. The workshops and the categories are lists kept from the menu.</div>
-        <div id="mjMessage" role="alert"></div>
         <div class="pg-stats" id="mjCards"></div>
         <nav id="mjTabs" class="seg pg-tabs" aria-label="Job cards or issues"></nav>
         <div id="mjJobs">
@@ -784,7 +775,6 @@
           </div>
         </div>
         <div class="pg-help" id="spHelp">The parts and consumables the workshop holds. Stock starts from an <b>opening count</b>, a physical count an admin enters; nothing can be billed or issued before its date. A <b>bill</b> is stock in and needs its copy. An <b>issue</b> takes parts out <b>against an open job card</b>, costed at the item's average cost as they go, so the repair and the cab carry what they used. A part is never more than the stock allows, and the last pieces out take the value left. There are no returns: a part issued is a part used. Tap an item for everything that moved it.</div>
-        <div id="spMessage" role="alert"></div>
         <div class="pg-stats" id="spCards"></div>
         <nav id="spTabs" class="seg pg-tabs" aria-label="Stock, bills or issues"></nav>
         <div id="spStock">
@@ -837,7 +827,6 @@
           recovery) or money out (fuel, parking, a repair, an office expense) — you pick which inside the form. A
           security deposit saved on the Driver master comes in here by itself, and its refund goes out; those lines
           are the app's and cannot be edited here. A branch expense the accounts side approves posts its own line too.</div>
-        <div id="khMessage" role="alert"></div>
         <div class="pg-stats" id="khCards" role="status" aria-label="Khata totals"></div>
         <div class="pg-filters">
           <label class="pg-pick">Month<select id="khMonth"><option value="">All months</option></select></label>
@@ -879,7 +868,6 @@
           — and <b>Trail for</b> a day draws where it went. Nothing here asks Intellicar directly: the page reads a
           store of our own, which a poll and Intellicar's push keep filled. It refreshes itself every half minute
           while it is open.</div>
-        <div id="flMessage" role="alert"></div>
         <div class="pg-stats" id="flCards" role="status" aria-label="Fleet totals"></div>
         <div class="pg-filters">
           <div class="pg-chips" id="flChips"></div>
@@ -1045,7 +1033,6 @@
           </div>
         </div>
         <div class="pg-help" id="gtHelp">The guard's register of the hub gate, as in AppSheet's Trip Allocation. <b>Cab OUT</b> offers the cabs that are not out and the drivers who have punched in on Truein today and are not out; the odometer and charge the tracker reports at that moment are written beside what the guard reads. When the cab is back, <b>IN</b> on its line takes the readings, the checklist and the photos of the way in. The page shows the last two days and whatever is still out.</div>
-        <div id="gtMessage" role="alert"></div>
         <div class="pg-stats" id="gtCards"></div>
         <div class="pg-filters">
           <div class="pg-chips" id="gtChips"></div>
@@ -1091,7 +1078,6 @@
           </div>
         </div>
         <div class="pg-help" id="akHelp"></div>
-        <div id="akMessage" role="alert"></div>
         <div id="akStock" class="ak-part">
           <div class="pg-stats" id="akCards"></div>
           <div class="pg-filters">
@@ -1154,7 +1140,6 @@
             <button class="btn secondary" onclick="dcLoad()">Refresh</button>
           </div>
           <p class="meta" id="dcAbout">Penalties, advances and credits against a driver.</p>
-          <div id="dcMessage" role="alert"></div>
         </div>
         <div class="hr-tools">
           <label class="dc-date">From<input type="date" id="dcFrom" onchange="dcShowDates()" aria-label="Entries from this date" /></label>
@@ -1196,7 +1181,6 @@
             <span hidden><select id="cxYear" onchange="cxPeriodChanged()"></select><select id="cxMonth" onchange="cxPeriodChanged()"></select></span>
           </div>
           <p class="meta">Pick the dates and press Get data: the list and the Excel download are the days chosen, and nothing is read until you press it. What a driver hands in at the branch for a client's rides: the cash, the online payment with its order ID and photo, and the parking, toll and other expenses he paid. It takes over the AppSheet Cash Collection form; the rows from AppSheet keep their photos in AppSheet. A collection does not touch the salary yet: Cash Pending is still loaded from the cash sheet.</p>
-          <div id="cxMessage" role="alert"></div>
         </div>
         <div class="hr-tools">
           <input type="search" id="cxSearch" placeholder="Search driver, client, order ID, cab, remarks or who entered" oninput="cxFilter()" aria-label="Search driver, client, order ID, cab, remarks or who entered" />
@@ -1234,7 +1218,6 @@
         </div>
         <div class="meta" style="margin-top:10px;">Deleting an invoice removes its record and saved PDF from this app. It cannot remove a voucher already imported into Tally.</div>
       </div>
-      <div id="histMsg" class="hidden" style="margin-bottom:16px;"></div>
       <div class="card" style="overflow:auto;">
         <div class="sec-hd" style="margin-bottom:12px;"><div class="meta" id="histSummary">Loading…</div><div><span class="meta" id="histSelectedCount"></span> <button class="btn secondary sm" id="histDownloadSelected" onclick="historyDownloadSelected()" disabled>Download selected</button> <button class="btn secondary sm" id="histDeleteSelected" onclick="historyDeleteSelected()" disabled>Delete selected</button></div></div>
         <table class="data-table" id="histTable">
@@ -1267,7 +1250,6 @@
           <button class="btn secondary sm" onclick="txLoad()">Show invoices</button>
         </div>
       </div>
-      <div id="txMsg" class="hidden" style="margin-bottom:16px;"></div>
       <div class="card">
         <div class="sec-hd" style="margin-bottom:12px;">
           <div class="meta" id="txSummary">Loading…</div>
@@ -1326,7 +1308,6 @@
         <div class="pg-stats mst-dash" id="rcDash" role="status" aria-label="PWC rate card: this month"></div>
       <div class="upload-locked-msg hidden" id="rcReadOnly" style="margin-bottom:16px;">Only admins can change rates. You can view the current rate card.</div>
       <div id="rcEditBanner" class="extraction-note ok hidden">Editing unlocked. Nothing is saved until you review and confirm your changes.</div>
-      <div id="rcMsg" class="hidden" style="margin-bottom:16px;"></div>
 
       <div class="card">
         <div class="card-title">Spot rental packages</div>
@@ -1399,7 +1380,6 @@
           </div>
         </div>
         <div class="pg-stats mst-dash" id="eyDash" role="status" aria-label="EY rate card: this month"></div>
-        <div id="eyMsg" class="hidden" style="margin-bottom:16px;"></div>
         <div class="card"><div class="card-title">EY point-to-point</div>
           <p class="meta">Fare = max(minimum, billable minutes &times; minute rate + kilometres &times; km rate). The grace period is deducted once. No P2P night charge.</p>
           <div class="grid-3" id="eyP2pFields"></div>
@@ -1428,7 +1408,6 @@
           </div>
         </div>
         <div class="pg-stats mst-dash" id="mgDash" role="status" aria-label="MongoDB rate list: this month"></div>
-        <div id="mgMsg" class="hidden" style="margin-bottom:16px;"></div>
         <div class="card"><div class="card-title">MongoDB rate list</div>
           <p class="meta">One fare for each Billing Zone of the MongoDB report. A trip whose guests are in two zones is billed at the higher fare. The MongoDB upload on the MIS page fills Package and Trip Fare from this list. To remove a zone, clear its name and save.</p>
           <table class="data-table" style="max-width:560px;"><thead><tr><th>Billing zone</th><th>Fare (Rs)</th></tr></thead><tbody id="mgRows"></tbody></table>
@@ -1445,7 +1424,6 @@
           </div>
         </div>
         <div class="pg-stats mst-dash" id="cgDash" role="status" aria-label="Capgemini rates: this month"></div>
-        <div id="cgMsg" class="hidden" style="margin-bottom:16px;"></div>
         <div class="card"><div class="card-title">Capgemini rate master</div>
           <p class="meta">The New trip form fills a Capgemini trip's Trip Fare from these rates. A trip whose Pickup Zone or Drop Zone is one of the ticked zones gets the flat fare, whatever the kms. Otherwise Total kms picks the first slab the trip fits in; above the last slab the fare is typed by hand. A guard route adds the guard fare. To remove a slab, clear both its boxes and save.</p>
           <div class="mis-grid" style="max-width:720px;margin-bottom:14px;">
@@ -1467,7 +1445,6 @@
           </div>
         </div>
         <div class="pg-stats mst-dash" id="dlDash" role="status" aria-label="Dalmia rates: this month"></div>
-        <div id="dlMsg" class="hidden" style="margin-bottom:16px;"></div>
         <div class="card"><div class="card-title">Night charge</div>
           <p class="meta">Added once to a <b>rental</b> when the <b>Pick up Time or the Drop Time</b> falls in the window — the two ends, not the run between them. The window's start counts and its end does not, so with 23:00 to 05:00 a drop at 23:00 is night and a pick-up at 05:00 is not. It is the same for every vehicle; 0 turns it off. An airport transfer takes no night charge.</p>
           <div class="mis-grid" style="max-width:720px;">
@@ -1502,7 +1479,6 @@
           </div>
         </div>
         <div class="pg-stats mst-dash" id="dtDash" role="status" aria-label="Decathlon rates: this month"></div>
-        <div id="dtMsg" class="hidden" style="margin-bottom:16px;"></div>
         <p class="meta" style="margin-bottom:14px;">A Decathlon trip is priced by its Trip Type and by Sedan or SUV: every own cab is a Sedan (the fleet has no SUV); a hired cab's Model Name, Sedan or SUV, is chosen. The night charge is added to every kind of duty that runs into 11 pm to 5 am. A blank figure is typed by hand.</p>
         <div class="card"><div class="card-title">Rental packages</div>
           <p class="meta">On a Rental the package is picked by the Total kms: under 60 km 4/40, 60 to 79 km 6/60, 80 to 99 km 8/80, 100 to 119 km 10/100, 120 km and over 12/120 with extra km beyond. The dispatcher may pick another. The duty is billed on it with its extra km and extra hours (each hour begun counts in full). Hub In is "20km hub to hub".</p>
@@ -1543,7 +1519,6 @@
         </div>
         <div class="pg-stats mst-dash" id="cmDash" role="status" aria-label="Client entities: this month"></div>
         <div class="meta" style="margin:0 0 12px;">Invoice entity name, GSTIN and address must match the selected company registration. State is read from the first two GSTIN digits. Changes apply to new batches; existing batches keep their saved buyer details.</div>
-        <div id="cmMsg" class="hidden" style="margin-bottom:16px;"></div>
         <div class="card">
           <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;align-items:end;">
             <label class="field" style="margin:0;min-width:240px;">Entity name<input id="cmFilterName" type="search" placeholder="Filter entity name" oninput="cmRender()"></label>
@@ -1582,7 +1557,6 @@
         </div>
         <div class="pg-help" id="vmHelp"></div>
         <input type="file" id="vmCsv" accept=".csv,text/csv" class="hidden" onchange="vmImport()">
-        <div id="vmMsg" class="hidden" aria-live="polite"></div>
         <div class="pg-stats" id="vmCards" role="status" aria-label="Vehicle master totals"></div>
 
         <!-- The Overview, detailed like the home (the user, 22 Dec 2026): the band of the fleet right now, the
@@ -1685,7 +1659,6 @@
           </div>
         </div>
         <div class="pg-help" id="dmHelp"></div>
-        <div id="dmMsg" class="hidden" aria-live="polite"></div>
         <div class="pg-stats" id="dmCards" role="status" aria-label="Driver master totals"></div>
 
         <div id="dmOverview">
@@ -1746,7 +1719,6 @@
           </div>
         </div>
         <div class="pg-help" id="amHelp"></div>
-        <div id="amMsg" class="hidden" aria-live="polite"></div>
         <div class="pg-stats" id="amCards" role="status" aria-label="Attendance master totals"></div>
         <div class="dash-main">
           <section class="card dash-card">
@@ -1783,7 +1755,6 @@
         </div>
         <div class="pg-stats mst-dash" id="ccDash" role="status" aria-label="Cost centres: this month"></div>
         <div id="ccEditBanner" class="extraction-note ok hidden">Editing unlocked. Nothing is saved until you review and confirm your changes.</div>
-        <div id="ccMsg" class="hidden" style="margin-bottom:16px;"></div>
         <div id="ccImportNote" class="card cc-import hidden"></div>
 
         <div class="card">
@@ -1872,7 +1843,6 @@
         user types and what each may see, add, edit and delete; <b>Driver logins…</b> makes a login for every Active
         driver who has none, by the password rule. A card lists those users, and the arrow beside a column heading
         filters or sorts it as in Excel. A driver's row shows his Truein ID and his password; Edit changes it.</div>
-      <div id="usersMessage" class="users-msg" role="status" style="display:none;"></div>
       <div class="pg-stats" id="umCards"></div>
       <div class="pg-filters">
         <input type="search" class="pg-search" id="umFind" placeholder="Name, e-mail, Truein ID or user type" aria-label="Search a user" />
@@ -1903,7 +1873,6 @@
           mornings of 23 and 24 Dec 2026), the connection pool and the scheduled jobs. A job every 5 minutes reads the same
           figures and tells every admin through the bell when one account floods, sessions stick or errors pile up.
           Nothing here changes anything.</div>
-        <div id="hlMessage" role="alert"></div>
         <div class="pg-stats" id="hlCards"></div>
         <div class="pg-body pg-sheet hl-grid" id="hlBody"><div class="hr-empty">Reading…</div></div>
       </div>
@@ -1913,7 +1882,6 @@
         <h1>User Rights</h1>
         <button class="btn" onclick="utEdit(null)">+ New user type</button>
       </div>
-      <div id="urMessage" class="users-msg" role="status" style="display:none;"></div>
 
       <div class="card" style="padding:0;overflow:hidden;margin-bottom:18px;">
         <div class="card-title" style="padding:14px 16px 0;">User type master</div>
@@ -2885,7 +2853,7 @@ async function refreshUsers() {
     umRender();
     // The driver master's side of the Drivers card: who has no login yet. Read after the list, so the list never waits for it.
     try { _um.plan = await api("/api/eee-taxi/drivers/logins/plan"); umRender(); } catch (e) { _um.plan = null; }
-  } catch(e) { console.error("users", e); usersSay(e.message); }
+  } catch(e) { console.error("users", e); usersSay("Could not load the users: " + e.message, () => refreshUsers()); }
 }
 
 let accountsPdfItems = [];
@@ -2962,13 +2930,13 @@ async function downloadWithAuth(url, fallbackName) {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 10000);
   } catch (e) {
-    alert(e.message);
+    appSay("Could not download the file: " + e.message, { tone: "err" });
   }
 }
 
 function rcEsc(v) { return esc(v); }
 // Small modal helper: fields = [{id,label,type}], returns {values} or null on cancel.
-function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", onOk, onCancel }) {
+function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", cancelText = "Cancel", danger = false, onOk, onCancel }) {
   const wrap = document.createElement("div");
   wrap.className = "modal-backdrop";
   wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" style="max-width:520px;">
@@ -2983,8 +2951,8 @@ function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", o
           : `<input type="${f.type || "password"}" data-f="${f.id}" value="${rcEsc(f.value ?? "")}" autocomplete="off">`}`).join("")}
       <div class="text-err" data-err style="min-height:18px;margin-top:10px;"></div>
       <div class="modal-actions">
-        <button class="btn secondary" data-cancel>Cancel</button>
-        <button class="btn" data-ok>${rcEsc(okText)}</button>
+        <button class="btn secondary" data-cancel>${rcEsc(cancelText)}</button>
+        <button class="btn${danger ? " danger" : ""}" data-ok>${rcEsc(okText)}</button>
       </div>
     </div>`;
   document.body.appendChild(wrap);
@@ -3015,6 +2983,18 @@ document.addEventListener("input", ev => {
 // The one listener behind every handler that carries a value (onAttr / onFire in util.js, Q-3).
 document.addEventListener("click", event => onFire(event, "click"));
 document.addEventListener("change", event => onFire(event, "change"));
+// An error nobody caught is shown, once in five seconds at most, and the console keeps the detail (Q-5). Until this
+// a render that threw left a half-drawn page and said nothing.
+let _lastUncaught = 0;
+function reportUncaught(reason) {
+  const now = Date.now();
+  if (now - _lastUncaught < 5000) return;
+  _lastUncaught = now;
+  const text = reason && reason.message ? reason.message : String(reason || "Unknown error");
+  appSay("Something went wrong: " + text.slice(0, 160), { tone: "err" });
+}
+window.addEventListener("error", event => reportUncaught(event.error || event.message));
+window.addEventListener("unhandledrejection", event => reportUncaught(event.reason));
 </script>
 </body>
 </html>

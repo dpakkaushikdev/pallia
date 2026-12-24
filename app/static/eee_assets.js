@@ -34,10 +34,7 @@ function akInit() {
   akTab(_ak.tab);
 }
 
-function akSay(text, ok = false) {
-  $("#akMessage").textContent = text || "";
-  $("#akMessage").classList.toggle("ok", !!ok);
-}
+function akSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 
 function akTab(tab) {
   _ak.tab = tab;
@@ -73,7 +70,7 @@ async function akLoad() {
   try {
     akShow(await api(AK_API));
     akSay("");
-  } catch (error) { akSay(error.message); }
+  } catch (error) { akSay("Could not load the uniform and kit stock: " + error.message, false, () => akLoad()); }
 }
 
 function akShow(body) {
@@ -409,7 +406,7 @@ async function akRemove(id) {
   const doc = _ak.body.docs.find(found => found.id === id);
   if (!doc) return;
   const what = doc.kind === "bill" ? `bill ${doc.bill_no} of ${doc.vendor}` : `the kit issued to ${doc.driver_name} on ${dcDayText(doc.date)}`;
-  if (!window.confirm(`Remove ${what}? ${doc.history ? "" : doc.kind === "bill" ? "Its items come off the stock. " : "Its items go back into the stock. "}This cannot be undone.`)) return;
+  if (!(await ask(`Remove ${what}? ${doc.history ? "" : doc.kind === "bill" ? "Its items come off the stock. " : "Its items go back into the stock. "}This cannot be undone.`, { okText: "Remove", danger: true }))) return;
   try {
     akShow(await api(`${AK_API}/docs/${id}`, { method: "DELETE" }));
     akSay("Removed.", true);

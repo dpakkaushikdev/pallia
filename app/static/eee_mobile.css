@@ -2,7 +2,7 @@
    every page's bars stacked and tables scrolling sideways, entries as cards, a + button for a new entry.
    Everything here is under body.m-on, which the script sets on a phone-width screen only: the desktop is untouched. */
 
-#mBar, #mFab, #mSheet, #mViewer, #mToast, .m-list { display: none; }
+#mBar, #mFab, #mSheet, #mViewer, .m-list { display: none; }
 
 body.m-on { --m-bar: 54px; --m-rail: 48px; background: var(--bg); }
 body.m-on .content-header { display: none; }
@@ -239,9 +239,7 @@ body.m-on #mSheet.open { display: block; position: fixed; inset: 0; z-index: 150
 .m-vtabs button { min-height: 40px; padding: 0 16px; border: 1px solid rgba(255,255,255,.28); border-radius: 999px; background: transparent; color: #fff; font: inherit; font-size: 13px; }
 .m-vtabs button.on { background: #fff; color: #0b1220; border-color: #fff; }
 
-#mToast.show { display: block; position: fixed; left: 16px; right: 84px; bottom: calc(22px + env(safe-area-inset-bottom)); z-index: 310; padding: 12px 14px; border-radius: 12px;
   background: #111827; color: #fff; font-size: 13.5px; box-shadow: 0 10px 26px rgba(15,23,42,.35); }
-#mToast.show.err { background: #991b1b; }
 
 /* ── the entry forms: the photo buttons and the +/- steps are thumb-sized ── */
 body.m-on .modal .dc-evidence .btn { min-height: 44px; flex: 1 1 140px; justify-content: center; }
@@ -332,3 +330,6 @@ body.m-on .pg-fsum { width: 100%; }
 body.m-on .pg-cols li { min-height: 44px; }
 body.m-on .pg-cols .pg-grip { display: none; }   /* a grip cannot be dragged in a scrolling sheet: Up/Down */
 body.m-on .pg-cols .pg-move { width: 36px; height: 36px; }
+
+/* The one message (appSay) sits above the phone's bar and clear of the + button, where mToast used to. */
+body.m-on #appToasts { left: 16px; right: 84px; bottom: calc(22px + env(safe-area-inset-bottom)); transform: none; width: auto; }

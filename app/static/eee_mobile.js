@@ -84,8 +84,7 @@ function mBuild() {
       <div class="m-vbody" id="mViewerBody"></div><div class="m-vtabs" id="mViewerTabs"></div></div>
     <div id="mDetail" role="dialog" aria-modal="true" aria-label="Entry">
       <div class="m-dbar"><button type="button" class="m-ic" onclick="mDetailClose()" aria-label="Back to the list">${mSvg("back")}</button><span id="mDetailTitle"></span></div>
-      <div class="m-dbody" id="mDetailBody"></div></div>
-    <div id="mToast" role="status" aria-live="polite"></div>`);
+      <div class="m-dbody" id="mDetailBody"></div></div>`);
   [["#cxPane", "cxMobile"], ["#dcPane", "dcMobile"]].forEach(([pane, id]) => {
     const list = document.createElement("div");
     list.id = id;
@@ -96,13 +95,7 @@ function mBuild() {
 
 // ---- the bar ----
 
-function mToast(text, ok = true) {
-  const toast = $("#mToast");
-  toast.textContent = text;
-  toast.className = "show" + (ok ? "" : " err");
-  clearTimeout(mToast.timer);
-  mToast.timer = setTimeout(() => { toast.className = ""; }, ok ? 2600 : 5200);
-}
+function mToast(text, ok = true) { appSay(text, { tone: ok ? "ok" : "err" }); }
 
 // Which list page is on the screen: "cx" Cash Collection, "dc" a Debit Credit page, "" any other.
 function mKindNow() {
@@ -480,7 +473,7 @@ async function mDelete(kind, id) {
   const cx = kind === "cx", row = (cx ? _cx.rows : _dc.rows).find(found => found.id === id);
   if (!row) return;
   const what = cx ? `collection of ${hrMoney(mCashTotal(row))} from ${row.driver_name}` : `${row.amount_type.toLowerCase()} of ${hrMoney(row.amount)} against ${row.driver_name}`;
-  if (!window.confirm(`Remove this ${what}? This cannot be undone.`)) return;
+  if (!(await ask(`Remove this ${what}? This cannot be undone.`, { okText: "Remove", danger: true }))) return;
   try {
     await api(`${cx ? CX_API : DC_API}/${id}`, { method: "DELETE" });
     await (cx ? cxLoad() : dcLoad());
@@ -497,7 +490,7 @@ function mPictureUrl(address, keep) {
   const promise = (async () => {
     let cache = null, response = null;
     if (keep && window.caches) {
-      try { cache = await caches.open(M_THUMBS); response = await cache.match(address); } catch (error) { cache = null; }
+      try { cache = await caches.open(M_THUMBS); response = await cache.match(address); } catch (error) { console.warn("The picture cache could not be opened", error); cache = null; }
     }
     if (!response) {
       response = await fetch(address, { headers: authHeaders() });

@@ -156,10 +156,7 @@ function dcPeriodText() {
   return from ? `${dcDayText(from)} onward` : `up to ${dcDayText(to)}`;
 }
 
-function dcSay(text, ok = false) {
-  $("#dcMessage").textContent = text || "";
-  $("#dcMessage").classList.toggle("ok", !!ok);
-}
+function dcSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 
 function dcDayText(iso) { return iso ? dayText(iso) : ""; }
 
@@ -187,7 +184,7 @@ async function dcLoad() {
     dcFillLists();
     dcRender();
     dcSay("");
-  } catch (error) { dcSay(error.message); }
+  } catch (error) { dcSay("Could not load the entries: " + error.message, false, () => dcLoad()); }
   finally { $("#dcPane").classList.remove("mis-loading"); }
 }
 
@@ -675,7 +672,7 @@ async function dcShrink(file) {
     const blob = await new Promise(done => canvas.toBlob(done, "image/jpeg", DC_PHOTO_QUALITY));
     if (!blob || blob.size >= file.size) return file;
     return new File([blob], file.name.replace(/\.[^.]*$/, "") + ".jpg", { type: "image/jpeg" });
-  } catch (error) { return file; }   // a photo the browser cannot draw is sent as it is
+  } catch (error) { console.warn("Photo not shrunk; sent as it is", error); return file; }   // a photo the browser cannot draw is sent as it is
 }
 
 async function dcPicked(input) {
@@ -730,7 +727,7 @@ async function dcSave() {
 
 async function dcRemove() {
   const row = _dc.editing;
-  if (!row || !window.confirm(`Remove this ${row.amount_type.toLowerCase()} of ${hrMoney(row.amount)} against ${row.driver_name}? This cannot be undone.`)) return;
+  if (!row || !(await ask(`Remove this ${row.amount_type.toLowerCase()} of ${hrMoney(row.amount)} against ${row.driver_name}? This cannot be undone.`, { okText: "Remove", danger: true }))) return;
   try {
     await api(`${DC_API}/${row.id}`, { method: "DELETE" });
     dcClose();
@@ -741,11 +738,11 @@ async function dcRemove() {
 // Delete from the row itself, as the phone's bin does (the user, 16 Dec 2026: the web view had no Delete outside the form).
 async function dcRemoveRow(id) {
   const row = _dc.rows.find(found => found.id === id);
-  if (!row || !window.confirm(`Remove this ${row.amount_type.toLowerCase()} of ${hrMoney(row.amount)} against ${row.driver_name}? This cannot be undone.`)) return;
+  if (!row || !(await ask(`Remove this ${row.amount_type.toLowerCase()} of ${hrMoney(row.amount)} against ${row.driver_name}? This cannot be undone.`, { okText: "Remove", danger: true }))) return;
   try {
     await api(`${DC_API}/${id}`, { method: "DELETE" });
     await dcLoad();
-  } catch (error) { window.alert(error.message); }
+  } catch (error) { appSay(error.message, { tone: "err" }); }
 }
 
 async function dcEvidence(id, button) {

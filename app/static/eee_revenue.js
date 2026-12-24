@@ -75,7 +75,7 @@ function drDays() {
 }
 function drDatesTyped() { drDays(); }
 
-function drSay(text) { $("#drMessage").textContent = text || ""; }
+function drSay(text, retry = null) { appSay(text, { tone: retry ? "err" : "info", action: retry ? { label: "Retry", fn: retry } : null }); }
 
 function drQuery() {
   const parts = [`date_from=${$("#drFrom").value}`, `date_to=${$("#drTo").value}`];
@@ -98,7 +98,7 @@ async function drLoad() {
     drChips();
     drRender();
     drSay("");
-  } catch (error) { drSay(error.message); }
+  } catch (error) { drSay("Could not load the driver revenue: " + error.message, () => drLoad()); }
   finally { $("#drPane").classList.remove("mis-loading"); $("#drGet").disabled = false; }
 }
 

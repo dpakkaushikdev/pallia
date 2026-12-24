@@ -45,6 +45,76 @@ function onFire(event, kind) {
   fn(...args);
 }
 
+// ---- The one message and the one question (Q-5) ----
+
+const SAY_MS = { ok: 4000, info: 5000, err: 9000 };
+
+// appSay("Saved.", { tone: "ok" }): the app's one message, a strip at the foot of the window (above the phone's bar on
+// a phone) -- ok green, err red, info dark -- that goes by itself, unless it carries an action ({ label, fn }, a
+// Retry on a failed load) or `stay`, when it waits to be pressed or dismissed. Three at most; the oldest makes room.
+// appSay("") clears whatever is showing: the pages used to blank their own strip before an action, and still may.
+// Before this (24 Dec 2026) there were 21 page strips, 4 ways of showing a message and 45 native alert/confirm boxes.
+function appSay(text, { tone = "info", action = null, stay = false } = {}) {
+  let box = document.getElementById("appToasts");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "appToasts";
+    document.body.appendChild(box);
+  }
+  if (!text) { box.replaceChildren(); return null; }
+  const note = document.createElement("div");
+  note.className = `toast toast-${SAY_MS[tone] ? tone : "info"}`;
+  note.setAttribute("role", tone === "err" ? "alert" : "status");
+  const words = document.createElement("span");
+  words.className = "toast-text";
+  words.textContent = text;
+  note.append(words);
+  if (action) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "toast-act";
+    button.textContent = action.label || "Retry";
+    button.onclick = () => { note.remove(); action.fn(); };
+    note.append(button);
+  }
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "toast-x";
+  close.setAttribute("aria-label", "Dismiss");
+  close.textContent = "×";
+  close.onclick = () => note.remove();
+  note.append(close);
+  while (box.children.length >= 3) box.firstChild.remove();
+  box.append(note);
+  if (!action && !stay) setTimeout(() => note.remove(), SAY_MS[tone] || SAY_MS.info);
+  return note;
+}
+
+// ask("Delete this entry? This cannot be undone.", { okText: "Delete", danger: true }) -> a Promise of true or
+// false: the app's one question, drawn by rcModal (index.html) with the app's own buttons, never window.confirm,
+// so a phone sees the same dialog as a computer and Escape or the backdrop says no.
+function ask(text, { title = "Are you sure?", okText = "OK", cancelText = "Cancel", danger = false } = {}) {
+  return new Promise(resolve => {
+    rcModal({ title, sub: text, okText, cancelText, danger, onOk: () => resolve(true), onCancel: () => resolve(false) });
+  });
+}
+
+// askText("Why is the salary reopened?", { okText: "Reopen" }) -> a Promise of the words typed, or null on Cancel:
+// the app's one question that needs an answer, never window.prompt.
+function askText(text, { title = "A word, please", okText = "OK", label = "Reason", minLength = 3 } = {}) {
+  return new Promise(resolve => {
+    rcModal({
+      title, sub: text, okText, fields: [{ id: "answer", label, type: "text" }],
+      onOk: values => {
+        const answer = (values.answer || "").trim();
+        if (answer.length < minLength) throw new Error(`Give at least ${minLength} characters.`);
+        resolve(answer);
+      },
+      onCancel: () => resolve(null),
+    });
+  });
+}
+
 // ---- Numbers and money (India's grouping: 12,34,567) ----
 
 // "12,34,567" or "1,234.5". places is the most decimals shown; exact shows exactly that many ("1,234.50").

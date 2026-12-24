@@ -55,12 +55,8 @@ const RC_LABELS = {
 function rcInputs() { return $$("#pane-eee-rates [data-rc]"); }
 function rcNum(v) { return v === "" || v == null ? "" : String(Number(v)); }
 
-function rcShowMsg(text, ok) {
-  const el = $("#rcMsg");
-  el.className = "extraction-note " + (ok ? "ok" : "err");
-  el.textContent = text;
-}
-function rcHideMsg() { $("#rcMsg").className = "hidden"; }
+function rcShowMsg(text, ok, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
+function rcHideMsg() { appSay(""); }
 
 function rcMetaText(data) {
   // Setting the edit password creates the row before any rate is saved, so
@@ -126,7 +122,7 @@ async function rcLoad() {
     $("#rcMeta").textContent = rcMetaText(data);
   } catch (e) {
     $("#rcMeta").textContent = "";
-    rcShowMsg("Could not load rates: " + e.message, false);
+    rcShowMsg("Could not load the rate card: " + e.message, false, () => rcLoad());
   }
 }
 
@@ -251,12 +247,8 @@ function rcReview() {
 
 let _cc = { saved: [], password: null, editing: false };
 
-function ccShowMsg(text, ok) {
-  const el = $("#ccMsg");
-  el.className = "extraction-note " + (ok ? "ok" : "err");
-  el.textContent = text;
-}
-function ccHideMsg() { $("#ccMsg").className = "hidden"; }
+function ccShowMsg(text, ok, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
+function ccHideMsg() { appSay(""); }
 function ccHideImportNote() { $("#ccImportNote").classList.add("hidden"); }
 function ccNorm(v) { return String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
 
@@ -320,7 +312,7 @@ async function ccLoad() {
     $("#ccMeta").textContent = ccMetaText(data);
   } catch (e) {
     $("#ccMeta").textContent = "";
-    ccShowMsg("Could not load cost centres: " + e.message, false);
+    ccShowMsg("Could not load the cost centres: " + e.message, false, () => ccLoad());
   }
 }
 
@@ -521,11 +513,7 @@ function mstConfirmDelete(title, onDelete) {
 let _cm = { saved: [], editing: false, password: null };
 const CM_STATES = {"01":"Jammu and Kashmir","02":"Himachal Pradesh","03":"Punjab","04":"Chandigarh","05":"Uttarakhand","06":"Haryana","07":"Delhi","08":"Rajasthan","09":"Uttar Pradesh","10":"Bihar","11":"Sikkim","12":"Arunachal Pradesh","13":"Nagaland","14":"Manipur","15":"Mizoram","16":"Tripura","17":"Meghalaya","18":"Assam","19":"West Bengal","20":"Jharkhand","21":"Odisha","22":"Chhattisgarh","23":"Madhya Pradesh","24":"Gujarat","25":"Daman and Diu","26":"Dadra and Nagar Haveli","27":"Maharashtra","28":"Andhra Pradesh","29":"Karnataka","30":"Goa","31":"Lakshadweep","32":"Kerala","33":"Tamil Nadu","34":"Puducherry","35":"Andaman and Nicobar Islands","36":"Telangana","37":"Andhra Pradesh","38":"Ladakh"};
 function cmProfile() { return $("#cmProfile").value; }
-function cmShowMsg(text, ok = false) {
-  if (!text) { $("#cmMsg").className = "hidden"; return; }
-  $("#cmMsg").className = "extraction-note " + (ok ? "ok" : "err");
-  $("#cmMsg").textContent = text;
-}
+function cmShowMsg(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function cmRow(r = {}) {
   const gstin = r.gstin || "";
   const state = r.state_name || CM_STATES[gstin.slice(0, 2)] || (gstin.length >= 2 ? "Unknown state code" : "");
@@ -584,7 +572,7 @@ async function cmLoad() {
   if ($("#cmFilterState").options.length === 1) {
     for (const name of [...new Set(Object.values(CM_STATES))].sort()) $("#cmFilterState").add(new Option(name, name));
   }
-  $("#cmMsg").className = "hidden";
+  cmShowMsg("");
   try {
     const data = await api(`/api/eee-taxi/clients?client_profile=${encodeURIComponent(cmProfile())}`);
     _cm.saved = data.rows;
@@ -593,7 +581,7 @@ async function cmLoad() {
     $("#cmMeta").textContent = cmMetaText(data);
   } catch (e) {
     $("#cmMeta").textContent = "";
-    cmShowMsg("Could not load client entities: " + e.message);
+    cmShowMsg("Could not load the client entities: " + e.message, false, () => cmLoad());
   }
 }
 function cmStartEdit() {
@@ -616,7 +604,8 @@ async function cmImportWorkbook() {
   if (!file) return;
   try {
     if (cmProfile() !== "pwc" || !_cm.editing || !_cm.password) throw new Error("Unlock PWC master editing before importing.");
-    if (!confirm(`Replace all ${_cm.saved.length} PWC registrations with the data in “${file.name}”? EY data will not change.`)) return;
+    if (!await ask(`Replace all ${_cm.saved.length} PWC registrations with the data in “${file.name}”? EY data will not change.`,
+        { title: "Replace the PWC entity master", okText: "Replace", danger: true })) return;
     const form = new FormData(); form.append("file", file); form.append("edit_password", _cm.password);
     const data = await api("/api/eee-taxi/clients/import?client_profile=pwc", {method:"POST", body:form});
     _cm.saved = data.rows; _cm.editing = false; _cm.password = null;
@@ -681,10 +670,7 @@ const EY_FIELDS = {
   eyUpgradeFields: { medium_upgrade_minutes: "4/40 to 6/60 after total minutes", medium_upgrade_kms: "4/40 to 6/60 after total km", large_upgrade_minutes: "Upgrade to 8/80 after total minutes", large_upgrade_kms: "Upgrade to 8/80 after total km" },
   eyTallyFields: { tally_company: "Exact Tally company name", tally_voucher_type: "Tally voucher type", tally_registration: "GST registration name", tally_sales_local: "Local rental ledger", tally_sales_interstate: "Interstate rental ledger", tally_toll: "Local toll and parking ledger", tally_toll_interstate: "Interstate toll and parking ledger", tally_cgst: "CGST ledger", tally_sgst: "SGST ledger", tally_igst: "IGST ledger" },
 };
-function eyMessage(text, ok = false) {
-  $("#eyMsg").className = "extraction-note " + (ok ? "ok" : "err");
-  $("#eyMsg").textContent = text;
-}
+function eyMessage(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function eyFill(rates) {
   for (const [container, fields] of Object.entries(EY_FIELDS)) {
     $("#" + container).innerHTML = Object.entries(fields).map(([name, label]) =>
@@ -710,7 +696,7 @@ async function eyLoad() {
     _mstHasPassword = data.has_edit_password;
     $("#eyMeta").textContent = "EY · " + rcMetaText(data);
     eyFill(data.rates);
-  } catch (e) { eyMessage("Could not load EY rates: " + e.message); }
+  } catch (e) { eyMessage("Could not load the EY rates: " + e.message, false, () => eyLoad()); }
 }
 function eyStartEdit() {
   if (!_ey.saved) return;
@@ -719,7 +705,7 @@ function eyStartEdit() {
 function eyCancelEdit() {
   _ey.password = null;
   eyFill(_ey.saved);
-  $("#eyMsg").className = "hidden";
+  eyMessage("");
 }
 function eyReview() {
   const next = structuredClone(_ey.saved);

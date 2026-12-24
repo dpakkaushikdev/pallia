@@ -88,7 +88,10 @@ async function pMasterLoad() {
     status.textContent = `${pMasterVehicles.length} vehicles.${data.updated_by ? ` Last saved by ${data.updated_by}.` : ""}`;
     pMasterRender(); pVerifyRender();
     await pMasterRatesLoad();
-  } catch (error) { status.textContent = `Could not load Pallia Vehicle Master: ${error.message}`; }
+  } catch (error) {
+    status.textContent = `Could not load Pallia Vehicle Master: ${error.message}`;
+    appSay("Could not load the Pallia vehicle master: " + error.message, { tone: "err", action: { label: "Retry", fn: () => pMasterLoad() } });
+  }
 }
 async function pMasterRatesLoad() {
   const status = document.getElementById("pMasterRatesStatus");
@@ -99,7 +102,10 @@ async function pMasterRatesLoad() {
     status.textContent = data.updated_by ? `Last updated by ${data.updated_by}${data.updated_at ? ` on ${new Date(data.updated_at).toLocaleString()}` : ""}.` : "Rates have not been edited yet; the current RC rate is ₹4 per hit.";
     if (!pMasterRatesHasPassword) status.textContent += " Set the shared Masters edit password first (EEE-Taxi > Masters).";
     pMasterRatesRender();
-  } catch (error) { status.textContent = `Could not load API rates: ${error.message}`; }
+  } catch (error) {
+    status.textContent = `Could not load API rates: ${error.message}`;
+    appSay("Could not load the API rates: " + error.message, { tone: "err", action: { label: "Retry", fn: () => pMasterRatesLoad() } });
+  }
 }
 function pMasterRatesRender() {
   const root = document.getElementById("pMasterApiRates");
@@ -240,7 +246,10 @@ async function pVerifyLoad() {
     status.textContent=pMasterSurepassConfigured?`${pMasterVehicles.length} Pallia vehicles available. Each vehicle lookup may incur a charge.`:"Surepass token is not configured on the server. Add AUTH_TOKEN_SUREPASS to the server environment.";
     pVerifyRender();
     await pWalletLoad();
-  } catch(error){status.textContent=`Could not load Pallia Vehicle Master: ${error.message}`;}
+  } catch(error){
+    status.textContent=`Could not load Pallia Vehicle Master: ${error.message}`;
+    appSay("Could not load the Pallia vehicle master: " + error.message, { tone: "err", action: { label: "Retry", fn: () => pVerifyLoad() } });
+  }
 }
 async function pWalletLoad() {
   const balance=document.getElementById("pWalletBalance"),status=document.getElementById("pWalletStatus");
@@ -250,7 +259,10 @@ async function pWalletLoad() {
     if(balance)balance.textContent=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",minimumFractionDigits:2,maximumFractionDigits:2}).format(data.balance);
     if(status)status.textContent=`App estimate based on the ₹56,220.51 starting balance and recorded hits. Estimated deductions to date: ₹${Number(data.estimated_charged_total||0).toFixed(2)}. This balance does not sync with Surepass.`;
     pVerifyApiChange();
-  } catch(error) {if(status)status.textContent=`Could not load app wallet balance: ${error.message}`;}
+  } catch(error) {
+    if(status)status.textContent=`Could not load app wallet balance: ${error.message}`;
+    appSay("Could not load the app wallet balance: " + error.message, { tone: "err", action: { label: "Retry", fn: () => pWalletLoad() } });
+  }
 }
 function pVerifyRender() {
   const root=document.getElementById("pVerifyVehicles");if(!root)return;
@@ -347,7 +359,7 @@ async function pBankVerifyManual(){
   const status=document.getElementById("pBankCsvStatus");
   if(!idNumber){status.textContent="Enter an ID Number.";document.getElementById("pBankIdNumber").focus();return;}
   try{await pBankSubmit([{id_number:idNumber,ifsc}]);}
-  catch(error){/* The shared result area already shows the request error. */}
+  catch(error){ console.warn("bank verification", error); /* The shared result area already shows the request error. */ }
 }
 
 async function pBankVerifyCsv(){

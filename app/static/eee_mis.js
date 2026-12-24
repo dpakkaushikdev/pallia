@@ -93,10 +93,7 @@ function misAskAnyway(message) {
 }
 
 // ── small helpers ──
-function misMessage(text, ok = false) {
-  $("#misMsg").className = text ? "extraction-note " + (ok ? "ok" : "err") : "hidden";
-  $("#misMsg").textContent = text;
-}
+function misMessage(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function misIso(d) { return istDate(d); }
 function misIstToday() { return istToday(); }
 function misShift(iso, days) { return shiftDay(iso, days); }
@@ -112,7 +109,7 @@ function misStore(key, value) {
   try {
     if (value === undefined) return localStorage.getItem(key) || "";
     localStorage.setItem(key, value);
-  } catch (_) { /* private window: preferences just do not persist */ }
+  } catch (error) { console.warn("MIS preferences not kept (a private window?)", error); }
   return "";
 }
 // "5/11/26", "05-11-2026" and "05112026" as "2026-11-05"; "" stays "" (no date); anything else is null.
@@ -172,7 +169,7 @@ function misMe() { return misAccountName() || (currentUser && currentUser.email)
 async function misInit() {
   if (!_mis.started) {
     _mis.started = true;
-    try { Object.assign(_mis, JSON.parse(misStore("misPrefs") || "{}")); } catch (_) { /* ignore bad prefs */ }
+    try { Object.assign(_mis, JSON.parse(misStore("misPrefs") || "{}")); } catch (error) { console.warn("Bad saved MIS preferences ignored", error); }
     if (!MIS_PAGE_SIZES.includes(_mis.pageSize)) _mis.pageSize = MIS_PAGE_SIZES[0];
     // A column filter or sort changes what is chosen and redraws the page as it is; the server is asked on Get data.
     filterTable({ name: "mis", state: _mis, columns: [...MIS_DESK_COLS, ...MIS_SHEET_COLS], searched: () => [], render: misRender,
@@ -217,7 +214,7 @@ async function misLoadLookups() {
     misOptions("#misCabs", _mis.lookups.cabs);
     misOptions("#misDecathlonStores", (_mis.lookups.decathlon || {}).stores || []);
     misClientMenuRender();
-  } catch (error) { misMessage("Could not load the driver and vehicle masters: " + error.message); }
+  } catch (error) { misMessage("Could not load the driver and vehicle masters: " + error.message, false, () => misLoadLookups()); }
 }
 // What is chosen on the page -- the column filters (the Client ticks among them), the sort and the search box -- in
 // the shape the server takes, so that what the table shows and what is chosen can be compared.
@@ -264,7 +261,7 @@ async function misLoad() {
     misRemember("#misHubIns", ["20km hub to hub", ...t.map(x => x.hub_in)]);
     misRender();
     if (_mis.summary) misLoadSummary();
-  } catch (error) { misMessage("Could not load trips: " + error.message); }
+  } catch (error) { misMessage("Could not load the trips: " + error.message, false, () => misLoad()); }
   finally { if (request === _mis.loadSeq) misBusy(false); }
 }
 // Shows the driving cab over the table and fades the old numbers until the new ones are in.
@@ -280,7 +277,7 @@ async function misNextOpen() {
   params.set("view", "open");
   params.set("page_size", 1);
   try { return (await api("/api/eee-taxi/mis?" + params)).trips[0] || null; }
-  catch (_) { return null; }
+  catch (error) { console.warn("Could not read the open trip", error); return null; }
 }
 // A changed filter starts again from the first page.
 function misRefilter() { _mis.page = 1; return misLoad(); }
@@ -375,7 +372,7 @@ async function misLoadDash() {
     $("#misDashMonth").value = _mis.dashMonth;
     misDashShow();
     $("#misCards").innerHTML = misDashCards(data);
-  } catch (error) { misMessage("Could not load the dashboard numbers: " + error.message); }
+  } catch (error) { misMessage("Could not load the dashboard numbers: " + error.message, false, () => misLoadDash()); }
   finally { if (request === _mis.dashSeq) $("#misCards").classList.remove("loading"); }
 }
 
@@ -652,7 +649,7 @@ async function misLoadSummary() {
     if (request !== _mis.groupSeq) return;
     _mis.groups = data.groups;
     misRenderSummary();
-  } catch (error) { misMessage("Could not load the summary: " + error.message); }
+  } catch (error) { misMessage("Could not load the summary: " + error.message, false, () => misLoadSummary()); }
 }
 function misRenderSummary() {
   $("#misSummary").classList.toggle("hidden", !_mis.summary);
@@ -1673,7 +1670,7 @@ async function misDocPreview(form, state, button) {
 }
 
 async function misDocRemove(form, state, fileId, name, button) {
-  if (!window.confirm(`Remove ${name} from this trip's file? The invoice will not carry it.`)) return;
+  if (!(await ask(`Remove ${name} from this trip's file? The invoice will not carry it.`, { okText: "Remove", danger: true }))) return;
   button.disabled = true;
   try {
     const out = await api(`${MIS_DOC_API(form._docTrip)}/${encodeURIComponent(fileId)}`, { method: "DELETE" });
@@ -1796,15 +1793,10 @@ async function misTrackerFill(form, base, auto = false) {
   finally { button.disabled = false; button.textContent = was; }
 }
 
-// The "View map" button on the saved message, so the map can be seen the moment it is drawn.
-function misDocsMessageButton(paper) {
-  if (!paper || !paper.mapFile) return;
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "btn secondary sm";
-  button.textContent = "View map";
-  button.onclick = () => misDocOpen(paper.tripId, paper.mapFile.id, paper.mapFile.filename, paper.mapFile.content_type);
-  $("#misMsg").appendChild(button);
+// The "View map" action on the saved message, so the map can be seen the moment it is drawn.
+function misDocsMessageAction(paper) {
+  if (!paper || !paper.mapFile) return null;
+  return { label: "View map", fn: () => misDocOpen(paper.tripId, paper.mapFile.id, paper.mapFile.filename, paper.mapFile.content_type) };
 }
 
 function misPipelineButton(base, isNew, closing) {
@@ -1928,8 +1920,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
       if (paper && paper.filed) said.push(`${paper.filed} document${paper.filed > 1 ? "s" : ""} filed.`);
       if (paper && paper.map) said.push(paper.map);
       if (paper && paper.trouble.length) said.push(paper.trouble.join(" "));
-      misMessage(said.join(" "), !paper || !paper.trouble.length);
-      misDocsMessageButton(paper);
+      appSay(said.join(" "), { tone: !paper || !paper.trouble.length ? "ok" : "err", action: misDocsMessageAction(paper) });
       if (after === "again") {
         form.querySelectorAll("[data-m]").forEach(input => { if (MIS_KEEP.includes(input.dataset.m)) return; if (input.type === "checkbox") input.checked = false; else input.value = ""; });
         if (fare) fare.dataset.auto = "1";
@@ -2020,10 +2011,7 @@ function misShortcut(event) {
 // ── Masters page: MongoDB rate list (one fare per billing zone; shares the masters password) ──
 const MG_URL = "/api/eee-taxi/mis/mongodb-rates";
 let _mg = { saved: null, password: null };
-function mgMessage(text, ok = false) {
-  $("#mgMsg").className = "extraction-note " + (ok ? "ok" : "err");
-  $("#mgMsg").textContent = text;
-}
+function mgMessage(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function mgFill(zones) {
   const off = _mg.password ? "" : "disabled";
   $("#mgRows").innerHTML = zones.map(z => `<tr><td><input type="text" data-mg="zone" maxlength="60" value="${rcEsc(z.zone)}" ${off} aria-label="Billing zone"></td>
@@ -2045,13 +2033,13 @@ async function mgLoad() {
     const data = await api(MG_URL);
     _mstHasPassword = data.has_edit_password;
     mgShow(data);
-  } catch (error) { mgMessage("Could not load the MongoDB rate list: " + error.message); }
+  } catch (error) { mgMessage("Could not load the MongoDB rate list: " + error.message, false, () => mgLoad()); }
 }
 function mgStartEdit() {
   if (!_mg.saved) return;
   mstUnlock(password => { _mg.password = password; mgFill(_mg.saved); mgMessage("Editing the MongoDB rate list. Save when ready.", true); });
 }
-function mgCancelEdit() { _mg.password = null; mgFill(_mg.saved); $("#mgMsg").className = "hidden"; }
+function mgCancelEdit() { _mg.password = null; mgFill(_mg.saved); appSay(""); }
 function mgAddRow() { mgFill([...mgRead(), { zone: "", fare: "" }]); }
 async function mgSave() {
   const zones = mgRead();
@@ -2087,17 +2075,8 @@ const MIS_BIN_COLUMNS = [
 ];
 
 function misDeletedMessage(result) {
-  const box = $("#misMsg");
-  box.className = "extraction-note ok";
-  box.textContent = `Deleted ${misPlural(result.deleted, "trip")}. `;
   const ids = result.row_ids || [];
-  if (!ids.length) return;
-  const undo = document.createElement("button");
-  undo.type = "button";
-  undo.className = "btn secondary sm";
-  undo.textContent = "Undo";
-  undo.onclick = () => misUndoDelete(ids, undo);
-  box.appendChild(undo);
+  appSay(`Deleted ${misPlural(result.deleted, "trip")}.`, { tone: "ok", action: ids.length ? { label: "Undo", fn: () => misUndoDelete(ids, null) } : null });
 }
 
 async function misUndoDelete(rowIds, button) {

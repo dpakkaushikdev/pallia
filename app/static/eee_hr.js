@@ -29,10 +29,8 @@ function hrInit() {
   hrFilterStart();
 }
 
-function hrSay(text, ok = false) {   // ok: news of something done, not a problem
-  $("#hrMessage").textContent = text || "";
-  $("#hrMessage").classList.toggle("ok", ok);
-}
+// ok: news of something done, not a problem; retry: a function the toast offers as Retry (a failed load).
+function hrSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 
 // Dates picked but not fetched yet: the sheet on screen still belongs to the earlier dates.
 function hrDatesChanged() {
@@ -91,7 +89,7 @@ async function hrLoad() {
     hrDatesChanged();
     $("#hrDownload").disabled = false;
   } catch (error) {
-    if (request === _hr.loadSeq) hrSay(error.message);
+    if (request === _hr.loadSeq) hrSay("Could not load the salary sheet: " + error.message, false, () => hrLoad());
   } finally {
     if (request === _hr.loadSeq) hrBusy(false);
   }
@@ -185,7 +183,7 @@ async function hrAdjustSend(remove) {
   const amount = Number($("#hrAdjustAmount").value || 0), remark = $("#hrAdjustRemark").value.trim();
   if (!remove && (!Number.isInteger(amount) || amount === 0)) { say("Enter the adjustment in whole rupees: plus to pay more, minus to take off."); return; }
   if (!remove && remark.length < 5) { say("Write why the salary is adjusted: everyone sees the remark."); return; }
-  if (remove && !window.confirm(`Remove the adjustment of ${row.name}?`)) return;
+  if (remove && !(await ask(`Remove the adjustment of ${row.name}?`, { title: "Remove the adjustment", okText: "Remove", danger: true }))) return;
   const buttons = document.querySelectorAll("#hrAdjustModal button");
   buttons.forEach(button => { button.disabled = true; });
   try {
@@ -205,7 +203,7 @@ async function hrGrantSend(withdraw) {
   const row = _hr.granting, remark = $("#hrGrantRemark").value.trim(), say = text => { $("#hrGrantMessage").textContent = text || ""; };
   if (!row) return;
   if (!withdraw && remark.length < 5) { say("Write why the incentive is granted: everyone sees the remark."); return; }
-  if (withdraw && !window.confirm(`Withdraw the grant of ${row.name}? The attendance incentive goes back to Not earned.`)) return;
+  if (withdraw && !(await ask(`Withdraw the grant of ${row.name}? The attendance incentive goes back to Not earned.`, { title: "Withdraw the grant", okText: "Withdraw", danger: true }))) return;
   const buttons = document.querySelectorAll("#hrGrantModal button");
   buttons.forEach(button => { button.disabled = true; });
   try {
@@ -416,12 +414,12 @@ async function hrSubmitSave() {
 }
 
 async function hrReopen(month) {
-  const reason = window.prompt(`Reopen the ${hrMonthText(month)} salary? Its challans go back to not debited and HR must submit it again.\n\nWhy is it reopened?`);
+  const reason = await askText(`Reopen the ${hrMonthText(month)} salary? Its challans go back to not debited and HR must submit it again. Why is it reopened?`,
+    { title: "Reopen the salary", okText: "Reopen", label: "Reason", minLength: 3 });
   if (reason === null) return;
-  if (reason.trim().length < 3) { hrSay("Give the reason for reopening."); return; }
   try {
     const done = await api("/api/eee-taxi/hr/salary/reopen", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ month, reason: reason.trim() }) });
+      body: JSON.stringify({ month, reason }) });
     await hrLoad();
     hrSay(`Reopened. ${done.challans_given_back} ${done.challans_given_back === 1 ? "challan is" : "challans are"} and ${done.entries_given_back} debit credit ${done.entries_given_back === 1 ? "entry is" : "entries are"} no longer marked debited.`, true);
   } catch (error) { hrSay(error.message); }

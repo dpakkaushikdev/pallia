@@ -103,10 +103,7 @@ function cxYears(first) {
   if (picked === "" || years.includes(picked)) $("#cxYear").value = picked;
 }
 
-function cxSay(text, ok = false) {
-  $("#cxMessage").textContent = text || "";
-  $("#cxMessage").classList.toggle("ok", !!ok);
-}
+function cxSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 
 // The dates in the From and To boxes are the one period of this page: the list, the cards and the download all
 // follow them (the user, 17 Dec 2026). Nothing is asked of the server until Get data is pressed.
@@ -137,7 +134,7 @@ async function cxLoad() {
     _cx.page = 1;
     cxRender();
     cxSay("");
-  } catch (error) { cxSay(error.message); }
+  } catch (error) { cxSay("Could not load the cash collections: " + error.message, false, () => cxLoad()); }
   finally { $("#cxPane").classList.remove("mis-loading"); }
 }
 
@@ -419,7 +416,7 @@ async function cxSave() {
 
 async function cxRemove() {
   const row = _cx.editing;
-  if (!row || !window.confirm(`Remove this collection of ${hrMoney(row.cash + row.online)} from ${row.driver_name}? This cannot be undone.`)) return;
+  if (!row || !(await ask(`Remove this collection of ${hrMoney(row.cash + row.online)} from ${row.driver_name}? This cannot be undone.`, { okText: "Remove", danger: true }))) return;
   try {
     await api(`${CX_API}/${row.id}`, { method: "DELETE" });
     cxClose();
@@ -430,9 +427,9 @@ async function cxRemove() {
 // Delete from the row itself, as the phone's bin does (the user, 16 Dec 2026: the web view had no Delete outside the form).
 async function cxRemoveRow(id) {
   const row = _cx.rows.find(found => found.id === id);
-  if (!row || !window.confirm(`Remove this collection of ${hrMoney(row.cash + row.online + row.parking_toll + row.misc_expense)} from ${row.driver_name}? This cannot be undone.`)) return;
+  if (!row || !(await ask(`Remove this collection of ${hrMoney(row.cash + row.online + row.parking_toll + row.misc_expense)} from ${row.driver_name}? This cannot be undone.`, { okText: "Remove", danger: true }))) return;
   try {
     await api(`${CX_API}/${id}`, { method: "DELETE" });
     await cxLoad();
-  } catch (error) { window.alert(error.message); }
+  } catch (error) { appSay(error.message, { tone: "err" }); }
 }

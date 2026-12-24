@@ -73,7 +73,7 @@ function chDayText(iso) { return chWhenText(iso, false); }
 
 function chMonthText(month) { return monthText(month, true); }
 
-function chSay(text) { $("#chMessage").textContent = text || ""; }
+function chSay(text, retry = null) { appSay(text, { tone: retry ? "err" : "info", action: retry ? { label: "Retry", fn: retry } : null }); }
 
 // The challans whose offence date is in the From and To boxes (a challan with no date rides along: it is one to fix).
 async function chLoad() {
@@ -93,7 +93,7 @@ async function chLoad() {
     chFillLists();
     chRender();
     chSay("");
-  } catch (error) { chSay(error.message); }
+  } catch (error) { chSay("Could not load the challans: " + error.message, () => chLoad()); }
   finally { $("#chPane").classList.remove("mis-loading"); }
 }
 
@@ -311,7 +311,7 @@ async function chSave() {
 
 async function chRemove() {
   const row = _ch.editing;
-  if (!row || !window.confirm(`Remove challan ${row.challan_no} from the register? This cannot be undone.`)) return;
+  if (!row || !(await ask(`Remove challan ${row.challan_no} from the register? This cannot be undone.`, { okText: "Remove", danger: true }))) return;
   try {
     await api(`${CH_API}/${row.id}`, { method: "DELETE" });
     chClose();
@@ -354,7 +354,7 @@ async function chPaySave() {
 
 async function chUnpay(button) {
   const row = _ch.rows.find(found => found.id === button.dataset.id);
-  if (!row || !window.confirm(`Mark challan ${row.challan_no} not paid? Its proof of payment is removed too.`)) return;
+  if (!row || !(await ask(`Mark challan ${row.challan_no} not paid? Its proof of payment is removed too.`, { okText: "Mark not paid", danger: true }))) return;
   button.disabled = true;
   try { chReplaceRow(await api(`${CH_API}/${row.id}/payment`, { method: "DELETE" })); chSay(""); }
   catch (error) { chSay(error.message); button.disabled = false; }

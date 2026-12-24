@@ -104,7 +104,7 @@ function eetUploadAndCalculate() {
 }
 
 async function eetProceed() {
-  if (!_eetCsvFile) { alert("Please go back and upload a CSV first."); return; }
+  if (!_eetCsvFile) { appSay("Please go back and upload a CSV first.", { tone: "err" }); return; }
 
   const reviewInput = document.getElementById("eetModifiedCsvFile");
   const invDate     = document.getElementById("eetInvDate").value;
@@ -112,25 +112,26 @@ async function eetProceed() {
   const signMode    = document.querySelector('input[name="eetSignMode"]:checked').value;
   const pin         = document.getElementById("eetPin").value;
 
-  if (!invDate)               { alert("Please select an invoice date."); return; }
+  if (!invDate)               { appSay("Please select an invoice date.", { tone: "err" }); return; }
   const startSuffix = Number(suffix);
   if (!suffix || !Number.isInteger(startSuffix) || startSuffix < 1 || startSuffix > 9999) {
-    alert("Please enter a starting invoice suffix from 1 to 9999."); return;
+    appSay("Please enter a starting invoice suffix from 1 to 9999.", { tone: "err" }); return;
   }
-  if (signMode === "usb" && !pin) { alert("Please enter the DSC PIN for USB signing."); return; }
+  if (signMode === "usb" && !pin) { appSay("Please enter the DSC PIN for USB signing.", { tone: "err" }); return; }
 
   let tokenSerial = "";
   if (signMode === "usb") {
     try { tokenSerial = selectedDsc("eetPin"); }
-    catch (error) { alert(error.message); return; }
+    catch (error) { appSay(error.message, { tone: "err" }); return; }
   }
   const kept = eetKeptRows();
-  if (!_eetReviewRows.length) { alert("The trip check has not loaded yet. Wait a moment and try again."); return; }
-  if (!kept.length) { alert("Every trip is removed. Undo at least one."); return; }
-  if (startSuffix + kept.length - 1 > 9999) { alert("The invoice range cannot go above suffix 9999."); return; }
+  if (!_eetReviewRows.length) { appSay("The trip check has not loaded yet. Wait a moment and try again.", { tone: "err" }); return; }
+  if (!kept.length) { appSay("Every trip is removed. Undo at least one.", { tone: "err" }); return; }
+  if (startSuffix + kept.length - 1 > 9999) { appSay("The invoice range cannot go above suffix 9999.", { tone: "err" }); return; }
   const firstNo = eetInvoiceNo(startSuffix), lastNo = eetInvoiceNo(startSuffix + kept.length - 1);
-  const removedNote = _eetExcluded.size ? `\n${_eetExcluded.size} removed trip(s) will not be invoiced.` : "";
-  if (!confirm(`Generate ${kept.length} invoice(s), numbered ${firstNo} to ${lastNo}?${removedNote}`)) return;
+  const removedNote = _eetExcluded.size ? ` ${_eetExcluded.size} removed trip(s) will not be invoiced.` : "";
+  if (!await ask(`Generate ${kept.length} invoice(s), numbered ${firstNo} to ${lastNo}?${removedNote}`,
+      { title: "Generate invoices", okText: "Generate", danger: false })) return;
 
   // USB signing runs in this browser through the local helper, so make sure
   // it is reachable before the server starts generating anything.
@@ -175,7 +176,7 @@ async function eetProceed() {
     })
     .catch(e => {
       document.getElementById("eetBatchSummary").textContent = "Not started — see the message.";
-      alert("Failed to start batch: " + e);
+      appSay("Could not start the batch: " + (e && e.message ? e.message : e), { tone: "err" });
     });
 }
 
@@ -299,15 +300,14 @@ async function eetCheckHelper() {
     if (!r.ok) throw new Error("not ok");
     const h = await r.json().catch(() => ({}));
     if (!h.supports_sig_box) {
-      alert("PalliaSignHelper.exe on this PC is an older version.\n" +
-            "Install the latest PalliaSignHelper.exe, then try again.");
+      appSay("PalliaSignHelper.exe on this PC is an older version. Install the latest PalliaSignHelper.exe, then try again.",
+             { tone: "err", stay: true });
       return false;
     }
     return true;
   } catch (_) {
-    alert("Signing helper is not running.\n\n" +
-          "Start PalliaSignHelper.exe on this PC (it sits in the system tray), " +
-          "plug in the DSC token, then click Proceed again.");
+    appSay("Signing helper is not running. Start PalliaSignHelper.exe on this PC (it sits in the system tray), "
+           + "plug in the DSC token, then click Proceed again.", { tone: "err", stay: true });
     return false;
   }
 }
@@ -419,7 +419,7 @@ async function eetDriveBatch() {
             const fd = new FormData();
             fd.append("error", e.message || "Signing failed.");
             await fetch("/api/eee-taxi/batch/" + batchId + "/invoice/" + next.id + "/sign-failed",
-                        { method: "POST", headers: authHeaders(), body: fd }).catch(() => {});
+                        { method: "POST", headers: authHeaders(), body: fd }).catch(e => console.warn("sign-failed note not sent", e));
           } finally {
             _eetSignCurrent = null;
           }
@@ -441,9 +441,9 @@ async function eetDriveBatch() {
 function eetRetrySigning() {
   const pin = document.getElementById("eetPin").value;
   if (pin) _eetPin = pin;
-  if (!_eetPin) { alert("Enter the DSC PIN first."); return; }
+  if (!_eetPin) { appSay("Enter the DSC PIN first.", { tone: "err" }); return; }
   try { _eetTokenSerial = selectedDsc("eetPin"); }
-  catch (error) { alert(error.message); return; }
+  catch (error) { appSay(error.message, { tone: "err" }); return; }
   _eetSignHalted = false;
   eetSetSignNote(`<span class="spinner"></span> Retrying...`);
   if (!_eetPollTimer) _eetPollTimer = setInterval(eetPollBatch, 2000);

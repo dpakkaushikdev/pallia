@@ -4,11 +4,7 @@
 // ── EEE-Taxi Tally export ─────────────────────────────────────────
 let _tx = { items: [] };
 
-function txShowMsg(text, ok) {
-  const el = $("#txMsg");
-  el.className = "extraction-note " + (ok ? "ok" : "err");
-  el.textContent = text;
-}
+function txShowMsg(text, ok, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function txMoney(v) { return fmtMoney(v, { places: 2, exact: true, symbol: "" }); }
 
 function txStatus(i) {
@@ -84,7 +80,7 @@ function txToggleAll(on) {
 }
 
 async function txLoad() {
-  $("#txMsg").className = "hidden";
+  txShowMsg("");
   const params = new URLSearchParams();
   params.set("client_profile", $("#txClient").value);
   if ($("#txFrom").value) params.set("date_from", $("#txFrom").value);
@@ -98,7 +94,7 @@ async function txLoad() {
   } catch (e) {
     _tx.items = [];
     txRender();
-    txShowMsg("Could not load invoices: " + e.message, false);
+    txShowMsg("Could not load the invoices: " + e.message, false, () => txLoad());
   }
 }
 
@@ -106,8 +102,8 @@ async function txExport() {
   const sel = txSelected();
   if (!sel.length) return;
   const again = sel.filter(i => i.exported_at);
-  if (again.length && !confirm(`${again.length} of these were exported before. Tally will reject them if they are already in Tally ` +
-      `("Prevent duplicates"). Download anyway?`)) return;
+  if (again.length && !await ask(`${again.length} of these were exported before. Tally will reject them if they are already in Tally ` +
+      `("Prevent duplicates"). Download anyway?`, { title: "Exported before", okText: "Download anyway", danger: true })) return;
   const btn = $("#txDownload");
   btn.disabled = true;
   try {
