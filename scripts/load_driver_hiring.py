@@ -28,7 +28,7 @@ from app.services import file_store
 from app.services.eee_taxi_drivers import get_driver_rows
 from app.api.eee_taxi_documents import validate_file
 from app.services.eee_taxi_files import shrink_image, store_proof
-from app.services.eee_taxi_hiring import DETAILS, DOCS, SEVERAL, DetailsIn, save_details
+from app.services.eee_taxi_hiring import DATE_KEYS, DETAILS, DOCS, SEVERAL, DetailsIn, save_details
 from app.services.eee_taxi_mis import id_key
 from scripts.load_cash_collection import KNOWN_DRIVERS
 from scripts.load_debit_credit import DRIVERS, LOADER, _driver, _table, _text, phone_index
@@ -61,7 +61,7 @@ def clean_details(row: dict) -> tuple[DetailsIn, list[str]]:
     for key, column in DETAILS:
         if not column:
             continue
-        value = _iso(row.get(column)) if key == "dl_issue_date" else _text(row.get(column), 120)
+        value = _iso(row.get(column)) if key in DATE_KEYS else _text(row.get(column), 120)
         if not value or value.upper() in ("NA", "N/A", "0", "-"):
             continue
         try:

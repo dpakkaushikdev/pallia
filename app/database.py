@@ -250,6 +250,11 @@ def _migrate_existing_db() -> None:
                                ("removed_by", "VARCHAR(120)"), ("removed_at", "TIMESTAMP"), ("remove_reason", "VARCHAR(200) DEFAULT ''")):
                 if name not in existing:
                     conn.execute(text(f"ALTER TABLE eee_taxi_app_punches ADD COLUMN {name} {kind}"))
+        # Driver Hiring (24 Dec 2026): the proposal date, a typed detail beside the others.
+        if "eee_taxi_driver_files" in inspector.get_table_names():
+            existing = {c["name"] for c in inspector.get_columns("eee_taxi_driver_files")}
+            if "proposal_date" not in existing:
+                conn.execute(text("ALTER TABLE eee_taxi_driver_files ADD COLUMN proposal_date VARCHAR(10) DEFAULT ''"))
         if "eee_taxi_driver_entries" in inspector.get_table_names():
             existing = {c["name"] for c in inspector.get_columns("eee_taxi_driver_entries")}
             if "section" not in existing:

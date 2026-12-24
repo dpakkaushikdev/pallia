@@ -14,11 +14,11 @@ from app.services.eee_taxi_hiring import REQUIRED
 
 API = "/api/eee-taxi/hr/hiring"
 ONE, LEFT = "EEED/VK/9001", "EEED/VK/9002"
-DRIVERS = [DriverRow(driver_id="d1", name="TEST DRIVER", truein_id=ONE, mobile="9000000001", status="Active", department="ETS"),
+DRIVERS = [DriverRow(driver_id="d1", name="TEST DRIVER", truein_id=ONE, mobile="9000000001", status="Active", department="ETS", dl_number="DL0420110000001"),
            DriverRow(driver_id="d2", name="LEFT DRIVER", truein_id=LEFT, mobile="9000000002", status="Deactive")]
 DETAILS = {"aadhaar_no": "1234 5678 9012", "dl_issue_date": "2020-01-15", "pan_no": "abcde1234f", "bank_name": "HDFC Bank",
            "bank_branch": "Vasant Kunj", "account_no": "50100123456789", "ifsc": "hdfc0001234", "account_holder": "Test Driver",
-           "emergency_aadhaar": ""}
+           "emergency_aadhaar": "", "proposal_date": "2019-12-20"}
 
 
 def _photo(tone="red") -> bytes:
@@ -107,16 +107,20 @@ def test_the_typed_details_are_checked_and_kept_with_truein_s_record(client):
 
     saved = client.put(f"{API}/details?driver={ONE}", headers=headers, json=DETAILS)
     bad = [client.put(f"{API}/details?driver={ONE}", headers=headers, json={**DETAILS, **change}) for change in (
-        {"aadhaar_no": "12345"}, {"pan_no": "ABC"}, {"ifsc": "HDFC123"}, {"account_no": "12AB"}, {"dl_issue_date": "2999-01-01"})]
+        {"aadhaar_no": "12345"}, {"pan_no": "ABC"}, {"ifsc": "HDFC123"}, {"account_no": "12AB"}, {"dl_issue_date": "2999-01-01"},
+        {"proposal_date": "2999-01-01"}, {"proposal_date": "20 Dec 2019"})]
 
     assert saved.status_code == 200
     body = client.get(f"{API}/driver?driver={ONE}", headers=headers).json()
     assert body["details"] == {**DETAILS, "aadhaar_no": "123456789012", "pan_no": "ABCDE1234F", "ifsc": "HDFC0001234"}
     assert body["driver"]["name"] == "TEST DRIVER" and body["updated_by"] == "hiring-hr@test.com"
-    assert [r.status_code for r in bad] == [422] * 5
+    assert [r.status_code for r in bad] == [422] * 7
+    assert "proposal date is still to come" in bad[5].text
     row = next(r for r in client.get(API, headers=headers).json()["rows"] if r["truein_id"] == ONE)
-    assert (row["details_filled"], row["details_total"]) == (8, 9)
+    assert (row["details_filled"], row["details_total"]) == (9, 10)
     assert "aadhaar_no" not in row   # the list carries no personal number
+    # The two columns of 24 Dec 2026 ride on the list: the licence number from Truein, the proposal date typed here.
+    assert (row["proposal_date"], row["dl_number"]) == ("2019-12-20", "DL0420110000001")
 
 
 def test_the_page_has_its_own_right(client):

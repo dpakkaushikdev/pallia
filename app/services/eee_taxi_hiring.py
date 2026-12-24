@@ -43,8 +43,10 @@ MAX_ADDITIONAL = 10
 # (key, AppSheet's column) of the typed details.
 DETAILS = (("aadhaar_no", "Aadhar Number"), ("dl_issue_date", "Driver Licenese Issue Date"), ("pan_no", ""),
            ("bank_name", "Bank Name"), ("bank_branch", "Bank Branch"), ("account_no", ""), ("ifsc", "IFSC"),
-           ("account_holder", "Account Holder Name"), ("emergency_aadhaar", "Emergency Contact Aadhar"))
+           ("account_holder", "Account Holder Name"), ("emergency_aadhaar", "Emergency Contact Aadhar"),
+           ("proposal_date", ""))   # the day the driver was proposed (the user, 24 Dec 2026); AppSheet had none
 DETAIL_KEYS = tuple(key for key, _ in DETAILS)
+DATE_KEYS = ("dl_issue_date", "proposal_date")   # typed as a date (ISO), the loader reads a date cell for them
 
 
 def _digits(value: str) -> str:
@@ -62,6 +64,7 @@ class DetailsIn(BaseModel):
     ifsc: str = Field(default="", max_length=12)
     account_holder: str = Field(default="", max_length=120)
     emergency_aadhaar: str = Field(default="", max_length=20)
+    proposal_date: str = Field(default="", max_length=10)
 
     @field_validator("*", mode="before")
     @classmethod
@@ -100,17 +103,19 @@ class DetailsIn(BaseModel):
             raise ValueError("An account number is 6 to 20 digits.")
         return value
 
-    @field_validator("dl_issue_date")
+    @field_validator(*DATE_KEYS)
     @classmethod
-    def _issued(cls, value: str) -> str:
+    def _a_day_gone(cls, value: str, info) -> str:
+        """A date already past: a licence was issued and a driver was proposed before today."""
+        what = "licence issue date" if info.field_name == "dl_issue_date" else "proposal date"
         if not value:
             return ""
         try:
             day = date.fromisoformat(value)
         except ValueError as exc:
-            raise ValueError("The licence issue date is not a date.") from exc
+            raise ValueError(f"The {what} is not a date.") from exc
         if day > date.today():
-            raise ValueError("The licence issue date is still to come.")
+            raise ValueError(f"The {what} is still to come.")
         return day.isoformat()
 
 
@@ -163,9 +168,12 @@ def overview(db: Session, drivers: list) -> dict:
             continue
         mine = docs.get(key, [])
         details = details_of(typed.get(key))
+        # Two columns the user asked for on 24 Dec 2026: the licence number (Truein's) and the proposal date (typed
+        # here). Neither is a personal number, so the list may carry them; the other typed details stay off it.
         rows.append({"truein_id": driver.truein_id, "name": driver.name, "mobile": driver.mobile, "status": driver.status or "",
                      "active": driver.status == "Active", "department": driver.department, "branch": driver.branch,
-                     "date_of_joining": driver.date_of_joining, "docs": [doc_response(doc) for doc in mine],
+                     "date_of_joining": driver.date_of_joining, "dl_number": driver.dl_number or "",
+                     "proposal_date": details["proposal_date"], "docs": [doc_response(doc) for doc in mine],
                      "missing": missing({doc.kind for doc in mine}),
                      "details_filled": sum(1 for value in details.values() if value), "details_total": len(details)})
     rows.sort(key=lambda row: (not row["active"], -len(row["missing"]), row["name"].lower()))

@@ -6,8 +6,9 @@ const DH_PAGE = "hr.hiring";
 const DH_DETAILS = [["aadhaar_no", "Aadhaar number", "12 digits"], ["dl_issue_date", "Licence issue date", ""],
   ["pan_no", "PAN", "ABCDE1234F"], ["bank_name", "Bank name", ""], ["bank_branch", "Bank branch", ""],
   ["account_no", "Account number", ""], ["ifsc", "IFSC", "HDFC0001234"], ["account_holder", "Account holder name", ""],
-  ["emergency_aadhaar", "Emergency contact's Aadhaar", "12 digits"]];
-const DH_TRUEIN = [["mobile", "Mobile"], ["alternate_mobile", "Alternate mobile"], ["father_name", "Father's name"],
+  ["emergency_aadhaar", "Emergency contact's Aadhaar", "12 digits"], ["proposal_date", "Proposal date", ""]];
+const DH_DATE_KEYS = ["dl_issue_date", "proposal_date"];   // typed as dates, never still to come
+const DH_TRUEIN =[["mobile", "Mobile"], ["alternate_mobile", "Alternate mobile"], ["father_name", "Father's name"],
   ["date_of_joining", "Date of joining"], ["branch", "Branch"], ["department", "Department"], ["shift", "Shift"],
   ["dl_number", "Licence number"], ["dl_expiry", "Licence expiry"], ["emergency_contact_name", "Emergency contact"],
   ["emergency_contact_number", "Emergency number"], ["emergency_contact_relationship", "Relationship"]];
@@ -34,6 +35,11 @@ const DH_COLUMNS = [
     cell: row => hrEsc(row.department || "–"), cardCell: row => hrEsc(row.department || "") },
   { key: "joined", name: "Joined", dates: true, values: row => [dhIso(row.date_of_joining)], text: dhDayText,
     cell: row => hrEsc(row.date_of_joining || "–") },
+  // The user, 24 Dec 2026: the licence number (Truein's) and the proposal date (typed on the file) as columns.
+  { key: "dl_number", name: "DL number", card: "meta", values: row => [row.dl_number],
+    cell: row => hrEsc(row.dl_number || "–"), cardCell: row => row.dl_number ? `DL ${hrEsc(row.dl_number)}` : "" },
+  { key: "proposal", name: "Proposal date", dates: true, card: "meta", values: row => [dhIso(row.proposal_date)], text: dhDayText,
+    cell: row => hrEsc(dhDayText(row.proposal_date) || "–"), cardCell: row => row.proposal_date ? `Proposed ${hrEsc(dhDayText(row.proposal_date))}` : "" },
   { key: "status", name: "Status", card: "meta", values: row => [row.status], cell: row => hrEsc(row.status || "–"),
     cardCell: row => hrEsc(row.status || "") },
   // Every document on the file, the optional ones and each additional one included.
@@ -133,7 +139,7 @@ function dhInit() {
 }
 
 async function dhLoad() {
-  $("#dhRows").innerHTML = '<tr><td colspan="9" class="hr-empty">Reading the drivers…</td></tr>';
+  $("#dhRows").innerHTML = `<tr><td colspan="${DH_COLUMNS.length + 1}" class="hr-empty">Reading the drivers…</td></tr>`;
   dhSay("");
   try {
     const body = await api(DH_API);
@@ -259,8 +265,8 @@ function dhForm() {
   $("#dhTitle").textContent = driver.name;
   $("#dhSub").textContent = `${driver.truein_id} · ${driver.status || "No status"}` + (file.missing.length ? ` · ${file.missing.length} required document${file.missing.length > 1 ? "s" : ""} missing` : " · documents complete");
   $("#dhFacts").innerHTML = DH_TRUEIN.map(([key, label]) => `<div class="dh-fact"><span>${label}</span><b>${hrEsc(driver[key] || "–")}</b></div>`).join("");
-  $("#dhDetails").innerHTML = DH_DETAILS.map(([key, label, hint]) => `<label>${label}<input type="${key === "dl_issue_date" ? "date" : "text"}" id="dh_${key}"
-    value="${hrEsc(file.details[key] || "")}" placeholder="${hint}" autocomplete="off" ${key === "dl_issue_date" ? `max="${hrToday()}"` : ""} ${canEdit ? "" : "disabled"}></label>`).join("");
+  $("#dhDetails").innerHTML = DH_DETAILS.map(([key, label, hint]) => `<label>${label}<input type="${DH_DATE_KEYS.includes(key) ? "date" : "text"}" id="dh_${key}"
+    value="${hrEsc(file.details[key] || "")}" placeholder="${hint}" autocomplete="off" ${DH_DATE_KEYS.includes(key) ? `max="${hrToday()}"` : ""} ${canEdit ? "" : "disabled"}></label>`).join("");
   $("#dhSave").classList.toggle("hidden", !canEdit);
   $("#dhEdited").textContent = file.updated_by ? `Last saved by ${file.updated_by}` : "";
   dhDocs();
@@ -348,6 +354,7 @@ function dhKeep() {   // the open file's documents and details, put on its row o
   const file = _dh.file, row = _dh.rows.find(r => r.truein_id === file.driver.truein_id);
   if (!row) return;
   row.docs = file.docs; row.missing = file.missing;
+  row.proposal_date = file.details.proposal_date || "";
   row.details_filled = Object.values(file.details).filter(Boolean).length;
 }
 

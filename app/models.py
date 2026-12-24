@@ -866,6 +866,7 @@ class EeeTaxiDriverFile(Base):
     ifsc: Mapped[str] = mapped_column(String(12), default="")
     account_holder: Mapped[str] = mapped_column(String(120), default="")
     emergency_aadhaar: Mapped[str] = mapped_column(String(20), default="")
+    proposal_date: Mapped[str] = mapped_column(String(10), default="")     # ISO; the day the driver was proposed (24 Dec 2026)
     source: Mapped[str] = mapped_column(String(20), default="")            # "appsheet" while only the loader wrote it
     updated_by: Mapped[str] = mapped_column(String(120), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
