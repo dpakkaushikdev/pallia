@@ -5,7 +5,23 @@
 // driverPickMarkup, driverPicked, driverFace, facesWatch from the other scripts.
 const GT_API = "/api/eee-taxi/gate";
 const GT_RIGHT = "ops.in_out";
-let _gt = { page: null, lookups: null, chip: "out", pictures: new Map() };
+const _gt = { page: null, lookups: null, chip: "out", pictures: new Map(), filters: {}, sort: null, wired: false };
+const GT_COLUMNS = [
+  { key: "cab", name: "Cab", values: e => [e.vehicle_no], cell: e => `<b>${gtEsc(e.vehicle_no)}</b>` },
+  { key: "driver", name: "Driver", values: e => [e.driver_name],
+    cell: e => `<div class="gt-who">${driverFace(e.driver_name, e.driver_photo)}<div><b>${gtEsc(e.driver_name)}</b><span class="hr-sub">${gtEsc(e.driver_id || "Not in the master")}</span></div></div>` },
+  { key: "out", name: "Out", dates: true, text: dayText, values: e => [(e.out_at || "").slice(0, 10)], order: e => e.out_at, cell: e => `${gtWhen(e.out_at)}<div class="meta">${gtEsc(e.out_by)}</div>` },
+  { key: "in", name: "In", dates: true, text: dayText, values: e => [(e.in_at || "").slice(0, 10)], order: e => e.in_at,
+    cell: e => (e.in_at ? `${gtWhen(e.in_at)}<div class="meta">${e.hours != null ? e.hours + " h" : ""}</div>` : "–") },
+  { key: "kms_out", name: "Kms out", number: true, values: e => [e.kms_out_manual], cell: e => gtReading(e.kms_out_manual, e.kms_out) },
+  { key: "kms_in", name: "Kms in", number: true, values: e => [e.kms_in_manual], cell: e => gtReading(e.kms_in_manual, e.kms_in) },
+  { key: "run", name: "Run", number: true, values: e => [e.run_kms], cell: e => (e.run_kms != null ? `<b>${gtNum(e.run_kms, 1)}</b>` : "–") },
+  { key: "charge", name: "Charge", number: true, values: e => [e.soc_out_manual], cell: e => gtCharge(e) },
+  { key: "checks", name: "Checks", values: e => (e.missing_out.length || (e.status === "in" && e.missing_in.length) ? ["Something missing"] : ["All fine"]), cell: e => gtChecks(e) },
+  { key: "photos", name: "Photos", number: true, values: e => [gtPhotoNumber(e)], cell: e => gtPhotoCount(e) },
+  { key: "status", name: "Status", values: e => [e.status === "out" ? "OUT" : "IN"], cell: e => gtPill(e), card: "side" },
+];
+function gtReading(typed, tracker) { return gtNum(typed) + (tracker != null ? `<div class="gt-reading">tracker ${gtNum(tracker)}</div>` : ""); }
 
 function gtEsc(text) { return esc(text); }
 function gtSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
@@ -20,6 +36,12 @@ function gtCan(act) { return eeeCan(GT_RIGHT, act); }
 
 function gtInit() {
   $("#gtOutBtn").classList.toggle("hidden", !gtCan("a"));
+  if (!_gt.wired) {
+    _gt.wired = true;
+    filterTable({ name: "gt", state: _gt, columns: GT_COLUMNS, searched: gtShown, render: gtRender, head: "#gtHead",
+      clear: "#gtClear", search: "#gtSearch", ready: () => !!_gt.page });
+    filterListen();
+  }
   gtLoad();
 }
 async function gtLoad() {
@@ -43,44 +65,27 @@ function gtChecks(entry) {
   const back = entry.status === "in" && entry.missing_in.length ? `<span class="gt-miss">In: ${gtEsc(entry.missing_in.join(", "))}</span>` : "";
   return out || back ? [out, back].filter(Boolean).join("<br>") : '<span class="mis-ok">All fine</span>';
 }
+function gtPhotoNumber(entry) { return Object.keys(entry.photos.out || {}).length + Object.keys(entry.photos.in || {}).length; }
 function gtPhotoCount(entry) {
-  const count = Object.keys(entry.photos.out || {}).length + Object.keys(entry.photos.in || {}).length;
+  const count = gtPhotoNumber(entry);
   if (entry.appsheet_photos && !count) return '<span class="meta">In AppSheet</span>';
   return count ? `<button type="button" class="btn secondary xs" ${onAttr("gtPhotosOpen", entry.id)}>${count} photo${count === 1 ? "" : "s"}</button>` : '<span class="meta">None</span>';
 }
 function gtActs(entry) {
   const acts = [];
-  if (entry.status === "out" && gtCan("a")) acts.push(`<button type="button" class="btn sm" ${onAttr("gtInOpen", entry.id)}>IN</button>`);
-  if (gtCan("e")) acts.push(`<button type="button" class="btn secondary xs" ${onAttr("gtFixOpen", entry.id)}>Edit</button>`);
-  if (gtCan("d")) acts.push(`<button type="button" class="btn secondary xs dc-del" ${onAttr("gtRemove", entry.id)}>Delete</button>`);
+  if (entry.status === "out" && gtCan("a")) acts.push(pgAct("IN", onAttr("gtInOpen", entry.id), "go"));
+  if (gtCan("e")) acts.push(pgAct("Edit", onAttr("gtFixOpen", entry.id)));
+  if (gtCan("d")) acts.push(pgAct("Delete", onAttr("gtRemove", entry.id), "del"));
   return acts.join(" ");
 }
 function gtCharge(entry) {
   const out = entry.soc_out_manual != null ? `${entry.soc_out_manual}%` : "–";
   return entry.status === "in" ? `${out} → ${entry.soc_in_manual != null ? `${entry.soc_in_manual}%` : "–"}` : out;
 }
-function gtRow(e) {
-  return `<tr>
-    <td><b>${gtEsc(e.vehicle_no)}</b></td>
-    <td><div class="gt-who">${driverFace(e.driver_name, e.driver_photo)}<div><b>${gtEsc(e.driver_name)}</b><span class="meta">${gtEsc(e.driver_id || "Not in the master")}</span></div></div></td>
-    <td>${gtWhen(e.out_at)}<div class="meta">${gtEsc(e.out_by)}</div></td>
-    <td>${e.in_at ? `${gtWhen(e.in_at)}<div class="meta">${e.hours != null ? e.hours + " h" : ""}</div>` : "–"}</td>
-    <td class="num">${gtNum(e.kms_out_manual)}${e.kms_out != null ? `<div class="gt-reading">tracker ${gtNum(e.kms_out)}</div>` : ""}</td>
-    <td class="num">${gtNum(e.kms_in_manual)}${e.kms_in != null ? `<div class="gt-reading">tracker ${gtNum(e.kms_in)}</div>` : ""}</td>
-    <td class="num">${e.run_kms != null ? `<b>${gtNum(e.run_kms, 1)}</b>` : "–"}</td>
-    <td class="num">${gtCharge(e)}</td>
-    <td>${gtChecks(e)}</td><td>${gtPhotoCount(e)}</td><td>${gtPill(e)}</td><td class="dc-acts">${gtActs(e)}</td></tr>`;
-}
-function gtCard(e) {
-  return `<div class="pg-row">
-    <div class="pg-row-main" style="display:flex;gap:10px;align-items:center">${driverFace(e.driver_name, e.driver_photo)}<div style="min-width:0"><b>${gtEsc(e.vehicle_no)} · ${gtEsc(e.driver_name)}</b><span class="meta">Out ${gtWhen(e.out_at)}${e.in_at ? ` · In ${gtWhen(e.in_at)}` : ""}</span><span class="meta">Kms ${gtNum(e.kms_out_manual)}${e.status === "in" ? ` → ${gtNum(e.kms_in_manual)}` : ""} · ${gtCharge(e)}</span></div></div>
-    <div class="pg-row-side">${gtPill(e)}<small>${e.run_kms != null ? gtNum(e.run_kms, 1) + " km" : ""}</small></div>
-    <div class="pg-row-acts">${gtPhotoCount(e)} ${gtActs(e)}</div></div>`;
-}
 function gtRender() {
   const p = _gt.page;
   if (!p) return;
-  const c = p.cards, rows = gtShown();
+  const c = p.cards;
   $("#gtSub").textContent = `${hrDayText(p.day)} · ${c.out_now} out now · the last ${p.days} days`;
   // Each card a filter of one click (pg.js): a key of its own, and the chip it picks decided here.
   pgCards("#gtCards", [
@@ -94,13 +99,14 @@ function gtRender() {
     { key: "km_today", label: "Km today", value: gtNum(c.run_today), on: _gt.chip === "all",
       note: "by the guard's readings, cabs back", onClick: () => gtChip("all") },
   ]);
-  $("#gtChips").innerHTML = [["out", "Out now"], ["all", `All of ${p.days} days`]].map(([chip, label]) =>
-    `<button type="button" class="mis-chip${_gt.chip === chip ? " on" : ""}" ${onAttr("gtChip", chip)}>${gtEsc(label)}</button>`).join("");
-  $("#gtRows").innerHTML = rows.map(gtRow).join("") || `<tr><td colspan="12" class="hr-empty">${_gt.chip === "out" ? "No cab is out." : "Nothing in these days."}</td></tr>`;
-  $("#gtList").innerHTML = rows.map(gtCard).join("") || `<div class="hr-empty">${_gt.chip === "out" ? "No cab is out." : "Nothing in these days."}</div>`;
-  $("#gtCount").textContent = `${rows.length} of ${p.entries.length} entries`;
-  facesWatch($("#gtRows"));
-  facesWatch($("#gtList"));
+  pgChips("#gtChips", [{ key: "out", label: "Out now" }, { key: "all", label: `All of ${p.days} days` }], _gt.chip, gtChip);
+  pgRender({ name: "gt", body: "#gtBody", table: "#gtRows", list: "#gtList", count: "#gtCount", noun: "entries",
+    rows: gtShown, total: () => p.entries.length, key: e => e.id, empty: _gt.chip === "out" ? "No cab is out." : "Nothing in these days.",
+    acts: ["a", "e", "d"].some(gtCan) ? gtActs : null, face: e => driverFace(e.driver_name, e.driver_photo),
+    main: e => `${gtEsc(e.vehicle_no)} · ${gtEsc(e.driver_name)}`,
+    meta: e => `Out ${gtWhen(e.out_at)}${e.in_at ? ` · In ${gtWhen(e.in_at)}` : ""}`,
+    line: e => `Kms ${gtNum(e.kms_out_manual)}${e.status === "in" ? ` → ${gtNum(e.kms_in_manual)}` : ""} · ${gtCharge(e)}`,
+    note: e => (e.run_kms != null ? gtNum(e.run_kms, 1) + " km" : ""), cardActs: e => `${gtPhotoCount(e)} ${gtActs(e)}` });
 }
 
 // ---- the forms: OUT, IN and a correction ----

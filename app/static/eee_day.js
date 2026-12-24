@@ -11,20 +11,35 @@ const _dy = { report: null, started: false, clients: new Set(), teams: new Set()
 
 // The driver table's columns, with the Excel-like filter of eee_hr_filter.js on each.
 const DY_COLUMNS = [
-  { key: "name", name: "Driver", values: row => [row.name] },
-  { key: "id", name: "Truein ID", values: row => [row.id] },
-  { key: "team", name: "Team", values: row => [row.team || "(none)"] },
-  { key: "shift", name: "Shift", values: row => [row.shift || "(none)"] },
-  { key: "present", name: "Present", head: "Present<br>(Truein)", values: row => [row.present_text] },
-  { key: "corp", name: "Corp trips", head: "Corp<br>trips", number: true, values: row => [row.corp] },
-  { key: "corp_rev", name: "Corp revenue", head: "Corp<br>revenue", number: true, money: true, values: row => [row.corp_rev] },
-  { key: "uber", name: "Uber", number: true, money: true, values: row => [row.uber] },
-  { key: "rapido", name: "Rapido", number: true, money: true, values: row => [row.rapido] },
-  { key: "revenue", name: "Total revenue", head: "Total<br>revenue", number: true, money: true, values: row => [row.revenue] },
-  { key: "hours", name: "Corp hours", head: "Corp<br>hours", number: true, values: row => [row.hours] },
-  { key: "truein_hours", name: "Truein hours", head: "Truein<br>hours", number: true, values: row => [row.truein_hours] },
-  { key: "eph", name: "Earnings an hour", head: "Earnings<br>an hour", number: true, money: true, values: row => [row.eph] },
-  { key: "note", name: "Note", values: row => [row.note || "(none)"] },
+  { key: "name", name: "Driver", values: row => [row.name], cell: row => `<b>${hrEsc(row.name)}</b>` },
+  { key: "id", name: "Truein ID", cls: "meta", values: row => [row.id] },
+  { key: "team", name: "Team", values: row => [row.team] },
+  { key: "shift", name: "Shift", values: row => [row.shift] },
+  { key: "present", name: "Present", head: "Present<br>(Truein)", values: row => [row.present_text],
+    cell: row => (row.present === true ? '<span class="dy-ok">Yes</span>' : row.present === false ? "No" : `<span class="dy-no">${hrEsc(row.present_text)}</span>`) },
+  { key: "corp", name: "Corp trips", head: "Corp<br>trips", number: true, foot: "sum", values: row => [row.corp], cell: row => dyCell(row.corp) },
+  { key: "corp_rev", name: "Corp revenue", head: "Corp<br>revenue", number: true, money: true, foot: "sum", values: row => [row.corp_rev], cell: row => dyCell(row.corp_rev, hrMoney) },
+  { key: "uber", name: "Uber", number: true, money: true, foot: "sum", values: row => [row.uber], cell: row => dyCell(row.uber, hrMoney) },
+  { key: "rapido", name: "Rapido", number: true, money: true, foot: "sum", values: row => [row.rapido], cell: row => dyCell(row.rapido, hrMoney) },
+  { key: "revenue", name: "Total revenue", head: "Total<br>revenue", number: true, money: true, foot: "sum", values: row => [row.revenue], cell: row => `<b>${dyCell(row.revenue, hrMoney)}</b>` },
+  { key: "hours", name: "Corp hours", head: "Corp<br>hours", number: true, foot: "sum", values: row => [row.hours], text: v => dyNum(v, 1), cell: row => dyCell(row.hours, v => dyNum(v, 1)) },
+  { key: "truein_hours", name: "Truein hours", head: "Truein<br>hours", number: true, foot: "sum", values: row => [row.truein_hours], text: v => dyNum(v, 1), cell: row => dyCell(row.truein_hours, v => dyNum(v, 1)) },
+  { key: "eph", name: "Earnings an hour", head: "Earnings<br>an hour", number: true, money: true, values: row => [row.eph],
+    cell: row => (row.eph ? `<span class="dy-eph ${dyEphTone(row.eph)}">${hrMoney(row.eph)}</span>${row.no_punch ? '<div class="meta">trip hours</div>' : ""}` : DY_NONE) },
+  { key: "note", name: "Note", values: row => [row.note], cell: row => (row.note ? `<span class="dy-note">${hrEsc(row.note)}</span>` : "") },
+];
+const DY_NONE = '<span class="dy-no">–</span>';
+function dyCell(value, words = dyNum) { return value ? words(value) : DY_NONE; }
+
+// Revenue by client: a line a client, and a click on one shows its drivers alone.
+const DY_CLIENT_COLUMNS = [
+  { key: "client", name: "Client", cell: l => hrEsc(l.client) + (l.fixed ? '<span class="hr-sub">fixed monthly contract</span>' : ""), title: l => l.title || "Show this client's drivers alone" },
+  { key: "trips", name: "Trips", number: true, foot: "sum", values: l => [l.trips], cell: l => dyNum(l.trips) },
+  { key: "revenue", name: "Revenue", number: true, money: true, foot: "sum", values: l => [l.revenue], cell: l => hrMoney(l.revenue) },
+  { key: "fare", name: "Avg / trip", number: true, cell: l => (l.trips ? hrMoney(l.revenue / l.trips) : "–") },
+  { key: "kms", name: "Avg kms", number: true, cell: l => (l.kmsTrips ? dyNum(l.kms / l.kmsTrips, 1) : "–") },
+  { key: "share", name: "Share", number: true, foot: lines => (lines.some(l => l.revenue) ? "<b>100%</b>" : ""), cell: l => (l.all ? `${(l.revenue / l.all * 100).toFixed(1)}%` : "–") },
+  { key: "hours", name: "Hours", number: true, foot: lines => `<b>${dyNum(lines.reduce((s, l) => s + l.hours, 0), 1)}</b>`, cell: l => (l.fixed ? "–" : dyNum(l.hours, 1)) },
 ];
 
 function dyInit() {
@@ -32,7 +47,6 @@ function dyInit() {
   _dy.started = true;
   filterTable({ name: "dy", state: _dy, columns: DY_COLUMNS, searched: dyDriverRows, render: dyRender, head: "#dyHead",
     clear: "#dyClear", search: "#dySearch", ready: () => !!_dy.report });
-  hrHead(FILTER_TABLES.dy);
   filterListen();
   $("#dyDate").max = hrToday();
   dyPickDay(-1, false);
@@ -158,18 +172,17 @@ function dyDriverRows() {
 function dyRender() {
   if (!_dy.report) return;
   const r = _dy.report, trips = dyIncome(dyTrips());
-  const rows = hrSorted(dyDriverRows().filter(row => hrPassesColumns(row, null, FILTER_TABLES.dy)), FILTER_TABLES.dy);
+  const rows = pgRender({ name: "dy", body: "#dyBody", table: "#dyRows", foot: "#dyFoot", noun: "drivers", key: row => row.key, rows: dyDriverRows,
+    empty: r.drivers.length ? "No driver matches the filters." : "No trips and no attendance on this day." });
   dyCards(trips, rows);
   dyClientTable(trips);
   dyBars(trips);
-  $("#dyRows").innerHTML = rows.map(dyRow).join("") || `<tr><td colspan="${DY_COLUMNS.length}" class="hr-empty">${r.drivers.length ? "No driver matches the filters." : "No trips and no attendance on this day."}</td></tr>`;
   $("#dyCount").textContent = `${rows.length.toLocaleString("en-IN")} driver${rows.length === 1 ? "" : "s"} of ${r.drivers.length.toLocaleString("en-IN")} · ${hrDayText(r.date)}${dyFiltered() ? " · filtered" : ""}`;
   // The one line of state under the page's title (the page standard).
   const read = r.attendance.available ? "" : " · Truein not read";
   $("#dySub").textContent = `${hrDayText(r.date)} · ${dyNum(trips.filter(t => !t.platform).length)} corporate trips · ${hrMoney(trips.reduce((s, t) => s + t.fare, 0) + dyFixRevenue())}${read}`;
-  // After hrFilterMarks: it hides the Clear button when no column is filtered, and the chips count here too.
-  hrFilterMarks(FILTER_TABLES.dy);
-  $("#dyClear").hidden = !dyFiltered();
+  // After pgRender: it hides the Clear button with no column filtered or sorted, and the chips count here too.
+  if (dyFiltered()) $("#dyClear").hidden = false;
 }
 
 function dyCards(trips, rows) {
@@ -187,7 +200,7 @@ function dyCards(trips, rows) {
   const closed = corp.filter(t => t.closed).length, open = corp.length - closed;
   const fix = dyFixLines(), fixRev = dyFixRevenue(), fixTrips = fix.reduce((s, c) => s + c.trips, 0), all = revenue + fixRev;
   const share = part => all ? `${(part / all * 100).toFixed(1)}%` : "–";
-  const fixNote = fix.map(c => `${c.client} ${hrMoney(c.revenue)} (${share(c.revenue)})`).join(" · ");
+  const streams = [["Corporate", corpRev], ["Uber", uberRev], ["Rapido", rapidoRev], ...fix.map(c => [c.client, c.revenue])].filter(([, money]) => money);
   const filtered = dyFiltered() ? " (filtered)" : "";
   pgCards("#dyCards", [
     { key: "trips", tone: "lead", label: "Corporate trips", value: dyNum(corp.length),
@@ -195,7 +208,7 @@ function dyCards(trips, rows) {
       note: `${hrDayText(r.date)}${filtered}. Every trip but Uber and Rapido` },
     { key: "revenue", label: "Revenue", value: hrMoney(all),
       line: `${dyNum(corp.length + uberRides + rapidoRides + fixTrips)} trips in all`,
-      note: `Corporate ${hrMoney(corpRev)} (${share(corpRev)}) · Uber ${hrMoney(uberRev)} (${share(uberRev)}) · Rapido ${hrMoney(rapidoRev)} (${share(rapidoRev)})${fixNote ? ` · ${fixNote}` : ""}. Before GST, MCD, parking and toll${credited.length ? `. ${credited.length} Maintenance ${credited.length === 1 ? "run" : "runs"} (${hrMoney(credit)}) credited to the drivers alone, not revenue` : ""}` },
+      note: streams.map(([name, money]) => `${name} ${hrMoney(Math.round(money))} (${share(money)})`).join(" · ") },
     { key: "present", label: "Drivers present", value: present === null ? "–" : dyNum(present),
       line: present === null ? r.attendance.reason : `${dyNum(executed)} ran a corporate trip`,
       note: present === null ? "" : `${presentNoTrip} present with no trip${noPunch ? ` · ${noPunch} ran with no punch` : ""}` },
@@ -225,11 +238,10 @@ function dyClientTable(trips) {
   }
   for (const c of dyFixLines()) by.set(c.client, { client: c.client, trips: c.trips, revenue: c.revenue, kms: 0, kmsTrips: 0, hours: 0, fixed: true,
     title: `Fixed monthly contract: ${hrMoney(c.monthly)} over the ${c.days_in_month} days of the month, ${c.trips} trips a day. No trip of the MIS stands behind it.` });
-  const lines = [...by.values()].sort((a, b) => b.revenue - a.revenue), total = lines.reduce((s, l) => s + l.revenue, 0);
-  const cell = (value, cls = "num") => `<td class="${cls}">${value}</td>`;
-  $("#dyClientRows").innerHTML = lines.map(l => `<tr class="${_dy.clients.has(l.client) ? "on" : ""}${l.fixed ? " dy-fixed" : ""}" onclick="dyToggle('clients', this.dataset.c)" data-c="${hrEsc(l.client)}" title="${hrEsc(l.title || "Show this client's drivers alone")}">
-      <td>${hrEsc(l.client)}${l.fixed ? '<span class="hr-sub">fixed monthly contract</span>' : ""}</td>${cell(dyNum(l.trips))}${cell(hrMoney(l.revenue))}${cell(l.trips ? hrMoney(l.revenue / l.trips) : "–")}${cell(l.fixed ? "–" : l.kmsTrips ? dyNum(l.kms / l.kmsTrips, 1) : "–")}${cell(total ? `${(l.revenue / total * 100).toFixed(1)}%` : "–")}${cell(l.fixed ? "–" : dyNum(l.hours, 1))}</tr>`).join("")
-    + (lines.length ? `<tr class="mis-total"><td><b>Total</b></td>${cell(`<b>${dyNum(lines.reduce((s, l) => s + l.trips, 0))}</b>`)}${cell(`<b>${hrMoney(total)}</b>`)}<td></td><td></td>${cell(total ? "100%" : "–")}${cell(dyNum(lines.reduce((s, l) => s + l.hours, 0), 1))}</tr>` : `<tr><td colspan="7" class="hr-empty">No trips.</td></tr>`);
+  const lines = [...by.values()].sort((a, b) => b.revenue - a.revenue), all = lines.reduce((s, l) => s + l.revenue, 0);
+  pgRender({ body: "#dyClientBody", table: "#dyClientRows", head: "#dyClientHead", foot: "#dyClientFoot", columns: DY_CLIENT_COLUMNS,
+    key: l => l.client, rows: () => lines.map(l => ({ ...l, all })), empty: "No trips.", on: l => _dy.clients.has(l.client), rowClass: l => (l.fixed ? "dy-fixed" : ""),
+    click: l => dyToggle("clients", l.client) });
 }
 
 // Corporate pick-ups by hour of the day: a bar an hour, the busiest hour marked.
@@ -249,16 +261,6 @@ function dyBars(trips) {
 // 200 to 249 amber, under 200 red. The Excel carries the same thresholds as conditional formatting.
 const DY_EPH_GOOD = 250, DY_EPH_FAIR = 200;
 function dyEphTone(value) { return value >= DY_EPH_GOOD ? "good" : value >= DY_EPH_FAIR ? "fair" : "poor"; }
-function dyRow(d) {
-  const money = value => value ? hrMoney(value) : '<span class="dy-no">–</span>';
-  const num = (value, digits = 0) => value ? dyNum(value, digits) : '<span class="dy-no">–</span>';
-  const present = d.present === true ? '<span class="dy-ok">Yes</span>' : d.present === false ? "No" : `<span class="dy-no">${hrEsc(d.present_text)}</span>`;
-  return `<tr><td><b>${hrEsc(d.name)}</b></td><td class="meta">${hrEsc(d.id || "")}</td><td>${hrEsc(d.team || "")}</td><td>${hrEsc(d.shift || "")}</td><td>${present}</td>
-    <td class="num">${num(d.corp)}</td><td class="num">${money(d.corp_rev)}</td><td class="num">${money(d.uber)}</td><td class="num">${money(d.rapido)}</td>
-    <td class="num"><b>${money(d.revenue)}</b></td><td class="num">${num(d.hours, 1)}</td><td class="num">${num(d.truein_hours, 1)}</td>
-    <td class="num">${d.eph ? `<span class="dy-eph ${dyEphTone(d.eph)}">${hrMoney(d.eph)}</span>${d.no_punch ? '<div class="meta">trip hours</div>' : ""}` : '<span class="dy-no">–</span>'}</td>
-    <td>${d.note ? `<span class="dy-note">${hrEsc(d.note)}</span>` : ""}</td></tr>`;
-}
 
 async function dyDownload(button) {
   const day = $("#dyDate").value;

@@ -4,37 +4,48 @@
 // or toll and other expenses with their photo, and remarks. Rows loaded from AppSheet keep their photos there.
 // Each column heading filters and sorts as in Excel (eee_hr_filter.js). The prefix is cx: cc is Cost centres.
 // Uses $, $$, api, authHeaders, isAdmin from index.html, hrEsc, hrMoney from the salary script and
-// dcShrink, dcDayText, dcToday, dcCard, dcDriverText, DC_MONTHS, DC_MAX_BYTES from eee_ops.js.
+// dcShrink, dcDayText, dcToday, dcDriverText, DC_MONTHS, DC_MAX_BYTES from eee_ops.js.
 
 const CX_API = "/api/eee-taxi/cash-collections";
-const CX_PAGE_SIZE = 50;
+const CX_PAGE_SIZE = 50;   // rows a page
 const CX_SEVERAL = "Several";
+const CX_RIGHT = "ops.cash_collection";
 const CX_STEP = 10;   // the - and + beside an amount, as in AppSheet
 // editing: the row in the form (null for a new one). files: the photos chosen in the form, by kind.
-const _cx = { rows: [], lookups: null, started: false, editing: null, files: {}, page: 1, filters: {}, sort: null,
+// asked: the dates last asked for with Get data (the boxes can hold dates not asked for yet).
+const _cx = { rows: [], lookups: null, started: false, editing: null, files: {}, asked: "|", filters: {}, sort: null,
   branch: "", client: "", firstYear: 0 };
 
+const CX_NONE = '<span class="ch-no">–</span>';
+const cxMoneyCell = pick => row => (pick(row) ? hrMoney(pick(row)) : CX_NONE);
 const CX_COLUMNS = [
-  { key: "date", name: "Date", dates: true, values: row => [row.collected_at.slice(0, 10)], text: dcDayText, order: row => row.collected_at },
-  { key: "driver", name: "Driver", values: row => [row.driver_name || row.driver_id] },
+  { key: "date", name: "Date", dates: true, text: dayText, cls: "ch-when", values: row => [row.collected_at.slice(0, 10)], order: row => row.collected_at,
+    cell: row => `${hrEsc(dcDayText(row.collected_at))}<span class="hr-sub">${hrEsc(row.collected_at.slice(11, 16))}</span>` },
+  { key: "driver", name: "Driver", values: row => [row.driver_name || row.driver_id],
+    cell: row => `<b>${hrEsc(row.driver_name || row.driver_id)}</b><span class="hr-sub">${hrEsc(row.driver_id || "not in the driver master")}</span>` },
   { key: "branch", name: "Branch", values: row => [row.branch] },
-  { key: "client", name: "Client", values: row => [row.client] },
-  { key: "cash", name: "Cash", number: true, money: true, values: row => [row.cash] },
-  { key: "online", name: "Online", number: true, money: true, values: row => [row.online] },
+  { key: "client", name: "Client", values: row => [row.client], cell: row => hrEsc(row.client || "–") + cxSeveral(row) + (row.vehicle_no ? `<span class="hr-sub">${hrEsc(row.vehicle_no)}</span>` : "") },
+  { key: "cash", name: "Cash", number: true, money: true, foot: "sum", values: row => [row.cash], cell: cxMoneyCell(row => row.cash) },
+  { key: "online", name: "Online", number: true, money: true, foot: "sum", values: row => [row.online], cell: cxMoneyCell(row => row.online) },
   { key: "order", name: "Order ID", head: "Order<br>ID", values: row => [row.order_ids] },
-  { key: "parking", name: "Parking/Toll", head: "Parking<br>/Toll", number: true, money: true, values: row => [row.parking_toll] },
-  { key: "misc", name: "Miscellaneous expense", head: "Misc.<br>expense", number: true, money: true, values: row => [row.misc_expense] },
-  { key: "photos", name: "Photos", values: row => [row.files.length ? "Kept here" : row.in_appsheet ? "In AppSheet" : "None"] },
-  { key: "remarks", name: "Remarks", values: row => [row.remarks] },
-  { key: "by", name: "Entered by", head: "Entered<br>by", values: row => [row.entered_by] },
+  { key: "parking", name: "Parking/Toll", head: "Parking<br>/Toll", number: true, money: true, foot: "sum", values: row => [row.parking_toll], cell: cxMoneyCell(row => row.parking_toll) },
+  { key: "misc", name: "Miscellaneous expense", head: "Misc.<br>expense", number: true, money: true, foot: "sum", values: row => [row.misc_expense], cell: cxMoneyCell(row => row.misc_expense) },
+  { key: "photos", name: "Photos", values: row => [row.files.length ? "Kept here" : row.in_appsheet ? "In AppSheet" : "None"], cell: row => cxPhotoCell(row) },
+  { key: "remarks", name: "Remarks", cls: "dc-remarks", values: row => [row.remarks] },
+  { key: "by", name: "Entered by", head: "Entered<br>by", values: row => [row.entered_by],
+    cell: row => hrEsc(row.entered_by) + (row.source === "appsheet" ? '<span class="hr-sub">from AppSheet</span>' : "") },
 ];
+function cxSeveral(row) {   // an AppSheet row with money on several clients: which
+  if (row.client !== CX_SEVERAL) return "";
+  return `<span class="hr-sub">${hrEsc(Object.entries(row.money).filter(([, m]) => m.cash || m.online).map(([name]) => name).join(", "))}</span>`;
+}
 
 function cxInit() {
   if (_cx.started) return;
   _cx.started = true;
-  filterTable({ name: "cx", state: _cx, columns: CX_COLUMNS, searched: cxSearched, render: cxFilterRender, head: "#cxHead",
-    clear: "#cxClear", search: "#cxSearch", ready: () => !!_cx.lookups, tail: '<th><span class="ch-hide">Edit</span></th>' });
-  hrHead(FILTER_TABLES.cx);
+  filterTable({ name: "cx", state: _cx, columns: CX_COLUMNS, searched: cxSearched, render: cxRender, head: "#cxHead",
+    clear: "#cxClear", search: "#cxSearch", ready: () => !!_cx.lookups });
+  $("#cxAddBtn").hidden = !eeeCan(CX_RIGHT, "a");
   filterListen();
   $("#cxMonth").innerHTML = '<option value="">Whole year</option>' +
     DC_MONTHS.map((name, i) => `<option value="${String(i + 1).padStart(2, "0")}">${name}</option>`).join("");
@@ -68,8 +79,12 @@ function cxExportDates() {
 function cxGetData() {
   const from = $("#cxFrom").value, to = $("#cxTo").value;
   if (from && to && to < from) { cxSay("The To date is before the From date."); return; }
-  _cx.page = 1;
   return cxLoad();
+}
+function cxShowDates() {   // a changed box only lights Get data
+  const pending = cxPeriod() !== _cx.asked;
+  $("#cxGet").classList.toggle("secondary", !pending);
+  $("#cxGet").title = pending ? "The dates were changed. Press to get the collections of the new dates." : "Get the latest collections of these dates";
 }
 // The phone's year and month boxes: the dates follow them and the list is asked for at once (a chip is itself
 // the press). On a computer the dates are typed and Get data asks.
@@ -110,7 +125,7 @@ function cxSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" 
 function cxPeriod() { return `${$("#cxFrom").value}|${$("#cxTo").value}`; }
 
 function cxPeriodText() {
-  const from = $("#cxFrom").value, to = $("#cxTo").value;
+  const [from, to] = _cx.asked.split("|");
   if (!from && !to) return "Every date";
   if (from && to) return from === to ? dcDayText(from) : `${dcDayText(from)} to ${dcDayText(to)}`;
   return from ? `${dcDayText(from)} onward` : `up to ${dcDayText(to)}`;
@@ -131,7 +146,8 @@ async function cxLoad() {
     _cx.lookups = body.lookups;
     if (body.first_year !== _cx.firstYear) { _cx.firstYear = body.first_year; cxYears(body.first_year); }
     driverPick($("#cxDriver"), { drivers: () => _cx.lookups.drivers, label: dcDriverText });   // the shared list with photos (eee_driver_pick.js)
-    _cx.page = 1;
+    _cx.asked = period;
+    cxShowDates();
     cxRender();
     cxSay("");
   } catch (error) { cxSay("Could not load the cash collections: " + error.message, false, () => cxLoad()); }
@@ -143,14 +159,6 @@ function cxSearched() {
   return _cx.rows.filter(row => !q || [row.driver_name, row.driver_id, row.client, row.order_ids, row.vehicle_no, row.remarks, row.entered_by]
     .some(text => (text || "").toLowerCase().includes(q)));
 }
-
-function cxShown() {
-  const rows = cxSearched().filter(row => hrPassesColumns(row, "", FILTER_TABLES.cx));
-  return _cx.sort ? hrSorted(rows, FILTER_TABLES.cx) : rows;
-}
-
-function cxFilter() { _cx.page = 1; cxRender(); }
-function cxFilterRender() { _cx.page = 1; cxRender(); }
 
 // The client a collection's expenses belong to: its own, and for an older AppSheet row with money on several
 // clients the one it has the most money on, as Cash Pending reads such a row.
@@ -169,7 +177,7 @@ function cxExpenseClient(row) {
 // Cash 1000, Online 1000, Toll 500, Parking 500, Misc 1000 in smaller fonts"), so the expenses are no longer one
 // lump for all four. Parking and toll are one figure in the form, so they are one here too.
 function cxCards(rows) {
-  const filtered = Object.keys(_cx.filters).length || $("#cxSearch").value.trim() ? ", filtered" : "";
+  const filtered = Object.keys(_cx.filters).length || $("#cxSearch").value.trim() ? " · filtered" : "";
   const add = pick => rows.reduce((sum, row) => sum + pick(row), 0);
   const tones = ["fare", "avg", "rate", "km"];
   const clients = _cx.lookups.clients.map((client, i) => {
@@ -179,19 +187,14 @@ function cxCards(rows) {
     const on = rows.filter(row => row.money[client].cash || row.money[client].online || (mine(row) && (row.parking_toll || row.misc_expense)));
     const note = [["Cash", cash], ["Online", online], ["Parking/toll", parking], ["Misc", misc]]
       .filter(([, value]) => value).map(([name, value]) => `${name} ${hrMoney(value)}`).join(" · ") || "Nothing collected";
-    return [tones[i % tones.length], client, hrMoney(cash + online + parking + misc),
-            `${on.length.toLocaleString("en-IN")} entr${on.length === 1 ? "y" : "ies"}`, note];
+    return { key: client, tone: tones[i % tones.length], label: client, value: hrMoney(cash + online + parking + misc),
+      line: `${on.length.toLocaleString("en-IN")} entr${on.length === 1 ? "y" : "ies"}`, note };
   });
   const cash = add(row => row.cash), online = add(row => row.online);
   const parking = add(row => row.parking_toll), misc = add(row => row.misc_expense);
-  return [
-    ["lead", "Collected", hrMoney(cash + online + parking + misc), `${rows.length.toLocaleString("en-IN")} entries`,
-     `Cash ${hrMoney(cash)} · Online ${hrMoney(online)} · Parking/toll ${hrMoney(parking)} · Misc ${hrMoney(misc)}. ${cxPeriodText()}${filtered}`],
-    ...clients,
-  ].map(dcCard).join("");
+  return [{ key: "all", tone: "lead", label: "Collected", value: hrMoney(cash + online + parking + misc), line: `${rows.length.toLocaleString("en-IN")} entries`,
+    note: `Cash ${hrMoney(cash)} · Online ${hrMoney(online)} · Parking/toll ${hrMoney(parking)} · Misc ${hrMoney(misc)}${filtered}` }, ...clients];
 }
-
-function cxMoneyCell(value) { return `<td class="num">${value ? hrMoney(value) : '<span class="ch-no">–</span>'}</td>`; }
 
 function cxPhotoCell(row) {
   if (row.files.length) {
@@ -201,55 +204,23 @@ function cxPhotoCell(row) {
   return `<span class="ch-no">${row.in_appsheet ? "In AppSheet" : "None"}</span>`;
 }
 
-function cxRow(row) {
-  const several = row.client === CX_SEVERAL
-    ? `<span class="hr-sub">${hrEsc(Object.entries(row.money).filter(([, m]) => m.cash || m.online).map(([name]) => name).join(", "))}</span>` : "";
-  const cab = row.vehicle_no ? `<span class="hr-sub">${hrEsc(row.vehicle_no)}</span>` : "";
-  return `<tr class="${row.issues.length ? "hr-flag" : ""}">
-    <td class="ch-when">${hrEsc(dcDayText(row.collected_at))}<span class="hr-sub">${hrEsc(row.collected_at.slice(11, 16))}</span></td>
-    <td><b>${hrEsc(row.driver_name || row.driver_id)}</b><span class="hr-sub">${hrEsc(row.driver_id || "not in the driver master")}</span></td>
-    <td>${hrEsc(row.branch)}</td>
-    <td>${hrEsc(row.client || "–")}${several}${cab}</td>
-    ${cxMoneyCell(row.cash)}${cxMoneyCell(row.online)}
-    <td>${hrEsc(row.order_ids)}</td>
-    ${cxMoneyCell(row.parking_toll)}${cxMoneyCell(row.misc_expense)}
-    <td>${cxPhotoCell(row)}</td>
-    <td class="dc-remarks">${hrEsc(row.remarks)}</td>
-    <td>${hrEsc(row.entered_by)}${row.source === "appsheet" ? '<span class="hr-sub">from AppSheet</span>' : ""}</td>
-    <td class="dc-acts">${row.editable || isAdmin() ? `<button type="button" class="btn secondary xs" onclick="cxOpen(this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Edit the collection of ${hrEsc(row.driver_name)}">Edit</button>`
-      : '<span class="hr-sub" title="An AppSheet row with money on several clients: the form takes one client. Only an admin can change it.">Several clients</span>'}${
-      eeeCan("ops.cash_collection", "d") ? ` <button type="button" class="btn secondary xs dc-del" onclick="cxRemoveRow(this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Delete the collection of ${hrEsc(row.driver_name)}">Delete</button>` : ""
-      }${!row.editable && isAdmin() ? '<span class="hr-sub">Several clients: admin only</span>' : ""}</td>
-  </tr>`;
-}
-
-function cxPager(pages) {
-  const page = _cx.page;
-  const go = (to, text, label, off) => `<button type="button" class="btn secondary sm" ${onAttr("cxGoPage", to)} aria-label="${label}"${off ? " disabled" : ""}>${text}</button>`;
-  const html = go(1, "« First", "First page", page <= 1) + go(page - 1, "‹ Previous", "Previous page", page <= 1) +
-    `<span>Page <b>${page}</b> of <b>${pages}</b></span>` + go(page + 1, "Next ›", "Next page", page >= pages) + go(pages, "Last »", "Last page", page >= pages);
-  $$(".cx-pager").forEach(pager => { pager.innerHTML = html; });
+// Edit and Delete by right. A row with money on several clients (AppSheet's older form) is an admin's to change.
+function cxActs(row) {
+  const edit = eeeCan(CX_RIGHT, "e"), mine = row.editable || isAdmin(), of = `the collection of ${row.driver_name}`;
+  return (edit && mine ? pgAct("Edit", onAttr("cxOpen", row.id), "", of) : "")
+    + (eeeCan(CX_RIGHT, "d") ? pgAct("Delete", onAttr("cxRemoveRow", row.id), "del", of) : "")
+    + (row.editable || !edit ? "" : `<span class="hr-sub" title="An AppSheet row with money on several clients: the form takes one client. Only an admin can change it.">Several clients${isAdmin() ? ": admin only" : ""}</span>`);
 }
 
 function cxRender() {
-  const rows = cxShown();
-  $("#cxCards").innerHTML = cxCards(rows);
-  const pages = Math.max(1, Math.ceil(rows.length / CX_PAGE_SIZE));
-  _cx.page = Math.min(Math.max(1, _cx.page), pages);
-  const first = (_cx.page - 1) * CX_PAGE_SIZE, shown = rows.slice(first, first + CX_PAGE_SIZE);
-  $("#cxCount").textContent = rows.length
-    ? `${first + 1}–${first + shown.length} of ${rows.length} collections${rows.length === _cx.rows.length ? "" : ` (${_cx.rows.length} in ${cxPeriodText()})`}` : "";
-  $("#cxRows").innerHTML = shown.map(cxRow).join("") || `<tr><td colspan="13" class="hr-empty">${_cx.rows.length
-    ? "No collection matches. Press Clear filters to see them all." : `No cash collections in ${cxPeriodText()}. Press Add cash collection.`}</td></tr>`;
-  cxPager(pages);
-  hrFilterMarks(FILTER_TABLES.cx);
+  const rows = pgRender({
+    name: "cx", body: "#cxBody", table: "#cxRows", count: "#cxCount", foot: "#cxFoot", noun: "collections", size: CX_PAGE_SIZE, scope: _cx.asked,
+    key: row => row.id, rows: cxSearched, total: () => _cx.rows.length, rowClass: row => (row.issues.length ? "hr-flag" : ""), acts: cxActs,
+    empty: _cx.rows.length ? "No collection matches. Press Clear filters to see them all." : `No cash collections in ${cxPeriodText()}.`,
+  });
+  pgCards("#cxCards", cxCards(rows));
+  $("#cxSub").textContent = `${cxPeriodText()} · ${pgNum(rows.length)} collection${rows.length === 1 ? "" : "s"} · ${hrMoney(rows.reduce((sum, row) => sum + row.cash + row.online + row.parking_toll + row.misc_expense, 0))}`;
   mCards("cx", rows);   // on a phone the collections are cards (eee_mobile.js)
-}
-
-function cxGoPage(page) {
-  _cx.page = page;
-  cxRender();
-  $("#cxPane .ed-table-wrap").scrollTop = 0;
 }
 
 async function cxPhoto(button) {

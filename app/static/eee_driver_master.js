@@ -63,7 +63,7 @@ function dmToday(row) {
 }
 // The licence's validity against today, the same reading as a cab's papers (vmExpiry).
 function dmLicence(row) { return vmExpiry(row.dl_expiry); }
-function dmIso(text) { return misParseDmy(text || "") || ""; }
+function dmIso(text) { return dmyIso(text || "") || ""; }
 
 // ---- the table's columns (Excel-like filter and sort, eee_hr_filter.js; one array draws the heading,
 // the filter popup, the desktop row and the phone card) ----
@@ -228,11 +228,10 @@ function dmRender() {
   dmOverview(f);
   pgRender({
     name: "dm", body: "#dmBody", table: "#dmRows", list: "#dmList", count: "#dmCount", noun: "drivers",
-    columns: DM_COLUMNS, rows: dmShown, total: () => _dm.rows.length, empty: "No driver matches.",
+    rows: dmShown, total: () => _dm.rows.length, empty: "No driver matches.",
     key: row => _dm.rows.indexOf(row), click: row => dmDetails(_dm.rows.indexOf(row)),
     acts: dmActs,
   });
-  facesWatch($("#dmRows"));
   const checked = _dm.meta;
   $("#dmSub").textContent = `${f.n} drivers · ${f.active} active${_dm.fromTruein ? ` · ${f.duty} on duty now` : ""}${checked}`;
   dmButtons();
@@ -240,9 +239,9 @@ function dmRender() {
 // A list copied from Truein has no Delete: the next sync would bring the driver back.
 function dmActs(row) {
   const index = _dm.rows.indexOf(row);
-  return `<button type="button" class="ch-quick" ${onAttr("dmDetails", index)} data-stop>View</button>`
-    + (dmCan("e") ? ` <button type="button" class="ch-quick" ${onAttr("dmEditRow", index)} data-stop>Edit</button>` : "")
-    + (dmCan("d") && !_dm.fromTruein ? ` <button type="button" class="ch-quick danger" ${onAttr("dmDeleteRow", index)} data-stop>Delete</button>` : "");
+  return pgAct("View", onAttr("dmDetails", index))
+    + (dmCan("e") ? pgAct("Edit", onAttr("dmEditRow", index)) : "")
+    + (dmCan("d") && !_dm.fromTruein ? pgAct("Delete", onAttr("dmDeleteRow", index), "del") : "");
 }
 function dmButtons() {
   const primary = $("#dmPrimary");
@@ -501,8 +500,7 @@ function dmInit() {
   if (!_dm.wired) {
     _dm.wired = true;
     filterTable({ name: "dm", state: _dm, columns: DM_COLUMNS, searched: dmShown, render: dmRender, head: "#dmHead",
-      clear: "#dmClear", search: "#dmSearch", ready: () => _dm.rows.length > 0, tail: "<th><span class=\"ch-hide\">Actions</span></th>" });
-    hrHead(FILTER_TABLES.dm);
+      clear: "#dmClear", search: "#dmSearch", ready: () => _dm.rows.length > 0 });
     filterListen();
     // Overview is the team as it stands; Data is the master itself. A master has no date filters: it is who
     // the drivers are now, not a report of a period (the user, 19 Dec 2026).

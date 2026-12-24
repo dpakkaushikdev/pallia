@@ -1,4 +1,11 @@
-const ed = {entry: null, entriesById: {}, busy: false, offset: 0, total: 0, listVersion: 0, previewUrl: null, password: "", historyOffset: 0, historyTotal: 0, historyVersion: 0};
+// EEE-Taxi -> Billing -> Documents and Document History: the slips an invoice goes out with (app/api/eee_taxi_documents.py).
+const ed = {entry: null, entriesById: {}, busy: false, previewUrl: null, password: ""};
+// The two lists, on the page standard (Q-11, 24 Dec 2026): the saved entries under the form, and the history. Each is read a
+// page at a time; asked holds the filters it was read with, so typing in a box reads nothing until Get data.
+const ED_LISTS = {
+  ed: {size: 10, page: 1, total: 0, all: 0, version: 0, entries: [], asked: null},
+  eh: {size: 30, page: 1, total: 0, all: 0, version: 0, entries: [], asked: null, picked: new Set()},
+};
 const edNames = {invoice: "Previously uploaded invoice (remove)", ds: "DS", parking: "Parking", toll_mcd: "Toll / MCD", gps: "GPS", email_screenshot: "Email Screenshot"};
 const edBase = "/api/eee-taxi/documents";
 const edEl = id => document.getElementById(id);
@@ -7,13 +14,13 @@ const edEscape = value => esc(value);
 function edToday() { return istToday(); }
 
 function edReset() {
-  ed.listVersion++; ed.historyVersion++;
-  edEl("ehEntries").replaceChildren();
-  edEl("ehCount").textContent = "";
+  for (const [prefix, list] of Object.entries(ED_LISTS)) {   // a read still on its way is dropped with its version
+    Object.assign(list, {version: list.version + 1, page: 1, total: 0, all: 0, entries: [], asked: null});
+    edEl(prefix + "Entries").replaceChildren(); edEl(prefix + "List").replaceChildren(); edEl(prefix + "Count").textContent = "";
+  }
   ed.entry = null; ed.password = "";
   edClosePreview();
   edRender();
-  edEl("edEntries").replaceChildren();
   edEl("edRoute").value = "";
   edEl("edDocumentDate").value = edToday();
   edStatus("");
@@ -21,47 +28,80 @@ function edReset() {
 
 function edStatus(text, error = false, retry = null) { appSay(text, { tone: error ? "err" : "info", action: retry ? { label: "Retry", fn: retry } : null }); }
 
-function edRecordDocuments(entry, category) {
-  const files = entry.files.filter(file => file.category === category);
-  if (!files.length) return '<span class="meta">NA</span>';
-  return `<div class="ed-record-docs">${files.map(file => `<div class="ed-record-doc">
-    <span title="${edEscape(file.filename)}">${edEscape(file.filename)}</span>
-    <button class="btn secondary sm" data-doc-view-entry="${entry.id}" data-doc-file="${file.id}" aria-label="View ${edEscape(file.filename)}">View</button>
-  </div>`).join("")}</div>`;
+// One array for the heading, the row and the phone's card, as every list of the app (pgRender in pg.js).
+function edDocColumn(category) {
+  const files = entry => entry.files.filter(file => file.category === category);
+  const view = (entry, file) => `<button type="button" class="ch-quick" ${onAttr("edFile", file.id, true, entry.id)} title="${edEscape(file.filename)}">View</button>`;
+  return { key: category, name: edNames[category], card: "line",
+    cell: entry => entry.client_profile === "pwc" && category === "email_screenshot" ? '<span class="meta">Not needed</span>'
+      : files(entry).map(file => `<div class="ed-record-doc"><span title="${edEscape(file.filename)}">${edEscape(file.filename)}</span>${view(entry, file)}</div>`).join("") || '<span class="meta">None</span>',
+    cardCell: entry => files(entry).length ? `${edNames[category]}: ${files(entry).map(file => view(entry, file)).join(" ")}` : "" };
+}
+function edPickBox(entry) { return `<input type="checkbox" ${ED_LISTS.eh.picked.has(entry.id) ? "checked" : ""} aria-label="Select ${edEscape(entry.route_no)}" ${onAttr("edPick", entry.id)} data-on="change" data-el>`; }
+const ED_PICK_COLUMN = { key: "pick", name: "Select", head: `<input type="checkbox" id="ehAll" aria-label="Select all visible entries" ${onAttr("edPickAll")} data-on="change" data-el>`, cell: edPickBox };
+const ED_COLUMNS = [
+  { key: "route", name: "DS no/Route No", card: "main", cell: entry => `<button type="button" class="btn secondary sm" ${onAttr("edOpen", entry.id)}>${edEscape(entry.route_no)}</button>`, cardCell: entry => edEscape(entry.route_no) },
+  { key: "client", name: "Client", card: "meta", cell: entry => entry.client_profile.toUpperCase() },
+  { key: "date", name: "Document date", card: "meta", cell: entry => dayText(entry.document_date) || "No date" },
+  ...["ds", "parking", "toll_mcd", "gps", "email_screenshot"].map(edDocColumn),
+  { key: "status", name: "Status", card: "side", cell: entry => `<span class="ed-status-badge ${entry.status}">${entry.status === "used" ? "Used" : "Ready"}</span>`
+    + (entry.used_invoice_no && entry.status === "used" ? `<br><small>${edEscape(entry.used_invoice_no)}</small>` : "") },
+  { key: "updated", name: "Updated", cell: entry => whenText(entry.updated_at, {year: true}) },
+  { key: "edited", name: "Edited by", cell: entry => entry.edited_by ? `${edEscape(entry.edited_by)}<span class="hr-sub">${whenText(entry.edited_at, {year: true})}</span>` : "–" },
+];
+
+function edAsked(prefix) {   // what the boxes say now
+  const asked = {search: edEl(prefix + "Search").value.trim(), client_profile: edEl(prefix + "FilterClient").value,
+    document_date_from: edEl(prefix + "From").value, document_date_to: edEl(prefix + "To").value};
+  if (prefix === "eh") asked.used = edEl("ehFilterStatus").value;
+  return asked;
+}
+function edShowAsked(prefix) {   // Get data lights when the boxes no longer say what the list was read with
+  edEl(prefix + "Get").classList.toggle("secondary", JSON.stringify(edAsked(prefix)) === JSON.stringify(ED_LISTS[prefix].asked));
+}
+function edClear(prefix) {
+  for (const box of ["Search", "FilterClient", "From", "To", ...(prefix === "eh" ? ["FilterStatus"] : [])]) edEl(prefix + box).value = "";
+  edList(prefix);
 }
 
 async function edList(prefix, reset = true) {
-  const history = prefix === "eh", offsetKey = history ? "historyOffset" : "offset", totalKey = history ? "historyTotal" : "total";
-  const pageSize = history ? 30 : 10;
-  const versionKey = history ? "historyVersion" : "listVersion";
-  if (reset) ed[offsetKey] = 0;
-  const version = ++ed[versionKey];
+  const list = ED_LISTS[prefix], version = ++list.version;
+  if (reset || !list.asked) Object.assign(list, {page: 1, asked: edAsked(prefix)});
+  edShowAsked(prefix);
   try {
-    const params = new URLSearchParams({search: edEl(prefix+"Search").value, offset: ed[offsetKey], limit: pageSize});
-    const dateFilters = [["document_date_from", "From"], ["document_date_to", "To"]];
-    for (const [key, id] of [["client_profile", "FilterClient"], ...dateFilters]) {
-      const value = edEl(prefix+id).value; if (value) params.set(key,value);
-    }
-    if (history && edEl("ehFilterStatus").value) params.set("used", edEl("ehFilterStatus").value);
+    const params = new URLSearchParams({offset: (list.page - 1) * list.size, limit: list.size, search: list.asked.search});
+    for (const [key, value] of Object.entries(list.asked)) if (value) params.set(key, value);
     const data = await api(`${edBase}?${params}`);
-    if (version !== ed[versionKey]) return;
+    if (version !== list.version) return;
     Object.assign(ed.entriesById, Object.fromEntries(data.entries.map(entry => [entry.id, entry])));
-    ed[totalKey] = data.total;
-    edEl(prefix+"Entries").innerHTML = data.entries.map(entry => `<tr>
-      ${history ? `<td><input type="checkbox" data-doc-select="${entry.id}" aria-label="Select ${edEscape(entry.route_no)}"></td>` : ""}
-      <td><button class="btn secondary sm" data-doc-open="${entry.id}">${edEscape(entry.route_no)}</button></td>
-      <td>${entry.client_profile.toUpperCase()}</td><td>${entry.document_date ? new Date(`${entry.document_date}T00:00:00`).toLocaleDateString("en-IN", {timeZone:"Asia/Kolkata"}) : "—"}</td>${["ds","parking","toll_mcd","gps","email_screenshot"].map(category => `<td>${entry.client_profile === "pwc" && category === "email_screenshot" ? '<span class="meta">—</span>' : edRecordDocuments(entry,category)}</td>`).join("")}<td><span class="ed-status-badge ${entry.status}">${entry.status === "used" ? "Used" : "Ready"}</span>${entry.used_invoice_no && entry.status === "used" ? `<br><small>${edEscape(entry.used_invoice_no)}</small>` : ""}</td>
-      <td>${new Date(entry.updated_at).toLocaleString("en-IN", {timeZone:"Asia/Kolkata"})}</td><td>${entry.edited_by ? edEscape(entry.edited_by)+"<br>"+new Date(entry.edited_at).toLocaleString("en-IN", {timeZone:"Asia/Kolkata"}) : "-"}</td>
-      <td><button class="btn secondary sm" data-doc-edit="${entry.id}">Edit</button> <button class="btn danger sm" data-doc-delete="${entry.id}">Delete</button></td></tr>`).join("") || `<tr><td colspan="${history ? 13 : 12}" class="meta">No matching saved entries.</td></tr>`;
-    edEl(prefix+"Count").textContent = `Total saved records: ${data.total_all}. Matching records: ${data.total}. Showing up to ${pageSize}.`;
-    edEl(prefix+"PageInfo").textContent = data.total ? `${ed[offsetKey]+1}-${Math.min(ed[offsetKey]+pageSize,data.total)} of ${data.total}` : "0 entries";
-    edEl(prefix+"Previous").disabled = ed[offsetKey] === 0;
-    edEl(prefix+"Next").disabled = ed[offsetKey]+pageSize >= data.total;
-    if (history) { edEl("ehAll").checked = false; edUpdateSelection(); }
-  } catch(error) { edStatus("Could not load the document entries: " + error.message, true, () => edList(prefix, false)); if(history) edEl("ehCount").textContent=error.message; }
+    Object.assign(list, {entries: data.entries, total: data.total, all: data.total_all});
+    if (list.picked) list.picked.clear();
+    edListRender(prefix);
+  } catch (error) { edStatus("Could not load the document entries: " + error.message, true, () => edList(prefix, false)); }
 }
-function edLoad(reset=true) { return edList("ed",reset); }
-function edHistoryLoad(reset=true) { return edList("eh",reset); }
+function edListRender(prefix) {
+  const list = ED_LISTS[prefix], history = prefix === "eh";
+  pgRender({ body: `#${prefix}Body`, head: `#${prefix}Head`, table: `#${prefix}Entries`, list: `#${prefix}List`,
+    columns: history ? [ED_PICK_COLUMN, ...ED_COLUMNS] : ED_COLUMNS, key: entry => entry.id, rows: () => list.entries,
+    face: history ? edPickBox : null, empty: "No matching saved entries.",
+    acts: entry => pgAct("Edit", onAttr("edOpen", entry.id, true)) + pgAct("Delete", onAttr("edDelete", [entry.id], history), "del") });
+  edEl(prefix + "Count").textContent = `${fmtNum(list.total)} of ${fmtNum(list.all)} records`;
+  pgPager(edEl(prefix + "Pager"), {page: list.page, size: list.size, total: list.total, noun: "records", go: page => { list.page = page; edList(prefix, false); }});
+  if (history) edUpdateSelection();
+}
+function edLoad(reset = true) { return edList("ed", reset); }
+function edHistoryLoad(reset = true) { return edList("eh", reset); }
+function edPick(id, box) { ED_LISTS.eh.picked[box.checked ? "add" : "delete"](id); edUpdateSelection(); }
+function edPickAll(box) { const list = ED_LISTS.eh; list.picked = new Set(box.checked ? list.entries.map(entry => entry.id) : []); edListRender("eh"); }
+function edUpdateSelection() {
+  const list = ED_LISTS.eh, picked = list.picked.size, all = edEl("ehAll");
+  edEl("ehSelected").textContent = picked ? `${picked} selected` : "";
+  edEl("ehDelete").disabled = ed.busy || !picked;
+  if (!all) return;   // the heading is drawn with the first read
+  all.disabled = !list.entries.length;
+  all.checked = !!list.entries.length && picked === list.entries.length;
+  all.indeterminate = picked > 0 && picked < list.entries.length;
+}
 function edLocked() { return !!(ed.entry?.edit_protected && !ed.password); }
 function edAskPassword(message) {
   return new Promise(resolve => {
@@ -105,8 +145,7 @@ async function edDelete(ids, history=false) {
     if(ed.entry && ids.includes(ed.entry.id)) { ed.entry=null; ed.password=""; edEl("edRoute").value=""; edEl("edDocumentDate").value=edToday(); edRender(); }
     edStatus(`Deleted ${result.deleted} entries; freed ${Math.ceil(result.freed_bytes/1024)} KB of source uploads.`);
     await edLoad(); await edHistoryLoad();
-    if(history) edEl("ehCount").textContent += ` Deleted ${result.deleted} entries; freed ${Math.ceil(result.freed_bytes/1024)} KB.`;
-  } catch(error) { edStatus(error.message,true); if(history) edEl("ehCount").textContent=error.message; }
+  } catch(error) { edStatus(error.message,true); }
   finally { edSetBusy(false); }
 }
 
@@ -139,9 +178,7 @@ function edRender() {
 function edSetBusy(busy) {
   ed.busy = busy;
   edUpdateSelection();
-  for (const id of ["edClient", "edRoute", "edDocumentDate", "edSave", "edSearch", "edSearchButton", "edEdit"]) edEl(id).disabled = busy;
-  edEl("edPrevious").disabled = busy || ed.offset === 0;
-  edEl("edNext").disabled = busy || ed.offset + 10 >= ed.total;
+  for (const id of ["edClient", "edRoute", "edDocumentDate", "edSave", "edSearch", "edGet", "edEdit"]) edEl(id).disabled = busy;
   edEl("edRoute").disabled = busy || edLocked();
   edEl("edClient").disabled = busy || edLocked();
   edEl("edDocumentDate").disabled = busy || edLocked();
@@ -268,27 +305,13 @@ edEl("edForm").addEventListener("submit", edCreate);
 edEl("edFinish").addEventListener("click",edFinish);
 edEl("edCancel").addEventListener("click",edCancel);
 edEl("edEdit").addEventListener("click",async()=>{try {await edUnlock(); edSetBusy(false);} catch(error){edStatus(error.message,true);}});
-for(const prefix of ["ed","eh"]) {
- for (const suffix of ["FilterClient","From","To",...(prefix==="eh"?["FilterStatus"]:[])]) edEl(prefix+suffix).addEventListener("change",()=>edList(prefix));
- edEl(prefix+"Clear").addEventListener("click",()=>{for(const suffix of ["Search","FilterClient","From","To",...(prefix==="eh"?["FilterStatus"]:[])])edEl(prefix+suffix).value="";edList(prefix);});
- edEl(prefix+"SearchButton").addEventListener("click",()=>edList(prefix));
- edEl(prefix+"Search").addEventListener("keydown",event=>{if(event.key==="Enter")edList(prefix);});
- edEl(prefix+"Previous").addEventListener("click",()=>{const key=prefix==="eh"?"historyOffset":"offset";ed[key]=Math.max(0,ed[key]-(prefix==="eh"?30:10));edList(prefix,false);});
- edEl(prefix+"Next").addEventListener("click",()=>{ed[prefix==="eh"?"historyOffset":"offset"]+=(prefix==="eh"?30:10);edList(prefix,false);});
- edEl(prefix+"Entries").addEventListener("click",event=>{const button=event.target.closest("button");if(!button)return;if(button.dataset.docViewEntry)edFile(button.dataset.docFile,true,button.dataset.docViewEntry);if(button.dataset.docOpen)edOpen(button.dataset.docOpen);if(button.dataset.docEdit)edOpen(button.dataset.docEdit,true);if(button.dataset.docDelete)edDelete([button.dataset.docDelete],prefix==="eh");});
+for (const prefix of ["ed", "eh"]) {
+  for (const box of ["Search", "FilterClient", "From", "To", ...(prefix === "eh" ? ["FilterStatus"] : [])]) edEl(prefix + box).addEventListener("input", () => edShowAsked(prefix));
+  edEl(prefix + "Search").addEventListener("keydown", event => { if (event.key === "Enter") edList(prefix); });
+  edEl(prefix + "Get").addEventListener("click", () => edList(prefix));
+  edEl(prefix + "Clear").addEventListener("click", () => edClear(prefix));
 }
-function edUpdateSelection() {
- const boxes=Array.from(edEl("ehEntries").querySelectorAll("[data-doc-select]"));
- const selected=boxes.filter(box=>box.checked).length;
- edEl("ehSelected").textContent=`${selected} selected`;
- edEl("ehDelete").disabled=ed.busy || !selected;
- edEl("ehAll").disabled=!boxes.length;
- edEl("ehAll").checked=!!boxes.length && selected===boxes.length;
- edEl("ehAll").indeterminate=selected>0 && selected<boxes.length;
-}
-edEl("ehEntries").addEventListener("change",edUpdateSelection);
-edEl("ehAll").addEventListener("change",()=>{edEl("ehEntries").querySelectorAll("[data-doc-select]").forEach(box=>box.checked=edEl("ehAll").checked);edUpdateSelection();});
-edEl("ehDelete").addEventListener("click",()=>edDelete(Array.from(edEl("ehEntries").querySelectorAll("[data-doc-select]:checked")).map(box=>box.dataset.docSelect),true));
+edEl("ehDelete").addEventListener("click", () => edDelete([...ED_LISTS.eh.picked], true));
 edEl("edCards").addEventListener("change", event => {
   if (event.target.matches("[data-doc-upload]")) edUpload(event.target.dataset.docUpload, Array.from(event.target.files));
 });

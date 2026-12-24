@@ -1,7 +1,7 @@
 """The shared page code (app/static/pg.js, 19 Dec 2026) and the rules a page on the standard must keep.
 
 The user, 19 Dec 2026: "make pages as same as possible". pg.js is what makes that cheap — one stat card,
-one row, one table, one Filters dialog for every page. These guard the three ways it can quietly break.
+one row, one table, one page turner for every page. These guard the three ways it can quietly break.
 """
 import re
 from pathlib import Path
@@ -60,18 +60,6 @@ def test_what_a_user_keeps_of_a_table_is_the_layout_and_not_the_filters():
     assert "sort" in saved
     assert "filters" not in saved
     assert "state.q" not in saved
-
-
-def test_the_filters_dialog_fetches_only_when_search_is_pressed():
-    """The user, 17 Dec 2026: "unless get data is pressed app should [not] start filtering ... it will help
-    us control unwanted egress". A box changing marks the dialog dirty and nothing else."""
-    code = _read("pg.js")
-    search = re.search(r"function pgFiltersSearch\(id\) \{(.*?)\n\}", code, re.S).group(1)
-    assert "onSearch" in search
-    # Every mention of it is inside that one function: nothing else in the file can start a fetch.
-    assert code.count("spec.onSearch") == search.count("spec.onSearch")
-    dirty = re.findall(r'box\.addEventListener\("(?:input|change)", \(\) => ([^)]+)\)', code)
-    assert dirty and all("pgFiltersDirty" in one for one in dirty)
 
 
 def _text(path):
@@ -596,3 +584,101 @@ def test_a_clients_figure_opens_that_clients_trips():
     assert "mstToMis(client.dataset.client, per.from, per.to)" in shell
     want = mis[mis.index("function misWant("):]
     assert "misAsk();" in want[:want.index("\n}\n")]
+
+
+# ---- Q-11, 24 Dec 2026: every list goes through pgRender ----
+
+def _scripts():
+    return {path.name: path.read_text(encoding="utf-8") for path in sorted(STATIC.glob("*.js"))}
+
+
+def _bodies():
+    """The markup of each .pg-body of the page."""
+    page, found = _read("index.html"), []
+    for start in re.finditer(r'<div class="pg-body[^>]*>', page):
+        depth = 0
+        for tag in re.finditer(r"<(/?)div\b", page[start.start():]):   # to the </div> that closes it
+            depth += -1 if tag.group(1) else 1
+            if depth == 0:
+                found.append(page[start.start():start.start() + tag.start()])
+                break
+    return found
+
+
+def test_every_list_is_drawn_by_the_shared_code():
+    """One function draws a heading, its rows, the phone's cards, the total and the pages from one array of columns, so
+    a heading can never stand over another column's figures. Until this day thirteen pages wrote their own rows, and on
+    seven of them "Columns..." moved the headings and left the figures where they were."""
+    ids = set()
+    for block in _bodies():
+        ids |= set(re.findall(r'<tbody id="(\w+)"', block)) | set(re.findall(r'<div class="pg-list[^"]*" id="(\w+)"', block))
+    assert len(ids) > 40
+    offenders = [f"{name}: #{one}" for name, code in _scripts().items() if name != "pg.js" for one in ids
+                 if re.search(rf'\$\("#{one}"\)\.(innerHTML\s*=|insertAdjacentHTML|replaceChildren|append)', code)]
+    assert offenders == []
+
+
+def test_every_page_with_a_filtered_list_offers_columns():
+    """Which columns show and in what order is the reader's, on every list alike: the page's "..." menu has Columns."""
+    page = _read("index.html")
+    menus = dict(re.findall(r'<div class="pg-menu" id="(\w+)">(.*?)</div>\s*</div>', page, re.S))
+    with_a_list = {"misMenu", "hrMenu", "chMenu", "drMenu", "dyMenu", "bxMenu", "mjMenu", "spMenu", "khMenu", "gtMenu", "akMenu",
+                   "dcMenu", "cxMenu", "vmMenu", "dmMenu", "umMenu"}
+    assert with_a_list <= set(menus)
+    assert sorted(name for name in with_a_list if "Columns" not in menus[name]) == []
+
+
+def test_a_rows_buttons_are_the_same_on_every_list():
+    """pgAct draws a row's button. It had been a boxed button on nine pages, a blue word on six and a pink block on two."""
+    offenders = []
+    for name, code in _scripts().items():
+        for who, body in re.findall(r"\nfunction (\w+Acts)\([^)]*\) \{\r?\n(.*?)\n\}", code, re.S):
+            if who != "mActs" and "<button" in body:   # the phone's own cards have icons
+                offenders.append(f"{name}: {who}")
+    assert offenders == []
+
+
+def test_every_function_a_button_of_the_page_names_exists():
+    """Job cards' "Clear filters" named a function nobody had written, so it did nothing and said nothing."""
+    page, code = _read("index.html"), "\n".join(_scripts().values()) + _read("index.html")
+    defined = set(re.findall(r"\bfunction\s+(\w+)\s*\(", code)) | set(re.findall(r"\b(?:const|let|var)\s+(\w+)\s*=", code))
+    named = {fn for attr in re.findall(r'\son[a-z]+="([^"]+)"', page) for fn in re.findall(r"(?<![.\w$])([A-Za-z_]\w*)\s*\(", attr)}
+    assert sorted(named - defined - {"if", "return", "confirm", "Number", "String", "Boolean"}) == []
+
+
+def test_every_page_has_a_title_of_its_own():
+    """Branch expenses opened under the Khata book's title: its tab was in no list of titles, so the last one stayed."""
+    page = _read("index.html")
+    titled = set(re.findall(r'\{ id: "([\w-]+)",\s+label:', page))
+    panes = set(re.findall(r'class="tab-pane[^"]*" id="pane-([\w-]+)"', page))
+    assert len(panes) > 20
+    assert sorted(panes - titled - {"eee-me"}) == []
+
+
+def test_the_filters_dialog_nobody_opened_is_gone():
+    """pg.js had carried one since 19 Dec 2026 and no page ever called it: a page asks in its own row of boxes."""
+    code = "\n".join(_scripts().values())
+    for gone in ("pgFiltersOpen", "pgFiltersSearch", "pgFiltersDirty", "misHeadCell", "misRenderPager", "misDeskRow", "misSheetRow"):
+        assert gone not in code, gone
+
+
+def test_a_minus_stands_before_the_rupee():
+    assert "symbol: \"Rs \"" not in "\n".join(_scripts().values())
+    assert 'text.startsWith("-") ? "-" + symbol' in _read("util.js")
+
+
+def test_no_rule_of_a_stylesheet_is_left_without_a_selector():
+    """Half a rule stayed in eee_mobile.css from Q-5 to Q-11. A browser drops the rule after it, without a word: the
+    phone's photo buttons had lost their size."""
+    for path in sorted(STATIC.glob("*.css")):
+        css, depth, start = re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.S), 0, 0
+        css = re.sub(r"@import[^\n]*", "", css)
+        for at, sign in enumerate(css):
+            if sign == "{":
+                if depth == 0:
+                    assert ";" not in css[start:at], f"{path.name}: {css[start:at].strip()[:90]}"
+                depth += 1
+            elif sign == "}":
+                depth, start = depth - 1, at + 1
+                assert depth >= 0, f"{path.name}: a closing brace too many before {css[at:at + 60]!r}"
+        assert depth == 0 and not css[start:].strip(), path.name

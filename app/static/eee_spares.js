@@ -6,6 +6,29 @@
 const SP_API = "/api/eee-taxi/spares";
 const SP_RIGHT = "maint.spares";
 const _sp = { page: null, chip: "all", file: null, lines: [], wired: false, item: null };
+const _spStock = { filters: {}, sort: null }, _spBill = { filters: {}, sort: null }, _spIssue = { filters: {}, sort: null };
+
+const SP_STOCK_COLUMNS = [
+  { key: "name", name: "Item", card: "main", values: i => [i.name], cell: i => `<b>${spEsc(i.name)}</b>${i.part_no ? `<div class="meta">${spEsc(i.part_no)}</div>` : ""}`, cardCell: i => spEsc(i.name) },
+  { key: "category", name: "Kind", values: i => [i.category] },
+  { key: "quantity", name: "In stock", number: true, values: i => [i.quantity],
+    cell: i => `<b>${pgNum(i.quantity)}</b> <span class="meta">${spEsc(i.unit)}</span>${i.low ? '<div class="sp-low">low</div>' : ""}` },
+  { key: "value", name: "Value", number: true, money: true, foot: "sum", values: i => [i.value] },
+  { key: "average", name: "Average cost", number: true, money: true, values: i => [i.average_cost] },
+  { key: "low", name: "Tell me under", number: true, values: i => [i.low_stock || null], cell: i => i.low_stock || "–" },
+];
+const SP_DOC = {
+  date: { key: "date", name: "Date", dates: true, text: spDay, card: "meta", values: d => [d.date] },
+  items: { key: "items", name: "Items", card: "line", values: d => [...new Set(d.lines.map(l => l.item))], cell: d => spLinesText(d) },
+  quantity: { key: "quantity", name: "Pieces", number: true, foot: "sum", card: "note", values: d => [d.quantity], cell: d => pgNum(d.quantity), cardCell: d => `${pgNum(d.quantity)} pieces` },
+  amount: { key: "amount", name: "Amount", number: true, money: true, foot: "sum", card: "side", values: d => [d.amount], cell: d => `<b>${hrMoney(d.amount)}</b>`, cardCell: d => hrMoney(d.amount) },
+  remarks: { key: "remarks", name: "Remarks", values: d => [d.remarks] },
+  by: { key: "by", name: "Entered by", card: "meta", values: d => [d.entered_by] },
+};
+const SP_BILL_COLUMNS = [SP_DOC.date, { key: "bill_no", name: "Bill no.", values: d => [d.bill_no], cell: d => `<b>${spEsc(d.bill_no)}</b>` },
+  { key: "vendor", name: "Vendor", values: d => [d.vendor] }, SP_DOC.items, SP_DOC.quantity, SP_DOC.amount, SP_DOC.remarks, SP_DOC.by];
+const SP_ISSUE_COLUMNS = [SP_DOC.date, { key: "job", name: "Job card", values: d => [d.job_number], cell: d => `<b>${spEsc(d.job_number)}</b>` },
+  { key: "cab", name: "Cab", values: d => [d.vehicle_no] }, SP_DOC.items, SP_DOC.quantity, SP_DOC.amount, SP_DOC.remarks, SP_DOC.by];
 
 function spEsc(text) { return esc(text); }
 function spSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
@@ -19,6 +42,12 @@ function spInit() {
   $("#spOpeningBtn").classList.toggle("hidden", !isAdmin());
   if (!_sp.wired) {
     _sp.wired = true;
+    const list = (name, state, columns, searched) => filterTable({ name, state, columns, searched, render: spRender, head: `#${name}Head`,
+      clear: `#${name}Clear`, search: `#${name}Search`, ready: () => !!_sp.page });
+    list("spStock", _spStock, SP_STOCK_COLUMNS, spItems);
+    list("spBill", _spBill, SP_BILL_COLUMNS, () => spDocsShown("bill"));
+    list("spIssue", _spIssue, SP_ISSUE_COLUMNS, () => spDocsShown("issue"));
+    filterListen();
     pgTabs({ key: "sp", nav: "#spTabs", views: { stock: "#spStock", bills: "#spBills", issues: "#spIssues" },
       labels: { stock: "Stock", bills: "Bills (stock in)", issues: "Issues to job cards" }, start: "stock" });
   }
@@ -35,13 +64,18 @@ async function spLoad() {
 }
 function spChip(chip) { _sp.chip = chip; pgTab("sp", "stock"); spRender(); }
 function spItems() {
-  const q = $("#spSearch").value.trim().toLowerCase();
+  const q = $("#spStockSearch").value.trim().toLowerCase();
   return (_sp.page ? _sp.page.items : []).filter(i => (_sp.chip === "all" || (_sp.chip === "low" ? i.low : _sp.chip === "off" ? !i.active : i.category === _sp.chip))
     && (!q || [i.name, i.category, i.part_no].some(v => (v || "").toLowerCase().includes(q))));
 }
 function spDocs(kind) {
   return (_sp.page ? _sp.page.docs : []).filter(d => d.kind === kind);
 }
+function spDocsShown(kind) {
+  const q = $(kind === "bill" ? "#spBillSearch" : "#spIssueSearch").value.trim().toLowerCase();
+  return spDocs(kind).filter(d => !q || [d.bill_no, d.vendor, d.job_number, d.vehicle_no, d.remarks, d.entered_by, ...d.lines.map(l => l.item)].some(v => (v || "").toLowerCase().includes(q)));
+}
+function spColumns() { hrColumnsOpen({ stock: "spStock", bills: "spBill", issues: "spIssue" }[_pgTabs.sp.now]); }
 function spRender() {
   const p = _sp.page;
   if (!p) return;
@@ -62,47 +96,27 @@ function spRender() {
     { key: "bought", label: "Bought this month", value: hrMoney(boughtThisMonth), note: `${pgNum(bills.filter(d => d.date.slice(0, 7) === month).length)} bills` },
   ]);
   const kinds = p.lookups.categories.filter(c => items.some(i => i.category === c));
-  $("#spChips").innerHTML = [["all", "All"], ...kinds.map(c => [c, c]), ["low", "Running low"], ["off", "Switched off"]]
-    .map(([chip, label]) => `<button type="button" class="mis-chip${_sp.chip === chip ? " on" : ""}" ${onAttr("spChip", chip)}>${spEsc(label)}</button>`).join("");
-  const rows = spItems();
-  $("#spRows").innerHTML = rows.map(i => `<tr${i.active ? "" : ' class="sp-off"'} ${onAttr("spMovements", i.id)}>
-      <td><b>${spEsc(i.name)}</b>${i.part_no ? `<div class="meta">${spEsc(i.part_no)}</div>` : ""}</td>
-      <td>${spEsc(i.category)}</td>
-      <td class="num"${i.low ? ' class="num sp-low"' : ""}><b>${pgNum(i.quantity)}</b> <span class="meta">${spEsc(i.unit)}</span>${i.low ? '<div class="sp-low">low</div>' : ""}</td>
-      <td class="num">${hrMoney(i.value)}</td><td class="num">${hrMoney(i.average_cost)}</td>
-      <td class="num">${i.low_stock || "–"}</td>
-      <td class="pg-acts-cell">${spCan("e") ? `<button type="button" class="ch-quick" ${onAttr("spItemForm", i.id)} data-stop>Edit</button>` : ""}</td></tr>`).join("")
-    || '<tr><td colspan="7" class="hr-empty">No item matches.</td></tr>';
-  $("#spList").innerHTML = rows.map(i => `<div class="pg-row" ${onAttr("spMovements", i.id)}>
-      <div class="pg-row-main"><b>${spEsc(i.name)}</b><span class="meta">${spEsc(i.category)}${i.part_no ? " · " + spEsc(i.part_no) : ""}</span></div>
-      <div class="pg-row-side"><b>${pgNum(i.quantity)} ${spEsc(i.unit)}</b><small>${hrMoney(i.value)}${i.low ? " · low" : ""}</small></div>
-      <div class="pg-row-acts">${spCan("e") ? `<button type="button" class="ch-quick" ${onAttr("spItemForm", i.id)} data-stop>Edit</button>` : ""}</div></div>`).join("")
-    || '<div class="hr-empty">No item matches.</div>';
-  $("#spCount").textContent = `${rows.length} of ${items.length} items`;
-  spDocTable("#spBillRows", "#spBillList", bills, "bill");
-  spDocTable("#spIssueRows", "#spIssueList", issues, "issue");
+  pgChips("#spChips", [["all", "All"], ...kinds.map(c => [c, c]), ["low", "Running low"], ["off", "Switched off"]].map(([key, label]) => ({ key, label })), _sp.chip, spChip);
+  pgRender({ name: "spStock", body: "#spStockBody", table: "#spRows", list: "#spList", count: "#spCount", foot: "#spStockFoot", noun: "items",
+    rows: spItems, total: () => items.length, key: i => i.id, empty: "No item matches.", rowClass: i => (i.active ? "" : "sp-off"), click: i => spMovements(i.id),
+    acts: spCan("e") ? i => pgAct("Edit", onAttr("spItemForm", i.id)) : null,
+    meta: i => `${spEsc(i.category)}${i.part_no ? " · " + spEsc(i.part_no) : ""}`, side: i => `${pgNum(i.quantity)} ${spEsc(i.unit)}`,
+    note: i => `${hrMoney(i.value)}${i.low ? " · low" : ""}` });
+  spDocTable("spBill", bills, "bill");
+  spDocTable("spIssue", issues, "issue");
 }
 function spLinesText(d) { return d.lines.map(l => `${spEsc(l.item)} × ${l.quantity}`).join(" · "); }
 function spDocActs(d) {
   const acts = [];
-  if (d.kind === "bill" && d.has_proof) acts.push(`<button type="button" class="ch-quick" ${onAttr("spBillOpen", d.id)}>Bill</button>`);
-  if (spCan("d")) acts.push(`<button type="button" class="ch-quick danger" ${onAttr("spRemove", d.id)}>Delete</button>`);
+  if (d.kind === "bill" && d.has_proof) acts.push(pgAct("Bill", onAttr("spBillOpen", d.id)));
+  if (spCan("d")) acts.push(pgAct("Delete", onAttr("spRemove", d.id), "del"));
   return acts.join(" ");
 }
-function spDocTable(rowsSel, listSel, docs, kind) {
-  const head = kind === "bill"
-    ? d => `<td>${spDay(d.date)}</td><td><b>${spEsc(d.bill_no)}</b></td><td>${spEsc(d.vendor)}</td>`
-    : d => `<td>${spDay(d.date)}</td><td><b>${spEsc(d.job_number)}</b></td><td>${spEsc(d.vehicle_no)}</td>`;
-  $(rowsSel).innerHTML = docs.map(d => `<tr>${head(d)}<td>${spLinesText(d)}</td><td class="num">${pgNum(d.quantity)}</td>
-      <td class="num"><b>${hrMoney(d.amount)}</b></td><td>${spEsc(d.remarks)}</td><td>${spEsc(d.entered_by)}</td>
-      <td class="pg-acts-cell">${spDocActs(d)}</td></tr>`).join("")
-    || `<tr><td colspan="8" class="hr-empty">${kind === "bill" ? "No bill yet." : "No parts issued yet."}</td></tr>`;
-  $(listSel).innerHTML = docs.map(d => `<div class="pg-row">
-      <div class="pg-row-main"><b>${kind === "bill" ? spEsc(d.bill_no + " · " + d.vendor) : spEsc(d.job_number + " · " + d.vehicle_no)}</b>
-        <span class="meta">${spDay(d.date)} · ${spEsc(d.entered_by)}</span><span class="meta">${spLinesText(d)}</span></div>
-      <div class="pg-row-side"><b>${hrMoney(d.amount)}</b><small>${pgNum(d.quantity)} pieces</small></div>
-      <div class="pg-row-acts">${spDocActs(d)}</div></div>`).join("")
-    || `<div class="hr-empty">${kind === "bill" ? "No bill yet." : "No parts issued yet."}</div>`;
+function spDocTable(name, docs, kind) {
+  pgRender({ name, body: `#${name}Body`, table: `#${name}Rows`, list: `#${name}List`, count: `#${name}Count`, foot: `#${name}Foot`, noun: kind === "bill" ? "bills" : "issues", size: 100,
+    rows: () => spDocsShown(kind), total: () => docs.length, key: d => d.id, acts: spDocActs,
+    empty: docs.length ? "Nothing matches." : kind === "bill" ? "No bill yet." : "No parts issued yet.",
+    main: d => (kind === "bill" ? spEsc(d.bill_no + " · " + d.vendor) : spEsc(d.job_number + " · " + d.vehicle_no)) });
 }
 
 // ---- the forms ----

@@ -6,6 +6,19 @@ const AM_API = "/api/eee-taxi/attendance-master";
 const AM_PAGE = "masters.attendance";
 let _am = { branches: [], shifts: [], radius: { default: 150, min: 30, max: 2000 }, spotsABranch: 2, wired: false };
 
+const AM_BRANCH_COLUMNS = [
+  { key: "name", name: "Branch", cell: b => `<b>${amEsc(b.name)}</b>${b.active ? "" : " · switched off"}` },
+  { key: "spots", name: "Locations", cell: b => b.spots.map(s => `<span class="am-spot">${amEsc(s.label)} · ${s.lat.toFixed(5)}, ${s.lng.toFixed(5)}</span>`).join("") || '<span class="meta">No location yet</span>' },
+  { key: "radius", name: "Radius", cell: b => b.spots.map(s => `<span class="am-spot">${s.radius_m} m</span>`).join("") },
+];
+const AM_SHIFT_COLUMNS = [
+  { key: "name", name: "Shift", cell: s => `<b>${amEsc(s.name)}</b>` },
+  { key: "start", name: "From", cell: s => amEsc(s.start) || '<span class="meta">–</span>' },
+  { key: "end", name: "To", cell: s => amEsc(s.end) || '<span class="meta">–</span>' },
+  { key: "hours", name: "Hours", number: true, cell: s => String(s.hours) },
+  { key: "offs", name: "Offs a month", number: true, cell: s => String(s.weekly_offs) },
+];
+
 function amEsc(value) { return esc(value); }
 function amCan(act) { return eeeCan(AM_PAGE, act); }
 function amMessage(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
@@ -42,16 +55,13 @@ function amRender() {
   $("#amSub").textContent = `${_am.branches.length} branches · ${spots} locations · ${_am.shifts.length} shifts`;
   $("#amPrimary").classList.toggle("hidden", !amCan("e"));
   $("#amAddShift").hidden = !amCan("e");
-  const acts = (kind, at) => amCan("e")
-    ? `<td class="pg-acts-cell"><button type="button" class="ch-quick" ${onAttr("am" + kind + "Form", at)}>Edit</button> <button type="button" class="ch-quick danger" ${onAttr("am" + kind + "Delete", at)}>Delete</button></td>`
-    : "<td></td>";
-  $("#amBranchRows").innerHTML = _am.branches.map((b, at) => `<tr${b.active ? "" : ' class="meta"'}><td><b>${amEsc(b.name)}</b>${b.active ? "" : " · switched off"}</td>
-      <td>${b.spots.length ? b.spots.map(s => `<span class="am-spot">${amEsc(s.label)} · ${s.lat.toFixed(5)}, ${s.lng.toFixed(5)}</span>`).join("") : '<span class="meta">No location yet</span>'}</td>
-      <td>${b.spots.map(s => `<span class="am-spot">${s.radius_m} m</span>`).join("")}</td>${acts("Branch", at)}</tr>`).join("")
-    || '<tr><td colspan="4" class="hr-empty">No branch yet. Add the branches and where a punch counts.</td></tr>';
-  $("#amShiftRows").innerHTML = _am.shifts.map((s, at) => `<tr${s.active ? "" : ' class="meta"'}><td><b>${amEsc(s.name)}</b></td><td>${amEsc(s.start) || '<span class="meta">–</span>'}</td><td>${amEsc(s.end) || '<span class="meta">–</span>'}</td>
-      <td class="num">${s.hours}</td><td class="num">${s.weekly_offs}</td>${acts("Shift", at)}</tr>`).join("")
-    || '<tr><td colspan="6" class="hr-empty">No shift yet: they are copied from the driver master the first time this page opens.</td></tr>';
+  const sheet = (kind, columns, rows, empty) => pgRender({
+    body: `#am${kind}Body`, table: `#am${kind}Rows`, head: `#am${kind}Head`, columns, key: row => row.name, rows: () => rows, empty, rowClass: row => (row.active ? "" : "meta"),
+    acts: !amCan("e") ? null : row => pgAct("Edit", onAttr(`am${kind}Form`, rows.indexOf(row)))
+      + pgAct("Delete", onAttr(`am${kind}Delete`, rows.indexOf(row)), "del"),
+  });
+  sheet("Branch", AM_BRANCH_COLUMNS, _am.branches, "No branch yet. Add the branches and where a punch counts.");
+  sheet("Shift", AM_SHIFT_COLUMNS, _am.shifts, "No shift yet: they are copied from the driver master the first time this page opens.");
 }
 
 // ---- a branch and its locations: one form, the phone can fill a point in ----

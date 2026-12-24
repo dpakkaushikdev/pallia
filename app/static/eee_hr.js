@@ -4,7 +4,8 @@
 
 // filters: column key -> the Set of values left ticked. sort: { key, dir } or null for the sheet's own order.
 // tab: which of HR's two pages is on screen, "salary" or "attendance" (picked in the sidebar).
-const _hr = { sheet: null, from: "", to: "", loadSeq: 0, started: false, filters: {}, sort: null, tab: "salary" };
+// figure: the card or line pressed (HR_FIGURES), which narrows the sheet to the drivers who have it.
+const _hr = { sheet: null, from: "", to: "", loadSeq: 0, started: false, filters: {}, sort: null, tab: "salary", figure: "" };
 
 function hrEsc(value) { return esc(value); }
 
@@ -26,16 +27,26 @@ function hrInit() {
   $("#hrFrom").value = today.slice(0, 8) + "01";
   $("#hrTo").value = today;
   $("#hrFrom").max = $("#hrTo").max = today;
-  hrFilterStart();
+  hrShowDates();
+  filterTable({ name: "hr", state: _hr, columns: HR_COLUMNS, searched: hrSearched, render: hrRender, head: "#hrHead",
+    clear: "#hrClear", search: "#hrSearch", ready: () => !!_hr.sheet });
+  filterListen();
+}
+
+function hrClearFilters() {
+  _hr.figure = "";
+  hrFilterClear("hr");
 }
 
 // ok: news of something done, not a problem; retry: a function the toast offers as Retry (a failed load).
 function hrSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 
-// Dates picked but not fetched yet: the sheet on screen still belongs to the earlier dates.
-function hrDatesChanged() {
-  const pending = !!_hr.sheet && ($("#hrFrom").value !== _hr.from || $("#hrTo").value !== _hr.to);
-  $("#hrGet").textContent = pending ? "Get data for these dates" : "Get data";
+// Dates picked but not fetched yet light Get data; the chip whose range the boxes hold is lit.
+function hrShowDates() {
+  const from = $("#hrFrom").value, to = $("#hrTo").value, today = hrToday(), [year, month] = today.split("-").map(Number);
+  $("#hrGet").classList.toggle("secondary", !!_hr.sheet && from === _hr.from && to === _hr.to);
+  pgMarkChips("#hrQuick", from === today.slice(0, 8) + "01" && to === today ? "month"
+    : from === hrIso(year, month - 1, 1) && to === hrIso(year, month, 0) ? "last" : null);
 }
 
 function hrQuick(kind) {
@@ -53,9 +64,10 @@ function hrQuick(kind) {
 
 function hrBusy(on) {
   $("#hrSalary").classList.toggle("mis-loading", on);
-  $("#hrTableBox").setAttribute("aria-busy", on ? "true" : "false");
+  $("#hrBody").setAttribute("aria-busy", on ? "true" : "false");
   $("#hrLoaderText").textContent = on ? "Getting attendance from Truein…" : "";
   $("#hrGet").disabled = on;
+  hrShowDates();
 }
 
 function hrCheckDates(from, to) {
@@ -79,14 +91,13 @@ async function hrLoad() {
     if (request !== _hr.loadSeq) return;
     // Filters ticked on one set of dates would hide people on another, so new dates start with everyone.
     // The same dates fetched again (after a punch is corrected in Truein) keep them.
-    if (from !== _hr.from || to !== _hr.to) { _hr.filters = {}; _hr.sort = null; }
+    if (from !== _hr.from || to !== _hr.to) { _hr.filters = {}; _hr.sort = null; _hr.figure = ""; }
     _hr.sheet = sheet;
     _hr.from = from;
     _hr.to = to;
     // A To date after today comes back as today.
     if (sheet.to !== to) { $("#hrTo").value = sheet.to; _hr.to = sheet.to; }
     hrRender();
-    hrDatesChanged();
     $("#hrDownload").disabled = false;
   } catch (error) {
     if (request === _hr.loadSeq) hrSay("Could not load the salary sheet: " + error.message, false, () => hrLoad());
@@ -97,11 +108,8 @@ async function hrLoad() {
 
 function hrSearched() {   // the rows the search box lets through
   const q = $("#hrSearch").value.trim().toLowerCase();
-  return _hr.sheet.rows.filter(row => !q || row.name.toLowerCase().includes(q) || row.truein_id.toLowerCase().includes(q));
-}
-
-function hrShown() {
-  return hrSorted(hrSearched().filter(row => hrPassesColumns(row)));
+  const figure = HR_FIGURES.find(f => f.key === _hr.figure), has = figure && figure.has ? figure.has : () => true;
+  return _hr.sheet.rows.filter(row => has(row) && (!q || row.name.toLowerCase().includes(q) || row.truein_id.toLowerCase().includes(q)));
 }
 
 function hrIncentiveCell(row) {
@@ -231,105 +239,173 @@ function hrMissedCell(row) {
   return `<span class="hr-sub">${hrEsc(times.join(" · "))}</span>`;
 }
 
-function hrRow(row) {
-  // paid: has a total at all. salaried: on the hourly salary (a Part Time driver is paid, but by Trip Fare).
-  const paid = row.total != null, salaried = row.base_salary != null;
+// ── The sheet's columns: what each shows, is filtered by and adds up to ──────
+
+const HR_NOTHING = "Nothing to check";
+const HR_MISSED = "Missed punch-out";
+
+// The dates in a missed punch-out note differ from driver to driver, so they are filtered as one kind.
+function hrNoteKind(note) { return note.startsWith("No punch-out") ? HR_MISSED : note; }
+
+function hrHoursNumber(text) {   // "371:30" -> 371.5, so the column sorts by time and not by spelling
+  const [hours, minutes] = String(text || "0").split(":").map(Number);
+  return (hours || 0) + (minutes || 0) / 60;
+}
+
+function hrSub(text, cls = "") { return `<span class="hr-sub${cls ? " " + cls : ""}">${hrEsc(text)}</span>`; }
+// An amount with where it came from in small type; a dash when there is none.
+function hrFigure(amount, why = "", cls = "hr-nosalary") { return amount ? `<b>${hrMoney(amount)}</b>${why ? hrSub(why, cls) : ""}` : "–"; }
+// On the hourly salary. A Part Time driver is paid as well, but by Trip Fare.
+function hrSalaried(row) { return row.base_salary != null; }
+
+// A column of money with its list under it, and its total at the foot.
+function hrMoneyColumn(key, name, field, more = {}) {
+  return { key, name, number: true, money: true, foot: "sum", values: row => [row[field] || 0],
+    cell: row => hrFigure(row[field], row[`${field}_list`]), ...more };
+}
+
+const HR_COLUMNS = [
+  { key: "name", name: "Driver", values: row => [row.name],
+    cell: row => `<b>${hrEsc(row.name)}</b>${hrSub(row.truein_id + (row.status === "Deactive" ? " · left" : ""))}` },
+  // The driver master's mobile, beside the name and the Truein ID (the user, 18 Dec 2026).
+  { key: "mobile", name: "Mobile", values: row => [row.mobile || HR_BLANK], cell: row => (row.mobile ? hrEsc(row.mobile) : "–") },
+  { key: "group", name: "Group", values: row => [row.group], cell: row => hrEsc(row.group) + hrSub(row.department + (row.gender === "F" ? " · Female" : "")) },
+  { key: "shift", name: "Hours", values: row => [`${row.shift_hours} hours`], order: row => row.shift_hours,
+    cell: row => `${row.shift_hours} hours${hrSub(row.shift || "No shift in Truein")}` },
+  { key: "present", name: "Days present", head: "Days<br>present", number: true, values: row => [row.present_days],
+    cell: row => `<b>${row.present_days}</b> of ${row.days_in_range}${hrSub(`${row.target_days} days to work`)}` },
+  { key: "hours", name: "Hours worked", head: "Hours<br>worked", number: true, values: row => [row.worked_hours || "0"], order: row => hrHoursNumber(row.worked_hours),
+    cell: row => `<b>${hrEsc(row.worked_hours || "0")}</b>${!hrSalaried(row) ? "" : row.hours_short
+      ? hrSub(`${row.hours_short} short of ${row.hours_due}`, "hr-short") : hrSub(`of ${row.hours_due} to work`)}` },
+  { key: "rate", name: "Pay per hour", head: "Pay per<br>hour", number: true, money: true, values: row => [row.hour_rate],
+    cell: row => hrMoney(row.hour_rate) + (hrSalaried(row) ? hrSub(`${hrMoney(row.base_salary)} for ${row.month_hours} h`) : "") },
+  { key: "pay", name: "Pay for hours", head: "Pay for<br>hours", number: true, money: true, foot: "sum", values: row => [row.attendance_pay],
+    cell: row => (hrSalaried(row) ? hrMoney(row.attendance_pay) + hrSub(`${row.hours_paid} h paid`) : "–") },
+  { key: "ot", name: "OT", number: true, money: true, foot: "sum", values: row => [row.ot_pay],
+    cell: row => (hrSalaried(row) && row.ot_pay ? hrMoney(row.ot_pay) + hrSub(`${row.ot_hours} h at ₹60`) : "–") },
+  { key: "incentive", name: "Attendance incentive", head: "Attendance<br>incentive", values: row => [row.incentive_status], cell: hrIncentiveCell },
+  { key: "quality", name: "Quality incentive", head: "Quality<br>incentive", values: row => [row.quality_status],
+    cell: row => hrBonusCell(row.quality_status, row.quality, row.quality_note) },
+  { key: "senior", name: "Senior driver incentive", head: "Senior<br>incentive", values: row => [row.senior_status],
+    cell: row => hrBonusCell(row.senior_status, row.senior, row.senior_note) },
+  // The three ETS and ADHOC drivers with the most revenue in the month. Sorted by the place, so the winners come first.
+  { key: "top", name: "Top revenue incentive", head: "Top revenue<br>incentive", values: row => [row.top_status || "Not in the ranking"],
+    order: row => (row.top_status ? -(row.trip_fare || 0) : Infinity), cell: row => hrBonusCell(row.top_status, row.top, row.top_note) },
   // A share of the Trip Fare of the driver's trips in the MIS (Part Time: the driver master's %, usually 35; Tata Play 35%).
-  const share = row.revenue_share != null
-    ? `<b>${hrMoney(row.revenue_share)}</b><span class="hr-sub">${row.share_percent ?? 35}% of ${hrMoney(row.trip_fare)} · ${row.mis_trips} ${row.mis_trips === 1 ? "trip" : "trips"}</span>` : "–";
-  const short = salaried && row.hours_short ? `<span class="hr-sub hr-short">${row.hours_short} short of ${row.hours_due}</span>`
-    : `<span class="hr-sub">${salaried ? "of " + row.hours_due + " to work" : ""}</span>`;
-  return `<tr class="${row.notes.length ? "hr-flag" : ""}">
-    <td><b>${hrEsc(row.name)}</b><span class="hr-sub">${hrEsc(row.truein_id)}${row.status === "Deactive" ? " · left" : ""}</span></td>
-    <td>${row.mobile ? hrEsc(row.mobile) : "–"}</td>
-    <td>${hrEsc(row.group)}<span class="hr-sub">${hrEsc(row.department)}${row.gender === "F" ? " · Female" : ""}</span></td>
-    <td>${row.shift_hours} hours<span class="hr-sub">${hrEsc(row.shift || "No shift in Truein")}</span></td>
-    <td class="num"><b>${row.present_days}</b> of ${row.days_in_range}<span class="hr-sub">${row.target_days} days to work</span></td>
-    <td class="num"><b>${hrEsc(row.worked_hours || "0")}</b>${short}</td>
-    <td class="num">${hrMoney(row.hour_rate)}<span class="hr-sub">${salaried ? hrMoney(row.base_salary) + " for " + row.month_hours + " h" : ""}</span></td>
-    <td class="num">${salaried ? hrMoney(row.attendance_pay) : "–"}<span class="hr-sub">${salaried ? row.hours_paid + " h paid" : ""}</span></td>
-    <td class="num">${salaried && row.ot_pay ? hrMoney(row.ot_pay) : "–"}<span class="hr-sub">${salaried && row.ot_hours ? row.ot_hours + " h at ₹60" : ""}</span></td>
-    <td>${hrIncentiveCell(row)}</td>
-    <td>${hrBonusCell(row.quality_status, row.quality, row.quality_note)}</td>
-    <td>${hrBonusCell(row.senior_status, row.senior, row.senior_note)}</td>
-    <td>${hrBonusCell(row.top_status, row.top, row.top_note)}</td>
-    <td class="num">${share}</td>
-    <td class="num"><b>${hrMoney(row.total)}</b>${paid ? "" : `<span class="hr-sub hr-nosalary">${hrEsc(row.no_salary || "")}</span>`}</td>
-    <td class="num">${row.challan_debit ? `<b>${hrMoney(row.challan_debit)}</b><span class="hr-sub hr-nosalary">${hrEsc(row.challan_debit_list)}</span>` : "–"}</td>
-    <td class="num">${row.debit ? `<b>${hrMoney(row.debit)}</b><span class="hr-sub hr-nosalary">${hrEsc(row.debit_list)}</span>` : "–"}</td>
-    <td class="num">${row.salary_advance ? `<b>${hrMoney(row.salary_advance)}</b><span class="hr-sub hr-nosalary">${hrEsc(row.salary_advance_list)}</span>` : "–"}</td>
-    <td class="num">${row.maintenance_debit ? `<b>${hrMoney(row.maintenance_debit)}</b><span class="hr-sub hr-nosalary">${hrEsc(row.maintenance_debit_list)}</span>` : "–"}</td>
-    <td class="num">${row.uniform_debit ? `<b>${hrMoney(row.uniform_debit)}</b><span class="hr-sub hr-nosalary">${hrEsc(row.uniform_debit_list)}</span>` : "–"}</td>
-    <td class="num">${row.credit ? `<b>${hrMoney(row.credit)}</b><span class="hr-sub">${hrEsc(row.credit_list)}</span>` : "–"}</td>
-    <td class="num">${row.arrear ? `<b>${hrMoney(row.arrear)}</b>` : "–"}</td>
-    <td class="num">${row.room_charge ? `<b>${hrMoney(row.room_charge)}</b><span class="hr-sub hr-nosalary">of ${hrMoney(row.room_charge_month)} a month</span>` : "–"}</td>
-    ${["cash_mmt", "cash_uber", "cash_rapido"].map(field => `<td class="num">${row[field] ? `<b>${hrMoney(row[field])}</b>` : "–"}</td>`).join("")}
-    <td class="num">${hrAdjustCell(row)}</td>
-    <td class="num"><b>${hrMoney(row.net_pay)}</b></td>
-    <td>${row.notes.map(note => `<span class="hr-note">${hrEsc(note)}</span>`).join("")}${hrMissedCell(row)}</td>
-  </tr>`;
+  { key: "share", name: "Share of Trip Fare", head: "Share of<br>Trip Fare", number: true, money: true, foot: "sum", values: row => [row.revenue_share],
+    cell: row => (row.revenue_share == null ? "–" : `<b>${hrMoney(row.revenue_share)}</b>`
+      + hrSub(`${row.share_percent ?? 35}% of ${hrMoney(row.trip_fare)} · ${row.mis_trips} ${row.mis_trips === 1 ? "trip" : "trips"}`)) },
+  { key: "total", name: "Total", number: true, money: true, foot: "sum", values: row => [row.total],
+    cell: row => `<b>${hrMoney(row.total)}</b>${row.total == null ? hrSub(row.no_salary || "", "hr-nosalary") : ""}` },
+  hrMoneyColumn("debit", "Challan debit", "challan_debit", { head: "Challan<br>debit" }),
+  // The month's entries of Operations -> Driver Debit Credit. A sheet kept before these columns has neither.
+  hrMoneyColumn("dcdebit", "Debit", "debit"),
+  // HR's salary advances and the debits of Maintenance -> Maintenance Debit have columns of their own.
+  hrMoneyColumn("dcadvance", "Salary advance", "salary_advance", { head: "Salary<br>advance" }),
+  hrMoneyColumn("dcmaint", "Maintenance debit", "maintenance_debit", { head: "Maintenance<br>debit" }),
+  hrMoneyColumn("dcuniform", "Uniform and kit debit", "uniform_debit", { head: "Uniform<br>and kit" }),
+  hrMoneyColumn("dccredit", "Credit", "credit", { cell: row => hrFigure(row.credit, row.credit_list, "") }),
+  hrMoneyColumn("dcarrear", "Arrear", "arrear"),
+  // The rent of a driver living in the driver room, for the days present. A sheet kept before this column has none.
+  hrMoneyColumn("room", "Room charge", "room_charge", { head: "Room<br>charge", cell: row => hrFigure(row.room_charge, `of ${hrMoney(row.room_charge_month)} a month`) }),
+  // Cash the driver collected on a platform and has not handed in (Operations -> Cash Pending), by its debit month.
+  hrMoneyColumn("cashmmt", "MMT cash pending", "cash_mmt", { head: "MMT cash<br>pending" }),
+  hrMoneyColumn("cashuber", "Uber cash pending", "cash_uber", { head: "Uber cash<br>pending" }),
+  hrMoneyColumn("cashrapido", "Rapido cash pending", "cash_rapido", { head: "Rapido cash<br>pending" }),
+  // HR's adjustment of the final salary (the user, 9 Dec 2026): plus or minus on the Net pay, with a remark.
+  hrMoneyColumn("adjust", "Adjustment", "adjustment", { cell: hrAdjustCell }),
+  { key: "net", name: "Net pay", head: "Net<br>pay", number: true, money: true, foot: "sum", values: row => [row.net_pay], cell: row => `<b>${hrMoney(row.net_pay)}</b>` },
+  { key: "check", name: "To check", cls: "hr-check", values: row => (row.notes.length ? [...new Set(row.notes.map(hrNoteKind))] : [HR_NOTHING]), order: row => row.notes.length,
+    cell: row => row.notes.map(note => `<span class="hr-note">${hrEsc(note)}</span>`).join("") + hrMissedCell(row) },
+];
+
+// ── The figures of the sheet: six cards, and the other eighteen in the list under them ──────
+// The user, 19 Dec 2026: "Salary's cards: I propose, he corrects". Nothing left the sheet or the Excel. The order is
+// his of 7 and 8 Dec 2026, Net pay last. Pressing a figure shows the drivers who have it (has); pressing it again, everyone.
+//   { key, label, group, amount(totals, sheet), line, note, has(row) };  no group: a card
+const HR_FIGURES = [
+  { key: "total", label: "Total", amount: t => hrMoney(t.total), note: t => `${fmtNum(t.drivers)} drivers, before anything is taken off` },
+  { key: "debit", label: "Debit", amount: t => hrMoney(t.debit || 0), note: () => "Penalties and operation advances", has: row => row.debit },
+  { key: "challan", label: "Challan debit", amount: t => hrMoney(t.challan_debit || 0), note: () => "Challans of this debit month", has: row => row.challan_debit },
+  { key: "check", label: "Drivers to check", amount: t => fmtNum(t.to_check), note: () => "The reason is in the last column", bad: t => t.to_check, has: row => row.notes.length },
+  { key: "missed", label: "Missed punch-outs", amount: (t, sheet) => (sheet.missed_punches_read ? fmtNum(t.missed_punches) : "–"),
+    note: (t, sheet) => (sheet.missed_punches_read ? "An In with no Out counts as absent" : "Not read from Truein just now"), bad: t => t.missed_punches, has: row => row.missed_punches.length },
+  { key: "net", label: "Net pay", amount: t => hrMoney(t.net_pay), note: () => "What goes to the drivers", lead: true },
+
+  { key: "drivers", group: "What is earned", label: "Drivers", amount: t => fmtNum(t.drivers), has: row => row.total != null },
+  { key: "pay", group: "What is earned", label: "Pay for hours", amount: t => hrMoney(t.attendance_pay), has: row => row.attendance_pay },
+  { key: "ot", group: "What is earned", label: "Overtime (OT)", amount: t => hrMoney(t.ot_pay), has: row => row.ot_pay },
+  { key: "share", group: "What is earned", label: "Share of Trip Fare", amount: t => hrMoney(t.revenue_share), has: row => row.revenue_share },
+  { key: "incentive", group: "What is earned", label: "Attendance incentive", whole: true, amount: t => hrMoney(t.incentive), has: row => row.incentive },
+  { key: "quality", group: "What is earned", label: "Quality incentive", whole: true, amount: t => hrMoney(t.quality), has: row => row.quality },
+  { key: "senior", group: "What is earned", label: "Senior driver incentive", whole: true, amount: t => hrMoney(t.senior), has: row => row.senior },
+  { key: "top", group: "What is earned", label: "Top revenue incentive", whole: true, amount: t => hrMoney(t.top), has: row => row.top },
+
+  // The debits other than HR's advance are the Debit card; these have lines of their own (the user, 7 Dec 2026).
+  { key: "maintenance", group: "What comes off", label: "Maintenance debit", amount: t => hrMoney(t.maintenance_debit || 0), has: row => row.maintenance_debit },
+  { key: "uniform", group: "What comes off", label: "Uniform and kit debit", amount: t => hrMoney(t.uniform_debit || 0), has: row => row.uniform_debit },
+  { key: "advance", group: "What comes off", label: "Salary advance (HR)", amount: t => hrMoney(t.salary_advance || 0), has: row => row.salary_advance },
+  { key: "room", group: "What comes off", label: "Driver room charge", amount: t => hrMoney(t.room_charge || 0), has: row => row.room_charge },
+  { key: "mmt", group: "What comes off", label: "MMT cash pending", amount: t => hrMoney(t.cash_mmt || 0), has: row => row.cash_mmt },
+  { key: "uber", group: "What comes off", label: "Uber cash pending", amount: t => hrMoney(t.cash_uber || 0), has: row => row.cash_uber },
+  { key: "rapido", group: "What comes off", label: "Rapido cash pending", amount: t => hrMoney(t.cash_rapido || 0), has: row => row.cash_rapido },
+
+  // Credit is every credit of Driver Debit Credit; the arrears among them in small type (the user, 9 Dec 2026).
+  { key: "credit", group: "Added after that", label: "Credit", amount: t => hrMoney((t.credit || 0) + (t.arrear || 0)),
+    line: t => `of which Arrear ${hrMoney(t.arrear || 0)}`, has: row => row.credit || row.arrear },
+  // Grant and adjustment: HR's changes after the system's salary (the user, 9 Dec 2026).
+  { key: "grants", group: "Added after that", label: "HR grants", amount: t => hrMoney(t.hr_grant || 0),
+    line: t => (t.hr_grant_drivers ? `${t.hr_grant_drivers} drivers, inside the incentives` : "Inside the incentives"), has: row => row.incentive_grant },
+  { key: "adjustment", group: "Added after that", label: "Adjustment", amount: t => hrMoney(t.adjustment || 0),
+    line: t => (t.adjustment_drivers ? `${t.adjustment_drivers} drivers` : "Plus or minus, with a remark"), has: row => row.adjustment },
+];
+
+function hrFigurePick(key) {
+  _hr.figure = _hr.figure === key ? "" : key;
+  hrRender();
+}
+
+function hrFigures(sheet) {
+  const t = sheet.totals;
+  pgCards("#hrCards", HR_FIGURES.filter(f => !f.group).map(f => ({
+    key: f.key, label: f.label, value: f.amount(t, sheet), note: f.note(t, sheet), on: _hr.figure === f.key,
+    tone: f.lead ? "lead" : f.bad && f.bad(t) ? "bad" : "", onClick: f.has ? hrFigurePick : null })));
+  $("#hrLines").innerHTML = [...new Set(HR_FIGURES.map(f => f.group).filter(Boolean))].map(group => `<section><h4>${group}</h4>`
+    + HR_FIGURES.filter(f => f.group === group).map(f => `<button type="button" class="pg-line${_hr.figure === f.key ? " on" : ""}" aria-pressed="${_hr.figure === f.key}" ${onAttr("hrFigurePick", f.key)}>`
+      + `<span>${f.label}${f.whole && !sheet.full_month ? " <small>whole month only</small>" : ""}${f.line ? ` <small>${f.line(t)}</small>` : ""}</span><b>${f.amount(t, sheet)}</b></button>`).join("") + "</section>").join("");
+  const more = $("#hrMore");
+  if (more.hidden) {   // opened or closed, it stays as this user left it
+    more.hidden = false;
+    more.open = pgStore("hrMore") !== "closed";
+    more.addEventListener("toggle", () => pgStore("hrMore", more.open ? "open" : "closed"));
+  }
 }
 
 function hrRender() {
   if (!_hr.sheet) return;
-  const sheet = _hr.sheet, totals = sheet.totals, rows = hrShown();
+  const sheet = _hr.sheet, totals = sheet.totals;
   const range = sheet.from === sheet.to ? hrDayText(sheet.from) : `${hrDayText(sheet.from)} to ${hrDayText(sheet.to)}`;
-  const about = sheet.full_month
-    ? `Salary for ${range}, the whole month. Attendance was read from Truein just now.`
-    : sheet.running_today
-      ? `Salary for ${range}. Today is still running, so today's attendance can still change and the attendance incentive is not decided yet. Attendance was read from Truein just now.`
-      : `Salary for ${range}, part of the month: pay is for these days only, and the attendance incentive is decided on the whole month. Attendance was read from Truein just now.`;
-  const rule = " Pay is by the hour: a driver is paid for the hours worked, up to the hours of the days present, and hours beyond those are overtime at ₹60 an hour.";
-  const missed = !sheet.missed_punches_read
-    ? " Missed punch-outs could not be read from Truein just now: press Get data again to see them."
-    : totals.missed_punches
-      ? " A missed punch-out is a day with an In and no Out: Truein counts it absent until the punch is corrected there. Correct it in Truein, then press Get data again."
-      : "";
-  const challans = !sheet.challans_read
-    ? " The challan register could not be read just now, so the quality incentive is not decided: press Get data again."
-    : sheet.challans_without_driver
-      ? ` ${sheet.challans_without_driver} ${sheet.challans_without_driver === 1 ? "challan" : "challans"} in these dates name no driver from the master, so they count against nobody: name the driver on the Challans page.`
-      : "";
-  $("#hrAbout").textContent = sheet.submission
-    ? `Salary for ${range} as submitted by ${sheet.submission.submitted_by} on ${hrStampText(sheet.submission.submitted_at)}. `
-      + "It is locked: attendance changed in Truein since then does not change it."
-    : about + rule + missed + challans;
+  $("#hrSub").textContent = sheet.submission
+    ? `${range}, as submitted by ${sheet.submission.submitted_by} on ${hrStampText(sheet.submission.submitted_at)}. Locked: a change in Truein since then does not move it`
+    : `${range}, ${sheet.full_month ? "the whole month" : "part of the month: pay is for these days only"} · read from Truein just now`;
+  // What the sheet could not know, or what somebody has to put right. The rules themselves are behind the i.
+  const said = sheet.submission ? [] : [
+    sheet.running_today && "Today is still running, so today's attendance can still change.",
+    !sheet.full_month && "The incentives are decided on the whole month.",
+    !sheet.missed_punches_read ? "Missed punch-outs could not be read from Truein just now: press Get data again to see them."
+      : totals.missed_punches && "A missed punch-out counts as absent until it is corrected in Truein. Correct it there, then press Get data again.",
+    !sheet.challans_read ? "The challan register could not be read just now, so the quality incentive is not decided: press Get data again."
+      : sheet.challans_without_driver && `${sheet.challans_without_driver} ${sheet.challans_without_driver === 1 ? "challan" : "challans"} in these dates name no driver from the master, so they count against nobody: name the driver on the Challans page.`,
+  ].filter(Boolean);
+  $("#hrAbout").textContent = said.join(" ");
+  $("#hrAbout").hidden = !said.length;
   hrSubmitBar(sheet);
-  $("#hrSums").innerHTML = [
-    ["", "Drivers", totals.drivers],
-    ["", "Pay for hours", hrMoney(totals.attendance_pay)],
-    ["", "Overtime (OT)", hrMoney(totals.ot_pay)],
-    ["", "Share of Trip Fare", hrMoney(totals.revenue_share)],
-    ["", sheet.full_month ? "Attendance incentive" : "Attendance incentive (whole month only)", hrMoney(totals.incentive)],
-    ["", sheet.full_month ? "Quality incentive" : "Quality incentive (whole month only)", hrMoney(totals.quality)],
-    ["", sheet.full_month ? "Senior driver incentive" : "Senior driver incentive (whole month only)", hrMoney(totals.senior)],
-    ["", sheet.full_month ? "Top revenue incentive" : "Top revenue incentive (whole month only)", hrMoney(totals.top)],
-    ["", "Total", hrMoney(totals.total)],
-    // The order the user set on 7 Dec 2026: Debit, Credit, Challan debit, Maintenance debit, Salary advance, Room
-    // charge, Net pay. Debit is the debits of Driver Debit Credit (penalties and operation advances); HR's salary
-    // advances and the debits of Maintenance -> Maintenance Debit are cards of their own.
-    [totals.debit ? "check" : "", "Debit", hrMoney(totals.debit || 0)],
-    // Credit is every credit of Driver Debit Credit; the arrears among them in small type (the user, 9 Dec 2026)
-    ["", "Credit", hrMoney((totals.credit || 0) + (totals.arrear || 0)), `of which Arrear ${hrMoney(totals.arrear || 0)}`],
-    [totals.challan_debit ? "check" : "", "Challan debit", hrMoney(totals.challan_debit || 0)],
-    [totals.maintenance_debit ? "check" : "", "Maintenance debit", hrMoney(totals.maintenance_debit || 0)],
-    [totals.uniform_debit ? "check" : "", "Uniform and kit debit", hrMoney(totals.uniform_debit || 0)],
-    [totals.salary_advance ? "check" : "", "Salary advance (HR)", hrMoney(totals.salary_advance || 0)],
-    [totals.room_charge ? "check" : "", "Driver room charge", hrMoney(totals.room_charge || 0)],
-    [totals.cash_mmt ? "check" : "", "MMT cash pending", hrMoney(totals.cash_mmt || 0)],
-    [totals.cash_uber ? "check" : "", "Uber cash pending", hrMoney(totals.cash_uber || 0)],
-    [totals.cash_rapido ? "check" : "", "Rapido cash pending", hrMoney(totals.cash_rapido || 0)],
-    ["check", "Drivers to check", totals.to_check],
-    [totals.missed_punches ? "check" : "", sheet.missed_punches_read ? "Missed punch-outs" : "Missed punch-outs (not read)",
-      sheet.missed_punches_read ? totals.missed_punches : "–"],
-    [totals.hr_grant ? "check" : "", `HR grants${totals.hr_grant_drivers ? ` (${totals.hr_grant_drivers} drivers)` : ""}`, hrMoney(totals.hr_grant || 0)],   // grant and adjustment: HR's changes after the system's salary (the user, 9 Dec 2026)
-    [totals.adjustment ? "check" : "", `Adjustment${totals.adjustment_drivers ? ` (${totals.adjustment_drivers} drivers)` : ""}`, hrMoney(totals.adjustment || 0)],
-    ["total", "Net pay", hrMoney(totals.net_pay)],   // the last card (the user, 8 Dec 2026)
-  ].map(([cls, label, value, sub]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b>${sub ? `<small>${sub}</small>` : ""}</div>`).join("");
-  $("#hrCount").textContent = rows.length === sheet.rows.length ? `${rows.length} people` : `${rows.length} of ${sheet.rows.length} people`;
-  $("#hrRows").innerHTML = rows.map(hrRow).join("") || '<tr><td colspan="40" class="hr-empty">Nobody matches. Press Clear filters to see everyone.</td></tr>';
+  hrFigures(sheet);
+  pgRender({ name: "hr", body: "#hrBody", table: "#hrRows", foot: "#hrFoot", count: "#hrCount", noun: "people",
+    key: row => row.truein_id, rows: hrSearched, total: () => sheet.rows.length, rowClass: row => (row.notes.length ? "hr-flag" : ""),
+    empty: "Nobody matches. Press Clear filters to see everyone." });
+  $("#hrClear").hidden = $("#hrClear").hidden && !_hr.figure;   // a card pressed is a filter too
   hrTopScroll();
-  hrFilterMarks();
 }
 
 async function hrDownload(button) {
@@ -353,9 +429,7 @@ async function hrDownload(button) {
 
 // ---- submitting a month's salary: kept as it is, with the proof of payment; an admin can reopen it ----
 
-function hrStampText(iso) {   // a UTC time from the server, in the browser's own time
-  return new Date(iso + "Z").toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
+function hrStampText(iso) { return whenText(iso + "Z", { year: true }); }   // a UTC time from the server
 
 function hrMonthText(month) { return monthText(month); }
 
@@ -442,7 +516,7 @@ async function hrOpenSalaryProof(id, button) {
 // A scrollbar above the salary table, moving with the table's own, so it can be scrolled
 // left and right without going to the bottom of the page (the user, 9 Dec 2026).
 function hrTopScroll() {
-  const top = $("#hrTopScroll"), wrap = $("#hrTableBox .ed-table-wrap");
+  const top = $("#hrTopScroll"), wrap = $("#hrBody .ed-table-wrap");
   if (!top || !wrap) return;
   top.firstElementChild.style.width = `${wrap.scrollWidth}px`;
   top.hidden = wrap.clientWidth > 0 && wrap.scrollWidth <= wrap.clientWidth;

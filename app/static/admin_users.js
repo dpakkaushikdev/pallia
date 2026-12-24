@@ -4,7 +4,8 @@
 
 // ── User Management: the dashboard, the search and the Excel-like filter and sort on every column (eee_hr_filter.js) ──
 const _um = { users: [], plan: null, filters: {}, sort: null, show: "all", started: false };
-function umDay(iso) { return iso ? String(iso).slice(0, 10) : ""; }
+function umAt(iso) { return iso ? new Date(/(Z|[+-]\d\d:\d\d)$/.test(iso) ? iso : iso + "Z") : null; }   // the server's times are UTC
+function umDay(iso) { return iso ? istDate(umAt(iso)) : ""; }
 function umDayText(iso) { return dmyText(iso); }
 function umBusinessText(u) { return u.role === "admin" || u.business === "both" ? "Both" : u.business === "eee_taxi" ? "EEE-Taxi" : "Signing & API"; }
 function umTypeText(u) { return u.role === "admin" ? "Admin" : u.business === "eee_taxi" ? (u.group_name || "No type") : "Module user"; }
@@ -19,13 +20,13 @@ const UM_COLUMNS = [
   { key: "business", name: "Business", values: u => [umBusinessText(u)], cell: u => rcEsc(umBusinessText(u)) },
   { key: "type", name: "User type", head: "User<br>type", card: "side", values: u => [umTypeText(u)],
     cell: u => (u.role === "admin" ? '<span class="badge admin">Admin</span>'
-      : `<span class="badge perm" style="text-transform:none;">${rcEsc(umTypeText(u))}</span>`),
+      : `<span class="badge perm plain">${rcEsc(umTypeText(u))}</span>`),
     cardCell: u => rcEsc(umTypeText(u)) },
   { key: "status", name: "Status", card: "note", values: u => [u.is_active ? "Active" : "Switched off"],
     cell: u => `<span class="badge ${u.is_active ? "active" : "inactive"}">${u.is_active ? "Active" : "Switched off"}</span>`,
     cardCell: u => (u.is_active ? "" : "Switched off") },
   { key: "last", name: "Last sign-in", head: "Last<br>sign-in", dates: true, values: u => [umDay(u.last_login)], text: umDayText, order: u => u.last_login || null,
-    cell: u => `<span class="meta" title="${u.last_login ? rcEsc(new Date(u.last_login).toLocaleString()) : ""}">${u.last_login ? umDayText(umDay(u.last_login)) : "Never"}</span>` },
+    cell: u => `<span class="meta" title="${u.last_login ? whenText(umAt(u.last_login).toISOString(), { year: true }) : ""}">${u.last_login ? umDayText(umDay(u.last_login)) : "Never"}</span>` },
   { key: "created", name: "Created", dates: true, values: u => [umDay(u.created_at)], text: umDayText, order: u => u.created_at || null,
     cell: u => `<span class="meta">${u.created_at ? umDayText(umDay(u.created_at)) : "–"}</span>` },
   // Drawn, never filtered: it is a summary of the ticks, not a value to pick from a list.
@@ -48,8 +49,7 @@ function umStart() {
   if (_um.started) return;
   _um.started = true;
   filterTable({ name: "um", state: _um, columns: UM_COLUMNS, searched: umShown, render: umRender, head: "#umHead",
-    clear: "#umClear", search: "#umFind", ready: () => _um.users.length > 0, tail: "<th></th>" });
-  hrHead(FILTER_TABLES.um);
+    clear: "#umClear", search: "#umFind", ready: () => _um.users.length > 0 });
   filterListen();
   $("#umFind").oninput = umRender;
 }
@@ -62,7 +62,7 @@ function umShown() {   // the rows before the column filters: the card picked an
 }
 function umRender() {
   const all = _um.users, n = key => all.filter(UM_SHOWS[key]).length, plan = _um.plan;
-  const week = Date.now() - 7 * 86400000, recent = all.filter(u => u.last_login && new Date(u.last_login).getTime() >= week).length;
+  const week = Date.now() - 7 * 86400000, recent = all.filter(u => u.last_login && umAt(u.last_login) >= week).length;
   const types = new Set(all.filter(UM_SHOWS.eee).map(umTypeText)).size;
   const without = plan ? plan.make.length + plan.skipped.length : null;
   const cards = [
@@ -82,14 +82,11 @@ function umRender() {
   })));
   $("#umSub").textContent = `${all.length} account${all.length === 1 ? "" : "s"} · ${n("off")} switched off · ${n("admins")} admin${n("admins") === 1 ? "" : "s"}`;
   const rows = pgRender({
-    name: "um", columns: UM_COLUMNS, body: "#umBody", table: "#usersTable tbody", list: "#umList",
+    name: "um", body: "#umBody", table: "#usersTable tbody", list: "#umList",
     rows: umShown, key: u => u.id, empty: all.length ? "No user fits." : "No users found.",
-    on: u => !u.is_active,
-    acts: u => `<div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button class="btn secondary xs" onclick="umEdit(this.dataset.id)" data-id="${rcEsc(u.id)}">Edit</button>
-        <button class="btn ${u.is_active ? "secondary" : "ghost"} xs" ${onAttr("toggleUserActive", u.id, !u.is_active)}>${u.is_active ? "Deactivate" : "Activate"}</button>
-        ${u.id !== currentUser.id ? `<button class="btn danger xs" ${onAttr("deleteUser", u.id, u.email)}>Delete</button>` : ""}
-      </div>`,
+    rowClass: u => (u.is_active ? "" : "um-off"),
+    acts: u => pgAct("Edit", onAttr("umEdit", u.id)) + pgAct(u.is_active ? "Deactivate" : "Activate", onAttr("toggleUserActive", u.id, !u.is_active))
+      + (u.id !== currentUser.id ? pgAct("Delete", onAttr("deleteUser", u.id, u.email), "del") : ""),
   });
   $("#umCount").textContent = `${rows.length} of ${all.length} users`;
   if (_um.show !== "all") $("#umClear").hidden = false;
@@ -305,6 +302,25 @@ function utRightsText(rights) {
 function urSay(text, retry = null) { appSay(text, { tone: retry ? "err" : "info", action: retry ? { label: "Retry", fn: retry } : null }); }
 const UR_ACTS = { s: "See", a: "Add", e: "Edit", d: "Delete" };
 let _urUsers = [];
+const UT_COLUMNS = [
+  { key: "name", name: "User type", card: "main", cell: g => `<b>${rcEsc(g.name)}</b><span class="hr-sub">${rcEsc(g.note || "")}</span>`, cardCell: g => rcEsc(g.name) },
+  { key: "rights", name: "Rights", card: "meta", cell: g => (g.id ? utRightsText(g.rights) : "Everything") },
+  { key: "users", name: "Users", number: true, card: "side", cell: g => fmtNum(g.users) },
+];
+// What a user has beyond the type, a badge a page.
+function urMore(u) {
+  return Object.entries(u.group_id ? (u.extra || {}) : {}).map(([key, acts]) => {
+    const page = EEE_PAGES.find(([k]) => k === key);
+    return page ? `<span class="badge plain">${rcEsc(page[2])}: ${[...acts].map(a => UR_ACTS[a]).join(", ")}</span>` : "";
+  }).join(" ");
+}
+const UR_COLUMNS = [
+  { key: "user", name: "User", card: "main", cell: u => `<b>${rcEsc(u.full_name || u.email.split("@")[0])}</b><span class="hr-sub">${rcEsc(u.email)}${u.is_active ? "" : " (switched off)"}</span>` },
+  { key: "type", name: "User type", card: "side", cardCell: u => rcEsc(umTypeText(u)),
+    cell: u => (u.role === "admin" ? '<span class="badge admin">Admin</span>' : u.group_name ? `<span class="badge perm plain">${rcEsc(u.group_name)}</span>`
+      : `<span class="badge plain">No type</span> <span class="meta">${utRightsText(u.rights || {})}</span>`) },
+  { key: "more", name: "More than the type", card: "line", cell: u => urMore(u) || '<span class="meta">–</span>', cardCell: urMore },
+];
 async function urLoad() {
   try {
     const [groups, users] = await Promise.all([api("/api/auth/groups"), api("/api/auth/users")]);
@@ -312,12 +328,12 @@ async function urLoad() {
     _urUsers = users.filter(u => u.role === "admin" || u.business === "eee_taxi");
   } catch (e) { urSay("Could not load the users and their rights: " + e.message, () => urLoad()); return; }
   const admins = _urUsers.filter(u => u.role === "admin").length;
-  $("#utRows").innerHTML = `<tr><td><b>Admin</b><span class="hr-sub">Every right on every page, with the Users and User Rights screens. Fixed: it cannot be changed.</span></td>
-      <td>Everything</td><td class="num">${admins}</td><td><span class="meta">Fixed</span></td></tr>` +
-    _umGroups.map(g => `<tr><td><b>${rcEsc(g.name)}</b><span class="hr-sub">${rcEsc(g.note || "")}</span></td>
-      <td>${utRightsText(g.rights)}</td><td class="num">${g.users}</td>
-      <td style="white-space:nowrap;"><button type="button" class="btn secondary xs" onclick="utEdit(this.dataset.id)" data-id="${rcEsc(g.id)}">Edit rights</button>
-        <button type="button" class="btn secondary xs" onclick="utRemove(this.dataset.id)" data-id="${rcEsc(g.id)}" ${g.users ? 'disabled title="Users are of this type: move them to another type first"' : ""}>Delete</button></td></tr>`).join("");
+  // Admin is a role and not a type kept here: it stands first and cannot be changed.
+  const types = [{ id: "", name: "Admin", note: "Every right on every page, with the Users and User Rights screens. Fixed: it cannot be changed.", users: admins }, ..._umGroups];
+  $("#urSub").textContent = `${fmtNum(types.length)} user types · ${fmtNum(_urUsers.length)} users`;
+  pgRender({ body: "#utBody", head: "#utHead", table: "#utRows", list: "#utList", columns: UT_COLUMNS, key: g => g.id, rows: () => types, empty: "No user type.",
+    acts: g => (!g.id ? '<span class="meta">Fixed</span>' : pgAct("Edit rights", onAttr("utEdit", g.id), "", `of ${g.name}`)
+      + pgAct("Delete", onAttr("utRemove", g.id) + (g.users ? ' disabled title="Users are of this type: move them to another type first"' : ""), "del", g.name)) });
   if (_urPick === null) _urPick = urFirstPick();
   urDraw();
 }
@@ -339,22 +355,13 @@ function urDraw() {
   const count = key => _urUsers.filter(u => urTypeOf(u) === key).length;
   const chips = [["all", "All users", _urUsers.length], ["admin", "Admin", count("admin")],
     ..._umGroups.map(g => [`g:${g.id}`, g.name, count(`g:${g.id}`)]), ["none", "No type", count("none")]];
-  $("#urChips").innerHTML = chips.filter(([key, , n]) => n || key === _urPick || key === "all")
-    .map(([key, label, n]) => `<button type="button" class="mis-chip${key === _urPick ? " on" : ""}" onclick="urPick(this.dataset.key)" data-key="${rcEsc(key)}">${rcEsc(label)}<b>${n}</b></button>`).join("");
+  pgChips("#urChips", chips.filter(([key, , n]) => n || key === _urPick || key === "all").map(([key, label, n]) => ({ key, label, count: n })), _urPick, urPick);
   // A search looks through everyone: a name is quicker to type than hunting for the right type first.
-  const shown = _urUsers.filter(u => (search ? true : _urPick === "all" || urTypeOf(u) === _urPick)
-    && (!search || `${u.full_name || ""} ${u.email}`.toLowerCase().includes(search)));
-  $("#urUsers").innerHTML = shown.map(u => {
-    const more = Object.entries(u.group_id ? (u.extra || {}) : {}).map(([key, acts]) => {
-      const page = EEE_PAGES.find(([k]) => k === key);
-      return page ? `<span class="badge" style="text-transform:none;">${rcEsc(page[2])}: ${[...acts].map(a => UR_ACTS[a]).join(", ")}</span>` : "";
-    }).join(" ");
-    const type = u.role === "admin" ? `<span class="badge admin">Admin</span>` : u.group_name ? `<span class="badge perm" style="text-transform:none;">${rcEsc(u.group_name)}</span>`
-      : `<span class="badge" style="text-transform:none;">No type</span> <span class="meta">${utRightsText(u.rights || {})}</span>`;
-    return `<tr${u.is_active ? "" : ' style="opacity:.55;"'}><td><b>${rcEsc(u.full_name || u.email.split("@")[0])}</b><span class="hr-sub">${rcEsc(u.email)}${u.is_active ? "" : " (switched off)"}</span></td>
-      <td>${type}</td><td>${more || '<span class="meta">–</span>'}</td>
-      <td><button type="button" class="btn secondary xs" onclick="urEditUser(this.dataset.id)" data-id="${rcEsc(u.id)}">Edit</button></td></tr>`;
-  }).join("") || `<tr><td colspan="4" class="hr-empty">${_urUsers.length ? "Nobody here. Try another user type, or search a name." : "No EEE-Taxi user yet. Add one on the Users page."}</td></tr>`;
+  pgRender({ body: "#urBody", head: "#urHead", table: "#urUsers", list: "#urList", count: "#urCount", noun: "users", columns: UR_COLUMNS, size: 50, scope: `${_urPick}|${search}`,
+    key: u => u.id, total: () => _urUsers.length, rowClass: u => (u.is_active ? "" : "um-off"),
+    rows: () => _urUsers.filter(u => (search ? `${u.full_name || ""} ${u.email}`.toLowerCase().includes(search) : _urPick === "all" || urTypeOf(u) === _urPick)),
+    empty: _urUsers.length ? "Nobody here. Try another user type, or search a name." : "No EEE-Taxi user yet. Add one on the Users page.",
+    acts: u => pgAct("Edit", onAttr("urEditUser", u.id), "", `the rights of ${u.full_name || u.email}`) });
 }
 function urEditUser(id) {
   const user = _urUsers.find(u => u.id === id);

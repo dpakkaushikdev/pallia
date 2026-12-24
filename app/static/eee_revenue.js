@@ -3,7 +3,7 @@
 // Uses $, api, authToken from index.html and hrEsc, hrMoney, hrToday, hrDayText from the salary script.
 
 const UE_API = "/api/eee-taxi/revenue";
-const _dr = { report: null, started: false,
+const _dr = { report: null, started: false, sheet: [],   // sheet: the rows of the Data tab as chosen, a day or a driver a row
               clients: new Set(), models: new Set(), teams: new Set() };
 
 function ueLoader(pane) {   // the same waiting cab as the other pages, copied without its ids
@@ -94,6 +94,7 @@ async function drLoad() {
   $("#drGet").disabled = true;
   try {
     _dr.report = await api(`${UE_API}/report?date_from=${from}&date_to=${to}`);
+    drTables();
     drDropGone();
     drChips();
     drRender();
@@ -206,20 +207,46 @@ function drByDriver(rows) {
     total.days += 1;
     for (const key of Object.keys(row)) if (typeof row[key] === "number" && !DR_RATES.includes(key)) total[key] += row[key];
   }
-  return [...drivers.values()].map(total => ({ ...total, date: `${total.days} days`,
+  return [...drivers.values()].map(total => ({ ...total, date: "",
     earnings_per_hour: total.hours_online ? total.uber_earning / total.hours_online : 0,
     trips_per_hour: total.hours_online ? total.trips_taken / total.hours_online : 0,
     confirmation_rate: null, cancellation_rate: null, eph: total.total_hours ? total.total_revenue / total.total_hours : 0,
   })).sort((a, b) => b.total_revenue - a.total_revenue);
 }
 
-function drCell(row, key) {
-  const value = row[key];
-  if (key === "date") return `<td class="ch-when">${/^\d{4}-/.test(value) ? hrEsc(hrDayText(value)) : hrEsc(value)}</td>`;
-  if (key === "driver_name") return `<td><b>${hrEsc(value)}</b></td>`;
-  if (DR_TEXT.includes(key)) return `<td>${hrEsc(value)}</td>`;
-  if (DR_EMPTY.includes(key) || value == null) return '<td class="num"></td>';
-  return `<td class="num${key === "total_revenue" ? " dr-strong" : ""}">${value ? ueNum(value) : '<span class="ch-no">0</span>'}</td>`;
+// The sheet's columns are the server's own (the ops team's workbook). A day by day and a driver by driver sheet are two
+// tables, each with the filters, the sort and the columns its reader left it with; the first column of the second is
+// how many days, and not a date.
+const DR_SHEETS = { dr: { filters: {}, sort: null }, drd: { filters: {}, sort: null } };
+function drSheet() { return $("#drView").value === "driver" ? "drd" : "dr"; }
+function drColumns() { if (_dr.report) hrColumnsOpen(drSheet()); }
+function drTables() {
+  if (FILTER_TABLES.dr) return;
+  const blank = '<span class="ch-no">0</span>';
+  const column = ([key, label]) => {
+    if (key === "date") return { key, name: label, dates: true, cls: "ch-when", text: dayText, values: row => [row.date] };
+    if (DR_TEXT.includes(key)) return { key, name: label, cls: key === "driver_name" ? "dr-name" : "", values: row => [row[key]] };
+    const rate = DR_RATES.includes(key), none = DR_EMPTY.includes(key);
+    return { key, name: label, number: true, text: value => ueNum(Number(value)), cls: key === "total_revenue" ? "dr-strong" : "",
+      values: row => [none ? null : row[key]], cell: row => (none || row[key] == null ? "" : row[key] ? ueNum(row[key]) : blank),
+      foot: none || (rate && key !== "eph") ? "" : key === "eph" ? drFootEph : "sum" };
+  };
+  const day = _dr.report.columns.map(column);
+  const driver = [{ key: "days", name: "Days", number: true, foot: "sum", values: row => [row.days] }, ...day.filter(col => col.key !== "date")];
+  for (const [name, columns] of [["dr", day], ["drd", driver]]) {
+    filterTable({ name, state: DR_SHEETS[name], columns, searched: drSearched, render: drRender, head: "#drHead", clear: "#drClear",
+      search: "#drSearch", ready: () => !!_dr.report });
+  }
+  filterListen();
+}
+// The period's own earnings an hour, and never the sum of the days'.
+function drFootEph(rows) {
+  const hours = rows.reduce((sum, row) => sum + row.total_hours, 0);
+  return hours ? `<b>${ueNum(rows.reduce((sum, row) => sum + row.total_revenue, 0) / hours)}</b>` : "";
+}
+function drSearched() {
+  const q = $("#drSearch").value.trim().toLowerCase();
+  return _dr.sheet.filter(row => !q || [row.driver_name, row.driver_code, row.driver_phone, row.date].some(text => String(text || "").toLowerCase().includes(q)));
 }
 
 function drPicked() { return _dr.clients.size || _dr.models.size || _dr.teams.size; }
@@ -237,21 +264,16 @@ function drRender() {
   if (!report) return;
   // The chips narrow here, once; the cards, the chart, the sheet and the Excel all read the same rows.
   const kept = drNarrow(report.rows), totals = drTotals(kept);
-  const byDriver = $("#drView").value === "driver";
-  const q = $("#drSearch").value.trim().toLowerCase();
-  const all = byDriver ? drByDriver(kept) : kept;
-  const rows = all.filter(row => !q || [row.driver_name, row.driver_code, row.driver_phone, row.date].some(text => String(text).toLowerCase().includes(q)));
+  _dr.sheet = drSheet() === "drd" ? drByDriver(kept) : kept;
   drOverview(kept, totals);
   const notes = [`${totals.drivers} drivers. Uber data for ${totals.uber_days} days and Rapido for ${totals.rapido_days} days of ${drPeriodText()}.`];
   if (drPicked()) notes.push(`Narrowed to ${drPickedText()}; a client picked shows that client's money alone.`);
   if (report.hired_left_out.trips) notes.push(`${report.hired_left_out.trips} hired-cab trips (${hrMoney(Math.round(report.hired_left_out.fare))}) are left out: their driver is not ours.`);
   if (totals.no_code) notes.push(`${totals.no_code} rows have no Driver Code: the driver is not in the driver master.`);
   $("#drAbout").textContent = notes.join(" ");
-  $("#drCount").textContent = `${rows.length} of ${all.length} rows`;
-  $("#drHead").innerHTML = "<tr>" + report.columns.map(([key, label]) => `<th class="${DR_TEXT.includes(key) ? "" : "num"}">${hrEsc(byDriver && key === "date" ? "Days" : label)}</th>`).join("") + "</tr>";
-  $("#drRows").innerHTML = rows.slice(0, 2500).map(row => `<tr>${report.columns.map(([key]) => drCell(row, key)).join("")}</tr>`).join("")
-    || `<tr><td colspan="${report.columns.length}" class="hr-empty">${all.length ? "Nothing matches the search."
-       : drPicked() ? "Nothing matches these chips." : "No trips or earnings in this period."}</td></tr>`;
+  pgRender({ name: drSheet(), body: "#drBody", table: "#drRows", foot: "#drFoot", count: "#drCount", noun: "rows", size: 100, scope: drSheet(),
+    key: row => `${row.driver_key} ${row.date}`, rows: drSearched, total: () => _dr.sheet.length,
+    empty: _dr.sheet.length ? "Nothing matches the filters." : drPicked() ? "Nothing matches these chips." : "No trips or earnings in this period." });
 }
 
 // ---- Overview: the month at a glance (the user, 19 Dec 2026: "Make complete dashboard") ----

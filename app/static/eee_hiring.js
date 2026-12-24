@@ -62,7 +62,7 @@ const DH_COLUMNS = [
 // The driver's photo and name, his Truein ID under it; the name opens him in the driver master.
 function dhNameCell(row) {
   const name = eeeCan("masters.drivers")
-    ? `<a href="#" class="dh-master" data-id="${hrEsc(row.truein_id)}" title="Open in the driver master">${hrEsc(row.name)}</a>`
+    ? `<a href="#" class="dh-master" ${onAttr("dhToMaster", row.truein_id)} title="Open in the driver master">${hrEsc(row.name)}</a>`
     : hrEsc(row.name);
   return `<div class="dh-who">${dhFace(row)}<div><b>${name}</b><span class="hr-sub">${hrEsc(row.truein_id)}</span></div></div>`;
 }
@@ -116,17 +116,9 @@ function dhInit() {
         <div class="pg-list" id="dhList"></div>
       </div>`;
     $("#dhFind").oninput = dhRender;
-    // The cards and the chips are drawn by pgCards and pgChips, which wire themselves (pgOn).
-    ["#dhRows", "#dhList"].forEach(sel => { $(sel).onclick = event => {
-      const master = event.target.closest(".dh-master");
-      if (master) { event.preventDefault(); dhToMaster(master.dataset.id); return; }
-      const row = event.target.closest("[data-key]");
-      if (row) dhOpen(row.dataset.key);
-    }; });
     $("#dhStatus").onchange = () => { _dh.status = $("#dhStatus").value; dhRender(); };
     filterTable({ name: "dh", state: _dh, columns: DH_COLUMNS, searched: dhShown, render: dhRender, head: "#dhHead",
-      clear: "#dhClear", search: "#dhFind", ready: () => _dh.rows.length > 0, tail: "<th></th>" });
-    hrHead(FILTER_TABLES.dh);
+      clear: "#dhClear", search: "#dhFind", ready: () => _dh.rows.length > 0 });
     filterListen();
     dhBuildModal();
   }
@@ -180,16 +172,14 @@ function dhRender() {
   })), _dh.doc, key => dhPick("missing", key));
   $("#dhSub").textContent = `${scope.length} ${label.toLowerCase()} · ${short.length} with a document missing`;
   const rows = pgRender({
-    name: "dh", columns: DH_COLUMNS, body: "#dhBody", table: "#dhRows", list: "#dhList",
-    rows: dhShown, key: row => row.truein_id, empty: "No driver fits.",
+    name: "dh", body: "#dhBody", table: "#dhRows", list: "#dhList",
+    rows: dhShown, key: row => row.truein_id, empty: "No driver fits.", click: row => dhOpen(row.truein_id), face: dhFace,
     // The row says what this user may do: Edit with the right, else Open to read the file. No Delete
     // here — the file is the driver's, who comes from Truein; one document is removed inside it.
-    acts: () => `<button type="button" class="btn secondary xs">${eeeCan(DH_PAGE, "e") ? "Edit" : "Open"}</button>`,
+    acts: row => pgAct(eeeCan(DH_PAGE, "e") ? "Edit" : "Open", onAttr("dhOpen", row.truein_id)),
   });
   $("#dhCount").textContent = `${rows.length} of ${scope.length} drivers`;
   if (_dh.show !== "all") $("#dhClear").hidden = false;
-  facesWatch($("#dhRows"));
-  facesWatch($("#dhList"));
 }
 
 // A card or a document chip picks the drivers listed; the same one again goes back to everyone.

@@ -6,7 +6,20 @@
 // authHeaders, rcEsc, rcModal, eeeCan, isAdmin, hrMoney, dcDayText, shellSvg, shellOpen from the other scripts.
 const BX_API = "/api/eee-taxi/expenses";
 const BX_NOTES = "/api/eee-taxi/notifications";
-let _bx = { page: null, chip: "pending", file: null };
+const _bx = { page: null, chip: "pending", file: null, filters: {}, sort: null, wired: false };
+const BX_STATUS = { pending: "Pending", approved: "Approved", rejected: "Rejected" };
+const BX_COLUMNS = [
+  { key: "date", name: "Date", dates: true, text: dayText, card: "meta", values: e => [e.expense_date], cardCell: e => bxEsc(dcDayText(e.expense_date)),
+    cell: e => bxEsc(dcDayText(e.expense_date)) + (e.bill_date && e.bill_date !== e.expense_date ? `<span class="bx-note">bill ${bxEsc(dcDayText(e.bill_date))}</span>` : "") },
+  { key: "branch", name: "Branch", values: e => [e.branch] },
+  { key: "type", name: "For", values: e => [e.expense_type],
+    cell: e => `<b>${bxEsc(e.expense_type)}</b>${e.maintenance_type ? `<span class="bx-note">${bxEsc(e.maintenance_type)}</span>` : ""}${e.bill_type ? `<span class="bx-note">${bxEsc(e.bill_type)}</span>` : ""}` },
+  { key: "amount", name: "Amount", number: true, money: true, foot: "sum", card: "side", values: e => [e.amount], cell: e => `<b>${hrMoney(e.amount)}</b>`, cardCell: e => hrMoney(e.amount) },
+  { key: "bill", name: "Bill", values: e => [e.has_bill ? "Attached" : e.appsheet_bill ? "In AppSheet" : "None"], cell: bxBill },
+  { key: "by", name: "Entered by", card: "meta", values: e => [e.entered_by] },
+  { key: "status", name: "Status", values: e => [BX_STATUS[e.status]], cell: e => bxPill(e) + bxDecision(e) },
+  { key: "remarks", name: "Remarks", cls: "cut", card: "line", values: e => [e.remarks], title: e => e.remarks || "" },
+];
 
 function bxEsc(text) { return esc(text); }
 function bxSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
@@ -14,9 +27,12 @@ function bxClears() { return eeeCan("accounts.khata", "e"); }
 function bxMonthText(month) { return monthText(month); }
 
 function bxInit() {
-  if (!$("#bxMonth").value) {
-    const now = new Date();
-    $("#bxMonth").value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  if (!_bx.wired) {
+    _bx.wired = true;
+    $("#bxMonth").value = istToday().slice(0, 7);
+    filterTable({ name: "bx", state: _bx, columns: BX_COLUMNS, searched: bxShown, render: bxRender, head: "#bxHead",
+      clear: "#bxClear", search: "#bxSearch", ready: () => !!_bx.page });
+    filterListen();
   }
   $("#bxAddBtn").classList.toggle("hidden", !eeeCan("accounts.expenses", "a"));
   $("#bxTypesBtn").classList.toggle("hidden", !isAdmin());
@@ -50,7 +66,7 @@ function bxShown() {
     && (!branch || e.branch === branch)
     && (!q || [e.expense_type, e.remarks, e.entered_by, e.decision_note].some(v => (v || "").toLowerCase().includes(q))));
 }
-function bxPill(e) { return `<span class="bx-pill ${e.status}">${e.status === "pending" ? "Pending" : e.status === "approved" ? "Approved" : "Rejected"}</span>`; }
+function bxPill(e) { return `<span class="bx-pill ${e.status}">${BX_STATUS[e.status]}</span>`; }
 function bxBill(e) {
   if (e.has_bill) return `<button type="button" class="ch-quick" ${onAttr("bxBillOpen", e.id)}>Open</button>`;
   return e.appsheet_bill ? '<span class="meta">In AppSheet</span>' : '<span class="meta">None</span>';
@@ -62,29 +78,17 @@ function bxDecision(e) {
 function bxActs(e) {
   const acts = [];
   if (e.status === "pending" && bxClears()) {
-    acts.push(`<button type="button" class="btn sm" ${onAttr("bxApprove", e.id)}>Approve</button>`);
-    acts.push(`<button type="button" class="btn secondary xs" ${onAttr("bxReject", e.id)}>Reject</button>`);
+    acts.push(pgAct("Approve", onAttr("bxApprove", e.id), "go"));
+    acts.push(pgAct("Reject", onAttr("bxReject", e.id)));
   }
-  if (e.status === "pending" && (eeeCan("accounts.expenses", "e") || e.entered_by === (currentUser && currentUser.email))) acts.push(`<button type="button" class="btn secondary xs" ${onAttr("bxOpen", e.id)}>Edit</button>`);
-  if (e.status !== "approved" && eeeCan("accounts.expenses", "d")) acts.push(`<button type="button" class="btn secondary xs dc-del" ${onAttr("bxRemove", e.id)}>Delete</button>`);
+  if (e.status === "pending" && (eeeCan("accounts.expenses", "e") || e.entered_by === (currentUser && currentUser.email))) acts.push(pgAct("Edit", onAttr("bxOpen", e.id)));
+  if (e.status !== "approved" && eeeCan("accounts.expenses", "d")) acts.push(pgAct("Delete", onAttr("bxRemove", e.id), "del"));
   return acts.join(" ");
-}
-function bxRow(e) {
-  return `<tr><td>${bxEsc(dcDayText(e.expense_date))}${e.bill_date && e.bill_date !== e.expense_date ? `<span class="bx-note">bill ${bxEsc(dcDayText(e.bill_date))}</span>` : ""}</td>
-    <td>${bxEsc(e.branch)}</td><td><b>${bxEsc(e.expense_type)}</b>${e.maintenance_type ? `<span class="bx-note">${bxEsc(e.maintenance_type)}</span>` : ""}${e.bill_type ? `<span class="bx-note">${bxEsc(e.bill_type)}</span>` : ""}</td>
-    <td class="num"><b>${hrMoney(e.amount)}</b></td><td>${bxBill(e)}</td><td>${bxEsc(e.entered_by)}</td>
-    <td>${bxPill(e)}${bxDecision(e)}</td><td class="cut" title="${bxEsc(e.remarks)}">${bxEsc(e.remarks)}</td><td class="dc-acts">${bxActs(e)}</td></tr>`;
-}
-function bxCard(e) {
-  return `<div class="pg-row">
-    <div class="pg-row-main"><b>${bxEsc(e.expense_type)} · ${bxEsc(e.branch)}</b><span class="meta">${bxEsc(dcDayText(e.expense_date))} · ${bxEsc(e.entered_by)}</span>${e.remarks ? `<span class="meta">${bxEsc(e.remarks)}</span>` : ""}${bxDecision(e)}</div>
-    <div class="pg-row-side"><b>${hrMoney(e.amount)}</b>${bxPill(e)}</div>
-    <div class="pg-row-acts">${bxBill(e)} ${bxActs(e)}</div></div>`;
 }
 function bxRender() {
   const p = _bx.page;
   if (!p) return;
-  const c = p.cards, rows = bxShown();
+  const c = p.cards;
   $("#bxSub").textContent = `${bxMonthText(p.month)} · ${c.pending} pending · ${hrMoney(c.amount)} this month${p.khata_open ? "" : " · the khata has no opening balance yet"}`;
   const top = c.by_type.length ? c.by_type.map(([kind, amount]) => `${kind} ${hrMoney(amount)}`).join(" · ") : "nothing approved yet";
   pgCards("#bxCards", [
@@ -94,17 +98,17 @@ function bxRender() {
     { key: "rejected", label: "Rejected", value: c.rejected, note: "this month" },
     { key: "all", label: "This month", value: c.entries, note: top },
   ].map(card => ({ ...card, on: _bx.chip === card.key, onClick: bxChip })));
-  $("#bxChips").innerHTML = [["pending", "Pending"], ["approved", "Approved"], ["rejected", "Rejected"], ["all", "All"]].map(([chip, label]) =>
-    `<button type="button" class="mis-chip${_bx.chip === chip ? " on" : ""}" ${onAttr("bxChip", chip)}>${label}</button>`).join("");
-  $("#bxRows").innerHTML = rows.map(bxRow).join("") || '<tr><td colspan="9" class="hr-empty">No expense matches.</td></tr>';
-  $("#bxList").innerHTML = rows.map(bxCard).join("") || '<div class="hr-empty">No expense matches.</div>';
-  $("#bxCount").textContent = `${rows.length} of ${p.expenses.length} expenses`;
+  pgChips("#bxChips", [...Object.entries(BX_STATUS), ["all", "All"]].map(([key, label]) => ({ key, label })), _bx.chip, bxChip);
+  pgRender({ name: "bx", body: "#bxBody", table: "#bxRows", list: "#bxList", count: "#bxCount", foot: "#bxFoot", noun: "expenses",
+    rows: bxShown, total: () => p.expenses.length, key: e => e.id, empty: "No expense matches.", size: 100, scope: `${_bx.chip}|${$("#bxBranch").value}|${p.month}`,
+    acts: bxActs, main: e => `${bxEsc(e.expense_type)} · ${bxEsc(e.branch)}`, line: e => [bxEsc(e.remarks || ""), bxDecision(e)], note: bxPill,
+    cardActs: e => `${bxBill(e)} ${bxActs(e)}` });
 }
 
 // ---- the form ----
 function bxOpen(id) {
   const look = _bx.page.lookups, row = id ? _bx.page.expenses.find(e => e.id === id) : null;
-  const today = new Date(), iso = today.toISOString().slice(0, 10);
+  const iso = istToday();
   const options = (list, chosen) => list.map(v => `<option value="${bxEsc(v)}"${v === chosen ? " selected" : ""}>${bxEsc(v)}</option>`).join("");
   _bx.file = null;
   rcModal({
@@ -192,8 +196,7 @@ async function bxBell() {
 // A note in the bell's list: close the list (the last pop-up on the body) and open the page it points at.
 function bxNoteGo(page) { document.body.lastElementChild.remove(); shellOpen(page); }
 function bxNotesOpen(mine) {
-  const when = iso => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   rcModal({ title: "Notifications", sub: mine.notes.length ? `${mine.unseen} new` : "Nothing yet.", okText: "Close",
-    bodyHtml: `<div class="bx-notes" style="margin-top:8px">${mine.notes.map(n => `<div class="bx-item${n.seen ? "" : " unseen"}" ${onAttr("bxNoteGo", n.kind === "health" ? "health" : "accounts.expenses")}><b>${bxEsc(n.title)}</b><span class="bx-note">${bxEsc(n.text)}</span><span class="bx-note">${bxEsc(when(n.at))}</span></div>`).join("")}</div>`,
+    bodyHtml: `<div class="bx-notes" style="margin-top:8px">${mine.notes.map(n => `<div class="bx-item${n.seen ? "" : " unseen"}" ${onAttr("bxNoteGo", n.kind === "health" ? "health" : "accounts.expenses")}><b>${bxEsc(n.title)}</b><span class="bx-note">${bxEsc(n.text)}</span><span class="bx-note">${bxEsc(whenText(n.at))}</span></div>`).join("")}</div>`,
     onOk: async () => { if (mine.unseen) { await api(`${BX_NOTES}/seen`, { method: "POST" }); bxBell(); } } });
 }

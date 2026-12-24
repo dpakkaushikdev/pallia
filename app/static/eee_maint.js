@@ -73,11 +73,9 @@ function mjInit() {
   if (!_mj.wired) {
     _mj.wired = true;
     filterTable({ name: "mjJobs", state: _mjJobs, columns: MJ_JOB_COLUMNS, searched: mjJobsShown, render: mjRender, head: "#mjJobHead",
-      clear: "#mjJobClear", search: "#mjJobSearch", ready: () => !!_mj.page, tail: '<th><span class="ch-hide">Actions</span></th>' });
+      clear: "#mjJobClear", search: "#mjJobSearch", ready: () => !!_mj.page });
     filterTable({ name: "mjIssues", state: _mjIssues, columns: MJ_ISSUE_COLUMNS, searched: mjIssuesShown, render: mjRender, head: "#mjIssueHead",
-      clear: "#mjIssueClear", search: "#mjIssueSearch", ready: () => !!_mj.page, tail: '<th><span class="ch-hide">Actions</span></th>' });
-    hrHead(FILTER_TABLES.mjJobs);
-    hrHead(FILTER_TABLES.mjIssues);
+      clear: "#mjIssueClear", search: "#mjIssueSearch", ready: () => !!_mj.page });
     filterListen();
     pgTabs({ key: "mj", nav: "#mjTabs", views: { jobs: "#mjJobs", issues: "#mjIssues" }, labels: { jobs: "Job cards", issues: "Issues" }, start: "jobs" });
   }
@@ -97,6 +95,7 @@ async function mjLookups() {
   if (!_mj.lookups) _mj.lookups = await api(`${MJ_API}/lookups`);
   return _mj.lookups;
 }
+function mjColumns() { hrColumnsOpen(_pgTabs.mj.now === "issues" ? "mjIssues" : "mjJobs"); }
 function mjChip(chip) { _mj.chip = chip; pgTab("mj", "jobs"); mjRender(); }
 function mjIssueChip(chip) { _mj.ichip = chip; pgTab("mj", "issues"); mjRender(); }
 function mjJobsShown() {
@@ -110,25 +109,25 @@ function mjIssuesShown() {
     && (!q || [r.vehicle_no, r.driver_name, r.category, r.complaint, r.raised_by].some(v => (v || "").toLowerCase().includes(q))));
 }
 function mjJobActs(j) {
-  const acts = [`<button type="button" class="ch-quick" ${onAttr("mjDetails", j.id)} data-stop>View</button>`];
+  const acts = [pgAct("View", onAttr("mjDetails", j.id) + " data-stop")];
   if (mjCan("e")) {
-    if (j.status === "open" && j.type === "Outside") acts.push(`<button type="button" class="ch-quick" ${onAttr("mjStatus", j.id, "workshop")} data-stop>To workshop</button>`);
-    if (j.status === "open" || j.status === "workshop") acts.push(`<button type="button" class="ch-quick" ${onAttr("mjStatus", j.id, "ready")} data-stop>Ready</button>`);
-    if (j.status !== "closed") acts.push(`<button type="button" class="ch-quick" ${onAttr("mjStatus", j.id, "closed")} data-stop>Close card</button>`);
-    else acts.push(`<button type="button" class="ch-quick" ${onAttr("mjStatus", j.id, "open")} data-stop>Reopen</button>`);
+    if (j.status === "open" && j.type === "Outside") acts.push(pgAct("To workshop", onAttr("mjStatus", j.id, "workshop") + " data-stop"));
+    if (j.status === "open" || j.status === "workshop") acts.push(pgAct("Ready", onAttr("mjStatus", j.id, "ready") + " data-stop"));
+    if (j.status !== "closed") acts.push(pgAct("Close card", onAttr("mjStatus", j.id, "closed") + " data-stop"));
+    else acts.push(pgAct("Reopen", onAttr("mjStatus", j.id, "open") + " data-stop"));
   }
-  if (mjCan("d")) acts.push(`<button type="button" class="ch-quick danger" ${onAttr("mjRemoveJob", j.id)} data-stop>Delete</button>`);
+  if (mjCan("d")) acts.push(pgAct("Delete", onAttr("mjRemoveJob", j.id) + " data-stop", "del"));
   return acts.join(" ");
 }
 function mjIssueActs(r) {
   const acts = [];
-  if (r.photos.length) acts.push(`<button type="button" class="ch-quick" ${onAttr("mjGallery", r.id, "request")}>Photos</button>`);
+  if (r.photos.length) acts.push(pgAct("Photos", onAttr("mjGallery", r.id, "request")));
   if (r.status === "pending" && mjCan("e")) {
-    acts.push(`<button type="button" class="btn sm" ${onAttr("mjApprove", r.id)}>Approve</button>`);
-    acts.push(`<button type="button" class="btn secondary xs" ${onAttr("mjDecline", r.id)}>Decline</button>`);
+    acts.push(pgAct("Approve", onAttr("mjApprove", r.id), "go"));
+    acts.push(pgAct("Decline", onAttr("mjDecline", r.id)));
   }
-  if (r.status === "approved" && r.job_card_id) acts.push(`<button type="button" class="ch-quick" ${onAttr("mjDetails", r.job_card_id)}>Job card</button>`);
-  if (r.status !== "approved" && mjCan("d")) acts.push(`<button type="button" class="ch-quick danger" ${onAttr("mjRemoveIssue", r.id)}>Delete</button>`);
+  if (r.status === "approved" && r.job_card_id) acts.push(pgAct("Job card", onAttr("mjDetails", r.job_card_id)));
+  if (r.status !== "approved" && mjCan("d")) acts.push(pgAct("Delete", onAttr("mjRemoveIssue", r.id), "del"));
   return acts.join(" ");
 }
 function mjRender() {
@@ -152,13 +151,13 @@ function mjRender() {
       note: offRoad == null ? "opened in the period" : `${offRoad.toFixed(1)} days off road on average`, onClick: () => mjChip("closed") },
     { key: "cost", label: "Cost", value: hrMoney(cost), note: `${pgNum(inPeriod.length)} card${inPeriod.length === 1 ? "" : "s"} opened in the period` },
   ]);
-  $("#mjJobChips").innerHTML = MJ_JOB_CHIPS.map(([chip, label]) => `<button type="button" class="mis-chip${_mj.chip === chip ? " on" : ""}" ${onAttr("mjChip", chip)}>${label}</button>`).join("");
-  $("#mjIssueChips").innerHTML = MJ_ISSUE_CHIPS.map(([chip, label]) => `<button type="button" class="mis-chip${_mj.ichip === chip ? " on" : ""}" ${onAttr("mjIssueChip", chip)}>${label}</button>`).join("");
+  pgChips("#mjJobChips", MJ_JOB_CHIPS.map(([key, label]) => ({ key, label })), _mj.chip, mjChip);
+  pgChips("#mjIssueChips", MJ_ISSUE_CHIPS.map(([key, label]) => ({ key, label })), _mj.ichip, mjIssueChip);
   pgRender({ name: "mjJobs", body: "#mjJobBody", table: "#mjJobRows", list: "#mjJobList", count: "#mjJobCount", foot: "#mjJobFoot", noun: "job cards",
-    columns: MJ_JOB_COLUMNS, rows: mjJobsShown, total: () => jobs.length, empty: "No job card matches.", key: j => j.id,
+    rows: mjJobsShown, total: () => jobs.length, empty: "No job card matches.", key: j => j.id,
     click: j => mjDetails(j.id), acts: mjJobActs });
   pgRender({ name: "mjIssues", body: "#mjIssueBody", table: "#mjIssueRows", list: "#mjIssueList", count: "#mjIssueCount", noun: "issues",
-    columns: MJ_ISSUE_COLUMNS, rows: mjIssuesShown, total: () => p.requests.length, empty: "No issue matches.", key: r => r.id, acts: mjIssueActs });
+    rows: mjIssuesShown, total: () => p.requests.length, empty: "No issue matches.", key: r => r.id, acts: mjIssueActs });
 }
 
 // ---- modals ----
@@ -361,7 +360,7 @@ function mjDetails(id) {
     <div class="modal-actions">
       <button type="button" class="btn secondary" data-cancel>Back</button>
       ${mjCan("e") && j.status !== "closed" ? `<button type="button" class="btn secondary" ${onAttr("mjJobFormFrom", j.id)} data-el>Edit</button>` : ""}
-      ${mjJobActs(j).replace(/class="ch-quick"/g, 'class="btn secondary"').replace(/<button[^>]*>View<\/button>\s*/, "")}
+      ${mjJobActs(j).replace(/^<button.*?<\/button>/, "").replaceAll(" xs", "")}
     </div></div>`, "mj-wide");
   form.querySelectorAll("img[data-pic]").forEach(img => mjPictureUrl(img.dataset.pic).then(url => { img.src = url; }).catch(() => { img.alt = "Could not load"; }));
 }

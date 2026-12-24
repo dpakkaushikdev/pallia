@@ -3,63 +3,11 @@
 // its values ticked. A table registers itself with filterTable({ name, state, columns, searched, render, head,
 // clear, search, ready }): state holds its filters and sort, searched() gives the rows before the column
 // filters, render() draws it again. A table whose rows are on the server (the MIS) gives loadValues(col), which
-// returns the column's values with their counts, and does its own filtering and sorting in render(). Uses $, $$ from index.html and _hr, hrEsc, hrMoney, hrRender from eee_hr.js.
+// returns the column's values with their counts, and does its own filtering and sorting in render(). Uses $, $$ from
+// index.html and hrEsc, hrMoney from eee_hr.js.
 
 const HR_BLANK = "(Blank)";
-const HR_NOTHING = "Nothing to check";
-const HR_MISSED = "Missed punch-out";
 const HR_FILTER_ICON = '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-
-// The dates in a missed punch-out note differ from driver to driver, so they are filtered as one kind.
-function hrNoteKind(note) {
-  return note.startsWith("No punch-out") ? HR_MISSED : note;
-}
-
-// values: what the column can be filtered by (a row can have several). order: what it is sorted by.
-const HR_COLUMNS = [
-  { key: "name", name: "Driver", values: row => [row.name] },
-  // The driver master's mobile, beside the name and the Truein ID (the user, 18 Dec 2026).
-  { key: "mobile", name: "Mobile", values: row => [row.mobile || HR_BLANK] },
-  { key: "group", name: "Group", values: row => [row.group] },
-  { key: "shift", name: "Hours", values: row => [`${row.shift_hours} hours`], order: row => row.shift_hours },
-  { key: "present", name: "Days present", head: "Days<br>present", number: true, values: row => [row.present_days] },
-  { key: "hours", name: "Hours worked", head: "Hours<br>worked", values: row => [row.worked_hours || "0"], order: row => hrHoursNumber(row.worked_hours) },
-  { key: "rate", name: "Pay per hour", head: "Pay per<br>hour", number: true, money: true, values: row => [row.hour_rate] },
-  { key: "pay", name: "Pay for hours", head: "Pay for<br>hours", number: true, money: true, values: row => [row.attendance_pay] },
-  { key: "ot", name: "OT", number: true, money: true, values: row => [row.ot_pay] },
-  { key: "incentive", name: "Attendance incentive", head: "Attendance<br>incentive", values: row => [row.incentive_status] },
-  { key: "quality", name: "Quality incentive", head: "Quality<br>incentive", values: row => [row.quality_status] },
-  { key: "senior", name: "Senior driver incentive", head: "Senior<br>incentive", values: row => [row.senior_status] },
-  // The three ETS and ADHOC drivers with the most revenue in the month. Sorted by the place, so the winners come first.
-  { key: "top", name: "Top revenue incentive", head: "Top revenue<br>incentive", values: row => [row.top_status || "Not in the ranking"],
-    order: row => (row.top_status ? -(row.trip_fare || 0) : Infinity) },
-  { key: "share", name: "Share of Trip Fare", head: "Share of<br>Trip Fare", number: true, money: true, values: row => [row.revenue_share] },
-  { key: "total", name: "Total", number: true, money: true, values: row => [row.total] },
-  { key: "debit", name: "Challan debit", head: "Challan<br>debit", number: true, money: true, values: row => [row.challan_debit] },
-  // The month's entries of Operations -> Driver Debit Credit. A sheet kept before these columns has neither.
-  { key: "dcdebit", name: "Debit", number: true, money: true, values: row => [row.debit || 0] },
-  // HR's salary advances and the debits of Maintenance -> Maintenance Debit have columns of their own.
-  { key: "dcadvance", name: "Salary advance", head: "Salary<br>advance", number: true, money: true, values: row => [row.salary_advance || 0] },
-  { key: "dcmaint", name: "Maintenance debit", head: "Maintenance<br>debit", number: true, money: true, values: row => [row.maintenance_debit || 0] },
-  { key: "dcuniform", name: "Uniform and kit debit", head: "Uniform<br>and kit", number: true, money: true, values: row => [row.uniform_debit || 0] },
-  { key: "dccredit", name: "Credit", number: true, money: true, values: row => [row.credit || 0] },
-  { key: "dcarrear", name: "Arrear", number: true, money: true, values: row => [row.arrear || 0] },
-  // The rent of a driver living in the driver room, for the days present. A sheet kept before this column has none.
-  { key: "room", name: "Room charge", head: "Room<br>charge", number: true, money: true, values: row => [row.room_charge || 0] },
-  // Cash the driver collected on a platform and has not handed in (Operations -> Cash Pending), by its debit month.
-  { key: "cashmmt", name: "MMT cash pending", head: "MMT cash<br>pending", number: true, money: true, values: row => [row.cash_mmt || 0] },
-  { key: "cashuber", name: "Uber cash pending", head: "Uber cash<br>pending", number: true, money: true, values: row => [row.cash_uber || 0] },
-  { key: "cashrapido", name: "Rapido cash pending", head: "Rapido cash<br>pending", number: true, money: true, values: row => [row.cash_rapido || 0] },
-  // HR's adjustment of the final salary (the user, 9 Dec 2026): plus or minus on the Net pay, with a remark.
-  { key: "adjust", name: "Adjustment", number: true, money: true, values: row => [row.adjustment || 0] },
-  { key: "net", name: "Net pay", head: "Net<br>pay", number: true, money: true, values: row => [row.net_pay] },
-  { key: "check", name: "To check", values: row => (row.notes.length ? [...new Set(row.notes.map(hrNoteKind))] : [HR_NOTHING]), order: row => row.notes.length },
-];
-
-function hrHoursNumber(text) {   // "371:30" -> 371.5, so the column sorts by time and not by spelling
-  const [hours, minutes] = String(text || "0").split(":").map(Number);
-  return (hours || 0) + (minutes || 0) / 60;
-}
 
 const FILTER_TABLES = {};
 
@@ -72,9 +20,8 @@ function filterTable(table) {
   hrViewLoad(table);
 }
 
-// The open popup: its table and column, the heading button it hangs under and where that button was, its
-// search text and the values on offer.
-const _hrf = { table: null, key: "", button: null, left: 0, top: 0, q: "", values: [] };
+// The open popup: its table and column, the heading button it hangs under, its search text and the values on offer.
+const _hrf = { table: null, key: "", button: null, q: "", values: [] };
 
 function hrColumn(key, table = _hrf.table) { return table.columns.find(col => col.key === key); }
 
@@ -114,7 +61,7 @@ function hrSorted(rows, table = FILTER_TABLES.hr) {
 // A column marked `plain` is drawn with no filter arrow: it holds a summary rather than a value worth
 // filtering by (the Users page's Rights). hrPassesColumns never looks at it, because it never has a filter.
 function hrHead(table = FILTER_TABLES.hr) {
-  $(table.head).innerHTML = table.columns.map(col => `<th${col.number ? ' class="num"' : ""}><span class="hr-th">${col.head || col.name}
+  $(table.head).innerHTML = (table.lead || "") + table.columns.map(col => `<th class="${[col.number ? "num" : "", col.headCls || ""].filter(Boolean).join(" ")}"><span class="hr-th">${col.head || col.name}
     ${col.plain ? "" : `<button type="button" class="hr-fbtn" data-col="${col.key}" ${onAttr("hrFilterOpen", table.name, col.key)} data-el aria-haspopup="dialog" aria-expanded="false" aria-label="Filter or sort ${col.name}">${HR_FILTER_ICON}</button>`}</span></th>`).join("")
     + (table.tail || "");
 }
@@ -182,11 +129,13 @@ async function hrFilterOpen(name, key, button) {
   box.hidden = false;
   button.setAttribute("aria-expanded", "true");
   hrFilterList();
-  const at = button.getBoundingClientRect();
-  Object.assign(_hrf, { left: at.left, top: at.top });
+  hrFilterPlace();
+  $("#hrFilterSearch").focus();
+}
+function hrFilterPlace() {   // under its heading, inside the window
+  const box = $("#hrFilter"), at = _hrf.button.getBoundingClientRect();
   box.style.left = Math.max(8, Math.min(at.left, window.innerWidth - box.offsetWidth - 8)) + "px";
   box.style.top = Math.max(8, Math.min(at.bottom + 6, window.innerHeight - box.offsetHeight - 8)) + "px";
-  $("#hrFilterSearch").focus();
 }
 
 function hrFilterClose(backToButton) {
@@ -289,20 +238,14 @@ function filterListen() {
   document.addEventListener("focusin", event => {
     if (_hrf.key && event.target !== _hrf.button && !event.target.closest("#hrFilter")) hrFilterClose();
   });
-  // The popup hangs under its heading, so it closes when a scroll moves the heading away from it. The
-  // headings stay put while the table's rows scroll, and then the popup stays too.
+  // The popup hangs under its heading and goes with it when the page scrolls: unticking a value shortens the list,
+  // which can scroll the page by itself, and until 24 Dec 2026 that closed the popup in the middle of a choice.
   document.addEventListener("scroll", () => {
     if (!_hrf.key) return;
     const at = _hrf.button.getBoundingClientRect();
-    if (Math.abs(at.left - _hrf.left) > 1 || Math.abs(at.top - _hrf.top) > 1) hrFilterClose();
+    if (at.bottom < 0 || at.top > window.innerHeight || at.right < 0 || at.left > window.innerWidth) hrFilterClose();
+    else hrFilterPlace();
   }, true);
-}
-
-function hrFilterStart() {   // once, from hrInit
-  filterTable({ name: "hr", state: _hr, columns: HR_COLUMNS, searched: hrSearched, render: hrRender, head: "#hrHead",
-    clear: "#hrClear", search: "#hrSearch", ready: () => !!_hr.sheet });
-  hrHead();
-  filterListen();
 }
 
 // ── The columns a user keeps (19 Dec 2026) ───────────────────────────────────

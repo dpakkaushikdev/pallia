@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiUserGroup, User
@@ -44,7 +45,10 @@ def seed(db: Session) -> None:
         return
     for name, note, rights in SEED:
         db.add(EeeTaxiUserGroup(name=name, note=note, rights=_kept(rights), updated_by="seed"))
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:   # two first requests at once: the other one made them
+        db.rollback()
 
 
 def _kept(rights: dict[str, str]) -> dict[str, str]:

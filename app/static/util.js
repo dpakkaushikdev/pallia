@@ -127,10 +127,10 @@ function fmtNum(value, { places = 0, exact = false, blank = "–" } = {}) {
   return n.toLocaleString("en-IN", { maximumFractionDigits: places, minimumFractionDigits: exact ? places : 0 });
 }
 
-// "₹1,234.5" -- fmtNum with the rupee sign in front (symbol "" for a bare figure, "Rs " for the older pages).
+// "₹1,234.5" -- fmtNum with the rupee sign in front (symbol "" for a bare figure). A minus stands before the sign: -₹110.
 function fmtMoney(value, { places = 0, exact = false, blank = "–", symbol = "₹" } = {}) {
   const text = fmtNum(value, { places, exact, blank });
-  return text === blank ? blank : symbol + text;
+  return text === blank ? blank : text.startsWith("-") ? "-" + symbol + text.slice(1) : symbol + text;
 }
 
 // ---- India's day ----
@@ -191,6 +191,18 @@ function dayWeek(iso, long = false) {
 function dmyText(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
   return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || "");
+}
+
+// The other way: "5/11/26", "05-11-2026" and "05112026" -> "2026-11-05"; "" stays "" (no date); anything else is null.
+function dmyIso(text) {
+  const raw = String(text || "").trim();
+  if (!raw) return "";
+  const parts = raw.match(/^(\d{1,2})[/.\- ](\d{1,2})[/.\- ](\d{2}|\d{4})$/) || raw.match(/^(\d{2})(\d{2})(\d{4})$/);
+  if (!parts) return null;
+  const day = Number(parts[1]), month = Number(parts[2]), year = Number(parts[3].length === 2 ? "20" + parts[3] : parts[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const real = date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  return real ? date.toISOString().slice(0, 10) : null;
 }
 
 // "2026-12" (or a day in it) -> "December 2026"; short -> "Dec 2026". "" when there is no month.

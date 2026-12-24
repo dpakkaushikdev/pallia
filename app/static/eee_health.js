@@ -45,25 +45,23 @@ function hlRender() {
     { key: "slow", label: "Slow requests, 1 h", value: pgNum(slow), note: `over ${hlMs(d.limits.slow_ms)}`, tone: slow ? "warn" : "" },
     { key: "warnings", label: "Warnings sent", value: pgNum(d.warnings.length), note: d.warnings.length ? `last ${hlWhen(d.warnings[0].at)}` : "none recorded" },
   ]);
-  const table = (heads, rows, empty) => `<div class="ed-table-wrap"><table class="data-table"><thead><tr>${heads.map(h => `<th>${h}</th>`).join("")}</tr></thead>
-    <tbody>${rows.join("") || `<tr><td colspan="${heads.length}" class="hr-empty">${empty}</td></tr>`}</tbody></table></div>`;
-  const card = (title, body) => `<div class="card hl-card"><div class="card-title">${title}</div>${body}</div>`;
+  // A card a table: [column name, cell, number?] a column.
+  const card = (title, rows, empty, columns, rowClass) => `<div class="card hl-card"><div class="card-title">${title}</div><div class="ed-table-wrap">`
+    + pgMini({ rows, empty, rowClass, columns: columns.map(([name, cell, number]) => ({ name, cell, number: !!number })) }) + "</div></div>";
+  const cut = text => `<span class="cut" title="${pgEsc(text || "")}">${pgEsc(text || "")}</span>`, request = one => `${pgEsc(one.method)} ${pgEsc(one.path)}`;
   $("#hlBody").innerHTML =
-    card("Requests by minute, last hour", table(["Minute (UTC)", "Requests", "Errors", "Slowest"],
-      d.by_minute.map(l => `<tr><td>${pgEsc(l.minute)}</td><td class="num">${pgNum(l.requests)}</td><td class="num">${l.errors ? `<b class="ch-no">${l.errors}</b>` : "0"}</td><td class="num">${hlMs(l.slowest_ms)}</td></tr>`), "Nothing in the last hour."))
-    + card("Requests by account, last 5 minutes", table(["Account", "Requests", "Errors", "Mostly"],
-      d.by_account.map(a => `<tr${a.requests >= d.limits.flood_per_5_min ? ' class="hr-flag"' : ""}><td><b>${pgEsc(a.email)}</b>${a.name ? `<span class="hr-sub">${pgEsc(a.name)}${a.driver ? " · driver" : ""}</span>` : ""}</td>
-        <td class="num">${pgNum(a.requests)}</td><td class="num">${a.errors || "0"}</td><td>${pgEsc(a.top_path)} <span class="meta">×${a.top_path_count}</span></td></tr>`), "Nobody in the last 5 minutes."))
-    + card(`Slow requests, last hour (over ${hlMs(d.limits.slow_ms)})`, table(["When", "Request", "Status", "Took"],
-      d.slow.map(s => `<tr><td>${hlWhen(s.at)}</td><td>${pgEsc(s.method)} ${pgEsc(s.path)}</td><td>${s.status}</td><td class="num">${hlMs(s.duration_ms)}</td></tr>`), "None."))
-    + card("Failed requests, last 24 hours", table(["When", "Request", "Status", "Reference", "Where it broke"],
-      d.failed.map(f => `<tr><td>${hlWhen(f.at)}</td><td>${pgEsc(f.method)} ${pgEsc(f.path)}</td><td>${f.status}</td><td><code>${pgEsc(f.request_id || "–")}</code></td><td>${pgEsc(f.error || "–")}</td></tr>`), "None."))
-    + card("Database sessions idle in a transaction", stuck.available
-      ? table(["PID", "Idle for", "Transaction age", "Last query"], stuck.sessions.map(s => `<tr><td>${s.pid}</td><td class="num">${s.idle_s} s</td><td class="num">${s.xact_s} s</td><td class="cut" title="${pgEsc(s.query)}">${pgEsc(s.query)}</td></tr>`), `None over ${d.limits.stuck_seconds} s. ${stuck.pooled_now} pooled sessions in all.`)
-      : `<p class="meta">Not available: ${pgEsc(stuck.reason)}</p>`)
-    + card("Scheduled jobs", table(["Job", "Started", "Finished", "Note"],
-      d.jobs.map(j => `<tr><td><b>${pgEsc(j.name)}</b></td><td>${hlWhen(j.started_at)}</td><td>${hlWhen(j.finished_at)}</td><td class="cut" title="${pgEsc(j.note || "")}">${pgEsc(j.note || "")}</td></tr>`), "No job has run yet."))
-    + card("Warnings the health job sent", table(["When", "Warning", "Detail"],
-      d.warnings.map(w => `<tr><td>${hlWhen(w.at)}</td><td><b>${pgEsc(w.title)}</b></td><td>${pgEsc(w.text)}</td></tr>`), "None so far."))
+    card("Requests by minute, last hour", d.by_minute, "Nothing in the last hour.", [["Minute (UTC)", l => pgEsc(l.minute)], ["Requests", l => pgNum(l.requests), 1],
+      ["Errors", l => (l.errors ? `<b class="ch-no">${l.errors}</b>` : "0"), 1], ["Slowest", l => hlMs(l.slowest_ms), 1]])
+    + card("Requests by account, last 5 minutes", d.by_account, "Nobody in the last 5 minutes.", [
+      ["Account", a => `<b>${pgEsc(a.email)}</b>${a.name ? `<span class="hr-sub">${pgEsc(a.name)}${a.driver ? " · driver" : ""}</span>` : ""}`],
+      ["Requests", a => pgNum(a.requests), 1], ["Errors", a => String(a.errors || 0), 1], ["Mostly", a => `${pgEsc(a.top_path)} <span class="meta">×${a.top_path_count}</span>`],
+    ], a => (a.requests >= d.limits.flood_per_5_min ? "hr-flag" : ""))
+    + card(`Slow requests, last hour (over ${hlMs(d.limits.slow_ms)})`, d.slow, "None.", [["When", s => hlWhen(s.at)], ["Request", request], ["Status", s => String(s.status)], ["Took", s => hlMs(s.duration_ms), 1]])
+    + card("Failed requests, last 24 hours", d.failed, "None.", [["When", f => hlWhen(f.at)], ["Request", request], ["Status", f => String(f.status)],
+      ["Reference", f => `<code>${pgEsc(f.request_id || "–")}</code>`], ["Where it broke", f => pgEsc(f.error || "–")]])
+    + card("Database sessions idle in a transaction", stuck.available ? stuck.sessions : [], stuck.available ? `None over ${d.limits.stuck_seconds} s. ${stuck.pooled_now} pooled sessions in all.` : `Not available: ${stuck.reason}`, [
+      ["PID", s => String(s.pid)], ["Idle for", s => `${s.idle_s} s`, 1], ["Transaction age", s => `${s.xact_s} s`, 1], ["Last query", s => cut(s.query)]])
+    + card("Scheduled jobs", d.jobs, "No job has run yet.", [["Job", j => `<b>${pgEsc(j.name)}</b>`], ["Started", j => hlWhen(j.started_at)], ["Finished", j => hlWhen(j.finished_at)], ["Note", j => cut(j.note)]])
+    + card("Warnings the health job sent", d.warnings, "None so far.", [["When", w => hlWhen(w.at)], ["Warning", w => `<b>${pgEsc(w.title)}</b>`], ["Detail", w => pgEsc(w.text)]])
     + `<p class="meta">This instance's pool: ${pgEsc(d.pool.description || "")}. The request log is kept ${d.limits.keep_log_days} days.</p>`;
 }

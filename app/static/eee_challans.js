@@ -6,39 +6,45 @@
 // Uses $, $$, api, authHeaders from index.html and hrEsc, hrMoney from the salary script.
 
 const CH_API = "/api/eee-taxi/challans";
-const CH_PAGE_SIZE = 50;
+const CH_PAGE_SIZE = 50;   // rows a page
 const CH_MONTHS = MONTHS_SHORT;   // util.js
 // editing: the row in the form (null for a new challan). paying: the row being marked paid.
 // file: the Excel list checked and waiting to be added. existing: its challans already in the register.
-// choices: register key -> "remove" | "replace" for those. page: the page of the list shown.
+// choices: register key -> "remove" | "replace" for those.
 // filters, sort: the Excel-like column filters and sort (none: the last changed first).
 // from, to: the offence dates last asked for with Get data (the boxes can hold dates not asked for yet).
 const _ch = { rows: [], lookups: null, started: false, editing: null, paying: null, file: null, existing: [],
-  choices: {}, report: null, page: 1, filters: {}, sort: null, from: "", to: "" };
+  choices: {}, report: null, filters: {}, sort: null, from: "", to: "" };
 
 const CH_NOT_NAMED = "Not named";
 // values: what a column is filtered by; dates are kept as 2026-12-04 so they sort, and shown by text.
 const CH_COLUMNS = [
-  { key: "updated", name: "Updated", dates: true, values: row => [row.updated_at.slice(0, 10)], text: chDayText, order: row => row.updated_at },
-  { key: "offence_at", name: "Offence date", dates: true, values: row => [row.offence_at.slice(0, 10)], text: chDayText, order: row => row.offence_at },
-  { key: "challan_no", name: "Challan no", values: row => [row.challan_no] },
-  { key: "vehicle", name: "Vehicle", values: row => [row.vehicle_no] },
-  { key: "driver", name: "Driver", values: row => [row.driver_name || row.driver_id || CH_NOT_NAMED] },
-  { key: "offence", name: "Offence", values: row => [row.offence] },
-  { key: "amount", name: "Penalty", number: true, money: true, values: row => [row.amount] },
+  { key: "updated", name: "Updated", dates: true, text: chDayText, cls: "ch-when", values: row => [row.updated_at.slice(0, 10)], order: row => row.updated_at,
+    cell: row => `${hrEsc(chUpdatedText(row.updated_at))}<span class="hr-sub">${hrEsc(row.updated_by)}</span>` },
+  { key: "offence_at", name: "Offence date", dates: true, text: chDayText, cls: "ch-when", values: row => [row.offence_at.slice(0, 10)], order: row => row.offence_at,
+    cell: row => hrEsc(chWhenText(row.offence_at)) || '<span class="ch-no">No date</span>' },
+  { key: "challan_no", name: "Challan no", cls: "ch-no-cell", values: row => [row.challan_no] },
+  { key: "vehicle", name: "Vehicle", values: row => [row.vehicle_no], cell: row => `<b>${hrEsc(row.vehicle_no)}</b>` },
+  { key: "driver", name: "Driver", values: row => [row.driver_name || row.driver_id || CH_NOT_NAMED],
+    cell: row => (row.driver_name || row.driver_id
+      ? `<b>${hrEsc(row.driver_name || row.driver_id)}</b><span class="hr-sub">${hrEsc(row.driver_id || "not in the driver master")}</span>` : '<span class="ch-no">Not named</span>') },
+  { key: "offence", name: "Offence", cls: "ch-offence", values: row => [row.offence], cell: row => `${hrEsc(row.offence)}<span class="hr-sub">${hrEsc(row.location)}</span>` },
+  { key: "amount", name: "Penalty", number: true, money: true, foot: "sum", values: row => [row.amount], cell: row => `<b>${hrMoney(row.amount)}</b>` },
   { key: "status", name: "Status", values: row => [row.status] },
-  { key: "payment", name: "Payment", values: row => [row.paid ? (row.proof ? "Paid" : "Paid, no proof") : "Not paid"] },
-  { key: "debit_month", name: "Debit month", head: "Debit<br>month", dates: true, values: row => [row.debit_month], text: chMonthText },
-  { key: "debit", name: "Driver debit", head: "Driver<br>debit", values: row => [row.driver_debit ? "Debited" : "No"] },
-  { key: "fix", name: "To fix", values: row => (row.issues.length ? row.issues : ["Nothing to fix"]) },
+  { key: "payment", name: "Payment", values: row => [row.paid ? (row.proof ? "Paid" : "Paid, no proof") : "Not paid"], cell: row => chPayCell(row) },
+  { key: "debit_month", name: "Debit month", head: "Debit<br>month", dates: true, cls: "ch-when", values: row => [row.debit_month], text: chMonthText,
+    cell: row => (row.debit_month ? `<b>${chMonthText(row.debit_month)}</b>` : '<span class="ch-no">Not set</span>') },
+  { key: "debit", name: "Driver debit", head: "Driver<br>debit", values: row => [row.driver_debit ? "Debited" : "No"],
+    cell: row => chTick(row.driver_debit, "Debited", "No") + (row.driver_debit && !row.debit_locked ? '<span class="hr-sub">Before salary submission</span>' : "") },
+  { key: "fix", name: "To fix", values: row => (row.issues.length ? row.issues : ["Nothing to fix"]),
+    cell: row => `${row.issues.map(issue => `<span class="hr-note">${hrEsc(issue)}</span>`).join("")}<span class="hr-sub">${hrEsc(row.remarks)}</span>` },
 ];
 
 function chInit() {
   if (_ch.started) return;
   _ch.started = true;
-  filterTable({ name: "ch", state: _ch, columns: CH_COLUMNS, searched: chSearched, render: chFilterRender, head: "#chHead",
-    clear: "#chClear", search: "#chSearch", ready: () => !!_ch.lookups, tail: '<th><span class="ch-hide">Edit</span></th>' });
-  hrHead(FILTER_TABLES.ch);
+  filterTable({ name: "ch", state: _ch, columns: CH_COLUMNS, searched: chSearched, render: chRender, head: "#chHead",
+    clear: "#chClear", search: "#chSearch", ready: () => !!_ch.lookups });
   filterListen();
   chListen();
   // The page opens on the month so far; From, To and Get data ask for any other dates (the user, 23 Dec 2026: the
@@ -53,7 +59,6 @@ function chInit() {
 function chGetData() {
   const from = $("#chFrom").value, to = $("#chTo").value;
   if (from && to && to < from) { chSay("The To date is before the From date."); return; }
-  _ch.page = 1;
   return chLoad();
 }
 function chDatesPending() { return $("#chFrom").value !== _ch.from || $("#chTo").value !== _ch.to; }
@@ -113,24 +118,14 @@ function chWhenText(iso, withClock = true) {   // "2026-11-05T14:30" -> "5 Nov 2
   return withClock && clock && clock !== "00:00" ? `${text}, ${clock}` : text;
 }
 
-// The update date is kept in UTC; shown in the browser's own time.
-function chUpdatedText(iso) {
-  if (!iso) return "";
-  const when = new Date(iso + "Z");
-  return when.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
+// The update date is kept in UTC and read in India's time.
+function chUpdatedText(iso) { return iso ? whenText(iso + "Z", { year: true }) : ""; }
 
 // The rows the search box lets through, before the column filters. The dates were the server's: the list holds
 // the offence dates asked for and nothing else.
 function chSearched() {
   const q = $("#chSearch").value.trim().toLowerCase();
   return _ch.rows.filter(row => !q || [row.challan_no, row.vehicle_no, row.driver_name, row.driver_id, row.offence, row.location].some(text => text.toLowerCase().includes(q)));
-}
-
-// Every filter on: the cards add these up. With no column sorted, the last changed come first.
-function chShown() {
-  const rows = chSearched().filter(row => hrPassesColumns(row, "", FILTER_TABLES.ch));
-  return _ch.sort ? hrSorted(rows, FILTER_TABLES.ch) : [...rows].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 }
 
 function chTick(on, yes, no) { return on ? `<span class="ch-yes">${yes}</span>` : `<span class="ch-no">${no}</span>`; }
@@ -146,26 +141,6 @@ function chPayCell(row) {
   const when = row.paid_at ? `<span class="hr-sub">${hrEsc(chUpdatedText(row.paid_at))}</span>` : "";
   return `<span class="ch-yes">Paid</span>${when}<span class="hr-sub">${hrEsc(row.payment_note)}</span>${proof}
     <button type="button" class="ch-quick ch-undo" onclick="chUnpay(this)" data-id="${hrEsc(row.id)}">Mark not paid</button>`;
-}
-
-function chRow(row) {
-  const driver = row.driver_name || row.driver_id
-    ? `<b>${hrEsc(row.driver_name || row.driver_id)}</b><span class="hr-sub">${hrEsc(row.driver_id || "not in the driver master")}</span>` : '<span class="ch-no">Not named</span>';
-  return `<tr class="${row.issues.length ? "hr-flag" : ""}">
-    <td class="ch-when">${hrEsc(chUpdatedText(row.updated_at))}<span class="hr-sub">${hrEsc(row.updated_by)}</span></td>
-    <td class="ch-when">${hrEsc(chWhenText(row.offence_at)) || '<span class="ch-no">No date</span>'}</td>
-    <td>${hrEsc(row.challan_no)}</td>
-    <td><b>${hrEsc(row.vehicle_no)}</b></td>
-    <td>${driver}</td>
-    <td>${hrEsc(row.offence)}<span class="hr-sub">${hrEsc(row.location)}</span></td>
-    <td class="num"><b>${hrMoney(row.amount)}</b></td>
-    <td>${hrEsc(row.status)}</td>
-    <td>${chPayCell(row)}</td>
-    <td class="ch-when">${row.debit_month ? `<b>${chMonthText(row.debit_month)}</b>` : '<span class="ch-no">Not set</span>'}</td>
-    <td>${chTick(row.driver_debit, "Debited", "No")}${row.driver_debit && !row.debit_locked ? '<span class="hr-sub">Before salary submission</span>' : ""}</td>
-    <td>${row.issues.map(issue => `<span class="hr-note">${hrEsc(issue)}</span>`).join("")}<span class="hr-sub">${hrEsc(row.remarks)}</span></td>
-    <td><button type="button" class="btn secondary xs" onclick="chOpen(this.dataset.id)" data-id="${hrEsc(row.id)}" aria-label="Edit challan ${hrEsc(row.challan_no)}">Edit</button></td>
-  </tr>`;
 }
 
 const CH_FIELDS = ["challan_no", "vehicle_no", "offence_at", "location", "offence", "amount", "status", "payment_note",
@@ -194,48 +169,23 @@ function chCards(rows) {
   ].map(([tone, label, value, line, note]) => ({ key: label, tone, label, value, line, note }));
 }
 
-function chFilter() { _ch.page = 1; chRender(); }
-function chFilterRender() { _ch.page = 1; chRender(); }
-
 function chRender() {
-  const rows = chShown();
+  const rows = pgRender({
+    name: "ch", body: "#chBody", table: "#chRows", list: "#chList", count: "#chCount", foot: "#chFoot", noun: "challans", size: CH_PAGE_SIZE,
+    key: row => row.id, total: () => _ch.rows.length,
+    rows: () => chSearched().sort((a, b) => b.updated_at.localeCompare(a.updated_at)),   // with no column sorted, the last changed first
+    empty: _ch.rows.length ? "No challan matches. Press Clear filters to see them all." : "No challans of these dates. Ask for others, add one, or upload the Excel list.",
+    rowClass: row => (row.issues.length ? "hr-flag" : ""),
+    acts: row => pgAct("Edit", onAttr("chOpen", row.id), "", `challan ${row.challan_no}`),
+    // A phone reads the register as cards: the challan and its cab, the penalty, and where it stands.
+    main: row => hrEsc(row.challan_no || "(no number)"),
+    meta: row => [row.vehicle_no, row.offence, row.driver_name].filter(Boolean).map(hrEsc).join(" · "),
+    side: row => hrMoney(row.amount), note: row => (row.paid ? "Paid" : "Not paid"),
+  });
   pgCards("#chCards", chCards(rows));
-  const pages = Math.max(1, Math.ceil(rows.length / CH_PAGE_SIZE));
-  _ch.page = Math.min(Math.max(1, _ch.page), pages);
-  const first = (_ch.page - 1) * CH_PAGE_SIZE, shown = rows.slice(first, first + CH_PAGE_SIZE);
-  $("#chCount").textContent = rows.length
-    ? `${first + 1}–${first + shown.length} of ${rows.length} challans${rows.length === _ch.rows.length ? "" : ` (${_ch.rows.length} in the register)`}`
-    : "";
-  $("#chRows").innerHTML = shown.map(chRow).join("") || `<tr><td colspan="13" class="hr-empty">${_ch.rows.length
-    ? "No challan matches. Press Clear filters to see them all." : "No challans yet. Add one, or upload the Excel list."}</td></tr>`;
-  // A phone reads the register as cards: the challan and its cab, the penalty, and where it stands.
-  $("#chList").innerHTML = shown.map(row => pgRow({
-    key: row.id,
-    main: hrEsc(row.challan_no || "(no number)"),
-    meta: `${hrEsc(row.vehicle_no || "")}${row.offence ? " · " + hrEsc(row.offence) : ""}${row.driver_name ? " · " + hrEsc(row.driver_name) : ""}`,
-    side: hrMoney(row.amount),
-    sideNote: row.paid ? "Paid" : "Not paid",
-    acts: `<button type="button" class="btn secondary xs" ${onAttr("chOpen", row.id)}>Edit</button>`,
-  })).join("") || `<div class="hr-empty">${_ch.rows.length ? "No challan matches." : "No challans yet."}</div>`;
   const unpaid = rows.filter(row => !row.paid);
   $("#chSub").textContent = `${rows.length.toLocaleString("en-IN")} challan${rows.length === 1 ? "" : "s"} · `
     + `${hrMoney(unpaid.reduce((total, row) => total + row.amount, 0))} not paid`;
-  chPager(pages);
-  hrFilterMarks(FILTER_TABLES.ch);
-}
-
-function chPager(pages) {
-  const page = _ch.page;
-  const go = (to, text, label, off) => `<button type="button" class="btn secondary sm" ${onAttr("chGoPage", to)} aria-label="${label}"${off ? " disabled" : ""}>${text}</button>`;
-  const html = go(1, "« First", "First page", page <= 1) + go(page - 1, "‹ Previous", "Previous page", page <= 1) +
-    `<span>Page <b>${page}</b> of <b>${pages}</b></span>` + go(page + 1, "Next ›", "Next page", page >= pages) + go(pages, "Last »", "Last page", page >= pages);
-  $$(".ch-pager").forEach(pager => { pager.innerHTML = html; });
-}
-
-function chGoPage(page) {
-  _ch.page = page;
-  chRender();
-  $("#chPane .ed-table-wrap").scrollTop = 0;
 }
 
 // ---- adding and changing a challan ----

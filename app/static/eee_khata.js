@@ -2,15 +2,39 @@
 // An opening balance set by an admin, then every rupee in and out with a running balance. A security deposit
 // saved on the Driver master comes in by itself and its refund goes out; those lines are locked here.
 // Uses $, $$, api, authHeaders, isAdmin, eeeCan, hrEsc, hrMoney, dcToday, dcDayText, dcShrink, DC_MAX_BYTES,
-// driverPick, driverPicked, driverPickSync (eee_driver_pick.js), filterTable is not used: the list is small.
+// driverPick, driverPicked, driverPickSync (eee_driver_pick.js).
 const KH_API = "/api/eee-taxi/khata";
-const _kh = { body: null, started: false, editing: null, kind: "in", file: null };
+const _kh = { body: null, started: false, editing: null, kind: "in", file: null, filters: {}, sort: null };
+
+const KH_COLUMNS = [
+  { key: "date", name: "Date", dates: true, text: dayText, cls: "ch-when", card: "meta", values: row => [row.entry_date] },
+  { key: "kind", name: "In / out", values: row => [row.kind === "in" ? "In" : "Out"],
+    cell: row => `<span class="hr-pill ${row.kind === "in" ? "earned" : "missed"}">${row.kind === "in" ? "In" : "Out"}</span>` },
+  { key: "category", name: "What for", card: "main", values: row => [row.category], cardCell: row => hrEsc(row.category),
+    cell: row => `<b>${hrEsc(row.category)}</b>${row.locked ? '<span class="hr-sub">Posted by the app</span>' : ""}` },
+  { key: "in", name: "Cash in", number: true, money: true, foot: "sum", cls: "dc-credit", values: row => [row.kind === "in" ? row.amount : null] },
+  { key: "out", name: "Cash out", number: true, money: true, foot: "sum", cls: "dc-debit", values: row => [row.kind === "out" ? row.amount : null] },
+  { key: "balance", name: "Balance", number: true, money: true, values: row => [row.balance], cell: row => `<b>${hrMoney(row.balance)}</b>` },
+  { key: "branch", name: "Branch", card: "meta", values: row => [row.branch] },
+  { key: "driver", name: "Driver", card: "meta", values: row => [row.driver_name], cardCell: row => hrEsc(row.driver_name || ""),
+    cell: row => (row.driver_name ? `<b>${hrEsc(row.driver_name)}</b><span class="hr-sub">${hrEsc(row.driver_id)}</span>` : "") },
+  { key: "cab", name: "Cab", values: row => [row.vehicle_no] },
+  { key: "remarks", name: "Remarks", cls: "dc-remarks", values: row => [row.remarks] },
+  { key: "bill", name: "Bill", values: row => [row.has_proof ? "Attached" : "None"], cell: khBill },
+  { key: "by", name: "By", values: row => [row.entered_by], cell: row => `<span class="hr-sub">${hrEsc(row.entered_by || "")}</span>` },
+];
+function khBill(row) {
+  return row.has_proof ? `<button type="button" class="ch-quick" ${onAttr("khProof", row.id)} data-el>Open</button>` : '<span class="ch-no">–</span>';
+}
 
 function khSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 
 function khInit() {
   if (!_kh.started) {
     _kh.started = true;
+    filterTable({ name: "kh", state: _kh, columns: KH_COLUMNS, searched: khShown, render: khRender, head: "#khHead",
+      clear: "#khClear", search: "#khSearch", ready: () => !!_kh.body });
+    filterListen();
     document.addEventListener("keydown", event => {
       if (event.key === "Escape" && (!$("#khModal").classList.contains("hidden") || !$("#khOpeningModal").classList.contains("hidden"))) khClose();
     });
@@ -54,29 +78,25 @@ function khFillLists() {
 
 function khMonthText(month) { return monthText(month); }
 
+// The lines before the column filters.
+function khShown() {
+  const kind = $("#khKind").value, q = $("#khSearch").value.trim().toLowerCase();
+  return _kh.body.rows.filter(row => (!kind || row.kind === kind)
+    && (!q || [row.category, row.driver_name, row.driver_id, row.vehicle_no, row.remarks, row.branch, row.entered_by].some(text => (text || "").toLowerCase().includes(q))));
+}
+
 function khRender() {
   const body = _kh.body;
   if (!body) return;
-  const kind = $("#khKind").value, q = $("#khSearch").value.trim().toLowerCase();
-  const rows = body.rows.filter(row => (!kind || row.kind === kind)
-    && (!q || [row.category, row.driver_name, row.driver_id, row.vehicle_no, row.remarks, row.branch, row.entered_by].some(text => (text || "").toLowerCase().includes(q))));
-  const canEdit = eeeCan("accounts.khata", "e");
-  $("#khRows").innerHTML = rows.map(row => `<tr${row.locked ? '' : ""}>
-      <td class="ch-when">${hrEsc(dcDayText(row.entry_date))}</td>
-      <td><span class="hr-pill ${row.kind === "in" ? "earned" : "missed"}">${row.kind === "in" ? "In" : "Out"}</span></td>
-      <td><b>${hrEsc(row.category)}</b>${row.locked ? '<span class="hr-sub">Posted by the app</span>' : ""}</td>
-      <td class="num dc-credit">${row.kind === "in" ? hrMoney(row.amount) : ""}</td>
-      <td class="num dc-debit">${row.kind === "out" ? hrMoney(row.amount) : ""}</td>
-      <td class="num"><b>${hrMoney(row.balance)}</b></td>
-      <td>${hrEsc(row.branch || "")}</td>
-      <td>${row.driver_name ? `<b>${hrEsc(row.driver_name)}</b><span class="hr-sub">${hrEsc(row.driver_id)}</span>` : ""}</td>
-      <td>${hrEsc(row.vehicle_no || "")}</td>
-      <td class="dc-remarks">${hrEsc(row.remarks || "")}</td>
-      <td>${row.has_proof ? `<button type="button" class="ch-quick" ${onAttr("khProof", row.id)} data-el>Open</button>` : '<span class="ch-no">–</span>'}</td>
-      <td><span class="hr-sub">${hrEsc(row.entered_by || "")}</span></td>
-      <td>${canEdit && !row.locked ? `<button type="button" class="btn secondary xs" ${onAttr("khOpen", row.kind, row.id)}>Edit</button>` : ""}</td>
-    </tr>`).join("") || `<tr><td colspan="13" class="hr-empty">${body.opening ? "No line matches." : "Set the opening balance to start the khata."}</td></tr>`;
-  $("#khCount").textContent = `${rows.length.toLocaleString("en-IN")} line${rows.length === 1 ? "" : "s"}`;
+  const edit = row => (row.locked ? "" : pgAct("Edit", onAttr("khOpen", row.kind, row.id)));
+  pgRender({ name: "kh", body: "#khBody", table: "#khRows", list: "#khList", count: "#khCount", foot: "#khFoot", noun: "lines",
+    rows: khShown, total: () => body.rows.length, key: row => row.id, size: 100, scope: `${$("#khMonth").value}|${$("#khBranch").value}|${$("#khKind").value}`,
+    empty: body.opening ? "No line matches." : "Set the opening balance to start the khata.",
+    acts: eeeCan("accounts.khata", "e") ? edit : null,
+    // A phone reads the book as cards: the day and what for, the amount, and the running balance under it.
+    side: row => `<span class="${row.kind === "in" ? "dc-credit" : "dc-debit"}">${row.kind === "in" ? "+" : "−"}${hrMoney(row.amount)}</span>`,
+    note: row => `Balance ${hrMoney(row.balance)}`,
+    cardActs: row => (row.has_proof ? khBill(row) : "") + (eeeCan("accounts.khata", "e") ? edit(row) : "") });
   const t = body.totals, top = t.by_category.slice(0, 3).map(([name, amount]) => `${name} ${hrMoney(amount)}`).join(" · ");
   pgCards("#khCards", [
     { key: "balance", tone: "lead", label: "Cash in hand now", value: hrMoney(body.balance),
@@ -88,15 +108,6 @@ function khRender() {
   $("#khSub").textContent = body.opening
     ? `${hrMoney(body.balance)} in hand · ${t.entries} line${t.entries === 1 ? "" : "s"} in ${khMonthText(body.month)}`
     : "No opening balance yet: set it from the ... menu to start the khata";
-  // A phone reads the book as cards: the day and what for, the amount, and the running balance under it.
-  $("#khList").innerHTML = rows.map(row => pgRow({
-    key: row.id,
-    main: `${hrEsc(row.category)}`,
-    meta: `${hrEsc(dcDayText(row.entry_date))}${row.branch ? " · " + hrEsc(row.branch) : ""}${row.driver_name ? " · " + hrEsc(row.driver_name) : ""}`,
-    side: `<span class="${row.kind === "in" ? "dc-credit" : "dc-debit"}">${row.kind === "in" ? "+" : "−"}${hrMoney(row.amount)}</span>`,
-    sideNote: `Balance ${hrMoney(row.balance)}`,
-    acts: canEdit && !row.locked ? `<button type="button" class="btn secondary xs" ${onAttr("khOpen", row.kind, row.id)}>Edit</button>` : "",
-  })).join("") || `<div class="hr-empty">${body.opening ? "No line matches." : "Set the opening balance to start the khata."}</div>`;
 }
 
 // ---- a line ----

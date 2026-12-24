@@ -53,34 +53,48 @@ const MIS_PAGE_SIZES = [50, 100, 200];
 // Nothing is read from the server while the dates, clients, column filters or search are still being chosen (the user,
 // 17 and 23 Dec 2026): a change lights Get data, and one press sends everything chosen together. What the table
 // shows is `_mis.asked`, a snapshot taken at that press; the boxes and the ticks are what is chosen.
-const MIS_CALENDAR_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
 
 // trips is one page of the chosen tab; sum is the counts and totals of the dates on screen.
 let _mis = { trips: [], total: 0, sum: {}, groups: [], lookups: null, selected: new Set(), started: false, from: "", to: "",
   view: "all", layout: "desk", summary: false, groupBy: "company_name", page: 1, pageSize: MIS_PAGE_SIZES[0],
   filters: {}, sort: null, asked: { filters: {}, sort: null, search: "" } };
 
-// Excel-like filter and sort on every column (the user, 10 Dec 2026), done by the server since the list comes a
-// page at a time. Desk columns, in the order of the desk table; the sheet's are its own columns.
-// key is the column the server filters by; the location columns filter by their zone.
-// One status on the row, in the pinned column on the far right beside Close duty (the user, 18 Dec 2026): the desk
-// has 18 columns and scrolls sideways, so a Status column among them was never on screen. MIS_STATUS_COL is that
-// column; it is not in MIS_DESK_COLS, which are the ones that scroll.
-const MIS_STATUS_COL = { key: "status", name: "Status" };
-const MIS_DESK_COLS = [
-  { key: "date", name: "Date", dates: true, text: misDay }, { key: "pickup_time", name: "Time" },
-  { key: "driver_name", name: "Driver name / ID", head: "Driver name / ID" },
-  { key: "department", name: "Department" }, { key: "cab_no", name: "Cab No" }, { key: "route_no", name: "DS no/Route No" },
-  { key: "company_name", name: "Company" }, { key: "guest_name", name: "Client name" },
-  { key: "pickup_zone", name: "Pickup zone", head: "Pickup location" }, { key: "drop_zone", name: "Drop zone", head: "Drop location" },
-  { key: "drop_time", name: "Drop" },
-  { key: "total_kms", name: "Kms", number: true }, { key: "fare", name: "Fare", number: true, money: true }, { key: "check", name: "Check" },
-  // What the invoice expects against what is filed, "4/5"; a summary, so no filter arrow (plain).
-  { key: "docs", name: "Documents", plain: true },
+// The columns of the two layouts (pgRender in pg.js draws them; Q-11, 24 Dec 2026). The filter and the sort on each are
+// done by the server, since the list comes a page at a time: key is the column it filters by, and the location columns
+// filter by their zone. One status on the row, on the far right beside Close duty (the user, 18 Dec 2026): the desk scrolls
+// sideways, so that column alone is pinned (mis-act) and never leaves the screen.
+const MIS_LEAD = [
+  { key: "sr", name: "Sr", number: true, cls: "mis-sr", cell: t => String((_mis.page - 1) * _mis.pageSize + _mis.trips.indexOf(t) + 1) },
+  { key: "pick", name: "Select", head: `<input type="checkbox" id="misAll" aria-label="Select all trips on this page" ${onAttr("misSelectAll")} data-on="change" data-el>`,
+    cell: t => `<input type="checkbox" data-pick aria-label="Select trip of ${rcEsc(t.guest_name || t.route_no)}" ${onAttr("misToggle", t.id)} data-on="change">` },
 ];
-const MIS_SHEET_COLS = [{ key: "status", name: "Status" },
-  ...MIS_SHEET.map(([key, name, kind]) => ({ key, name, number: kind === "num", dates: kind === "date", text: kind === "date" ? misDmy : undefined })),
-  { key: "check", name: "Check" }, { key: "docs", name: "Documents", plain: true }];
+const MIS_DESK_COLS = [
+  { key: "date", name: "Date", dates: true, text: misDay, cell: t => rcEsc((_mis.view === "pipeline" && t.date === misIstToday() ? "Today, " : "") + misDay(t.date)) },
+  { key: "pickup_time", name: "Time", cls: "mis-time", cell: t => rcEsc(t.pickup_time || "–") },
+  { key: "driver_name", name: "Driver name / ID", cell: t => (t.driver_name || !t.in_pipeline ? misDriverNameCell(t, t.driver_name || "–") : misToAssign("driver"))
+    + `<div class="meta">${rcEsc(t.driver_id || (t.hired ? "Hired" : ""))}</div>` },
+  { key: "department", name: "Department", cell: t => rcEsc(t.department || "–") },
+  { key: "cab_no", name: "Cab No", cell: t => (t.cab_no || !t.in_pipeline ? rcEsc(t.cab_no || "–") : misToAssign("cab")) },
+  { key: "route_no", name: "DS no/Route No", cell: t => rcEsc(t.route_no || "–") },
+  { key: "company_name", name: "Company", cell: t => `<b>${rcEsc(t.company_name)}</b>${t.company_other ? `<div class="meta">${rcEsc(t.company_other)}</div>` : ""}` },
+  { key: "guest_name", name: "Client name", cell: t => `<div class="cut" title="${rcEsc(t.guest_name)}">${rcEsc(t.guest_name
+    || (MIS_PLATFORMS.includes(t.company_name) ? (t.no_of_trips ? `${t.no_of_trips} trips in the day` : "The day's total") : "–"))}</div>` },
+  { key: "pickup_zone", name: "Pickup zone", head: "Pickup location", cell: t => misPlace(t.pickup_address, t.pickup_zone) },
+  { key: "drop_zone", name: "Drop zone", head: "Drop location", cell: t => misPlace(t.drop_location, t.drop_zone) },
+  { key: "drop_time", name: "Drop", cls: "mis-time", cell: t => `${rcEsc(t.drop_time)}<div class="meta">${rcEsc(t.trip_duration && t.drop_time ? t.trip_duration + " h" : "")}</div>` },
+  { key: "total_kms", name: "Kms", number: true, cell: t => rcEsc(t.total_kms) },
+  { key: "fare", name: "Fare", number: true, money: true, cell: t => (t.trip_fare ? misMoney(misFare(t)) : "")
+    + (misNum(t.cash_to_receive) ? `<div class="meta">To collect ${misMoney(t.cash_to_receive)}</div>` : "") },
+  { key: "check", name: "Check", cell: misCheck },
+  // What the invoice expects against what is filed, "4/5"; a summary, so no filter arrow (plain).
+  { key: "docs", name: "Documents", plain: true, cell: misDocsCell },
+  { key: "status", name: "Status", cls: "mis-act", headCls: "mis-act", cell: misActCell },
+];
+const MIS_SHEET_COLS = [{ key: "status", name: "Status", cell: misStatus },
+  ...MIS_SHEET.map(([key, name, kind]) => ({ key, name, number: kind === "num", dates: kind === "date", text: kind === "date" ? misDmy : undefined,
+    cls: kind === "long" ? "cut" : "", title: kind === "long" ? t => t[key] || "" : undefined,
+    cell: key === "driver_name" ? t => misDriverNameCell(t, t.driver_name || "") : t => rcEsc(kind === "date" ? misDmy(t[key]) : t[key] || "") })),
+  { key: "check", name: "Check", cell: misCheck }, { key: "docs", name: "Documents", plain: true, cell: misDocsCell }];
 // The server's refusal when the same client, route, date and pick-up time are already on another trip
 // (DUPLICATE in app/api/eee_taxi_mis.py). On an edit the page offers to save it anyway.
 const MIS_DUPLICATE = "Another trip is already entered";
@@ -104,61 +118,6 @@ function misMoney(n) { return fmtMoney(misNum(n)); }
 function misPlural(n, word) { return `${n} ${word}${n === 1 ? "" : "s"}`; }
 function misDigits(s) { return (s || "").replace(/\D/g, "").slice(-10); }
 function misTrim(n) { return String(Math.round(n * 100) / 100); }
-function misStore(key, value) {
-  try {
-    if (value === undefined) return localStorage.getItem(key) || "";
-    localStorage.setItem(key, value);
-  } catch (error) { console.warn("MIS preferences not kept (a private window?)", error); }
-  return "";
-}
-// "5/11/26", "05-11-2026" and "05112026" as "2026-11-05"; "" stays "" (no date); anything else is null.
-function misParseDmy(value) {
-  const raw = value.trim();
-  if (!raw) return "";
-  const parts = raw.match(/^(\d{1,2})[\/.\- ](\d{1,2})[\/.\- ](\d{2}|\d{4})$/) || raw.match(/^(\d{2})(\d{2})(\d{4})$/);
-  if (!parts) return null;
-  const day = Number(parts[1]), month = Number(parts[2]), year = Number(parts[3].length === 2 ? "20" + parts[3] : parts[3]);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  const real = date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-  return real ? date.toISOString().slice(0, 10) : null;
-}
-// A browser's own date box shows MM/DD/YYYY when the browser is set to US English. So each date
-// gets a typed DD/MM/YYYY box in front; the browser's box stays behind it, holding the value
-// (YYYY-MM-DD) and supplying the calendar.
-function misWrapDate(input) {
-  const box = document.createElement("span"), text = document.createElement("input"), button = document.createElement("button");
-  box.className = "mis-date";
-  input.replaceWith(box);
-  Object.assign(text, { type: "text", className: "mis-date-text", maxLength: 10, placeholder: "DD/MM/YYYY", autocomplete: "off", inputMode: "numeric", value: misDmy(input.value) });
-  text.setAttribute("aria-label", (input.getAttribute("aria-label") || "Date") + ", day/month/year");
-  Object.assign(button, { type: "button", className: "mis-date-btn", tabIndex: -1, innerHTML: MIS_CALENDAR_ICON });
-  button.setAttribute("aria-label", "Open calendar");
-  input.tabIndex = -1;
-  input.setAttribute("aria-hidden", "true");
-  box.append(text, button, input);
-  button.addEventListener("click", () => { try { input.showPicker(); } catch (_) { text.focus(); } });
-  input.addEventListener("change", () => { text.value = misDmy(input.value); text.classList.remove("bad"); });
-  text.addEventListener("change", () => {
-    const iso = misParseDmy(text.value);
-    text.classList.toggle("bad", iso === null);
-    if (iso === null) return;
-    text.value = misDmy(iso);
-    if (iso === input.value) return;
-    input.value = iso;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-}
-// After the page itself changes a date (Today, the arrows, an upload), show it in the typed box.
-// The box being typed in is left alone, unless the page has just changed that date itself (all).
-function misSyncDates(root, all = false) {
-  root.querySelectorAll(".mis-date").forEach(box => {
-    const text = box.querySelector(".mis-date-text");
-    if (!all && document.activeElement === text) return;
-    text.value = misDmy(box.querySelector('input[type="date"]').value);
-    text.classList.remove("bad");
-  });
-}
 // Whoever is signed in (the user, 10 Dec 2026: the dispatcher is the user who creates the trip); the e-mail only for
 // an account with no full name on the Users page.
 function misAccountName() { return ((currentUser && currentUser.full_name) || "").trim(); }
@@ -170,20 +129,24 @@ async function misInit() {
   _mis.openFor = null;
   if (first) {
     _mis.started = true;
-    try { Object.assign(_mis, JSON.parse(misStore("misPrefs") || "{}")); } catch (error) { console.warn("Bad saved MIS preferences ignored", error); }
+    try { Object.assign(_mis, JSON.parse(pgStore("misPrefs") || "{}")); } catch (error) { console.warn("Bad saved MIS preferences ignored", error); }
     if (!MIS_PAGE_SIZES.includes(_mis.pageSize)) _mis.pageSize = MIS_PAGE_SIZES[0];
     // A column filter or sort changes what is chosen and redraws the page as it is; the server is asked on Get data.
-    filterTable({ name: "mis", state: _mis, columns: [...MIS_DESK_COLS, ...MIS_SHEET_COLS], searched: () => [], render: misRender,
-      head: "#misHead", clear: "#misClearFilters", search: "#misSearch", ready: () => true, loadValues: misColumnValues });
+    // Each layout is a table of its own over the one choice; the one in use comes last, so that its kept sort is the one read.
+    const layouts = { desk: ["misDesk", MIS_DESK_COLS], sheet: ["misSheet", MIS_SHEET_COLS] };
+    [_mis.layout === "desk" ? "sheet" : "desk", _mis.layout].forEach(layout => {
+      _mis.sort = null;
+      filterTable({ name: layouts[layout][0], state: _mis, columns: layouts[layout][1], searched: () => [], render: misRender,
+        head: "#misHead", clear: "#misClearFilters", search: "#misSearch", ready: () => true, loadValues: misColumnValues });
+    });
     filterListen();
     const today = misIstToday();
     misUseDates(today, today);
-    [$("#misFrom"), $("#misTo")].forEach(misWrapDate);
+    misAsk();   // a kept sort is asked for with the first read
+    [$("#misFrom"), $("#misTo")].forEach(pgDate);
     // Enter in a date box or the search box is the same as pressing Get data (keyup: the box has taken the typed text by then).
-    $("#misFrom").closest(".mis-dates").addEventListener("keyup", event => { if (event.key === "Enter" && event.target.classList.contains("mis-date-text")) misGetData(); });
+    $("#misFrom").closest(".mis-dates").addEventListener("keyup", event => { if (event.key === "Enter" && event.target.classList.contains("pg-date-text")) misGetData(); });
     $("#misSearch").addEventListener("keyup", event => { if (event.key === "Enter") misGetData(); });
-    $("#misRows").addEventListener("click", misRowClick);
-    $("#misSummaryBody").addEventListener("click", misSummaryClick);
     document.addEventListener("keydown", misShortcut);
   }
   $$("#pane-eee-mis .mis-add").forEach(button => button.classList.toggle("hidden", !eeeCan("mis.trips", "a")));
@@ -195,6 +158,10 @@ async function misInit() {
 function misShowSub() { $("#misSub").textContent = (misDatesPending() ? "Showing " : "") + misRangeLabel(); }
 function misNew() { misOpenForm(); }
 function misMenuPick(act) { pgMenu("misMenu"); act(); }
+// The layout on screen: the pipeline is always the desk table.
+function misTable() { return FILTER_TABLES[_mis.layout === "desk" || _mis.view === "pipeline" ? "misDesk" : "misSheet"]; }
+function misColumns() { hrColumnsOpen(misTable().name); }
+function misClearFilters() { hrFilterClear(misTable().name); }
 // A client's card on the Masters page or a Top clients row on the home: that client's trips, all of them, in the
 // dates the card counted. The click is the asking. (From 23 to 24 Dec 2026 it only ticked the client and showed all.)
 // clients: one name, several, or none for everybody (the Business dashboard's "Open the trips").
@@ -209,7 +176,7 @@ function misWant({ clients, from, to }) {
   misAsk();
 }
 function misSavePrefs() {
-  misStore("misPrefs", JSON.stringify({ layout: _mis.layout, summary: _mis.summary, groupBy: _mis.groupBy, pageSize: _mis.pageSize }));
+  pgStore("misPrefs", JSON.stringify({ layout: _mis.layout, summary: _mis.summary, groupBy: _mis.groupBy, pageSize: _mis.pageSize }));
 }
 function misOptions(sel, values) {
   $(sel).innerHTML = [...new Set(values.map(v => (v || "").trim()).filter(Boolean))].slice(0, 400).map(v => `<option value="${rcEsc(v)}">`).join("");
@@ -228,7 +195,7 @@ async function misLoadLookups() {
     misOptions("#misZones", _mis.lookups.zones);
     misOptions("#misCabs", _mis.lookups.cabs);
     misOptions("#misDecathlonStores", (_mis.lookups.decathlon || {}).stores || []);
-    misClientMenuRender();
+    misClientMenu();
   } catch (error) { misMessage("Could not load the driver and vehicle masters: " + error.message, false, () => misLoadLookups()); }
 }
 // What is chosen on the page -- the column filters (the Client ticks among them), the sort and the search box -- in
@@ -301,9 +268,9 @@ function misRefilter() { _mis.page = 1; return misLoad(); }
 function misUseDates(from, to) {
   $("#misFrom").value = _mis.from = from;
   $("#misTo").value = _mis.to = to;
-  // The boxes the user reads are the text overlays (misWrapDate), which only a typed change kept in step:
+  // The boxes the user reads are the text overlays (pgDate), which only a typed change kept in step:
   // a chip or an arrow moved the hidden date and left yesterday's text on screen (found 21 Dec 2026).
-  misSyncDates($("#misFrom").closest(".mis-dates"), true);
+  pgDateSync($("#misFrom").closest(".mis-dates"), true);
 }
 // A chip, an arrow or a summary date is itself the deliberate press: it asks at once, with whatever else is chosen.
 function misSetRange(from, to) { misUseDates(from, to); misAsk(); misShowDates(); misRefilter(); }
@@ -321,13 +288,13 @@ function misShowDates() {
 }
 // Get data: the one thing that asks the server for what is chosen. Nothing is read while it is still being chosen.
 function misGetData() {
-  if ($("#misFrom").closest(".mis-dates").querySelector(".mis-date-text.bad")) { misMessage("Type the date as DD/MM/YYYY, then press Get data."); return; }
+  if ($("#misFrom").closest(".mis-dates").querySelector(".pg-date-text.bad")) { misMessage("Type the date as DD/MM/YYYY, then press Get data."); return; }
   const from = $("#misFrom").value, to = $("#misTo").value;
   misMessage("");
   // A range typed backwards is read the right way round.
   if (from && to && from > to) misSetRange(to, from);
   else misSetRange(from, to);
-  misSyncDates($("#misFrom").closest(".mis-dates"), true);
+  pgDateSync($("#misFrom").closest(".mis-dates"), true);
 }
 // The quick periods, each as [from, to] of today, so a chip and the dates it stands for are one thing.
 function misPresetRanges() {
@@ -367,7 +334,7 @@ function misRender() {
   _mis.selected = new Set([..._mis.selected].filter(id => shown.has(id)));
   const counts = { all: sum.trips, open: sum.open, closed: sum.closed, fix: sum.need_fixing, pipeline: sum.pipeline, docs: sum.docs_missing || 0 };
   misShowDates();
-  misSyncDates($("#pane-eee-mis"));
+  pgDateSync($("#pane-eee-mis"));
   $("#misViews").innerHTML = MIS_VIEWS.map(([id, label]) => `<button class="mis-tab${_mis.view === id ? " active" : ""}${(id === "open" || id === "fix" || id === "docs") && counts[id] ? " warn" : ""}" role="tab" data-view="${id}" aria-selected="${_mis.view === id}"${MIS_VIEW_TITLES[id] ? ` title="${MIS_VIEW_TITLES[id]}"` : ""} ${onAttr("misSetView", id)}><span>${label}</span><b>${misCount(counts[id])}</b></button>`).join("");
   // Money of every trip in the dates, client and search chosen, whichever tab is open.
   const apart = " Daily Rental and Part time drivers' trips are shown apart: their fares are not the company's own revenue.";
@@ -378,27 +345,14 @@ function misRender() {
   const first = (_mis.page - 1) * _mis.pageSize + 1;
   $("#misCount").textContent = (_mis.total ? `Showing ${misCount(first)} to ${misCount(first + trips.length - 1)} of ${misCount(_mis.total)} ${_mis.total === 1 ? "trip" : "trips"}` : "No trips to show") +
     (_mis.view === "pipeline" || !sum.trips ? "" : ` · all ${misCount(sum.trips)} in these dates ran ${misCount(sum.total_kms)} km`);
-  const piped = _mis.view === "pipeline", desk = _mis.layout === "desk" || piped;
-  const pick = `<th><input type="checkbox" id="misAll" aria-label="Select all trips on this page" onchange="misSelectAll(this.checked)"></th>`;
-  // Desk order asked for by the team: Sr no, date, time, driver, cab, DS no/Route No, company, guest, pick-up, then the rest.
-  // map() hands the index along, so the column is passed on its own: the second argument is the cell's class.
-  $("#misHead").innerHTML = `<th class="num">Sr</th>${pick}` + (desk ? MIS_DESK_COLS : MIS_SHEET_COLS).map(col => misHeadCell(col)).join("") +
-    (desk ? misHeadCell(MIS_STATUS_COL, "mis-act") : "");
-  hrFilterMarks(FILTER_TABLES.mis);
-  misClientMenuRender();
-  // The serial number runs on across the pages: page 2 of 50-a-page starts at 51.
-  const firstSr = (_mis.page - 1) * _mis.pageSize + 1;
-  $("#misRows").innerHTML = trips.map((t, i) => desk ? misDeskRow(t, firstSr + i) : misSheetRow(t, firstSr + i)).join("") ||
-    `<tr><td colspan="${desk ? MIS_DESK_COLS.length + 3 : MIS_SHEET_COLS.length + 2}" class="mis-empty">${misEmptyText()}</td></tr>`;
-  misRenderPager();
+  misClientMenu();
+  pgRender({ name: misTable().name, body: "#misTableBox", table: "#misRows", lead: MIS_LEAD, key: t => t.id, rows: () => _mis.trips, empty: misEmptyText,
+    // Close duty opens from its own button; a click elsewhere on the row only selects it (the user, 8 Dec 2026).
+    click: t => misToggle(t.id), rowClass: t => (t.issues.length ? "hr-flag" : "") });
+  const turn = { page: _mis.page, size: _mis.pageSize, total: _mis.total, noun: "Trips", go: misGoPage };
+  pgPager($("#misPagerTop"), { ...turn, short: true });
+  pgPager($("#misPagerBottom"), { ...turn, sizes: MIS_PAGE_SIZES, resize: misSetPageSize });
   misUpdateSelection();
-}
-function misHeadCell(col, cls = "") {
-  const classes = [cls, col.number ? "num" : ""].filter(Boolean).join(" ");
-  // A plain column holds a summary (Documents), not a value worth filtering by: no arrow.
-  const button = col.plain ? "" : `<button type="button" class="hr-fbtn" data-col="${col.key}" ${onAttr("hrFilterOpen", "mis", col.key)} data-el aria-haspopup="dialog" aria-expanded="false" aria-label="Filter or sort ${rcEsc(col.name)}">${HR_FILTER_ICON}</button>`;
-  return `<th${classes ? ` class="${classes}"` : ""}><span class="hr-th">${rcEsc(col.head || col.name)}
-    ${button}</span></th>`;
 }
 // The values of a column in the tab, dates, client and search chosen, and the other columns' filters.
 async function misColumnValues(col) {
@@ -422,40 +376,17 @@ function misOneClient() { const chosen = misClientsChosen(); return chosen && ch
 function misClientsSet(names) {
   const { company_name: dropped, ...others } = _mis.filters;
   _mis.filters = names && names.length ? { ...others, company_name: new Set(names) } : others;
-  misClientMenuRender();
-  hrFilterMarks(FILTER_TABLES.mis);
+  misClientMenu();
+  hrFilterMarks(misTable());
   misShowDates();
 }
 // After an upload for one client, a choice that would hide the uploaded trips is dropped, and the reload that
 // follows shows them.
 function misClientsKeep(client) { const chosen = misClientsChosen(); if (chosen && !chosen.has(client)) { misClientsSet([]); misAsk(); } }
-function misClientMenuRender() {
-  const button = $("#misCompanyBtn"), pop = $("#misCompanyPop");
-  if (!button || !pop) return;
-  const chosen = misClientsChosen(), names = chosen ? [...chosen] : [];
-  const all = (_mis.lookups && _mis.lookups.companies) || [];
-  button.textContent = !names.length ? "All clients" : names.length === 1 ? names[0] : `${names.length} clients`;
-  button.title = names.join(", ");
-  button.classList.toggle("on", names.length > 0);
-  const listed = [...all, ...names.filter(name => !all.includes(name))];
-  pop.innerHTML = `<label class="mis-multi-item all"><input type="checkbox"${names.length ? "" : " checked"} onchange="misClientsSet([])">All clients</label>` +
-    listed.map(name => `<label class="mis-multi-item"><input type="checkbox" value="${rcEsc(name)}"${chosen && chosen.has(name) ? " checked" : ""} onchange="misClientTick(this)">${rcEsc(name)}</label>`).join("");
+function misClientMenu() {
+  pgMulti("#misCompany", { all: "All clients", noun: "clients", names: (_mis.lookups && _mis.lookups.companies) || [],
+    picked: misClientsChosen() || [], onPick: misClientsSet });
 }
-function misClientTick(box) {
-  const names = new Set(misClientsChosen() || []);
-  box.checked ? names.add(box.value) : names.delete(box.value);
-  misClientsSet([...names]);
-}
-function misClientMenuToggle(open) {
-  const pop = $("#misCompanyPop"), button = $("#misCompanyBtn");
-  if (!pop || !button) return;
-  const show = open === undefined ? pop.classList.contains("hidden") : open;
-  if (show) misClientMenuRender();
-  pop.classList.toggle("hidden", !show);
-  button.setAttribute("aria-expanded", String(show));
-}
-document.addEventListener("click", event => { if (!event.target.closest("#misCompany")) misClientMenuToggle(false); });
-document.addEventListener("keydown", event => { if (event.key === "Escape") misClientMenuToggle(false); });
 // The part of the Fare (suffix "fare") or Revenue ("total") driven by Daily Rental and Part Time drivers, which is not
 // the company's own revenue (the user, 17 Dec 2026); nothing is shown when there is none.
 function misSumSplit(sum, suffix) {
@@ -474,24 +405,12 @@ function misEmptyText() {
   if (_mis.view === "docs") return "Every closed EY and PWC trip in these dates has its invoice documents filed.";
   return "No trips to show.";
 }
-function misRenderPager() {
-  const pages = Math.max(1, Math.ceil(_mis.total / _mis.pageSize)), page = _mis.page;
-  const go = (to, text, label, off) => `<button class="btn secondary sm" ${onAttr("misGoPage", to)} aria-label="${label}"${off ? " disabled" : ""}>${text}</button>`;
-  const html = go(1, "« First", "First page", page <= 1) + go(page - 1, "‹ Previous", "Previous page", page <= 1) +
-    `<span>Page <b>${misCount(page)}</b> of <b>${misCount(pages)}</b></span>` +
-    go(page + 1, "Next ›", "Next page", page >= pages) + go(pages, "Last »", "Last page", page >= pages) +
-    `<label>Trips per page <select onchange="misSetPageSize(this.value)">${MIS_PAGE_SIZES.map(size => `<option${size === _mis.pageSize ? " selected" : ""}>${size}</option>`).join("")}</select></label>`;
-  $("#misPagerBottom").innerHTML = html;
-  // Above the table only the two that turn the page, and only when there is a page to turn to.
-  $("#misPagerTop").innerHTML = pages < 2 ? "" : go(page - 1, "‹", "Previous page", page <= 1) +
-    `<span>Page <b>${misCount(page)}</b> of <b>${misCount(pages)}</b></span>` + go(page + 1, "›", "Next page", page >= pages);
-}
 async function misGoPage(page) {
   _mis.page = Math.max(1, page);
   await misLoad();
-  $("#pane-eee-mis .ed-table-wrap").scrollTop = 0;
+  $("#misTableBox .ed-table-wrap").scrollTop = 0;
 }
-function misSetPageSize(size) { _mis.pageSize = Number(size); misSavePrefs(); misRefilter(); }
+function misSetPageSize(size) { _mis.pageSize = size; misSavePrefs(); misRefilter(); }
 function misStatus(t) {
   if (t.status === "Closed") return '<span class="badge generated">Closed</span>';
   // Short words: the column is pinned beside Close duty, so the list of what is still missing has to stay narrow.
@@ -499,53 +418,29 @@ function misStatus(t) {
                   "Driver Hours": "hours", "Dead Run Kms": "dead run" };
   return `<span class="badge draft">Open</span><div class="mis-miss" title="Still to fill in: ${rcEsc(t.missing.join(", "))}">needs ${rcEsc(t.missing.map(m => short[m] || m).join(" · "))}</div>${t.in_pipeline && _mis.view !== "pipeline" ? '<div class="meta">In pipeline</div>' : ""}`;
 }
-function misStatusCell(t) { return `<td>${misStatus(t)}</td>`; }
-// The desk's pinned last column: the trip's status, and the one button it takes next (Close duty, or out of the
-// pipeline). It stays on screen however far the table is scrolled sideways.
-function misActCell(t) {
+function misActCell(t) {   // the desk's pinned last column: the trip's status, and the one button it takes next
   const button = _mis.view === "pipeline"
-    ? `<button class="btn secondary sm" data-unpipe="${rcEsc(t.id)}" title="The trip stays in the MIS">Remove from pipeline</button>`
-    : t.status === "Open" ? `<button class="btn sm" data-close="${rcEsc(t.id)}">Close duty</button>` : "";
-  return `<td class="mis-act">${misStatus(t)}${button ? `<div class="mis-actbtn">${button}</div>` : ""}</td>`;
+    ? `<button type="button" class="btn secondary sm" ${onAttr("misSetPipeline", [t.id], false)} title="The trip stays in the MIS">Remove from pipeline</button>`
+    : t.status === "Open" ? `<button type="button" class="btn sm" ${onAttr("misCloseDuty", t.id)}>Close duty</button>` : "";
+  return misStatus(t) + (button ? `<div class="mis-actbtn">${button}</div>` : "");
 }
-function misCheckCell(t) {
+function misCheck(t) {
   const hired = t.hired ? '<span class="mis-zone" title="Cab and driver hired from outside; not checked against the masters">Hired</span> ' : "";
-  return `<td>${hired}${t.issues.length ? t.issues.map(i => `<span class="mis-issue">${rcEsc(i)}</span>`).join("") : t.hired ? "" : '<span class="mis-ok">OK</span>'}</td>`;
+  return hired + (t.issues.length ? t.issues.map(i => `<span class="mis-issue">${rcEsc(i)}</span>`).join("") : t.hired ? "" : '<span class="mis-ok">OK</span>');
 }
 // The Documents column: what the invoice expects of the trip against what is filed, as "4/5" (the user, 23 Dec 2026:
 // "lets say 5 is required doc only 4 are attached"). Empty for a trip whose invoice carries no documents.
 function misDocsCell(t) {
   const d = t.docs;
-  if (!d) return "<td></td>";
+  if (!d) return "";
   const short = d.have < d.need;
   const title = short ? `${d.have} of ${d.need} filed · still to file: ${d.missing.join(", ")}` : `All ${d.need} filed`;
-  return `<td><span class="mis-docn ${short ? "short" : "ok"}" title="${rcEsc(title)}">${d.have}/${d.need}</span></td>`;
+  return `<span class="mis-docn ${short ? "short" : "ok"}" title="${rcEsc(title)}">${d.have}/${d.need}</span>`;
 }
-function misPick(t) { return `<td class="mis-pickcell"><input type="checkbox" data-pick="${rcEsc(t.id)}" ${_mis.selected.has(t.id) ? "checked" : ""} aria-label="Select trip of ${rcEsc(t.guest_name || t.route_no)}"></td>`; }
 // A pipeline booking still waiting for its cab or driver: said plainly, not flagged as a mistake.
 function misToAssign(what) { return `<span class="mis-zone" title="A pipeline booking can wait for its ${what}. Open Edit to assign it before the duty is closed.">To assign</span>`; }
-function misDeskRow(t, sr) {
-  const place = (address, zone) => `<div class="mis-leg"><span class="mis-place" title="${rcEsc(address)}">${rcEsc(address || "–")}</span>${zone ? `<span class="mis-zone">${rcEsc(zone)}</span>` : ""}</div>`;
-  const today = _mis.view === "pipeline" && t.date === misIstToday() ? "Today, " : "";
-  return `<tr data-id="${rcEsc(t.id)}" class="${t.issues.length ? "mis-flag" : ""}"><td class="num mis-sr">${sr}</td>${misPick(t)}
-    <td>${rcEsc(today + misDay(t.date))}</td><td class="mis-time">${rcEsc(t.pickup_time || "–")}</td>
-    <td>${t.driver_name || !t.in_pipeline ? misDriverNameCell(t, t.driver_name || "–") : misToAssign("driver")}<div class="meta">${rcEsc(t.driver_id || (t.hired ? "Hired" : ""))}</div></td>
-    <td>${rcEsc(t.department || "–")}</td>
-    <td>${t.cab_no || !t.in_pipeline ? rcEsc(t.cab_no || "–") : misToAssign("cab")}</td><td>${rcEsc(t.route_no || "–")}</td>
-    <td><b>${rcEsc(t.company_name)}</b>${t.company_other ? `<div class="meta">${rcEsc(t.company_other)}</div>` : ""}</td>
-    <td><div class="cut" title="${rcEsc(t.guest_name)}">${rcEsc(t.guest_name || (MIS_PLATFORMS.includes(t.company_name) ? (t.no_of_trips ? `${t.no_of_trips} trips in the day` : "The day's total") : "–"))}</div></td>
-    <td>${place(t.pickup_address, t.pickup_zone)}</td><td>${place(t.drop_location, t.drop_zone)}</td>
-    <td class="mis-time">${rcEsc(t.drop_time)}<div class="meta">${rcEsc(t.trip_duration && t.drop_time ? t.trip_duration + " h" : "")}</div></td>
-    <td class="num">${rcEsc(t.total_kms)}</td><td class="num">${t.trip_fare ? misMoney(misFare(t)) : ""}${misNum(t.cash_to_receive) ? `<div class="meta">To collect ${misMoney(t.cash_to_receive)}</div>` : ""}</td>${misCheckCell(t)}${misDocsCell(t)}
-    ${misActCell(t)}</tr>`;
-}
-function misSheetRow(t, sr) {
-  const cells = MIS_SHEET.map(([key, , kind]) => {
-    const value = kind === "date" ? misDmy(t[key]) : t[key] || "";
-    const cls = kind === "num" ? "num" : kind === "long" ? "cut" : "";
-    return `<td class="${cls}"${kind === "long" ? ` title="${rcEsc(value)}"` : ""}>${key === "driver_name" ? misDriverNameCell(t, value) : rcEsc(value)}</td>`;
-  }).join("");
-  return `<tr data-id="${rcEsc(t.id)}" class="${t.issues.length ? "mis-flag" : ""}"><td class="num mis-sr">${sr}</td>${misPick(t)}${misStatusCell(t)}${cells}${misCheckCell(t)}${misDocsCell(t)}</tr>`;
+function misPlace(address, zone) {
+  return `<div class="mis-leg"><span class="mis-place" title="${rcEsc(address)}">${rcEsc(address || "–")}</span>${zone ? `<span class="mis-zone">${rcEsc(zone)}</span>` : ""}</div>`;
 }
 // The tab lights up on the click; its trips follow when the server has answered.
 function misSetView(view) {
@@ -580,51 +475,36 @@ function misRenderSummary() {
   $("#misSummaryBtn").classList.toggle("active", _mis.summary);
   if (!_mis.summary) return;
   $("#misGroups").innerHTML = MIS_GROUPS.map(([key, label]) => `<button class="seg-btn${_mis.groupBy === key ? " active" : ""}" ${onAttr("misSetGroup", key)}>${label}</button>`).join("");
-  const byDate = _mis.groupBy === "date";
-  const rows = _mis.groups.map(g => ({ name: g.name || "(blank)", trips: g.trips, open: g.open, kms: g.total_kms, fare: g.total_trip_fare }));
-  const top = rows.slice(0, 40), most = Math.max(1, ...top.map(g => g.trips));
-  const add = key => rows.reduce((s, g) => s + g[key], 0);
-  const total = { trips: add("trips"), open: add("open"), kms: add("kms"), fare: add("fare") };
-  const line = (g, name, attrs = "") => `<tr${attrs}><td>${name}</td><td class="num">${misCount(g.trips)}</td>
-    <td class="num">${g.open ? `<span class="mis-n warn">${g.open}</span>` : "0"}</td><td class="num">${misCount(g.kms)}</td>
-    <td class="num">${misMoney(g.fare)}</td><td class="num">${g.trips - g.open ? misMoney(g.fare / (g.trips - g.open)) : ""}</td>`;
-  $("#misSummaryBody").innerHTML = top.map(g => line(g, `<div class="mis-bar-cell"><i style="width:${Math.round(g.trips * 100 / most)}%"></i><span>${rcEsc(byDate ? misDay(g.name) : g.name)}</span></div>`,
-    ` data-group="${rcEsc(g.name)}" title="Click to show only these trips"`) + "</tr>").join("") +
-    (rows.length > top.length ? `<tr><td colspan="6" class="meta">${rows.length - top.length} more not shown</td></tr>` : "") +
-    line(total, "<b>Total</b>", ' class="mis-total"') + "</tr>";
+  _mis.groupMost = Math.max(1, ..._mis.groups.map(g => g.trips));
+  pgRender({ name: "", body: "#misGroupBox", head: "#misGroupHead", table: "#misGroupRows", foot: "#misGroupFoot", columns: MIS_GROUP_COLUMNS, size: 40,
+    noun: "groups", scope: _mis.groupBy, key: g => g.name || "", rows: () => _mis.groups, empty: "No trips to add up.", click: misGroupPick });
 }
-function misSummaryClick(event) {
-  const row = event.target.closest("tr[data-group]");
-  if (!row || row.dataset.group === "(blank)") return;
-  const value = row.dataset.group;
-  // A click on a summary row is itself the press: it chooses and asks at once.
-  if (_mis.groupBy === "company_name") { misClientsSet([value]); misGetData(); }
-  else if (_mis.groupBy === "date") misSetRange(value, value);
-  else { $("#misSearch").value = value; misGetData(); }
+const MIS_GROUP_COLUMNS = [
+  { key: "name", name: "Group", foot: () => "<b>Total</b>", cell: g => `<div class="mis-bar-cell"><i style="width:${Math.round(g.trips * 100 / _mis.groupMost)}%"></i>`
+    + `<span>${rcEsc((_mis.groupBy === "date" ? misDay(g.name) : g.name) || "(blank)")}</span></div>` },
+  { key: "trips", name: "Trips", number: true, foot: "sum", values: g => [g.trips], cell: g => misCount(g.trips) },
+  { key: "open", name: "Open", number: true, foot: "sum", values: g => [g.open], cell: g => (g.open ? `<span class="mis-n warn">${misCount(g.open)}</span>` : "0") },
+  { key: "km", name: "Km", number: true, foot: "sum", values: g => [g.total_kms], cell: g => misCount(g.total_kms) },
+  { key: "fare", name: "Total fare", number: true, money: true, foot: "sum", values: g => [g.total_trip_fare], cell: g => misMoney(g.total_trip_fare) },
+  { key: "average", name: "Avg per closed trip", number: true, foot: rows => `<b>${misAverage(rows)}</b>`, cell: g => misAverage([g]) },
+];
+function misAverage(groups) {
+  const add = key => groups.reduce((sum, g) => sum + g[key], 0), closed = add("trips") - add("open");
+  return closed ? misMoney(add("total_trip_fare") / closed) : "";
+}
+// A click on a summary row is itself the press: it chooses and asks at once.
+function misGroupPick(group) {
+  if (!group.name) return;
+  if (_mis.groupBy === "company_name") { misClientsSet([group.name]); misGetData(); }
+  else if (_mis.groupBy === "date") misSetRange(group.name, group.name);
+  else { $("#misSearch").value = group.name; misGetData(); }
 }
 
 // ── selection, delete, copy ──
-function misRowClick(event) {
-  const box = event.target.closest("[data-pick]");
-  if (box) {
-    box.checked ? _mis.selected.add(box.dataset.pick) : _mis.selected.delete(box.dataset.pick);
-    misUpdateSelection();
-    return;
-  }
-  if (event.target.closest("td.mis-pickcell")) return;
-  const unpipe = event.target.closest("[data-unpipe]");
-  if (unpipe) { misSetPipeline([unpipe.dataset.unpipe], false); return; }
-  const row = event.target.closest("tr[data-id]");
-  if (!row) return;
-  // Close duty opens from its own button; a click elsewhere on the row only selects it (the user, 8 Dec 2026):
-  // Edit, like Delete, works on the trip selected.
-  if (event.target.closest("[data-close]")) { misOpenForm(_mis.trips.find(t => t.id === row.dataset.id), "close"); return; }
-  const pick = row.querySelector("[data-pick]");
-  if (!pick) return;
-  pick.checked = !pick.checked;
-  pick.checked ? _mis.selected.add(pick.dataset.pick) : _mis.selected.delete(pick.dataset.pick);
-  misUpdateSelection();
-}
+// _mis.selected is the choice; the ticks and the rows' colour follow it (misUpdateSelection). Edit and Delete work on it.
+function misToggle(id) { _mis.selected[_mis.selected.has(id) ? "delete" : "add"](id); misUpdateSelection(); }
+function misSelectAll(box) { _mis.selected = new Set(box.checked ? _mis.trips.map(t => t.id) : []); misUpdateSelection(); }
+function misCloseDuty(id) { misOpenForm(_mis.trips.find(t => t.id === id), "close"); }
 function misEditSelected() {
   const trip = _mis.trips.find(t => _mis.selected.has(t.id));
   if (_mis.selected.size === 1 && trip) misOpenForm(trip, "edit");
@@ -635,7 +515,12 @@ function misClosedPicked() {
   return [..._mis.selected].filter(id => (_mis.trips.find(t => t.id === id) || {}).status === "Closed").length;
 }
 function misUpdateSelection() {
-  const boxes = [...$$("#misRows [data-pick]")], n = _mis.selected.size;
+  const n = _mis.selected.size, all = $("#misAll");
+  $$("#misRows tr[data-key]").forEach(row => {
+    const on = _mis.selected.has(row.dataset.key);
+    row.classList.toggle("on", on);
+    row.querySelector("[data-pick]").checked = on;
+  });
   $("#misSelected").textContent = n ? `${n} selected` : "";
   const closed = eeeCan("mis.trips", "d") ? 0 : misClosedPicked();
   $("#misDelete").disabled = !n || !!closed;
@@ -643,11 +528,8 @@ function misUpdateSelection() {
     ? `${misPlural(closed, "closed trip")} selected. A closed duty is deleted by an admin or a user with the Delete tick.`
     : "Delete the selected trips";
   $("#misEdit").disabled = n !== 1;
-  if ($("#misAll")) $("#misAll").checked = boxes.length > 0 && boxes.every(b => b.checked);
-}
-function misSelectAll(on) {
-  [...$$("#misRows [data-pick]")].forEach(box => { box.checked = on; on ? _mis.selected.add(box.dataset.pick) : _mis.selected.delete(box.dataset.pick); });
-  misUpdateSelection();
+  all.checked = n > 0 && n === _mis.trips.length;
+  all.indeterminate = n > 0 && n < _mis.trips.length;
 }
 function misPost(path, body) {
   return api("/api/eee-taxi/mis" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -679,9 +561,8 @@ function misDeleteSelected() { misDeleteTrips([..._mis.selected]); }
 // can cancel, correct the Excel and upload again. After it (done = true) it says what was added.
 function misUploadDialog(fileName, report, kind, done = false) {
   const changes = report.added + (report.updated || 0), repeats = report.skipped_existing + (report.repeated_in_file || 0);
-  const table = (title, head, rows, more) => rows.length ? `<h4>${title}</h4><div class="mis-check"><table class="data-table"><thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead>
-    <tbody>${rows.map(cells => `<tr>${cells.map((c, i) => `<td${i === cells.length - 1 ? ' class="num"' : ""}>${rcEsc(String(c))}</td>`).join("")}</tr>`).join("")}
-    ${more > 0 ? `<tr><td colspan="${head.length}" class="meta">${more} more not shown</td></tr>` : ""}</tbody></table></div>` : "";
+  const table = (title, head, rows, more) => rows.length ? `<h4>${title}</h4><div class="mis-check">${pgMini({ rows, columns: head.map((name, at) => (
+    { key: name, name, number: at === head.length - 1, cell: cells => rcEsc(String(cells[at])) })) })}${more > 0 ? `<p class="meta">${more} more not shown</p>` : ""}</div>` : "";
   const tile = (value, label, note, warn) => `<div class="mis-check-tile${warn && value ? " warn" : ""}"><b>${misCount(value)}</b><span>${label}</span><small>${note}</small></div>`;
   const tiles = tile(report.trips_in_file, "Trips in the file", kind === "mongodb" ? "one per Trip ID" : "one per row read")
     + tile(report.added, done ? "New trips added" : "New trips to add", report.updated ? `plus ${report.updated} open ${report.updated === 1 ? "trip" : "trips"} completed` : "not in the MIS yet")
@@ -720,7 +601,7 @@ function misUploadDialog(fileName, report, kind, done = false) {
 }
 // The trips go in under a dispatcher's name: whoever is signed in, unless another is typed in the check (24 Dec 2026;
 // it was a box on the page). Kept on this PC for an account that has no name of its own.
-function misUploader() { return misAccountName() || misStore("misDispatcher") || misMe(); }
+function misUploader() { return misAccountName() || pgStore("misDispatcher") || misMe(); }
 async function misUpload(input, kind = "mmt") {
   const [endpoint, client] = MIS_UPLOADS[kind];
   const file = input.files[0];
@@ -742,7 +623,7 @@ async function misUpload(input, kind = "mmt") {
     misMessage("");
     const dispatcher = await misUploadDialog(file.name, report, kind);
     if (!dispatcher) { misMessage("Nothing was added from " + file.name + ".", true); return; }
-    misStore("misDispatcher", dispatcher);
+    pgStore("misDispatcher", dispatcher);
     appSay(`Uploading ${file.name}…`, { stay: true });
     const result = await send(false, dispatcher);
     // Move the filters so the uploaded trips are on screen.
@@ -1177,7 +1058,7 @@ function misZoneControls(form, v, platform) {
 function misRecalc(form, base, changed = "") {
   const set = (key, value) => { const input = form.querySelector(`[data-m="${key}"]`); if (input) input.value = value; };
   const input = key => form.querySelector(`[data-m="${key}"]`);
-  misSyncDates(form);
+  pgDateSync(form);
   let v = { ...base, ...misFormValues(form) };
   // Uber or Rapido: only the fields a driver's day has are shown, and the two that are theirs alone.
   const platform = MIS_PLATFORMS.includes(v.company_name);
@@ -1767,7 +1648,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     </form>`;
   document.body.appendChild(wrap);
   const form = wrap.querySelector("form"), err = wrap.querySelector("[data-err]");
-  form.querySelectorAll('input[type="date"]').forEach(misWrapDate);
+  form.querySelectorAll('input[type="date"]').forEach(pgDate);
   const close = () => wrap.remove();
   if (!isNew && form.querySelector("[data-docs]")) misDocsLoad(form, base);
   const fare = form.querySelector('[data-m="trip_fare"]');
@@ -1779,7 +1660,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     // Close mode shows only the closing fields; the booking details ride along unchanged.
     const kept = Object.fromEntries([...MIS_SHEET.map(([key]) => key), "company_other", "hired", "guard_route", "trip_type", "vehicle_model", "dalmia_location"].map(key => [key, base[key] || ""]));
     const body = { ...(isNew ? {} : kept), ...misFormValues(form) };
-    if (form.querySelector(".mis-date-text.bad")) { err.textContent = "Type the date as DD/MM/YYYY, for example 05/11/2026."; return; }
+    if (form.querySelector(".pg-date-text.bad")) { err.textContent = "Type the date as DD/MM/YYYY, for example 05/11/2026."; return; }
     if (!body.date || !body.company_name) { err.textContent = "Date and Company Name are required."; return; }
     if (body.company_name === "Others" && !body.company_other) { err.textContent = "Type the client's name for Others."; return; }
     const toPipeline = after === "pipeline";
@@ -1984,17 +1865,13 @@ async function mgSave() {
 // booking -- and a trip put back leaves the bin, so the bin is always a list of what is still missing.
 
 const MIS_BIN_COLUMNS = [
-  { key: "date", head: "Date" },
-  { key: "pickup_time", head: "Pick-up" },
-  { key: "company_name", head: "Client" },
-  { key: "route_no", head: "DS no/Route" },
-  { key: "guest_name", head: "Guest" },
-  { key: "cab_no", head: "Cab" },
-  { key: "driver_name", head: "Driver" },
-  { key: "pickup_zone", head: "From" },
-  { key: "drop_zone", head: "To" },
-  { key: "total_kms", head: "Km", num: true },
-  { key: "trip_fare", head: "Fare", num: true },
+  { key: "pick", name: "Tick", head: `<input type="checkbox" id="misBinAll" aria-label="Tick every trip" ${onAttr("misBinTickAll")} data-on="change" data-el>`,
+    cell: one => `<input type="checkbox" value="${rcEsc(one.id)}" aria-label="Put this trip back" ${onAttr("misBinTicked")} data-on="change">` },
+  ...[["date", "Date"], ["pickup_time", "Pick-up"], ["company_name", "Client"], ["route_no", "DS no/Route"], ["guest_name", "Guest"], ["cab_no", "Cab"],
+    ["driver_name", "Driver"], ["pickup_zone", "From"], ["drop_zone", "To"], ["total_kms", "Km"], ["trip_fare", "Fare"]].map(([key, name]) => (
+    { key, name, number: key === "total_kms" || key === "trip_fare", cell: one => rcEsc(key === "date" ? misDay(one.trip.date) : one.trip[key] || "") })),
+  { key: "deleted_by", name: "Deleted by", cell: one => rcEsc((one.deleted_by || "").split("@")[0]) },
+  { key: "deleted_at", name: "Deleted at", cell: one => rcEsc(whenText(one.deleted_at)) },
 ];
 
 function misDeletedMessage(result) {
@@ -2015,12 +1892,6 @@ async function misUndoDelete(rowIds, button) {
     if (button) button.disabled = false;
     misMessage(error.message);
   }
-}
-
-function misBinWhen(iso) {
-  const when = new Date(iso);
-  return isNaN(when) ? iso : when.toLocaleString("en-IN",
-    { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
 // The bin opens under the trips, like the Summary does, so it is a table a person reads and picks from.
@@ -2053,17 +1924,8 @@ function misBinRender() {
   const body = _mis.binRows || {};
   const rows = body.rows || [];
   const since = misBinSince(body.started_on);
-  $("#misBinHead").innerHTML = `<th class="tick"><input type="checkbox" id="misBinAll" onchange="misBinTickAll(this)"
-      aria-label="Tick every trip"></th>`
-    + MIS_BIN_COLUMNS.map(col => `<th${col.num ? ' class="num"' : ""}>${rcEsc(col.head)}</th>`).join("")
-    + `<th>Deleted by</th><th>Deleted at</th>`;
-  $("#misBinRows").innerHTML = rows.length
-    ? rows.map(one => `<tr><td class="tick"><input type="checkbox" value="${rcEsc(one.id)}"
-        onchange="misBinTicked()" aria-label="Put this trip back"></td>`
-      + MIS_BIN_COLUMNS.map(col => `<td${col.num ? ' class="num"' : ""}>${rcEsc(one.trip[col.key] || "")}</td>`).join("")
-      + `<td>${rcEsc((one.deleted_by || "").split("@")[0])}</td>
-         <td>${rcEsc(misBinWhen(one.deleted_at))}</td></tr>`).join("")
-    : `<tr><td colspan="${MIS_BIN_COLUMNS.length + 3}" class="mis-empty">The bin is empty &mdash; nothing deleted is waiting to be put back.</td></tr>`;
+  pgRender({ name: "", body: "#misBinBox", head: "#misBinHead", table: "#misBinRows", columns: MIS_BIN_COLUMNS, key: one => one.id, rows: () => rows,
+    empty: "The bin is empty: nothing deleted is waiting to be put back." });
   $("#misBinNote").textContent = (rows.length
     ? `${misPlural(rows.length, "trip")} can be put back. A trip is kept for ${body.keep_days} days.`
     : `Nothing is waiting. A deleted trip is kept for ${body.keep_days} days.`) + (since ? ` ${since}` : "");
@@ -2075,10 +1937,8 @@ function misBinRender() {
 // as "nothing was ever deleted". Once the bin is older than it keeps, there is nothing left to warn of.
 function misBinSince(startedOn) {
   if (!startedOn) return "";
-  const started = new Date(startedOn + "T00:00:00");
-  if (isNaN(started) || (Date.now() - started) / 86400000 > 31) return "";
-  return `The bin was switched on on ${started.toLocaleDateString("en-IN",
-    { day: "numeric", month: "long", year: "numeric" })}; a trip deleted before that was not kept.`;
+  if (shiftDay(startedOn, 31) < istToday()) return "";
+  return `The bin was switched on on ${dayText(startedOn)}; a trip deleted before that was not kept.`;
 }
 
 function misBinTicks() { return [...$$("#misBinRows input:checked")].map(box => box.value); }

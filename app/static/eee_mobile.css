@@ -77,10 +77,6 @@ body.m-on .home-hero { gap: 12px; padding: 16px; margin-bottom: 18px; border-rad
 body.m-on .home-avatar { width: 48px; height: 48px; font-size: 16px; }
 body.m-on .home-who b { font-size: 18px; }
 body.m-on .home-who span { font-size: 12.5px; }
-body.m-on .home-biz { margin: 4px 2px 10px; }
-body.m-on .home-group { margin-bottom: 16px; }
-body.m-on .home-group h3 { font-size: 14px; }
-body.m-on .home-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 body.m-on .mod-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 body.m-on .mod-sq-body { padding: 11px 12px 10px; }
 body.m-on .mod-val { font-size: 22px; }
@@ -93,20 +89,16 @@ body.m-on .mod-badge { font-size: 10.5px; max-width: 58%; white-space: nowrap; o
 body.m-on .mod-lab { font-size: 11.5px; }
 body.m-on .home-tile { min-height: 104px; padding: 14px 12px 12px; gap: 10px; }
 body.m-on .home-tile:active { transform: scale(.98); }
-@media (min-width: 540px) { body.m-on .home-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 /* ── every page: bars stack, controls are big enough for a thumb, tables scroll sideways ── */
 body.m-on .card { padding: 14px; margin-bottom: 12px; border-radius: 12px; }
-body.m-on :is(.page-hd, .sec-hd, .ed-list-toolbar, .welcome-strip) { flex-direction: column; align-items: stretch; gap: 10px; }
+body.m-on :is(.page-hd, .sec-hd, .ed-list-toolbar) { flex-direction: column; align-items: stretch; gap: 10px; }
 body.m-on .page-hd h1 { font-size: 19px; }
-body.m-on :is(.hr-bar, .hr-tools, .ed-filters, .tx-filters, .cc-tools, .row-actions, .ed-bulk-tools) { gap: 8px 10px; }
-body.m-on :is(.hr-bar, .ed-filters, .tx-filters) > :is(label, .btn, input, select) { flex: 1 1 140px; min-width: 0; }
-body.m-on :is(.hr-bar, .ed-filters, .tx-filters) > :is(.hr-chips, .mis-chip) { flex: 0 1 auto; }
-body.m-on :is(.hr-bar, .hr-tools, .ed-filters, .tx-filters, .cc-tools) :is(input, select) { width: 100% !important; max-width: none; }
-body.m-on .hr-tools { flex-direction: column; align-items: stretch; }
-body.m-on .mis-multi-pop { left: 0; right: 0; min-width: 0; }
-body.m-on .hr-tools .meta { font-size: 12px; }
-body.m-on .hr-grow { display: none; }
+body.m-on :is(.tx-filters, .cc-tools, .row-actions, .ed-bulk-tools) { gap: 8px 10px; }
+body.m-on .tx-filters > :is(label, .btn, input, select) { flex: 1 1 140px; min-width: 0; }
+body.m-on .tx-filters > .mis-chip { flex: 0 1 auto; }
+body.m-on :is(.tx-filters, .cc-tools) :is(input, select) { width: 100% !important; max-width: none; }
+body.m-on .pg-multi-pop { left: 0; right: 0; min-width: 0; }
 body.m-on .seg { display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 body.m-on .seg::-webkit-scrollbar { display: none; }
 body.m-on .seg-btn { flex: 0 0 auto; min-height: 38px; }
@@ -114,24 +106,18 @@ body.m-on .tab-pane :is(.btn, .mis-chip) { min-height: 40px; }
 body.m-on .tab-pane :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea) { min-height: 42px; font-size: 16px; }
 body.m-on .tab-pane table :is(input, select) { min-height: 36px; font-size: 14px; }
 body.m-on .tab-pane table .btn { min-height: 32px; }
-body.m-on .tab-pane table.data-table:not(:is(.ed-table-wrap, .mis-tablebox, .at-fixwrap, .dc-master-wrap, .ch-existing, .mis-check, #misSummary, .pg-body) *) { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+body.m-on .tab-pane table.data-table:not(:is(.ed-table-wrap, .dc-master-wrap, .ch-existing, .mis-check, .pg-body) *) { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 body.m-on .ed-table-wrap { max-height: none !important; min-height: 0 !important; }
-body.m-on :is(.hr-sums, .stat-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-body.m-on .hr-sum { padding: 10px 12px; }
-body.m-on .hr-sum b { font-size: 18px; }
+body.m-on .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 body.m-on .stat-value { font-size: 22px; }
-body.m-on .mis-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-body.m-on .mis-card { padding: 12px 12px 12px 16px; }
-body.m-on .mis-card b { font-size: 20px; }
-body.m-on .mis-card small { font-size: 11.5px; }
 /* The MIS (24 Dec 2026, Q-10): its chips, its dates and its six lists of trips each take one line; the lists scroll. */
 body.m-on .mis-dates { flex: 1 1 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto; gap: 4px; }
 body.m-on .pg-filters .mis-dates .btn { width: 34px; height: 42px; min-width: 0; }
-body.m-on .pg-filters .mis-dates .mis-date-text { flex: 1 1 auto; width: 100%; min-width: 0; height: 42px; padding: 0 26px 0 8px !important; font-size: 14px !important; }
-body.m-on .mis-dates .mis-date-btn { right: 0; width: 26px; }
-body.m-on .mis-dates .mis-date { display: flex; width: 100%; min-width: 0; }
-body.m-on #misAsk .mis-multi { flex: 1 1 100%; }
-body.m-on #misAsk .mis-multi-btn { width: 100%; max-width: none; height: 42px; font-size: 14px; }
+body.m-on .pg-filters .mis-dates .pg-date-text { flex: 1 1 auto; width: 100%; min-width: 0; height: 42px; padding: 0 26px 0 8px !important; font-size: 14px !important; }
+body.m-on .mis-dates .pg-date-btn { right: 0; width: 26px; }
+body.m-on .mis-dates .pg-date { display: flex; width: 100%; min-width: 0; }
+body.m-on #misAsk .pg-multi { flex: 1 1 100%; }
+body.m-on #misAsk .pg-multi-btn { width: 100%; max-width: none; height: 42px; font-size: 14px; }
 body.m-on #misAsk > .pg-search { flex: 1 1 0; min-width: 0; min-height: 42px; }
 body.m-on #misAsk > .btn { height: 42px; }
 body.m-on .mis-tabrow { gap: 0; }
@@ -140,14 +126,12 @@ body.m-on .mis-tabs::-webkit-scrollbar { display: none; }
 body.m-on .mis-tab { flex: none; min-height: 42px; margin-bottom: 0; }
 body.m-on .mis-money { width: 100%; margin-left: 0; padding: 7px 0; border-top: 1px solid var(--border); }
 body.m-on .mis-money .mis-sum { flex: 1 1 auto; }
-body.m-on #misTrips .ed-list-toolbar { gap: 6px; }
+body.m-on #misPane .ed-list-toolbar { gap: 6px; }
 body.m-on #misCount { white-space: normal; }
-body.m-on #misTrips .ed-bulk-tools { flex-wrap: wrap; justify-content: flex-start; margin: 0; padding: 0; }
+body.m-on #misPane .ed-bulk-tools { flex-wrap: wrap; justify-content: flex-start; margin: 0; padding: 0; }
 body.m-on #misSelected:empty { display: none; }
 body.m-on #misPagerTop:not(:empty) { flex: 1 1 100%; }
 body.m-on kbd { display: none; }
-body.m-on .drop-zone { padding: 22px 14px; }
-body.m-on .preview-img-wrap { height: 320px; }
 body.m-on .hr-filter { max-width: calc(100vw - 16px); }
 
 /* ── a pop-up fills the screen, with its buttons always in reach ── */
@@ -163,11 +147,8 @@ body.m-on .modal .modal-actions { position: sticky; bottom: 0; z-index: 2; margi
 body.m-on .modal .modal-actions .btn { flex: 1 1 40%; min-height: 48px; justify-content: center; }
 
 /* ── a list page: the table gives way to cards ── */
-body.m-on :is(#cxPane, #dcPane) :is(.mis-tablebox, .mis-pager, .ed-list-toolbar, .hr-tools, .hr-bar, .card > p.meta) { display: none; }
-body.m-on :is(#cxPane, #dcPane) > .card:first-child { padding: 0 !important; margin: 0; border: 0; background: none; box-shadow: none; }
-body.m-on :is(#cxPane, #dcPane) > .card:first-child [role="alert"]:not(:empty) { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--border); font-size: 13px; }
-body.m-on :is(#cxPane, #dcPane) > .card:first-child [role="alert"]:empty { display: none; }
-body.m-on #cxPane .mis-cards, body.m-on #dcPane:not(.m-plain) :is(.mis-cards, #dcOutstanding) { display: none; }
+body.m-on :is(#cxPane, #dcPane) > :is(.pg-head, .pg-help, .pg-stats, .pg-filters, .pg-body, .pg-pager) { display: none; }
+body.m-on #dcPane.m-plain > .pg-stats { display: grid; }
 body.m-on .m-list { display: block; }
 .m-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 2px 4px 10px; font-size: 12.5px; color: var(--muted); }
 .m-sum b { font-size: 15px; color: var(--text); font-variant-numeric: tabular-nums; text-align: right; }
@@ -204,10 +185,6 @@ button.m-pic { cursor: zoom-in; }
 .m-act:active { background: var(--panel-3); }
 .m-act.del { color: #b91c1c; }
 .m-act svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.m-more { grid-column: 1 / -1; display: none; margin-top: 4px; padding-top: 10px; border-top: 1px dashed var(--border-2); font-size: 12.5px; color: var(--text); }
-.m-card.open .m-more { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 12px; }
-.m-more dt { color: var(--muted); }
-.m-more dd { margin: 0; overflow-wrap: anywhere; }
 .m-empty { padding: 36px 16px; text-align: center; color: var(--muted); font-size: 13.5px; background: var(--panel); border: 1px dashed var(--border-2); border-radius: 14px; }
 .m-morebtn { display: block; width: 100%; min-height: 46px; margin-top: 4px; border: 1px solid var(--border-2); border-radius: 12px; background: var(--panel); color: var(--accent); font: inherit; font-weight: 600; }
 
@@ -242,7 +219,6 @@ body.m-on #mSheet.open { display: block; position: fixed; inset: 0; z-index: 150
 .m-vtabs button { min-height: 40px; padding: 0 16px; border: 1px solid rgba(255,255,255,.28); border-radius: 999px; background: transparent; color: #fff; font: inherit; font-size: 13px; }
 .m-vtabs button.on { background: #fff; color: #0b1220; border-color: #fff; }
 
-  background: #111827; color: #fff; font-size: 13.5px; box-shadow: 0 10px 26px rgba(15,23,42,.35); }
 
 /* ── the entry forms: the photo buttons and the +/- steps are thumb-sized ── */
 body.m-on .modal .dc-evidence .btn { min-height: 44px; flex: 1 1 140px; justify-content: center; }
@@ -322,14 +298,8 @@ body.m-on .pg-body:not(.pg-sheet) table { display: none; }
 body.m-on .pg-body:not(.pg-sheet) .pg-list { display: block; }
 body.m-on .pg-body.pg-sheet { overflow-x: auto; }
 body.m-on .pg-kit { padding: 10px 12px; }
-
-/* ---- the shared page code (pg.js, 19 Dec 2026) on a phone: one column everywhere, thumb-sized controls ---- */
-body.m-on .pg-grid2, body.m-on .pg-fgrid { grid-template-columns: 1fr; }
 body.m-on .pg-break { padding: 10px 12px; }
 body.m-on .pg-bar { min-height: 40px; }
-body.m-on .pg-fexports .btn { flex: 1 1 140px; min-height: 44px; }
-body.m-on .pg-fbtn, body.m-on .pg-fgo { min-height: 44px; }
-body.m-on .pg-fsum { width: 100%; }
 body.m-on .pg-cols li { min-height: 44px; }
 body.m-on .pg-cols .pg-grip { display: none; }   /* a grip cannot be dragged in a scrolling sheet: Up/Down */
 body.m-on .pg-cols .pg-move { width: 36px; height: 36px; }

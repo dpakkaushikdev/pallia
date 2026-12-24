@@ -89,7 +89,7 @@ function mBuild() {
     const list = document.createElement("div");
     list.id = id;
     list.className = "m-list";
-    $(pane).insertBefore(list, $(`${pane} .mis-tablebox`));
+    $(pane).insertBefore(list, $(pane === "#cxPane" ? "#cxBody" : "#dcBody"));
   });
 }
 
@@ -172,7 +172,7 @@ function mSearchToggle() {
 function mSearchTyped() {
   if (!_m.kind) return;
   $(_m.kind === "cx" ? "#cxSearch" : "#dcSearch").value = $("#mSearch").value;
-  if (_m.kind === "cx") cxFilter(); else dcFilter();
+  if (_m.kind === "cx") cxRender(); else dcRender();
 }
 
 function mRefresh() { if (_m.kind === "cx") cxLoad(); else if (_m.kind === "dc") dcLoad(); }

@@ -51,7 +51,7 @@ function vmDmy(iso) { return dmyText(iso); }
 
 // A paper's validity against today: expired, due within 30 days, valid, or no date.
 function vmExpiry(text) {
-  const iso = misParseDmy(text || "");
+  const iso = dmyIso(text || "");
   if (!iso) return { state: "none", label: "No date", iso: "", days: null };
   const days = Math.round((Date.parse(iso) - Date.parse(misIstToday())) / 86400000);
   if (days < 0) return { state: "expired", label: days === -1 ? "Expired yesterday" : `Expired ${-days} days ago`, iso, days };
@@ -80,24 +80,28 @@ function vmMissing(row) {
 }
 
 // ---- the table's columns (Excel-like filter and sort, eee_hr_filter.js) ----
+const VM_DASH = '<span class="meta">–</span>';
 const VM_COLUMNS = [
-  { key: "vehicle_no", name: "Vehicle", values: r => [r.vehicle_no] },
+  { key: "vehicle_no", name: "Vehicle", values: r => [r.vehicle_no], cell: r => `<b>${vmEsc(r.vehicle_no)}</b>` },
   { key: "make", name: "Make", values: r => [r.make] },
-  { key: "availability", name: "IN/OUT", values: r => [vmInOut(r)] },
+  { key: "availability", name: "IN/OUT", values: r => [vmInOut(r)], cell: r => vmInOutCell(r) },
   { key: "customer", name: "Customer", values: r => [r.customer || ""] },
   { key: "dispatcher", name: "Dispatcher", values: r => [r.dispatcher || ""] },
-  { key: "live", name: "Live", values: r => [vmLiveText(vmLive(r))[0]] },
-  // The cell already reads "72% - charging": vmDeskRow draws it with vmCharge. What the filter and
-  // the sort go by is the charge itself.
-  { key: "charge", name: "Charge", number: true, values: r => [vmLive(r) && vmLive(r).soc != null ? vmLive(r).soc : ""], text: v => v === "" ? "" : `${v}%` },
-  { key: "where", name: "Location", values: r => [vmWhere(vmLive(r))] },
-  { key: "km", name: "Km today", head: "Km<br>today", number: true, values: r => [vmLive(r) && vmLive(r).km_today != null ? vmLive(r).km_today : ""] },
-  { key: "driver", name: "Driver today", values: r => [vmDriver(r)] },
-  ...VM_PAPERS.map(([key, name]) => ({ key, name, dates: true, values: r => [vmExpiry(r[key]).iso], text: vmDmy, order: r => vmExpiry(r[key]).iso })),
-  { key: "docs", name: "Documents", head: "Documents<br>on file", values: r => { const m = vmMissing(r); return m.length ? m.map(n => `Missing ${n}`) : ["Complete"]; }, order: r => -vmMissing(r).length },
+  { key: "live", name: "Live", values: r => [vmLiveText(vmLive(r))[0]],
+    cell: r => { const l = vmLive(r), [live, tone] = vmLiveText(l); return `<span class="pg-pill ${tone}">${live}</span>${l && l.seen_at ? `<div class="meta">${vmAgo(l.seen_at)}</div>` : ""}`; } },
+  // The cell reads "72% - charging" (vmCharge). What the filter and the sort go by is the charge itself.
+  { key: "charge", name: "Charge", number: true, values: r => [vmLive(r) && vmLive(r).soc != null ? vmLive(r).soc : ""], text: v => v === "" ? "" : `${v}%`,
+    cell: r => vmEsc(vmCharge(vmLive(r))) || VM_DASH },
+  { key: "where", name: "Location", cls: "vm-where", values: r => [vmWhere(vmLive(r))],
+    cell: r => { const l = vmLive(r), where = vmWhere(l), map = vmMap(l); return !where ? VM_DASH : map ? `<a href="${map}" target="_blank" rel="noopener">${vmEsc(where)}</a>` : vmEsc(where); } },
+  { key: "km", name: "Km today", head: "Km<br>today", number: true, values: r => [vmLive(r) && vmLive(r).km_today != null ? vmLive(r).km_today : ""],
+    cell: r => { const l = vmLive(r); return l && l.km_today != null ? String(l.km_today) : VM_DASH; } },
+  { key: "driver", name: "Driver today", values: r => [vmDriver(r)], cell: r => vmEsc(vmDriver(r)) || VM_DASH },
+  ...VM_PAPERS.map(([key, name]) => ({ key, name, dates: true, values: r => [vmExpiry(r[key]).iso], text: vmDmy, order: r => vmExpiry(r[key]).iso,
+    cell: r => { const e = vmExpiry(r[key]); return vmPill(e) + (e.iso ? `<div class="meta">${vmEsc(r[key])}</div>` : ""); } })),
+  { key: "docs", name: "Documents", head: "Documents<br>on file", values: r => { const m = vmMissing(r); return m.length ? m.map(n => `Missing ${n}`) : ["Complete"]; }, order: r => -vmMissing(r).length,
+    cell: r => vmPapersCell(r) },
 ];
-
-// ---- IN/OUT, the Overview's figures from beyond the master, and the chips every figure drills by ----
 function vmInOut(row) { return _vm.out[row.vehicle_no] ? "OUT" : "IN"; }
 function vmOutHours(row) { const o = _vm.out[row.vehicle_no]; return o && o.hours != null ? o.hours : null; }
 function vmYear(row) { const m = /(\d{4})\s*$/.exec(row.registration_date || ""); return m ? m[1] : ""; }
@@ -402,11 +406,17 @@ function vmRender() {
   const table = FILTER_TABLES.vm;
   if (!table) return;
   vmCards();
-  const rows = hrSorted(vmShown().filter(r => hrPassesColumns(r, "", table)), table);
-  $("#vmCount").textContent = `${rows.length} of ${_vm.rows.length} cabs`;
-  $("#vmRows").innerHTML = rows.map(vmDeskRow).join("") || `<tr><td colspan="${VM_COLUMNS.length + 1}" class="hr-empty">No cab matches.</td></tr>`;
-  $("#vmList").innerHTML = rows.map(vmCard).join("") || '<div class="hr-empty">No cab matches.</div>';
-  hrFilterMarks(table);
+  pgRender({
+    name: "vm", body: "#vmBody", table: "#vmRows", list: "#vmList", count: "#vmCount", noun: "cabs",
+    key: r => r.vehicle_no, rows: vmShown, total: () => _vm.rows.length, empty: _vm.rows.length ? "No cab matches." : "No cabs in the master yet.",
+    click: r => vmDetails(r.vehicle_no), acts: r => vmActs(r),
+    main: r => `${vmEsc(r.vehicle_no)} <span class="meta">${vmEsc(r.make)}</span>`,
+    meta: r => vmEsc([r.customer, r.dispatcher ? `Dispatcher ${r.dispatcher}` : "", vmDriver(r)].filter(Boolean).join(" · ") || "No driver today"),
+    line: r => vmWarnings(r).map(words => `<span class="vm-warn">${vmEsc(words)}</span>`),
+    side: r => { const [live, tone] = vmLiveText(vmLive(r)); return `<span class="pg-pill ${tone}">${live}</span>`; },
+    note: r => { const l = vmLive(r); return vmEsc([vmCharge(l), l && l.km_today != null ? `${l.km_today} km today` : ""].filter(Boolean).join(" · ")); },
+    cardActs: r => pgAct("View", onAttr("vmDetails", r.vehicle_no)) + vmActs(r, true),
+  });
   const out = _vm.rows.filter(r => vmInOut(r) === "OUT").length;
   $("#vmSub").textContent = `${_vm.rows.length} cabs · ${_vm.rows.length - out} IN · ${out} OUT${_vm.asOf ? ` · positions as of ${vmAgo(_vm.asOf)}` : _vm.configured === false ? " · Intellicar not set up" : " · no tracker positions yet"}${_vm.meta}`;
   vmButtons();
@@ -418,41 +428,20 @@ function vmInOutCell(row) {
   const line = [o.driver, o.hours != null ? `${Math.round(o.hours)} h` : ""].filter(Boolean).join(" · ");
   return `<span class="pg-pill warn">OUT</span>${line ? `<div class="meta">${vmEsc(line)}</div>` : ""}`;
 }
-function vmDeskRow(row) {
-  const index = _vm.rows.indexOf(row), l = vmLive(row), [live, tone] = vmLiveText(l), where = vmWhere(l), map = vmMap(l), missing = vmMissing(row);
-  const cells = [
-    `<td><b>${vmEsc(row.vehicle_no)}</b></td>`, `<td>${vmEsc(row.make)}</td>`,
-    `<td>${vmInOutCell(row)}</td>`,
-    `<td>${vmEsc(row.customer || "")}</td>`, `<td>${vmEsc(row.dispatcher || "")}</td>`,
-    `<td><span class="pg-pill ${tone}">${live}</span>${l && l.seen_at ? `<div class="meta">${vmAgo(l.seen_at)}</div>` : ""}</td>`,
-    `<td class="num">${vmEsc(vmCharge(l)) || '<span class="meta">–</span>'}</td>`,
-    `<td class="vm-where">${where ? (map ? `<a href="${map}" target="_blank" rel="noopener">${vmEsc(where)}</a>` : vmEsc(where)) : '<span class="meta">–</span>'}</td>`,
-    `<td class="num">${l && l.km_today != null ? l.km_today : '<span class="meta">–</span>'}</td>`,
-    `<td>${vmEsc(vmDriver(row)) || '<span class="meta">–</span>'}</td>`,
-    ...VM_PAPERS.map(([key]) => { const e = vmExpiry(row[key]); return `<td>${vmPill(e)}${e.iso ? `<div class="meta">${vmEsc(row[key])}</div>` : ""}</td>`; }),
-    `<td>${vmPapersCell(row)}</td>`,
-  ];
-  // The papers are what this page is kept for, so every row carries the button; Edit and Delete show to
-  // whoever has that right on the page, as they do on every other list.
-  const acts = `<td class="vm-acts"><button type="button" class="ch-quick" ${onAttr("vmPapers", row.vehicle_no)}>${vmCan("a") ? "Documents" : "View documents"}</button>`
-    + (vmCan("e") ? ` <button type="button" class="ch-quick" ${onAttr("vmEditRow", index)}>Edit</button>` : "")
-    + (vmCan("d") ? ` <button type="button" class="ch-quick danger" ${onAttr("vmDeleteRow", index)}>Delete</button>` : "") + "</td>";
-  return `<tr class="vm-row" data-plate="${vmEsc(row.vehicle_no)}">${cells.join("")}${acts}</tr>`;
+// The documents are what this page is kept for, so every row carries the button; Edit and Delete show to whoever has
+// that right on the page, as they do on every other list.
+function vmActs(row, count = false) {
+  const index = _vm.rows.indexOf(row);
+  return pgAct(`${vmCan("a") ? "Documents" : "View documents"}${count ? ` ${vmPapersCount(row)}` : ""}`, onAttr("vmPapers", row.vehicle_no))
+    + (vmCan("e") ? pgAct("Edit", onAttr("vmEditRow", index)) : "")
+    + (vmCan("d") ? pgAct("Delete", onAttr("vmDeleteRow", index), "del") : "");
 }
-function vmCard(row) {
-  const l = vmLive(row), [live, tone] = vmLiveText(l), missing = vmMissing(row);
-  const warn = VM_PAPERS.map(([key, name]) => [name, vmExpiry(row[key])]).filter(([, e]) => e.state === "expired" || e.state === "due");
-  const line = [row.customer, row.dispatcher ? `Dispatcher ${row.dispatcher}` : "", vmDriver(row)].filter(Boolean).join(" · ") || "No driver today";
-  return `<div class="pg-row" data-plate="${vmEsc(row.vehicle_no)}">
-    <div class="pg-row-main"><b>${vmEsc(row.vehicle_no)} <span class="meta">${vmEsc(row.make)}</span></b><span class="meta">${vmEsc(line)}</span>
-      ${warn.length ? `<span class="meta vm-warn">${warn.map(([name, e]) => `${vmEsc(name)}: ${vmEsc(e.label.toLowerCase())}`).join(" · ")}</span>` : ""}
-      ${missing.length ? `<span class="meta vm-warn">Missing ${vmEsc(missing.join(", "))}</span>` : ""}</div>
-    <div class="pg-row-side"><span class="pg-pill ${tone}">${live}</span>${vmCharge(l) ? `<small class="meta">${vmEsc(vmCharge(l))}</small>` : ""}${l && l.km_today != null ? `<small class="meta">${l.km_today} km today</small>` : ""}</div>
-    <div class="pg-row-acts"><button type="button" class="ch-quick" ${onAttr("vmDetails", row.vehicle_no)}>View</button>
-      <button type="button" class="ch-quick" ${onAttr("vmPapers", row.vehicle_no)}>${vmCan("a") ? "Documents" : "View documents"} ${vmPapersCount(row)}</button>${vmCan("e") ? ` <button type="button" class="ch-quick" ${onAttr("vmEditRow", _vm.rows.indexOf(row))}>Edit</button>` : ""}${vmCan("d") ? ` <button type="button" class="ch-quick danger" ${onAttr("vmDeleteRow", _vm.rows.indexOf(row))}>Delete</button>` : ""}</div></div>`;
+// What is wrong with a cab's documents, a line each, for the phone's card.
+function vmWarnings(row) {
+  const dates = VM_PAPERS.map(([key, name]) => [name, vmExpiry(row[key])]).filter(([, e]) => e.state === "expired" || e.state === "due");
+  const missing = vmMissing(row);
+  return [dates.map(([name, e]) => `${name}: ${e.label.toLowerCase()}`).join(" · "), missing.length ? `Missing ${missing.join(", ")}` : ""].filter(Boolean);
 }
-
-// ---- the papers of one cab, opened straight from the list (18 Dec 2026) ----
 function vmPapersCount(row) {
   const have = _vm.kinds.filter(k => k.required).length - vmMissing(row).length;
   return `${have}/${_vm.kinds.filter(k => k.required).length}`;
@@ -689,8 +678,7 @@ function vmInit() {
   if (!_vm.wired) {
     _vm.wired = true;
     filterTable({ name: "vm", state: _vm, columns: VM_COLUMNS, searched: vmShown, render: vmRender, head: "#vmHead",
-      clear: "#vmClear", search: "#vmSearch", ready: () => _vm.rows.length > 0, tail: "<th><span class=\"ch-hide\">Actions</span></th>" });
-    hrHead(FILTER_TABLES.vm);
+      clear: "#vmClear", search: "#vmSearch", ready: () => _vm.rows.length > 0 });
     filterListen();
     // Overview is the fleet as it stands; Data is the master itself. A master has no date filters: it is
     // what the fleet is now, not a report of a period (the user, 19 Dec 2026).
@@ -700,16 +688,6 @@ function vmInit() {
              views: { overview: "#vmOverview", data: "#vmData" },
              labels: { overview: "Overview", data: "Data" },
              on: view => $("#vmCards").classList.toggle("hidden", view === "overview") });
-    $("#vmRows").addEventListener("click", event => {
-      if (event.target.closest("a, button")) return;
-      const tr = event.target.closest("tr[data-plate]");
-      if (tr) vmDetails(tr.dataset.plate);
-    });
-    $("#vmList").addEventListener("click", event => {
-      if (event.target.closest("a, button")) return;
-      const card = event.target.closest(".pg-row[data-plate]");
-      if (card) vmDetails(card.dataset.plate);
-    });
     $("#vmHelp").innerHTML = "<p>Every cab of the fleet, as the forms, the invoices and the Tally export know it. <b>Live</b>, <b>Charge</b>, "
       + "<b>Location</b>, <b>Km today</b> and <b>Driver today</b> come from the Intellicar trackers through the fleet store; nothing on this page asks "
       + "Intellicar itself (Refresh live status runs the fleet's own poll). <b>Documents</b> on a cab's row opens its RC, insurance, fitness certificate and "

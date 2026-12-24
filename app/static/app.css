@@ -88,23 +88,10 @@ a:hover { text-decoration: underline; }
 .login-box label.pw-show { display: flex; align-items: center; gap: 6px; margin: -8px 0 14px; font-weight: 400; color: var(--muted); cursor: pointer; }
 .login-box .pw-show input { width: auto; margin: 0; accent-color: var(--accent); cursor: pointer; }
 #loginError, #setupError { min-height: 20px; font-size: 13px; color: var(--err); margin-bottom: 12px; }
-.login-footer { font-size: 12px; color: var(--muted); margin-top: 20px; text-align: center; }
 
 /* ── App shell ── */
 #appShell { display: none; min-height: 100vh; flex-direction: row; }
 #appShell.visible { display: flex; }
-
-/* ── Sidebar ── */
-
-
-.user-avatar {
-  width: 32px; height: 32px;
-  background: var(--accent); color: #fff;
-  border-radius: 50%;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 12px; font-weight: 600;
-  flex-shrink: 0; cursor: default;
-}
 
 /* ── Content area ── */
 #contentArea {
@@ -147,14 +134,6 @@ a:hover { text-decoration: underline; }
   margin-bottom: 16px;
   display: flex; align-items: center; gap: 10px;
 }
-.card-title .step-badge {
-  width: 22px; height: 22px;
-  background: var(--accent-soft); color: var(--accent);
-  border-radius: 50%;
-  display: inline-flex; align-items: center; justify-content: center;
-  font-size: 12px; font-weight: 600;
-}
-.card-title .step-badge.done { background: var(--ok-bg); color: var(--ok); }
 
 /* ── Stat cards ── */
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; margin-bottom: 18px; }
@@ -210,7 +189,6 @@ input:focus, textarea:focus, select:focus {
   box-shadow: 0 0 0 3px var(--accent-glow);
 }
 :is(input, select).invalid { border-color: var(--err) !important; box-shadow: 0 0 0 3px rgba(220,38,38,0.12) !important; }
-input.warn-field { border-color: var(--warn-line) !important; box-shadow: 0 0 0 3px rgba(245,158,11,0.15) !important; }
 label.field { display: block; font-size: 12.5px; color: var(--text); margin-bottom: 5px; font-weight: 500; }
 .field-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .field-hint.err { color: var(--err); }
@@ -219,9 +197,8 @@ label.field { display: block; font-size: 12.5px; color: var(--text); margin-bott
 /* ── Grids ── */
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
-.grid-4 { display: grid; grid-template-columns: repeat(4,1fr); gap: 16px; }
-@media (max-width: 900px) { .grid-3, .grid-4 { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 640px) { .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .grid-3 { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 640px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
 
 /* ── Badges (status pills) ── */
 .badge {
@@ -230,8 +207,7 @@ label.field { display: block; font-size: 12.5px; color: var(--text); margin-bott
   font-size: 12px; font-weight: 500; line-height: 18px;
   text-transform: capitalize; white-space: nowrap;
 }
-.badge.draft, .badge.uploaded, .badge.ocr_processing { background: var(--warn-bg); color: var(--warn); }
-.badge.awaiting_confirmation { background: var(--accent-soft); color: var(--accent); }
+.badge.draft, .badge.uploaded { background: var(--warn-bg); color: var(--warn); }
 .badge.confirmed, .badge.generated, .badge.active { background: var(--ok-bg); color: var(--ok); }
 .badge.failed, .badge.inactive { background: var(--err-bg); color: var(--err); }
 .badge.admin { background: #ede9fe; color: #6d28d9; }
@@ -250,7 +226,6 @@ table.data-table th {
 table.data-table td { padding: 11px 14px; font-size: 13.5px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 table.data-table tr:last-child td { border-bottom: 0; }
 table.data-table tbody tr:hover { background: #f9fafb; }
-table.inv-list tbody tr { cursor: pointer; }
 
 /* ── Bar chart ── */
 .bar-chart { display: flex; flex-direction: column; gap: 8px; }
@@ -259,93 +234,10 @@ table.inv-list tbody tr { cursor: pointer; }
 .bar-track { flex: 1; height: 12px; background: var(--panel-3); border-radius: 3px; overflow: hidden; }
 .bar-fill { height: 100%; background: #34b58a; border-radius: 3px; transition: width .4s ease; min-width: 2px; }
 .bar-count { font-size: 12px; color: var(--text); width: 40px; font-variant-numeric: tabular-nums; }
-
-/* ── Drop Zone ── */
-.drop-zone {
-  border: 1.5px dashed var(--input-border);
-  border-radius: var(--radius);
-  padding: 32px 20px; text-align: center;
-  cursor: pointer; transition: border-color .15s, background .15s;
-  background: var(--panel-2);
-}
-.drop-zone:hover, .drop-zone.drag { border-color: var(--accent); background: var(--accent-soft); }
-.drop-zone .drop-icon { font-size: 28px; margin-bottom: 8px; color: var(--faint); }
-.drop-zone p { color: var(--text); font-size: 14px; font-weight: 500; }
-.drop-zone small { font-size: 12px; color: var(--muted); }
-
-/* ── Preview ── */
-.preview-box { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--panel); }
-.preview-img-wrap {
-  position: relative; background: #eceff3;
-  height: 460px; overflow: hidden;
-  display: flex; align-items: center; justify-content: center;
-  cursor: crosshair; user-select: none;
-}
-.preview-img-wrap img {
-  max-width: 100%; max-height: 100%; object-fit: contain; display: block;
-  transform-origin: center center; pointer-events: none;
-}
-.zoom-controls {
-  position: absolute; bottom: 10px; right: 10px;
-  display: flex; align-items: center; gap: 2px;
-  background: rgba(17,24,39,0.78); border-radius: 6px; padding: 4px 6px;
-  z-index: 10;
-}
-.zoom-controls button {
-  background: none; border: none; color: #fff;
-  font-size: 15px; cursor: pointer; padding: 2px 7px;
-  font-family: inherit; font-weight: 600; line-height: 1;
-  border-radius: 4px;
-}
-.zoom-controls button:hover { background: rgba(255,255,255,0.15); }
-.zoom-level { font-family: var(--font-mono); font-size: 11px; color: rgba(255,255,255,0.9); min-width: 34px; text-align: center; }
-.zoom-tip {
-  position: absolute; top: 8px; left: 10px;
-  background: rgba(17,24,39,0.6); color: rgba(255,255,255,0.85);
-  font-size: 11px; padding: 3px 8px; border-radius: 4px; pointer-events: none;
-}
-.pdf-page-nav {
-  position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 10px;
-  background: rgba(17,24,39,0.78); border-radius: 20px; padding: 5px 14px;
-}
-.pdf-nav-btn {
-  background: none; border: none; color: #fff; font-size: 18px;
-  cursor: pointer; padding: 2px 6px; border-radius: 4px; line-height: 1;
-}
-.pdf-nav-btn:hover { background: rgba(255,255,255,0.2); }
-.pdf-nav-btn:disabled { opacity: 0.3; cursor: default; }
-.pdf-page-label { color: #fff; font-size: 12px; white-space: nowrap; }
-.preview-footer { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-top: 1px solid var(--border); flex-wrap: wrap; gap: 8px; }
-.preview-filename { font-family: var(--font-mono); font-size: 12px; font-weight: 500; }
-.preview-size { font-size: 12px; color: var(--muted); }
-
-/* ── LR Card ── */
-.lr-card { border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 14px; overflow: hidden; background: var(--panel); }
-.lr-card-head { display: flex; align-items: center; justify-content: space-between; padding: 11px 16px; background: var(--panel-2); border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 8px; }
-.lr-card-body { padding: 16px; }
-.lr-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; margin-bottom: 16px; }
-
-/* ── DO Section ── */
-.do-section { background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px 16px; margin-bottom: 14px; }
-.do-section-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 10px; }
-.do-no-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.do-no-row input { flex: 1; }
-.do-total-row { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 12px; }
-
-/* ── Vehicle Master ── */
-.vehicle-master-panel { background: var(--panel-2); border-radius: var(--radius-sm); border: 1px solid var(--border); padding: 12px 16px; margin-top: 12px; }
-.vehicle-master-toggle { cursor: pointer; user-select: none; display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; color: var(--text); }
-.vehicle-master-toggle .arrow { color: var(--muted); transition: transform .15s; }
-.vehicle-master-toggle.open .arrow { transform: rotate(180deg); }
-.vehicle-master-body { display: none; margin-top: 12px; }
-.vehicle-master-body.open { display: block; }
 .vehicle-tag-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; min-height: 28px; }
 .vehicle-tag { background: var(--panel); border: 1px solid var(--border-2); border-radius: 4px; padding: 3px 8px; font-family: var(--font-mono); font-size: 11.5px; display: flex; align-items: center; gap: 6px; }
 .vehicle-tag button { background: none; border: none; color: var(--faint); cursor: pointer; font-size: 14px; padding: 0; line-height: 1; }
 .vehicle-tag button:hover { color: var(--err); }
-.vm-add-row { display: flex; gap: 8px; }
-.vm-add-row input { flex: 1; }
 
 /* ── Extraction banner ── */
 .extraction-note { padding: 8px 12px; border-radius: var(--radius-sm); font-size: 13px; font-weight: 500; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
@@ -358,7 +250,6 @@ table.inv-list tbody tr { cursor: pointer; }
 .text-ok { color: var(--ok); font-size: 12.5px; font-weight: 500; }
 .text-err { color: var(--err); font-size: 12.5px; }
 .placeholder { text-align: center; color: var(--muted); padding: 44px 20px; }
-.divider { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
 .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--border-2); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: middle; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .hidden { display: none !important; }
@@ -402,23 +293,6 @@ table.inv-list tbody tr { cursor: pointer; }
 #eetReviewTable tr.removed td:last-child { opacity: 1; text-decoration: none; }
 #eetReviewTable tr.warn td:first-child { box-shadow: inset 3px 0 0 var(--err); }
 
-/* ── Dashboard welcome strip ── */
-.welcome-strip {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 18px 22px; margin-bottom: 18px;
-  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
-}
-.welcome-strip #welcomeGreeting { font-size: 18px; font-weight: 600; color: var(--text); letter-spacing: -0.01em; }
-.welcome-strip #welcomeSub { font-size: 13px; color: var(--muted); margin-top: 2px; }
-
-/* ── OCR details ── */
-details.ocr-details summary { cursor: pointer; font-size: 12.5px; color: var(--muted); font-weight: 500; padding: 4px 0; user-select: none; }
-details.ocr-details summary:hover { color: var(--text); }
-details.ocr-details pre { font-family: var(--font-mono); background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; margin-top: 8px; font-size: 11.5px; white-space: pre-wrap; max-height: 280px; overflow: auto; color: #374151; }
-
 /* ── Upload locked ── */
 .upload-locked-msg { background: #fffbeb; border: 1px solid #fde68a; border-radius: var(--radius-sm); padding: 10px 14px; font-size: 13px; font-weight: 500; color: var(--warn); display: flex; align-items: center; gap: 8px; }
 
@@ -445,7 +319,6 @@ details.ocr-details pre { font-family: var(--font-mono); background: var(--panel
 .perm-check { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--input-border); border-radius: var(--radius-sm); padding: 8px 12px; cursor: pointer; transition: border-color .12s; }
 .perm-check:hover { border-color: var(--accent); }
 .perm-check input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--accent); cursor: pointer; }
-.users-msg { background: var(--ok-bg); color: var(--ok); border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; font-weight: 500; }
 .um-show { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--muted); cursor: pointer; }
 .um-show input { width: auto; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .perm-check span { font-size: 13px; font-weight: 500; text-transform: capitalize; }
@@ -467,12 +340,8 @@ details.ocr-details pre { font-family: var(--font-mono); background: var(--panel
 .ed-entry-form .field-group {min-width:0;}
 .ed-entry-form input,.ed-entry-form select,.ed-filters input,.ed-filters select {width:100%;height:42px;box-sizing:border-box;font-size:13px;}
 .ed-entry-form .btn,.ed-filters .btn {height:42px;white-space:nowrap;}
-.ed-filters {display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin:20px 0 16px;}
-.ed-filters label {display:flex;flex-direction:column;gap:7px;font-size:12px;font-weight:500;flex:0 1 170px;min-width:140px;}
-.ed-filters label:first-child {flex:1 1 320px;max-width:480px;}
-.ed-filters label:first-child input {min-width:0;}
 .ed-list-toolbar {display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:16px 0;}
-.ed-bulk-tools {display:flex;align-items:center;gap:12px;}
+.ed-bulk-tools {display:flex;align-items:center;gap:12px;} .ed-bulk-tools .pg-pager {margin:0;}
 .ed-status-badge {display:inline-flex;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:600;background:#eff6ff;color:#1d4ed8;}
 .ed-status-badge.used {background:#ecfdf5;color:#047857;}
 /* ── EEE-Taxi MIS ── */
@@ -481,9 +350,6 @@ details.ocr-details pre { font-family: var(--font-mono); background: var(--panel
 .hr-pill.hr-granted {background:#ede9fe; color:#5b21b6;}
 .ak-lines td, .ak-lines th {padding:4px 6px;}
 .ak-lines input, .ak-lines select {width:100%;}
-.ak-low {color:var(--err); font-weight:600;}
-#akItems tr {cursor:pointer;}
-#akItems tr.ak-picked {background:var(--panel-3);}
 /* ---- The page standard (the user, 16 Dec 2026: one organised layout on every page). pg-* classes. ----
    Header: title, a line under it, the tabs; on the right the primary action, the "i" and the Manage menu.
    Then the stat strip (equal cards, one figure each, each a filter), one filter row, one content block
@@ -498,7 +364,7 @@ details.ocr-details pre { font-family: var(--font-mono); background: var(--panel
 .pg-title h1 {margin:0;font-size:22px;font-weight:700;letter-spacing:-.01em;line-height:1.2;}
 .pg-sub {display:block;margin-top:3px;font-size:12.5px;color:var(--muted);}
 .pg-sub:empty {display:none;}
-.pg-tabs {margin:10px 0 0;}
+.pg-tabs {margin:10px 0 0;} nav.pg-tabs {margin:2px 0 10px;}   /* under the title, or a row of its own */
 .pg-acts {display:flex;align-items:center;gap:8px;flex:none;padding-top:2px;flex-wrap:wrap;justify-content:flex-end;}
 .pg-acts .btn {height:38px;}
 /* A labelled box in the header (a month, a day) reads on one line and stands the same height as the
@@ -578,6 +444,20 @@ details.ocr-details pre { font-family: var(--font-mono); background: var(--panel
    which otherwise widens the window on a table that scrolls sideways. */
 .pg-body {position:relative;border:1px solid var(--border);border-radius:12px;background:var(--panel);overflow-x:auto;overflow-y:hidden;}
 .pg-body table {width:100%;}
+/* A list inside its card, one set of rules (Q-11): every pane had its own copy until 24 Dec 2026, and the headings had
+   drifted 4px off their figures. A long table scrolls inside its card, under a heading that stays. */
+.pg-body > .ed-table-wrap {max-height:calc(100vh - 150px);overflow:auto;}
+.pg-body:has(> .mis-loader) {min-height:220px;}
+.pg-body .data-table :is(th, td) {padding-left:10px;padding-right:10px;}
+.pg-body .data-table td {vertical-align:top;font-size:13px;}
+.pg-body td b {font-weight:600;}
+.pg-body thead th {position:sticky;top:0;z-index:2;white-space:nowrap;background:var(--panel-2);box-shadow:inset 0 -1px 0 var(--border);}
+.pg-body .num {text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.pg-body th.num .hr-th {justify-content:flex-end;}
+.pg-body .cut {max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.hr-th {display:inline-flex;align-items:center;gap:5px;text-align:inherit;}
+.hr-note {display:block;max-width:250px;font-size:12px;color:var(--warn);}
+.um-off td {opacity:.6;}
 .pg-body .hr-empty {padding:28px 16px;text-align:center;color:var(--muted);}
 .pg-list {display:none;}
 .pg-row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 14px;border-bottom:1px solid var(--border);}
@@ -589,8 +469,38 @@ details.ocr-details pre { font-family: var(--font-mono); background: var(--panel
 .pg-row-side {text-align:right;white-space:nowrap;}
 .pg-row-side b {display:block;font-size:15px;font-variant-numeric:tabular-nums;}
 .pg-row-side small {display:block;font-size:11.5px;color:var(--muted);}
-.pg-row-acts {grid-column:1 / -1;display:flex;gap:8px;margin-top:6px;}
+.pg-row-acts {grid-column:1 / -1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px;}
+.pg-row.faced {grid-template-columns:auto minmax(0,1fr) auto;} .pg-row-face {align-self:start;}
+.pg-tap :is(tr[data-key], .pg-row[data-key]) {cursor:pointer;}
+.pg-tap tr[data-key]:hover td {background:var(--panel-2);}
+.pg-body tr.on td {background:var(--accent-soft);}
+.pg-body tr.hr-flag td:first-child, .pg-row.hr-flag {box-shadow:inset 3px 0 0 var(--warn-line);}
+/* A row's actions, pinned to the right of every list: a wide table scrolls sideways under them (Q-11, 24 Dec 2026;
+   until then each page that wanted it had its own copy of these rules). */
+.pg-body .pg-acts-cell {position:sticky;right:0;z-index:2;white-space:nowrap;background:var(--panel);box-shadow:-8px 0 10px -10px rgba(15,23,42,.45);}
+.pg-body tbody tr:hover td.pg-acts-cell {background:var(--panel-2);}
+.pg-body thead :is(.pg-acts-cell, .mis-act) {z-index:3;background:var(--panel-2);box-shadow:inset 0 -1px 0 var(--border),-8px 0 10px -10px rgba(15,23,42,.45);}
+.pg-body .pg-acts-cell:empty {box-shadow:none;}
+.pg-acts-cell .btn + .btn {margin-left:4px;}
+.btn.dc-del {color:#b91c1c;border-color:#fecaca;} .btn.dc-del:hover {background:#fef2f2;}   /* a row's Delete */
+.pg-body tr.hr-empty td, .pg-body td.hr-empty {background:none;}
+/* The page turner under a long list (pgPager in pg.js), and its short form above one. */
+.pg-pager {display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:12px;font-size:13px;color:var(--muted);}
+.pg-pager:empty {display:none;}
+.pg-pager span {padding:0 6px;} .pg-pager b {color:var(--text);font-variant-numeric:tabular-nums;}
+.pg-pager label {display:flex;align-items:center;gap:6px;margin-left:10px;} .pg-pager select {height:32px;width:auto;font-size:13px;}
 .pg-row-acts:empty {display:none;}
+/* The figures under the cards: what a total is made of, a line each, each a filter of one click (Salary). */
+.pg-more {margin:0 0 12px;border:1px solid var(--border);border-radius:12px;background:var(--panel);}
+.pg-more > summary {padding:10px 14px;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer;}
+.pg-more > summary:hover {color:var(--accent);}
+.pg-lines {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 26px;padding:0 14px 10px;}
+.pg-lines h4 {margin:0 0 4px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);}
+.pg-line {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;width:100%;padding:4px 8px;border:0;border-top:1px solid var(--border);background:none;font:inherit;font-size:13px;color:var(--text);text-align:left;cursor:pointer;}
+.pg-line:hover {background:var(--panel-2);} .pg-line.on {background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent);}
+.pg-line b {font-variant-numeric:tabular-nums;font-weight:650;} .pg-line small {grid-column:1 / -1;font-size:11.5px;color:var(--muted);}
+@media (max-width:1000px) {.pg-lines {grid-template-columns:minmax(0,1fr);gap:12px;}}
+.pg-h2 {margin:22px 0 10px;font-size:16px;font-weight:650;}
 .pg-detail {margin-top:12px;padding:12px 14px;border:1px solid var(--accent);border-radius:12px;background:var(--panel);}
 .pg-detail .dv-top .dv-kicker {font-size:13px;text-transform:none;letter-spacing:0;color:var(--text);}
 .pg-kit {display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--border);}
@@ -598,9 +508,8 @@ details.ocr-details pre { font-family: var(--font-mono); background: var(--panel
 #akKit {padding:10px 14px;}
 #akKit p.meta {margin:0;}
 /* The Debit Credit pane inside Uniform & Kit: the page header above carries its actions and help. */
-#dcPane.pg-embedded > .card:first-child {padding:0 !important;border:0;background:none;box-shadow:none;}
-#dcPane.pg-embedded .hr-bar, #dcPane.pg-embedded #dcAbout, #dcPane.pg-embedded .hr-tools > .meta {display:none;}
-.pg-pill {display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:var(--panel-3);color:var(--muted);}
+#dcPane.pg-embedded > :is(.pg-head, .pg-help) {display:none;}
+.pg-pill {display:inline-block;white-space:nowrap;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:var(--panel-3);color:var(--muted);}
 .pg-pill.ok {background:var(--ok-bg);color:var(--ok);} .pg-pill.bad {background:#fee2e2;color:#b91c1c;} .pg-pill.off {background:var(--panel-3);color:var(--faint);}
 .pg-pill.warn {background:#fef3c7;color:#b45309;}
 .pg-stat.bad b {color:#b91c1c;}
@@ -611,23 +520,12 @@ details.ocr-details pre { font-family: var(--font-mono); background: var(--panel
 .rate-saves ul {margin:0;padding:0;list-style:none;font-size:13.5px;line-height:1.7;} .rate-saves p {margin:0;font-size:13.5px;color:var(--muted);}
 .rate-saves s, .rate-saves em {color:var(--muted);} .rate-saves em {font-style:normal;font-size:12px;}
 .mst-dash {margin:0 0 14px;} .mst-dash:empty {display:none;}
-/* ---- The shared page code (pg.js, 19 Dec 2026): the Overview/Data split, the Filters dialog,
-   the total line and the Overview's breakdown bars. The cards, chips and rows above are unchanged. ---- */
+/* ---- The shared page code (pg.js, 19 Dec 2026): the Overview/Data split, the total line and the Overview's breakdown bars. The cards, chips and rows above are unchanged. ---- */
 .pg-stat em {display:block;margin:-1px 0 3px;font-style:normal;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;}
 .pg-stat.lead em {color:rgba(255,255,255,.92);}
 .pg-tabs .seg-btn {min-width:96px;}
-.pg-grid2 {display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin:0 0 12px;}
-/* The Filters dialog and the bar that opens it. A box changing lights the buttons; only Search fetches. */
-.pg-fbtn b {display:inline-block;min-width:18px;margin-left:6px;padding:0 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent-2);font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;}
-.pg-fbtn b:empty {display:none;}
-.pg-fbtn.dirty, .pg-fgo.dirty {box-shadow:0 0 0 4px var(--accent-glow);}
-.pg-fsum {font-size:12.5px;color:var(--muted);}
-.pg-fgrid {grid-template-columns:repeat(2,minmax(0,1fr));}
-.pg-fgrid label.wide {grid-column:1 / -1;}
-.pg-fexports {display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--border);}
-.pg-fexports:empty {display:none;}
 /* The total line: under the sticky heading, pinned to the foot of the scrolling body. */
-.pg-total td {position:sticky;bottom:0;z-index:1;background:var(--panel-2);border-top:2px solid var(--border);font-weight:600;}
+.pg-total td {position:sticky;bottom:0;z-index:1;background:var(--panel-2);box-shadow:inset 0 2px 0 var(--border);font-weight:600;}   /* a shadow: a border would scroll away */
 .pg-row.pg-total {background:var(--panel-2);font-weight:600;}
 /* The Overview's breakdown: bars drawn in CSS, the same fill as .mis-bar-cell. No chart library. */
 .pg-break {padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--panel);}
@@ -674,38 +572,13 @@ details.ocr-details pre { font-family: var(--font-mono); background: var(--panel
 .vm-makes {margin:12px 0 0;padding:12px 0 0;border-top:1px solid var(--border);list-style:none;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:var(--muted);}
 .vm-makes b {color:var(--text);}
 body.m-on .vm-stack {grid-template-columns:1fr;} body.m-on .vm-stack small {grid-column:1;}
-/* The papers are the point of the page and the table scrolls sideways, so the action column is pinned
-   to the right as the MIS status column is (18 Dec 2026). */
-/* .ch-quick is a block elsewhere, so the three would stack and make every row three lines tall. */
-/* The driver master's 14 columns scroll sideways, so its actions stay in view, as the vehicle
-   master's and the MIS's do. */
-#dmTable td.pg-acts-cell, #dmTable thead th:last-child {position:sticky;right:0;z-index:2;white-space:nowrap;background:var(--panel);box-shadow:-8px 0 10px -10px rgba(15,23,42,.45);}
-#dmTable tbody tr:hover td.pg-acts-cell {background:var(--panel-2);}
-#dmTable td.pg-acts-cell {white-space:nowrap;}
-#dmTable td.pg-acts-cell .ch-quick {display:inline;margin:0 10px 0 0;}
-#dmTable td.pg-acts-cell .ch-quick.danger {color:var(--err);}
-#dmTable .dm-who {display:flex;align-items:center;gap:8px;}
-#vmTable td.vm-acts {display:flex;gap:10px;align-items:flex-start;}
-#vmTable td.vm-acts .ch-quick {display:inline;margin-top:0;}
-#vmTable td.vm-acts .ch-quick.danger {color:var(--err);}
-#vmTable td.vm-acts, #vmTable thead th:last-child {position:sticky;right:0;z-index:2;white-space:nowrap;background:var(--panel);box-shadow:-8px 0 10px -10px rgba(15,23,42,.45);}
-#vmTable thead th:last-child {z-index:3;background:var(--panel-2);}
-#vmTable tr.vm-row:hover td.vm-acts {background:var(--panel-2);}
-#vmTable td {vertical-align:top;} #vmTable tr.vm-row {cursor:pointer;} #vmTable tr.vm-row:hover td {background:var(--panel-2);}
 .mis-dates {display:flex;align-items:center;gap:6px;}
 .mis-dates input {width:132px;}
 /* In the MIS's asking row (24 Dec 2026, Q-10): the one height of .pg-filters for the dates and the client box too. */
 .pg-filters .mis-dates {gap:4px;}
 .pg-filters .mis-dates input:not([type="date"]) {height:34px;box-sizing:border-box;padding:0 32px 0 10px;border-radius:8px;font-size:12.5px;}
 .pg-filters .mis-dates .btn {height:34px;width:30px;padding:0;font-size:18px;line-height:1;}
-.pg-filters .mis-multi-btn {height:34px;min-width:130px;max-width:220px;border-color:var(--input-border);border-radius:8px;font-size:12.5px;font-weight:500;}
-.mis-date {position:relative;display:inline-flex;align-items:center;}
-.mis-date-text {padding-right:38px;font-variant-numeric:tabular-nums;}
-.mis-date-text.bad {border-color:#dc2626;box-shadow:0 0 0 3px rgba(220,38,38,.12);}
-.mis-date .mis-date-btn {position:absolute;right:4px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;}
-.mis-date .mis-date-btn:hover {background:var(--panel-3);color:var(--accent);}
-.mis-date input[type="date"] {position:absolute;right:0;bottom:0;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none;}
-.mis-grid .mis-date {display:flex;}
+.pg-filters .pg-multi-btn {height:34px;min-width:130px;max-width:220px;border-color:var(--input-border);border-radius:8px;font-size:12.5px;font-weight:500;}
 /* Every Get data button lights the same way when a box holds something the page does not show yet. */
 .btn.get-data:not(.secondary) {box-shadow:0 0 0 4px var(--accent-glow);}
 .mis-chip {border:1px solid var(--border);background:var(--panel);color:var(--muted);border-radius:999px;padding:6px 12px;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;transition:color .12s,border-color .12s,background .12s;}
@@ -714,37 +587,24 @@ body.m-on .vm-stack {grid-template-columns:1fr;} body.m-on .vm-stack small {grid
 .mis-chip.on, .mis-chip.on:hover {color:#fff;background:var(--accent);border-color:var(--accent);}
 .mis-chip:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
 /* The Client box picks several clients at once (the user, 17 Dec 2026): a button that opens a list of ticks. */
-.mis-multi {position:relative;}
-.mis-multi-btn {display:flex;align-items:center;gap:8px;height:42px;min-width:160px;max-width:300px;padding:0 34px 0 12px;border:1px solid var(--border);border-radius:10px;background:var(--panel);font:inherit;font-size:14.5px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--text);text-align:left;cursor:pointer;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.mis-multi-btn::after {content:"";position:absolute;right:13px;top:50%;width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-70%) rotate(45deg);}
-.mis-multi-btn.on {border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);}
-.mis-multi-pop {position:absolute;left:0;top:calc(100% + 6px);z-index:40;min-width:240px;max-height:340px;overflow:auto;padding:6px;border:1px solid var(--border);border-radius:12px;background:var(--panel);box-shadow:0 12px 32px rgba(15,23,42,.14);text-transform:none;letter-spacing:0;font-weight:500;font-size:14px;color:var(--text);}
-.mis-multi-item {display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;cursor:pointer;}
-.mis-multi-item:hover {background:var(--accent-soft);}
-.mis-multi-item input {width:16px;height:16px;margin:0;accent-color:var(--accent);}
-.mis-multi-item.all {font-weight:600;border-bottom:1px solid var(--border);border-radius:0;margin-bottom:4px;padding-bottom:9px;}
-.mis-multi-item .cnt {margin-left:auto;font-size:12px;color:var(--muted);}
-.mis-cards {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;}
-.mis-cards.loading b {opacity:.35;}
-.mis-cards.mst-cards {grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin:0 0 16px;}
-.mst-cards .mis-card b {font-size:30px;}
-.mis-card {position:relative;padding:18px 16px 16px 21px;border:1px solid var(--border);border-radius:12px;background:var(--panel);overflow:hidden;}
-.mis-card::before {content:"";position:absolute;inset:0 auto 0 0;width:5px;background:var(--tone);}
+.pg-date {position:relative;display:inline-flex;align-items:center;}
+.pg-date-text {padding-right:38px;font-variant-numeric:tabular-nums;}
+.pg-date-text.bad {border-color:#dc2626;box-shadow:0 0 0 3px rgba(220,38,38,.12);}
+.pg-date .pg-date-btn {position:absolute;right:4px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;}
+.pg-date .pg-date-btn:hover {background:var(--panel-3);color:var(--accent);}
+.pg-date input[type="date"] {position:absolute;right:0;bottom:0;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none;}
+.mis-grid .pg-date {display:flex;}
+.pg-multi {position:relative;}
+.pg-multi-btn {display:flex;align-items:center;gap:8px;height:42px;min-width:160px;max-width:300px;padding:0 34px 0 12px;border:1px solid var(--border);border-radius:10px;background:var(--panel);font:inherit;font-size:14.5px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--text);text-align:left;cursor:pointer;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.pg-multi-btn::after {content:"";position:absolute;right:13px;top:50%;width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-70%) rotate(45deg);}
+.pg-multi-btn.on {border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);}
+.pg-multi-pop {position:absolute;left:0;top:calc(100% + 6px);z-index:40;min-width:240px;max-height:340px;overflow:auto;padding:6px;border:1px solid var(--border);border-radius:12px;background:var(--panel);box-shadow:0 12px 32px rgba(15,23,42,.14);text-transform:none;letter-spacing:0;font-weight:500;font-size:14px;color:var(--text);}
+.pg-multi-item {display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;cursor:pointer;}
+.pg-multi-item:hover {background:var(--accent-soft);}
+.pg-multi-item input {width:16px;height:16px;margin:0;accent-color:var(--accent);}
+.pg-multi-item.all {font-weight:600;border-bottom:1px solid var(--border);border-radius:0;margin-bottom:4px;padding-bottom:9px;}
 /* The heading was a light grey 600 and read as a caption (the user, 22 Dec 2026: "card heading
    are very light color should be little darker and font should be bolder"). */
-.mis-card span {display:block;font-size:12px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:var(--text);}
-.mis-card b {display:block;margin:8px 0 6px;font-size:clamp(22px,1.45vw,30px);line-height:1.05;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap;transition:opacity .15s;}
-.mis-card small {display:block;font-size:12.5px;color:var(--muted);}
-.mis-card.lead {background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 8px 20px var(--accent-glow);}
-.mis-card.lead::before {display:none;}
-.mis-card.lead span {color:#fff;} .mis-card.lead small {color:rgba(255,255,255,.85);}
-.mis-card.km {--tone:#0d9488;} .mis-card.fare {--tone:var(--ok);} .mis-card.rate {--tone:#7c3aed;}
-.mis-card.avg {--tone:var(--warn-line);} .mis-card.billed {--tone:#334155;}
-.mis-card.uber {--tone:#111827;} .mis-card.rapido {--tone:#f5b301;} .mis-card.tata {--tone:#be185d;}
-.mis-card em {display:block;margin:-1px 0 5px;font-style:normal;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;}
-.mis-card.total {background:#0f172a;border-color:#0f172a;color:#fff;}
-.mis-card.total::before {display:none;}
-.mis-card.total span {color:#fff;} .mis-card.total small {color:rgba(255,255,255,.8);}
 /* Which trips, and what they come to: one line under the asking row (24 Dec 2026, Q-10; tiles 60px tall until then). */
 .mis-tabrow {display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap;margin:0 0 10px;border-bottom:1px solid var(--border);}
 .mis-tabs {display:flex;gap:2px;}
@@ -763,35 +623,18 @@ body.m-on .vm-stack {grid-template-columns:1fr;} body.m-on .vm-stack small {grid
    revenue (the user, 17 Dec 2026); shown only when there is any. */
 .mis-sum small {display:block;font-size:11.5px;}
 .mis-sum.fare small b, .mis-sum small b {font-size:11.5px;color:var(--text);}
-.mis-turn {display:inline-flex;align-items:center;gap:4px;font-size:12.5px;color:var(--muted);white-space:nowrap;}
-.mis-turn:empty {display:none;} .mis-turn b {color:var(--text);font-variant-numeric:tabular-nums;} .mis-turn .btn {min-width:30px;}
-.mis-pager {display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--muted);}
-.mis-pager span {padding:0 6px;}
-.mis-pager b {color:var(--text);font-variant-numeric:tabular-nums;}
-.mis-pager label {display:flex;align-items:center;gap:6px;margin-left:10px;}
-.mis-pager select {height:32px;width:auto;font-size:13px;}
-#misPagerBottom {justify-content:center;margin-top:12px;}
 .mis-n {display:inline-block;min-width:18px;padding:0 6px;margin-left:4px;border-radius:999px;background:var(--panel-3);color:var(--muted);font-size:11.5px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums;}
 .mis-n.warn {background:var(--warn-bg);color:var(--warn);}
 #misSummaryBtn.active {color:var(--accent);border-color:var(--accent);background:var(--accent-soft);}
-#misSummary {border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin:0 0 14px;background:var(--panel);}
-#misSummary .seg {margin-bottom:10px;}
-#misSummary table {width:100%;border-collapse:collapse;font-size:13px;}
-#misSummary th {text-align:left;font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:6px 10px;}
-#misSummary td {padding:6px 10px;border-top:1px solid var(--border);}
-#misSummary tr[data-group] {cursor:pointer;}
-#misSummary tr[data-group]:hover {background:var(--panel-2);}
-#misSummary tr.mis-total td {border-top:2px solid var(--border);font-weight:600;}
+#misSummary {margin:0 0 14px;} #misSummary .seg {margin-bottom:10px;}
+#misGroupBox > .ed-table-wrap {max-height:48vh;}
 /* the recycle bin: a table of its own under the trips (22 Dec 2026) */
 #misBin {margin:0 0 14px;border:1px solid var(--border);border-radius:12px;background:var(--panel);overflow:hidden;}
 .mis-bin-head {display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:13px 14px;border-bottom:1px solid var(--border);}
 .mis-bin-head h3 {margin:0;font-size:15px;font-weight:650;}
 .mis-bin-head .meta {margin:3px 0 0;font-size:12px;}
 .mis-bin-acts {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
-#misBin .ed-table-wrap {max-height:48vh;overflow:auto;}
-.mis-bin-table th.tick, .mis-bin-table td.tick {width:34px;text-align:center;padding-right:0;}
-.mis-bin-table td {white-space:nowrap;}
-.mis-bin-table .mis-empty {text-align:center;color:var(--muted);padding:22px 10px;white-space:normal;}
+#misBinBox {border:0;border-radius:0;} #misBinBox > .ed-table-wrap {max-height:48vh;} #misBinRows td {white-space:nowrap;}
 /* The recycle bin's button: a red bin and the number it is holding, beside Delete -- which is
    where a deleted trip goes (the user, 22 Dec 2026: "recycle bin shouldbe there in red color bin
    only, also soing count if no of rows it contain"). */
@@ -807,66 +650,17 @@ body.m-on .vm-stack {grid-template-columns:1fr;} body.m-on .vm-stack small {grid
 .mis-bar-cell {position:relative;min-width:200px;padding:3px 8px;border-radius:5px;overflow:hidden;}
 .mis-bar-cell i {position:absolute;inset:0 auto 0 0;background:var(--accent-soft);border-radius:5px;}
 .mis-bar-cell span {position:relative;font-weight:500;}
-#pane-eee-mis .num {text-align:right;font-variant-numeric:tabular-nums;}
 #pane-eee-mis .ed-list-toolbar {margin:0 0 10px;}
-#pane-eee-mis .ed-table-wrap {max-height:calc(100vh - 150px);min-height:320px;overflow:auto;border:1px solid var(--border);border-radius:10px;background:var(--panel);}
-#pane-eee-mis #misHead th {position:sticky;top:0;z-index:2;background:var(--panel);white-space:nowrap;padding:10px;box-shadow:inset 0 -1px 0 var(--border);}
-#misRows td {white-space:nowrap;padding:9px 10px;font-size:13px;vertical-align:top;}
-#misRows tr[data-id] {cursor:pointer;}
-#misRows .cut {max-width:170px;overflow:hidden;text-overflow:ellipsis;}
-#misRows tr.mis-flag td:first-child {box-shadow:inset 3px 0 0 var(--warn);}
-#misRows .mis-empty {padding:36px 18px;text-align:center;color:var(--muted);font-size:14px;cursor:default;}
-.mis-tablebox {position:relative;}
-/* HR: salary sheet */
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-bar {display:flex;align-items:end;gap:14px;flex-wrap:wrap;}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-bar label {display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted);}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-bar input[type="date"] {width:165px;}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-chips {display:flex;gap:6px;flex-wrap:wrap;padding-bottom:3px;}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-grow {flex:1;}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) #hrAbout {margin:10px 0 0;}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) #hrMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
-.hr-sums {display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0;}
-.hr-sum {background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px 16px 13px;}
-.hr-sum span {display:block;font-size:12px;font-weight:500;color:var(--muted);}
-.hr-sum b {display:block;margin-top:3px;font-size:22px;line-height:1.15;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap;transition:opacity .15s;}
-.hr-sum.total {border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
-.hr-sum.check b {color:var(--warn);}
-.hr-sum small {display:block;margin-top:2px;font-size:11px;color:var(--muted);}
-.hr-topscroll {overflow-x:auto;overflow-y:hidden;height:16px;margin-bottom:4px;}
+#misRows td:not(.hr-empty) {white-space:nowrap;}
+#hrAbout {margin:0 0 10px;}
+.hr-topscroll {overflow-x:auto;overflow-y:hidden;height:16px;margin:-8px 0 2px;}
 .hr-topscroll > div {height:1px;}
-.mis-loading .hr-sum b {opacity:.35;}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-tools {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-tools input[type="search"] {width:260px;}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-tools select {width:auto;}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .ed-table-wrap {max-height:calc(100vh - 150px);min-height:320px;overflow:auto;border:1px solid var(--border);border-radius:10px;background:var(--panel);}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) thead th {position:sticky;top:0;z-index:2;background:var(--panel);white-space:nowrap;box-shadow:inset 0 -1px 0 var(--border);}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .num {text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) td {vertical-align:top;}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) td b {font-weight:600;}
 .hr-sub {display:block;margin-top:2px;font-size:11.5px;color:var(--muted);}
 /* HR, Driver Hiring: the list and a driver's file */
-#hrHiring .hr-bar label.dh-tick {display:flex;flex-direction:row;align-items:center;gap:7px;align-self:flex-end;min-height:38px;cursor:pointer;}
-#hrHiring .hr-bar label.dh-tick input {width:auto;margin:0;}
-#hrHiring tr.dh-row {cursor:pointer;}
 #hrHiring .dh-missing {max-width:380px;white-space:normal;}
 #hrHiring .dh-who {display:flex;align-items:center;gap:10px;}
-:is(#hrHiring, #pane-admin) .dh-pick {cursor:pointer;transition:transform .12s,box-shadow .12s,border-color .12s;}
-:is(#hrHiring, #pane-admin) .dh-pick:hover {transform:translateY(-1px);box-shadow:0 6px 16px rgba(15,23,42,.08);}
-:is(#hrHiring, #pane-admin) .dh-pick:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
-:is(#hrHiring, #pane-admin) .dh-pick.on {border-color:var(--tone);box-shadow:0 0 0 2px var(--tone);}
-/* Users: the dashboard cards, the search bar and the table with the Excel-like filters */
-#pane-admin .hr-bar {display:flex;align-items:end;gap:14px;flex-wrap:wrap;}
-#pane-admin .hr-bar label {display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted);}
-#pane-admin .hr-grow {flex:1;}
-#pane-admin .ed-table-wrap {max-height:calc(100vh - 150px);min-height:320px;overflow:auto;border:1px solid var(--border);border-radius:10px;background:var(--panel);}
-#pane-admin thead th {position:sticky;top:0;z-index:2;background:var(--panel);white-space:nowrap;box-shadow:inset 0 -1px 0 var(--border);}
-#pane-admin td {vertical-align:top;}
-#pane-admin .hr-empty {padding:42px 14px;text-align:center;color:var(--muted);}
-#pane-admin .mis-card.lead.dh-pick.on {box-shadow:0 0 0 3px var(--accent-soft);}
 #umLoginsModal .ed-table-wrap {max-height:240px;overflow:auto;border:1px solid var(--border);border-radius:8px;}
 #umLoginsModal .data-table th {position:sticky;top:0;background:var(--panel);}
-#hrHiring .dh-bydoc {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 2px 12px;}
-#hrHiring .dh-bydoc .mis-chip b {font-weight:700;margin-left:2px;}
 /* A driver's photo in a circle, or his initials (eee_faces.js): Driver Hiring, Driver master, the trip form */
 .drv-face {flex:none;width:38px;height:38px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
   background:var(--accent-soft) center/cover no-repeat;color:var(--accent);font-size:12.5px;font-weight:600;box-shadow:0 0 0 1px var(--border);}
@@ -879,8 +673,6 @@ body.m-on .vm-stack {grid-template-columns:1fr;} body.m-on .vm-stack small {grid
 .drv-face.has {color:transparent;}
 .drv-face.none {background:var(--panel);color:var(--muted);box-shadow:none;border:1px dashed var(--border);}
 .dm-who {display:flex;align-items:center;gap:8px;white-space:nowrap;}
-/* Driver master: a row opens every detail of the driver (dmDetails) */
-#dmTable tbody tr.dm-row {cursor:pointer;}
 .modal.dm-details {max-width:760px;}
 .dm-details .dm-head {display:flex;align-items:center;gap:14px;margin-bottom:6px;}
 .dm-details .dm-head h3 {margin:0;}
@@ -893,10 +685,7 @@ body.m-on .vm-stack {grid-template-columns:1fr;} body.m-on .vm-stack small {grid
 #dvPane {max-width:720px;}
 .dv-nav {display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px;}
 /* User Rights: one user type at a time, with how many are in each (urDraw) */
-.ur-chips {display:flex;gap:6px;flex-wrap:wrap;padding:0 16px 8px;}
-.ur-chips .mis-chip b {font-weight:700;margin-left:4px;}
-.ur-search {padding:0 16px 12px;}
-.ur-search input {width:100%;max-width:320px;}
+.badge.plain {text-transform:none;}
 .dv-card {display:block;width:100%;text-align:left;padding:12px 14px;margin:0 0 10px;border:1px solid var(--border);border-radius:12px;background:var(--panel);font:inherit;color:var(--text);}
 .dv-card.dv-click {cursor:pointer;}
 .dv-card.dv-click:hover {border-color:var(--accent);}
@@ -941,7 +730,6 @@ body.m-on .vm-stack {grid-template-columns:1fr;} body.m-on .vm-stack small {grid
 .ap-selfie {width:34px;height:34px;border-radius:8px;object-fit:cover;background:#e2e8f0;cursor:pointer;}
 .ap-gone {text-decoration:line-through;color:var(--muted);}
 .ap-was {color:var(--muted);font-size:12px;}
-#apRows .ch-quick {display:inline;margin:0 6px 0 0;}
 .dv-stat {display:flex;flex-direction:column;gap:2px;min-height:96px;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:var(--panel);box-shadow:var(--shadow);font:inherit;color:var(--text);text-align:left;cursor:pointer;transition:border-color .12s,transform .12s;}
 .dv-stat:hover {border-color:var(--accent);}
 .dv-stat.on {border-color:var(--accent);box-shadow:0 0 0 2px rgba(37,99,235,.18);}
@@ -980,10 +768,6 @@ body.m-on .vm-stack {grid-template-columns:1fr;} body.m-on .vm-stack small {grid
 .dv-line:first-of-type {border-top:0;}
 .dv-line.unread b {color:var(--accent);}
 .dv-line.dv-click {width:100%;background:none;border:0;border-top:1px solid var(--border);font:inherit;color:var(--text);cursor:pointer;}
-/* Driver Debit Credit and Cash Collection rows: Edit and Delete side by side (the user, 16 Dec 2026) */
-td.dc-acts {white-space:nowrap;}
-td.dc-acts .dc-del {margin-left:4px;color:#b91c1c;border-color:#fecaca;}
-td.dc-acts .dc-del:hover {background:#fef2f2;}
 /* Operations: Fleet (eee_fleet.js): the map beside the cab list, the picked cab's details above the list */
 .fl-wrap {display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);gap:12px;align-items:start;}
 .fl-map {height:calc(100vh - 330px);min-height:380px;border:1px solid var(--border);border-radius:12px;background:#e8eef4;}
@@ -1000,11 +784,6 @@ td.dc-acts .dc-del:hover {background:#fef2f2;}
 .fl-side > * {max-width:100%;}
 .fl-detail {padding:12px 14px;border:1px solid var(--accent);border-radius:12px;background:var(--panel);}
 .fl-detail .dm-facts {grid-template-columns:repeat(auto-fill,minmax(130px,1fr));}
-#pane-eee-fleet .hr-bar {display:flex;align-items:end;gap:14px;flex-wrap:wrap;}
-#pane-eee-fleet .hr-bar label {display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted);}
-#pane-eee-fleet .hr-bar input[type="date"] {width:165px;}
-#pane-eee-fleet .hr-chips .mis-chip b {font-weight:700;margin-left:4px;}
-#pane-eee-fleet .hr-tools input[type="search"] {width:260px;max-width:100%;}
 #pane-eee-fleet .leaflet-container {font:inherit;}
 .fl-side-col, .fl-map {min-width:0;}
 body.m-on .fl-wrap {grid-template-columns:minmax(0,1fr);}   /* a bare 1fr will not shrink below the rows' no-wrap text */
@@ -1055,27 +834,22 @@ body.m-on .fl-list {max-height:60vh;}
 #dhModal .dh-acts {display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:4px;}
 #dhModal .dh-remove {color:var(--danger);}
 /* Cash report, all clients: a heading a client over its to collect, collected and pending */
-#cxdTable thead tr.cxd-groups th {height:34px;box-sizing:border-box;padding-top:7px;padding-bottom:7px;}
-#cxdTable thead tr.cxd-sub th {top:30px;}   /* a little under the heading above, so no row shows between the two */
-#cxdTable th.cxd-name {text-align:center;color:var(--text);font-weight:600;}
-#cxdTable .cxd-g {border-left:1px solid var(--border);}
+.pg-body thead tr.pg-groups th {height:34px;box-sizing:border-box;padding-top:7px;padding-bottom:7px;}
+.pg-body thead tr.pg-grouped th {top:30px;}   /* a little under the heading above, so no row shows between the two */
+.pg-body th.pg-group {text-align:center;color:var(--text);font-weight:600;border-left:1px solid var(--border);}
+#cxdBody .cxd-g {border-left:1px solid var(--border);}
+.cxd-card {padding:16px 18px;margin-bottom:14px;}
+.cxd-card .pg-body > .ed-table-wrap {max-height:420px;} .cxd-card .pg-filters {margin-top:12px;}
 .hr-sub.hr-short {color:var(--warn);font-weight:600;}
 .hr-sub.hr-nosalary {max-width:170px;margin-left:auto;white-space:normal;text-align:right;}
 .ch-modal {max-width:660px;}
 .modal.mis-form.ch-modal {max-width:860px;}
-.ch-modal .mis-grid .ch-tick {flex-direction:row;align-items:center;gap:8px;align-self:end;min-height:36px;font-size:13.5px;cursor:pointer;}
-.ch-modal .mis-grid .ch-tick input {width:16px;height:16px;margin:0;accent-color:var(--accent);}
 .ch-modal .mis-grid .ch-remarks {grid-column:1 / -1;}
 @media(max-width:720px) {.ch-modal .mis-grid {grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(max-width:440px) {.ch-modal .mis-grid {grid-template-columns:1fr;} .ch-modal .mis-grid label.wide {grid-column:auto;}}
 .ch-error {min-height:18px;margin-top:10px;font-size:13px;font-weight:500;color:var(--err);}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) #chAbout {margin:10px 0 0;}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) #chMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-tools #chSearch {width:320px;max-width:100%;}
-.ch-table td {font-size:13px;}
-#chPane .ch-table th, #chPane .ch-table td {padding-left:9px;padding-right:9px;}
-#chPane .ch-table td:nth-child(3) {max-width:150px;overflow-wrap:anywhere;}
-#chPane .ch-table td:nth-child(6) {min-width:170px;}
+#chPane td.ch-no-cell {max-width:150px;overflow-wrap:anywhere;}
+#chPane td.ch-offence {min-width:170px;}
 .ch-when {white-space:nowrap;}
 .ch-yes {font-weight:600;color:var(--ok);}
 .ch-quick {display:block;margin-top:4px;padding:0;border:0;background:none;font:inherit;font-size:11.5px;font-weight:600;color:var(--accent);cursor:pointer;text-align:left;}
@@ -1084,23 +858,13 @@ body.m-on .fl-list {max-height:60vh;}
 .ch-quick:disabled {color:var(--muted);cursor:default;text-decoration:none;}
 .ch-no {color:var(--muted);}
 .ch-hide {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
-.ch-cards {margin:14px 0;}
-#dcAbout {margin:10px 0 0;}
 #pane-eee-rates.maint-master > .page-hd, #pane-eee-rates.maint-master > .seg {display:none;}
 /* The Masters module page is where a master is picked (the user, 22 Dec 2026: "when we have separate tabs for
    all then why ... I again see this unnecessary detail at top"): inside a master there is no second header and
    no strip of the others. The strip stays inside Rate cards alone, to move between its six cards. */
 #pane-eee-rates:not(.mst-plain) > .page-hd, #pane-eee-rates:not(.mst-rates) > .seg {display:none;}
 #pane-eee-rates > .seg .seg-btn:is([data-mst="clients"], [data-mst="cc"], [data-mst="vehicles"], [data-mst="drivers"], [data-mst="attendance"]) {display:none;}
-#dcPane .hr-tools #dcSearch {width:320px;max-width:100%;}
-#dcPane .hr-tools label.dc-date {display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--muted);white-space:nowrap;}
-#dcPane .hr-tools label.dc-date input[type="date"] {width:150px;height:38px;box-sizing:border-box;}
-#dcPane .hr-tools #dcGet {height:38px;white-space:nowrap;}
-#dcPane .ed-list-toolbar {margin:0 0 10px;}
-#dcPane .dc-table th, #dcPane .dc-table td {padding-left:9px;padding-right:9px;font-size:13px;}
-#dcPane .dc-remarks {min-width:160px;max-width:300px;overflow-wrap:anywhere;}
-#dcRows tr.hr-flag td:first-child {box-shadow:inset 3px 0 0 var(--warn-line);}
-#dcRows .hr-empty {padding:42px 14px;text-align:center;color:var(--muted);}
+.dc-remarks {min-width:160px;max-width:300px;overflow-wrap:anywhere;}
 .dc-type {font-weight:600;}
 .dc-debit {color:var(--err);}
 .dc-credit {color:var(--ok);}
@@ -1115,10 +879,7 @@ body.m-on .fl-list {max-height:60vh;}
 .hr-submit[hidden] {display:none;}
 .hr-submit span {flex:1;min-width:240px;color:var(--muted);}
 .hr-submit.hr-submitted {border-color:var(--ok);}
-#pane-eee-hr #hrMessage.ok {color:var(--ok);}
 .hr-submit.hr-submitted b {color:var(--ok);}
-#chPane .ed-list-toolbar {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 10px;}
-#chPane #chPagerBottom {margin-top:10px;}
 .ch-paidtext {grid-column:span 2;align-self:end;margin:0 0 8px;font-size:13px;color:var(--muted);}
 .ch-noproof {color:var(--warn);font-weight:600;}
 .ch-quick.ch-undo {color:var(--muted);font-weight:500;}
@@ -1136,20 +897,12 @@ body.m-on .fl-list {max-height:60vh;}
 .ch-report {margin:0 0 12px;padding:0;list-style:none;font-size:13.5px;}
 .ch-report li {display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--border);}
 .ch-report b {font-variant-numeric:tabular-nums;}
-:is(#pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-khata) .hr-bar input[type="month"] {width:175px;}
 #cxModal .cx-row {grid-column:1 / -1;}
 #cxModal .cx-seg {display:flex;flex-wrap:wrap;gap:6px;margin:5px 0 0;}
 #cxModal .cx-seg .seg-btn {flex:1 1 120px;}
 #cxModal .cx-step {display:flex;align-items:center;gap:6px;}
 #cxModal .cx-step input {flex:1;min-width:0;}
 #cxModal fieldset > .dc-evidence {margin-top:10px;}
-:is(#ueAbout, #drAbout) {margin:10px 0 0;}
-:is(#ueMessage, #drMessage) {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
-.ue-tag {display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap;}
-.ue-tag.ue-uber {background:var(--panel-3);color:var(--text);}
-.ue-tag.ue-rapido {background:#fff4cc;color:#7a5600;}
-#uePane tr.hr-flag td:first-child {box-shadow:inset 3px 0 0 var(--warn-line);}
-#uePane .ch-table td {vertical-align:middle;}
 .ue-day {margin:0 0 10px;font-size:14px;}
 .ue-day b {font-size:16px;color:var(--text);}
 /* The rows an upload cannot take, named with the reason; the rest still go in (19 Dec 2026). */
@@ -1157,26 +910,20 @@ body.m-on .fl-list {max-height:60vh;}
 .ue-rejected > .ch-error {margin:0 0 6px;font-weight:600;}
 .ue-rejected .ch-report li b {font-weight:500;color:var(--text);text-align:right;}
 .ue-rejected > .meta {margin:8px 0 0;}
-.dr-table th, .dr-table td {padding:7px 9px;font-size:12.5px;white-space:nowrap;}
-.dr-table thead th {white-space:normal;min-width:64px;line-height:1.25;vertical-align:bottom;}
+.pg-body .dr-table :is(th, td) {padding:7px 9px;font-size:12.5px;white-space:nowrap;}
+.pg-body .dr-table thead th {white-space:normal;min-width:64px;line-height:1.25;vertical-align:bottom;}
 .dr-table thead th:nth-child(2) {min-width:150px;}
 /* The driver stays in view while the columns scroll sideways. */
-.dr-table th:nth-child(2), .dr-table td:nth-child(2) {position:sticky;left:0;z-index:1;background:var(--panel);box-shadow:inset -1px 0 0 var(--border);}
-.dr-table thead th:nth-child(2) {z-index:3;}
-.dr-table td.dr-strong {font-weight:700;}
-.dr-table tbody tr:hover td {background:var(--panel-2, #f7f8fa);}
+.pg-body .dr-table :is(th, td):nth-child(2) {position:sticky;left:0;z-index:1;background:var(--panel);box-shadow:inset -1px 0 0 var(--border);}
+.pg-body .dr-table thead th:nth-child(2) {z-index:3;background:var(--panel-2);}
+.dr-table td:is(.dr-strong, .dr-name) {font-weight:700;}
+.pg-body .dr-table tbody tr:hover td {background:var(--panel-2);}
+.hr-check {min-width:170px;}
 .hr-pill {display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap;}
 .hr-pill.earned {background:var(--ok-bg);color:var(--ok);}
 .hr-pill.on-track {background:var(--accent-soft);color:var(--accent);}
 .hr-pill.missed, .hr-pill.not-earned {background:var(--err-bg);color:var(--err);}
 .hr-pill.full-month-needed, .hr-pill.not-known {background:var(--panel-3);color:var(--muted);}
-#hrRows tr.hr-flag td:first-child {box-shadow:inset 3px 0 0 var(--warn-line);}
-#hrRows .hr-note {display:block;max-width:250px;font-size:12px;color:var(--warn);}
-#hrRows .hr-empty {padding:42px 14px;text-align:center;color:var(--muted);}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-operations, #pane-eee-mis) .hr-th {display:inline-flex;align-items:center;gap:5px;text-align:inherit;}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) thead th {padding-left:10px;padding-right:10px;}
-#hrRows td {padding-left:10px;padding-right:10px;}
-#hrRows td:last-child {min-width:170px;}
 .hr-fbtn {flex:none;display:inline-flex;align-items:center;justify-content:center;gap:2px;height:22px;min-width:22px;padding:0 4px;border:1px solid var(--border-2);border-radius:6px;background:var(--panel);color:var(--muted);font:inherit;font-size:12px;font-weight:700;line-height:1;cursor:pointer;}
 .hr-fbtn:hover, .hr-fbtn[aria-expanded="true"] {border-color:var(--accent);color:var(--accent);background:var(--accent-soft);}
 .hr-fbtn:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
@@ -1199,9 +946,6 @@ body.m-on .fl-list {max-height:60vh;}
 .hr-fnone {margin:0;padding:14px 8px;color:var(--muted);text-align:center;}
 .hr-ffoot {display:flex;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border);}
 .hr-ffoot .btn {padding:6px 12px;font-size:12.5px;}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) #atAbout {margin:10px 0 0;}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) #atMessage {min-height:18px;margin:8px 0 0;font-size:13px;font-weight:500;color:var(--err);}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .hr-bar select {width:auto;min-width:180px;}
 #atTruein {display:inline-flex;align-items:center;text-decoration:none;}
 .at-fixcard {padding:0;margin-bottom:14px;}
 .at-fixcard summary {display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 20px;border-radius:inherit;cursor:pointer;list-style:none;}
@@ -1212,24 +956,18 @@ body.m-on .fl-list {max-height:60vh;}
 .at-fixcard summary .meta {margin:0;}
 .at-fixarrow {font-size:10px;color:var(--muted);transition:transform .15s;}
 .at-fixcard[open] .at-fixarrow {transform:rotate(90deg);}
+.at-fixcard > :is(.pg-chips, .meta, .pg-body) {margin:8px 20px 0;}
+.at-fixcard > .pg-body {margin:10px 20px 16px;} .at-fixcard > .pg-body > .ed-table-wrap {max-height:290px;}
 .at-fixopen {margin-left:auto;font-size:12.5px;font-weight:600;color:var(--accent);}
 .at-fixopen::after {content:"Show the list";}
 .at-fixcard[open] .at-fixopen::after {content:"Hide the list";}
-.at-fixcard > .hr-chips, .at-fixcard > .meta, .at-fixcard > .at-fixwrap {margin-left:20px;margin-right:20px;}
-.at-fixcard > .meta {margin-top:8px;margin-bottom:0;}
-.at-fixcard > .at-fixwrap {margin-bottom:16px;}
 @media(prefers-reduced-motion:reduce) {.at-fixarrow {transition:none;}}
-.at-fixwrap {max-height:290px;margin-top:10px;overflow:auto;border:1px solid var(--border);border-radius:10px;}
-.at-fixwrap td {font-size:13px;}
 .at-when {white-space:nowrap;}
-.at-who {display:block;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;}
-.at-who:hover b {color:var(--accent);text-decoration:underline;}
-.at-who:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
 .hr-pill.at-pcheck {background:var(--warn-bg);color:var(--warn);}
+.at-detail {min-height:18px;margin:0 0 8px;color:var(--text);}
 .at-legend {display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 0 6px;font-size:12.5px;color:var(--muted);}
 .at-key {display:inline-flex;align-items:center;gap:6px;}
 .at-key .at-c {display:inline-flex;align-items:center;justify-content:center;width:22px;min-width:22px;height:22px;border-radius:5px;font-style:normal;}
-:is(#pane-eee-hr, #pane-eee-challans, #pane-eee-earnings, #pane-eee-revenue, #pane-eee-day, #pane-eee-operations, #pane-eee-khata) .at-detail {min-height:18px;margin:0 0 8px;color:var(--text);}
 #hrAttendance .at-grid {width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;}
 #hrAttendance .at-grid th, #hrAttendance .at-grid td {padding:0;border-bottom:1px solid var(--border);vertical-align:middle;}
 #hrAttendance .at-grid thead th {padding:6px 0;font-size:11.5px;font-weight:600;color:var(--muted);text-align:center;}
@@ -1264,16 +1002,16 @@ td.at-c[data-d]:hover {filter:brightness(.93);}
 .mis-cab {position:absolute;left:0;bottom:0;width:56px;height:28px;}
 .mis-loading .mis-cab {animation:misDrive 1.4s linear infinite;}
 @keyframes misDrive {from {transform:translateX(-60px);} to {transform:translateX(304px);}}
-.mis-tab b, .mis-sum b, #misCount, .mis-pager, .mis-turn {transition:opacity .15s;}
-.mis-loading .mis-tab b, .mis-loading .mis-sum b, .mis-loading #misCount, .mis-loading .mis-pager, .mis-loading .mis-turn {opacity:.35;}
+.mis-tab b, .mis-sum b, #misCount {transition:opacity .15s;}
+.mis-loading :is(.mis-tab b, .mis-sum b, #misCount, .pg-pager) {opacity:.35;}
 .mis-time {font-variant-numeric:tabular-nums;font-weight:600;}
-#misRows td.mis-sr {color:var(--muted);font-weight:600;min-width:34px;}
+.pg-body td.mis-sr {color:var(--muted);font-weight:600;min-width:34px;}
 .mis-miss {font-size:11.5px;color:var(--warn);margin-top:3px;}
 .mis-leg {display:flex;align-items:center;gap:6px;max-width:280px;}
 /* The pinned last column: the trip's status and the one button it takes next. */
-#misRows td.mis-act, #misHead th.mis-act {position:sticky;right:0;background:var(--panel);box-shadow:inset 1px 0 0 var(--border);min-width:120px;max-width:164px;white-space:normal;}
+.pg-body .mis-act {position:sticky;right:0;z-index:1;min-width:120px;max-width:164px;background:var(--panel);box-shadow:-8px 0 10px -10px rgba(15,23,42,.45);}
+.pg-body thead .mis-act {z-index:3;background:var(--panel-2);} #misRows td.mis-act {white-space:normal;}
 .mis-actbtn {margin-top:5px;}
-#misRows tr:hover td.mis-act {background:#f9fafb;}
 .mis-leg::before {content:"";flex:0 0 7px;height:7px;border-radius:50%;border:2px solid var(--accent);box-sizing:border-box;}
 .mis-leg.to {margin-top:3px;}
 .mis-leg.to::before {background:var(--accent);}
@@ -1293,8 +1031,8 @@ td.at-c[data-d]:hover {filter:brightness(.93);}
 /* Admin -> Health (24 Dec 2026): six cards of tables, two a row on a computer, one on a phone. */
 #hlPane .hl-grid {display:grid;grid-template-columns:repeat(auto-fit, minmax(440px, 1fr));gap:12px;padding:12px;border:0;background:none;overflow:visible;}
 #hlPane .hl-card {padding:14px 16px;min-width:0;}
-#hlPane .hl-card .ed-table-wrap {max-height:360px;min-height:0;}
-#hlPane .hl-card td.cut {max-width:280px;}
+#hlPane .hl-card .ed-table-wrap {max-height:360px;overflow:auto;}
+#hlPane .hl-card .cut {display:block;max-width:280px;}
 body.m-on #hlPane .hl-grid {grid-template-columns:1fr;padding:8px;}
 .bx-notes .bx-item {padding:10px 12px;border:1px solid var(--border);border-radius:10px;cursor:pointer;}
 .bx-notes .bx-item.unseen {border-color:var(--accent);background:var(--accent-soft);}
@@ -1337,53 +1075,35 @@ body.m-on #hlPane .hl-grid {grid-template-columns:1fr;padding:8px;}
 .mj-upload {cursor:pointer;}
 .sp-low {color:var(--err);font-size:11.5px;font-weight:600;}
 .sp-off td {opacity:.55;}
-#spTable tbody tr, #spPane .pg-list .pg-row {cursor:pointer;}
-#spTable td.pg-acts-cell, #spTable thead th:last-child, #spBillTable td.pg-acts-cell, #spIssueTable td.pg-acts-cell {white-space:nowrap;}
-/* The table scrolls sideways, so the row's actions are pinned right, as on the vehicle and driver masters. */
-#mjJobTable td.pg-acts-cell, #mjJobTable thead th:last-child, #mjIssueTable td.pg-acts-cell, #mjIssueTable thead th:last-child {position:sticky;right:0;z-index:2;white-space:nowrap;background:var(--panel);box-shadow:-8px 0 10px -10px rgba(15,23,42,.45);}
-#mjJobTable tbody tr:hover td.pg-acts-cell, #mjIssueTable tbody tr:hover td.pg-acts-cell {background:var(--panel-2);}
-#mjJobTable td.pg-acts-cell .ch-quick, #mjIssueTable td.pg-acts-cell .ch-quick {display:inline;margin:0 9px 0 0;}
-#mjJobTable td.pg-acts-cell .ch-quick.danger, #mjIssueTable td.pg-acts-cell .ch-quick.danger {color:var(--err);}
 /* MIS: Day report (eee_day.js), on the page standard since 18 Dec 2026. Cards, two panels side by side,
    bars by hour, the driver table. */
-#dyPane .dy-day {display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:600;letter-spacing:.04em;
-  text-transform:uppercase;color:var(--muted);}
-#dyPane .dy-day input {width:160px;}
 .dy-days {margin-top:-4px;}
-.dy-cards {grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:14px 0;}
-.dy-cards .mis-card b {font-size:clamp(20px,1.3vw,26px);}
-.dy-cards .mis-card em {display:block;font-style:normal;font-size:13px;font-weight:600;margin:-2px 0 4px;}
-/* Only the size here: the colour of a lead or total card's small print is set above, in white. */
-.dy-cards .mis-card small {display:block;font-size:11.5px;line-height:1.35;}
 /* Earnings an hour, coloured as the team's own sheet: 250 and over green, 200 to 249 amber, under 200 red. */
 .dy-eph {display:inline-block;min-width:68px;padding:2px 8px;border-radius:999px;font-weight:700;text-align:right;
   font-variant-numeric:tabular-nums;}
 .dy-eph.good {background:var(--ok-bg);color:var(--ok);}
 .dy-eph.fair {background:var(--warn-bg);color:var(--warn);}
 .dy-eph.poor {background:var(--err-bg);color:var(--err);}
-.dy-filters {align-items:center;}
 /* A group a line: Client, Model and Team each keep their own row, however many chips they have. */
-#drPicks {display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;align-items:center;}
-#drPicks > .pg-chips {margin:0;}
-#drPicks > button {grid-column:2;justify-self:start;}
-@media (max-width:720px) {#drPicks {grid-template-columns:minmax(0,1fr);} #drPicks > button {grid-column:1;}}
+.dy-picks {display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;align-items:center;margin-bottom:8px;}
+.dy-picks > .pg-chips {margin:0;}
+.dy-picks > button {grid-column:-2 / -1;justify-self:start;}
+@media (max-width:720px) {.dy-picks {grid-template-columns:minmax(0,1fr);}}
 .dy-label {font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);}
 .dy-grid {display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;margin-bottom:14px;}
 @media (max-width:1000px) {.dy-grid {grid-template-columns:minmax(0,1fr);}}
 .dy-panel {padding:16px 18px;}
 .dy-panel .card-title {margin-bottom:4px;}
-.dy-short.ed-table-wrap {max-height:360px;min-height:0;}
-#dyClientRows tr {cursor:pointer;}
-#dyClientRows tr.on td {background:var(--accent-soft);font-weight:600;}
+.pg-body > .dy-short {max-height:360px;}
 .dy-bars {display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;align-items:end;height:150px;margin-top:10px;padding:16px 0 18px;}
 .dy-bar {position:relative;display:flex;flex-direction:column;justify-content:flex-end;height:100%;}
 .dy-bar i {display:block;background:var(--accent);border-radius:3px 3px 0 0;min-height:2px;opacity:.85;}
 .dy-bar.peak i {background:#0f172a;opacity:1;}
 .dy-bar small {position:absolute;bottom:-16px;left:0;right:0;text-align:center;font-size:9.5px;color:var(--muted);}
 .dy-bar b {position:absolute;top:-15px;left:0;right:0;text-align:center;font-size:10px;font-weight:600;}
-.dy-table .dy-note {font-size:11.5px;color:var(--warn);white-space:nowrap;}
-.dy-table .dy-ok {font-size:11.5px;color:var(--ok);}
-.dy-table .dy-no {color:var(--muted);}
+.dy-note {font-size:11.5px;color:var(--warn);white-space:nowrap;}
+.dy-no {color:var(--muted);}
+.dy-ok {font-size:11.5px;color:var(--ok);}
 /* A trip's driver who is Deactive in the driver master (the user, 17 Dec 2026): his name in red, bold and a little
    bigger on the list and in the form's Driver Name box, with the reason under the box. It stops nothing; the
    status is Truein's. */
@@ -1420,7 +1140,6 @@ body.m-on #hlPane .hl-grid {grid-template-columns:1fr;padding:8px;}
 .mis-check-ok {background:var(--ok-bg);color:var(--ok);}
 .mis-form h4 {margin:12px 0 0;font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);}
 .mis-context {background:var(--panel-2);border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:6px;font-size:13.5px;line-height:1.6;}
-.mis-arrow {color:var(--muted);font-size:12px;}
 .mis-later {border-top:1px solid var(--border);padding-top:10px;margin-top:6px;}
 /* A trip's supporting documents, picked on Close duty (22 Dec 2026). Never required: the row says what
    is on file, Attach stages a file, and the GPS map is drawn from the tracker and has no picker. */
@@ -1429,9 +1148,7 @@ body.m-on #hlPane .hl-grid {grid-template-columns:1fr;padding:8px;}
 .mis-doc-row {display:flex;align-items:center;gap:10px;font-size:13px;padding:6px 10px;
   background:var(--panel-2);border:1px solid var(--border);border-radius:8px;}
 .mis-doc-nm {font-weight:600;min-width:132px;}
-.mis-doc-row .meta, .mis-doc-on, .mis-doc-new {flex:1;font-size:12.5px;}
-.mis-doc-on {color:var(--ok, #1b7f4a);font-weight:600;}
-.mis-doc-new {color:var(--accent);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.mis-doc-row .meta {flex:1;font-size:12.5px;}
 .mis-doc-pick {margin:0;display:inline-flex;align-items:center;}
 /* What is on file and what is picked, as chips; the row Ctrl+V pastes into is outlined (23 Dec 2026). */
 .mis-doc-row {align-items:flex-start;}
@@ -1479,19 +1196,13 @@ body.m-on .mis-doc-acts {flex:1 0 100%;flex-wrap:wrap;}
 .mis-state.closed {color:var(--ok);background:var(--ok-bg);}
 .mis-form .modal-actions {justify-content:flex-end;flex-wrap:wrap;}
 .mis-form .modal-actions .btn {flex:0 0 auto;}
-@media(max-width:1700px) {.mis-cards {grid-template-columns:repeat(3,minmax(0,1fr));} .mis-card b {font-size:30px;}}
-@media(max-width:760px) {.mis-cards {grid-template-columns:repeat(2,minmax(0,1fr));} .mis-card b {font-size:22px;} .mis-grid {grid-template-columns:repeat(2,minmax(0,1fr));}}
-@media(max-width:480px) {.mis-cards {grid-template-columns:1fr;}}
-@media(prefers-reduced-motion:reduce) {.mis-card b, .mis-tab, .mis-chip {transition:none;}}
-#pane-eee-document-history .ed-table-wrap {max-height:680px;overflow:auto;border:1px solid var(--border);border-radius:8px;}
-#pane-eee-document-history thead th {position:sticky;top:0;z-index:1;background:var(--panel);}
-.ed-record-docs {display:grid;gap:6px;min-width:140px;padding:2px;}
+@media(max-width:760px) {.mis-grid {grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(prefers-reduced-motion:reduce) {.mis-tab, .mis-chip {transition:none;}}
 .ed-record-doc {display:grid;justify-items:start;gap:5px;border-bottom:1px solid var(--border);padding:3px 0 7px;}
 .ed-record-doc>span {max-width:200px;overflow-wrap:anywhere;color:var(--text-dim);font-size:11px;}
-#edEntries td,#ehEntries td {vertical-align:top;}
 #ehEntries input[type="checkbox"],#ehAll {width:16px;height:16px;accent-color:var(--accent);cursor:pointer;}
-@media(max-width:850px) {.ed-entry-form {grid-template-columns:minmax(0,1fr) 150px;} .ed-entry-form .btn {grid-column:1/-1;justify-self:start;} .ed-filters label:first-child {max-width:none;} }
-@media(max-width:520px) {.ed-entry-form {grid-template-columns:1fr;} .ed-filters label {flex:1 1 100%;} .ed-entry-form .btn {width:100%;} }
+@media(max-width:850px) {.ed-entry-form {grid-template-columns:minmax(0,1fr) 150px;} .ed-entry-form .btn {grid-column:1/-1;justify-self:start;} }
+@media(max-width:520px) {.ed-entry-form {grid-template-columns:1fr;} .ed-entry-form .btn {width:100%;} }
 .ed-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:16px;}
 .ed-doc-card {border:1px solid var(--border);border-radius:10px;padding:16px;background:var(--panel);min-width:0;}
 .ed-card-title {display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;}

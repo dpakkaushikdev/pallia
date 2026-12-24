@@ -18,11 +18,11 @@ const AT_CODES = {
   Y: { text: "·", cls: "y", label: "Not in yet today" },
   "": { text: "", cls: "e", label: "" },
 };
-const AT_FLAGS = { fix: "To fix in Truein", check: "To check" };
 
-// kind: which corrections the list shows ("fix", "check" or "all"); readAt: when Truein was last read;
+// kind: which corrections the list shows ("fix", "check" or "all"); show: which drivers the register shows, by the same
+// words; readAt: when Truein was last read;
 // triedAt: when it was last asked, so a refresh that fails waits its five minutes too.
-const _at = { sheet: null, month: "", loadSeq: 0, started: false, loading: false, readAt: 0, triedAt: 0, kind: "fix" };
+const _at = { sheet: null, month: "", loadSeq: 0, started: false, loading: false, readAt: 0, triedAt: 0, kind: "fix", show: "all" };
 
 function hrTab(name) {
   const titles = { salary: "Salary", attendance: "Attendance", hiring: "Driver Hiring" };
@@ -64,6 +64,7 @@ function atSay(text, retry = null) { appSay(text, { tone: retry ? "err" : "info"
 
 async function atLoad(quiet) {   // quiet: a refresh by itself, which must not blank the table being read
   const month = $("#atMonth").value, request = ++_at.loadSeq;
+  $("#apAddBtn").hidden = !eeeCan("hr.attendance", "a");
   _at.loading = true;
   _at.triedAt = Date.now();
   if (!quiet) {
@@ -71,13 +72,13 @@ async function atLoad(quiet) {   // quiet: a refresh by itself, which must not b
     $("#hrAttendance").classList.add("mis-loading");
     $("#atLoaderText").textContent = "Getting attendance from Truein…";
   }
-  $("#atRefresh").disabled = true;
+  $("#atGet").disabled = true;
   try {
     const sheet = await api(`/api/eee-taxi/hr/attendance?month=${month}`);
     if (request !== _at.loadSeq) return;
     const fresh = _at.month !== sheet.month;
     Object.assign(_at, { sheet, month: sheet.month, readAt: Date.now() });
-    if (fresh) { _at.kind = sheet.totals.fix ? "fix" : "all"; $("#atSearch").value = ""; $("#atShow").value = "all"; }
+    if (fresh) { _at.kind = sheet.totals.fix ? "fix" : "all"; $("#atSearch").value = ""; _at.show = "all"; }
     if (/^https?:\/\//.test(sheet.truein_url || "")) $("#atTruein").href = sheet.truein_url;
     atFillGroups();
     atRender();
@@ -93,14 +94,15 @@ async function atLoad(quiet) {   // quiet: a refresh by itself, which must not b
     if (request === _at.loadSeq) {
       _at.loading = false;
       $("#hrAttendance").classList.remove("mis-loading");
-      $("#atRefresh").disabled = false;
+      $("#atGet").disabled = false;
+      atShowMonth();
     }
   }
 }
 
-function atClock(when) {
-  return new Date(when).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
-}
+function atClock(when) { return whenText(new Date(when).toISOString()).slice(-5); }
+
+function atShowMonth() { $("#atGet").classList.toggle("secondary", $("#atMonth").value === _at.month); }
 
 function atFillGroups() {
   const picked = $("#atGroup").value, groups = [...new Set(_at.sheet.rows.map(row => row.group))].sort();
@@ -109,9 +111,9 @@ function atFillGroups() {
 }
 
 function atShown() {
-  const q = $("#atSearch").value.trim().toLowerCase(), group = $("#atGroup").value, show = $("#atShow").value;
+  const q = $("#atSearch").value.trim().toLowerCase(), group = $("#atGroup").value;
   return _at.sheet.rows.filter(row => (!q || row.name.toLowerCase().includes(q) || row.truein_id.toLowerCase().includes(q))
-    && (!group || row.group === group) && (show === "all" || row[show] > 0));
+    && (!group || row.group === group) && (_at.show === "all" || row[_at.show] > 0));
 }
 
 function atCellTitle(row, index, code) {
@@ -120,28 +122,27 @@ function atCellTitle(row, index, code) {
   return [atDayText(day.date), AT_CODES[code].label, times, known.note].filter(Boolean).join(" · ");
 }
 
-function atCell(row, rowIndex, code, index) {
-  const look = AT_CODES[code] || AT_CODES[""], known = row.info[String(index + 1)] || {};
-  if (!code) return '<td class="at-c"></td>';
-  const flag = known.flag ? ` at-${known.flag}` : "";
-  return `<td class="at-c at-${look.cls}${flag}" data-r="${rowIndex}" data-d="${index}" title="${hrEsc(atCellTitle(row, index, code))}">${look.text}</td>`;
+// The register's columns: the driver, a box a day, and the five counts of the month.
+function atColumns() {
+  const sheet = _at.sheet, count = (key, name, hint, cls = () => "") => ({ key, name, hint, headCls: "at-t", cls: row => `at-t ${cls(row)}`,
+    cell: row => (key === "present" ? `<b>${row.present}</b>` : String(row[key] || "")) });
+  return [
+    { key: "name", name: "Driver", headCls: "at-name", cls: "at-name",
+      cell: row => `<b>${hrEsc(row.name)}</b><span class="hr-sub">${hrEsc(row.truein_id)} · ${hrEsc(row.group)}${row.left ? " · left" : ""}</span>` },
+    ...sheet.days.map((day, index) => ({
+      key: `${day.date}${day.date === sheet.today ? "*" : ""}`, head: `<span>${day.weekday[0]}</span>${day.day}`, hint: atDayText(day.date),
+      headCls: `at-day${day.weekday === "Sun" ? " at-sun" : ""}${day.date === sheet.today ? " at-today" : ""}`,
+      cls: row => (row.codes[index] ? `at-c at-${(AT_CODES[row.codes[index]] || AT_CODES[""]).cls}${atFlag(row, index)}` : "at-c"),
+      title: row => (row.codes[index] ? atCellTitle(row, index, row.codes[index]) : ""),
+      cell: row => (AT_CODES[row.codes[index]] || AT_CODES[""]).text })),
+    count("present", "Present", "Days present, as Truein counts them"), count("half_days", "Half", "Half days"),
+    { ...count("absent", "Absent", "Days absent or off"), head: "Absent<br>or off" },
+    count("fix", "To fix", "Days to fix in Truein", row => (row.fix ? "at-tfix" : "")), count("check", "To check", "Days to check", row => (row.check ? "at-tcheck" : "")),
+  ];
 }
-
-function atRow(row, rowIndex) {
-  return `<tr>
-    <th scope="row" class="at-name"><b>${hrEsc(row.name)}</b><span class="hr-sub">${hrEsc(row.truein_id)} · ${hrEsc(row.group)}${row.left ? " · left" : ""}</span></th>
-    ${row.codes.map((code, index) => atCell(row, rowIndex, code, index)).join("")}
-    <td class="at-t"><b>${row.present}</b></td><td class="at-t">${row.half_days || ""}</td><td class="at-t">${row.absent || ""}</td>
-    <td class="at-t${row.fix ? " at-tfix" : ""}">${row.fix || ""}</td><td class="at-t${row.check ? " at-tcheck" : ""}">${row.check || ""}</td>
-  </tr>`;
-}
-
-function atHead() {
-  const sheet = _at.sheet;
-  return `<tr><th class="at-name">Driver</th>${sheet.days.map(day => `<th class="at-day${day.weekday === "Sun" ? " at-sun" : ""}${day.date === sheet.today ? " at-today" : ""}"
-    title="${hrEsc(atDayText(day.date))}"><span>${day.weekday[0]}</span>${day.day}</th>`).join("")}
-    <th class="at-t" title="Days present, as Truein counts them">Present</th><th class="at-t" title="Half days">Half</th>
-    <th class="at-t" title="Days absent or off">Absent<br>or off</th><th class="at-t" title="Days to fix in Truein">To fix</th><th class="at-t" title="Days to check">To check</th></tr>`;
+function atFlag(row, index) {
+  const known = row.info[String(index + 1)] || {};
+  return known.flag ? ` at-${known.flag}` : "";
 }
 
 function atLegend() {
@@ -151,19 +152,21 @@ function atLegend() {
     + '<span class="at-key"><i class="at-c at-a at-fix">A</i>Red edge: fix in Truein</span><span class="at-key"><i class="at-c at-h at-check">½</i>Amber edge: check</span>';
 }
 
+const AT_FIX_COLUMNS = [
+  { key: "date", name: "Day", cls: "at-when", card: "meta", cell: item => hrEsc(atDayText(item.date)) },
+  { key: "driver", name: "Driver", card: "main", cell: item => `<b>${hrEsc(item.name)}</b><span class="hr-sub">${hrEsc(item.truein_id)}</span>`, cardCell: item => hrEsc(item.name) },
+  { key: "kind", name: "What", card: "side", cell: item => `<span class="hr-pill ${item.flag === "fix" ? "not-earned" : "at-pcheck"}">${hrEsc(item.kind)}</span>` },
+  { key: "text", name: "Details", card: "line", cell: item => hrEsc(item.text) },
+];
+
 function atCorrections() {
   const all = _at.sheet.corrections, counts = { fix: _at.sheet.totals.fix, check: _at.sheet.totals.check, all: all.length };
   const days = count => `${count} ${count === 1 ? "day" : "days"}`;
   $("#atFixCount").textContent = all.length ? `${days(counts.fix)} to fix in Truein, ${days(counts.check)} to check` : "Nothing this month";
-  const kinds = [["fix", "To fix in Truein"], ["check", "To check"], ["all", "All"]];
-  $("#atKinds").innerHTML = kinds.map(([kind, label]) => `<button type="button" class="mis-chip${_at.kind === kind ? " on" : ""}" aria-pressed="${_at.kind === kind}" ${onAttr("atKind", kind)}>${label} (${counts[kind]})</button>`).join("");
-  const shown = all.filter(item => _at.kind === "all" || item.flag === _at.kind);
-  $("#atFixRows").innerHTML = shown.map(item => `<tr>
-    <td class="at-when">${hrEsc(atDayText(item.date))}</td>
-    <td><button type="button" class="at-who" onclick="atFind(this.dataset.id)" data-id="${hrEsc(item.truein_id)}" title="Show this driver in the register"><b>${hrEsc(item.name)}</b><span class="hr-sub">${hrEsc(item.truein_id)}</span></button></td>
-    <td><span class="hr-pill ${item.flag === "fix" ? "not-earned" : "at-pcheck"}">${hrEsc(item.kind)}</span></td>
-    <td>${hrEsc(item.text)}</td></tr>`).join("")
-    || `<tr><td colspan="4" class="hr-empty">${all.length ? "Nothing of this kind." : _at.sheet.punches_read ? "Nothing needs correcting this month." : "Nothing found, but the punches could not be read."}</td></tr>`;
+  pgChips("#atKinds", [["fix", "To fix in Truein"], ["check", "To check"], ["all", "All"]].map(([key, label]) => ({ key, label, count: counts[key] })), _at.kind, atKind);
+  pgRender({ body: "#atFixBody", head: "#atFixHead", table: "#atFixRows", list: "#atFixList", columns: AT_FIX_COLUMNS, key: item => `${item.truein_id} ${item.date} ${item.kind}`,
+    rows: () => all.filter(item => _at.kind === "all" || item.flag === _at.kind), click: item => atFind(item.truein_id),
+    empty: all.length ? "Nothing of this kind." : _at.sheet.punches_read ? "Nothing needs correcting this month." : "Nothing found, but the punches could not be read." });
 }
 
 function atKind(kind) {
@@ -171,41 +174,43 @@ function atKind(kind) {
   atCorrections();
 }
 
+function atShow(kind) {   // the register's drivers: a card or a chip
+  _at.show = kind;
+  atRender();
+}
+
 function atFind(trueinId) {   // from a correction to that driver's row
   $("#atSearch").value = trueinId;
   $("#atGroup").value = "";
-  $("#atShow").value = "all";
+  _at.show = "all";
   atRender();
-  $("#atGridBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  $("#atGridBody").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-function atPick(event) {   // a box that was clicked or tapped says what it is under the legend
-  const cell = event.target.closest("td[data-d]");
-  if (!cell) return;
-  const row = atShown()[Number(cell.dataset.r)], index = Number(cell.dataset.d);
-  if (row) $("#atDetail").textContent = `${row.name} · ${atCellTitle(row, index, row.codes[index])}`;
+function atPick(event) {   // a box that was clicked or tapped says what it is above the register
+  const cell = event.target.closest("td.at-c"), at = cell && cell.closest("tr").dataset.key;
+  const row = cell && _at.sheet.rows.find(found => found.truein_id === at);
+  if (row && cell.title) $("#atDetail").textContent = `${row.name} · ${cell.title}`;
 }
 
 function atRender() {
   if (!_at.sheet) return;
-  const sheet = _at.sheet, totals = sheet.totals, rows = atShown(), current = sheet.month === hrToday().slice(0, 7);
+  const sheet = _at.sheet, totals = sheet.totals, current = sheet.month === hrToday().slice(0, 7);
   const upTo = sheet.read_to === sheet.to ? "" : ` up to ${atDayText(sheet.read_to)}`;
-  $("#atAbout").textContent = `Attendance for ${atMonthText(sheet.month)}${upTo}, as Truein counts it. Read from Truein at ${atClock(_at.readAt)}`
-    + (current ? ", and again every 5 minutes while this page is open." : ". Press Refresh after correcting a punch in Truein.")
-    + (sheet.punches_read ? "" : " The punches could not be read just now, so the reasons for absent days are missing: press Refresh.")
-    + " Truein has no weekly offs marked, so a day off shows as absent.";
-  $("#atSums").innerHTML = [
-    ["", "People", totals.people],
-    ...(totals.in_today == null ? [] : [["", "In today", totals.in_today]]),
-    [totals.fix ? "check" : "", "Days to fix in Truein", totals.fix],
-    ["", "Drivers with a day to fix", totals.fix_people],
-    ["", "Days to check", totals.check],
-  ].map(([cls, label, value]) => `<div class="hr-sum ${cls}"><span>${label}</span><b>${value}</b></div>`).join("");
+  $("#atSub").textContent = `${atMonthText(sheet.month)}${upTo} · read from Truein at ${atClock(_at.readAt)}${current ? ", and again every 5 minutes while this page is open" : ""}`
+    + (sheet.punches_read ? "" : ". The punches could not be read just now, so the reasons for absent days are missing: press Refresh");
+  pgCards("#atCards", [
+    { key: "all", label: "People", value: fmtNum(totals.people), note: "On the register this month", tone: "lead", onClick: atShow },
+    ...(totals.in_today == null ? [] : [{ key: "today", label: "In today", value: fmtNum(totals.in_today), note: "Punched in at Truein today" }]),
+    { key: "fix", label: "Days to fix in Truein", value: fmtNum(totals.fix), note: `${fmtNum(totals.fix_people)} ${totals.fix_people === 1 ? "driver has" : "drivers have"} one`, tone: totals.fix ? "bad" : "", on: _at.show === "fix", onClick: atShow },
+    { key: "check", label: "Days to check", value: fmtNum(totals.check), note: "Odd, and may be right", on: _at.show === "check", onClick: atShow },
+  ]);
+  pgChips("#atShows", [["all", "Everyone"], ["fix", "With a day to fix"], ["check", "With a day to check"]]
+    .map(([key, label]) => ({ key, label, count: sheet.rows.filter(row => key === "all" || row[key] > 0).length })), _at.show, atShow);
   atCorrections();
   $("#atLegend").innerHTML = atLegend();
-  $("#atCount").textContent = rows.length === sheet.rows.length ? `${rows.length} people` : `${rows.length} of ${sheet.rows.length} people`;
-  $("#atHead").innerHTML = atHead();
-  $("#atRows").innerHTML = rows.map(atRow).join("") || `<tr><td colspan="${sheet.days.length + 6}" class="hr-empty">Nobody matches.</td></tr>`;
+  pgRender({ body: "#atGridBody", head: "#atHead", table: "#atRows", columns: atColumns(), key: row => row.truein_id, rows: atShown,
+    total: () => sheet.rows.length, count: "#atCount", noun: "people", empty: "Nobody matches." });
   $("#atDetail").textContent = "Click a box to see that day's punches.";
 }
 
@@ -223,7 +228,7 @@ function apDiffers(truein, app) {
 async function apLoad(month) {
   _ap.month = month;
   try { _ap.body = await api(`/api/eee-taxi/hr/app-punches?month=${month}`); }
-  catch (error) { $("#apRows").innerHTML = `<tr><td colspan="7" class="hr-empty">${hrEsc(error.message)}</td></tr>`; return; }
+  catch (error) { atSay("Could not load the app punches: " + error.message, () => apLoad(month)); return; }
   apRender();
 }
 function apRows() {
@@ -243,32 +248,51 @@ function apRows() {
   return out.sort((a, b) => b.day.localeCompare(a.day) || a.name.localeCompare(b.name));
 }
 function apPick(kind) { _ap.kind = kind; apRender(); }
-function apRender() {
-  const all = apRows();
-  const counts = { all: all.length, differs: all.filter(r => r.differs).length, outside: all.filter(r => r.outside).length, late: all.filter(r => r.late).length };
-  const rows = all.filter(r => _ap.kind === "all" || r[_ap.kind]);
-  $("#apCount").textContent = _ap.body ? `${_ap.body.punches} punch${_ap.body.punches === 1 ? "" : "es"} · ${counts.differs} day${counts.differs === 1 ? "" : "s"} differ` : "";
-  $("#apKinds").innerHTML = [["all", "All days"], ["differs", "Differs from Truein"], ["outside", "Outside the geofence"], ["late", "Sent late"]]
-    .map(([kind, label]) => `<button type="button" class="mis-chip${_ap.kind === kind ? " on" : ""}" ${onAttr("apPick", kind)}>${label}<b>${counts[kind]}</b></button>`).join("");
-  // A punch with HR's hand on it says so: the original time struck through, HR's reason in the tooltip.
-  const punch = p => p ? `${p.original_time ? `<span class="ap-was"><s>${hrEsc(p.original_time)}</s></span> ` : ""}${hrEsc(p.time)}`
-    + `${p.late ? ' <span class="pg-pill warn" title="Sent late from the phone">late</span>' : ""}`
-    + `${p.source === "hr" ? ` <span class="pg-pill off" title="${hrEsc(p.edit_reason)}">by HR</span>` : p.edited_by ? ` <span class="pg-pill off" title="${hrEsc(p.edit_reason)}">corrected</span>` : ""}` : "–";
-  const gone = cell => (cell.removed || []).map(p => `<div class="ap-gone" title="${hrEsc(p.remove_reason)}">${hrEsc(p.kind === "in" ? "In" : "Out")} ${hrEsc(p.time)} removed by ${hrEsc((p.removed_by || "").split("@")[0])}</div>`).join("");
+// A punch with HR's hand on it says so: the original time struck through, HR's reason in the tooltip.
+function apPunch(p) {
+  if (!p) return "–";
+  return `${p.original_time ? `<span class="ap-was"><s>${hrEsc(p.original_time)}</s></span> ` : ""}${hrEsc(p.time)}`
+    + (p.late ? ' <span class="pg-pill warn" title="Sent late from the phone">late</span>' : "")
+    + (p.source === "hr" ? ` <span class="pg-pill off" title="${hrEsc(p.edit_reason)}">by HR</span>` : p.edited_by ? ` <span class="pg-pill off" title="${hrEsc(p.edit_reason)}">corrected</span>` : "");
+}
+function apPunches(row) {
+  const cell = row.app, gone = (cell.removed || []).map(p => `<div class="ap-gone" title="${hrEsc(p.remove_reason)}">${p.kind === "in" ? "In" : "Out"} ${hrEsc(p.time)} removed by ${hrEsc((p.removed_by || "").split("@")[0])}</div>`);
+  return `In ${apPunch(cell.in)} · Out ${apPunch(cell.out)}${cell.extra ? ` <span class="meta">+${fmtNum(cell.extra)} more</span>` : ""}${gone.join("")}`;
+}
+function apWhere(row) {
+  const p = row.app.in || row.app.out;
+  return (!p ? "–" : p.branch ? `${hrEsc(p.branch)} · ${hrEsc(p.spot)} · ${fmtNum(p.distance_m)} m` : hrEsc(p.note || "No position")) + (row.outside ? ' <span class="pg-pill bad">outside</span>' : "");
+}
+function apSelfie(row) {
+  const p = row.app.in || row.app.out;
+  return p && p.has_selfie ? `<img class="ap-selfie" alt="Open the selfie" loading="lazy" data-id="${hrEsc(p.id)}" ${onAttr("apOpen", p.id)} title="Open the selfie">` : "–";
+}
+function apTruein(row) { return `${row.truein.in ? `In ${hrEsc(row.truein.in)}` : "–"}${row.truein.out ? ` · Out ${hrEsc(row.truein.out)}` : ""}`; }
+const AP_COLUMNS = [
+  { key: "day", name: "Day", card: "meta", cell: row => hrEsc(atDayText(row.day)) },
+  { key: "name", name: "Driver", card: "main", cell: row => `<b>${hrEsc(row.name)}</b>${row.inTruein ? "" : ' <span class="meta">not in Truein this month</span>'}` },
+  { key: "truein", name: "Truein", card: "line", cell: apTruein, cardCell: row => `Truein: ${apTruein(row)}` },
+  { key: "app", name: "App", card: "line", cell: apPunches, cardCell: row => `App: ${apPunches(row)}` },
+  { key: "where", name: "Where", card: "line", cell: apWhere },
+  { key: "selfie", name: "Selfie", cell: apSelfie },
+  { key: "standing", name: "Standing", card: "side", cell: row => (row.differs ? '<span class="pg-pill warn">Differs</span>' : '<span class="pg-pill ok">Agrees</span>') },
+];
+function apActs(row) {
   const canEdit = eeeCan("hr.attendance", "e"), canDelete = eeeCan("hr.attendance", "d");
-  const acts = cell => [cell.in, cell.out].filter(Boolean).map(p => (canEdit ? `<button type="button" class="ch-quick" ${onAttr("apCorrect", p.id)}>Correct ${p.kind}</button>` : "")
-    + (canDelete ? `<button type="button" class="ch-quick danger" ${onAttr("apRemove", p.id)}>Remove ${p.kind}</button>` : "")).join("");
-  const where = cell => { const p = cell.in || cell.out; if (!p) return "–"; return p.branch ? `${hrEsc(p.branch)} · ${hrEsc(p.spot)} · ${p.distance_m} m` : hrEsc(p.note || "No position"); };
-  const selfie = cell => { const p = cell.in || cell.out; return p && p.has_selfie ? `<img class="ap-selfie" alt="Selfie" loading="lazy" data-id="${p.id}" title="Open the selfie">` : "–"; };
-  $("#apRows").innerHTML = rows.map(r => `<tr${r.differs ? ' class="ap-differs"' : ""}><td>${hrEsc(atDayText(r.day))}</td><td><b>${hrEsc(r.name)}</b>${r.inTruein ? "" : ' <span class="meta">not in Truein this month</span>'}</td>
-      <td>${r.truein.in ? `In ${hrEsc(r.truein.in)}` : "–"}${r.truein.out ? ` · Out ${hrEsc(r.truein.out)}` : ""}</td>
-      <td>In ${punch(r.app.in)} · Out ${punch(r.app.out)}${r.app.extra ? ` <span class="meta">+${r.app.extra} more</span>` : ""}${gone(r.app)}<div>${acts(r.app)}</div></td>
-      <td>${where(r.app)}${r.outside ? ' <span class="pg-pill bad">outside</span>' : ""}</td><td>${selfie(r.app)}</td>
-      <td>${r.differs ? '<span class="pg-pill warn">Differs</span>' : '<span class="pg-pill ok">Agrees</span>'}</td></tr>`).join("")
-    || `<tr><td colspan="7" class="hr-empty">${all.length ? "Nothing of that kind." : "No punch in this app this month yet."}</td></tr>`;
-  $("#apAddBtn").hidden = !eeeCan("hr.attendance", "a");
-  if (_ap.body && !_ap.body.geofence) $("#apAbout").textContent = "No branch location is set up yet (Masters, Attendance master), so every punch counts wherever it was made. " + $("#apAbout").textContent.replace(/^No branch location[^.]*\. /, "");
-  $$("#apRows img.ap-selfie").forEach(img => { apThumb(img); img.onclick = () => apOpen(img.dataset.id); });
+  return [row.app.in, row.app.out].filter(Boolean).map(p => (canEdit ? pgAct(`Correct ${p.kind}`, onAttr("apCorrect", p.id)) : "")
+    + (canDelete ? pgAct(`Remove ${p.kind}`, onAttr("apRemove", p.id), "del") : "")).join("");
+}
+function apRender() {
+  const all = apRows(), of = { all: all.length };
+  for (const kind of ["differs", "outside", "late"]) of[kind] = all.filter(row => row[kind]).length;
+  $("#apCount").textContent = _ap.body ? `${fmtNum(_ap.body.punches)} punch${_ap.body.punches === 1 ? "" : "es"} · ${of.differs} day${of.differs === 1 ? "" : "s"} differ` : "";
+  pgChips("#apKinds", [["all", "All days"], ["differs", "Differs from Truein"], ["outside", "Outside the geofence"], ["late", "Sent late"]]
+    .map(([key, label]) => ({ key, label, count: of[key] })), _ap.kind, apPick);
+  pgRender({ body: "#apBody", head: "#apHead", table: "#apRows", list: "#apList", columns: AP_COLUMNS, key: row => `${row.key} ${row.day}`,
+    rows: () => all.filter(row => _ap.kind === "all" || row[_ap.kind]), rowClass: row => (row.differs ? "ap-differs" : ""), acts: apActs, face: apSelfie,
+    empty: all.length ? "Nothing of that kind." : "No punch in this app this month yet." });
+  $("#apNoSpot").hidden = !_ap.body || !!_ap.body.geofence;
+  $$("#apBody img.ap-selfie").forEach(apThumb);
 }
 async function apThumb(img) {
   try {
