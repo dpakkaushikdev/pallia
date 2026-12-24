@@ -53,6 +53,7 @@ function akTab(tab) {
   $("#dcPane").classList.toggle("hidden", tab !== "debit");     // the Uniform & Kit debits (eee_ops.js)
   $("#akHelp").textContent = AK_ABOUT[tab];
   $("#akMasterBtn").classList.toggle("hidden", tab !== "debit");   // the Uniform & Kit line of the debit credit master
+  $("#akDebitExportBtn").classList.toggle("hidden", tab !== "debit");   // the Excel of the debits shown (eee_ops.js, dcExport)
   const [label, act] = AK_PRIMARY[tab];
   $("#akPrimary").textContent = label;
   $("#akPrimary").classList.toggle("hidden", tab === "debit" ? !eeeCan("ops.uniform_kit", "a") : !eeeCan("ops.uniform_kit", "a"));

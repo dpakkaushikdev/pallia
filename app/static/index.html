@@ -2696,6 +2696,7 @@
               <div class="pg-menu-list" role="menu">
                 <button type="button" role="menuitem" onclick="pgMenu('akMenu'); akRefresh()">Refresh</button>
                 <button type="button" role="menuitem" id="akMasterBtn" class="hidden" onclick="pgMenu('akMenu'); dcMasterOpen()">Uniform and kit master</button>
+                <button type="button" role="menuitem" id="akDebitExportBtn" class="hidden" onclick="pgMenu('akMenu'); dcExport()">Download debits Excel</button>
                 <button type="button" role="menuitem" id="akOpeningBtn" onclick="pgMenu('akMenu'); akOpeningOpen()">Opening count</button>
                 <button type="button" role="menuitem" id="akItemBtn" onclick="pgMenu('akMenu'); akItemOpen()">Add item</button>
               </div>
@@ -2762,6 +2763,7 @@
             <button class="btn" id="dcAddBtn" onclick="dcOpen()">Add debit or credit</button>
             <button class="btn secondary" id="dcMasterBtn" onclick="dcMasterOpen()">Debit credit master</button>
             <span class="hr-grow"></span>
+            <button class="btn secondary" id="dcExport" onclick="dcExport()" title="The entries shown, after the dates, the search, the column filters and the sort">Download Excel</button>
             <button class="btn secondary" onclick="dcLoad()">Refresh</button>
           </div>
           <p class="meta" id="dcAbout">Penalties, advances and credits against a driver.</p>

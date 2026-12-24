@@ -333,6 +333,91 @@ def row_response(row: EeeTaxiDriverEntry, drivers: dict[str, DriverRow]) -> dict
     }
 
 
+# ---- the Excel of the entries shown (the user, 24 Dec 2026: "download the Drivers Debit Report filter based") ----
+
+# (key, heading, kind): the page's own columns, in its order, with what the row shows under the cells.
+EXPORT_COLUMNS = (
+    ("date", "Date", "date"), ("time", "Time", ""), ("driver_name", "Driver", ""), ("driver_id", "Driver ID", ""),
+    ("branch", "Branch", ""), ("amount_type", "Type", ""), ("sub_type", "Sub type", ""), ("reason", "For", ""),
+    ("amount", "Amount", "money"), ("advance_date", "Advance given", "day"), ("remarks", "Remarks", ""),
+    ("evidence", "Evidence", ""), ("salary", "In the salary", ""), ("salary_month", "Salary month", ""),
+    ("debit_month", "Debit month", ""), ("entered_by", "Entered by", ""), ("source", "Source", ""),
+)
+EXPORT_NAMES = {"": "Driver Debit Credit", "maintenance": "Maintenance Debit", "uniform": "Uniform and Kit Debit", "cash": "Cash Pending"}
+
+
+def salary_text(shown: dict) -> str:
+    """"In the salary" as the page prints it: Debited / Credited, Not debited / Not credited, Recoverable / Payable."""
+    credit = shown["amount_type"] == "Credit"
+    if shown["status"] == "recoverable":
+        return "Payable" if credit else "Recoverable"
+    done = "Credited" if credit else "Debited"
+    return done if shown["status"] == SETTLED else f"Not {done.lower()}"
+
+
+def export_row(shown: dict) -> dict:
+    """One ``row_response`` as the sheet's cells. On Cash Pending a credit is minus, as the page shows it."""
+    amount = -shown["amount"] if shown["section"] == CASH and shown["amount_type"] == "Credit" else shown["amount"]
+    return {"date": shown["entry_at"][:10], "time": shown["entry_at"][11:16], "driver_name": shown["driver_name"] or shown["driver_id"],
+            "driver_id": shown["driver_id"] or "not in the driver master", "branch": shown["branch"], "amount_type": shown["amount_type"],
+            "sub_type": shown["sub_type"], "reason": shown["reason"], "amount": amount, "advance_date": shown["advance_date"] or "",
+            "remarks": shown["remarks"], "evidence": "Kept here" if shown["evidence"] else "In AppSheet" if shown["in_appsheet"] else "None",
+            "salary": salary_text(shown), "salary_month": shown["salary_month"], "debit_month": shown["debit_month"],
+            "entered_by": shown["entered_by"], "source": "AppSheet" if shown["source"] == "appsheet" else "Web app"}
+
+
+def entries_workbook(rows: list[dict], section: str, about: list[tuple[str, str]]) -> bytes:
+    """The entries as the page shows them -- the same rows, in the same order, after its dates, search, column
+    filters and sort -- one a line with a Total line at the foot, and an About sheet saying what was shown."""
+    import io
+    from datetime import date as date_type
+
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    book = Workbook()
+    sheet = book.active
+    sheet.title = EXPORT_NAMES.get(section, "Entries")[:31]
+    sheet.append([heading for _key, heading, _kind in EXPORT_COLUMNS])
+    for cell in sheet[1]:
+        cell.font = Font(name="Arial", size=10, bold=True)
+        cell.fill = PatternFill("solid", fgColor="FFE600")
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    for shown in rows:
+        line = export_row(shown)
+        sheet.append([date_type.fromisoformat(line[key]) if kind in ("date", "day") and line[key] else line.get(key, "")
+                      for key, _heading, kind in EXPORT_COLUMNS])
+    if rows:
+        debits = sum(r["amount"] for r in rows if r["amount_type"] == "Debit")
+        credits = sum(r["amount"] for r in rows if r["amount_type"] == "Credit")
+        at = len(rows) + 3   # the heading, the rows, a blank line (an empty row appended moves no counter)
+        amount_at = next(index for index, (key, _h, _k) in enumerate(EXPORT_COLUMNS, 1) if key == "amount")
+        letter = get_column_letter(amount_at)
+        sheet.cell(row=at, column=1, value=f"Total of {len(rows)} entries").font = Font(bold=True)
+        sheet.cell(row=at, column=amount_at, value=f"=SUM({letter}2:{letter}{len(rows) + 1})").font = Font(bold=True)
+        sheet.cell(row=at + 1, column=1, value="Debits").font = Font(bold=True)
+        sheet.cell(row=at + 1, column=amount_at, value=round(debits, 2))
+        sheet.cell(row=at + 2, column=1, value="Credits").font = Font(bold=True)
+        sheet.cell(row=at + 2, column=amount_at, value=round(credits, 2))
+    for index, (_key, _heading, kind) in enumerate(EXPORT_COLUMNS, 1):
+        letter = get_column_letter(index)
+        sheet.column_dimensions[letter].width = 28 if _key == "remarks" else 14 if kind in ("date", "day") else 16
+        if kind in ("date", "day"):
+            for cell in sheet[letter][1:]:
+                cell.number_format = "dd-mm-yyyy"
+    sheet.freeze_panes = "A2"
+    notes = book.create_sheet("About")
+    for label, value in about:
+        notes.append([label, value])
+        notes.cell(row=notes.max_row, column=1).font = Font(bold=True)
+    notes.column_dimensions["A"].width = 18
+    notes.column_dimensions["B"].width = 80
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
 def lookups(db: Session, drivers: dict[str, DriverRow]) -> dict:
     """What the form offers: the drivers of the master, the lines of the debit credit master, the branches."""
     from app.services.eee_taxi_hiring import photo_ids   # the id of each driver's photo, shown in the form's driver list

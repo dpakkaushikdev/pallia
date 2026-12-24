@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiMisTrip as Trip
 from app.services import truein
+from app.services.eee_taxi_contracts import day_lines
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_earnings import number
 from app.services.eee_taxi_mis import id_key
@@ -27,6 +28,13 @@ from app.services.eee_taxi_revenue_report import _trip_hours
 # The driver's department in Truein, as the daily report names the team.
 TEAMS = {"daily rental": "Rental", "part time": "Part Time", "tata": "TATA", "ets": "ETS", "adhoc": "ADHOC"}
 UNKNOWN_TEAM = "Other"
+# The MIS's Tata Play trips are the ad-hoc ones, apart from the fixed monthly contract that ``day_lines`` gives as
+# "Tata Play (fix)" (the user, 24 Dec 2026: "the other tata play from mis will show as Tata Play (Ad-hoc)").
+CLIENT_LABELS = {"tataplay": "Tata Play (Ad-hoc)"}
+
+
+def client_label(company: str) -> str:
+    return CLIENT_LABELS.get(id_key(company or "").lower(), company)
 
 
 def team_of(driver: DriverRow | None) -> str:
@@ -118,7 +126,7 @@ def day_report(db: Session, day: date, with_truein: bool = True) -> dict:
             driver_line(driver_key, driver, name, data.get("driver_contact") or "")
         fare, total = number(data.get("trip_fare")), number(data.get("total_trip_fare"))
         trips.append({
-            "id": row.id, "company": row.company_name, "platform": platform, "hired": hired,
+            "id": row.id, "company": client_label(row.company_name), "platform": platform, "hired": hired,
             "driver_key": driver_key, "driver_id": data.get("driver_id") or "", "driver_name": name,
             "team": team_of(driver) if driver else ("Hired" if hired else ""),
             "shift": shift_of(driver),
@@ -137,7 +145,8 @@ def day_report(db: Session, day: date, with_truein: bool = True) -> dict:
         if punch["present_days"] >= 0.5 and key not in seen and key in master:
             driver_line(key, master[key], master[key].name, master[key].mobile or "")
     drivers = sorted(seen.values(), key=lambda line: (not line["in_master"], line["name"].lower()))
-    return {"date": day.isoformat(), "trips": trips, "drivers": drivers, "attendance": attendance}
+    # The fixed monthly contracts as a client line a day: no trip of the MIS, so no driver, no kms and no hours.
+    return {"date": day.isoformat(), "trips": trips, "drivers": drivers, "attendance": attendance, "contracts": day_lines(day)}
 
 
 # ---- the Excel download ----
@@ -147,7 +156,8 @@ def _totals(report: dict) -> dict:
     trips = report["trips"]
     corporate = [t for t in trips if not t["platform"]]
     executed = {t["driver_key"] for t in corporate if t["driver_key"] and not t["hired"]}
-    revenue = sum(t["fare"] for t in trips)
+    contracts = report.get("contracts") or []
+    revenue = sum(t["fare"] for t in trips) + sum(c["revenue"] for c in contracts)
     by_client: dict[str, dict] = {}
     for t in trips:
         line = by_client.setdefault(t["company"], {"client": t["company"], "trips": 0, "revenue": 0.0, "kms": 0.0, "hours": 0.0, "kms_trips": 0})
@@ -157,6 +167,8 @@ def _totals(report: dict) -> dict:
         if t["kms"]:
             line["kms"] += t["kms"]
             line["kms_trips"] += 1
+    for c in contracts:   # "Tata Play (fix)": the month's Basic over its days, 48 trips, no kms and no hours
+        by_client[c["client"]] = {"client": c["client"], "trips": c["trips"], "revenue": c["revenue"], "kms": 0.0, "hours": 0.0, "kms_trips": 0}
     clients = sorted(by_client.values(), key=lambda c: -c["revenue"])
     for c in clients:
         c["average"] = c["revenue"] / c["trips"] if c["trips"] else 0

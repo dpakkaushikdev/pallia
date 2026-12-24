@@ -304,6 +304,8 @@ def required(method: str, path: str, section: str | None,
             return None   # the debit credit master: admin only in the endpoint
         if rest == "cash-by-day":
             return ("ops.cash_pending",), SEE
+        if rest == "export":   # the Excel of the entries shown (24 Dec 2026): See on the page asking, a POST of ids
+            return (SECTION_PAGES.get(section or "", "ops.debit_credit"),), SEE
         own = entry_section(rest.split("/", 1)[0]) if rest else None
         page = SECTION_PAGES.get(own if own is not None else (section or ""), "ops.debit_credit")
         act = SEE if rest.endswith("/evidence") else _ACT.get(method, SEE)

@@ -11,7 +11,8 @@ from app.main import app
 from app.models import EeeTaxiDriverMaster, EeeTaxiMisTrip, EeeTaxiVehicleMaster, User, UserRole
 from app.services import truein
 from app.services.auth import get_password_hash
-from app.services.eee_taxi_day_report import hours_number, shift_of, team_of
+from app.services.eee_taxi_contracts import day_lines
+from app.services.eee_taxi_day_report import client_label, hours_number, shift_of, team_of
 from app.services.eee_taxi_drivers import DriverRow
 from app.services.eee_taxi_mis_query import ist_today
 
@@ -137,10 +138,12 @@ def test_the_excel_has_the_summary_the_drivers_and_the_trips(client, headers):
     assert book.sheetnames == ["Summary", "Drivers", "Trips"]
     summary = book["Summary"]
     assert summary["A3"].value == "Corporate trips" and summary["A4"].value == 4      # the Uber day is not a corporate trip
-    assert summary["B4"].value == 4 and summary["D4"].value == 4400                  # Uber rides; revenue 1000+800+600+500+1500
+    fix = day_lines(DAY)[0]["revenue"]   # Tata Play (fix): 10,00,000 over the days of the month, in the revenue (24 Dec 2026)
+    assert summary["B4"].value == 4 and summary["D4"].value == round(4400 + fix, 2)   # Uber rides; revenue 1000+800+600+500+1500 + the fix
     assert summary["E4"].value == 3 and summary["F4"].value == 3                     # present in Truein; ran a corporate trip (rental included)
     clients = {row[0]: row for row in summary.iter_rows(min_row=7, values_only=True) if row[0]}
     assert clients["B2C"][1] == 3 and clients["B2C"][2] == 2300 and clients["Uber"][1] == 4
+    assert clients["Tata Play (fix)"][1] == 48 and clients["Tata Play (fix)"][2] == fix and clients["Tata Play (fix)"][6] == 0
     # The Drivers sheet is the team's own Daily Driver Revenue sheet, in their own column order (the user,
     # 21 Dec 2026, with his sheet beside ours): Location first, Team and Shift last, no Mobile, no Present.
     people = book["Drivers"]
@@ -205,3 +208,31 @@ def test_a_trip_with_no_driver_hours_falls_back_to_pick_up_to_drop(client):
     assert _corp_hours(DAY, data) == 3.0
     assert _corp_hours(DAY, {**data, "driver_hours": ""}) == 1.5
     assert _corp_hours(DAY, {**data, "driver_hours": "0"}) == 1.5
+
+
+def test_the_fixed_tata_play_contract_is_a_client_line_a_day_and_the_mis_trips_read_ad_hoc(client, headers):
+    """The user, 24 Dec 2026: "in client wise day report add tata play (fix) against the 10 lakh monthly revenue we
+    will show 1000000 / no of days in that month as daily revenue and no of trips as 48 the other tata play from
+    mis will show as Tata Play (Ad-hoc)"."""
+    from calendar import monthrange
+    from datetime import date
+
+    _seed(client, headers)
+    ets = DRIVERS[0]
+    made = client.post(ENDPOINT, json=_trip("TATA Play", ets, route="T1", pickup_time="11:00", trip_fare="700", drop_time="12:00",
+                                            total_kms="15", trip_end_date=DAY.isoformat(), driver_hours="2"), headers=headers)
+    assert made.status_code == 201, made.text
+
+    body = client.get(f"{ENDPOINT}/day", params={"date": DAY.isoformat()}, headers=headers).json()
+
+    days = monthrange(DAY.year, DAY.month)[1]
+    assert body["contracts"] == [{"client": "Tata Play (fix)", "trips": 48, "revenue": round(1_000_000 / days, 2),
+                                  "monthly": 1_000_000, "days_in_month": days, "fixed": True}]
+    tata = next(t for t in body["trips"] if t["route_no"] == "T1")
+    assert tata["company"] == "Tata Play (Ad-hoc)" and tata["fare"] == 700
+    assert client_label("TATA Play") == "Tata Play (Ad-hoc)" and client_label("B2C") == "B2C"
+    # The contract began in January 2026: a day before it has no line; the daily figure follows the month's days.
+    assert day_lines(date(2025, 12, 31)) == [] and day_lines(date(2026, 2, 10))[0]["revenue"] == round(1_000_000 / 28, 2)
+    # The MIS itself is untouched: the trip is still the client's own name there.
+    listed = client.get(ENDPOINT, params={"date_from": DAY.isoformat(), "date_to": DAY.isoformat()}, headers=headers).json()
+    assert any(t["company_name"] == "TATA Play" for t in listed["trips"])

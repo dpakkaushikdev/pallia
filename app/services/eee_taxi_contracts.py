@@ -21,13 +21,36 @@ class Contract:
     gst: int
     toll_parking: int
     tds: int
+    # On the Day report (the user, 24 Dec 2026): the contract is a line a day, "Tata Play (fix)", worth the
+    # month's Basic over the days of that month, with the trips it stands for as a fixed count a day (48).
+    trips_a_day: int = 0
+    day_label: str = ""
 
     @property
     def billed(self) -> int:
         return self.basic + self.gst + self.toll_parking
 
+    def daily(self, day: date) -> float:
+        """The Basic earned on one day: the month's figure over the days of that month (31 in December)."""
+        return self.basic / monthrange(day.year, day.month)[1]
 
-CONTRACTS = (Contract("Tata Play ETS", date(2026, 1, 1), basic=1_000_000, gst=180_000, toll_parking=24_000, tds=20_480),)
+
+CONTRACTS = (Contract("Tata Play ETS", date(2026, 1, 1), basic=1_000_000, gst=180_000, toll_parking=24_000, tds=20_480,
+                      trips_a_day=48, day_label="Tata Play (fix)"),)
+
+
+def day_lines(day: date) -> list[dict]:
+    """Each contract running on ``day`` as the Day report's client line (the user, 24 Dec 2026: "add tata play
+    (fix) against the 10 lakh monthly revenue we will show 1000000 / no of days in that month as daily revenue
+    and no of trips as 48"). A contract that has not started by that day gives no line."""
+    out = []
+    for contract in CONTRACTS:
+        if day < contract.first_month:
+            continue
+        out.append({"client": contract.day_label or contract.name, "trips": contract.trips_a_day,
+                    "revenue": round(contract.daily(day), 2), "monthly": contract.basic,
+                    "days_in_month": monthrange(day.year, day.month)[1], "fixed": True})
+    return out
 
 
 def months_counted(first: date, today: date, year: int | None, month: int | None) -> float:

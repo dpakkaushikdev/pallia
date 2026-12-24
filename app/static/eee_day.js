@@ -77,7 +77,7 @@ async function dyLoad() {
 
 function dyChips() {
   const r = _dy.report;
-  const clients = [...new Set(r.trips.map(t => t.company))].sort((a, b) => dyClientRevenue(b) - dyClientRevenue(a));
+  const clients = [...new Set(r.trips.map(t => t.company).concat((r.contracts || []).map(c => c.client)))].sort((a, b) => dyClientRevenue(b) - dyClientRevenue(a));
   const teams = DY_TEAMS.filter(team => r.drivers.some(d => d.team === team) || r.trips.some(t => t.team === team));
   const shifts = ["Day", "Night"].filter(shift => r.drivers.some(d => d.shift === shift));
   const chip = (set, kind, value, label) => `<button type="button" class="mis-chip${set.has(value) ? " on" : ""}" onclick="dyToggle('${kind}', this.dataset.v)" data-v="${hrEsc(value)}" aria-pressed="${set.has(value)}">${hrEsc(label)}</button>`;
@@ -86,7 +86,18 @@ function dyChips() {
   $("#dyShifts").innerHTML = chip(_dy.shifts, "shifts", "", "All") + shifts.map(s => chip(_dy.shifts, "shifts", s, s)).join("");
   $$("#dyClients .mis-chip, #dyTeams .mis-chip, #dyShifts .mis-chip").forEach(b => { if (b.dataset.v === "") b.classList.toggle("on", !{ clients: _dy.clients, teams: _dy.teams, shifts: _dy.shifts }[b.closest("[id]").id.replace("dy", "").toLowerCase()].size); });
 }
-function dyClientRevenue(client) { return _dy.report.trips.filter(t => t.company === client).reduce((s, t) => s + t.fare, 0); }
+function dyClientRevenue(client) {
+  return _dy.report.trips.filter(t => t.company === client).reduce((s, t) => s + t.fare, 0)
+    + (_dy.report.contracts || []).filter(c => c.client === client).reduce((s, c) => s + c.revenue, 0);
+}
+// The fixed monthly contracts as a client line a day ("Tata Play (fix)": the user, 24 Dec 2026 -- 10,00,000 over
+// the days of the month, 48 trips). No trip of the MIS stands behind it, so no team or shift chip can hold it:
+// it shows with no team or shift chosen, and with its own client chip or none.
+function dyFixLines() {
+  if (_dy.teams.size || _dy.shifts.size) return [];
+  return (_dy.report.contracts || []).filter(c => !_dy.clients.size || _dy.clients.has(c.client));
+}
+function dyFixRevenue() { return dyFixLines().reduce((s, c) => s + c.revenue, 0); }
 function dyToggle(kind, value) {
   const set = _dy[kind];
   if (!value) set.clear(); else if (set.has(value)) set.delete(value); else set.add(value);
@@ -152,7 +163,7 @@ function dyRender() {
   $("#dyCount").textContent = `${rows.length.toLocaleString("en-IN")} driver${rows.length === 1 ? "" : "s"} of ${r.drivers.length.toLocaleString("en-IN")} · ${hrDayText(r.date)}${dyFiltered() ? " · filtered" : ""}`;
   // The one line of state under the page's title (the page standard).
   const read = r.attendance.available ? "" : " · Truein not read";
-  $("#dySub").textContent = `${hrDayText(r.date)} · ${dyNum(trips.filter(t => !t.platform).length)} corporate trips · ${hrMoney(trips.reduce((s, t) => s + t.fare, 0))}${read}`;
+  $("#dySub").textContent = `${hrDayText(r.date)} · ${dyNum(trips.filter(t => !t.platform).length)} corporate trips · ${hrMoney(trips.reduce((s, t) => s + t.fare, 0) + dyFixRevenue())}${read}`;
   // After hrFilterMarks: it hides the Clear button when no column is filtered, and the chips count here too.
   hrFilterMarks(FILTER_TABLES.dy);
   $("#dyClear").hidden = !dyFiltered();
@@ -170,15 +181,17 @@ function dyCards(trips, rows) {
   const kmsTrips = corp.filter(t => t.kms > 0), kms = add(kmsTrips, t => t.kms);
   const corpHours = add(corp, t => t.hours), trueinHours = add(rows, d => d.truein_hours);
   const closed = corp.filter(t => t.closed).length, open = corp.length - closed;
-  const share = part => revenue ? `${(part / revenue * 100).toFixed(1)}%` : "–";
+  const fix = dyFixLines(), fixRev = dyFixRevenue(), fixTrips = fix.reduce((s, c) => s + c.trips, 0), all = revenue + fixRev;
+  const share = part => all ? `${(part / all * 100).toFixed(1)}%` : "–";
+  const fixNote = fix.map(c => `${c.client} ${hrMoney(c.revenue)} (${share(c.revenue)})`).join(" · ");
   const filtered = dyFiltered() ? " (filtered)" : "";
   pgCards("#dyCards", [
     { key: "trips", tone: "lead", label: "Corporate trips", value: dyNum(corp.length),
       line: `${closed} closed${open ? ` · ${open} open` : ""}`,
       note: `${hrDayText(r.date)}${filtered}. Every trip but Uber and Rapido` },
-    { key: "revenue", label: "Revenue", value: hrMoney(revenue),
-      line: `${dyNum(corp.length + uberRides + rapidoRides)} trips in all`,
-      note: `Corporate ${hrMoney(corpRev)} (${share(corpRev)}) · Uber ${hrMoney(uberRev)} (${share(uberRev)}) · Rapido ${hrMoney(rapidoRev)} (${share(rapidoRev)}). Before GST, MCD, parking and toll` },
+    { key: "revenue", label: "Revenue", value: hrMoney(all),
+      line: `${dyNum(corp.length + uberRides + rapidoRides + fixTrips)} trips in all`,
+      note: `Corporate ${hrMoney(corpRev)} (${share(corpRev)}) · Uber ${hrMoney(uberRev)} (${share(uberRev)}) · Rapido ${hrMoney(rapidoRev)} (${share(rapidoRev)})${fixNote ? ` · ${fixNote}` : ""}. Before GST, MCD, parking and toll` },
     { key: "present", label: "Drivers present", value: present === null ? "–" : dyNum(present),
       line: present === null ? r.attendance.reason : `${dyNum(executed)} ran a corporate trip`,
       note: present === null ? "" : `${presentNoTrip} present with no trip${noPunch ? ` · ${noPunch} ran with no punch` : ""}` },
@@ -206,10 +219,12 @@ function dyClientTable(trips) {
     if (t.kms > 0) { line.kms += t.kms; line.kmsTrips += 1; }
     by.set(t.company, line);
   }
+  for (const c of dyFixLines()) by.set(c.client, { client: c.client, trips: c.trips, revenue: c.revenue, kms: 0, kmsTrips: 0, hours: 0, fixed: true,
+    title: `Fixed monthly contract: ${hrMoney(c.monthly)} over the ${c.days_in_month} days of the month, ${c.trips} trips a day. No trip of the MIS stands behind it.` });
   const lines = [...by.values()].sort((a, b) => b.revenue - a.revenue), total = lines.reduce((s, l) => s + l.revenue, 0);
   const cell = (value, cls = "num") => `<td class="${cls}">${value}</td>`;
-  $("#dyClientRows").innerHTML = lines.map(l => `<tr class="${_dy.clients.has(l.client) ? "on" : ""}" onclick="dyToggle('clients', this.dataset.c)" data-c="${hrEsc(l.client)}" title="Show this client's drivers alone">
-      <td>${hrEsc(l.client)}</td>${cell(dyNum(l.trips))}${cell(hrMoney(l.revenue))}${cell(l.trips ? hrMoney(l.revenue / l.trips) : "–")}${cell(l.kmsTrips ? dyNum(l.kms / l.kmsTrips, 1) : "–")}${cell(total ? `${(l.revenue / total * 100).toFixed(1)}%` : "–")}${cell(dyNum(l.hours, 1))}</tr>`).join("")
+  $("#dyClientRows").innerHTML = lines.map(l => `<tr class="${_dy.clients.has(l.client) ? "on" : ""}${l.fixed ? " dy-fixed" : ""}" onclick="dyToggle('clients', this.dataset.c)" data-c="${hrEsc(l.client)}" title="${hrEsc(l.title || "Show this client's drivers alone")}">
+      <td>${hrEsc(l.client)}${l.fixed ? '<span class="hr-sub">fixed monthly contract</span>' : ""}</td>${cell(dyNum(l.trips))}${cell(hrMoney(l.revenue))}${cell(l.trips ? hrMoney(l.revenue / l.trips) : "–")}${cell(l.fixed ? "–" : l.kmsTrips ? dyNum(l.kms / l.kmsTrips, 1) : "–")}${cell(total ? `${(l.revenue / total * 100).toFixed(1)}%` : "–")}${cell(l.fixed ? "–" : dyNum(l.hours, 1))}</tr>`).join("")
     + (lines.length ? `<tr class="mis-total"><td><b>Total</b></td>${cell(`<b>${dyNum(lines.reduce((s, l) => s + l.trips, 0))}</b>`)}${cell(`<b>${hrMoney(total)}</b>`)}<td></td><td></td>${cell(total ? "100%" : "–")}${cell(dyNum(lines.reduce((s, l) => s + l.hours, 0), 1))}</tr>` : `<tr><td colspan="7" class="hr-empty">No trips.</td></tr>`);
 }
 

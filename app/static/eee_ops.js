@@ -198,6 +198,42 @@ async function dcLoad() {
   finally { $("#dcPane").classList.remove("mis-loading"); }
 }
 
+// Download Excel (the user, 24 Dec 2026: "download the Drivers Debit Report filter based"): the rows the page
+// shows -- its dates, search, column filters and sort, every page of them -- posted by id in that order, and the
+// server sends them back as a workbook with an About sheet naming the period and the filters.
+function dcFilterWords() {
+  const words = [];
+  const q = $("#dcSearch").value.trim();
+  if (q) words.push(`Search "${q}"`);
+  for (const [key, picked] of Object.entries(_dc.filters || {})) {
+    const column = DC_COLUMNS.find(c => c.key === key);
+    const values = picked instanceof Set ? [...picked] : Array.isArray(picked) ? picked : Object.values(picked || {}).flat();
+    words.push(`${column ? column.name : key}: ${values.map(v => String(v)).join(", ") || "filtered"}`);
+  }
+  if (_dc.sort) words.push(`Sorted by ${(DC_COLUMNS.find(c => c.key === _dc.sort.key) || { name: _dc.sort.key }).name}${_dc.sort.dir === "desc" ? " (descending)" : ""}`);
+  return words.join(" · ");
+}
+
+async function dcExport() {
+  const rows = dcShown();
+  if (!rows.length) { dcSay("Nothing to download: no entry is shown."); return; }
+  const button = $("#dcExport");
+  if (button) button.disabled = true;
+  try {
+    const resp = await fetch(dcApi("/export"), { method: "POST", headers: { Authorization: `Bearer ${authToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: rows.map(row => row.id), period: dcPeriodText(), filters: dcFilterWords() }) });
+    if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || resp.statusText);
+    const url = URL.createObjectURL(await resp.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = ((resp.headers.get("content-disposition") || "").match(/filename="([^"]+)"/) || [])[1] || "Debit_Credit.xlsx";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    dcSay(`${rows.length} ${rows.length === 1 ? "entry" : "entries"} downloaded.`, true);
+  } catch (error) { dcSay("Download failed: " + error.message); }
+  finally { if (button) button.disabled = false; }
+}
+
 // What typing in a driver box searches: the name and the Truein ID. The box itself holds the name alone
 // (the user, 17 Dec 2026); the id and mobile are shown under it, worked out (eee_driver_pick.js).
 function dcDriverText(driver) { return `${driver.name} (${driver.id})`; }

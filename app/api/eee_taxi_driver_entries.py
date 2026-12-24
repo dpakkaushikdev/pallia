@@ -4,7 +4,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
@@ -15,8 +15,9 @@ from app.services import eee_taxi_salary_months as salary_months
 from app.services import eee_taxi_cash_pending as cash_pending
 from app.services import file_store
 from app.services.auth import require_admin, require_permission
-from app.services.eee_taxi_driver_entries import (CASH, OWN_SECTIONS, SECTIONS, SETTLED, TO_RECOVER, EntryIn, now_ist, TypeIn, all_types, apply,
-                                                  drivers_by_id, lookups, row_response, save_type, status_of, type_response, why_closed)
+from app.services.eee_taxi_driver_entries import (CASH, EXPORT_NAMES, OWN_SECTIONS, SECTIONS, SETTLED, TO_RECOVER, EntryIn, now_ist, TypeIn,
+                                                  all_types, apply, drivers_by_id, entries_workbook, lookups, row_response, save_type,
+                                                  status_of, type_response, why_closed)
 from app.services.eee_taxi_notifications import notify
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_files import (
@@ -139,6 +140,39 @@ def list_entries(section: str = "", date_from: date | None = None, date_to: date
         open_rows = [row for row in standing if status_of(row) != SETTLED]   # a month paid before the web app reads Debited
     return {"rows": [row_response(row, drivers) for row in rows], "open_rows": [row_response(row, drivers) for row in open_rows],
             "lookups": lookups(db, drivers)}
+
+
+class ExportIn(BaseModel):
+    """What the page shows, for the Excel: the ids of the rows its filters let through, in its order, and the
+    words of the period and the filters for the About sheet."""
+    ids: list[str] = Field(default_factory=list, max_length=MAX_ROWS)
+    period: str = Field(default="", max_length=120)
+    filters: str = Field(default="", max_length=2000)
+
+
+@router.post("/export")
+def export_entries(data: ExportIn, section: str = "", user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    """The Excel of the entries the page shows (the user, 24 Dec 2026: "download the Drivers Debit Report filter
+    based"): the rows whose ids are posted, in the order posted -- the page's dates, search, column filters and
+    sort -- and nothing the page does not show. An id of another page's entry is left out, so the rows are only
+    ever those of the page asking (its See right is checked on the way in)."""
+    drivers = _drivers(db)
+    mine = EeeTaxiDriverEntry.section == section if _section(section) else or_(
+        EeeTaxiDriverEntry.section.is_(None), EeeTaxiDriverEntry.section.notin_(OWN_SECTIONS))
+    found: dict[str, EeeTaxiDriverEntry] = {}
+    wanted = list(dict.fromkeys(data.ids))
+    for start in range(0, len(wanted), 500):
+        for row in db.query(EeeTaxiDriverEntry).filter(mine, EeeTaxiDriverEntry.id.in_(wanted[start:start + 500])):
+            found[row.id] = row
+    rows = [row_response(found[entry_id], drivers) for entry_id in wanted if entry_id in found]
+    name = EXPORT_NAMES.get(section, "Entries")
+    about = [("Page", name), ("Period", data.period or "Every date"), ("Filters", data.filters or "None"),
+             ("Entries", str(len(rows))), ("Downloaded by", user.full_name or user.email),
+             ("Downloaded at", now_ist().strftime("%d/%m/%Y %H:%M") + " IST")]
+    content = entries_workbook(rows, section, about)
+    filename = f"{name.replace(' ', '_')}_{now_ist().strftime('%Y-%m-%d')}.xlsx"
+    return Response(content, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
 @router.post("", status_code=201)

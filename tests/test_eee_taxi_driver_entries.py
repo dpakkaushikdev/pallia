@@ -390,3 +390,43 @@ def test_a_new_photo_changes_the_small_pictures_address(client):
     changed = client.put(f"{API}/{made['id']}", data={"data": json.dumps(_data(amount=made["amount"]))},
                          files={"evidence": ("other.jpg", _big_photo(), "image/jpeg")}, headers=headers).json()
     assert changed["thumb"] and changed["thumb"] != made["thumb"]
+
+
+def test_the_excel_is_the_entries_shown_in_the_order_shown_and_only_of_the_page_asking(client):
+    """The user, 24 Dec 2026: "download the Drivers Debit Report filter based". The page posts the ids its filters
+    let through, in its order; the sheet has those and nothing else, and another page's entry is left out."""
+    from openpyxl import load_workbook
+
+    headers = _headers(client)
+    first = _send(client, headers, _data()).json()["id"]
+    second = _send(client, headers, _data(driver_id="EEED/VK/9002", reason_code=HALF_DAY, amount=250, remarks="Half day")).json()["id"]
+    third = _send(client, headers, _data(reason_code=ARREAR, amount=2000)).json()["id"]
+    other = _send(client, headers, _data(reason_code=MAINTENANCE, amount=900, debit_month=TODAY.strftime("%Y-%m")), url=f"{API}?section=maintenance").json()["id"]
+
+    resp = client.post(f"{API}/export", headers=headers, json={"ids": [third, first, other, "no-such-id"], "period": "1 Dec 2026 to 24 Dec 2026",
+                                                                 "filters": 'Search "cab"'})
+
+    assert resp.status_code == 200 and resp.headers["content-disposition"].startswith('attachment; filename="Driver_Debit_Credit_')
+    book = load_workbook(io.BytesIO(resp.content))
+    sheet = book["Driver Debit Credit"]
+    heads = [cell.value for cell in sheet[1]]
+    assert heads[:9] == ["Date", "Time", "Driver", "Driver ID", "Branch", "Type", "Sub type", "For", "Amount"]
+    rows = [[cell.value for cell in row] for row in sheet.iter_rows(min_row=2, max_row=3)]
+    assert [r[7] for r in rows] == ["Arrear", "No Uniform"]            # the order posted, the maintenance debit left out
+    assert [r[5] for r in rows] == ["Credit", "Debit"] and rows[0][8] == 2000 and rows[0][12] == "Not credited"
+    assert sheet["A5"].value == "Total of 2 entries" and sheet["I5"].value == "=SUM(I2:I3)"
+    assert sheet["A6"].value == "Debits" and sheet["A7"].value == "Credits" and sheet["I7"].value == 2000
+    about = {row[0]: row[1] for row in book["About"].iter_rows(values_only=True)}
+    assert about["Period"] == "1 Dec 2026 to 24 Dec 2026" and about["Filters"] == 'Search "cab"' and about["Entries"] == "2"
+    assert second   # entered and not asked for: not in the sheet
+    assert sheet.max_row == 7
+
+    # See on the page is enough; See on another page alone is not.
+    see_only = _headers(client, "dc-see@test.com")
+    with SessionLocal() as db:
+        db.query(User).filter(User.email == "dc-see@test.com").update({"permissions": ["eee_taxi", "r:ops.debit_credit=s"]})
+        db.query(User).filter(User.email == "ops-user@test.com").update({"permissions": ["eee_taxi", "r:maint.debit=s"]})
+        db.commit()
+    assert client.post(f"{API}/export", headers=see_only, json={"ids": [first]}).status_code == 200
+    assert client.post(f"{API}/export", headers=headers, json={"ids": [first]}).status_code == 403
+    assert client.post(f"{API}/export?section=maintenance", headers=headers, json={"ids": [other]}).status_code == 200
