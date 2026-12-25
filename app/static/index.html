@@ -405,13 +405,17 @@
         </div>
         <div class="pg-help" id="hrHelp">Salary for the days each driver was present, read from Truein when you press <b>Get data</b>; the dates stay inside
           one month. Pay is by the hour: a driver is paid for the hours worked, up to the hours of the days present, and hours beyond those are overtime at ₹60 an
-          hour. The incentives are decided on the whole month. Correct a missed punch in Truein, press Get data again, and the salary follows. Press a figure to
-          see the drivers who have it, and the arrow beside a column heading to filter or sort as in Excel. The download always has everyone. Once the month is
+          hour. The incentives are decided on the whole month. Correct a missed punch in Truein, press Get data again, and the salary follows. The cards read
+          as the sum itself: what is earned, less what comes off, plus the credits and HR's adjustment, down to Net pay. Press a card to see the drivers who have it, and the arrow beside a column heading to filter or sort as in Excel. The download always has everyone. Once the month is
           paid, <b>Submit salary</b> locks it with the proof of payment.</div>
         <div id="hrSubmitBar" class="hr-submit" hidden></div>
         <p class="meta" id="hrAbout" hidden></p>
-        <div class="pg-stats" id="hrCards"></div>
-        <details class="pg-more" id="hrMore" open hidden><summary>What the pay is made of</summary><div class="pg-lines" id="hrLines"></div></details>
+        <div class="pay-steps" id="hrSteps" hidden>
+          <section><h4>What is earned</h4><div class="pg-stats" id="hrStep_earned"></div></section>
+          <section><h4>What comes off</h4><div class="pg-stats" id="hrStep_off"></div></section>
+          <section><h4>Added at the end</h4><div class="pg-stats" id="hrStep_last"></div></section>
+          <section><h4>To check, not part of the sum</h4><div class="pg-stats" id="hrStep_check"></div></section>
+        </div>
         <div class="pg-filters">
           <span class="pg-chips" id="hrQuick">
             <button type="button" class="mis-chip" data-key="month" onclick="hrQuick('month')">This month so far</button>

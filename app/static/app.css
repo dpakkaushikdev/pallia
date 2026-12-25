@@ -490,16 +490,25 @@ table.data-table tbody tr:hover { background: #f9fafb; }
 .pg-pager span {padding:0 6px;} .pg-pager b {color:var(--text);font-variant-numeric:tabular-nums;}
 .pg-pager label {display:flex;align-items:center;gap:6px;margin-left:10px;} .pg-pager select {height:32px;width:auto;font-size:13px;}
 .pg-row-acts:empty {display:none;}
-/* The figures under the cards: what a total is made of, a line each, each a filter of one click (Salary). */
-.pg-more {margin:0 0 12px;border:1px solid var(--border);border-radius:12px;background:var(--panel);}
-.pg-more > summary {padding:10px 14px;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer;}
-.pg-more > summary:hover {color:var(--accent);}
-.pg-lines {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 26px;padding:0 14px 10px;}
-.pg-lines h4 {margin:0 0 4px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);}
-.pg-line {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;width:100%;padding:4px 8px;border:0;border-top:1px solid var(--border);background:none;font:inherit;font-size:13px;color:var(--text);text-align:left;cursor:pointer;}
-.pg-line:hover {background:var(--panel-2);} .pg-line.on {background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent);}
-.pg-line b {font-variant-numeric:tabular-nums;font-weight:650;} .pg-line small {grid-column:1 / -1;font-size:11.5px;color:var(--muted);}
-@media (max-width:1000px) {.pg-lines {grid-template-columns:minmax(0,1fr);gap:12px;}}
+/* Salary: the pay worked out in cards, a row a step, each row ending on what it comes to. */
+.pay-steps {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 8px;margin:0 0 14px;}
+.pay-steps[hidden] {display:none;}
+.pay-steps > section {display:flex;flex-direction:column;} .pay-steps .pg-stats {flex:1;}
+.pay-steps > section:nth-child(-n+2) {grid-column:1 / -1;}
+.pay-steps h4 {margin:0 0 5px;font-size:12.5px;font-weight:650;color:var(--text);}
+.pay-steps .pg-stats {grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0;}
+.pay-steps > section:nth-child(-n+2) .pg-stats {grid-template-columns:repeat(8,minmax(0,1fr));}
+.pay-steps .pg-stat {max-width:none;min-height:72px;padding:9px 11px;}
+.pay-steps .pg-stat span {font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;}
+.pay-steps .pg-stat b {font-size:17px;white-space:nowrap;}
+.pay-steps .pg-stat b i {margin-right:3px;font-style:normal;font-weight:600;color:var(--muted);}
+.pay-steps .pg-stat small {font-size:11px;}
+.pay-steps .pg-stat.sum {border-color:var(--accent);background:var(--accent-soft);}
+.pay-steps .pg-stat.lead {grid-column:span 2;} .pay-steps .pg-stat.lead b {font-size:22px;}
+@media (max-width:1240px) {
+  .pay-steps {grid-template-columns:minmax(0,1fr);}
+  .pay-steps > section:nth-child(-n+2) .pg-stats {grid-template-columns:repeat(4,minmax(0,1fr));}
+}
 .pg-h2 {margin:22px 0 10px;font-size:16px;font-weight:650;}
 .pg-detail {margin-top:12px;padding:12px 14px;border:1px solid var(--accent);border-radius:12px;background:var(--panel);}
 .pg-detail .dv-top .dv-kicker {font-size:13px;text-transform:none;letter-spacing:0;color:var(--text);}
@@ -669,7 +678,7 @@ body.m-on .vm-stack {grid-template-columns:1fr;} body.m-on .vm-stack small {grid
 .mis-bar-cell span {position:relative;font-weight:500;}
 #pane-eee-mis .ed-list-toolbar {margin:0 0 10px;}
 #misRows td:not(.hr-empty) {white-space:nowrap;}
-#hrAbout {margin:0 0 10px;}
+#hrAbout {margin:8px 0 10px;}
 .hr-topscroll {overflow-x:auto;overflow-y:hidden;height:16px;margin:-8px 0 2px;}
 .hr-topscroll > div {height:1px;}
 .hr-sub {display:block;margin-top:2px;font-size:11.5px;color:var(--muted);}

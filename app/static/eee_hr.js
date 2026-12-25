@@ -4,7 +4,7 @@
 
 // filters: column key -> the Set of values left ticked. sort: { key, dir } or null for the sheet's own order.
 // tab: which of HR's two pages is on screen, "salary" or "attendance" (picked in the sidebar).
-// figure: the card or line pressed (HR_FIGURES), which narrows the sheet to the drivers who have it.
+// figure: the card pressed (hrPaySteps), which narrows the sheet to the drivers who have it.
 const _hr = { sheet: null, from: "", to: "", loadSeq: 0, started: false, filters: {}, sort: null, tab: "salary", figure: "" };
 
 function hrEsc(value) { return esc(value); }
@@ -108,7 +108,7 @@ async function hrLoad() {
 
 function hrSearched() {   // the rows the search box lets through
   const q = $("#hrSearch").value.trim().toLowerCase();
-  const figure = HR_FIGURES.find(f => f.key === _hr.figure), has = figure && figure.has ? figure.has : () => true;
+  const card = _hr.figure && Object.values(hrPaySteps(_hr.sheet)).flat().find(one => one.key === _hr.figure), has = card ? card.has : () => true;
   return _hr.sheet.rows.filter(row => has(row) && (!q || row.name.toLowerCase().includes(q) || row.truein_id.toLowerCase().includes(q)));
 }
 
@@ -319,46 +319,69 @@ const HR_COLUMNS = [
     cell: row => row.notes.map(note => `<span class="hr-note">${hrEsc(note)}</span>`).join("") + hrMissedCell(row) },
 ];
 
-// ── The figures of the sheet: six cards, and the other eighteen in the list under them ──────
-// The user, 19 Dec 2026: "Salary's cards: I propose, he corrects". Nothing left the sheet or the Excel. The order is
-// his of 7 and 8 Dec 2026, Net pay last. Pressing a figure shows the drivers who have it (has); pressing it again, everyone.
-//   { key, label, group, amount(totals, sheet), line, note, has(row) };  no group: a card
+// ── The cards: the salary worked out step by step, down to Net pay ──────────
+// The user, 25 Dec 2026: "in a order that a user can see what was attendance based salary + OT + incentive - debits -
+// challans so on, in end adjustment ... and we finally reach the net pay". Each row of cards ends on what it comes to:
+// Total, Pay after debits, Net pay. A fourth row is outside the sum. Pressing a card shows the drivers who have it;
+// pressing it again, everyone.
+//   { key, step, label, fields: what is added up, named alike on a row and in the totals }
 const HR_FIGURES = [
-  { key: "total", label: "Total", amount: t => hrMoney(t.total), note: t => `${fmtNum(t.drivers)} drivers, before anything is taken off` },
-  { key: "debit", label: "Debit", amount: t => hrMoney(t.debit || 0), note: () => "Penalties and operation advances", has: row => row.debit },
-  { key: "challan", label: "Challan debit", amount: t => hrMoney(t.challan_debit || 0), note: () => "Challans of this debit month", has: row => row.challan_debit },
-  { key: "check", label: "Drivers to check", amount: t => fmtNum(t.to_check), note: () => "The reason is in the last column", bad: t => t.to_check, has: row => row.notes.length },
-  { key: "missed", label: "Missed punch-outs", amount: (t, sheet) => (sheet.missed_punches_read ? fmtNum(t.missed_punches) : "–"),
-    note: (t, sheet) => (sheet.missed_punches_read ? "An In with no Out counts as absent" : "Not read from Truein just now"), bad: t => t.missed_punches, has: row => row.missed_punches.length },
-  { key: "net", label: "Net pay", amount: t => hrMoney(t.net_pay), note: () => "What goes to the drivers", lead: true },
+  { key: "pay", step: "earned", label: "Pay for hours", fields: ["attendance_pay"] },
+  { key: "ot", step: "earned", label: "Overtime (OT)", fields: ["ot_pay"] },
+  { key: "share", step: "earned", label: "Share of Trip Fare", fields: ["revenue_share"] },
+  { key: "incentive", step: "earned", label: "Attendance incentive", whole: true, fields: ["incentive"] },
+  { key: "quality", step: "earned", label: "Quality incentive", whole: true, fields: ["quality"] },
+  { key: "senior", step: "earned", label: "Senior incentive", whole: true, fields: ["senior"] },
+  { key: "top", step: "earned", label: "Top revenue incentive", whole: true, fields: ["top"] },
 
-  { key: "drivers", group: "What is earned", label: "Drivers", amount: t => fmtNum(t.drivers), has: row => row.total != null },
-  { key: "pay", group: "What is earned", label: "Pay for hours", amount: t => hrMoney(t.attendance_pay), has: row => row.attendance_pay },
-  { key: "ot", group: "What is earned", label: "Overtime (OT)", amount: t => hrMoney(t.ot_pay), has: row => row.ot_pay },
-  { key: "share", group: "What is earned", label: "Share of Trip Fare", amount: t => hrMoney(t.revenue_share), has: row => row.revenue_share },
-  { key: "incentive", group: "What is earned", label: "Attendance incentive", whole: true, amount: t => hrMoney(t.incentive), has: row => row.incentive },
-  { key: "quality", group: "What is earned", label: "Quality incentive", whole: true, amount: t => hrMoney(t.quality), has: row => row.quality },
-  { key: "senior", group: "What is earned", label: "Senior driver incentive", whole: true, amount: t => hrMoney(t.senior), has: row => row.senior },
-  { key: "top", group: "What is earned", label: "Top revenue incentive", whole: true, amount: t => hrMoney(t.top), has: row => row.top },
+  // The debits other than HR's advance are the Debit card; these have cards of their own (the user, 7 Dec 2026).
+  { key: "debit", step: "off", label: "Debit", fields: ["debit"] },
+  { key: "challan", step: "off", label: "Challan debit", fields: ["challan_debit"] },
+  { key: "maintenance", step: "off", label: "Maintenance debit", fields: ["maintenance_debit"] },
+  { key: "uniform", step: "off", label: "Uniform and kit", fields: ["uniform_debit"] },
+  { key: "advance", step: "off", label: "Salary advance (HR)", fields: ["salary_advance"] },
+  { key: "room", step: "off", label: "Driver room charge", fields: ["room_charge"] },
+  // One card for the three platforms (the user, 25 Dec 2026); the sheet and the Excel keep a column each.
+  { key: "cash", step: "off", label: "Cash pending", fields: ["cash_mmt", "cash_uber", "cash_rapido"],
+    // Handed in beyond what was collected, it is owed to the driver: a plus, as the card's own sign.
+    note: t => [["MMT", t.cash_mmt], ["Uber", t.cash_uber], ["Rapido", t.cash_rapido]].map(([name, amount]) => `${name} ${amount < 0 ? "+" : ""}${hrMoney(Math.abs(amount || 0))}`).join(" · ") },
 
-  // The debits other than HR's advance are the Debit card; these have lines of their own (the user, 7 Dec 2026).
-  { key: "maintenance", group: "What comes off", label: "Maintenance debit", amount: t => hrMoney(t.maintenance_debit || 0), has: row => row.maintenance_debit },
-  { key: "uniform", group: "What comes off", label: "Uniform and kit debit", amount: t => hrMoney(t.uniform_debit || 0), has: row => row.uniform_debit },
-  { key: "advance", group: "What comes off", label: "Salary advance (HR)", amount: t => hrMoney(t.salary_advance || 0), has: row => row.salary_advance },
-  { key: "room", group: "What comes off", label: "Driver room charge", amount: t => hrMoney(t.room_charge || 0), has: row => row.room_charge },
-  { key: "mmt", group: "What comes off", label: "MMT cash pending", amount: t => hrMoney(t.cash_mmt || 0), has: row => row.cash_mmt },
-  { key: "uber", group: "What comes off", label: "Uber cash pending", amount: t => hrMoney(t.cash_uber || 0), has: row => row.cash_uber },
-  { key: "rapido", group: "What comes off", label: "Rapido cash pending", amount: t => hrMoney(t.cash_rapido || 0), has: row => row.cash_rapido },
-
-  // Credit is every credit of Driver Debit Credit; the arrears among them in small type (the user, 9 Dec 2026).
-  { key: "credit", group: "Added after that", label: "Credit", amount: t => hrMoney((t.credit || 0) + (t.arrear || 0)),
-    line: t => `of which Arrear ${hrMoney(t.arrear || 0)}`, has: row => row.credit || row.arrear },
-  // Grant and adjustment: HR's changes after the system's salary (the user, 9 Dec 2026).
-  { key: "grants", group: "Added after that", label: "HR grants", amount: t => hrMoney(t.hr_grant || 0),
-    line: t => (t.hr_grant_drivers ? `${t.hr_grant_drivers} drivers, inside the incentives` : "Inside the incentives"), has: row => row.incentive_grant },
-  { key: "adjustment", group: "Added after that", label: "Adjustment", amount: t => hrMoney(t.adjustment || 0),
-    line: t => (t.adjustment_drivers ? `${t.adjustment_drivers} drivers` : "Plus or minus, with a remark"), has: row => row.adjustment },
+  // Credit is every credit of Driver Debit Credit, the arrears among them in small type (the user, 9 Dec 2026).
+  { key: "credit", step: "last", label: "Credit", fields: ["credit", "arrear"], note: t => `of which Arrear ${hrMoney(t.arrear || 0)}` },
+  { key: "adjustment", step: "last", label: "Adjustment", fields: ["adjustment"] },
 ];
+
+function hrHas(figure, row) { return row.total != null && figure.fields.some(field => row[field]); }
+
+// What the cards say, worked out and not drawn: { earned, off, last, check }, each a list for pgCards.
+function hrPaySteps(sheet) {
+  const t = sheet.totals, steps = { earned: [], off: [], last: [], check: [] };
+  const count = (n, one = "driver") => `${fmtNum(n)} ${n === 1 ? one : one + "s"}`;
+  let sum = 0;
+  const result = (step, key, label, amount, note, tone = "sum") => steps[step].push({ key, label: `= ${label}`, amount, value: hrMoney(amount), note, tone });
+  const add = step => HR_FIGURES.filter(f => f.step === step).forEach((f, at) => {
+    const amount = f.fields.reduce((all, field) => all + (t[field] || 0), 0), signed = step === "off" ? -amount : amount;
+    sum += signed;
+    const sign = step === "earned" && !at ? "" : signed < 0 ? "−" : "+";
+    steps[step].push({ key: f.key, label: f.label, amount: signed, value: !signed ? `<i>${hrMoney(0)}</i>` : `${sign && `<i>${sign}</i>`}${hrMoney(Math.abs(amount))}`,
+      note: f.note ? f.note(t) : f.whole && !sheet.full_month ? "On the whole month only" : count(sheet.rows.filter(row => hrHas(f, row)).length),
+      has: row => hrHas(f, row) });
+  });
+  add("earned");
+  result("earned", "total", "Total", t.total, "Before anything comes off");
+  add("off");
+  result("off", "after", "Pay after debits", sum, "Total less this row");
+  add("last");
+  result("last", "net", "Net pay", t.net_pay, "What goes to the drivers", "lead");
+  steps.check = [
+    { key: "drivers", label: "Drivers", value: fmtNum(t.drivers), note: "Paid on this sheet", has: row => row.total != null },
+    { key: "grants", label: "HR grants", value: hrMoney(t.hr_grant || 0), note: "Already in the attendance incentive", has: row => row.incentive_grant },
+    { key: "check", label: "Drivers to check", value: fmtNum(t.to_check), note: "The reason is in the last column", tone: t.to_check ? "bad" : "", has: row => row.notes.length },
+    { key: "missed", label: "Missed punch-outs", value: sheet.missed_punches_read ? fmtNum(t.missed_punches) : "–",
+      note: sheet.missed_punches_read ? "An In with no Out counts as absent" : "Not read from Truein just now", tone: t.missed_punches ? "bad" : "", has: row => row.missed_punches.length },
+  ];
+  return steps;
+}
 
 function hrFigurePick(key) {
   _hr.figure = _hr.figure === key ? "" : key;
@@ -366,19 +389,10 @@ function hrFigurePick(key) {
 }
 
 function hrFigures(sheet) {
-  const t = sheet.totals;
-  pgCards("#hrCards", HR_FIGURES.filter(f => !f.group).map(f => ({
-    key: f.key, label: f.label, value: f.amount(t, sheet), note: f.note(t, sheet), on: _hr.figure === f.key,
-    tone: f.lead ? "lead" : f.bad && f.bad(t) ? "bad" : "", onClick: f.has ? hrFigurePick : null })));
-  $("#hrLines").innerHTML = [...new Set(HR_FIGURES.map(f => f.group).filter(Boolean))].map(group => `<section><h4>${group}</h4>`
-    + HR_FIGURES.filter(f => f.group === group).map(f => `<button type="button" class="pg-line${_hr.figure === f.key ? " on" : ""}" aria-pressed="${_hr.figure === f.key}" ${onAttr("hrFigurePick", f.key)}>`
-      + `<span>${f.label}${f.whole && !sheet.full_month ? " <small>whole month only</small>" : ""}${f.line ? ` <small>${f.line(t)}</small>` : ""}</span><b>${f.amount(t, sheet)}</b></button>`).join("") + "</section>").join("");
-  const more = $("#hrMore");
-  if (more.hidden) {   // opened or closed, it stays as this user left it
-    more.hidden = false;
-    more.open = pgStore("hrMore") !== "closed";
-    more.addEventListener("toggle", () => pgStore("hrMore", more.open ? "open" : "closed"));
+  for (const [step, cards] of Object.entries(hrPaySteps(sheet))) {
+    pgCards(`#hrStep_${step}`, cards.map(card => ({ ...card, on: _hr.figure === card.key, onClick: card.has ? hrFigurePick : null })));
   }
+  $("#hrSteps").hidden = false;
 }
 
 function hrRender() {
