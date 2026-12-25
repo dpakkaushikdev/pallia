@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="/static/shell.css?v=20261214-1" />
   <link rel="stylesheet" href="/static/eee_mobile.css?v=20261217-1" />
   <link rel="stylesheet" href="/static/eee_business.css?v=20261224-1" />
+  <link rel="stylesheet" href="/static/eee_about.css?v=20261225-1" />
 </head>
 <body>
 
@@ -1731,6 +1732,8 @@
         </div>
         <div class="pg-help" id="vmHelp"></div>
         <input type="file" id="vmCsv" accept=".csv,text/csv" class="hidden" onchange="vmImport()">
+        <!-- One cab is picked here, and the Overview is then its own dashboard (eee_about.js). -->
+        <div class="ab-one bz" id="vmOne"></div>
         <div class="pg-stats" id="vmCards" role="status" aria-label="Vehicle master totals"></div>
 
         <!-- The Overview, detailed like the home (the user, 22 Dec 2026): the band of the fleet right now, the
@@ -1823,7 +1826,7 @@
             <div class="pg-menu" id="dmMenu">
               <button type="button" class="pg-ic" onclick="pgMenu('dmMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
               <div class="pg-menu-list" role="menu">
-                <button type="button" role="menuitem" onclick="pgMenu('dmMenu'); dmLoad()">Refresh</button>
+                <button type="button" role="menuitem" onclick="pgMenu('dmMenu'); dmLoad(); abAgain('driver')">Refresh</button>
                 <button type="button" role="menuitem" onclick="pgMenu('dmMenu'); mstDownload('drivers', this, dmMessage)">Download Excel &mdash; every driver</button>
                 <button type="button" role="menuitem" onclick="pgMenu('dmMenu'); mstDownload('drivers', this, dmMessage, 'active')">Download Excel &mdash; active only</button>
                 <button type="button" role="menuitem" onclick="pgMenu('dmMenu'); mstDownload('drivers', this, dmMessage, 'deactive')">Download Excel &mdash; deactive only</button>
@@ -1833,6 +1836,8 @@
           </div>
         </div>
         <div class="pg-help" id="dmHelp"></div>
+        <!-- One driver is picked here, and the Overview is then their own dashboard (eee_about.js). -->
+        <div class="ab-one bz" id="dmOne"></div>
         <div class="pg-stats" id="dmCards" role="status" aria-label="Driver master totals"></div>
 
         <div id="dmOverview">
@@ -2600,6 +2605,7 @@
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_faces.js?v=20261210-1"></script>
 <script src="/static/eee_driver_pick.js?v=20261215-2"></script>
+<script src="/static/eee_about_cards.js?v=20261225-1"></script>
 <script src="/static/eee_about.js?v=20261225-1"></script>
 <script src="/static/eee_mis_places.js?v=20261225-1"></script>
 <script src="/static/eee_mis.js?v=20261218-4"></script>

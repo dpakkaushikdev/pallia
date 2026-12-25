@@ -25,7 +25,7 @@ def _inline_script():
     return max(blocks, key=len)
 
 
-@pytest.mark.parametrize("name", PAGE_FILES + ("util.js", "pg.js", "pg_band.js", "eee_business.js", "eee_business_data.js", "eee_mis_places.js", "eee_driver_pick.js", "eee_about.js"))
+@pytest.mark.parametrize("name", PAGE_FILES + ("util.js", "pg.js", "pg_band.js", "eee_business.js", "eee_business_data.js", "eee_mis_places.js", "eee_driver_pick.js", "eee_about.js", "eee_about_cards.js"))
 def test_a_page_file_only_declares_at_load_time(name):
     """$ and $$ are declared in index.html after every <script src>: a page file that touches the DOM while it loads
     is a blank page on sign-in. Anything a page needs at boot is a function the core calls (dscInit, eetInitDate)."""

@@ -11,7 +11,6 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from loguru import logger
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -20,19 +19,15 @@ from app.api.uploads import need_upload
 from app.models import EeeTaxiSalaryMonth, User
 from app.services import truein
 from app.services.auth import require_admin, require_permission
-from app.services.eee_taxi_salary_grants import adjust, adjustments_by_driver, grant, grants_by_driver, remove_adjustment, withdraw
+from app.services.eee_taxi_salary_grants import adjust, grant, remove_adjustment, withdraw
 from app.services.eee_taxi_attendance import attendance_register
-from app.services.eee_taxi_challans import challans_by_driver, debits_by_driver
-from app.services import eee_taxi_cash_pending as cash_pending
 from app.services.eee_taxi_notifications import month_text, notify
-from app.services.eee_taxi_driver_entries import entries_by_driver
 from app.services.eee_taxi_files import proof_bytes
+from app.services import eee_taxi_salary_live as salary_live
 from app.services import eee_taxi_salary_months as salary_months
-from app.services.eee_taxi_driver_sync import sync_drivers
 from app.services.eee_taxi_drivers import get_driver_rows
-from app.services.eee_taxi_mis_query import IST_OFFSET, fare_by_driver, ist_today
-from app.services.eee_taxi_punches import missed_punch_outs
-from app.services.eee_taxi_salary import XLSX_MEDIA_TYPE, salary_sheet, salary_workbook
+from app.services.eee_taxi_mis_query import IST_OFFSET, ist_today
+from app.services.eee_taxi_salary import XLSX_MEDIA_TYPE, salary_workbook
 from app.utils.clock import utcnow
 
 router = APIRouter(prefix="/api/eee-taxi/hr", tags=["eee-taxi"])
@@ -47,93 +42,12 @@ def _day(text: str, label: str) -> date:
         raise HTTPException(400, f"The {label} date is not a date.") from None
 
 
-def _missed(start: date, end: date, today: date) -> dict[str, list[dict]] | None:
-    """Missed punch-outs for the dates; None when the punch log cannot be read (the salary sheet still comes)."""
-    # The day after is read as well: a night shift's Out falls there.
-    read_to = min(end + timedelta(days=1), today)
-    try:
-        punches = truein.fetch_punch_log(datetime.combine(start, time.min), datetime.combine(read_to, time(23, 59, 59)))
-    except truein.TrueinError as exc:
-        logger.warning("Truein punch log not read for {} to {}: {}", start, end, exc)
-        return None
-    return missed_punch_outs(punches, start, end, utcnow() + IST_OFFSET)
-
-
-def _revenue(db: Session, start: date, end: date) -> dict[str, dict] | None:
-    """Each driver's Trip Fare in the MIS for the dates; None when it cannot be read (the sheet still comes)."""
-    try:
-        return fare_by_driver(db, start, end)
-    except SQLAlchemyError as exc:
-        db.rollback()
-        logger.warning("MIS trip fares not read for {} to {}: {}", start, end, exc)
-        return None
-
-
-def _challans(db: Session, start: date, end: date) -> dict[str, list[dict]] | None:
-    """Each driver's challans debited in the month of the dates, for the quality incentive; None when the
-    register cannot be read."""
-    try:
-        return challans_by_driver(db, start.isoformat()[:7])
-    except SQLAlchemyError as exc:
-        db.rollback()
-        logger.warning("Challan register not read for {} to {}: {}", start, end, exc)
-        return None
-
-
-
-
-def _debits(db: Session, month: str) -> dict[str, list[dict]]:
-    try:
-        return debits_by_driver(db, month)
-    except SQLAlchemyError as exc:
-        db.rollback()
-        raise HTTPException(503, "The challan register could not be read, so the challans to debit are not known. Try again.") from exc
-
-
-def _entries(db: Session, month: str) -> dict[str, list[dict]]:
-    """The month's debit credit entries (Operations), for the sheet's Debit and Credit columns."""
-    try:
-        cash_pending.sync(db, month)   # the cash pending worked out from the MIS, from December 2026 on
-        return entries_by_driver(db, month)
-    except SQLAlchemyError as exc:
-        db.rollback()
-        raise HTTPException(503, "The driver debits and credits could not be read, so the pay is not known. Try again.") from exc
-
-
-def _locked(db: Session, start_text: str) -> dict | None:
-    """The submitted salary of the month the dates are in: it no longer follows Truein."""
-    record = salary_months.submitted(db, _day(start_text, "From").isoformat()[:7])
-    return {**record.sheet, "submission": salary_months.info(record)} if record else None
-
-
 def _sheet(db: Session, start_text: str, end_text: str) -> dict:
-    locked = _locked(db, start_text)
-    if locked:
-        return locked
-    start, end, today = _day(start_text, "From"), _day(end_text, "To"), ist_today()
-    if start > today:
-        raise HTTPException(400, "The From date is in the future: there is no attendance yet.")
-    if end < start:
-        raise HTTPException(400, "The From date is after the To date.")
-    if (start.year, start.month) != (end.year, end.month):
-        raise HTTPException(400, "Pick dates inside one month: salary is worked out month by month.")
-    end = min(end, today)
-    if not truein.has_timesheet_keys():
-        raise HTTPException(503, "The Truein attendance keys are not set on the server, so attendance cannot be read.")
-    drivers = get_driver_rows(db)
-    if truein.is_configured() and drivers and not any(driver.shift for driver in drivers):
-        # The master was last copied before shifts and gender were kept: copy it again now.
-        sync_drivers(db)
-        drivers = get_driver_rows(db)
+    """The salary sheet of the dates (``eee_taxi_salary_live``, which a driver's dashboard reads as well), or why there is none."""
     try:
-        summary, shifts = truein.fetch_timesheet_summary(start, end), truein.fetch_shifts()
-    except truein.TrueinError as exc:
-        raise HTTPException(502, f"Attendance could not be read from Truein. {exc}") from exc
-    sheet = salary_sheet(summary, drivers, shifts, start, end, today, _missed(start, end, today), _revenue(db, start, end),
-                         _challans(db, start, end), _debits(db, start.isoformat()[:7]), _entries(db, start.isoformat()[:7]),
-                         grants_by_driver(db, start.isoformat()[:7]), adjustments_by_driver(db, start.isoformat()[:7]))
-    # A whole month that is over can be submitted: its salary is then kept as it is now.
-    return {**sheet, "submission": None, "can_submit": sheet["full_month"] and end < today}
+        return salary_live.sheet(db, _day(start_text, "From"), _day(end_text, "To"))
+    except salary_live.SheetUnread as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
 
 
 @router.get("/salary")

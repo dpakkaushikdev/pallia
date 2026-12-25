@@ -96,7 +96,7 @@ def list_collections(month: str = "", date_from: date | None = None, date_to: da
                      _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The collections of a date range (both days included), or of a month ("2026-12") or year ("2026"), newest
     first. The page asks only when Get data is pressed, so nothing is read from the database until it is.
-    ``driver`` (a Truein ID) is one driver's alone: the page opened from his card (eee_taxi_about)."""
+    ``driver`` (a Truein ID) is one driver's alone: the page opened from that driver's dashboard (eee_taxi_about)."""
     if date_from and date_to and date_to < date_from:
         raise HTTPException(422, "The To date is before the From date.")
     drivers = _drivers(db)

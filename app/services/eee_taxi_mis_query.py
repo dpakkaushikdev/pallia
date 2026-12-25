@@ -60,7 +60,7 @@ class TripFilter:
     columns: tuple[tuple[str, tuple[str, ...]], ...] = ()   # column filters: the values left ticked in each
     sort: str = ""   # a column to sort by, else the usual order
     sort_dir: int = 1
-    driver: str = ""   # one driver's trips alone, by his Truein ID: a link from his card opened the page
+    driver: str = ""   # one driver's trips alone, by the Truein ID: the page was opened from that driver's dashboard
     cab: str = ""      # one cab's
 
 
@@ -435,15 +435,6 @@ def _platform_totals(db: Session, conditions: list[ColumnElement]) -> dict[str, 
              for name, earnings, trips, entries, counted in rows}
     nothing = {"earnings": 0.0, "trips": 0, "entries": 0, "no_trip_count": 0}
     return {name.lower(): found.get(name, nothing) for name in PLATFORMS}
-
-
-def trips_with(db: Session, date_from: date, date_to: date, driver: str = "", cab: str = "") -> dict:
-    """What the MIS shows of one driver or one cab in these dates, for the card that opens it (eee_taxi_about): its Trips
-    and its Total, which leaves the runs to the workshop out and names them apart."""
-    here = _scope(date_from, date_to, "", "", driver, cab)
-    trips, closed, fare = db.query(func.count(Trip.id), _closed_count(), _amount("trip_fare")).filter(*here).one()
-    runs, run_fare = db.query(func.count(Trip.id), _amount("trip_fare")).filter(*here, not_(is_income())).one()
-    return {"n": trips, "open": trips - int(closed), "fare": round(float(fare - run_fare)), "runs": runs, "run_fare": round(float(run_fare))}
 
 
 def fare_by_driver(db: Session, date_from: date, date_to: date) -> dict[str, dict]:

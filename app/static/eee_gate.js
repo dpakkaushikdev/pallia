@@ -7,9 +7,9 @@ const GT_API = "/api/eee-taxi/gate";
 const GT_RIGHT = "ops.in_out";
 const _gt = { page: null, lookups: null, chip: "out", pictures: new Map(), filters: {}, sort: null, wired: false };
 const GT_COLUMNS = [
-  { key: "cab", name: "Cab", values: e => [e.vehicle_no], cell: e => `<b>${abCab(e.vehicle_no)}</b>` },
+  { key: "cab", name: "Cab", values: e => [e.vehicle_no], cell: e => `<b>${gtEsc(e.vehicle_no)}</b>` },
   { key: "driver", name: "Driver", values: e => [e.driver_name],
-    cell: e => `<div class="gt-who">${driverFace(e.driver_name, e.driver_photo)}<div><b>${abDriver(e.driver_id, e.driver_name)}</b><span class="hr-sub">${gtEsc(e.driver_id || "Not in the master")}</span></div></div>` },
+    cell: e => `<div class="gt-who">${driverFace(e.driver_name, e.driver_photo)}<div><b>${gtEsc(e.driver_name)}</b><span class="hr-sub">${gtEsc(e.driver_id || "Not in the master")}</span></div></div>` },
   { key: "out", name: "Out", dates: true, text: dayText, values: e => [(e.out_at || "").slice(0, 10)], order: e => e.out_at, cell: e => `${gtWhen(e.out_at)}<div class="meta">${gtEsc(e.out_by)}</div>` },
   { key: "in", name: "In", dates: true, text: dayText, values: e => [(e.in_at || "").slice(0, 10)], order: e => e.in_at,
     cell: e => (e.in_at ? `${gtWhen(e.in_at)}<div class="meta">${e.hours != null ? e.hours + " h" : ""}</div>` : "–") },
@@ -105,7 +105,7 @@ function gtRender() {
   pgRender({ name: "gt", body: "#gtBody", table: "#gtRows", list: "#gtList", count: "#gtCount", noun: "entries",
     rows: gtShown, total: () => p.entries.length, key: e => e.id, empty: _gt.chip === "out" ? "No cab is out." : "Nothing in these days.",
     acts: ["a", "e", "d"].some(gtCan) ? gtActs : null, face: e => driverFace(e.driver_name, e.driver_photo),
-    main: e => `${abCab(e.vehicle_no)} · ${abDriver(e.driver_id, e.driver_name)}`,
+    main: e => `${gtEsc(e.vehicle_no)} · ${gtEsc(e.driver_name)}`,
     meta: e => `Out ${gtWhen(e.out_at)}${e.in_at ? ` · In ${gtWhen(e.in_at)}` : ""}`,
     line: e => `Kms ${gtNum(e.kms_out_manual)}${e.status === "in" ? ` → ${gtNum(e.kms_in_manual)}` : ""} · ${gtCharge(e)}`,
     note: e => (e.run_kms != null ? gtNum(e.run_kms, 1) + " km" : ""), cardActs: e => `${gtPhotoCount(e)} ${gtActs(e)}` });

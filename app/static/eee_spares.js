@@ -28,7 +28,7 @@ const SP_DOC = {
 const SP_BILL_COLUMNS = [SP_DOC.date, { key: "bill_no", name: "Bill no.", values: d => [d.bill_no], cell: d => `<b>${spEsc(d.bill_no)}</b>` },
   { key: "vendor", name: "Vendor", values: d => [d.vendor] }, SP_DOC.items, SP_DOC.quantity, SP_DOC.amount, SP_DOC.remarks, SP_DOC.by];
 const SP_ISSUE_COLUMNS = [SP_DOC.date, { key: "job", name: "Job card", values: d => [d.job_number], cell: d => `<b>${spEsc(d.job_number)}</b>` },
-  { key: "cab", name: "Cab", values: d => [d.vehicle_no], cell: d => abCab(d.vehicle_no) }, SP_DOC.items, SP_DOC.quantity, SP_DOC.amount, SP_DOC.remarks, SP_DOC.by];
+  { key: "cab", name: "Cab", values: d => [d.vehicle_no] }, SP_DOC.items, SP_DOC.quantity, SP_DOC.amount, SP_DOC.remarks, SP_DOC.by];
 
 function spEsc(text) { return esc(text); }
 function spSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }

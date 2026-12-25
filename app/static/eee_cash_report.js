@@ -20,7 +20,7 @@ function cxdPeriodMonth(iso) {   // the salary month whose cash a day belongs to
 function cxdShow(on) {
   $("#cxdCash").classList.toggle("hidden", !on);
   if (!on) return;
-  const whose = pgWhoQuery(pgBandWho("#dcBand")), other = whose !== _cxd.whose;
+  const whose = pgWhoKey(pgBandWho("#dcBand")), other = whose !== _cxd.whose;
   _cxd.whose = whose;
   if ($("#cxdTo").value) { if (other) { cxdRender(); pgBandShow("#cxdBand"); } return; }   // already opened: keep what is shown
   pgBand("#cxdBand", { boxes: ["#cxdFrom", "#cxdTo"], label: "This report shows", arrows: false, load: cxdLoad,
@@ -65,7 +65,7 @@ function cxdTrio(group, pick) {
   ];
 }
 const CXD_NOTHING = { to_collect: 0, collected: 0, pending: 0 };
-const CXD_WHO = { key: "driver", name: "Driver", cell: r => `<b>${abDriver(r.driver_id, r.driver_name || "–")}</b><span class="hr-sub">${hrEsc(r.driver_id || "No Driver ID in the MIS")}</span>` };
+const CXD_WHO = { key: "driver", name: "Driver", cell: r => `<b>${hrEsc(r.driver_name || "–")}</b><span class="hr-sub">${hrEsc(r.driver_id || "No Driver ID in the MIS")}</span>` };
 const CXD_MOBILE = { key: "mobile", name: "Mobile", cell: r => hrEsc(r.mobile || "–") };
 function cxdColumns() {
   if (_cxd.view === "day") return [{ key: "date", name: "Date", cls: "ch-when", cell: r => dayText(r.date) }, CXD_WHO, CXD_MOBILE, { key: "client", name: "Client", cell: r => hrEsc(r.client) }, ...cxdTrio("", r => r)];
@@ -105,7 +105,7 @@ function cxdRender() {
 
 const CXD_PLATFORMS = [["MMT Cash Pending", "MMT"], ["Uber Cash Pending", "Uber"], ["Rapido Cash Pending", "Rapido"]];
 const CXD_OWED_COLUMNS = [
-  { key: "driver", name: "Driver", cell: d => `<b>${abDriver(d.id, d.name)}</b><span class="hr-sub">${hrEsc(d.id || "not in the driver master")}</span>` },
+  { key: "driver", name: "Driver", cell: d => `<b>${hrEsc(d.name)}</b><span class="hr-sub">${hrEsc(d.id || "not in the driver master")}</span>` },
   ...CXD_PLATFORMS.map(([reason, name]) => ({ key: name, name, number: true, money: true, foot: "sum", values: d => [d.sums[reason] || 0], cell: d => (d.sums[reason] ? hrMoney(d.sums[reason]) : "–") })),
   { key: "open", name: "Outstanding", number: true, money: true, foot: "sum", values: d => [d.open], cell: d => `<b>${hrMoney(d.open)}</b>` },
   { key: "state", name: "Status", cell: d => (d.open === 0 ? '<span class="ch-yes">Paid</span>' : d.recover ? '<span class="dc-recover">Recoverable</span>'

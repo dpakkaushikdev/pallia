@@ -87,7 +87,7 @@ const DM_COLUMNS = [
     text: iso => (iso ? iso.split("-").reverse().join("/") : ""),
     cell: r => { const e = dmLicence(r); return `<span class="pg-pill ${e.state === "ok" ? "ok" : e.state === "none" ? "off" : e.state === "due" ? "warn" : "bad"}">${dmEsc(e.state === "ok" ? "Valid" : e.state === "none" ? "No date" : e.state === "due" ? e.label : "Expired")}</span>`; } },
   { key: "email", name: "Email", values: r => [r.email || ""], cell: r => dmEsc(r.email || "") },
-  { key: "rental_vehicle", name: "Rental cab", values: r => [dmRentalPlate(r)], cell: r => abCab(dmRentalPlate(r)) },
+  { key: "rental_vehicle", name: "Rental cab", values: r => [dmRentalPlate(r)], cell: r => dmEsc(dmRentalPlate(r)) },
 ];
 
 // ---- which drivers are shown: the card picked, the department chip, the search ----
@@ -235,6 +235,7 @@ function dmRender() {
   const checked = _dm.meta;
   $("#dmSub").textContent = `${f.n} drivers · ${f.active} active${_dm.fromTruein ? ` · ${f.duty} on duty now` : ""}${checked}`;
   dmButtons();
+  abDraw("driver");   // the strip counts the drivers, and the one picked is drawn from their own row
 }
 // A list copied from Truein has no Delete: the next sync would bring the driver back.
 function dmActs(row) {
@@ -276,7 +277,7 @@ function dmDetails(index) {
       ${dmLocationSection(row)}
       ${isAdmin() ? dmLoginSection(row) : ""}
       ${sections}
-      <div class="modal-actions">${idKey(row.truein_id) ? `<button type="button" class="btn secondary" ${onAttr("abDriverOpen", row.truein_id, row.name)}>Trips, debits and cash</button>` : ""}${dmCan("e") ? '<button type="button" class="btn secondary" data-edit>Edit</button>' : ""}<button type="button" class="btn" data-close>Close</button></div>
+      <div class="modal-actions">${idKey(row.truein_id) && !abIs("driver", row.truein_id) ? `<button type="button" class="btn secondary" ${onAttr("abDriverOpen", row.truein_id, row.name)}>Dashboard</button>` : ""}${dmCan("e") ? '<button type="button" class="btn secondary" data-edit>Edit</button>' : ""}<button type="button" class="btn" data-close>Close</button></div>
     </div>`;
   document.body.appendChild(wrap);
   const close = () => wrap.remove();
@@ -316,7 +317,7 @@ function dmRentalSection(row) {
     ["Security deposit", r && r.deposit_amount ? `Rs ${Number(r.deposit_amount).toLocaleString("en-IN")}` : ""],
     ["Paid on", r ? dmDate(r.deposit_paid_on) : ""],
     ["Proof of payment", r && r.has_proof ? `<button type="button" class="ch-quick" ${onAttr("dmRentalProof", row.driver_id)} data-el>Open ${dmEsc(r.proof_name)}</button>` : ""],
-    ["Cab assigned", r && r.vehicle_no ? `<b>${abCab(r.vehicle_no)}</b>` : row.status === "Deactive" ? "None (Deactive)" : "None"],
+    ["Cab assigned", r && r.vehicle_no ? `<b>${dmEsc(r.vehicle_no)}</b>` : row.status === "Deactive" ? "None (Deactive)" : "None"],
     ["Since", r ? dmDate(r.assigned_on) : ""],
     ["Note", r ? dmEsc(r.deposit_note) : ""],
     ["Refunded", r && r.refund_amount ? `Rs ${Number(r.refund_amount).toLocaleString("en-IN")} on ${dmDate(r.refunded_on)}${r.refund_note ? ` (${dmEsc(r.refund_note)})` : ""}` : ""],
@@ -506,7 +507,8 @@ function dmInit() {
     // the drivers are now, not a report of a period (the user, 19 Dec 2026).
     pgTabs({ key: "dm", nav: "#dmTabs", start: "overview",
              views: { overview: "#dmOverview", data: "#dmData" },
-             labels: { overview: "Overview", data: "Data" } });
+             labels: { overview: "Overview", data: "Data" },
+             on: () => abDraw("driver") });   // the box that picks one driver, and their dashboard, are the Overview's
     // A click on a row opens the driver (pgOn on #dmBody fires on any click inside the row, its buttons
     // included). The buttons' old inline handlers began with event.stopPropagation(), which ran before the
     // row's listener; data-stop runs at the document, after the row has fired. So a data-stop button on a row
@@ -515,19 +517,18 @@ function dmInit() {
     $("#dmHelp").innerHTML = "<p>Every driver and member of staff, as the MIS, the salary sheet and Driver Hiring know them. "
       + "<b>Overview</b> is the team as it stands &mdash; what it is made of, whose licence or details need putting right, and who is on duty "
       + "&mdash; and every figure on it opens those drivers under <b>Data</b>, which is the list itself. "
+      + "<b>Pick a driver</b> in the dark strip over it and Overview is that driver's own dashboard: what stands now, the year month by month, "
+      + "and what every page holds on them, each figure opening its page on that driver alone. <b>All drivers</b> brings the team back. "
       + "With Truein connected <b>the list is a copy of Truein's staff and keeps itself up to date</b>: a driver added or made inactive there shows "
       + "here by itself, nobody is added or deleted here, and Edit changes only what Truein does not hold (licence expiry, alternate mobile, "
       + "availability, branch, part time share, driver room charge, emergency contact). A click on a row opens everything about him, "
       + "with his <b>Daily Rental</b> deposit and cab, his phone's last position and, for an admin, his own login. "
       + "<b>Add</b>, <b>Edit</b> and <b>Delete</b> show only to someone with that right on the page, and each is kept as soon as it is done.</p>";
   }
-  // Opened on one driver: alone in the list, working or left, and their details once it is read.
-  const who = pgWanted("driver"), fresh = pgFindFor("#dmSearch", who);
-  if (fresh) Object.assign(_dm, { chip: who ? "" : "active", group: "", filters: {} });
-  if (who) pgTab("dm", "data");
-  dmLoad(fresh ? who : null);
+  abShow("driver", pgWanted("driver"));   // opened on one driver: the Overview is their own dashboard (eee_about.js)
+  dmLoad();
 }
-async function dmLoad(who = null) {
+async function dmLoad() {
   try {
     const data = await api(DM_API);
     const checked = data.synced_at ? new Date(data.synced_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "not yet";
@@ -536,8 +537,7 @@ async function dmLoad(who = null) {
       meta: data.from_truein ? ` · copied from Truein, last checked ${checked}` : data.updated_by ? ` · last saved by ${data.updated_by}` : "" });
     dmMessage(data.sync_error ? "The last check with Truein did not work, so the list is as it was before: " + data.sync_error : "");
     dmRender();
-    if (who) dmDetails(_dm.rows.findIndex(row => idKey(row.truein_id) === idKey(who.driver)));
-  } catch (error) { dmMessage("Could not load the driver master: " + error.message, false, () => dmLoad(who)); }
+  } catch (error) { dmMessage("Could not load the driver master: " + error.message, false, () => dmLoad()); }
 }
 async function dmSync() {
   const button = $("#dmPrimary");

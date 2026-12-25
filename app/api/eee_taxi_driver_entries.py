@@ -96,7 +96,7 @@ def list_entries(section: str = "", date_from: date | None = None, date_to: date
     whole is 800 KB an open and grows), so ``open_rows`` carries what stands outside them and is not yet settled --
     open or Recoverable -- for the figures that are a position and not a period: Outstanding by driver, Cash pending
     now, Recoverable. The Cash Pending page first brings the cash pending worked out from the MIS up to date.
-    ``driver`` (a Truein ID) is one driver's entries alone: the page opened from his card (eee_taxi_about)."""
+    ``driver`` (a Truein ID) is one driver's entries alone: the page opened from that driver's dashboard (eee_taxi_about)."""
     if date_from and date_to and date_to < date_from:
         raise HTTPException(400, "The To date is before the From date.")
     if section == CASH:

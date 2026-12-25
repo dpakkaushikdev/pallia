@@ -32,7 +32,7 @@ function mstRights() {
 }
 
 function mstShow(which) {
-  $$("#pane-eee-rates .seg-btn").forEach(b => {
+  $$("#pane-eee-rates .seg-btn[data-mst]").forEach(b => {
     const on = b.dataset.mst === which;
     b.classList.toggle("active", on);
     b.setAttribute("aria-selected", String(on));

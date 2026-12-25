@@ -1,28 +1,29 @@
-"""What the app holds on one driver or one cab: the card a driver's name or a cab's number opens (Q-14, 25 Dec 2026).
+"""What the app holds on one driver or one cab, for the dashboard the two masters show when one is picked (the user, 25 Dec 2026:
+"what if ... the driver and vehicle master overview behaves like that user pics a driver and dashboard gives a details related
+to driver at all pages analysis").
 
-A driver's name stands on some twenty pages and a cab's number on as many, and until then each was only text: to get from
-a trip to its driver's debits one opened that page and typed the driver in again. Now either opens a card with a line for
-each page that has something on the driver or the cab, and the line opens that page showing nobody else.
+Until then a driver's debits, cash, challans and trips stood on a page each, and somebody asking about one driver opened them
+all. Here is what stands now, whichever month is on show: where the driver and the cab are, what is owed, the newest debits,
+challans and repairs. One month's own figures are ``eee_taxi_about_month``.
 
-* **Rights, page by page**, as on the home (``eee_taxi_home_summary``): a page the user may not see is not read and is
-  not in the reply, so the browser can tell "no right" from "nothing there".
-* **A line counts what the page it opens will list**: the same conditions over the same dates (``of_driver``,
-  ``driver_is``, ``cab_is``), so the figure pressed and the list it opens cannot differ. The trips and the cash handed in
-  are of the month so far, as those two pages open on it; all the rest is of every date, being where somebody stands now.
-* **Nothing here writes**, and a figure that cannot be read costs its own line, which says so, and not the card.
+* **Rights, page by page**, as on the home (``eee_taxi_home_summary``): what belongs to a page the user may not see is not read
+  and is not in the reply, so the browser can tell "no right" from "nothing there". What a driver or a cab earned is of the
+  Reports, which every office account may open.
+* **A figure is worked out as the page behind it does**, over the same rows (``of_driver``, ``driver_is``, ``cab_is``), so the two
+  cannot differ.
+* **Nothing here writes**, and a figure that cannot be read costs its own tile, which says so, and not the dashboard.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+from datetime import date
 from typing import Callable
 
 from loguru import logger
-from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiAssetDoc as KitDoc
+from app.models import EeeTaxiAssetItem as KitItem
 from app.models import EeeTaxiAssetLine as KitLine
-from app.models import EeeTaxiCashCollection as Collection
 from app.models import EeeTaxiChallan as Challan
 from app.models import EeeTaxiDriverDoc as DriverDoc
 from app.models import EeeTaxiDriverEntry as Entry
@@ -31,53 +32,45 @@ from app.models import EeeTaxiJobCard as JobCard
 from app.models import EeeTaxiMaintRequest as Issue
 from app.models import EeeTaxiMisTrip as Trip
 from app.models import EeeTaxiRentalDriver as Rental
-from app.models import EeeTaxiVehicleDay as CabDay
-from app.models import EeeTaxiVehicleDoc as CabDoc
-from app.models import EeeTaxiVehicleState as CabState
 from app.services import eee_taxi_cash_pending as cash_pending
-from app.services import eee_taxi_fleet as fleet
 from app.services import eee_taxi_hiring as hiring
 from app.services import eee_taxi_maintenance as maintenance
-from app.services import eee_taxi_vehicle_docs as cab_docs
-from app.services.eee_rights import PHOTO_PAGES
 from app.services.eee_taxi_assets import ISSUE
-from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.services.eee_taxi_driver_entries import DEBIT, MAINTENANCE, OPEN, RECOVERABLE, UNIFORM, drivers_by_id, status_of
 from app.services.eee_taxi_driver_sync import attendance_today
-from app.services.eee_taxi_drivers import get_driver_rows
+from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_home_summary import _sees
 from app.services.eee_taxi_mis import id_key, of_driver
-from app.services.eee_taxi_mis_query import cab_is, driver_is, field, ist_today, trips_with
+from app.services.eee_taxi_mis_query import cab_is, driver_is, field, ist_today, trips_of_driver
 from app.services.eee_taxi_rental import record_of
-from app.services.eee_taxi_vehicles import get_vehicle_rows
-from app.utils.clock import utcnow
+from app.services.eee_taxi_spares import spares_of_cards
 
 # The page of each kind of debit and credit. Cash Pending is worked out on its own (cash_pending.standing).
 ENTRY_PAGES = {"": "ops.debit_credit", MAINTENANCE: "maint.debit", UNIFORM: "ops.uniform_kit"}
 # Whoever sees one of these knows from the day's trips which driver is with which cab.
 WITH_PAGES = ("mis.trips", "ops.fleet", "masters.vehicles", "maint.master")
-CAB_MASTER = ("masters.vehicles", "maint.master")   # one page under two names
-CAB_DATES = ("insurance_expiry", "fitness_expiry", "tax_expiry", "pollution_expiry")
 FAILED = {"failed": True}
+NEWEST = 4   # the lines a card lists; the page behind it has them all
 
 
-def _any(rights: dict[str, str], pages: tuple[str, ...]) -> bool:
+def any_of(rights: dict[str, str], pages: tuple[str, ...]) -> bool:
     return any(_sees(rights, page) for page in pages)
 
 
-def _read(db: Session, name: str, read: Callable, default=None):
+def read(db: Session, name: str, get: Callable, default=None):
     """One figure. One that cannot be read is logged and the rest go on: the statement that failed has spoilt the
     transaction (Postgres refuses everything after it), and nothing here writes, so a new one is begun."""
     try:
-        return read()
-    except Exception:      # noqa: BLE001 - one broken figure must not cost the card
-        logger.exception("The card's {} could not be read.", name)
+        return get()
+    except Exception:      # noqa: BLE001 - one broken figure must not cost the dashboard
+        logger.exception("The dashboard's {} could not be read.", name)
         db.rollback()
         return default
 
 
-def _lines(db: Session, rights: dict[str, str], reads: dict[str, Callable]) -> dict[str, dict]:
-    return {page: _read(db, page, read, FAILED) for page, read in reads.items() if _sees(rights, page)}
+def parts(db: Session, rights: dict[str, str], reads: dict[str, tuple[tuple[str, ...], Callable]]) -> dict:
+    """The parts of a reply the user may see: each with the pages any one of which shows it (none: everybody's) and its read."""
+    return {name: read(db, name, get, FAILED) for name, (pages, get) in reads.items() if not pages or any_of(rights, pages)}
 
 
 # ---- who is with which cab ----
@@ -101,61 +94,83 @@ def _out(db: Session, mine) -> dict | None:
 def _with(db: Session, rights: dict[str, str], today: date, gate, trip, rental: Callable) -> dict | None:
     """Who has which cab now, by the best word there is: the guard's gate, else the day's trips, else the cab a Daily
     Rental driver has on rent."""
-    return ((_sees(rights, "ops.in_out") and _read(db, "gate", lambda: _out(db, gate)))
-            or (_any(rights, WITH_PAGES) and _read(db, "trip of today", lambda: _on_trip_today(db, today, trip)))
-            or _read(db, "cab on rent", rental) or None)
+    return ((_sees(rights, "ops.in_out") and read(db, "gate", lambda: _out(db, gate)))
+            or (any_of(rights, WITH_PAGES) and read(db, "trip of today", lambda: _on_trip_today(db, today, trip)))
+            or read(db, "cab on rent", rental) or None)
 
 
-# ---- the lines ----
+# ---- what stands now ----
 
-def _entries(db: Session, truein_id: str) -> dict[str, dict]:
-    """The driver's debits and credits on each of the three pages: how many, and what no salary has taken yet."""
-    found = {page: {"n": 0, "debit": 0, "credit": 0, "recoverable": 0} for page in ENTRY_PAGES.values()}
-    rows = db.query(Entry.section, Entry.amount_type, Entry.amount, Entry.entry_at, Entry.debit_month, Entry.settled_in,
-                    Entry.settled_as).filter(of_driver(Entry.driver_id, truein_id))
+def entries_of(db: Session, rights: dict[str, str], truein_id: str) -> list[Entry]:
+    """The driver's debits and credits of the pages the user sees, newest first. The cash pending ones are apart."""
+    seen = {section for section, page in ENTRY_PAGES.items() if _sees(rights, page)}
+    rows = db.query(Entry).filter(of_driver(Entry.driver_id, truein_id)).order_by(Entry.entry_at.desc(), Entry.created_at.desc())
+    return [row for row in rows if (row.section or "") in seen]
+
+
+def challans_of(db: Session, mine) -> list[Challan]:
+    """Newest first; one with no date is one to fix and comes last."""
+    return sorted(db.query(Challan).filter(mine), key=lambda one: (one.offence_at is not None, one.offence_at or one.created_at), reverse=True)
+
+
+def _entries(rows: list[Entry]) -> dict:
+    """What no salary has taken yet, what is to be got from a driver with no pay to take it from, and the newest."""
+    found = {"n": len(rows), "debit": 0, "credit": 0, "recoverable": 0, "debited": 0}
     for row in rows:
-        page = ENTRY_PAGES.get(row.section or "")
-        if page is None:
-            continue
-        line, standing, debit = found[page], status_of(row), row.amount_type == DEBIT
-        line["n"] += 1
+        standing, debit = status_of(row), row.amount_type == DEBIT
         if standing == RECOVERABLE:
-            line["recoverable"] += row.amount if debit else -row.amount
+            found["recoverable"] += row.amount if debit else -row.amount
         elif standing == OPEN:
-            line["debit" if debit else "credit"] += row.amount
-    return found
+            found["debit" if debit else "credit"] += row.amount
+        elif debit:
+            found["debited"] += row.amount
+    return {**found, "rows": [{"date": row.entry_at.date().isoformat(), "reason": row.reason, "type": row.amount_type, "amount": row.amount,
+                               "status": status_of(row), "page": ENTRY_PAGES[row.section or ""]} for row in rows[:NEWEST]]}
 
 
-def _kit(db: Session, truein_id: str) -> int:
-    """The pieces of uniform and kit issued to the driver, AppSheet's history included."""
-    return int(db.query(func.coalesce(func.sum(KitLine.quantity), 0)).join(KitDoc, KitDoc.id == KitLine.doc_id)
-               .filter(KitDoc.kind == ISSUE, of_driver(KitDoc.driver_id, truein_id)).scalar() or 0)
+def _challans(rows: list[Challan]) -> dict:
+    """``to_debit``: with a debit month set and not taken yet. One without comes off no salary until somebody sets it."""
+    def some(hit: Callable) -> tuple[int, int]:
+        amounts = [one.amount or 0 for one in rows if hit(one)]
+        return len(amounts), sum(amounts)
+    n, amount = some(lambda one: True)
+    unpaid, unpaid_amount = some(lambda one: not one.paid)
+    left, left_amount = some(lambda one: not one.driver_debit)
+    to_debit, to_debit_amount = some(lambda one: not one.driver_debit and one.debit_month)
+    return {"n": n, "amount": amount, "unpaid": unpaid, "unpaid_amount": unpaid_amount, "left": left, "left_amount": left_amount,
+            "to_debit": to_debit, "to_debit_amount": to_debit_amount,
+            "rows": [{"date": one.offence_at.date().isoformat() if one.offence_at else "", "offence": one.offence or "", "amount": one.amount or 0,
+                      "cab": one.vehicle_no, "driver_id": one.driver_id or "", "driver": one.driver_name or "", "paid": bool(one.paid),
+                      "debited": bool(one.driver_debit), "debit_month": one.debit_month or ""} for one in rows[:NEWEST]]}
 
 
-def _handed_in(db: Session, first: date, today: date, truein_id: str) -> dict:
-    """What the driver handed in this month: cash, online and the expenses counted with them, as the page's Collected card."""
-    paid = sum((getattr(Collection, f"{client}_{kind}") for client in ("uber", "mmt", "rapido", "rental") for kind in ("cash", "online")),
-               Collection.parking_toll + Collection.misc_expense)
-    n, amount = db.query(func.count(Collection.id), func.coalesce(func.sum(paid), 0)).filter(
-        of_driver(Collection.driver_id, truein_id), Collection.collected_at >= datetime.combine(first, time.min),
-        Collection.collected_at < datetime.combine(today + timedelta(days=1), time.min)).one()
-    return {"n": n, "amount": int(amount)}
+def job_lines(db: Session, *mine) -> list[dict]:
+    """Job cards, newest first: what was wrong, where it went, what it cost with the parts from the stores, the days off the road."""
+    cards = db.query(JobCard).filter(*mine).order_by(JobCard.opened_at.desc()).all()
+    spares = spares_of_cards(db, [card.id for card in cards])
+    return [{"number": card.number, "date": maintenance.ist_day(card.opened_at).isoformat(), "complaint": card.complaint or "",
+             "category": card.category or "", "workshop": card.workshop_name or "", "status": card.status,
+             "status_text": maintenance.STATUS_LABELS.get(card.status, card.status), "open": card.status != maintenance.CLOSED,
+             "closed": maintenance.ist_day(card.closed_at).isoformat() if card.closed_at else "",
+             "cost": round(float(card.cost_total or 0) + spares.get(card.id, {}).get("total", 0)), "days": maintenance.days_off_road(card)} for card in cards]
 
 
-def _challans(db: Session, mine) -> dict:
-    def part(hit) -> tuple:
-        return func.coalesce(func.sum(case((hit, 1), else_=0)), 0), func.coalesce(func.sum(case((hit, Challan.amount), else_=0)), 0)
-    n, unpaid, unpaid_amount, left, left_amount = db.query(func.count(Challan.id), *part(Challan.paid.is_(False)),
-                                                           *part(Challan.driver_debit.is_(False))).filter(mine).one()
-    return {"n": n, "unpaid": int(unpaid), "unpaid_amount": int(unpaid_amount), "not_debited": int(left), "not_debited_amount": int(left_amount)}
+def _jobs(db: Session, driver: str = "", cab: str = "") -> dict:
+    lines = job_lines(db, *maintenance.whose(JobCard, driver, cab))
+    still = [line for line in lines if line["open"]]
+    return {"n": len(lines), "open": len(still), "first_open": still[0] if still else None, "last_closed": max((line["closed"] for line in lines), default=""),
+            "waiting": db.query(Issue).filter(Issue.status == maintenance.PENDING, *maintenance.whose(Issue, driver, cab)).count(),
+            "cost": sum(line["cost"] for line in lines), "days": round(sum(line["days"] for line in lines), 1), "rows": lines[:NEWEST]}
 
 
-def _job_cards(db: Session, driver: str = "", cab: str = "") -> dict:
-    cards = db.query(JobCard.number, JobCard.status).filter(*maintenance.whose(JobCard, driver, cab)).order_by(JobCard.opened_at.desc()).all()
-    issues, waiting = db.query(func.count(Issue.id), func.coalesce(func.sum(case((Issue.status == maintenance.PENDING, 1), else_=0)), 0)).filter(
-        *maintenance.whose(Issue, driver, cab)).one()
-    still = [card.number for card in cards if card.status != maintenance.CLOSED]
-    return {"n": len(cards), "open": len(still), "number": still[0] if still else "", "issues": issues, "waiting": int(waiting)}
+def _kit(db: Session, truein_id: str) -> dict:
+    """What was given to the driver, AppSheet's history included: the pieces of each item, and the day of the last."""
+    rows = (db.query(KitItem.name, KitLine.quantity, KitDoc.doc_date).join(KitLine, KitLine.item_id == KitItem.id).join(KitDoc, KitDoc.id == KitLine.doc_id)
+            .filter(KitDoc.kind == ISSUE, of_driver(KitDoc.driver_id, truein_id)).all())
+    pieces: dict[str, int] = {}
+    for name, quantity, _ in rows:
+        pieces[name] = pieces.get(name, 0) + int(quantity or 0)
+    return {"pieces": sorted(pieces.items(), key=lambda one: (-one[1], one[0])), "last": max((day.isoformat() for _, _, day in rows), default="")}
 
 
 def _papers(db: Session, key: str) -> dict:
@@ -164,75 +179,50 @@ def _papers(db: Session, key: str) -> dict:
     return {"n": len(have), "missing": [hiring.DOC_NAMES[kind] for kind in hiring.missing(have)]}
 
 
-def driver_card(db: Session, rights: dict[str, str], truein_id: str, today: date | None = None) -> dict:
-    """Who the driver is (the driver master's words, which every form reads), who has which cab now, and a line a page."""
-    today = today or ist_today()
-    first, key = today.replace(day=1), id_key(truein_id)
-    row = drivers_by_id(get_driver_rows(db)).get(key)
-    typed = row.truein_id if row else truein_id.strip()
-    rental = cash_pending.is_rental(row) if row else False
+def _punch(db: Session, key: str) -> dict | None:
+    """The first In and the last Out of today; None while nobody's punches of today have been copied from Truein."""
+    everyone = attendance_today(db)
+    return everyone.get(key, {}) if everyone else None
+
+
+def _duties(db: Session, key: str, today: date) -> dict:
+    """The driver's trips of today: how many, how many of them still to close, and their pick-up times."""
+    trips = trips_of_driver(db, key, today)
+    still = [trip for trip in trips if not trip["closed"] and not trip["platform"]]
+    return {"n": len(trips), "open": len(still), "pickups": [trip["pickup_time"] for trip in still if trip["pickup_time"]]}
+
+
+def driver_now(db: Session, rights: dict[str, str], truein_id: str, driver: DriverRow | None, today: date | None = None) -> dict:
+    """Where the driver stands, whichever month is on show."""
+    today, key = today or ist_today(), id_key(truein_id)
+    rental = cash_pending.is_rental(driver) if driver else False
 
     def on_rent() -> dict | None:
         record = record_of(db, key)
         return {"why": "rent", "cab": record.vehicle_no} if record and record.vehicle_no else None
 
-    pages = _lines(db, rights, {
-        "mis.trips": lambda: trips_with(db, first, today, driver=typed),
-        "ops.cash_pending": lambda: {"platforms": cash_pending.standing(db, typed, rental), "rental": rental},
-        "ops.cash_collection": lambda: _handed_in(db, first, today, typed),
-        "maint.challan": lambda: _challans(db, of_driver(Challan.driver_id, typed)),
-        "maint.jobs": lambda: _job_cards(db, driver=typed),
-        "hr.hiring": lambda: _papers(db, key),
-    })
-    owed = [page for page in ENTRY_PAGES.values() if _sees(rights, page)]
-    if owed:
-        found = _read(db, "debits and credits", lambda: _entries(db, typed))
-        pages.update({page: found[page] if found else FAILED for page in owed})
-    if "ops.uniform_kit" in owed and found:
-        pages["ops.uniform_kit"] = {**pages["ops.uniform_kit"], "pieces": _read(db, "kit", lambda: _kit(db, typed), 0)}
-    photo = _any(rights, PHOTO_PAGES) and _read(db, "photo", lambda: db.query(DriverDoc.id).filter(
-        DriverDoc.driver_key == key, DriverDoc.kind == "photo", DriverDoc.proof_type.like("image/%")).scalar())
-    return {"id": typed, "known": row is not None, "name": row.name if row else "", "mobile": row.mobile if row else "",
-            "status": row.status if row else "", "department": row.department if row else "", "branch": row.branch if row else "",
-            "photo": photo or None, "punch": _read(db, "punch of today", lambda: attendance_today(db).get(key)) or {},
-            "with": _with(db, rights, today, of_driver(Gate.driver_id, typed), driver_is(typed), on_rent),
-            "month": [first.isoformat(), today.isoformat()], "pages": pages}
+    return {"rental": rental, "with": _with(db, rights, today, of_driver(Gate.driver_id, truein_id), driver_is(truein_id), on_rent), **parts(db, rights, {
+        "punch": ((), lambda: _punch(db, key)),
+        "duties": (("mis.trips",), lambda: _duties(db, key, today)),
+        "cash": (("ops.cash_pending",), lambda: cash_pending.standing(db, truein_id, rental)),
+        "entries": (tuple(ENTRY_PAGES.values()), lambda: _entries(entries_of(db, rights, truein_id))),
+        "challans": (("maint.challan",), lambda: _challans(challans_of(db, of_driver(Challan.driver_id, truein_id)))),
+        "papers": (("hr.hiring",), lambda: _papers(db, key)),
+        "jobs": (("maint.jobs",), lambda: _jobs(db, driver=truein_id)),
+        "kit": (("ops.uniform_kit",), lambda: _kit(db, truein_id)),
+    })}
 
 
-def _master_line(db: Session, row, plate: str) -> dict:
-    """The cab's row of the vehicle master: the dates of its documents, and the required ones with no copy on file."""
-    have = {kind for (kind,) in db.query(CabDoc.kind).filter(CabDoc.vehicle_no == plate)}
-    return {"dates": {name: getattr(row, name) for name in CAB_DATES}, "missing": cab_docs.missing(have)} if row else {}
-
-
-def _tracker(db: Session, plate: str, today: date) -> dict:
-    state = db.get(CabState, plate)
-    km = db.query(CabDay.distance_km).filter(CabDay.vehicle_no == plate, CabDay.day == today).scalar()
-    if state is None and km is None:
-        return {}
-    return {"status": fleet.status_of(state, utcnow()), "km_today": round(km, 1) if km is not None else None,
-            "soc": state.soc if state else None, "charging": bool(state.charging) if state else False}
-
-
-def cab_card(db: Session, rights: dict[str, str], number: str, today: date | None = None) -> dict:
-    """The same of a cab. One that is not in the master (sold since) has its old challans and trips all the same."""
+def cab_now(db: Session, rights: dict[str, str], plate: str, today: date | None = None) -> dict:
+    """Where the cab stands. The tracker's word and the documents are not here: the vehicle master's own page has read them."""
     today = today or ist_today()
-    first, plate = today.replace(day=1), normalize_vehicle_no(number)
-    row = next((one for one in get_vehicle_rows(db) if normalize_vehicle_no(one.vehicle_no) == plate), None)
-    master = next((page for page in CAB_MASTER if _sees(rights, page)), "")
 
     def on_rent() -> dict | None:
         record = db.query(Rental).filter(Rental.vehicle_no == plate).first()
         renter = drivers_by_id(get_driver_rows(db)).get(record.driver_key) if record else None
         return {"why": "rent", "cab": plate, "driver_id": renter.truein_id, "driver_name": renter.name} if renter else None
 
-    pages = _lines(db, rights, {
-        "mis.trips": lambda: trips_with(db, first, today, cab=plate),
-        "maint.challan": lambda: _challans(db, Challan.vehicle_no == plate),
-        "maint.jobs": lambda: _job_cards(db, cab=plate),
-        "ops.fleet": lambda: _tracker(db, plate, today),
-        **({master: lambda: _master_line(db, row, plate)} if master else {}),
-    })
-    return {"id": plate, "known": row is not None, "make": row.make if row else "", "customer": row.customer if row else "",
-            "dispatcher": row.dispatcher if row else "", "with": _with(db, rights, today, Gate.vehicle_no == plate, cab_is(plate), on_rent),
-            "month": [first.isoformat(), today.isoformat()], "pages": pages}
+    return {"with": _with(db, rights, today, Gate.vehicle_no == plate, cab_is(plate), on_rent), **parts(db, rights, {
+        "challans": (("maint.challan",), lambda: _challans(challans_of(db, Challan.vehicle_no == plate))),
+        "jobs": (("maint.jobs",), lambda: _jobs(db, cab=plate)),
+    })}

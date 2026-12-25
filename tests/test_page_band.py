@@ -189,7 +189,7 @@ def test_a_download_is_of_what_the_page_shows():
 
 def test_salary_opens_with_its_month():
     """It was the one page that opened empty."""
-    assert 'if (_hr.tab === "salary" && !_hr.sheet) hrLoad();' in _read("eee_hr_attendance.js")
+    assert 'if (_hr.tab === "salary" && (month || !_hr.sheet)) hrLoad();' in _read("eee_hr_attendance.js")
 
 
 def test_the_seven_old_date_rows_are_gone():

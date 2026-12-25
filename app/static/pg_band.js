@@ -226,7 +226,7 @@ function pgBandShow(sel) {
   const shown = has ? pgPeriodOf(loaded) : held, named = words(busy && one.asking ? held : shown);
   const told = period => { const { name, note } = words(period); return note === "so far" ? `${name} so far` : name; };
   const other = has && String(shown) !== String(held), more = has && spec.waiting ? spec.waiting() : "", also = spec.also ? spec.also() : "";
-  const elses = has && pgWhoQuery(one.who) !== pgWhoQuery(one.read);   // a read for someone else that failed
+  const elses = has && pgWhoKey(one.who) !== pgWhoKey(one.read);   // a read for someone else that failed
   const waits = !busy && (other || elses || !!more), what = band.querySelector(".band-what");
   what.children[0].textContent = busy ? "Getting" : has ? spec.label || "You are seeing" : "Not read yet";
   what.children[1].innerHTML = pgEsc(named.name) + ([named.note, also].some(Boolean) ? ` <small>${pgEsc([named.note, also].filter(Boolean).join(" · "))}</small>` : "");
@@ -254,35 +254,39 @@ function pgBandShow(sel) {
 
 // ── One driver or one cab alone (Q-14, 25 Dec 2026) ──────────────────────────
 //
-// A driver's name and a cab's number are links wherever they stand (eee_about.js), and a line of the card they open is one of
-// the app's pages with that driver's or cab's own records and nobody else's. The page's address says whose:
-// #eee-maintenance/challan?driver=EEED/VK/0245. So Back, a refresh, a bookmark and a new tab keep to that one, and the same
-// page opened from the menu is everyone's again, as it was left.
+// A tile or a card on a driver's or a cab's dashboard (eee_about.js) opens one of the app's pages with that driver's or cab's
+// own records and nobody else's. The page's address says whose, and of which month when the figure pressed was a month's:
+// #eee-maintenance/challan?driver=EEED/VK/0245&month=2026-10. So Back, a refresh, a bookmark and a new tab keep to that one, and
+// the same page opened from the menu is everyone's again, as it was left.
 //
 // A page with a band is narrowed here, once for all of them, by `only` in its spec:
 //   cab        true when the page can be asked for a cab as well as for a driver
-//   period     today => the days it opens on; every day when it is not given, one driver's records being few
+//   period     today => the days it opens on when no month is asked for; every day when it is not given, one driver's records
+//              being few
 //   clear      its search boxes, and
 //   reset()    [[state, { key: value }], ...], whatever else would hide some of the records: column filters, chips
 //   drivers()  the page's own list of drivers, which gives the name when only the address was there to open it
 // What everyone's page had in these is kept and put back with everyone. A page that asks the server for nobody in particular
 // (the salary, a master) puts the driver's ID or the cab's number in its search box instead (pgFindFor).
 //
-// A name pressed again opens its page afresh, whatever was narrowed on it since, so that it always shows what the line counts;
+// A tile pressed again opens its page afresh, whatever was narrowed on it since, so that it always shows what the tile counts;
 // Back finds the page as it was left.
 
-let _pgWanted = null;   // whom the page now being opened is for: { driver, name } or { cab }; null is everyone
+let _pgWanted = null;   // whom the page now being opened is for: { driver, name } or { cab }, and a month: "2026-10"; null is everyone
 
 function pgOpenFor(who, open) {
   _pgWanted = who;
   try { return open(); } finally { _pgWanted = null; }
 }
 function pgWanted(kind) { return _pgWanted && _pgWanted[kind] ? _pgWanted : null; }
-function pgWhoQuery(who) { return who ? `?${who.cab ? "cab" : "driver"}=${encodeURIComponent(who.cab || who.driver).replace(/%2F/g, "/")}` : ""; }
+function pgWhoKey(who) { return who ? `${who.cab ? "cab" : "driver"}=${encodeURIComponent(who.cab || who.driver).replace(/%2F/g, "/")}` : ""; }   // whose, of any month
+function pgWhoQuery(who) { return who ? `?${pgWhoKey(who)}${who.month ? `&month=${who.month}` : ""}` : ""; }
 function pgWhoAsked(query) {
-  const asked = new URLSearchParams(query), cab = asked.get("cab"), driver = asked.get("driver");
-  return cab ? { cab } : driver ? { driver } : null;
+  const asked = new URLSearchParams(query), cab = asked.get("cab"), driver = asked.get("driver"), month = asked.get("month");
+  const who = cab ? { cab } : driver ? { driver } : null;
+  return who && /^\d{4}-(0[1-9]|1[0-2])$/.test(month || "") ? { ...who, month } : who;
 }
+function pgWhoDays(who) { return who && who.month ? pgMonthDays(`${who.month}-01`, istToday()) : null; }
 
 // The page is being opened: true when it has to be read again, being for someone else than it was or pressed again.
 function pgBandFor(sel, who = _pgWanted) {
@@ -297,7 +301,7 @@ function pgBandFor(sel, who = _pgWanted) {
   }
   const back = who ? null : one.kept;
   Object.assign(one, { who, asking: true, kept: who ? one.kept : null });
-  pgBandPut(one, back ? back.period : only.period ? only.period(istToday()) : ["", ""]);
+  pgBandPut(one, back ? back.period : pgWhoDays(who) || (only.period ? only.period(istToday()) : ["", ""]));
   boxes.forEach((box, at) => { box.value = back ? back.texts[at] : ""; });
   states.forEach(([state, values], at) => Object.assign(state, back ? back.states[at] : values));
   pgBandShow(sel);
@@ -344,4 +348,13 @@ function pgFindFor(box, who = _pgWanted) {
   if (input.value === put && (!put || _navPopping)) return false;
   input.value = put;
   return true;
+}
+// The month such a page was opened for, put in its band: true when it has to be read (the salary, the attendance, Driver
+// Revenue, which read a period for everyone). Back finds the page as it was left.
+function pgBandMonth(sel, who = _pgWanted) {
+  const one = _pgBands.get(sel), days = pgWhoDays(who), asked = pgWhoQuery(who), left = _navPopping && asked === one.asked, shown = one.spec.shown();
+  one.asked = asked;
+  if (!days || left || !pgBandHas(one, days)) return false;
+  pgBandSet(sel, days);
+  return shown == null || pgPeriodOf(shown).slice(0, one.boxes.length).join() !== days.slice(0, one.boxes.length).join();
 }

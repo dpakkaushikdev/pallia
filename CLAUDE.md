@@ -205,7 +205,7 @@ The user (16 Dec 2026, on the Uniform & Kit screenshots): "it looks like things 
 - **`app/static/pg.js` is the standard's code, and a new or migrated page uses it rather than writing its own** (19 Dec 2026, from the user's "make pages as same as possible ... each master should have a detailed dashboard, drill through filters etc, then data tab will take us to actual tabular data"). Until then `pg-*` was CSS alone and every page hand-wrote the same stat card five times over (`akStat`, `gtStat`, `bxStat`, `vmStat`, `mstDashCard`), which is why a page cost ~200 lines to move and the migrated ones drifted. It holds `pgStat`/`pgCards`, `pgChips`, `pgRender` (and what it is made of), `pgAct`, `pgPager`, `pgMini`, `pgMulti`, `pgDate`, `pgTabs`/`pgTab`/`pgDrill` and `pgBreakdown`, plus `pgEsc`, `pgNum`, `pgStore` and `pgOn`. **Nothing in it may run at load time** — `$`/`$$` are declared in `index.html` after every `<script src>` — so it declares only, as `eee_hr_filter.js` does; `tests/test_pg_standard.py` checks that and the rest of the rules below.
   - **A row's shape is written once.** A page's `*_COLUMNS` (the array `eee_hr_filter.js` already takes) gains `cell(row)` for the `<td>`, `card` (`"main"`, `"meta"`, `"side"`, `"note"`, or left off) for where it lands on the phone card, and `foot` (`"sum"`, `"count"` or a function) when it totals. One array then drives the heading, the filter popup, the desktop row, the phone card and the total line, and the page's render ends with `pgRender(view)`.
   - **No key goes into an inline `onclick`**: `pgOn` wires one delegated listener a container, so a driver's or a vendor's apostrophe cannot break the page.
-  - **A driver's name in a cell is `abDriver(id, name)` and a cab's number `abCab(plate)`** (Q-14): links to their card, and plain words where there is no ID.
+  - **A driver's name and a cab's number in a cell are plain words** (Q-14): one driver or one cab is looked at on the Overview of its master.
   - **Overview and Data** (`pgTabs`) are for the masters and the big pages only; a small page stays one view. A card or a `pgBreakdown` bar calls `pgDrill`, which opens Data with that one column filtered.
   - **`pgRender(view)` draws every list**: the heading, the rows, the phone's cards, the total line and the pages, from one
     array of columns; its comment in `pg.js` is the reference. `lead` is columns that always stand first (a tick, a
@@ -611,36 +611,63 @@ home parses the driver master three times a request; 46 services with no test fi
     Noida and Ghaziabad at MongoDB's 1,445, 256 of 260; Faridabad and Bahadurgarh at its NCR (Ex UP), 68 of 69); trips
     booked before that day keep the zones they have.
 
-- [x] **Q-14 Cross-links** (25 Dec 2026) — **a driver's name and a cab's number are links in every list, and open one small
-  card**: who it is, which of the two has the other now, and a line for each page that has something on them. A line opens its
-  page on this one alone. Until then each page was opened by itself and the driver typed in again.
-  - **From a driver:** trips, the debits and credits of the three pages, kit, cash pending, cash handed in, challans, job cards,
-    hiring documents; and with no figure IN/OUT, Salary, Attendance, Driver Revenue, Driver master. **From a cab:** trips,
-    challans, job cards, its documents, Fleet, IN/OUT. The driver on a cab's card is a link too, and the cab on a driver's.
-  - **A line counts what its page will list**, by the same conditions over the same dates (`of_driver`, `driver_is`, `cab_is`).
-    Trips and cash handed in are of the month so far, all the rest of every date. **A page the user may not see has no line and
-    is not read.** The card writes nothing.
-  - **The page says whose it is**: "Only ... x" in the band, and the x brings everyone back as the page was left. The address
-    names them (`#eee-maintenance/challan?driver=EEED/VK/0245`), so Back, a refresh, a new tab and a link sent to somebody keep
-    to that one, and the menu opens everyone's. A name pressed again opens its page afresh; Back finds it as it was left. "All
-    dates" is offered while a page is of one, and the Excel is of that one as well.
-  - **Code:** `app/services/eee_taxi_about.py`, `GET /api/eee-taxi/about/driver?id=` and `/about/cab?no=`,
-    `app/static/eee_about.js` (prefix `ab`), and "One driver or one cab alone" at the end of `pg_band.js`. `driver=` and `cab=`
-    are taken by `/mis` (list, values, summary, export), `/driver-entries`, `/cash-collections`, `/challans` and `/maint`.
-  - **For a new page:** a driver in a cell is `abDriver(id, name)` and a cab `abCab(plate)`. A page with a band has `only` in its
-    spec, calls `pgBandFor` when it opens and `pgBandAsk` in its loader; one without puts the ID in its search box (`pgFindFor`).
-    A new line of the card goes in the service, in `AB_LINES` and in `AB_SAYS`; the tests refuse one without the others.
-  - **Left as it was, on purpose:** a hired cab and its driver stay words; a click elsewhere on a trip's row still only ticks
-    it; the name on Driver Hiring opens the Driver master (the user, 9 Dec 2026); Fleet's own list, the home's Top drivers
-    and the Business dashboard's rows, which are filters.
-  - **Faults found by pressing the buttons, and fixed:** that name on Driver Hiring opened the master's Overview and not the
-    driver, and a file's line of state was written on the page behind it (one id used twice); Back only hid a pop-up drawn for
-    the occasion and never took it away; Fleet's map stayed grey when it was drawn while another page was open; the two
-    masters' details opened at their foot.
-  - **Cost, on live:** one request and a reply of 1 KB; none of its 18 reads takes 40 ms. It reads the whole driver master
-    (368 KB) to name one driver, until Q-18.
-  - Tests: `tests/test_eee_taxi_about.py`, `tests/test_driver_and_cab_links.py`. **My readings, not confirmed:** a card between
-    the link and the pages, and not a jump to one page; no salary figure on it; those two lines on the month so far.
+- [x] **Q-14 One driver, one cab** (25 Dec 2026) — **a driver or a cab is picked on the Overview of its master, and that
+  Overview becomes their dashboard**: what stands now, the month, and a card for each page that holds something on them.
+  A tile, a box or a card pressed opens its page on that one alone. Until then each page was opened by itself and the driver
+  typed in again.
+  - **It began the same morning as links**: a name in every list opened a small card. The user: "do you think it is the right
+    place to show that in MIS", "isnt masters and home enough ?", then "what if instead of home the driver and vehicle master
+    overview behaves like that user pics a driver and dashboard gives a details related to driver at all pages analysis". Three
+    pictures were drawn (`data/design/pick-a-driver.png`, `driver-dashboard.png`, `cab-dashboard.png`) and he said go.
+    **So: a name or a cab's number in a list is plain words** (`abDriver`, `abCab` and the card are gone), **Home has no box**,
+    and on the MIS a click on a row still only ticks it.
+  - **Where one is picked:** the dark strip over the Overview of the Driver master (`#dmOne`) and of the Vehicle master
+    (`#vmOne`), a box that searches the master; "All drivers" / "All cabs" goes back to the team. Also the **Dashboard** button
+    of a row's details, a ranked cab of the fleet's Overview, the name on Driver Hiring, and the Cab now and Driver now tiles,
+    which open the other master on that one.
+  - **A driver:** six tiles of now (Duty today, Cab now, Cash not handed in, To come off the salary, Documents, Job cards);
+    the month's revenue against the same days of the month before; eight boxes (place in the team, trips, km, days worked,
+    earned an hour, hours on trips, challans, debits and credits); cards (Revenue day by day, Who they drove for, Attendance,
+    Salary so far, Cash, Debits and credits, Challans, Cabs and kit). **A cab:** Where it is, Driver now, Charge, Documents,
+    Challans not paid, Job cards; place in the fleet, trips, km, days it ran, earned a km, drivers, repairs, challans; Revenue
+    day by day, Who it drove for, Who drove it, Documents, Challans, Repairs and spares.
+  - **A strip of twelve months**: a month pressed is the asking, read once a visit, and the address takes it
+    (`#eee-rates/drivers?driver=EEED/VK/0245&month=2026-11`), so Back, a refresh and a link sent to somebody keep to it. A
+    figure of a month opens its page on that month (`pgWhoDays`, `pgBandMonth`); Salary opens on the month asked for.
+  - **Whose money it is:** what a driver earned is the **Trip Fare under their Driver ID**, the salary sheet's own figure
+    (`fare_by_driver`) and what Trip MIS adds up when it is opened on them. What a cab earned is the **company's income**: no
+    run to the workshop, and a day on Uber names no cab.
+  - **Attendance and Salary so far ask Truein**, in a request of their own, and only for whoever may see Attendance or
+    Salary. They are the salary sheet's own code run on that one row (`eee_taxi_salary_live.py`), so the card's lines add up
+    to the sheet's Net pay; a submitted month shows the kept sheet. **No second calculation of pay anywhere.**
+  - **Rights:** `/about/driver...` needs See on the Driver master, `/about/cab...` See on the Vehicle master or Maintenance,
+    Master. **A page the user may not see gets no tile, no card and no link, and is not read.** A part that cannot be read
+    says "Not read" or "Could not be read" and the rest is drawn (`FAILED`). Nothing is asked until one is picked, and the
+    answer for one picked earlier is dropped.
+  - **Code:** `app/services/eee_taxi_about.py` (now), `eee_taxi_about_month.py` (a month and the year's strip),
+    `eee_taxi_salary_live.py`, `app/api/eee_taxi_about.py` (`GET /api/eee-taxi/about/driver`, `/driver/month`,
+    `/driver/attendance`, `/cab`, `/cab/month`); `app/static/eee_about.js` (picks and reads, prefix `ab`),
+    `eee_about_cards.js` (draws, and touches no element, so the tests run it in Node), `eee_about.css`; "One driver or one cab
+    alone" at the end of `pg_band.js`. `driver=` and `cab=` are taken by `/mis` (list, values, summary, export),
+    `/driver-entries`, `/cash-collections`, `/challans` and `/maint`.
+  - **For a new page:** one with a band has `only` in its spec, calls `pgBandFor` when it opens and `pgBandAsk` in its loader;
+    one without puts the ID in its search box (`pgFindFor`). A new tile or card is a function in `eee_about_cards.js` that
+    links with `abMore` / `abGo` and shows only with `v.can(page)`; its figure is a part in the service, read by right.
+  - **Faults found by pressing the buttons, and fixed:** on the two masters neither Overview nor Data looked picked
+    (`mstShow` took `.on` off every button of the pane; it keeps to `[data-mst]` now); the name on Driver Hiring opened the
+    master's Overview and not the driver; Back only hid a pop-up drawn for the occasion and never took it away; Fleet's map
+    stayed grey when it was drawn while another page was open; the two masters' details opened at their foot.
+  - **The lesson: every page file shares one scope.** `abRow` was declared in two files and the second silently replaced the
+    first. A new top-level name is searched for in `app/static` before it is used.
+  - **On live the day it shipped:** no salary month is submitted, there are no job cards, gate entries or copies of cab
+    documents, and the tracker's day table begins on 15 Dec 2026, so those cards start empty. The masters are open to 13
+    accounts (4 admins, 3 HR, 2 directors, 4 office staff); the 14 dispatchers see no dashboard until See is ticked for them.
+    The three reads were not timed on live.
+  - Tests: `tests/test_eee_taxi_about.py`, `tests/test_driver_and_cab_links.py`, `tests/test_driver_and_cab_dashboards.py`.
+    **My readings, not confirmed:** a trip with a driver's name and no Driver ID is nobody's here, though Driver Revenue places
+    it by the name; a cab's documents read "In order" only when every date is typed; the tracker's km stand for a month only
+    when it has every day of it, else the km typed in the trips; "Hours on trips" where the picture had Truein hours; a
+    ranked cab and the name on Driver Hiring open the dashboard; a client card lists six.
 
 **Left, in order**
 
@@ -1970,7 +1997,7 @@ Minimum before declaring done:
 
 1. `.\.venv\Scripts\python.exe -m ruff check app scripts tests` — passes.
 2. `.\.venv\Scripts\python.exe -m scripts.run_tests` — the whole suite in 4 parts at once, about a minute, green
-   (1,334 passed, 3 skipped on 25 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
+   (1,351 passed, 3 skipped on 25 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
    `-m pytest -p no:randomly -q` runs the same tests one after another. A failure here is a real
    regression, not environment noise.
 3. For anything on screen, open the page in Playwright at **1400px and 390px** against a throwaway

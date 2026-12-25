@@ -261,8 +261,9 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     # The home screen's figures (UI-6): no page of its own, because what it answers is decided page by
     # page inside the service — a module the user cannot see is not in the reply and runs no query.
     ("GET", r"/home/(summary|period)", OPEN, None),
-    # The card a driver's name or a cab's number opens (Q-14): what it answers is decided page by page inside, as the home's is.
-    ("GET", r"/about/(driver|cab)", OPEN, None),
+    # One driver's or one cab's dashboard is the Overview of its master; what is on it follows the page each figure is of.
+    ("GET", r"/about/driver(/month|/attendance)?", ("masters.drivers",), SEE),
+    ("GET", r"/about/cab(/month)?", ("masters.vehicles", "maint.master"), SEE),
     # An office user's own notifications: the endpoint reads the account's own and nothing else.
     ("*", r"/notifications(/.*)?", OPEN, None),
     # Accounts: the khata book (the opening balance is admin only in the endpoint as well)

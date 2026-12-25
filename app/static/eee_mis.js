@@ -72,7 +72,7 @@ const MIS_DESK_COLS = [
   { key: "driver_name", name: "Driver name / ID", cell: t => (t.driver_name || !t.in_pipeline ? misDriverNameCell(t, t.driver_name || "–") : misToAssign("driver"))
     + `<div class="meta">${rcEsc(t.driver_id || (t.hired ? "Hired" : ""))}</div>` },
   { key: "department", name: "Department", cell: t => rcEsc(t.department || "–") },
-  { key: "cab_no", name: "Cab No", cell: t => (t.cab_no || !t.in_pipeline ? misCabCell(t, "–") : misToAssign("cab")) },
+  { key: "cab_no", name: "Cab No", cell: t => (t.cab_no || !t.in_pipeline ? rcEsc(t.cab_no || "–") : misToAssign("cab")) },
   { key: "route_no", name: "DS no/Route No", cell: t => rcEsc(t.route_no || "–") },
   { key: "company_name", name: "Company", cell: t => `<b>${rcEsc(t.company_name)}</b>${t.company_other ? `<div class="meta">${rcEsc(t.company_other)}</div>` : ""}` },
   { key: "guest_name", name: "Client name", cell: t => `<div class="cut" title="${rcEsc(t.guest_name)}">${rcEsc(t.guest_name
@@ -91,7 +91,7 @@ const MIS_DESK_COLS = [
 const MIS_SHEET_COLS = [{ key: "status", name: "Status", cell: misStatus },
   ...MIS_SHEET.map(([key, name, kind]) => ({ key, name, number: kind === "num", dates: kind === "date", text: kind === "date" ? misDmy : undefined,
     cls: kind === "long" ? "cut" : "", title: kind === "long" ? t => t[key] || "" : undefined,
-    cell: key === "driver_name" ? t => misDriverNameCell(t, t.driver_name || "") : key === "cab_no" ? t => misCabCell(t, "") : t => rcEsc(kind === "date" ? misDmy(t[key]) : t[key] || "") })),
+    cell: key === "driver_name" ? t => misDriverNameCell(t, t.driver_name || "") : t => rcEsc(kind === "date" ? misDmy(t[key]) : t[key] || "") })),
   { key: "check", name: "Check", cell: misCheck }, { key: "docs", name: "Documents", plain: true, cell: misDocsCell }];
 // The server's refusal when the same client, route, date and pick-up time are already on another trip
 // (DUPLICATE in app/api/eee_taxi_mis.py). On an edit the page offers to save it anyway.
@@ -1152,13 +1152,9 @@ function misDeactiveMark(form, deactive) {
 }
 // The driver's name on the list, in red and bold when he is Deactive in the master (the user, 17 Dec 2026: "just show
 // the name in red and bold just a little bigger font"; it stops nothing).
-// The name and the cab open their cards (eee_about.js); a click anywhere else on the row ticks the trip, as before.
 function misDriverNameCell(t, name) {
-  const why = t.driver_deactive ? "This driver is Deactive in the driver master. The status comes from Truein: have them activated there, or the trip names the wrong driver." : "";
-  const who = t.hired || !t.driver_name ? rcEsc(name) : abDriver(t.driver_id, name, why);
-  return why ? `<span class="mis-deactive" title="${rcEsc(why)}">${who}</span>` : who;
+  return t.driver_deactive ? `<span class="mis-deactive" title="This driver is Deactive in the driver master. The status comes from Truein: have them activated there, or the trip names the wrong driver.">${rcEsc(name)}</span>` : rcEsc(name);
 }
-function misCabCell(t, none) { return t.hired || !t.cab_no ? rcEsc(t.cab_no || none) : abCab(t.cab_no); }
 // The chosen driver's photo inside the Driver Name field once he is known to the master.
 function misDriverFace(form, driver) {
   const box = form.querySelector(".drv-pick");

@@ -867,31 +867,6 @@ body.m-on .fl-list {max-height:60vh;}
 .drv-list li.drv-empty:hover {background:none;}
 /* In the small Add User pop-up the list would be clipped by the pop-up's edge: it opens in the flow instead. */
 #userModal .drv-list {position:static;max-height:240px;margin-top:4px;}
-/* One driver or one cab (eee_about.js, Q-14): the links in the lists, and the card they open. */
-.ab-link {display:inline;max-width:100%;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-align:left;text-decoration:underline dotted #9fb0cc;text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer;}
-.ab-link:hover, .ab-link:focus-visible {color:var(--accent);text-decoration-style:solid;text-decoration-color:currentColor;}
-.ab-back {z-index:310;}   /* over the phone's View page and its viewer (eee_mobile.css) */
-.modal.ab-card {max-width:580px;padding:22px 24px;}
-.ab-card:focus {outline:none;}
-.ab-head {display:flex;align-items:center;gap:14px;}
-.ab-head > div {min-width:0;}
-.ab-head h3 {margin:0;font-size:19px;font-weight:700;overflow-wrap:anywhere;}
-.ab-head p {margin:3px 0 0;font-size:13px;color:var(--muted);}
-.ab-head p + p {color:var(--text);}
-.ab-lines {margin:16px 0 4px;border-top:1px solid var(--border);}
-.ab-line {display:grid;grid-template-columns:36px 150px minmax(0,1fr) 14px;align-items:center;gap:0 12px;padding:9px 6px;border-bottom:1px solid var(--border);color:inherit;text-decoration:none;}
-.ab-line::after {content:"›";font-size:20px;line-height:1;color:var(--faint);}
-.ab-line:hover, .ab-line:focus-visible {background:var(--accent-soft);text-decoration:none;}
-.ab-icon {display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--tone-soft);color:var(--tone);}
-.ab-icon svg {width:19px;height:19px;}
-.ab-page {font-size:13.5px;font-weight:600;color:var(--muted);}
-.ab-says {min-width:0;}
-.ab-says b {display:block;font-size:15px;font-weight:700;overflow-wrap:anywhere;}
-.ab-says b.bad {color:var(--err);} .ab-says b.warn {color:var(--warn);}
-.ab-says small {display:block;margin-top:1px;font-size:12.5px;color:var(--muted);overflow-wrap:anywhere;}
-.ab-more {margin:12px 0 0;font-size:13px;color:var(--muted);}
-.ab-more a {color:var(--accent);font-weight:600;text-decoration:none;}
-.ab-more a:hover {text-decoration:underline;}
 #hrHiring a.dh-master {color:inherit;text-decoration:none;border-bottom:1px dotted var(--muted);}
 #hrHiring a.dh-master:hover, #hrHiring a.dh-master:focus-visible {color:var(--accent);border-bottom-color:var(--accent);}
 #dhModal .dh-facts {gap:8px 14px;}

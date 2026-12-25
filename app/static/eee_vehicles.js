@@ -69,12 +69,10 @@ function vmLiveText(l) { return l && l.status ? VM_LIVE[l.status] || ["–", ""]
 function vmCharge(l) { return l && l.soc != null ? `${l.soc}%${l.charging ? (l.fast_charge ? " · fast charging" : " · charging") : ""}` : ""; }
 function vmWhere(l) { return l && l.lat != null ? (l.place || `${l.lat.toFixed(4)}, ${l.lng.toFixed(4)}`) : ""; }
 function vmMap(l) { return l && l.lat != null ? `https://www.openstreetmap.org/?mlat=${l.lat}&mlon=${l.lng}#map=16/${l.lat}/${l.lng}` : ""; }
-function vmDriver(row) { const [, name, also] = vmDriverToday(row); return name + also; }
-function vmDriverCell(row) { const [id, name, also] = vmDriverToday(row); return name ? abDriver(id, name) + vmEsc(also) : VM_DASH; }
-function vmDriverToday(row) {   // [the Truein ID, the name, what else is said of them]
+function vmDriver(row) {
   const l = vmLive(row), r = _vm.rental[row.vehicle_no];
-  if (l && l.driver) return [l.driver.truein_id, l.driver.name, `${l.driver.company ? " · " + l.driver.company : ""}${l.driver.open ? " · on a trip" : ""}`];
-  return r ? [r.truein_id, r.name, " (rental)"] : ["", "", ""];
+  if (l && l.driver) return `${l.driver.name}${l.driver.company ? " · " + l.driver.company : ""}${l.driver.open ? " · on a trip" : ""}`;
+  return r ? `${r.name} (rental)` : "";
 }
 function vmMissing(row) {
   const have = new Set((_vm.docs[row.vehicle_no] || []).map(d => d.kind));
@@ -98,7 +96,7 @@ const VM_COLUMNS = [
     cell: r => { const l = vmLive(r), where = vmWhere(l), map = vmMap(l); return !where ? VM_DASH : map ? `<a href="${map}" target="_blank" rel="noopener">${vmEsc(where)}</a>` : vmEsc(where); } },
   { key: "km", name: "Km today", head: "Km<br>today", number: true, values: r => [vmLive(r) && vmLive(r).km_today != null ? vmLive(r).km_today : ""],
     cell: r => { const l = vmLive(r); return l && l.km_today != null ? String(l.km_today) : VM_DASH; } },
-  { key: "driver", name: "Driver today", values: r => [vmDriver(r)], cell: vmDriverCell },
+  { key: "driver", name: "Driver today", values: r => [vmDriver(r)], cell: r => vmEsc(vmDriver(r)) || VM_DASH },
   ...VM_PAPERS.map(([key, name]) => ({ key, name, dates: true, values: r => [vmExpiry(r[key]).iso], text: vmDmy, order: r => vmExpiry(r[key]).iso,
     cell: r => { const e = vmExpiry(r[key]); return vmPill(e) + (e.iso ? `<div class="meta">${vmEsc(r[key])}</div>` : ""); } })),
   { key: "docs", name: "Documents", head: "Documents<br>on file", values: r => { const m = vmMissing(r); return m.length ? m.map(n => `Missing ${n}`) : ["Complete"]; }, order: r => -vmMissing(r).length,
@@ -278,9 +276,9 @@ function vmBand(rows, f) {
 }
 
 // One ranked row, as the home's Top clients and Top drivers draw theirs: a place, the cab, a line of
-// detail, the figure, and a bar against the leader. It opens the cab's details.
+// detail, the figure, and a bar against the leader. It opens the cab's own dashboard (eee_about.js).
 function vmRankRow(n, plate, meta, figure, share) {
-  return `<button type="button" class="dash-rank${n < 3 ? " top" : ""}" ${onAttr("vmDetails", plate)} title="Open ${vmEsc(plate)}">
+  return `<button type="button" class="dash-rank${n < 3 ? " top" : ""}" ${onAttr("abCabOpen", plate)} title="Open the dashboard of ${vmEsc(plate)}">
     <span class="dash-pos p${n + 1}">${n + 1}</span><span class="t">${vmEsc(plate)}<small>${vmEsc(meta)}</small></span>
     <em>${vmEsc(figure)}</em><i class="dash-share"><s style="width:${Math.max(2, Math.round(share * 100))}%"></s></i></button>`;
 }
@@ -422,6 +420,7 @@ function vmRender() {
   const out = _vm.rows.filter(r => vmInOut(r) === "OUT").length;
   $("#vmSub").textContent = `${_vm.rows.length} cabs · ${_vm.rows.length - out} IN · ${out} OUT${_vm.asOf ? ` · positions as of ${vmAgo(_vm.asOf)}` : _vm.configured === false ? " · Intellicar not set up" : " · no tracker positions yet"}${_vm.meta}`;
   vmButtons();
+  abDraw("cab");   // the strip counts the cabs, and the one picked is drawn from its own row and its tracker
 }
 // IN, or OUT with the driver who took it and for how long (the guard's gate; never typed).
 function vmInOutCell(row) {
@@ -493,8 +492,8 @@ function vmDetails(plate) {
     fact("Range left", l.dte != null ? `${l.dte} km` : ""),
     fact("Odometer", l.odometer != null ? `${Math.round(l.odometer).toLocaleString("en-IN")} km` : ""),
     fact("Km today", l.km_today != null ? `${l.km_today} km` : ""),
-    fact("Driver today", l.driver ? `${abDriver(l.driver.truein_id, l.driver.name)}${l.driver.truein_id ? " (" + vmEsc(l.driver.truein_id) + ")" : ""}${l.driver.company ? " · " + vmEsc(l.driver.company) : ""}${l.driver.open ? " · on a trip" : ""}` : "No MIS trip today"),
-    fact("Rental driver", rental ? `${abDriver(rental.truein_id, rental.name)} (${vmEsc(rental.truein_id)})` : ""),
+    fact("Driver today", l.driver ? `${vmEsc(l.driver.name)}${l.driver.truein_id ? " (" + vmEsc(l.driver.truein_id) + ")" : ""}${l.driver.company ? " · " + vmEsc(l.driver.company) : ""}${l.driver.open ? " · on a trip" : ""}` : "No MIS trip today"),
+    fact("Rental driver", rental ? `${vmEsc(rental.name)} (${vmEsc(rental.truein_id)})` : ""),
   ].join("") : "";
   const vehicle = [fact("IN/OUT", vmInOutCell(row)), fact("Customer", vmEsc(row.customer)), fact("Dispatcher group", vmEsc(row.dispatcher)),
     fact("Registration date", vmEsc(row.registration_date)), fact("Chassis number", vmEsc(row.chassis_no)), fact("Engine number", vmEsc(row.engine_no))].join("");
@@ -504,11 +503,11 @@ function vmDetails(plate) {
   wrap.innerHTML = `<div class="modal mis-form dm-details" role="dialog" aria-modal="true" aria-labelledby="vmDetailsTitle">
       <div class="dm-head"><div><h3 id="vmDetailsTitle">${vmEsc(row.vehicle_no)}</h3><p class="modal-sub">${vmEsc(row.make)} · ${vmInOut(row)}${l && l.seen_at ? " · " + live : ""}</p></div></div>
       ${liveFacts ? `<fieldset><legend>Live, from the tracker</legend><dl class="dm-facts">${liveFacts}</dl></fieldset>`
-        : `<p class="meta">No tracker position for this cab yet${_vm.configured === false ? " (Intellicar is not set up)" : ""}.${rental ? ` Rental driver: ${abDriver(rental.truein_id, rental.name)}.` : ""}</p>`}
+        : `<p class="meta">No tracker position for this cab yet${_vm.configured === false ? " (Intellicar is not set up)" : ""}.${rental ? ` Rental driver: ${vmEsc(rental.name)}.` : ""}</p>`}
       <fieldset><legend>Vehicle</legend><dl class="dm-facts">${vehicle}</dl></fieldset>
       <fieldset><legend>Documents' validity</legend><dl class="dm-facts">${papers}</dl></fieldset>
       <fieldset><legend>Documents</legend><div id="vmDocs">${vmDocsHtml(plate)}</div></fieldset>
-      <div class="modal-actions"><button type="button" class="btn secondary" ${onAttr("abCabOpen", plate)}>Trips, challans and job cards</button>${vmCan("e") ? '<button type="button" class="btn secondary" data-edit>Edit</button>' : ""}<button type="button" class="btn" data-close>Close</button></div>
+      <div class="modal-actions">${abIs("cab", plate) ? "" : `<button type="button" class="btn secondary" ${onAttr("abCabOpen", plate)}>Dashboard</button>`}${vmCan("e") ? '<button type="button" class="btn secondary" data-edit>Edit</button>' : ""}<button type="button" class="btn" data-close>Close</button></div>
     </div>`;
   document.body.appendChild(wrap);
   const close = () => { wrap.remove(); _vm.open = ""; };
@@ -689,7 +688,7 @@ function vmInit() {
     pgTabs({ key: "vm", nav: "#vmTabs", start: "overview",
              views: { overview: "#vmOverview", data: "#vmData" },
              labels: { overview: "Overview", data: "Data" },
-             on: view => $("#vmCards").classList.toggle("hidden", view === "overview") });
+             on: view => { $("#vmCards").classList.toggle("hidden", view === "overview"); abDraw("cab"); } });   // and the box that picks one cab
     $("#vmHelp").innerHTML = "<p>Every cab of the fleet, as the forms, the invoices and the Tally export know it. <b>Live</b>, <b>Charge</b>, "
       + "<b>Location</b>, <b>Km today</b> and <b>Driver today</b> come from the Intellicar trackers through the fleet store; nothing on this page asks "
       + "Intellicar itself (Refresh live status runs the fleet's own poll). <b>Documents</b> on a cab's row opens its RC, insurance, fitness certificate and "
@@ -697,15 +696,15 @@ function vmInit() {
       + "everything about it. <b>IN/OUT is the guard's gate alone</b>: a cab is IN until the guard takes it OUT at IN/OUT and IN again when he brings it "
       + "back; it is never typed here. <b>Dispatcher</b> is picked from the list under the ... menu. <b>Overview</b> is the fleet as it stands: the band of what is "
       + "happening now, the month's rankings by revenue and by km, the documents, what needs someone (challans, job cards and the trackers included), the charge, "
-      + "how much of the fleet is working and the highest-run cabs. Every figure on it opens those cabs under <b>Data</b>, which is the master itself. Every card is a filter of one "
+      + "how much of the fleet is working and the highest-run cabs. Every figure on it opens those cabs under <b>Data</b>, which is the master itself. "
+      + "<b>Pick a cab</b> in the dark strip over it, or press one of the ranked cabs, and Overview is that cab's own dashboard: where it is now, "
+      + "the year month by month, who drove it and what every page holds on it. <b>All cabs</b> brings the fleet back. Every card is a filter of one "
       + "click. <b>Add</b>, <b>Edit</b> and <b>Delete</b> show only to someone with that right on the page, and each is kept as soon as it is done.</p>";
   }
-  const who = pgWanted("cab"), fresh = pgFindFor("#vmSearch", who);   // opened on one cab: alone in the list, and its details once it is read
-  if (fresh) Object.assign(_vm, { chip: "", group: "", filters: {} });
-  if (who) pgTab("vm", "data");
-  vmLoad(fresh ? who : null);
+  abShow("cab", pgWanted("cab"));   // opened on one cab: the Overview is its own dashboard (eee_about.js)
+  vmLoad();
 }
-async function vmLoad(who = null) {
+async function vmLoad() {
   try {
     // The master and the Overview's figures from beyond it, side by side; the Overview draws without the
     // second if it fails, saying so, and the master itself never waits on it.
@@ -715,13 +714,12 @@ async function vmLoad(who = null) {
       meta: data.updated_by ? ` · last saved by ${data.updated_by}` : " · from Vehicle Master.csv" });
     vmMessage("");
     vmRender();
-    const found = who && _vm.rows.find(row => idKey(row.vehicle_no) === idKey(who.cab));
-    if (found) vmDetails(found.vehicle_no);
-  } catch (error) { vmMessage("Could not load the vehicle master: " + error.message, false, () => vmLoad(who)); }
+  } catch (error) { vmMessage("Could not load the vehicle master: " + error.message, false, () => vmLoad()); }
 }
 // The fleet page's budgeted poll (the stalest cabs first), then the store as it stands.
 async function vmRefresh() {
   vmMessage("Asking the trackers for the stalest cabs…", true);
   try { if (eeeCan("ops.fleet", "s")) await api("/api/eee-taxi/fleet/refresh?budget=4"); } catch (error) { console.warn("The trackers could not be polled; the store as it stands is still shown", error); }
   await vmLoad();
+  abAgain("cab");   // and the one cab the Overview is showing
 }

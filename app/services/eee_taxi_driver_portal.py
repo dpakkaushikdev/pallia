@@ -91,8 +91,8 @@ def home(db: Session, driver: DriverRow) -> dict:
 
 # ---- attendance: this month and last month, read live from Truein ----
 
-def _month_attendance(driver: DriverRow, summary: list[dict], shifts: list[dict], start: date, end: date, today: date,
-                      missed: list[dict], days: dict[date, dict]) -> dict:
+def month_attendance(driver: DriverRow, summary: list[dict], shifts: list[dict], start: date, end: date, today: date,
+                     missed: list[dict], days: dict[date, dict]) -> dict:
     """One month as the salary sheet counts it (``salary_sheet`` on this one driver: the days to work, the hours
     owed, the overtime), with a cell a day from the punch log. No pay figure leaves here."""
     key = id_key(driver.truein_id)
@@ -147,8 +147,8 @@ def attendance(db: Session, driver: DriverRow) -> dict:
     missed = missed_punch_outs(punches, last_start, today, now).get(key, [])
     days = punch_days(punches, last_start, today, now).get(key, {})
     return {"available": True, "reason": "", "months": [
-        _month_attendance(driver, this_month, shifts, this_start, today, today, [m for m in missed if m["date"] >= this_start.isoformat()], days),
-        _month_attendance(driver, last_month, shifts, last_start, last_end, today, [m for m in missed if m["date"] < this_start.isoformat()], days)]}
+        month_attendance(driver, this_month, shifts, this_start, today, today, [m for m in missed if m["date"] >= this_start.isoformat()], days),
+        month_attendance(driver, last_month, shifts, last_start, last_end, today, [m for m in missed if m["date"] < this_start.isoformat()], days)]}
 
 
 def collections(db: Session, driver: DriverRow, month: str = "") -> dict:

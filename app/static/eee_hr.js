@@ -236,7 +236,7 @@ function hrMoneyColumn(key, name, field, more = {}) {
 
 const HR_COLUMNS = [
   { key: "name", name: "Driver", values: row => [row.name],
-    cell: row => `<b>${abDriver(row.truein_id, row.name)}</b>${hrSub(row.truein_id + (row.status === "Deactive" ? " · left" : ""))}` },
+    cell: row => `<b>${hrEsc(row.name)}</b>${hrSub(row.truein_id + (row.status === "Deactive" ? " · left" : ""))}` },
   // The driver master's mobile, beside the name and the Truein ID (the user, 18 Dec 2026).
   { key: "mobile", name: "Mobile", values: row => [row.mobile || HR_BLANK], cell: row => (row.mobile ? hrEsc(row.mobile) : "–") },
   { key: "group", name: "Group", values: row => [row.group], cell: row => hrEsc(row.group) + hrSub(row.department + (row.gender === "F" ? " · Female" : "")) },

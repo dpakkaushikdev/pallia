@@ -35,7 +35,8 @@ function hrTab(name) {
   hrFilterClose();
   // Opened on one driver: that line of the sheet alone, whatever card or filter was on.
   if (_hr.tab === "salary" && pgFindFor("#hrSearch", pgWanted("driver"))) { Object.assign(_hr, { figure: "", filters: {} }); hrRender(); }
-  if (_hr.tab === "salary" && !_hr.sheet) hrLoad();   // the month is there when the page opens (Q-12)
+  const month = _hr.tab === "salary" && pgBandMonth("#hrBand");
+  if (_hr.tab === "salary" && (month || !_hr.sheet)) hrLoad();   // the month is there when the page opens (Q-12)
   if (_hr.tab === "attendance") atInit();
   if (_hr.tab === "hiring") dhInit();
   railSync();   // the rail and the phone's bar follow the page (shell.js)
@@ -46,9 +47,10 @@ function atDayText(iso) { return dayWeek(iso); }
 function atInit() {
   const found = pgFindFor("#atSearch", pgWanted("driver"));   // one driver's month, or everyone's again
   if (found) { _at.show = "all"; $("#atGroup").value = ""; }
-  if (_at.started) { if (found) atRender(); atRefreshIfStale(); return; }
+  if (_at.started) { if (found) atRender(); if (pgBandMonth("#atBand")) atLoad(); else atRefreshIfStale(); return; }
   _at.started = true;
   pgBand("#atBand", { boxes: ["#atMonth"], months: AT_MONTHS_BACK, quick: ["month", "last"], load: atLoad, shown: () => _at.month || null });
+  pgBandMonth("#atBand");
   setInterval(atRefreshIfStale, 60 * 1000);
   document.addEventListener("visibilitychange", atRefreshIfStale);
   atLoad();
@@ -125,7 +127,7 @@ function atColumns() {
     cell: row => (key === "present" ? `<b>${row.present}</b>` : String(row[key] || "")) });
   return [
     { key: "name", name: "Driver", headCls: "at-name", cls: "at-name",
-      cell: row => `<b>${abDriver(row.truein_id, row.name)}</b><span class="hr-sub">${hrEsc(row.truein_id)} · ${hrEsc(row.group)}${row.left ? " · left" : ""}</span>` },
+      cell: row => `<b>${hrEsc(row.name)}</b><span class="hr-sub">${hrEsc(row.truein_id)} · ${hrEsc(row.group)}${row.left ? " · left" : ""}</span>` },
     ...sheet.days.map((day, index) => ({
       key: `${day.date}${day.date === sheet.today ? "*" : ""}`, head: `<span>${day.weekday[0]}</span>${day.day}`, hint: atDayText(day.date),
       headCls: `at-day${day.weekday === "Sun" ? " at-sun" : ""}${day.date === sheet.today ? " at-today" : ""}`,
@@ -267,7 +269,7 @@ function apSelfie(row) {
 function apTruein(row) { return `${row.truein.in ? `In ${hrEsc(row.truein.in)}` : "–"}${row.truein.out ? ` · Out ${hrEsc(row.truein.out)}` : ""}`; }
 const AP_COLUMNS = [
   { key: "day", name: "Day", card: "meta", cell: row => hrEsc(atDayText(row.day)) },
-  { key: "name", name: "Driver", card: "main", cell: row => `<b>${abDriver(row.key, row.name)}</b>${row.inTruein ? "" : ' <span class="meta">not in Truein this month</span>'}` },
+  { key: "name", name: "Driver", card: "main", cell: row => `<b>${hrEsc(row.name)}</b>${row.inTruein ? "" : ' <span class="meta">not in Truein this month</span>'}` },
   { key: "truein", name: "Truein", card: "line", cell: apTruein, cardCell: row => `Truein: ${apTruein(row)}` },
   { key: "app", name: "App", card: "line", cell: apPunches, cardCell: row => `App: ${apPunches(row)}` },
   { key: "where", name: "Where", card: "line", cell: apWhere },

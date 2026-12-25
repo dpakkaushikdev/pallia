@@ -32,7 +32,7 @@ const DC_COLUMNS = [
   { key: "date", name: "Date", dates: true, text: dayText, cls: "ch-when", values: row => [row.entry_at.slice(0, 10)], order: row => row.entry_at,
     cell: row => `${hrEsc(dcDayText(row.entry_at))}<span class="hr-sub">${hrEsc(row.entry_at.slice(11, 16))}</span>` },
   { key: "driver", name: "Driver", values: row => [row.driver_name || row.driver_id],
-    cell: row => `<b>${abDriver(row.driver_id, row.driver_name)}</b><span class="hr-sub">${hrEsc(row.driver_id || "not in the driver master")}</span>` },
+    cell: row => `<b>${hrEsc(row.driver_name || row.driver_id)}</b><span class="hr-sub">${hrEsc(row.driver_id || "not in the driver master")}</span>` },
   { key: "branch", name: "Branch", values: row => [row.branch] },
   { key: "type", name: "Type", values: row => [row.amount_type],
     cell: row => `<span class="dc-type ${row.amount_type === "Credit" ? "dc-credit" : "dc-debit"}">${hrEsc(row.amount_type)}</span><span class="hr-sub">${hrEsc(row.sub_type)}</span>` },
