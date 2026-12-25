@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 
+from app.models import EeeTaxiDriver, EeeTaxiVehicle
 from app.database import SessionLocal
 from app.main import app
 from app.models import EeeTaxiDriverMaster, EeeTaxiRateCard, EeeTaxiVehicleMaster, User, UserRole
@@ -22,7 +23,7 @@ VEHICLE = {"vehicle_no": "HR55AX3523", "make": "TIGOR-EV", "availability": "Avai
 
 def _clear():
     with SessionLocal() as db:
-        for model in (EeeTaxiDriverMaster, EeeTaxiVehicleMaster, EeeTaxiRateCard):
+        for model in (EeeTaxiDriverMaster, EeeTaxiDriver, EeeTaxiVehicleMaster, EeeTaxiVehicle, EeeTaxiRateCard):
             db.query(model).delete()
         db.commit()
 

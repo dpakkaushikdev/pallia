@@ -426,7 +426,7 @@ def test_a_master_saves_a_row_at_once_with_no_edit_mode():
     like other erp do". No page-wide Edit button, and nothing waits for a Save."""
     for name, prefix in UI11_MASTERS:
         code = _read(name)
-        assert f"{prefix}SaveRows(" in code, name
+        assert f"{prefix}SaveRow(" in code, name      # one row, sent by itself (Q-18)
         assert f"function {prefix}StartEdit" not in code, name
         assert f"_{prefix}.editing" not in code, name
 

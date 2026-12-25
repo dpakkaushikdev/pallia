@@ -190,6 +190,10 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("*", r"/clients(/import)?", ("masters.clients",), EDIT),
     ("POST", r"/mis/clients", ("mis.trips", "masters.clients"), ADD),
     ("GET", r"/vehicles/(export|overview)", VEHICLE_PAGES, SEE),
+    # A cab or a driver by itself (Q-18, 25 Dec 2026): POST adds, PUT changes, DELETE deletes, each by its own tick.
+    # Until the masters were rows every change was the whole list and needed Edit, whatever it did.
+    ("*", rf"/vehicles/rows(/{_ID})?", VEHICLE_PAGES, None),
+    ("*", rf"/drivers/rows(/{_ID})?", ("masters.drivers",), None),
     ("*", r"/vehicles(/import-csv|/dispatchers)?", ("masters.vehicles", "maint.master"), EDIT),
     # The vehicle master's documents and a cab's place in words (18 Dec 2026): See reads, Add uploads, Edit replaces,
     # Delete removes. The summary of the Masters page (its dashboards) is for anyone who sees a master.

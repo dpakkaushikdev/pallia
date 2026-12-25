@@ -202,3 +202,94 @@ def test_the_public_role_reads_and_writes_nothing_and_the_app_still_does(pg_url)
         c.execute(text("CREATE TABLE later (id INTEGER)"))
         assert migrations.close_tables(c) == ["later"]
     engine.dispose()
+
+
+def test_the_masters_become_rows_on_postgres_and_a_save_writes_what_changed(pg_url):
+    """Q-18, 25 Dec 2026, on the database the app really runs on: live held 90 cabs and 344 drivers in two JSON values.
+    Postgres holds a text to its column's width where SQLite does not, so what the copy must cut is cut here or fails."""
+    from sqlalchemy.orm import Session
+    from app import migrations
+    from app.models import EeeTaxiDriverMaster, EeeTaxiVehicleMaster
+    from app.services.eee_taxi_drivers import DRIVERS, DriverRow
+    from app.services.eee_taxi_vehicles import VEHICLES, VehicleRow, set_availability
+    from tests.test_masters_as_tables import _to_0004
+    engine = _database(pg_url, "masters")
+    cabs = [VehicleRow(vehicle_no=f"HR55AB{n:04d}", make="TIGOR-EV", availability="Available", insurance_expiry="31/03/2026").model_dump() for n in range(90)]
+    men = [DriverRow(driver_id=f"{n:08x}", name=f"DRIVER {n}", truein_id=f"EEED/VK/{n:04d}", status="Active" if n % 3 else "Deactive",
+                     room_charge=1500 if n == 7 else 0).model_dump() for n in range(344)]
+    odd = [{"driver_id": men[0]["driver_id"], "name": "THE SAME ID AGAIN"}, {"driver_id": "", "name": "NO ID"}, "not a row",
+           {"driver_id": "long", "name": "N" * 500, "part_time_share": "many", "room_charge": 9_999_999, "mobile": None, "email": "a\x00b"}]
+    _to_0004(engine, men + odd, cabs)
+    assert migrations.upgrade(engine) == ["0005"]
+    with engine.begin() as c:
+        assert migrations.open_tables(c) == []                     # the two new tables are closed to the public role
+        assert migrations.current(c) == "0005"
+    with Session(engine) as db:
+        assert [row.model_dump() for row in VEHICLES.read(db)] == cabs
+        drivers = DRIVERS.read(db)
+        assert [row.model_dump() for row in drivers[:344]] == men
+        assert [(row.driver_id, len(row.name), row.part_time_share, row.room_charge, row.email) for row in drivers[344:]] == [("long", 120, 35, 0, "ab")]
+        assert db.get(EeeTaxiDriverMaster, 1).rows == men + odd    # the old list was read and not written
+
+        # One column of one cab, then a cab at the head, one left out and the rest in another order.
+        assert set_availability(db, "HR55AB0007", False, "guard") is True
+        rows = VEHICLES.read(db)
+        new = [VehicleRow(vehicle_no="DL01ZZ0001", make="CITREON -EC3"), *reversed(rows[1:])]
+        assert VEHICLES.write(db, rows, new, "import") is True
+        db.commit()
+        assert [row.vehicle_no for row in VEHICLES.read(db)] == [row.vehicle_no for row in new]
+        assert next(row for row in VEHICLES.read(db) if row.vehicle_no == "HR55AB0007").availability == "Not Available"
+        assert db.get(EeeTaxiVehicleMaster, 1).rows == [row.model_dump() for row in VEHICLES.read(db)]
+
+        # The copy from Truein: it read the drivers, somebody saved meanwhile, and it writes only what Truein changed.
+        before = DRIVERS.read(db)
+        with Session(engine) as other:
+            theirs = DRIVERS.read(other)
+            theirs[5].uber_name = "SAVED MEANWHILE"
+            DRIVERS.write(other, DRIVERS.read(other), theirs, "hr")
+            other.commit()
+        after = [row.model_copy() for row in before[1:300]] + [DriverRow(driver_id="fresh001", name="JOINED TODAY", truein_id="EEED/VK/9999")]
+        after[1].department = "ADHOC"
+        assert DRIVERS.write(db, before, after, "Truein sync") is True
+        db.commit()
+        now = DRIVERS.read(db)
+        assert len(now) == 300 and now[-1].driver_id == "fresh001" and now[1].department == "ADHOC"
+        assert next(row for row in now if row.driver_id == theirs[5].driver_id).uber_name == "SAVED MEANWHILE"
+        assert db.get(EeeTaxiDriverMaster, 1).rows == [row.model_dump() for row in now]
+    engine.dispose()
+
+
+def test_two_saves_of_a_master_at_once_take_turns(pg_url):
+    """One save of a master at a time (the lock on its record). Two copies from Truein in the same moment both hold the
+    driver who joined today: he is one row and neither fails, each keeps what it changed, and the old list is not a
+    save behind the table."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from sqlalchemy.orm import Session
+    from app import migrations
+    from app.models import EeeTaxiDriverMaster
+    from app.services.eee_taxi_drivers import DRIVERS, DriverRow
+    engine = _database(pg_url, "turns")
+    migrations.upgrade(engine)
+    with Session(engine) as db:
+        DRIVERS.write(db, [], [DriverRow(driver_id=f"{n:08x}", name=f"DRIVER {n}") for n in range(20)], "seed")
+        db.commit()
+    together = Barrier(2)
+
+    def copy(n):
+        with Session(engine) as db:
+            before = DRIVERS.read(db)
+            after = [row.model_copy() for row in before] + [DriverRow(driver_id="joined01", name="JOINED TODAY")]
+            after[n].uber_name = f"SAVED BY {n}"
+            together.wait(timeout=20)
+            DRIVERS.write(db, before, after, f"writer {n}")
+            db.commit()
+
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(copy, (3, 4)))
+    with Session(engine) as db:
+        now = DRIVERS.read(db)
+        assert len(now) == 21 and [row.driver_id for row in now].count("joined01") == 1
+        assert (now[3].uber_name, now[4].uber_name) == ("SAVED BY 3", "SAVED BY 4")
+        assert db.get(EeeTaxiDriverMaster, 1).rows == [row.model_dump() for row in now]
+    engine.dispose()

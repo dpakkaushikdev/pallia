@@ -4,6 +4,8 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 
+from app.models import EeeTaxiVehicle
+from tests.conftest import seed_vehicles
 from app.config import settings
 from app.database import SessionLocal, init_db
 from app.main import app
@@ -29,13 +31,13 @@ def fleet_db(monkeypatch):
     monkeypatch.setattr(intellicar.settings, "intellicar_username", "fleet")
     monkeypatch.setattr(intellicar.settings, "intellicar_password", "secret")
     with SessionLocal() as db:
-        for model in (EeeTaxiVehicleDay, EeeTaxiVehicleState, EeeTaxiVehicleMaster):
+        for model in (EeeTaxiVehicleDay, EeeTaxiVehicleState, EeeTaxiVehicleMaster, EeeTaxiVehicle):
             db.query(model).delete()
-        db.add(EeeTaxiVehicleMaster(id=1, rows=[{"vehicle_no": EV, "make": "TIGOR-EV"}, {"vehicle_no": ICE, "make": "CITREON -EC3"}]))
+        seed_vehicles(db, [{"vehicle_no": EV, "make": "TIGOR-EV"}, {"vehicle_no": ICE, "make": "CITREON -EC3"}])
         db.commit()
     yield
     with SessionLocal() as db:
-        for model in (EeeTaxiVehicleDay, EeeTaxiVehicleState, EeeTaxiVehicleMaster):
+        for model in (EeeTaxiVehicleDay, EeeTaxiVehicleState, EeeTaxiVehicleMaster, EeeTaxiVehicle):
             db.query(model).delete()
         db.commit()
 

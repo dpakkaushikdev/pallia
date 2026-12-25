@@ -6,6 +6,8 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.models import EeeTaxiDriver, EeeTaxiVehicle
+from tests.conftest import seed_drivers, seed_vehicles
 from app.database import SessionLocal
 from app.main import app
 from app.models import EeeTaxiDriverMaster, EeeTaxiGateEntry, EeeTaxiGateFile, EeeTaxiVehicleMaster, EeeTaxiVehicleState, User, UserRole
@@ -33,13 +35,13 @@ def _photo() -> bytes:
 def client():
     with TestClient(app) as c:
         with SessionLocal() as db:
-            for model in (EeeTaxiGateFile, EeeTaxiGateEntry, EeeTaxiDriverMaster, EeeTaxiVehicleMaster, EeeTaxiVehicleState):
+            for model in (EeeTaxiGateFile, EeeTaxiGateEntry, EeeTaxiDriverMaster, EeeTaxiDriver, EeeTaxiVehicleMaster, EeeTaxiVehicle, EeeTaxiVehicleState):
                 db.query(model).delete()
             today = now_ist().date().isoformat()
             # Truein is not connected in tests; the master row still holds today's punches as the sync keeps them.
-            db.add(EeeTaxiDriverMaster(id=1, rows=[d.model_dump() for d in DRIVERS], attendance_at=datetime.utcnow(),
-                                       attendance={"day": today, "staff": {"EEEDVK0528": {"in": "08:55", "out": ""}}}))
-            db.add(EeeTaxiVehicleMaster(id=1, rows=CABS))
+            seed_drivers(db, [d.model_dump() for d in DRIVERS], attendance_at=datetime.utcnow(),
+                                       attendance={"day": today, "staff": {"EEEDVK0528": {"in": "08:55", "out": ""}}})
+            seed_vehicles(db, CABS)
             db.commit()
         yield c
 

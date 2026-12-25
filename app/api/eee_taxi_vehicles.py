@@ -1,4 +1,5 @@
-"""Vehicle master reads, CSV review, replacement (Edit on the page; no password since 18 Dec 2026), and each cab's papers
+"""Vehicle master reads, CSV review, a cab added, changed or deleted by itself (Q-18), the whole list replaced by an
+import (by right on the page; no password since 18 Dec 2026), and each cab's papers
 (``app.services.eee_taxi_vehicle_docs``) and its live picture from the fleet store Intellicar fills
 (``app.services.eee_taxi_fleet``: nothing here asks Intellicar; the fleet page's budgeted poll does)."""
 from urllib.parse import quote
@@ -19,13 +20,14 @@ from app.services import eee_taxi_vehicle_docs as docs
 from app.services import eee_taxi_vehicle_overview as overview_of
 from app.services import eee_user_groups, file_store
 from app.services.auth import require_permission
-from app.services.eee_rights import SEE, VEHICLE_PAGES, allowed
+from app.services.eee_rights import ADD, DELETE, SEE, VEHICLE_PAGES, allowed, refusal
 from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.services.eee_taxi_files import FileStoreError, proof_bytes
 from app.services.eee_taxi_master_excel import VEHICLE_COLUMNS, XLSX_MEDIA_TYPE, build_master_workbook, download_name
 from app.services.eee_taxi_rates import get_edit_password_hash
-from app.services.eee_taxi_vehicles import (MAX_DISPATCHERS, VehicleRows, get_dispatchers, get_vehicle_rows,
-                                            parse_vehicle_csv, save_dispatchers, save_vehicle_rows)
+from app.services.eee_taxi_vehicles import (MAX_DISPATCHERS, VehicleRow, VehicleRows, change_vehicle_rows, get_dispatchers,
+                                            get_vehicle_rows, parse_vehicle_csv, save_dispatchers, save_vehicle_rows)
+from app.services.master_rows import Change, Refused
 
 router = APIRouter(prefix="/api/eee-taxi/vehicles", tags=["eee-taxi"])
 _eee_user = require_permission("eee_taxi")
@@ -34,6 +36,14 @@ PRIVATE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosn
 
 class VehicleUpdate(VehicleRows):
     edit_password: str = Field(default="", max_length=128)   # ignored since 18 Dec 2026
+
+
+class VehicleIn(BaseModel):
+    """One cab as Add or Edit on its row sends it. ``was`` is the plate it had on the page: Edit alone sends it, and it
+    differs from the row's when the plate itself was corrected."""
+    model_config = ConfigDict(extra="forbid")
+    row: VehicleRow
+    was: str = Field(default="", max_length=20)
 
 
 class DispatchersIn(BaseModel):
@@ -142,8 +152,42 @@ def preview(file: UploadFile = File(...), _: User = Depends(_eee_user)):
 
 @router.put("")
 def save(body: VehicleUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    """The whole list at once: an import, or a page left open since before Q-18. It needs Edit like any change, and
+    Delete when it leaves a cab out, Add when it brings a new one: until the cabs were rows the server could not tell,
+    and a list sent by hand got round the Delete tick."""
+    before = {row.vehicle_no for row in get_vehicle_rows(db)}
+    after = {row.vehicle_no for row in body.rows}
+    rights = eee_user_groups.rights_for(db, user)
+    for act, moved in ((DELETE, before - after), (ADD, after - before)):
+        if moved and not allowed(rights, VEHICLE_PAGES, act):
+            raise HTTPException(403, refusal(VEHICLE_PAGES, act))
     save_vehicle_rows(db, body.rows, user.email)
     return _response(db)
+
+
+def _change(db: Session, user: User, change: Change) -> dict:
+    """One cab added, changed or deleted, and nothing else of the master written."""
+    try:
+        change_vehicle_rows(db, [change], user.email)
+    except Refused as exc:
+        db.rollback()
+        raise HTTPException(409, str(exc)) from exc
+    return {"ok": True}
+
+
+@router.post("/rows")
+def add_row(body: VehicleIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    return _change(db, user, Change("", body.row))
+
+
+@router.put("/rows")
+def edit_row(body: VehicleIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    return _change(db, user, Change(body.was or body.row.vehicle_no, body.row))
+
+
+@router.delete("/rows/{plate}")
+def delete_row(plate: str, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    return _change(db, user, Change(plate, None))
 
 
 @router.put("/dispatchers")

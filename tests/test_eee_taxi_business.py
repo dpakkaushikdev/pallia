@@ -12,9 +12,10 @@ import pytest
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 
+from tests.conftest import clear_drivers, clear_vehicles, seed_drivers, seed_vehicles
 from app.database import SessionLocal
 from app.main import app
-from app.models import EeeTaxiDriverMaster, EeeTaxiMisTrip, EeeTaxiVehicleMaster, User
+from app.models import EeeTaxiMisTrip, User
 from app.services import eee_taxi_business as business
 from app.services import eee_rights
 from tests.conftest import make_user
@@ -55,15 +56,15 @@ def client(monkeypatch):
 
     def clear(db):
         db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.trip_date < date(2024, 1, 1), EeeTaxiMisTrip.trip_date >= date(2023, 1, 1)).delete()
-        db.query(EeeTaxiDriverMaster).delete()
-        db.query(EeeTaxiVehicleMaster).delete()
+        clear_drivers(db)
+        clear_vehicles(db)
 
     with TestClient(app) as c:
         with SessionLocal() as db:
             clear(db)
-            db.add(EeeTaxiDriverMaster(id=1, rows=DRIVERS))
-            db.add(EeeTaxiVehicleMaster(id=1, rows=[{"vehicle_no": "HR55ZZ9101", "make": "TIGOR-EV"}, {"vehicle_no": "HR55ZZ9102", "make": "CITREON -EC3"},
-                                                    {"vehicle_no": "HR55ZZ9103", "make": "TIGOR-EV"}]))
+            seed_drivers(db, DRIVERS)
+            seed_vehicles(db, [{"vehicle_no": "HR55ZZ9101", "make": "TIGOR-EV"}, {"vehicle_no": "HR55ZZ9102", "make": "CITREON -EC3"},
+                                                    {"vehicle_no": "HR55ZZ9103", "make": "TIGOR-EV"}])
             for row in ROWS:
                 db.add(EeeTaxiMisTrip(**row))
             db.commit()

@@ -5,6 +5,8 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.models import EeeTaxiDriver
+from tests.conftest import seed_drivers
 from app.database import SessionLocal
 from app.main import app
 from app.models import EeeTaxiDriverDoc, EeeTaxiDriverFile, EeeTaxiDriverMaster, User, UserRole
@@ -31,9 +33,9 @@ def _photo(tone="red") -> bytes:
 def client():
     with TestClient(app) as c:
         with SessionLocal() as db:
-            for model in (EeeTaxiDriverDoc, EeeTaxiDriverFile, EeeTaxiDriverMaster):
+            for model in (EeeTaxiDriverDoc, EeeTaxiDriverFile, EeeTaxiDriverMaster, EeeTaxiDriver):
                 db.query(model).delete()
-            db.add(EeeTaxiDriverMaster(id=1, rows=[driver.model_dump() for driver in DRIVERS]))
+            seed_drivers(db, [driver.model_dump() for driver in DRIVERS])
             db.commit()
         yield c
 

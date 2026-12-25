@@ -6,10 +6,11 @@ import pytest
 from fastapi.testclient import TestClient
 from pypdf import PdfReader
 
+from tests.conftest import clear_vehicles
 from app.database import SessionLocal
 from app.main import app
 from app.services.auth import get_password_hash
-from app.models import User, UserRole, EeeTaxiVehicleMaster, EeeTaxiRateCard
+from app.models import User, UserRole, EeeTaxiRateCard
 from app.services.eee_taxi_pipeline import build_invoice_pdf
 from app.services.eee_taxi_tally import voucher_for_row
 from app.services.eee_taxi_vehicles import parse_vehicle_csv, vehicle_make_map, vehicle_display_name
@@ -66,7 +67,7 @@ def test_master_make_is_used_in_pdf_and_tally_even_when_cost_centre_differs(tmp_
 def test_vehicle_master_requires_login_and_import_is_review_only():
     with TestClient(app) as client:
         with SessionLocal() as db:
-            db.query(EeeTaxiVehicleMaster).delete()
+            clear_vehicles(db)
             db.query(EeeTaxiRateCard).delete()
             db.commit()
         assert client.get('/api/eee-taxi/vehicles').status_code == 401
@@ -88,6 +89,6 @@ def test_vehicle_master_requires_login_and_import_is_review_only():
         assert saved.json()['rows'] == expected
         with SessionLocal() as db:
             assert vehicle_make_map(db) == {'HR55AX3523': 'TIGOR-EV'}
-            db.query(EeeTaxiVehicleMaster).delete()
+            clear_vehicles(db)
             db.query(EeeTaxiRateCard).delete()
             db.commit()

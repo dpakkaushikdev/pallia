@@ -1,8 +1,8 @@
 """Excel-like column filters and sort on the MIS list, and the driver's Department (the user, 10 Dec 2026)."""
 import json
 
+from tests.conftest import clear_drivers, seed_drivers
 from app.database import SessionLocal
-from app.models import EeeTaxiDriverMaster
 from tests.test_eee_taxi_mis import ENDPOINT, VEHICLE, _booked, client, headers  # noqa: F401  (fixtures)
 
 RENTAL = {"driver_id": "d2", "name": "RENT DRIVER", "truein_id": "EEED/VK/9002", "mobile": "9000000002",
@@ -12,8 +12,8 @@ ETS = {"driver_id": "d1", "name": "TEST DRIVER", "truein_id": "EEED/VK/9001", "m
 
 def _setup(client, headers):
     with SessionLocal() as db:
-        db.query(EeeTaxiDriverMaster).delete()
-        db.add(EeeTaxiDriverMaster(id=1, rows=[ETS, RENTAL]))
+        clear_drivers(db)
+        seed_drivers(db, [ETS, RENTAL])
         db.commit()
     trips = [
         _booked(company_name="B2C", trip_fare="500"),

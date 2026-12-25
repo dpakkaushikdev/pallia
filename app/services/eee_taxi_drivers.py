@@ -2,6 +2,9 @@
 
 Aadhaar, bank and document-image fields from the fleet export are deliberately
 not stored.
+
+A driver is a row of ``eee_taxi_drivers`` since Q-18 (25 Dec 2026): ``app.services.master_rows`` reads and writes it,
+and the functions here hand out and take the same ``DriverRow`` as when the master was one JSON list.
 """
 from __future__ import annotations
 
@@ -11,9 +14,8 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
-from app.models import EeeTaxiDriverMaster
-from app.services.masters_cache import parsed_once
-from app.utils.clock import utcnow
+from app.models import EeeTaxiDriver, EeeTaxiDriverMaster
+from app.services.master_rows import Change, Master
 
 # Inactive and Deactive mean the same, so only two statuses are kept.
 DRIVER_STATUSES = {"active": "Active", "deactive": "Deactive", "inactive": "Deactive"}
@@ -110,16 +112,25 @@ class DriverRows(BaseModel):
         return self
 
 
+DRIVERS = Master(EeeTaxiDriver, EeeTaxiDriverMaster, key="driver_id", row=DriverRow, name="driver master",
+                 label=lambda row: row.name)
+
+
 def get_driver_rows(db: Session) -> list[DriverRow]:
-    return parsed_once(db, EeeTaxiDriverMaster, lambda stored: DriverRows(rows=stored.rows).rows if stored.rows else []) or []
+    return DRIVERS.read(db)
 
 
 def save_driver_rows(db: Session, rows: list[DriverRow], editor: str) -> None:
-    stored = db.get(EeeTaxiDriverMaster, 1)
-    if stored is None:
-        stored = EeeTaxiDriverMaster(id=1)
-        db.add(stored)
-    stored.rows = [row.model_dump() for row in rows]
-    stored.updated_by = editor
-    stored.updated_at = utcnow()
+    """The master becomes this list: a loader, or a page left open since before Q-18. A driver the list does not name
+    is deleted; of one it does, only what differs from the table is written."""
+    DRIVERS.write(db, DRIVERS.read(db), DriverRows(rows=list(rows)).rows, editor)
+    db.commit()
+
+
+def change_driver_rows(db: Session, changes: list[Change], editor: str) -> None:
+    """Add, Edit and Delete on a row of the page: those drivers alone are written, so what somebody else or the copy
+    from Truein changed in another driver since this page was opened stays. ``Refused`` says why a change cannot be
+    taken."""
+    after = DriverRows(rows=DRIVERS.changed(DRIVERS.read(db), changes)).rows
+    DRIVERS.write(db, DRIVERS.read(db), after, editor)
     db.commit()

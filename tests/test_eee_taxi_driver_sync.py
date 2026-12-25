@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from tests.conftest import add_driver, clear_drivers, seed_drivers
 from app.config import settings
 from app.database import SessionLocal, init_db
 from app.models import EeeTaxiDriverMaster
@@ -54,12 +55,12 @@ def truein(monkeypatch):
     monkeypatch.setattr(sync, "fetch_staff", staff)
     monkeypatch.setattr(sync, "fetch_punches", punches)
     with SessionLocal() as db:
-        db.query(EeeTaxiDriverMaster).delete()
-        db.add(EeeTaxiDriverMaster(id=1, rows=[row.model_dump() for row in OLD]))
+        clear_drivers(db)
+        seed_drivers(db, [row.model_dump() for row in OLD])
         db.commit()
     yield calls
     with SessionLocal() as db:
-        db.query(EeeTaxiDriverMaster).delete()
+        clear_drivers(db)
         db.commit()
 
 
@@ -140,8 +141,8 @@ def test_driver_api_shows_truein_state_and_the_sync_button_reports_what_changed(
     today = (datetime.utcnow() + sync.IST_OFFSET).strftime("%Y-%m-%d")
     truein["punch_reply"] = [{"empid": "EEED/VK/9001", "inTime": f"{today} 09:12:00", "outTime": "-"}]
     with SessionLocal() as db:       # the client fixture reset the masters; start from the old list again
-        db.query(EeeTaxiDriverMaster).delete()
-        db.add(EeeTaxiDriverMaster(id=1, rows=[row.model_dump() for row in OLD]))
+        clear_drivers(db)
+        seed_drivers(db, [row.model_dump() for row in OLD])
         db.commit()
     # Since 24 Dec 2026 no page syncs Truein inside the request: the cron does, and the Sync button does by hand.
     assert client.get("/api/eee-taxi/drivers", headers=headers).json()["synced_at"] is None
@@ -167,8 +168,7 @@ def test_a_driver_who_has_left_is_flagged_only_on_a_trip_still_to_run(client, he
     assert index.issues(trip()) == ["Driver is Deactive in the master"]
     assert index.issues(trip(drop_time="10:00", total_kms="12", trip_fare="500")) == []
     with SessionLocal() as db:
-        stored = db.get(EeeTaxiDriverMaster, 1)
-        stored.rows = [*stored.rows, left]
+        add_driver(db, left)
         db.commit()
     crew = {"driver_id": "EEED/TP/9002", "cab_no": "HR55ZZ0001"}
     _book(client, headers, "2026-11-10", guest_name="Ran Before Leaving", drop_time="10:00", total_kms="12", trip_fare="500", **crew)

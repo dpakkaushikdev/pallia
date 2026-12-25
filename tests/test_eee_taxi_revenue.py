@@ -6,9 +6,10 @@ import pytest
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 
+from tests.conftest import add_driver, clear_drivers, clear_vehicles, seed_drivers, seed_vehicles
 from app.database import SessionLocal
 from app.main import app
-from app.models import EeeTaxiDriverMaster, EeeTaxiMisTrip, EeeTaxiPlatformEarning, EeeTaxiVehicleMaster, User, UserRole
+from app.models import EeeTaxiMisTrip, EeeTaxiPlatformEarning, User, UserRole
 from app.services.auth import get_password_hash
 from app.services.eee_taxi_challans import Masters
 from app.services.eee_taxi_contracts import CONTRACTS, contract_totals, months_counted
@@ -125,8 +126,8 @@ def _clear(db):
     db.query(EeeTaxiPlatformEarning).delete()
     db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.id.like("revenue-test-%")).delete(synchronize_session=False)
     db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.company_name.in_(("Uber", "Rapido"))).delete(synchronize_session=False)
-    db.query(EeeTaxiDriverMaster).delete()
-    db.query(EeeTaxiVehicleMaster).delete()
+    clear_drivers(db)
+    clear_vehicles(db)
 
 
 @pytest.fixture()
@@ -134,7 +135,7 @@ def client():
     with TestClient(app) as c:
         with SessionLocal() as db:
             _clear(db)
-            db.add(EeeTaxiDriverMaster(id=1, rows=[driver.model_dump() for driver in DRIVERS]))
+            seed_drivers(db, [driver.model_dump() for driver in DRIVERS])
             db.commit()
         yield c
         with SessionLocal() as db:
@@ -207,8 +208,7 @@ def test_a_driver_saved_before_the_master_had_him_is_one_row_once_the_master_doe
     headers = _headers(client)
     _upload(client, headers)   # SOMEONE (9111111111) is not in the master: kept by phone
     with SessionLocal() as db:
-        master = db.get(EeeTaxiDriverMaster, 1)
-        master.rows = [*master.rows, DriverRow(name="SOME ONE", truein_id="EEED/VK/9005", mobile="9111111111", status="Active").model_dump()]
+        add_driver(db, DriverRow(name="SOME ONE", truein_id="EEED/VK/9005", mobile="9111111111", status="Active"))
         db.commit()
 
     again = _upload(client, headers).json()
@@ -572,8 +572,8 @@ def _corp(number, driver_id, fare, company, day="2026-11-02", **more):
 
 
 def _fleet(db, cabs):
-    db.query(EeeTaxiVehicleMaster).delete()
-    db.add(EeeTaxiVehicleMaster(id=1, rows=[{"vehicle_no": plate, "make": make} for plate, make in cabs]))
+    clear_vehicles(db)
+    seed_vehicles(db, [{"vehicle_no": plate, "make": make} for plate, make in cabs])
 
 
 def _picked(client, headers, **more):
@@ -666,11 +666,11 @@ def test_a_cab_model_is_the_makes_of_the_vehicle_master(client):
 def test_a_team_is_the_drivers_department_in_truein(client):
     headers = _headers(client)
     with SessionLocal() as db:
-        db.query(EeeTaxiDriverMaster).delete()
-        db.add(EeeTaxiDriverMaster(id=1, rows=[
+        clear_drivers(db)
+        seed_drivers(db, [
             {**DRIVERS[0].model_dump(), "department": "ETS"},
             {**DRIVERS[1].model_dump(), "department": "ADHOC"},
-        ]))
+        ])
         db.commit()
     _ready(client, headers)
 

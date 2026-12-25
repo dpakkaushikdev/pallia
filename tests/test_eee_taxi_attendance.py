@@ -4,9 +4,10 @@ from datetime import date, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import clear_drivers, seed_drivers
 from app.database import SessionLocal
 from app.main import app
-from app.models import EeeTaxiDriverMaster, User, UserRole
+from app.models import User, UserRole
 from app.services import truein
 from app.services.auth import get_password_hash
 from app.services.eee_taxi_attendance import attendance_register
@@ -236,12 +237,12 @@ def client(monkeypatch):
     monkeypatch.setattr(truein, "fetch_punch_log", lambda start, end: [])
     with TestClient(app) as c:
         with SessionLocal() as db:
-            db.query(EeeTaxiDriverMaster).delete()
-            db.add(EeeTaxiDriverMaster(id=1, rows=[_driver().model_dump()]))
+            clear_drivers(db)
+            seed_drivers(db, [_driver().model_dump()])
             db.commit()
         yield c
         with SessionLocal() as db:
-            db.query(EeeTaxiDriverMaster).delete()
+            clear_drivers(db)
             db.query(User).filter(User.email.like("attendance-%@test.com")).delete(synchronize_session=False)
             db.commit()
 

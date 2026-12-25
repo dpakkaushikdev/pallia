@@ -471,7 +471,7 @@ function dmEditRow(index) {
   mstRowForm("Edit driver", DM_FIELDS, current, async values => {
     if (!values.name) throw new Error("Name is required.");
     const kept = { ...row, ...values, part_time_share: Number(values.part_time_share) || 35, room_charge: dmRoomCharge(values.room_charge) };
-    await dmSaveRows(_dm.rows.map((one, at) => (at === index ? kept : one)), `${kept.name} saved.`);
+    await dmSaveRow("PUT", { was: row.driver_id, row: kept }, `${kept.name} saved.`);
   }, DM_CHOICES, _dm.fromTruein ? DM_TRUEIN_SECTIONS : DM_SECTIONS, _dm.fromTruein ? DM_TRUEIN_FIELDS : []);
 }
 function dmAddRow() {
@@ -479,17 +479,20 @@ function dmAddRow() {
   mstRowForm("Add driver", DM_FIELDS, { part_time_share: "35" }, async values => {
     if (!values.name) throw new Error("Name is required.");
     const added = { driver_id: "", ...values, part_time_share: Number(values.part_time_share) || 35, room_charge: dmRoomCharge(values.room_charge) };
-    await dmSaveRows([added, ..._dm.rows], `${added.name} added.`);
+    await dmSaveRow("POST", { row: added }, `${added.name} added.`);
   }, DM_CHOICES, DM_SECTIONS);
 }
 function dmDeleteRow(index) {
   if (!dmCan("d")) return;
-  const gone = _dm.rows[index].name;
-  mstConfirmDelete(`Delete driver ${gone}?`, () => dmSaveRows(_dm.rows.filter((_, at) => at !== index), `${gone} deleted.`));
+  const gone = _dm.rows[index];
+  mstConfirmDelete(`Delete driver ${gone.name}?`, () => dmSaveRow("DELETE", gone.driver_id, `${gone.name} deleted.`));
 }
-// The master is one row of JSON, so a change to one driver saves the whole list, as the old Save did.
-async function dmSaveRows(rows, said) {
-  await api(DM_API, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rows }) });
+// A driver is a row of their own since Q-18 (25 Dec 2026), and Add, Edit and Delete send that driver alone (see
+// vmSaveRow). A room charge saved here no longer puts back what the copy from Truein, or somebody else, changed in
+// another driver since this page was opened.
+async function dmSaveRow(method, what, said) {
+  if (method === "DELETE") await api(`${DM_API}/rows/${encodeURIComponent(what)}`, { method });
+  else await api(`${DM_API}/rows`, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(what) });
   misLookupsDrop();   // the trip form offers these drivers: it reads them again at its next opening
   await dmLoad();
   dmMessage(said, true);

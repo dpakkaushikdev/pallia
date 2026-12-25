@@ -4,17 +4,19 @@ What matters here is not the arithmetic of any one figure — each is the same a
 but that **a module the user cannot see is absent from the reply**, that no figure can take the home screen
 down with it, and that the two master counts are counted in the database rather than by loading the row.
 """
+import inspect
 from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import clear_vehicles
 from app.database import SessionLocal
 from app.main import app
 from app.models import (EeeTaxiAssetDoc, EeeTaxiAssetItem, EeeTaxiAssetLine, EeeTaxiCashCollection,
                         EeeTaxiChallan, EeeTaxiDriverEntry, EeeTaxiDriverMaster, EeeTaxiGateEntry,
                         EeeTaxiMisTrip, EeeTaxiVehicleDay, EeeTaxiVehicleState,
-                        EeeTaxiKhataEntry, EeeTaxiSalaryMonth, EeeTaxiVehicleMaster, User, UserRole)
+                        EeeTaxiKhataEntry, EeeTaxiSalaryMonth, User, UserRole)
 from app.services import eee_taxi_home_summary as home
 from app.services.auth import get_password_hash
 from app.services.eee_rights import to_permissions
@@ -338,18 +340,22 @@ def test_a_block_that_cannot_be_read_costs_its_own_card_and_not_the_home(client,
         with pytest.raises(RuntimeError):
             home.summary(db, {"masters.vehicles": "s"})        # a whole block still raises: _safe is per figure
         monkeypatch.undo()
-        monkeypatch.setattr(home, "_count_json", lambda db, model: 1 / 0)
+        monkeypatch.setattr(home.VEHICLES, "count", lambda db: 1 / 0)
         body = home.summary(db, {key: "s" for key in ("masters.vehicles", "accounts.khata")})
     assert "masters" not in body                                # the figure is left out ...
     assert body["accounts"] == {"balance": 48000}               # ... and everything else is still there
 
 
 def test_the_master_counts_are_counted_in_the_database(client):
-    """`json_array_length`, never a read of the row: it holds every cab and driver, and the home wants a
-    number. A master with no row at all counts 0 rather than failing."""
+    """A count of the master's rows, never a read of them: the home wants a number. A master nobody has saved
+    counts 0 rather than failing."""
+    from app.services.eee_taxi_drivers import DRIVERS as DRIVER_MASTER
+    from app.services.eee_taxi_vehicles import VEHICLES
     with SessionLocal() as db:
-        assert home._count_json(db, EeeTaxiVehicleMaster) == len(CABS)
-        assert home._count_json(db, EeeTaxiDriverMaster) == len(DRIVERS)
-        db.query(EeeTaxiVehicleMaster).delete()
+        assert home._masters(db, {"masters.vehicles": "s", "masters.drivers": "s"}) == {"cabs": len(CABS), "drivers": len(DRIVERS)}
+        assert home._masters(db, {"masters.drivers": "s"}) == {"drivers": len(DRIVERS)}     # no right, no count
+        clear_vehicles(db)
         db.commit()
-        assert home._count_json(db, EeeTaxiVehicleMaster) == 0
+        assert VEHICLES.count(db) == 0 and DRIVER_MASTER.count(db) == len(DRIVERS)
+    code = inspect.getsource(home._masters)
+    assert "count(db)" in code and "get_vehicle_rows" not in code and "get_driver_rows" not in code

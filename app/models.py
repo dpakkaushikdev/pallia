@@ -345,11 +345,15 @@ class EeeTaxiCostCentre(Base):
 
 
 class EeeTaxiVehicleMaster(Base):
-    """Shared vehicle details imported from the fleet CSV."""
+    """The vehicle master's one record: who saved it last, and the dispatchers a cab can be assigned to.
+
+    The cabs themselves are rows of ``eee_taxi_vehicles`` since Q-18 (25 Dec 2026). ``rows`` is the list as it was kept
+    until then, one JSON value; it is still written beside the table so that the code of before can be put back with
+    nothing lost, and nothing reads it (deferred: a read of this record does not fetch it)."""
     __tablename__ = "eee_taxi_vehicle_master"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
-    rows: Mapped[list] = mapped_column(JSON)
+    rows: Mapped[list] = mapped_column(JSON, deferred=True)
     # The dispatchers a cab can be assigned to, offered on its form (the user, 18 Dec 2026).
     dispatchers: Mapped[list | None] = mapped_column(JSON, nullable=True)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -357,11 +361,14 @@ class EeeTaxiVehicleMaster(Base):
 
 
 class EeeTaxiDriverMaster(Base):
-    """EEE-Taxi drivers, edited one row at a time on the Masters page."""
+    """The driver master's one record: who saved it last, the state of the Truein copy and today's punches.
+
+    The drivers themselves are rows of ``eee_taxi_drivers`` since Q-18 (25 Dec 2026); ``rows`` is the old JSON list,
+    kept and deferred as on the vehicle master."""
     __tablename__ = "eee_taxi_driver_master"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
-    rows: Mapped[list] = mapped_column(JSON, default=list)
+    rows: Mapped[list] = mapped_column(JSON, default=list, deferred=True)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     # Copied from Truein (see app.services.eee_taxi_driver_sync): when it was last tried and what went wrong.
@@ -370,6 +377,77 @@ class EeeTaxiDriverMaster(Base):
     # Today's clock-ins from Truein, kept between page loads: {"day": "YYYY-MM-DD", "staff": {id: {"in", "out"}}}.
     attendance: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     attendance_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class EeeTaxiVehicle(Base):
+    """A cab of the vehicle master, a row of its own (Q-18, 25 Dec 2026).
+
+    The columns are the fields of ``VehicleRow`` (``app.services.eee_taxi_vehicles``), each as wide as the field
+    allows; ``position`` keeps the order of the list. Read and written through ``app.services.master_rows`` alone."""
+    __tablename__ = "eee_taxi_vehicles"
+
+    vehicle_no: Mapped[str] = mapped_column(String(20), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    make: Mapped[str] = mapped_column(String(100), default="")
+    availability: Mapped[str] = mapped_column(String(100), default="")
+    pollution_expiry: Mapped[str] = mapped_column(String(40), default="")
+    registration_date: Mapped[str] = mapped_column(String(40), default="")
+    chassis_no: Mapped[str] = mapped_column(String(100), default="")
+    engine_no: Mapped[str] = mapped_column(String(100), default="")
+    fitness_expiry: Mapped[str] = mapped_column(String(40), default="")
+    insurance_expiry: Mapped[str] = mapped_column(String(40), default="")
+    tax_expiry: Mapped[str] = mapped_column(String(40), default="")
+    dispatcher: Mapped[str] = mapped_column(String(40), default="")
+    customer: Mapped[str] = mapped_column(String(60), default="")
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class EeeTaxiDriver(Base):
+    """A driver of the driver master, a row of its own (Q-18, 25 Dec 2026).
+
+    The columns are the fields of ``DriverRow`` (``app.services.eee_taxi_drivers``). ``driver_id`` is the row's own id;
+    the Truein ID is what the rest of the app knows a driver by."""
+    __tablename__ = "eee_taxi_drivers"
+
+    driver_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    name: Mapped[str] = mapped_column(String(120), default="")
+    truein_id: Mapped[str] = mapped_column(String(40), default="")
+    mobile: Mapped[str] = mapped_column(String(20), default="")
+    alternate_mobile: Mapped[str] = mapped_column(String(20), default="")
+    father_name: Mapped[str] = mapped_column(String(120), default="")
+    email: Mapped[str] = mapped_column(String(254), default="")
+    status: Mapped[str] = mapped_column(String(40), default="")
+    availability: Mapped[str] = mapped_column(String(40), default="")
+    branch: Mapped[str] = mapped_column(String(80), default="")
+    department: Mapped[str] = mapped_column(String(80), default="")
+    date_of_joining: Mapped[str] = mapped_column(String(20), default="")
+    gender: Mapped[str] = mapped_column(String(10), default="")
+    shift: Mapped[str] = mapped_column(String(80), default="")
+    dl_number: Mapped[str] = mapped_column(String(40), default="")
+    dl_expiry: Mapped[str] = mapped_column(String(20), default="")
+    emergency_contact_name: Mapped[str] = mapped_column(String(120), default="")
+    emergency_contact_number: Mapped[str] = mapped_column(String(20), default="")
+    emergency_contact_relationship: Mapped[str] = mapped_column(String(40), default="")
+    designation: Mapped[str] = mapped_column(String(80), default="")
+    date_of_birth: Mapped[str] = mapped_column(String(20), default="")
+    blood_group: Mapped[str] = mapped_column(String(10), default="")
+    marital_status: Mapped[str] = mapped_column(String(20), default="")
+    qualification: Mapped[str] = mapped_column(String(80), default="")
+    category: Mapped[str] = mapped_column(String(80), default="")
+    staff_type: Mapped[str] = mapped_column(String(40), default="")
+    contractor: Mapped[str] = mapped_column(String(120), default="")
+    deactive_reason: Mapped[str] = mapped_column(String(120), default="")
+    last_working_day: Mapped[str] = mapped_column(String(20), default="")
+    id_type: Mapped[str] = mapped_column(String(40), default="")
+    id_number: Mapped[str] = mapped_column(String(40), default="")
+    truein_photo: Mapped[str] = mapped_column(String(300), default="")
+    part_time_share: Mapped[int] = mapped_column(Integer, default=35)
+    room_charge: Mapped[int] = mapped_column(Integer, default=0)
+    uber_name: Mapped[str] = mapped_column(String(120), default="")
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiDeletedRow(Base):

@@ -612,11 +612,12 @@ function vmButtons() {
 }
 function vmEditRow(index) {
   if (!vmCan("e")) return;
-  mstRowForm("Edit vehicle", VM_FIELDS, _vm.rows[index], async values => {
+  const row = _vm.rows[index];
+  mstRowForm("Edit vehicle", VM_FIELDS, row, async values => {
     if (!values.vehicle_no || !values.make) throw new Error("Vehicle registration and make are required.");
-    const rows = _vm.rows.map((row, at) => (at === index ? { ...row, ...values } : row));
-    await vmSaveRows(rows, `${values.vehicle_no} saved.`);
-  }, vmChoices(_vm.rows[index]), VM_SECTIONS);
+    // "was" is the plate the cab had on this page: it is how the server finds it when the plate itself was corrected.
+    await vmSaveRow("PUT", { was: row.vehicle_no, row: { ...row, ...values } }, `${values.vehicle_no} saved.`);
+  }, vmChoices(row), VM_SECTIONS);
 }
 function vmAddRow() {
   if (!vmCan("a")) return;
@@ -625,18 +626,29 @@ function vmAddRow() {
     if (_vm.rows.some(row => (row.vehicle_no || "").toUpperCase() === values.vehicle_no.toUpperCase())) {
       throw new Error(`${values.vehicle_no} is already in the vehicle master.`);
     }
-    await vmSaveRows([values, ..._vm.rows], `${values.vehicle_no} added.`);
+    await vmSaveRow("POST", { row: values }, `${values.vehicle_no} added.`);
   }, vmChoices(null), VM_SECTIONS);
 }
 function vmDeleteRow(index) {
   if (!vmCan("d")) return;
   const gone = _vm.rows[index].vehicle_no;
-  mstConfirmDelete(`Delete vehicle ${gone}?`, () => vmSaveRows(_vm.rows.filter((_, at) => at !== index), `${gone} deleted.`));
+  mstConfirmDelete(`Delete vehicle ${gone}?`, () => vmSaveRow("DELETE", gone, `${gone} deleted.`));
 }
-// The master is one row of JSON, so a change to one cab saves the whole list, as the old Save did. The form
-// stays open and shows the reason if the server refuses, because mstRowForm waits for this to settle.
-async function vmSaveRows(rows, said) {
+// A cab is a row of its own since Q-18 (25 Dec 2026), and Add, Edit and Delete send that cab alone: POST adds, PUT
+// changes, DELETE deletes, each by its own right. Until then every change sent the whole list as this page had it,
+// which put back whatever somebody else, the gate or an import had changed since the page was opened. The form stays
+// open and shows the reason if the server refuses, because mstRowForm waits for this to settle.
+async function vmSaveRow(method, what, said) {
+  if (method === "DELETE") await api(`${VM_API}/rows/${encodeURIComponent(what)}`, { method });
+  else await api(`${VM_API}/rows`, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(what) });
+  await vmSaved(said);
+}
+// An import replaces every cab, so it alone still sends the whole list.
+async function vmSaveAll(rows, said) {
   await api(VM_API, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rows }) });
+  await vmSaved(said);
+}
+async function vmSaved(said) {
   misLookupsDrop();   // the trip form offers these cabs: it reads them again at its next opening
   await vmLoad();
   vmMessage(said, true);
@@ -666,8 +678,8 @@ async function vmImport() {
     body.append("file", file);
     const data = await api(`${VM_API}/import-csv`, { method: "POST", body });
     // The file replaces every cab, so this one asks first: it is the only change here that is not one row.
-    mstConfirmDelete(`Replace all ${_vm.rows.length} vehicles with the ${data.rows.length} in this file?`,
-      () => vmSaveRows(data.rows, `${data.rows.length} vehicles imported.`).catch(error => vmMessage(error.message)));
+    rcModal({ title: `Replace all ${_vm.rows.length} vehicles with the ${data.rows.length} in this file?`, okText: "Replace",
+      danger: true, onOk: () => vmSaveAll(data.rows, `${data.rows.length} vehicles imported.`) });
   } catch (error) { vmMessage(error.message); }
   finally { $("#vmCsv").value = ""; }
 }

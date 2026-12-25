@@ -6,6 +6,8 @@ import pytest
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 
+from app.models import EeeTaxiDriver, EeeTaxiVehicle
+from tests.conftest import seed_drivers, seed_vehicles
 from app.database import SessionLocal
 from app.main import app
 from app.models import EeeTaxiDriverMaster, EeeTaxiMisTrip, EeeTaxiVehicleMaster, User, UserRole
@@ -46,16 +48,16 @@ def client(monkeypatch):
     monkeypatch.setattr(truein, "fetch_timesheet_summary", lambda start, end: list(PUNCHES))
     with TestClient(app) as c:
         with SessionLocal() as db:
-            for model in (EeeTaxiMisTrip, EeeTaxiDriverMaster, EeeTaxiVehicleMaster):
+            for model in (EeeTaxiMisTrip, EeeTaxiDriverMaster, EeeTaxiDriver, EeeTaxiVehicleMaster, EeeTaxiVehicle):
                 db.query(model).delete()
-            db.add(EeeTaxiDriverMaster(id=1, rows=DRIVERS))
-            db.add(EeeTaxiVehicleMaster(id=1, rows=[{"vehicle_no": "HR55ZZ0001", "make": "TIGOR-EV"}]))
+            seed_drivers(db, DRIVERS)
+            seed_vehicles(db, [{"vehicle_no": "HR55ZZ0001", "make": "TIGOR-EV"}])
             if db.query(User).filter(User.email == "day@test.com").first() is None:
                 db.add(User(email="day@test.com", hashed_password=get_password_hash("Password123"), role=UserRole.ADMIN, is_active=True))
             db.commit()
         yield c
         with SessionLocal() as db:
-            for model in (EeeTaxiMisTrip, EeeTaxiDriverMaster, EeeTaxiVehicleMaster):
+            for model in (EeeTaxiMisTrip, EeeTaxiDriverMaster, EeeTaxiDriver, EeeTaxiVehicleMaster, EeeTaxiVehicle):
                 db.query(model).delete()
             db.commit()
 

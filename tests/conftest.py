@@ -50,3 +50,46 @@ def clear_edit_password() -> None:
     with SessionLocal() as db:
         db.query(EeeTaxiRateCard).update({"edit_password_hash": None})
         db.commit()
+
+
+# ---- the vehicle and the driver masters (rows of their own tables since Q-18, 25 Dec 2026) ----
+# A test says which cabs or drivers the master holds through these, as it used to add the master's one JSON record.
+# Like ``db.add`` they leave the commit to the test.
+
+def clear_drivers(db) -> None:
+    """The driver master as on a database nobody has saved one on: no driver, and no record of its own."""
+    from app.models import EeeTaxiDriver, EeeTaxiDriverMaster
+    db.query(EeeTaxiDriver).delete()
+    db.query(EeeTaxiDriverMaster).delete()
+
+
+def clear_vehicles(db) -> None:
+    """The vehicle master as on a database nobody has saved one on, which reads as the fleet's own list."""
+    from app.models import EeeTaxiVehicle, EeeTaxiVehicleMaster
+    db.query(EeeTaxiVehicle).delete()
+    db.query(EeeTaxiVehicleMaster).delete()
+
+
+def seed_drivers(db, rows, **record) -> None:
+    """The driver master holds these drivers and no others. ``rows`` are dicts or ``DriverRow``s; ``record`` sets
+    fields of the master's own record (``attendance``, ``attendance_at``, ``synced_at``)."""
+    from app.models import EeeTaxiDriverMaster
+    from app.services.eee_taxi_drivers import DRIVERS, DriverRow, DriverRows
+    checked = DriverRows(rows=[row if isinstance(row, DriverRow) else DriverRow(**row) for row in rows]).rows
+    DRIVERS.write(db, DRIVERS.read(db), checked, "test")
+    stored = db.get(EeeTaxiDriverMaster, 1)
+    for name, value in record.items():
+        setattr(stored, name, value)
+
+
+def add_driver(db, row) -> None:
+    """One more driver, after the ones the master holds."""
+    from app.services.eee_taxi_drivers import DRIVERS
+    seed_drivers(db, [*DRIVERS.read(db), row])
+
+
+def seed_vehicles(db, rows) -> None:
+    """The vehicle master holds these cabs and no others (dicts or ``VehicleRow``s)."""
+    from app.services.eee_taxi_vehicles import VEHICLES, VehicleRow, VehicleRows
+    checked = VehicleRows(rows=[row if isinstance(row, VehicleRow) else VehicleRow(**row) for row in rows]).rows
+    VEHICLES.write(db, VEHICLES.read(db), checked, "test")

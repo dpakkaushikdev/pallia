@@ -1,4 +1,4 @@
-"""Driver master: a copy of Truein's staff list, with password-protected edits of the web app's own details, and
+"""Driver master: a copy of Truein's staff list, a driver's own details changed by themselves (Q-18), and
 each Daily Rental driver's security deposit and cab (``app.services.eee_taxi_rental``)."""
 from urllib.parse import quote
 
@@ -13,10 +13,11 @@ from app.models import EeeTaxiDriverDoc, EeeTaxiDriverMaster, User
 from app.services import eee_taxi_driver_logins as logins
 from app.services import eee_taxi_driver_locations as locations
 from app.services import eee_taxi_rental as rental
-from app.services import file_store
+from app.services import eee_user_groups, file_store
 from app.services.auth import require_admin, require_permission
+from app.services.eee_rights import ADD, DELETE, allowed, refusal
 from app.services.eee_taxi_driver_sync import attendance_today, sync_drivers
-from app.services.eee_taxi_drivers import DriverRow, DriverRows, get_driver_rows, save_driver_rows
+from app.services.eee_taxi_drivers import DriverRow, DriverRows, change_driver_rows, get_driver_rows, save_driver_rows
 from app.services.eee_taxi_files import THUMB_TYPE, proof_bytes, proof_thumb
 from app.services.eee_taxi_hiring import photo_ids
 from app.services.eee_taxi_master_excel import DRIVER_COLUMNS, XLSX_MEDIA_TYPE, build_master_workbook, download_name
@@ -24,6 +25,7 @@ from app.services.eee_taxi_mis import id_key
 from app.services.truein import is_configured
 from app.services.eee_taxi_rates import get_edit_password_hash
 from app.services.file_store import FileStoreError
+from app.services.master_rows import Change, Refused
 from app.utils.clock import utcnow
 
 router = APIRouter(prefix="/api/eee-taxi/drivers", tags=["eee-taxi"])
@@ -32,8 +34,18 @@ _eee_user = require_permission("eee_taxi")
 PHOTO_HEADERS = {"Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"}
 
 
+DRIVER_PAGES = ("masters.drivers",)
+
+
 class DriverUpdate(DriverRows):
     edit_password: str = Field(default="", max_length=128)   # ignored since 18 Dec 2026
+
+
+class DriverIn(BaseModel):
+    """One driver as Add or Edit on their row sends them; ``was`` is the row's own id on the page (Edit alone)."""
+    model_config = ConfigDict(extra="forbid")
+    row: DriverRow
+    was: str = Field(default="", max_length=40)
 
 
 def _response(db):
@@ -111,8 +123,43 @@ def sync(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="func
 
 @router.put("")
 def save(body: DriverUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    """The whole list at once: a page left open since before Q-18. It needs Edit like any change, and Delete when it
+    leaves a driver out, Add when it brings a new one (see the vehicle master's)."""
+    before = {row.driver_id for row in get_driver_rows(db)}
+    after = {row.driver_id for row in body.rows}
+    rights = eee_user_groups.rights_for(db, user)
+    for act, moved in ((DELETE, before - after), (ADD, after - before)):
+        if moved and not allowed(rights, DRIVER_PAGES, act):
+            raise HTTPException(403, refusal(DRIVER_PAGES, act))
     save_driver_rows(db, body.rows, user.email)
     return _response(db)
+
+
+def _change(db: Session, user: User, change: Change) -> dict:
+    """One driver added, changed or deleted, and nothing else of the master written."""
+    try:
+        change_driver_rows(db, [change], user.email)
+    except Refused as exc:
+        db.rollback()
+        raise HTTPException(409, str(exc)) from exc
+    return {"ok": True}
+
+
+@router.post("/rows")
+def add_row(body: DriverIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    return _change(db, user, Change("", body.row.model_copy(update={"driver_id": ""})))
+
+
+@router.put("/rows")
+def edit_row(body: DriverIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    if not (body.was or body.row.driver_id):
+        raise HTTPException(422, "Say which driver this is.")
+    return _change(db, user, Change(body.was or body.row.driver_id, body.row))
+
+
+@router.delete("/rows/{driver_id}")
+def delete_row(driver_id: str, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    return _change(db, user, Change(driver_id, None))
 
 
 # ---- a Daily Rental driver's security deposit and cab ----

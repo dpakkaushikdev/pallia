@@ -7,9 +7,10 @@ import pytest
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 
+from tests.conftest import clear_drivers, seed_drivers
 from app.database import SessionLocal
 from app.main import app
-from app.models import EeeTaxiDriverMaster, User, UserRole
+from app.models import User, UserRole
 from app.services import truein
 from app.services.auth import get_password_hash
 from app.services.eee_taxi_drivers import DriverRow
@@ -414,12 +415,12 @@ def client(monkeypatch):
     monkeypatch.setattr(truein, "fetch_punch_log", lambda start, end: [])
     with TestClient(app) as c:
         with SessionLocal() as db:
-            db.query(EeeTaxiDriverMaster).delete()
-            db.add(EeeTaxiDriverMaster(id=1, rows=[_driver().model_dump()]))
+            clear_drivers(db)
+            seed_drivers(db, [_driver().model_dump()])
             db.commit()
         yield c
         with SessionLocal() as db:
-            db.query(EeeTaxiDriverMaster).delete()
+            clear_drivers(db)
             db.query(User).filter(User.email.like("salary-%@test.com")).delete(synchronize_session=False)
             db.commit()
 

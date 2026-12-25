@@ -136,27 +136,29 @@ def test_an_endpoint_that_takes_a_photo_never_runs_on_the_event_loop():
     assert app and not inspect.iscoroutinefunction(read_upload)
 
 
-def test_a_master_is_parsed_once_a_request_and_a_save_in_it_is_seen(monkeypatch):
-    from app.models import EeeTaxiDriverMaster
+def test_a_master_is_read_once_a_request_and_a_save_in_it_is_seen():
+    """The driver's home alone asks for the drivers three times: they are read from the table once a transaction, each
+    caller gets copies of its own, and what is saved in the same request is what the next read gives."""
+    from sqlalchemy import event
+    from app.database import engine
     from app.services import eee_taxi_drivers as drivers
+    from tests.conftest import seed_drivers
     init_db()
-    parsed = []
-    real = drivers.DriverRows
-    monkeypatch.setattr(drivers, "DriverRows", lambda **kw: parsed.append(1) or real(**kw))
+    reads = []
+    note = lambda conn, cursor, statement, *rest: reads.append(1) if statement.lstrip().upper().startswith("SELECT") and "FROM eee_taxi_drivers" in statement else None   # noqa: E731
     with SessionLocal() as db:
-        stored = db.get(EeeTaxiDriverMaster, 1)
-        before = None if stored is None else stored.rows
+        before = drivers.get_driver_rows(db)
         try:
-            drivers.save_driver_rows(db, [drivers.DriverRow(name="A", truein_id="EEED/VK/1", driver_id="d1")], "t")
+            seed_drivers(db, [drivers.DriverRow(name="A", truein_id="EEED/VK/1", driver_id="d1")])
+            db.commit()
+            event.listen(engine, "before_cursor_execute", note)
             first = drivers.get_driver_rows(db)
             first[0].name = "changed by a caller"
-            assert [row.name for row in drivers.get_driver_rows(db)] == ["A"] and len(parsed) == 1
+            assert [row.name for row in drivers.get_driver_rows(db)] == ["A"] and [row.name for row in drivers.get_driver_rows(db)] == ["A"]
+            assert len(reads) == 1
             drivers.save_driver_rows(db, [drivers.DriverRow(name="B", truein_id="EEED/VK/1", driver_id="d1")], "t")
-            assert [row.name for row in drivers.get_driver_rows(db)] == ["B"] and len(parsed) == 2
+            assert [row.name for row in drivers.get_driver_rows(db)] == ["B"]
         finally:
-            stored = db.get(EeeTaxiDriverMaster, 1)
-            if before is None:
-                db.delete(stored)
-            else:
-                stored.rows = before
+            event.remove(engine, "before_cursor_execute", note)
+            seed_drivers(db, before)
             db.commit()

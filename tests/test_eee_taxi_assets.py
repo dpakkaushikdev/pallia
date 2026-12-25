@@ -7,9 +7,10 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from tests.conftest import clear_drivers, seed_drivers
 from app.database import SessionLocal
 from app.main import app
-from app.models import EeeTaxiAssetDoc, EeeTaxiAssetItem, EeeTaxiAssetLine, EeeTaxiDriverMaster, User, UserRole
+from app.models import EeeTaxiAssetDoc, EeeTaxiAssetItem, EeeTaxiAssetLine, User, UserRole
 from app.services.auth import get_password_hash
 from app.services.eee_taxi_assets import import_history
 from app.services.eee_taxi_driver_entries import now_ist
@@ -35,8 +36,8 @@ def client():
             db.query(EeeTaxiAssetLine).delete()
             db.query(EeeTaxiAssetDoc).delete()
             db.query(EeeTaxiAssetItem).delete()
-            db.query(EeeTaxiDriverMaster).delete()
-            db.add(EeeTaxiDriverMaster(id=1, rows=[driver.model_dump() for driver in DRIVERS]))
+            clear_drivers(db)
+            seed_drivers(db, [driver.model_dump() for driver in DRIVERS])
             db.commit()
         yield c
 

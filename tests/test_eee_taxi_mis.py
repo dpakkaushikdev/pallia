@@ -7,6 +7,8 @@ import pytest
 from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
 
+from app.models import EeeTaxiDriver, EeeTaxiVehicle
+from tests.conftest import seed_drivers, seed_vehicles
 from app.database import SessionLocal
 from app.main import app
 from app.models import EeeTaxiDriverMaster, EeeTaxiMisTrip, EeeTaxiVehicleMaster, User, UserRole
@@ -60,10 +62,10 @@ def _booked(**values):
 
 def _clear():
     with SessionLocal() as db:
-        for model in (EeeTaxiMisTrip, EeeTaxiDriverMaster, EeeTaxiVehicleMaster):
+        for model in (EeeTaxiMisTrip, EeeTaxiDriverMaster, EeeTaxiDriver, EeeTaxiVehicleMaster, EeeTaxiVehicle):
             db.query(model).delete()
-        db.add(EeeTaxiDriverMaster(id=1, rows=[DRIVER]))
-        db.add(EeeTaxiVehicleMaster(id=1, rows=[VEHICLE]))
+        seed_drivers(db, [DRIVER])
+        seed_vehicles(db, [VEHICLE])
         db.commit()
 
 
@@ -73,7 +75,7 @@ def client():
         _clear()
         yield c
         with SessionLocal() as db:
-            for model in (EeeTaxiMisTrip, EeeTaxiDriverMaster, EeeTaxiVehicleMaster):
+            for model in (EeeTaxiMisTrip, EeeTaxiDriverMaster, EeeTaxiDriver, EeeTaxiVehicleMaster, EeeTaxiVehicle):
                 db.query(model).delete()
             db.commit()
 
@@ -512,8 +514,7 @@ def test_upload_check_lists_drivers_and_cabs_to_fix_and_adds_nothing(client, hea
 def test_a_trip_whose_driver_is_deactive_in_the_master_is_marked_open_or_closed(client, headers):
     """The user, 17 Dec 2026: mark a Deactive driver on the MIS; the status is Truein's and is not changed here."""
     with SessionLocal() as db:
-        master = db.get(EeeTaxiDriverMaster, 1)
-        master.rows = [dict(DRIVER, status="Deactive")]
+        seed_drivers(db, [dict(DRIVER, status="Deactive")])
         db.commit()
     closed = client.post(ENDPOINT, json=_booked(drop_time="10:00", total_kms="20", trip_fare="500", trip_end_date="2026-11-02",
                                                 driver_hours="2"), headers=headers)
@@ -530,10 +531,9 @@ def test_a_trip_whose_driver_is_deactive_in_the_master_is_marked_open_or_closed(
 def test_fare_breakup_names_daily_rental_and_part_time_drivers(client, headers):
     """The user, 17 Dec 2026: the Fare and Revenue cards show apart what Daily Rental and Part Time drivers drove."""
     with SessionLocal() as db:
-        master = db.get(EeeTaxiDriverMaster, 1)
-        master.rows = [dict(DRIVER, department="ETS"),
-                       {"driver_id": "d2", "name": "RENTAL DRIVER", "truein_id": "EEED/VK/9002", "mobile": "9000000002", "department": "Daily Rental"},
-                       {"driver_id": "d3", "name": "PART TIMER", "truein_id": "EEED/VK/9003", "mobile": "9000000003", "department": "Part Time"}]
+        seed_drivers(db, [dict(DRIVER, department="ETS"),
+                          {"driver_id": "d2", "name": "RENTAL DRIVER", "truein_id": "EEED/VK/9002", "mobile": "9000000002", "department": "Daily Rental"},
+                          {"driver_id": "d3", "name": "PART TIMER", "truein_id": "EEED/VK/9003", "mobile": "9000000003", "department": "Part Time"}])
         db.commit()
     closing = dict(drop_time="10:00", total_kms="20", trip_end_date="2026-11-02", driver_hours="2")
     for driver_id, name, phone, fare, toll in (("EEED/VK/9001", "TEST DRIVER", "9000000001", "1000", "50"),

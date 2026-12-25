@@ -5,6 +5,8 @@ from datetime import date, datetime
 import pytest
 from fastapi.testclient import TestClient
 
+from app.models import EeeTaxiDriver
+from tests.conftest import seed_drivers
 from app.database import SessionLocal
 from app.main import app
 from app.models import (EeeTaxiCashCollection, EeeTaxiDebitCreditType, EeeTaxiDriverEntry, EeeTaxiDriverMaster,
@@ -34,9 +36,9 @@ def _paid(day: str, driver: str, client: str = "", **money) -> EeeTaxiCashCollec
 def db():
     with TestClient(app):
         with SessionLocal() as session:
-            for model in (EeeTaxiDriverEntry, EeeTaxiDebitCreditType, EeeTaxiMisTrip, EeeTaxiCashCollection, EeeTaxiDriverMaster):
+            for model in (EeeTaxiDriverEntry, EeeTaxiDebitCreditType, EeeTaxiMisTrip, EeeTaxiCashCollection, EeeTaxiDriverMaster, EeeTaxiDriver):
                 session.query(model).delete()
-            session.add(EeeTaxiDriverMaster(id=1, rows=[driver.model_dump() for driver in DRIVERS]))
+            seed_drivers(session, [driver.model_dump() for driver in DRIVERS])
             session.commit()
             all_types(session)   # seeds the master lines, the three cash pending lines among them
             session.commit()
@@ -189,8 +191,7 @@ def test_a_daily_rental_driver_has_no_cash_pending_and_is_not_in_the_cash_report
 
     renter = "EEED/TP/9004"
     drivers = DRIVERS + [DriverRow(driver_id="d4", name="DRIVER RENT", truein_id=renter, status="Active", department="Daily Rental")]
-    master = db.get(EeeTaxiDriverMaster, 1)
-    master.rows = [driver.model_dump() for driver in drivers]
+    seed_drivers(db, drivers)
     db.add_all([_trip("2026-12-08", "Uber", renter, "900"), _trip("2026-12-08", "Uber", ONE, "400"),
                 _paid("2026-12-08", renter, "Uber", uber_cash=300), _paid("2026-12-08", renter, "Daily Rental", rental_cash=1500),
                 _paid("2026-12-08", ONE, "Uber", uber_cash=100)])
@@ -211,9 +212,7 @@ def test_an_entry_worked_out_before_for_a_rental_driver_goes_on_the_next_sync(db
     sync(db, MONTH)   # he is not in the master yet: an entry is made
     assert db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.source == "mis").count() == 1
 
-    master = db.get(EeeTaxiDriverMaster, 1)
-    master.rows = [driver.model_dump() for driver in DRIVERS] + [
-        DriverRow(driver_id="d4", name="DRIVER RENT", truein_id=renter, status="Active", department="Daily Rental").model_dump()]
+    seed_drivers(db, DRIVERS + [DriverRow(driver_id="d4", name="DRIVER RENT", truein_id=renter, status="Active", department="Daily Rental")])
     db.commit()
     assert sync(db, MONTH)["removed"] == 1
     assert db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.source == "mis").count() == 0

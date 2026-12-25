@@ -30,18 +30,18 @@ from sqlalchemy.orm import Session
 from app.models import EeeTaxiBranchExpense as Expense
 from app.models import EeeTaxiChallan as Challan
 from app.models import EeeTaxiDriverEntry as Entry
-from app.models import (EeeTaxiAssetDoc, EeeTaxiAssetItem, EeeTaxiAssetLine, EeeTaxiCashCollection, EeeTaxiDriverMaster,
+from app.models import (EeeTaxiAssetDoc, EeeTaxiAssetItem, EeeTaxiAssetLine, EeeTaxiCashCollection,
                         EeeTaxiGateEntry, EeeTaxiInvoice, EeeTaxiJobCard, EeeTaxiMaintRequest, EeeTaxiVehicleDay,
-                        EeeTaxiVehicleState, EeeTaxiVehicleMaster)
+                        EeeTaxiVehicleState)
 from app.models import EeeTaxiKhataEntry as Khata
 from app.models import EeeTaxiMisTrip as Trip
 from app.models import EeeTaxiDriverDoc as DriverDoc
 from app.models import EeeTaxiSalaryMonth as SalaryMonth
 from app.services.eee_taxi_driver_sync import attendance_today
-from app.services.eee_taxi_drivers import get_driver_rows
+from app.services.eee_taxi_drivers import DRIVERS, get_driver_rows
 from app.services.eee_taxi_hiring import REQUIRED
 from app.services.eee_taxi_mis import id_key
-from app.services.eee_taxi_vehicles import date_of, get_vehicle_rows
+from app.services.eee_taxi_vehicles import VEHICLES, date_of, get_vehicle_rows
 from app.services.eee_taxi_driver_entries import CASH, DEBIT
 from app.services.eee_taxi_khata import IN as KHATA_IN
 from app.services.eee_taxi_mis_query import (_amount, _closed, _closed_count, _is_platform, _trip_count,
@@ -477,18 +477,13 @@ def _people(db: Session, rights: dict[str, str]) -> dict:
     return out
 
 
-def _count_json(db: Session, model) -> int:
-    """How long the list in a master's one JSON row is, counted in the database. Reading the row to call
-    ``len`` on it would fetch every cab or driver just to learn how many there are."""
-    return db.query(func.coalesce(func.json_array_length(model.rows), 0)).filter(model.id == 1).scalar() or 0
-
-
 def _masters(db: Session, rights: dict[str, str]) -> dict:
+    """How many cabs and drivers the masters hold: a count of their rows, never a read of them."""
     out: dict = {}
     if _sees(rights, "masters.vehicles"):
-        out["cabs"] = _safe("cabs", lambda: _count_json(db, EeeTaxiVehicleMaster))
+        out["cabs"] = _safe("cabs", lambda: VEHICLES.count(db))
     if _sees(rights, "masters.drivers"):
-        out["drivers"] = _safe("drivers", lambda: _count_json(db, EeeTaxiDriverMaster))
+        out["drivers"] = _safe("drivers", lambda: DRIVERS.count(db))
     return {key: value for key, value in out.items() if value is not None}
 
 

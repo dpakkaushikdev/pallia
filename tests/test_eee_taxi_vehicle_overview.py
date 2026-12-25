@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
+from app.models import EeeTaxiVehicle
 from app.database import SessionLocal, init_db
 from app.main import app
 from app.models import (EeeTaxiBranch, EeeTaxiBranchSpot, EeeTaxiChallan, EeeTaxiGateEntry, EeeTaxiJobCard, EeeTaxiMisTrip,
@@ -29,7 +30,7 @@ def seeded():
     today = ist_today()
     with SessionLocal() as db:
         for model in (EeeTaxiVehicleDay, EeeTaxiMisTrip, EeeTaxiChallan, EeeTaxiJobCard, EeeTaxiGateEntry,
-                      EeeTaxiBranchSpot, EeeTaxiBranch, EeeTaxiVehicleState, EeeTaxiVehicleMaster):
+                      EeeTaxiBranchSpot, EeeTaxiBranch, EeeTaxiVehicleState, EeeTaxiVehicleMaster, EeeTaxiVehicle):
             db.query(model).delete()
         save_vehicle_rows(db, [VehicleRow(vehicle_no=ONE, make="TIGOR-EV", registration_date="17/01/2023"),
                                VehicleRow(vehicle_no=TWO, make="CITREON -EC3"),
@@ -55,7 +56,7 @@ def seeded():
     yield
     with SessionLocal() as db:
         for model in (EeeTaxiVehicleDay, EeeTaxiMisTrip, EeeTaxiChallan, EeeTaxiJobCard, EeeTaxiGateEntry,
-                      EeeTaxiBranchSpot, EeeTaxiBranch, EeeTaxiVehicleState, EeeTaxiVehicleMaster):
+                      EeeTaxiBranchSpot, EeeTaxiBranch, EeeTaxiVehicleState, EeeTaxiVehicleMaster, EeeTaxiVehicle):
             db.query(model).delete()
         db.commit()
 

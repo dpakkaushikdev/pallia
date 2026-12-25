@@ -1,8 +1,7 @@
 """Keep the EEE-Taxi driver master a copy of Truein's staff list, and read today's attendance.
 
 Truein is where a driver is hired and where they are marked inactive, so the
-master is replaced by its list. The app runs on Vercel with no background jobs:
-the copy is refreshed when someone opens the Masters or MIS page and the last
+master follows its list. The Truein cron refreshes the copy when the last
 attempt is older than ``SYNC_EVERY``. Details Truein does not hold (licence
 expiry when Truein has no validity date, alternate mobile, availability, branch,
 emergency contact) are carried over from the row the driver had before. Since 15
@@ -21,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models import EeeTaxiDriverMaster
-from app.services.eee_taxi_drivers import DriverRow, DriverRows, get_driver_rows
+from app.services.eee_taxi_drivers import DRIVERS, DriverRow, DriverRows, get_driver_rows
 from app.services.eee_taxi_mis import id_key, name_key, normalize_phone
 from app.services.truein import TrueinError, fetch_punches, fetch_staff, is_configured
 from app.utils.clock import utcnow
@@ -119,12 +118,17 @@ def _stored(db: Session) -> EeeTaxiDriverMaster:
 
 
 def sync_drivers(db: Session) -> dict:
-    """Replace the master with Truein's list. A failed or empty reply leaves the master as it was."""
+    """Bring the master to Truein's list. A failed or empty reply leaves the master as it was.
+
+    Only what Truein changed is written (Q-18): a driver who joined or left, and of the others the columns that differ
+    from the list read before Truein was asked. A room charge or a part time share somebody saved while Truein was
+    answering is not put back to what it was, which the whole list written at once used to do."""
     stored = _stored(db)
     # The attempt is recorded first, so a second request arriving now does not also ask Truein.
     stored.synced_at = utcnow()
     db.commit()
     old = get_driver_rows(db)
+    db.commit()   # the read is over: no database session is held through the call to Truein
     try:
         new = DriverRows(rows=rows_from_truein(fetch_staff(), old)).rows
         if not new:
@@ -141,9 +145,7 @@ def sync_drivers(db: Session) -> dict:
     result = {"ok": True, "drivers": len(new), "added": len(new) - len(kept), "removed": len(old) - len(kept),
               "changed": sum(1 for row in kept if row != before[row.driver_id])}
     if result["added"] or result["removed"] or result["changed"]:
-        stored.rows = [row.model_dump() for row in new]
-        stored.updated_by = EDITOR
-        stored.updated_at = utcnow()
+        DRIVERS.write(db, old, new, EDITOR)
     stored.sync_error = None
     # A rental driver Truein has deactivated gives his cab back (app.services.eee_taxi_rental).
     from app.services.eee_taxi_rental import release_deactivated

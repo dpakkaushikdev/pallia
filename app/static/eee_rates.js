@@ -498,10 +498,14 @@ function mstRowForm(title, fields, row, onSave, choices = {}, sections = [["Deta
   document.body.appendChild(wrap);
   const close = () => wrap.remove();
   wrap.querySelector("[data-cancel]").onclick = close;
-  wrap.querySelector("form").addEventListener("submit", event => {
+  // The form waits for the save: it closes when the row is kept, and stays open with the reason when it is not.
+  // (Until Q-18 it closed at once, and a refusal came up as "Something went wrong" with what was typed gone.)
+  wrap.querySelector("form").addEventListener("submit", async event => {
     event.preventDefault();
     const values = Object.fromEntries([...wrap.querySelectorAll("[data-f]")].map(input => [input.dataset.f, input.value.trim()]));
-    try { onSave(values); close(); } catch (error) { wrap.querySelector("[data-err]").textContent = error.message; }
+    const done = wrap.querySelector("[type=submit]"), err = wrap.querySelector("[data-err]");
+    done.disabled = true; err.textContent = "";
+    try { await onSave(values); close(); } catch (error) { err.textContent = error.message; done.disabled = false; }
   });
   wrap.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
   (wrap.querySelector("[data-f]:not([readonly])") || wrap.querySelector("[data-cancel]")).focus();
@@ -526,7 +530,7 @@ async function mstDownload(master, button, message, only = "") {
   finally { button.disabled = false; }
 }
 function mstConfirmDelete(title, onDelete) {
-  rcModal({ title, sub: "The row is deleted when you save the master.", okText: "Delete", onOk: () => onDelete() });
+  rcModal({ title, okText: "Delete", danger: true, onOk: () => onDelete() });
 }
 
 // Buyer entity masters are separate for PWC and EY.

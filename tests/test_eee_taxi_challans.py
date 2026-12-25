@@ -8,9 +8,10 @@ from fastapi.testclient import TestClient
 from openpyxl import Workbook
 from pypdf import PdfWriter
 
+from tests.conftest import clear_drivers, clear_vehicles, seed_drivers, seed_vehicles
 from app.database import SessionLocal
 from app.main import app
-from app.models import EeeTaxiChallan, EeeTaxiDriverMaster, EeeTaxiVehicleMaster, User, UserRole
+from app.models import EeeTaxiChallan, User, UserRole
 from app.services.auth import get_password_hash
 from app.services.eee_taxi_challans import ChallanIn, Masters, challan_key, parse_when, read_workbook, sheet_when
 from app.services.eee_taxi_drivers import DriverRow
@@ -121,16 +122,16 @@ def client():
     with TestClient(app) as c:
         with SessionLocal() as db:
             db.query(EeeTaxiChallan).delete()
-            db.query(EeeTaxiDriverMaster).delete()
-            db.query(EeeTaxiVehicleMaster).delete()
-            db.add(EeeTaxiDriverMaster(id=1, rows=[driver.model_dump() for driver in DRIVERS]))
-            db.add(EeeTaxiVehicleMaster(id=1, rows=[vehicle.model_dump() for vehicle in VEHICLES]))
+            clear_drivers(db)
+            clear_vehicles(db)
+            seed_drivers(db, [driver.model_dump() for driver in DRIVERS])
+            seed_vehicles(db, [vehicle.model_dump() for vehicle in VEHICLES])
             db.commit()
         yield c
         with SessionLocal() as db:
             db.query(EeeTaxiChallan).delete()
-            db.query(EeeTaxiDriverMaster).delete()
-            db.query(EeeTaxiVehicleMaster).delete()
+            clear_drivers(db)
+            clear_vehicles(db)
             db.query(User).filter(User.email.like("challan-%@test.com")).delete(synchronize_session=False)
             db.commit()
 

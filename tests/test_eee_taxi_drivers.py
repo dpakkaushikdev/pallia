@@ -6,9 +6,10 @@ import pytest
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
 
+from tests.conftest import clear_drivers
 from app.database import SessionLocal
 from app.main import app
-from app.models import EeeTaxiDriverMaster, EeeTaxiRateCard, User, UserRole
+from app.models import EeeTaxiRateCard, User, UserRole
 from app.services.auth import get_password_hash
 from app.services.eee_taxi_drivers import DriverRows, get_driver_rows
 from scripts.import_eee_taxi_master import read_master_workbook
@@ -19,7 +20,7 @@ DRIVER = {"driver_id": "abc12345", "name": "TEST DRIVER", "truein_id": "EEED/VK/
 
 def _clear():
     with SessionLocal() as db:
-        db.query(EeeTaxiDriverMaster).delete()
+        clear_drivers(db)
         db.query(EeeTaxiRateCard).delete()
         db.commit()
 

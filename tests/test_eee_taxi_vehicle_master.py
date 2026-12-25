@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
 from PIL import Image
 
+from app.models import EeeTaxiVehicle
 from app.database import SessionLocal
 from app.main import app
 from app.models import EeeTaxiMisTrip, EeeTaxiVehicleDoc, EeeTaxiVehicleMaster, EeeTaxiVehicleState, User, UserRole
@@ -35,7 +36,7 @@ def _photo(tone="green") -> bytes:
 def client():
     with TestClient(app) as c:
         with SessionLocal() as db:
-            for model in (EeeTaxiVehicleDoc, EeeTaxiVehicleState, EeeTaxiMisTrip, EeeTaxiVehicleMaster):
+            for model in (EeeTaxiVehicleDoc, EeeTaxiVehicleState, EeeTaxiMisTrip, EeeTaxiVehicleMaster, EeeTaxiVehicle):
                 db.query(model).delete()
             db.query(User).filter(User.email.like("%@vm.test.com")).delete(synchronize_session=False)
             db.commit()

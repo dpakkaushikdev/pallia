@@ -1,4 +1,7 @@
-"""Fleet CSV master and vehicle labels shared by invoice PDFs and Tally XML."""
+"""The vehicle master, and vehicle labels shared by invoice PDFs and Tally XML.
+
+A cab is a row of ``eee_taxi_vehicles`` since Q-18 (25 Dec 2026): ``app.services.master_rows`` reads and writes it, and
+the functions here hand out and take the same ``VehicleRow`` as when the master was one JSON list."""
 from __future__ import annotations
 
 import csv
@@ -10,9 +13,9 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
-from app.models import EeeTaxiVehicleMaster
+from app.models import EeeTaxiVehicle, EeeTaxiVehicleMaster
 from app.services.eee_taxi_cost_centres import normalize_vehicle_no
-from app.services.masters_cache import parsed_once
+from app.services.master_rows import Change, Master, Refused
 from app.utils.clock import utcnow
 
 CSV_FIELDS = {
@@ -113,16 +116,19 @@ def parse_vehicle_csv(data: bytes) -> list[VehicleRow]:
         raise ValueError("Save the vehicle master as a UTF-8 CSV file.") from exc
 
 
+VEHICLES = Master(EeeTaxiVehicle, EeeTaxiVehicleMaster, key="vehicle_no", row=VehicleRow, name="vehicle master")
+
+
 def get_vehicle_rows(db: Session) -> list[VehicleRow]:
-    rows = parsed_once(db, EeeTaxiVehicleMaster, lambda stored: VehicleRows(rows=stored.rows).rows)
-    if rows is not None:
-        # Upgrade copies saved before the fleet make correction as well as
-        # the bundled CSV, without replacing any other vehicle details.
-        for row in rows:
-            if row.make == "TIGOR- XR":
-                row.make = "TIGOR-EV"
-        return rows
-    return parse_vehicle_csv(DEFAULT_CSV.read_bytes())
+    rows = VEHICLES.read(db)
+    if not rows:
+        return parse_vehicle_csv(DEFAULT_CSV.read_bytes())   # no master saved on this database yet: the fleet's own list
+    # Upgrade copies saved before the fleet make correction as well as
+    # the bundled CSV, without replacing any other vehicle details.
+    for row in rows:
+        if row.make == "TIGOR- XR":
+            row.make = "TIGOR-EV"
+    return rows
 
 
 def vehicle_make_map(db: Session | None = None) -> dict[str, str]:
@@ -138,13 +144,21 @@ def vehicle_display_name(vehicle_no: str, master: dict[str, str] | None = None) 
 
 
 def save_vehicle_rows(db: Session, rows: list[VehicleRow], editor: str, commit: bool = True) -> None:
-    stored = db.get(EeeTaxiVehicleMaster, 1)
-    if stored is None:
-        stored = EeeTaxiVehicleMaster(id=1)
-        db.add(stored)
-    stored.rows = [row.model_dump() for row in rows]
-    stored.updated_by = editor
-    stored.updated_at = utcnow()
+    """The master becomes this list: an import, a loader, or a page left open since before Q-18. A cab the list does
+    not name is deleted; of a cab it does, only what differs from the table is written."""
+    VEHICLES.write(db, VEHICLES.read(db), VehicleRows(rows=list(rows)).rows, editor)
+    if commit:
+        db.commit()
+
+
+def change_vehicle_rows(db: Session, changes: list[Change], editor: str, commit: bool = True) -> None:
+    """Add, Edit and Delete on a row of the page: those cabs alone are written, so what somebody else did to another
+    cab since this page was opened stays. ``Refused`` says why a change cannot be taken."""
+    changes = [Change(normalize_vehicle_no(change.was), change.row) for change in changes]
+    after = VEHICLES.changed(get_vehicle_rows(db), changes)
+    if not after:
+        raise Refused("The vehicle master cannot be left with no vehicle.")
+    VEHICLES.write(db, VEHICLES.read(db), VehicleRows(rows=after).rows, editor)
     if commit:
         db.commit()
 
@@ -163,7 +177,10 @@ def set_availability(db: Session, vehicle_no: str, available: bool, editor: str,
     if found is None or found.availability == want:
         return False
     found.availability = want
-    save_vehicle_rows(db, rows, editor, commit=commit)
+    # One column of one row: two guards sending two cabs out at the same moment no longer undo each other.
+    VEHICLES.write(db, VEHICLES.read(db), rows, editor)
+    if commit:
+        db.commit()
     return True
 
 
@@ -197,8 +214,9 @@ def save_dispatchers(db: Session, names: list[str], editor: str, commit: bool = 
     tidied = tidy_dispatchers(names)
     stored = db.get(EeeTaxiVehicleMaster, 1)
     if stored is None:
-        stored = EeeTaxiVehicleMaster(id=1, rows=[row.model_dump() for row in get_vehicle_rows(db)])
-        db.add(stored)
+        # No master saved on this database yet: the fleet's own list is written out, and its record made with it.
+        VEHICLES.write(db, VEHICLES.read(db), get_vehicle_rows(db), editor)
+        stored = db.get(EeeTaxiVehicleMaster, 1)
     stored.dispatchers = tidied
     stored.updated_by = editor
     stored.updated_at = utcnow()

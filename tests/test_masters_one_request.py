@@ -211,6 +211,6 @@ process.stdout.write(JSON.stringify([out, MIS_LOOKUPS_KEEP_MS]));
     saves = {"eee_rates.js": 2, "eee_mis.js": 1, "eee_capgemini.js": 1, "eee_dalmia.js": 1, "eee_decathlon.js": 1}
     for name, count in saves.items():
         assert _read(name).count("mstDashSaved(") == count, name
-    assert "misLookupsDrop();" in _function(_read("eee_vehicles.js"), "vmSaveRows")
+    assert "misLookupsDrop();" in _function(_read("eee_vehicles.js"), "vmSaved")
     drivers = _read("eee_driver_master.js")
-    assert "misLookupsDrop();" in _function(drivers, "dmSaveRows") and "misLookupsDrop();" in _function(drivers, "dmSync")
+    assert "misLookupsDrop();" in _function(drivers, "dmSaveRow") and "misLookupsDrop();" in _function(drivers, "dmSync")

@@ -7,9 +7,10 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from tests.conftest import clear_drivers, seed_drivers
 from app.database import SessionLocal
 from app.main import app
-from app.models import EeeTaxiDebitCreditType, EeeTaxiDriverEntry, EeeTaxiDriverMaster, User, UserRole
+from app.models import EeeTaxiDebitCreditType, EeeTaxiDriverEntry, User, UserRole
 from app.services.auth import get_password_hash
 from app.services.eee_taxi_driver_entries import DEFAULT_TYPES, TO_RECOVER, entries_by_driver, import_rows, now_ist
 from app.services.eee_taxi_drivers import DriverRow
@@ -45,8 +46,8 @@ def client():
         with SessionLocal() as db:
             db.query(EeeTaxiDriverEntry).delete()
             db.query(EeeTaxiDebitCreditType).delete()
-            db.query(EeeTaxiDriverMaster).delete()
-            db.add(EeeTaxiDriverMaster(id=1, rows=[driver.model_dump() for driver in DRIVERS]))
+            clear_drivers(db)
+            seed_drivers(db, [driver.model_dump() for driver in DRIVERS])
             db.commit()
         yield c
 
