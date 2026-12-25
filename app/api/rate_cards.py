@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import User
+from app.services import eee_taxi_masters_summary as masters
 from app.services.auth import require_permission
 from app.services.rate_cards import CardType, card_response, cards, history, save_card
 
@@ -34,8 +35,10 @@ def _card(key: str) -> CardType:
 
 
 @router.get("/rate-cards/{key}")
-def read_rates(key: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")) -> dict:
-    return card_response(db, _card(key))
+def read_rates(key: str, figures: bool = False, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")) -> dict:
+    """``figures``: the card's page asks for its strip in the same request (Q-15): the month's trips of its client."""
+    reply = card_response(db, _card(key))
+    return masters.beside(db, user, key, reply) if figures else reply
 
 
 @router.put("/rate-cards/{key}")
@@ -60,7 +63,7 @@ def read_history(key: str, _: User = Depends(_eee_user), db: Session = Depends(g
 def _add_former(path: str, key: str) -> None:
     @router.get(path, include_in_schema=False)
     def read_former(user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")) -> dict:
-        return read_rates(key, user, db)
+        return read_rates(key, False, user, db)
 
     @router.put(path, include_in_schema=False)
     def update_former(body: CardIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")) -> dict:

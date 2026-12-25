@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import User
+from app.services import eee_taxi_masters_summary as masters
 from app.services.auth import require_permission
 from app.services.eee_taxi_cost_centres import (
     CostCentre,
@@ -49,8 +50,10 @@ def _response(db: Session) -> dict:
 
 
 @router.get("")
-def read_cost_centres(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")) -> dict:
-    return _response(db)
+def read_cost_centres(figures: bool = False, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")) -> dict:
+    """``figures``: the page asks for its strip in the same request (Q-15): the cost centres against the cabs."""
+    reply = _response(db)
+    return masters.beside(db, user, masters.COST_CENTRES, reply) if figures else reply
 
 
 @router.post("/import-tally")

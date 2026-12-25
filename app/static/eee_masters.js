@@ -1,8 +1,8 @@
-// The dashboards of the Masters page (the user, 18 Dec 2026: "each master should have a dashboard"): one read of
-// GET /api/eee-taxi/masters/summary (app/services/eee_taxi_masters_summary.py) when the page opens, drawn as a row of
-// pg-stats above each master: the month's MIS trips priced by each rate card, the client entities of the profile on
-// show, the cost centres against the cabs. The vehicle and driver masters count their own rows. Prefix mstDash.
-const MST_DASH_API = "/api/eee-taxi/masters/summary";
+// The dashboards of the Masters page (the user, 18 Dec 2026: "each master should have a dashboard"): a row of pg-stats
+// above each master: the month's MIS trips priced by a rate card, the client entities of the profile on show, the cost
+// centres against the cabs. **A master's figures come with the master's own read** (?figures=1, mstRead; Q-15): until
+// 25 Dec 2026 they were a request of their own for every master at once (app/services/eee_taxi_masters_summary.py).
+// The vehicle and driver masters count their own rows. Prefix mstDash.
 const MST_DASH_CARDS = { rc: "pwc", ey: "ey", mg: "mongo", cg: "capgemini", dl: "dalmia", dt: "decathlon" };
 let _mstDash = { body: null, wired: false };
 
@@ -17,17 +17,23 @@ function mstDashWhen(card) {
 }
 function mstDashMonth(body) { return new Date(body.from + "T00:00:00").toLocaleString("en-IN", { month: "long", year: "numeric" }); }
 
-async function mstDashLoad() {
-  try { _mstDash.body = await api(MST_DASH_API); } catch (error) { return; }   // the masters work without their figures
+// The figures of the one master just read, laid over what is kept of the others: one part at a time, in the summary's
+// shape. None came (the reader sees no master's figures, or they could not be read): the master works without them.
+function mstDashTake(figures) {
+  if (!figures) return;
+  const was = _mstDash.body || { cards: {}, entities: {} };
+  _mstDash.body = { ...was, ...figures, cards: { ...was.cards, ...figures.cards }, entities: { ...was.entities, ...figures.entities } };
   if (!_mstDash.wired) {
     _mstDash.wired = true;
     const profile = $("#cmProfile");
-    if (profile) profile.addEventListener("change", mstDashRender);
+    if (profile) profile.addEventListener("change", mstDashRender);   // both clients' counts are here: the other shows at once
   }
   mstDashRender();
 }
 // A card just saved: its reply says who and when, so "Rates last changed" follows without asking for the figures again.
+// A master saved is also what lets the trip form's lists go (misLookupsDrop), so that a zone added is offered at once.
 function mstDashSaved(key, data) {
+  misLookupsDrop();
   const card = _mstDash.body && _mstDash.body.cards[key];
   if (!card) return;
   Object.assign(card, { updated_at: data.updated_at, updated_by: data.updated_by });
@@ -36,7 +42,7 @@ function mstDashSaved(key, data) {
 function mstDashRender() {
   const body = _mstDash.body;
   if (!body) return;
-  const month = mstDashMonth(body);
+  const month = body.from ? mstDashMonth(body) : "";
   Object.entries(MST_DASH_CARDS).forEach(([prefix, key]) => {
     const box = document.getElementById(`${prefix}Dash`), c = body.cards[key];
     if (!box || !c) return;
@@ -55,7 +61,7 @@ function mstDashRender() {
   });
   const entitiesBox = document.getElementById("cmDash"), profileBox = $("#cmProfile");
   if (entitiesBox && profileBox) {
-    const profile = profileBox.value, e = body.entities[profile], other = profile === "pwc" ? body.entities.ey : body.entities.pwc;
+    const profile = profileBox.value, e = body.entities[profile], other = body.entities[profile === "pwc" ? "ey" : "pwc"];
     if (e) pgCards("#cmDash", [
       { key: "entities", label: `${profile.toUpperCase()} entities`, value: e.entities, tone: "lead",
         note: other ? `${profile === "pwc" ? "EY" : "PWC"} has ${other.entities}` : "" },

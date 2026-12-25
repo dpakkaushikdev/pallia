@@ -149,6 +149,10 @@ def to_permissions(rights: dict[str, str], group_id: str | None = None,
 _ID = r"[^/]+"
 # The addresses the rate cards had before 24 Dec 2026, for a page still open (app/api/rate_cards.py, FORMER).
 _FORMER_RATES = r"rates|ey/rates|mis/(mongodb|capgemini|dalmia|decathlon)-rates"
+# Whoever sees one of these may read the figures of the masters: the month's trips and revenue of a rate card's client,
+# the count of entities and cost centres. The masters themselves are lists the forms need, and open to every account.
+MASTER_PAGES = ("masters.rates", "masters.clients", "masters.cost_centres", "masters.vehicles", "masters.drivers", "maint.master")
+VEHICLE_PAGES = ("masters.vehicles", "maint.master")   # the vehicle master is a page of Masters and of Maintenance
 _ACT = {"GET": SEE, "POST": ADD, "PUT": EDIT, "PATCH": EDIT, "DELETE": DELETE}
 
 # Whoever sees one of these sees a driver's photo (the forms and lists that show his face).
@@ -185,7 +189,7 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("*", r"/cost-centres(/import-tally)?", ("masters.cost_centres",), EDIT),
     ("*", r"/clients(/import)?", ("masters.clients",), EDIT),
     ("POST", r"/mis/clients", ("mis.trips", "masters.clients"), ADD),
-    ("GET", r"/vehicles/(export|overview)", ("masters.vehicles", "maint.master"), SEE),
+    ("GET", r"/vehicles/(export|overview)", VEHICLE_PAGES, SEE),
     ("*", r"/vehicles(/import-csv|/dispatchers)?", ("masters.vehicles", "maint.master"), EDIT),
     # The vehicle master's documents and a cab's place in words (18 Dec 2026): See reads, Add uploads, Edit replaces,
     # Delete removes. The summary of the Masters page (its dashboards) is for anyone who sees a master.
@@ -193,8 +197,7 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("POST", rf"/vehicles/{_ID}/docs", ("masters.vehicles", "maint.master"), ADD),
     ("PUT", rf"/vehicles/{_ID}/docs/{_ID}", ("masters.vehicles", "maint.master"), EDIT),
     ("DELETE", rf"/vehicles/{_ID}/docs/{_ID}", ("masters.vehicles", "maint.master"), DELETE),
-    ("GET", r"/masters/summary", ("masters.rates", "masters.clients", "masters.cost_centres", "masters.vehicles",
-                                  "masters.drivers", "maint.master"), SEE),
+    ("GET", r"/masters/summary", MASTER_PAGES, SEE),
     ("GET", r"/drivers/export", ("masters.drivers",), SEE),
     # A driver's photo (never another document of his file): beside his name in the trip form, the driver master,
     # the Driver Hiring list, and the driver list of every form that picks a driver (eee_driver_pick.js).

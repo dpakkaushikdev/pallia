@@ -148,7 +148,7 @@ async function misInit() {
   if (pgBandFor("#misAsk")) { misUseDates($("#misFrom").value, $("#misTo").value); misAsk(); }   // one driver's or one cab's trips, or everyone's again
   if (wanted) misWant(wanted);
   misLoad();
-  await misLoadLookups();
+  if (!misLookupsFresh()) await misLoadLookups();
 }
 function misNew() { misOpenForm(); }
 function misMenuPick(act) { pgMenu("misMenu"); act(); }
@@ -177,9 +177,17 @@ function misOptions(sel, values) {
 }
 // A page is 50 trips, so the suggestions in the form build up from every page viewed.
 function misRemember(sel, values) { misOptions(sel, [...values, ...[...$(sel).options].map(o => o.value)]); }
+// **The lists behind the trip form are read once and kept** (Q-15, 25 Dec 2026): the drivers, the cabs, the clients and
+// each rate card's zones. Until then every opening of the MIS read them again. They are let go after ten minutes, which is
+// how often today's punches are copied from Truein, and at once when a master is saved in this browser (misLookupsDrop:
+// the rate cards, the vehicle master, the driver master), so a zone, a cab or a driver added is offered at the next opening.
+const MIS_LOOKUPS_KEEP_MS = 10 * 60 * 1000;
+function misLookupsFresh() { return !!_mis.lookups && Date.now() - (_mis.lookupsAt || 0) < MIS_LOOKUPS_KEEP_MS; }
+function misLookupsDrop() { _mis.lookupsAt = 0; }
 async function misLoadLookups() {
   try {
     _mis.lookups = await api("/api/eee-taxi/mis/lookups");
+    _mis.lookupsAt = Date.now();
     const mine = ((document.querySelector('script[src*="eee_mis.js"]') || {}).src || "").match(/v=([\w-]+)/);
     $("#misStale").classList.toggle("hidden", !(mine && _mis.lookups.page_version && mine[1] !== _mis.lookups.page_version));
     $("#misDriverIds").innerHTML = _mis.lookups.drivers.filter(d => d.truein_id).map(d => `<option value="${rcEsc(d.truein_id)}">${rcEsc(d.name)}</option>`).join("");

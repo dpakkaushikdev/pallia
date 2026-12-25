@@ -669,11 +669,43 @@ home parses the driver master three times a request; 46 services with no test fi
     when it has every day of it, else the km typed in the trips; "Hours on trips" where the picture had Truein hours; a
     ranked cab and the name on Driver Hiring open the dashboard; a client card lists six.
 
+- [x] **Q-15 Masters** (25 Dec 2026) — **a master is read when it is shown, and that is one request.** Until then opening
+  the Masters page read all eleven masters and then their figures, thirteen requests, whichever one was wanted (`switchTab`
+  called every loader), and two of them were refused (403) to whoever saw one master alone.
+  - **`mstShow(which)` reads the master it shows** (`MST_LOADS` in `eee_rates.js`, one loader a `data-mst`), each time it is
+    shown; `switchTab("eee-rates")` only hides the buttons by right (`mstRights`). Whoever opens the pane names the master:
+    `shellMaster` for a master of its own, `mstShow("vehicles")` for Maintenance's. **A new master is a line in `MST_LOADS`**;
+    the test refuses a `data-mst` without one.
+  - **What was a second request rides on the first.** A rate card, Client entities and Cost centres are asked with
+    `?figures=1` and their strip of four figures comes in the reply (`beside` and `figures(db, part)` in
+    `eee_taxi_masters_summary.py`; `mstRead` hands it to `mstDashTake`, which lays one master's part over what is kept of
+    the others). The vehicle master is asked with `?full=1&overview=1` (`_overview_beside`). **The master is every
+    account's and its figures are not**: they are added only for whoever sees a master (`MASTER_PAGES`, `VEHICLE_PAGES` in
+    `eee_rights.py`, the rules of the two old addresses), and one that cannot be read is logged and left out, so a master
+    never waits on its figures. A rate card's figures are one query of that client's trips, where the summary read every
+    master to draw one strip.
+  - `GET /masters/summary` and `GET /vehicles/overview` still answer, for a page left open in someone's browser; no page
+    asks them.
+  - **The lists behind the trip form are kept ten minutes** (`misLookupsFresh`, `MIS_LOOKUPS_KEEP_MS`; until then every
+    opening of the MIS read `/mis/lookups`) and **let go when a master is saved in this browser** (`misLookupsDrop`: the six
+    rate cards through `mstDashSaved`, the vehicle master, the driver master and its Truein sync), so a zone, a cab or a
+    driver added is offered at the next opening. Ten minutes is how often today's punches are copied from Truein; what
+    another person changes reaches a dispatcher within that.
+  - **A read that worked clears nobody's message.** `vmLoad`, `dmLoad` and `amLoad` cleared every message on the page, so
+    one read wiped the word that another could not be read (a master and the dashboard beside it, since Q-14). Retry
+    takes its own message away, so nothing needs clearing.
+  - **A dashboard's tile to the other master is an ordinary page open** (`abGo`). It was opened in place because opening
+    the Masters page read everything; now it reads that master alone, and where a cab is comes afresh.
+  - Checked by pressing, at 1400px and 390px: each of the six pages and the five other rate cards made one request with
+    its strip drawn; Edit and Save on a card; the other client's entities; a cab picked; its tile to the driver master, and
+    Back; Maintenance, Master; the MIS read its lists once, not again a minute later, and again after a card was saved; an
+    account with the driver master alone made one request and was refused nothing.
+  - Tests: `tests/test_masters_one_request.py`. **My readings, not confirmed:** ten minutes; a master is read again every
+    time it is shown and never kept, so that what is on screen is what is saved; the vehicle master's two reads side by side
+    became one longer one. **Not measured on live.**
+
 **Left, in order**
 
-- [ ] **Q-15 Masters** — one request an open, not 13; the MIS lookups cached for the session, and let go when a master is
-  saved (its page says a zone added is offered at once). Seen on 25 Dec 2026: `vmLoad`,
-  `amLoad` and `dmLoad` begin by clearing every message, so one master's read wipes the word that another could not be read.
 - [ ] **Q-16 Phone cards** — Cash Pending, Challans, Day report, Driver Revenue, Attendance master.
 - [ ] **Q-17 Access and copy** — labels wired to inputs, a word beside every colour, focus rings back on the home,
   one Delete verb, Add challan out of the menu.
@@ -968,8 +1000,9 @@ The user (19 Dec 2026): "i need a complete UI upgradation ... make pages as same
   by cab number (hired plates left out), unpaid challans by cab, job cards not closed by cab, the cabs inside
   any active branch spot (haversine against the attendance master's points), and the gate's OUT list. **Rights-
   filtered page by page** as the home is: revenue needs See on MIS Trips, challans on Challan, job cards on Job
-  cards; a figure the user may not see is absent, not zero, and each is `_safe`. The page fetches it beside the
-  master's own read and draws without it if it fails.
+  cards; a figure the user may not see is absent, not zero, and each is `_safe`. The page fetched it beside the
+  master's own read until Q-15 (25 Dec 2026); it now comes in the master's own reply (`?overview=1`), and the page draws
+  without it when it is left out.
   **IN/OUT is the guard's gate alone.** The column is **IN/OUT**: IN unless the gate holds an open OUT entry for
   the plate (`out_now`), when it reads OUT with the driver and the hours. It is **never typed**: the form has no
   box for it, `vmChoices` offers nothing, and the stored `availability` field is not read for it anywhere on
@@ -1351,7 +1384,7 @@ The user, 18 Dec 2026: "check the vehicle master in appsheet excel and improve t
 - **The place of a position in words** (`fleet.place_of`, `GET /vehicles/{plate}/place`): reverse geocoded by **Nominatim (OpenStreetMap)**, free, with the named user agent its policy asks for, **only when a cab's details are opened**, and kept on the state row (`place`, `place_lat`, `place_lng`, added by the ALTER TABLE check) with the position it was found for; a cab within 150 m of that spot keeps the place (`place_known`, also on the fleet page's cabs), a failed lookup keeps nothing. A plain lat/lng and an Open map link stand in until then. AppSheet's "Location Text" was the same idea.
 - **The page** (`eee_vehicles.js`): `.pg-head` with the sub line (cabs, available, positions as of), **Edit vehicles** as the primary (it becomes Save vehicle master while editing; the masters password as before), "i", and the "..." menu (Refresh live status, Add vehicle while editing, Import vehicle CSV, Download Excel, Cancel editing); **cards each a filter of one click** (Cabs, On the road, Charging, Papers expired, Insurance, Fitness, Road tax, Pollution, Papers missing); chips by make, customer and dispatcher; search; the table with the Excel-like filter on every column (`VM_COLUMNS`: Vehicle, Make, Availability, Customer, Dispatcher, Live, Charge, Location, Km today, Driver today, the four papers, Papers), cards on a phone. **Papers is a button on every row** (`vmPapers`, a pop-up of the cab's validity and its documents with Open, Add, Replace and Remove by the rights; `vmPapersCell` shows "2/4" and opens the same), in an **action column pinned to the right** (`td.vm-acts`, `position:sticky right:0`) because the table scrolls sideways and anything at its right edge is never seen — the lesson of the MIS status column. The phone card carries the same button. **A click on the row opens the cab's details** (`vmDetails`): Live from the tracker, Vehicle, Papers' validity (Valid, n days left, Expired, No date; due within 30 days, `VM_DUE_DAYS`) and the same Documents section. Editing a row is the shared `mstRowForm` with three sections and Availability as a choice.
 - **The loader** `python -m scripts.load_vehicle_master "<Appsheet.xlsx>" [--files "<Vehicle Master_Files_ folder>"] [--write]`: for each of our cabs AppSheet knows, the three expiries, the dispatcher and the customer come from AppSheet, a blank registration date, chassis, engine or pollution expiry is filled; **make and availability stay ours** (a different availability is listed; AppSheet's 2026-12-16 export had 53 Available, 37 Not Available). Cabs AppSheet has that we lack are listed, not added (both have the same 90). With `--files` the four papers are found by file name anywhere under the downloaded folder (90 insurance, 90 RC, 27 fitness, 49 tax in AppSheet) and put on the cab once each (`source_name`), a paper already uploaded here left alone. **Not run on live**: the user is to download AppSheet's "Vehicle Master_Files_" folder first, as for the driver images; `--write` on this PC writes to the live database, so ask first.
-- **Every master has a dashboard** (`app/services/eee_taxi_masters_summary.py`, `GET /api/eee-taxi/masters/summary`, `app/static/eee_masters.js`, a `.pg-stats.mst-dash` row under each master's header): the rate masters (PWC, EY, MongoDB, Capgemini, Dalmia, Decathlon) show the month's MIS trips priced by that card (trips, closed and open, revenue as Trip Fare, average a trip, average kms, the split by trip type) and when the card was last changed (their rows of `eee_taxi_rate_card`: 1 PWC, 2 EY, 3 MongoDB, 4 Capgemini, 5 Dalmia, 6 Decathlon); Client entities the profile on show (entities, Delhi GST, other states, last saved); Cost centres the count against the cabs of the vehicle master (with one, without one by plate, not in the master). One read when the Masters page opens; See on any master allows it. The vehicle and driver masters count their own rows.
+- **Every master has a dashboard** (`app/services/eee_taxi_masters_summary.py`, `GET /api/eee-taxi/masters/summary`, `app/static/eee_masters.js`, a `.pg-stats.mst-dash` row under each master's header): the rate masters (PWC, EY, MongoDB, Capgemini, Dalmia, Decathlon) show the month's MIS trips priced by that card (trips, closed and open, revenue as Trip Fare, average a trip, average kms, the split by trip type) and when the card was last changed (their rows of `eee_taxi_rate_card`: 1 PWC, 2 EY, 3 MongoDB, 4 Capgemini, 5 Dalmia, 6 Decathlon); Client entities the profile on show (entities, Delhi GST, other states, last saved); Cost centres the count against the cabs of the vehicle master (with one, without one by plate, not in the master). One read when the Masters page opens, until Q-15 (25 Dec 2026): a master's figures now come with the master's own read, and only that master's; See on any master allows them. The vehicle and driver masters count their own rows.
 - **My readings, not confirmed:** the four required papers; "Dispatcher" is a group of the cab and "Customer" its attachment, both free text; a paper's date is typed on the row rather than read from the file; Nominatim is acceptable for a lookup a few times a day (a tile key or a paid geocoder would be needed if it were asked for every cab on every open); the rental driver shows on the cab's details when no MIS trip names a driver today; the dashboards count every MIS trip of the client in the month to date, pipeline bookings included.
 
 ## EEE-Taxi HR: salary logic
@@ -1997,7 +2030,7 @@ Minimum before declaring done:
 
 1. `.\.venv\Scripts\python.exe -m ruff check app scripts tests` — passes.
 2. `.\.venv\Scripts\python.exe -m scripts.run_tests` — the whole suite in 4 parts at once, about a minute, green
-   (1,351 passed, 3 skipped on 25 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
+   (1,359 passed, 3 skipped on 25 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
    `-m pytest -p no:randomly -q` runs the same tests one after another. A failure here is a real
    regression, not environment noise.
 3. For anything on screen, open the page in Playwright at **1400px and 390px** against a throwaway

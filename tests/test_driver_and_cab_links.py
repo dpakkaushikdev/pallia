@@ -302,31 +302,21 @@ steps.push(html, held, went, attr("href")); done();
 
 
 @needs_node
-def test_a_tile_pressed_opens_its_page_on_that_one_and_the_other_master_in_place():
-    """A cab's dashboard from a driver's and back: while the masters are on screen and read, the other one opens in place,
-    which reads no master again. Under Maintenance the vehicle master is a page of its own."""
+def test_a_tile_pressed_opens_its_page_on_that_one_and_the_other_master_as_a_page():
+    """A cab's dashboard from a driver's and back is a page opened like any other: a master reads itself alone when it is
+    shown (Q-15), so there is nothing to save by showing it in place, and where the cab is now is read afresh."""
     got = _node("""
-const calls = [], pane = { active: false };
-$ = () => ({ classList: { contains: () => pane.active } });
-shellOpen = page => calls.push(["page", page, _pgWanted]);
-const mstShow = which => calls.push(["master", which, _pgWanted]);
-abShow = (kind, who) => calls.push(["dashboard", kind, who]);
+const calls = [];
+shellOpen = page => calls.push([page, _pgWanted]);
 const one = { driver: "EEED/VK/0245", name: "ONE", month: "2026-10" }, cab = { cab: "HR55AX1234" };
 abGo("maint.challan", one);
-abGo("masters.vehicles", cab);           // the masters are not on screen
-pane.active = true;
-abGo("masters.vehicles", cab);           // on screen, the vehicle master not read yet
-_vm.rows = [{ vehicle_no: "HR55AX1234" }];
-abGo("masters.vehicles", cab);           // read: in place
-abGo("masters.drivers", one);            // the driver master is not read: its page
-_maintPage = "master";
-abGo("masters.vehicles", cab);           // Maintenance, Master
+abGo("masters.vehicles", cab);
+abGo("masters.drivers", one);
 process.stdout.write(JSON.stringify([calls, _pgWanted]));
 """)
     calls, wanted = got
     one, cab = {"driver": ONE, "name": "ONE", "month": "2026-10"}, {"cab": "HR55AX1234"}
-    assert calls == [["page", "maint.challan", one], ["page", "masters.vehicles", cab], ["page", "masters.vehicles", cab],
-                     ["master", "vehicles", cab], ["dashboard", "cab", cab], ["page", "masters.drivers", one], ["page", "masters.vehicles", cab]]
+    assert calls == [["maint.challan", one], ["masters.vehicles", cab], ["masters.drivers", one]]
     assert wanted is None
 
 

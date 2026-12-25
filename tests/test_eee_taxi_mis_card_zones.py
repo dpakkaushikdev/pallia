@@ -235,9 +235,10 @@ def test_a_master_is_never_drawn_over_an_edit_under_way():
     been typed by then."""
     got = _node(["util.js", "eee_rates.js"], """
       let answer, state = { saved: null, editing: false };
-      const shown = [], said = [];
+      const shown = [], said = [], urls = new Set(), taken = [];
       appSay = (text, how) => said.push([text, !!(how && how.action)]);
-      globalThis.api = () => new Promise((yes, no) => { answer = { yes, no }; });
+      globalThis.api = url => new Promise((yes, no) => { urls.add(url); answer = { yes, no }; });
+      globalThis.mstDashTake = figures => taken.push(figures);   // the strip over the master rides on the same request (Q-15)
       const read = () => mstRead("xx", () => state, "/x", "the figures", data => { shown.push(data); state.saved = data; }, () => 0);
       (async () => {
         const out = {};
@@ -248,10 +249,13 @@ def test_a_master_is_never_drawn_over_an_edit_under_way():
         answer = null; await read(); out.asked = answer !== null;                                      // and nothing is asked during an edit
         state.editing = false; one = read(); state = { saved: null, editing: false };
         answer.yes("PWC's, after EY was chosen"); await one; out.other = shown.at(-1);
+        one = read(); answer.yes({ rates: 1, figures: { cards: {} } }); await one; out.figures = [[...urls], taken.at(-1), taken.length];
         console.log(JSON.stringify(out));
       })();""", "const boxes = { xxEdit: { disabled: false }, xxMeta: { textContent: 'Loading...' } };", "text => boxes[text.slice(1)]")
     assert got == {"waits": True, "failed": ["Not read yet.", True, ["Could not load the figures: no line", True]], "first": ["first", False],
-                   "typed": "first", "asked": False, "other": "first"}
+                   "typed": "first", "asked": False, "other": "first",
+                   # one address, with its figures asked for; they are taken from every answer that came, an edit or not
+                   "figures": [["/x?figures=1"], {"cards": {}}, 4]}
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     for key, name in (("rc", "eee_rates.js"), ("ey", "eee_rates.js"), ("cc", "eee_rates.js"), ("cm", "eee_rates.js"), ("mg", "eee_mis.js"),
                       ("cg", "eee_capgemini.js"), ("dl", "eee_dalmia.js"), ("dt", "eee_decathlon.js")):

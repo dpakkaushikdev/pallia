@@ -302,14 +302,6 @@ function abClicked(event) {
   event.preventDefault();
   abGo(link.dataset.page, JSON.parse(link.dataset.who));
 }
-// Its page on this one's own records. The other master's dashboard opens in place while the masters are on screen, which
-// reads none of them again.
-function abGo(page, who) {
-  const kind = { "masters.drivers": "driver", "masters.vehicles": "cab" }[page];
-  if (kind && !_maintPage && $("#pane-eee-rates").classList.contains("active") && (kind === "cab" ? _vm.rows : _dm.rows).length) {
-    pgOpenFor(who, () => mstShow(AB_KINDS[kind].master));
-    abShow(kind, who);
-    return;
-  }
-  pgOpenFor(who, () => shellOpen(page));
-}
+// Its page on this one's own records. The other master is a page like any other since it reads itself alone when it is
+// shown (Q-15): until then it was opened in place, because opening the Masters page read every master again.
+function abGo(page, who) { pgOpenFor(who, () => shellOpen(page)); }

@@ -5,15 +5,17 @@
 // ── EEE-Taxi rate card ────────────────────────────────────────────
 let _rc = { saved: null, defaults: null, editing: false };
 
-// Reads one master and shows it. Every master is read again each time the page opens, and an edit under way is never
+// Reads one master and shows it. A master is read again each time it is shown, and an edit under way is never
 // drawn over: until 25 Dec 2026 an answer that came just after Edit was pressed put the saved figures back over what had
 // been typed by then. ``id`` is the prefix of its elements (#cgMeta, #cgEdit), ``master()`` its state, ``again`` the loader.
+// The strip of figures over it rides on the same request (?figures=1, mstDashTake): one request an open.
 async function mstRead(id, master, url, what, show, again) {
   const asked = master(), first = !asked.saved, edit = $(`#${id}Edit`);
   if (asked.editing) return;
   if (first) edit.disabled = true;   // nothing to edit until it has been read once
   try {
-    const data = await api(url);
+    const data = await api(`${url}${url.includes("?") ? "&" : "?"}figures=1`);
+    mstDashTake(data.figures);   // figures are of the saved master, so they are taken whether or not an edit has begun
     if (master() !== asked || asked.editing) return;
     show(data);
     if (first) edit.disabled = false;
@@ -24,12 +26,16 @@ async function mstRead(id, master, url, what, show, again) {
   }
 }
 
-// The Masters tabs a user may see (rights by page); the page opens on the first of them.
+// The Masters tabs a user may see (rights by page). Whoever opens the page names the master to show (mstShow), which is
+// always one the user may see: shellMaster for a master of its own, switchTab for Maintenance's vehicle master.
 function mstRights() {
   $$("#pane-eee-rates .seg-btn[data-mst]").forEach(b => { b.hidden = !eeeCan(MST_RIGHT[b.dataset.mst]); });
-  const active = $("#pane-eee-rates .seg-btn[data-mst].active");
-  if (active && active.hidden) { const first = $("#pane-eee-rates .seg-btn[data-mst]:not([hidden])"); if (first) mstShow(first.dataset.mst); }
 }
+
+// **One master is read when it is shown, and only that one** (Q-15, 25 Dec 2026). Until then opening the page read all
+// eleven and their figures, thirteen requests, whichever one was wanted, and refused two of them to whoever saw one master.
+const MST_LOADS = { rates: () => rcLoad(), ey: () => eyLoad(), mongo: () => mgLoad(), capgemini: () => cgLoad(), dalmia: () => dlLoad(),
+  decathlon: () => dtLoad(), clients: () => cmLoad(), cc: () => ccLoad(), vehicles: () => vmInit(), drivers: () => dmInit(), attendance: () => amInit() };
 
 function mstShow(which) {
   $$("#pane-eee-rates .seg-btn[data-mst]").forEach(b => {
@@ -58,6 +64,7 @@ function mstShow(which) {
   // cards are one page). Not while Maintenance is showing the vehicle master, which keeps its own address.
   if (!_maintPage) pageAddress(`eee-rates/${MST_FAMILY[which] || which}`);
   railSync();   // each master is a page of its own on the rail and the home screen (shell.js)
+  MST_LOADS[which]();
 }
 
 // Every save of a rate card, newest first: who, when and each figure's old and new value (rate_cards.py keeps them).

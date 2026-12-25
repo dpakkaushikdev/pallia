@@ -30,7 +30,7 @@ const VM_OUT_LONG_H = 24;     // a cab OUT by the gate this long is something to
 let _vm = { rows: [], live: {}, docs: {}, kinds: [], rental: {}, dispatchers: [], asOf: null, configured: null,
   meta: "", chip: "", group: "", filters: {}, sort: null, wired: false, open: "",
   out: {},      // the cabs the guard has taken OUT, by plate (the IN/OUT rule, 22 Dec 2026)
-  ov: null };   // the Overview's figures from beyond the master (/vehicles/overview), null until read
+  ov: null };   // the Overview's figures from beyond the master (they ride on its own read, ?overview=1), null until read
 
 function vmEsc(value) { return esc(value); }
 function vmMessage(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
@@ -640,6 +640,7 @@ function vmDeleteRow(index) {
 // stays open and shows the reason if the server refuses, because mstRowForm waits for this to settle.
 async function vmSaveRows(rows, said) {
   await api(VM_API, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rows }) });
+  misLookupsDrop();   // the trip form offers these cabs: it reads them again at its next opening
   await vmLoad();
   vmMessage(said, true);
 }
@@ -706,13 +707,13 @@ function vmInit() {
 }
 async function vmLoad() {
   try {
-    // The master and the Overview's figures from beyond it, side by side; the Overview draws without the
-    // second if it fails, saying so, and the master itself never waits on it.
-    const [data, ov] = await Promise.all([api(`${VM_API}?full=1`), api(`${VM_API}/overview`).catch(error => { console.warn("The vehicle overview could not be read; the master draws without it", error); return null; })]);
-    Object.assign(_vm, { rows: data.rows, live: data.live || {}, docs: data.docs || {}, out: data.out || {}, ov,
+    // The master with the Overview's figures from beyond it, in one request (Q-15; two until 25 Dec 2026). The server
+    // leaves the figures out when they cannot be read or are not the reader's to see, and the Overview draws without them.
+    // A read that worked says nothing and clears nothing: the cab's dashboard beside it may just have said it could not be read.
+    const data = await api(`${VM_API}?full=1&overview=1`);
+    Object.assign(_vm, { rows: data.rows, live: data.live || {}, docs: data.docs || {}, out: data.out || {}, ov: data.overview || null,
       kinds: data.kinds || [], rental: data.rental || {}, dispatchers: data.dispatchers || [], asOf: data.as_of || null, configured: data.configured,
       meta: data.updated_by ? ` · last saved by ${data.updated_by}` : " · from Vehicle Master.csv" });
-    vmMessage("");
     vmRender();
   } catch (error) { vmMessage("Could not load the vehicle master: " + error.message, false, () => vmLoad()); }
 }

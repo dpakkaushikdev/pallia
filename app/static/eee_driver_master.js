@@ -492,6 +492,7 @@ function dmDeleteRow(index) {
 // The master is one row of JSON, so a change to one driver saves the whole list, as the old Save did.
 async function dmSaveRows(rows, said) {
   await api(DM_API, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rows }) });
+  misLookupsDrop();   // the trip form offers these drivers: it reads them again at its next opening
   await dmLoad();
   dmMessage(said, true);
 }
@@ -535,7 +536,8 @@ async function dmLoad() {
     Object.assign(_dm, { rows: data.rows, fromTruein: !!data.from_truein, attendance: data.attendance || {},
       photos: data.photos || {}, rental: data.rental || {}, locations: data.locations || {}, vehicles: null,
       meta: data.from_truein ? ` · copied from Truein, last checked ${checked}` : data.updated_by ? ` · last saved by ${data.updated_by}` : "" });
-    dmMessage(data.sync_error ? "The last check with Truein did not work, so the list is as it was before: " + data.sync_error : "");
+    // A read that worked clears nobody's message: the driver's dashboard beside it may just have said it could not be read.
+    if (data.sync_error) dmMessage("The last check with Truein did not work, so the list is as it was before: " + data.sync_error);
     dmRender();
   } catch (error) { dmMessage("Could not load the driver master: " + error.message, false, () => dmLoad()); }
 }
@@ -545,6 +547,7 @@ async function dmSync() {
   button.textContent = "Asking Truein…";
   try {
     const data = await api(`${DM_API}/sync`, { method: "POST" });
+    misLookupsDrop();
     await dmLoad();
     const s = data.sync;
     dmMessage(s.added || s.removed || s.changed ? `Copied from Truein: ${s.drivers} drivers. ${s.added} added, ${s.changed} updated, ${s.removed} removed.` : `Checked with Truein: all ${s.drivers} drivers are already up to date.`, true);

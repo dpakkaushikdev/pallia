@@ -3,7 +3,7 @@
 (``app.services.eee_taxi_fleet``: nothing here asks Intellicar; the fleet page's budgeted poll does)."""
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field
@@ -19,6 +19,7 @@ from app.services import eee_taxi_vehicle_docs as docs
 from app.services import eee_taxi_vehicle_overview as overview_of
 from app.services import eee_user_groups, file_store
 from app.services.auth import require_permission
+from app.services.eee_rights import SEE, VEHICLE_PAGES, allowed
 from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.services.eee_taxi_files import FileStoreError, proof_bytes
 from app.services.eee_taxi_master_excel import VEHICLE_COLUMNS, XLSX_MEDIA_TYPE, build_master_workbook, download_name
@@ -84,9 +85,26 @@ def _doc(db: Session, plate: str, doc_id: str) -> EeeTaxiVehicleDoc:
     return doc
 
 
+def _overview_beside(db: Session, user: User) -> dict | None:
+    """The Overview's figures for whoever may ask ``/overview`` for them; none for anybody else, or when they cannot be read."""
+    try:
+        rights = eee_user_groups.rights_for(db, user)
+        if allowed(rights, VEHICLE_PAGES, SEE):   # the rule of /vehicles/overview itself
+            return overview_of.overview(db, rights)
+    except Exception as error:      # noqa: BLE001 - the master itself never waits on the Overview's figures
+        logger.warning(f"vehicle master: the overview could not be read ({error})")
+        db.rollback()
+    return None
+
+
 @router.get("")
-def read(full: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
-    return _response(db, full)
+def read(full: bool = False, with_overview: bool = Query(False, alias="overview"), user: User = Depends(_eee_user),
+         db: Session = Depends(get_db, scope="function")):
+    """``overview``: the master's page asks for the Overview's figures in the same request (Q-15), where it made two."""
+    reply = _response(db, full)
+    if with_overview:
+        reply["overview"] = _overview_beside(db, user)
+    return reply
 
 
 @router.get("/export")

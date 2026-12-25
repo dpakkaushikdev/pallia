@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import User
+from app.services import eee_taxi_masters_summary as masters
 from app.services.auth import require_permission
 from app.services.eee_taxi_client_master import (
     ClientMasterRow, ClientMasterRows, client_master_response, get_client_master, save_client_master,
@@ -28,12 +29,14 @@ class ClientMasterUpdateIn(ClientMasterRows):
 @router.get("")
 def read_clients(
     client_profile: Literal["pwc", "ey"] = Query("pwc"),
-    _: User = Depends(_eee_user),
+    figures: bool = False,
+    user: User = Depends(_eee_user),
     db: Session = Depends(get_db, scope="function"),
 ) -> dict:
+    """``figures``: the page asks for its strip in the same request (Q-15): how many entities each client has."""
     data = client_master_response(db, client_profile)
     data["has_edit_password"] = bool(get_edit_password_hash(db))
-    return data
+    return masters.beside(db, user, masters.ENTITIES, data) if figures else data
 
 
 @router.put("")

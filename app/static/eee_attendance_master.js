@@ -40,7 +40,6 @@ async function amLoad() {
   try {
     const data = await api(AM_API);
     Object.assign(_am, { branches: data.branches, shifts: data.shifts, radius: data.radius, spotsABranch: data.spots_a_branch });
-    amMessage("");
     amRender();
   } catch (error) { amMessage("Could not load the attendance master: " + error.message, false, () => amLoad()); }
 }

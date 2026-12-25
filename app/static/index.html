@@ -2995,7 +2995,7 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "admin") refreshUsers();
   if (tabId === "user-rights") urLoad();
   if (tabId === "admin-health") hlInit();   // Admin -> Health (eee_health.js)
-  if (tabId === "eee-rates") { rcLoad(); ccLoad(); eyLoad(); mgLoad(); cgLoad(); dlLoad(); dtLoad(); cmLoad(); vmInit(); dmInit(); amInit(); mstRights(); mstDashLoad(); }
+  if (tabId === "eee-rates") mstRights();   // the master shown reads itself (mstShow): one request an open, where thirteen were made
   // Maintenance -> Master is the vehicle master alone, without the other masters' buttons.
   $("#pane-eee-rates").classList.toggle("maint-master", maintPage === "master");
   if (maintPage === "master") mstShow("vehicles");
