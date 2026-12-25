@@ -645,7 +645,7 @@ def salary_workbook(sheet: dict) -> bytes:
                  "Debit and Credit: the entries of Operations, Driver Debit Credit dated in this month (penalties, salary "
                  "advances, credits). Net pay = Total - Challan debit - Debit + Credit.",
                  "A debit under a line of the debit credit master marked 'Quality incentive: Yes' costs the month's quality "
-                 "incentive. A wrong entry is removed by an admin."):
+                 "incentive. A wrong entry is deleted by an admin."):
         about.append([line])
     about.column_dimensions["A"].width = 110
     out = io.BytesIO()

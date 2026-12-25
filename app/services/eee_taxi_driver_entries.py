@@ -296,7 +296,7 @@ def apply(row: EeeTaxiDriverEntry, data: EntryIn, drivers: dict[str, DriverRow],
     if amount < 0 and not cash:
         # The user, 7 Dec 2026: a wrong entry is removed by an admin, not undone with a minus one. Cash Pending takes
         # + and - (the user, 8 Dec 2026): a minus amount there is kept as a credit.
-        raise ValueError("A minus amount is not taken. To undo a wrong entry, an admin removes it.")
+        raise ValueError("A minus amount is not taken. To undo a wrong entry, an admin deletes it.")
     if driver is not None:
         row.driver_id, row.driver_name, row.driver_code = driver.truein_id, driver.name, driver.driver_id or row.driver_code
     if line is not None and not (same_reason and row.source != "manual" and row.reason != line.name):

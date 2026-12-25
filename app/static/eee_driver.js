@@ -264,9 +264,11 @@ function dvAttendancePanel() {
     ${m.missed.length ? `<div class="meta dv-warn">No punch-out on ${m.missed.map(x => hrEsc(dvShort(x.date))).join(", ")}: counted absent until HR corrects it in Truein.</div>` : ""}
     ${dvCalendar(m)}`);
 }
+const DV_DAY_WORDS = { paired: "worked", open: "on duty", missed: "no punch-out", none: "no duty" };   // a day's colour, in words
 function dvCalendar(m) {
   const lead = (new Date(`${m.from}T00:00:00`).getDay() + 6) % 7;   // Monday first
-  const cells = m.days.map(c => `<i class="${c.state}" title="${hrEsc(c.in ? `${dvShort(c.date)}: in ${c.in}${c.out ? ", out " + c.out : ""}` : dvShort(c.date))}">${Number(c.date.slice(8))}</i>`);
+  const said = c => `${dvShort(c.date)}: ${[DV_DAY_WORDS[c.state], c.in ? `in ${c.in}${c.out ? ", out " + c.out : ""}` : ""].filter(Boolean).join(", ")}`;
+  const cells = m.days.map(c => `<i class="${c.state}" title="${hrEsc(said(c))}">${Number(c.date.slice(8))}</i>`);
   return `<div class="dv-cal"><s>M</s><s>T</s><s>W</s><s>T</s><s>F</s><s>S</s><s>S</s>${'<i class="blank"></i>'.repeat(lead)}${cells.join("")}</div>
     <div class="dv-legend"><i class="paired"></i>Worked <i class="open"></i>On duty <i class="missed"></i>No punch-out <i class="none"></i>No duty</div>`;
 }

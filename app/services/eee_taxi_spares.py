@@ -152,7 +152,7 @@ def save_item(db: Session, row: Item, data: ItemIn, editor: str) -> Item:
 def remove_item(db: Session, row: Item) -> None:
     """An item that has never moved may go; one that has is switched off instead, so old lines keep their name."""
     if db.query(func.count(Line.id)).filter(Line.item_id == row.id).scalar():
-        raise ValueError(f"{row.name} is on a count, a bill or an issue: switch it off instead of removing it.")
+        raise ValueError(f"{row.name} is on a count, a bill or an issue: switch it off instead of deleting it.")
     db.delete(row)
     db.flush()
 
@@ -310,7 +310,7 @@ def add_issue(db: Session, data: IssueIn, editor: str) -> Doc:
 
 def remove_doc(db: Session, doc: Doc) -> None:
     if doc.kind == OPENING:
-        raise ValueError("The opening count is corrected, not removed.")
+        raise ValueError("The opening count is corrected, not deleted.")
     if doc.kind == BILL:
         lock_stock(db)
         held = stock(db)
@@ -318,7 +318,7 @@ def remove_doc(db: Session, doc: Doc) -> None:
             have = held.get(line.item_id, {"quantity": 0, "value": Decimal("0")})
             if have["quantity"] < line.quantity or have["value"] < money(line.amount):
                 name = db.get(Item, line.item_id).name
-                raise ValueError(f"{name} of this bill has since been issued: removing it would take the stock or its value below 0.")
+                raise ValueError(f"{name} of this bill has since been issued: deleting it would take the stock or its value below 0.")
     db.query(Line).filter_by(doc_id=doc.id).delete()
     db.delete(doc)
     db.flush()

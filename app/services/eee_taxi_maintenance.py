@@ -142,7 +142,7 @@ def save_workshops(db: Session, items: list[dict], who: str) -> list[Workshop]:
         kept.append(row)
     for gone in existing.values():
         if db.query(func.count(JobCard.id)).filter(JobCard.workshop_id == gone.id).scalar():
-            raise ValueError(f"{gone.name} is on a job card: switch it off instead of removing it.")
+            raise ValueError(f"{gone.name} is on a job card: switch it off instead of deleting it.")
         db.delete(gone)
     db.flush()
     return kept

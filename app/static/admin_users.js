@@ -66,13 +66,12 @@ function umRender() {
   const types = new Set(all.filter(UM_SHOWS.eee).map(umTypeText)).size;
   const without = plan ? plan.make.length + plan.skipped.length : null;
   const cards = [
-    ["all", "lead", "Users", all.length, `${n("off")} switched off`, "Every account of both businesses"],
-    ["admins", "rate", "Admins", n("admins"), "", "Every right, with the Users and User Rights screens"],
-    ["eee", "fare", "EEE-Taxi staff", n("eee"), `${types} user type${types === 1 ? "" : "s"}`, "Office, HR, dispatchers, maintenance, directors"],
-    ["pallia", "km", "Pallia Trans", n("pallia"), "", "Billing, tracking and Pallia's other pages"],
-    ["drivers", "uber", "Drivers with login", n("drivers"), without == null ? "" : without ? `${without} active driver${without === 1 ? "" : "s"} without one` : "Every active driver has one",
-      "Each sees his own pages only; Driver logins… makes the missing ones"],
-    ["never", "avg", "Never signed in", n("never"), `${recent} signed in this week`, "Accounts not used yet"],
+    ["all", "lead", "Users", all.length, `${n("off")} switched off`, ""],
+    ["admins", "rate", "Admins", n("admins"), "", ""],
+    ["eee", "fare", "EEE-Taxi staff", n("eee"), `${types} user type${types === 1 ? "" : "s"}`, ""],
+    ["pallia", "km", "Pallia Trans", n("pallia"), "", ""],
+    ["drivers", "uber", "Drivers with login", n("drivers"), without == null ? "" : without ? `${without} active driver${without === 1 ? "" : "s"} without one` : "Every active driver has one", ""],
+    ["never", "avg", "Never signed in", n("never"), `${recent} signed in this week`, ""],
   ];
   // Each card a filter of one click; the same card again goes back to everyone (pg.js wires them).
   pgCards("#umCards", cards.map(([show, tone, label, value, line, note]) => ({

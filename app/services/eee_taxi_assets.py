@@ -320,7 +320,7 @@ def add_issue(db, data: IssueIn, drivers: dict[str, DriverRow], editor: str) -> 
 def remove_doc(db, doc: EeeTaxiAssetDoc) -> None:
     """Remove a bill or an issue (an admin). A bill whose stock has since been issued cannot go."""
     if doc.kind == OPENING:
-        raise ValueError("The opening count is corrected, not removed.")
+        raise ValueError("The opening count is corrected, not deleted.")
     if doc.kind == BILL and not doc.history:
         lock_stock(db)
         held = stock(db)
@@ -329,7 +329,7 @@ def remove_doc(db, doc: EeeTaxiAssetDoc) -> None:
             # By value too: issues since were costed with this bill in the average, so its value is partly gone.
             if have["quantity"] < line.quantity or have["value"] < money(line.amount):
                 name = db.get(EeeTaxiAssetItem, line.item_id).name
-                raise ValueError(f"{name} of this bill has since been issued: removing it would take the stock or its value below 0.")
+                raise ValueError(f"{name} of this bill has since been issued: deleting it would take the stock or its value below 0.")
     db.query(EeeTaxiAssetLine).filter_by(doc_id=doc.id).delete()
     db.delete(doc)
     db.flush()

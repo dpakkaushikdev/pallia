@@ -180,7 +180,7 @@ def test_a_minus_amount_is_not_taken_and_an_admin_removes_a_wrong_entry_instead(
     removed = client.delete(f"{API}/minus-entry", headers=admin)
 
     assert typed.status_code == 400 and saved_again.status_code == 400
-    assert saved_again.json()["detail"] == "A minus amount is not taken. To undo a wrong entry, an admin removes it."
+    assert saved_again.json()["detail"] == "A minus amount is not taken. To undo a wrong entry, an admin deletes it."
     assert removed.status_code == 204
 
 

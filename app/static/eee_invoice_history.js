@@ -137,7 +137,7 @@ async function historyDelete(id) {
   const item = _historyInvoices.find(i => i.id === id);
   if (!item) return;
   const tallyNote = item.exported_at ? " This app cannot delete a voucher already imported into Tally." : "";
-  if (!await ask(`Delete ${item.invoice_no || "this invoice record"}? Its saved PDF and app record will be removed. This cannot be undone.${tallyNote}`,
+  if (!await ask(`Delete ${item.invoice_no || "this invoice record"}? Its saved PDF and app record will be deleted. This cannot be undone.${tallyNote}`,
       { title: "Delete invoice record", okText: "Delete", danger: true })) return;
   try {
     await api(`/api/eee-taxi/tally/invoices/${encodeURIComponent(id)}`, { method: "DELETE" });

@@ -192,7 +192,7 @@ def decline(request_id: str, body: NoteIn, user: User = Depends(_eee_user), db: 
 def remove_request(request_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     row = _request(db, request_id)
     if row.status == maint.APPROVED:
-        raise HTTPException(400, "That issue became a job card: remove the card instead.")
+        raise HTTPException(400, "That issue became a job card: delete the card instead.")
     stale = []
     for photo in db.query(maint.File).filter(maint.File.ref_kind == "request", maint.File.ref_id == row.id).all():
         stale.extend(proof_keys(photo))

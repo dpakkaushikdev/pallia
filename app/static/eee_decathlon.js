@@ -29,7 +29,7 @@ function dtFill(r) {
     + r.km_slabs.map((s, i) => `<tr><td>${dtInput(`km_slabs.${i}.up_to_km`, s.up_to_km, "Km slab up to")}</td>${dtPair(`km_slabs.${i}`, s, `Up to ${s.up_to_km} km`)}</tr>`).join("") + "</tbody>";
   $("#dtAirport").innerHTML = "<thead><tr><th style='min-width:150px'>Location</th><th style='min-width:250px'>Also covers</th><th style='min-width:110px'>Sedan (Rs)</th><th style='min-width:110px'>SUV (Rs)</th><th></th></tr></thead><tbody>"
     + r.airport.map((a, i) => `<tr><td>${dtText(`airport.${i}.location`, a.location, "Location", 40)}</td><td>${dtText(`airport.${i}.covers`, a.covers, `Zones billed as ${a.location || "this location"}`, 200)}</td>
-      ${dtPair(`airport.${i}`, a, a.location)}<td>${_dt.editing ? `<button type="button" class="btn secondary xs" ${onAttr("dtRemove", i)}>Remove</button>` : ""}</td></tr>`).join("") + "</tbody>";
+      ${dtPair(`airport.${i}`, a, a.location)}<td>${_dt.editing ? `<button type="button" class="btn secondary xs" ${onAttr("dtRemove", i)}>Delete</button>` : ""}</td></tr>`).join("") + "</tbody>";
   $("#dtOutstation").innerHTML = `<thead>${head("Outstation")}</thead><tbody>`
     + `<tr><td><b>Fixed km a day</b></td><td colspan="2">${dtInput("outstation_min_km", r.outstation_min_km, "Outstation fixed km a day")}</td></tr>`
     + [["outstation_km", "Per km"], ["outstation_night", "Night charge"], ["outstation_charge", "Outstation charge"]]
@@ -78,7 +78,7 @@ function dtStartEdit() {
 function dtCancelEdit() { _dt.editing = false; dtFill(_dt.saved); appSay(""); }
 async function dtSave() {
   const rates = dtRead();
-  if (rates.airport.some(row => !row.location)) { dtMessage("Every airport row needs its location, or remove the row."); return; }
+  if (rates.airport.some(row => !row.location)) { dtMessage("Every airport row needs its location, or delete the row."); return; }
   try {
     const data = await api(DT_URL, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rates }) });
     _dt.editing = false;

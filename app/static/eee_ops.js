@@ -68,7 +68,7 @@ const DC_PAGES = {
     masterSub: "What a driver can be charged for under uniform and kit. A Fixed line carries its amount; a Not Fixed one is typed on the entry." },
   cash: { title: "Cash Pending", add: "Add cash pending", master: "Cash pending master", loading: "Getting the cash pending…",
     none: "No cash pending yet. Press Add cash pending.", fresh: "New cash pending", total: "Cash pending",
-    about: "Cash a driver collected from customers on MMT, Uber or Rapido and has not handed in (+), or handed in beyond what he collected (-, credited back). One entry a driver a platform a salary month. Up to 6 Dec 2026 it is the ops team's cash report. From the December 2026 salary (7 Dec to 6 Jan) on, the app works it out itself, from the 7th to the 6th: Cash to be Collected in the MIS less the cash, online and expenses handed in on the Cash Collection page." + DC_TAIL,
+    about: "Cash a driver collected from customers on MMT, Uber or Rapido and has not handed in (+), or handed in beyond what he collected (-, credited back). One entry a driver a platform a salary month. Up to 6 Dec 2026 it is the ops team's cash report. From the December 2026 salary (7 Dec to 6 Jan) on, the app works it out itself, from the 7th to the 6th: Cash to be Collected in the MIS less the cash, online and expenses handed in on the Cash Collection page. Daily Rental drivers are left out: they pay us rent. In Outstanding by driver, + is what the driver owes us and - what we owe the driver; an amount taken from a submitted salary counts 0." + DC_TAIL,
     masterSub: "One line a platform. Each has its own column on the salary sheet; a line added here later goes into the Debit column." },
 };
 function dcMaintenance() { return _dc.section === "maintenance"; }
@@ -224,6 +224,9 @@ function dcShown() {
 function dcOpenShown() { return dcSearched(_dc.openRows).filter(row => hrPassesColumns(row, "", FILTER_TABLES.dc)); }
 // " · 3 from other dates": says on a position card how many of its entries are not in the list.
 function dcOutsideNote(rows) { const n = rows.filter(row => _dc.openRows.includes(row)).length; return n ? ` · ${n} from other dates` : ""; }
+// A card's small line: a figure worth saying, and how many of its entries stand outside the dates. Never a sentence
+// that explains the card: that is behind the page's "i".
+function dcSaid(text, rows) { return [text, dcOutsideNote(rows).replace(" · ", "")].filter(Boolean).join(" · "); }
 
 // Debited or Credited once the salary of the entry's month is submitted (HR -> Salary), and for the months paid
 // before the web app. Recoverable: that salary is submitted and the driver had no pay on it (no salary from us,
@@ -262,7 +265,7 @@ function dcEvidenceCell(row) {
 // Edit and Delete by right. An entry whose salary is closed is an admin's alone to change.
 function dcActs(row) {
   const right = DC_RIGHTS[_dc.section] || "ops.debit_credit", edit = eeeCan(right, "e"), drop = eeeCan(right, "d"), open = row.status === "open", of = `the entry of ${row.driver_name}`;
-  if (!open && !isAdmin()) return edit || drop ? '<span class="hr-sub" title="The salary of its month is closed. Only an admin can change or remove it.">Locked</span>' : "";
+  if (!open && !isAdmin()) return edit || drop ? '<span class="hr-sub" title="The salary of its month is closed. Only an admin can change or delete it.">Locked</span>' : "";
   return (edit ? pgAct("Edit", onAttr("dcOpen", row.id), "", of) : "")
     + (drop ? pgAct("Delete", onAttr("dcRemoveRow", row.id), "del", of) : "")
     + (open ? "" : '<span class="hr-sub">Locked: admin only</span>');
@@ -277,7 +280,7 @@ function dcSigned(row) { return row.section === "cash" && row.amount_type === "C
 // The position of cash pending (the user, 8 Dec 2026): what is on a salary not yet submitted (up to the 6th), and
 // what has built up since the 7th. Submitting that salary debits the first part, so only the second stays.
 // The position is whatever is still open, in the dates or outside them (``standing``); Debited is of the dates alone.
-function dcCashCards(rows, period) {
+function dcCashCards(rows) {
   const sum = list => list.reduce((total, row) => total + dcSigned(row), 0), count = n => `${n.toLocaleString("en-IN")} entries`;
   const current = cxdPeriodMonth(cxdToday());
   const [cy, cm] = current.split("-").map(Number);
@@ -289,28 +292,28 @@ function dcCashCards(rows, period) {
   const recover = standing.filter(row => row.status === "recoverable"), debited = rows.filter(row => row.status === "settled");
   const months = [...new Set(before.map(row => dcMonthText(row.debit_month)))].join(", ");
   return [
-    ["lead", "Cash pending now", hrMoney(sum(open) + sum(recover)), count(open.length + recover.length), `Not yet taken from a salary${dcOutsideNote(open.concat(recover))}`],
-    ["rate", `Till ${endText}`, hrMoney(sum(before)), count(before.length), (months ? `On the ${months} salary: cleared when HR submits it` : "Nothing waiting on an earlier salary") + dcOutsideNote(before)],
-    ["fare", `Since ${startText}`, hrMoney(sum(since)), count(since.length), `${dcMonthText(current)} so far${later.length ? `; ${later.length} entries with no or a later month (${hrMoney(sum(later))})` : ""}${dcOutsideNote(since)}`],
-    ["billed", "Recoverable", hrMoney(sum(recover)), count(recover.length), `The driver has left or had no pay: to be recovered${dcOutsideNote(recover)}`],
-    ["km", "Debited", hrMoney(sum(debited)), count(debited.length), `${period}, taken from a submitted salary`],
+    ["lead", "Cash pending now", hrMoney(sum(open) + sum(recover)), count(open.length + recover.length), dcSaid("", open.concat(recover))],
+    ["rate", `Till ${endText}`, hrMoney(sum(before)), count(before.length), dcSaid(months ? `On the ${months} salary` : "", before)],
+    ["fare", `Since ${startText}`, hrMoney(sum(since)), count(since.length), dcSaid(later.length ? `${later.length} with no or a later month (${hrMoney(sum(later))})` : "", since)],
+    ["billed", "Recoverable", hrMoney(sum(recover)), count(recover.length), dcSaid("", recover)],
+    ["km", "Debited", hrMoney(sum(debited)), count(debited.length), ""],
   ].map(dcCard);
 }
 
-function dcOwnCards(rows, period) {
+function dcOwnCards(rows) {
   const sum = list => list.reduce((total, row) => total + dcSigned(row), 0), count = n => `${n.toLocaleString("en-IN")} entries`;
   const upkeep = rows.filter(row => row.reason === "Maintenance"), accidents = rows.filter(row => row.reason !== "Maintenance");
   const standing = rows.concat(dcOpenShown());   // what is still to be taken is a position, in the dates or outside them
   const debited = rows.filter(row => row.status === "settled"), recover = standing.filter(row => row.status === "recoverable");
   const waiting = standing.filter(row => row.status === "open" && row.debit_month), unset = standing.filter(row => row.status === "open" && !row.debit_month);
   return [
-    ["lead", dcWords().total, hrMoney(sum(rows)), count(rows.length), period],
+    ["lead", dcWords().total, hrMoney(sum(rows)), count(rows.length), ""],
     ...(dcMaintenance() ? [
-      ["fare", "Accidents", hrMoney(sum(accidents)), count(accidents.length), "First, second, third accident and accident or incident"],
-      ["avg", "Maintenance", hrMoney(sum(upkeep)), count(upkeep.length), "Damage and repairs charged to the driver"]] : []),
-    ["km", "Debited", hrMoney(sum(debited)), count(debited.length), "Taken from a submitted salary"],
-    ["rate", "Not debited yet", hrMoney(sum(waiting)), count(waiting.length), (unset.length ? `And ${unset.length} with no debit month (${hrMoney(sum(unset))})` : "Waiting for the salary of their debit month") + dcOutsideNote(waiting.concat(unset))],
-    ["billed", "Recoverable", hrMoney(sum(recover)), count(recover.length), `The driver had no pay to take it from, or has left: to be recovered${dcOutsideNote(recover)}`],
+      ["fare", "Accidents", hrMoney(sum(accidents)), count(accidents.length), ""],
+      ["avg", "Maintenance", hrMoney(sum(upkeep)), count(upkeep.length), ""]] : []),
+    ["km", "Debited", hrMoney(sum(debited)), count(debited.length), ""],
+    ["rate", "Not debited yet", hrMoney(sum(waiting)), count(waiting.length), dcSaid(unset.length ? `And ${unset.length} with no debit month (${hrMoney(sum(unset))})` : "", waiting.concat(unset))],
+    ["billed", "Recoverable", hrMoney(sum(recover)), count(recover.length), dcSaid("", recover)],
   ].map(dcCard);
 }
 
@@ -320,18 +323,17 @@ function dcCards(rows) {
   const advances = debits.filter(row => DC_ADVANCES.includes(row.reason)), penalties = debits.filter(row => !DC_ADVANCES.includes(row.reason));
   const fromHr = advances.filter(row => row.reason === DC_SALARY_ADVANCE), fromOps = advances.filter(row => row.reason === DC_OPERATION_ADVANCE);
   const recover = rows.concat(dcOpenShown()).filter(row => row.status === "recoverable");   // a position: in the dates or outside them
-  const inDates = Object.keys(_dc.filters).length || $("#dcSearch").value.trim() ? "Of these dates, filtered" : "Of these dates";
-  if (_dc.section === "cash") return dcCashCards(rows, inDates);
-  if (dcOwn()) return dcOwnCards(rows, inDates);
+  if (_dc.section === "cash") return dcCashCards(rows);
+  if (dcOwn()) return dcOwnCards(rows);
   return [
-    ["lead", "Entries", count(rows.length), "", inDates],
-    ["fare", "Debits", hrMoney(sum(debits)), `${count(debits.length)} entries`, "Penalties and advances together"],
-    ["avg", "Penalties", hrMoney(sum(penalties)), `${count(penalties.length)} entries`, "Debits other than advances"],
+    ["lead", "Entries", count(rows.length), "", ""],
+    ["fare", "Debits", hrMoney(sum(debits)), `${count(debits.length)} entries`, ""],
+    ["avg", "Penalties", hrMoney(sum(penalties)), `${count(penalties.length)} entries`, ""],
     ["rate", "Advances", hrMoney(sum(advances)), `${count(advances.length)} entries`,
       `Salary (HR) ${hrMoney(sum(fromHr))}, Operation (dispatcher) ${hrMoney(sum(fromOps))}`],
-    ["km", "Credits", hrMoney(sum(credits)), `${count(credits.length)} entries`, "Arrears and corrections"],
+    ["km", "Credits", hrMoney(sum(credits)), `${count(credits.length)} entries`, ""],
     ["billed", "Recoverable", hrMoney(sum(recover.filter(row => row.amount_type === "Debit")) - sum(recover.filter(row => row.amount_type === "Credit"))),
-      `${count(recover.length)} entries`, `The driver had no pay to take it from, or has left: to be recovered${dcOutsideNote(recover)}`],
+      `${count(recover.length)} entries`, dcSaid("", recover)],
   ].map(dcCard);
 }
 
@@ -416,7 +418,7 @@ function dcOpen(id) {
   // No Remove in the form (the user, 16 Dec 2026): Delete is on the row and the card. Cancel keeps the entry as it was.
   // A Debited, Credited or Recoverable entry opens for an admin only (the user, 16 Dec 2026): say what that means.
   $("#dcFormMessage").textContent = row && row.status !== "open"
-    ? `This entry is ${dcSalaryText(row).toLowerCase()}${row.status === "settled" ? " in a submitted salary" : ""}. As an admin you can still change or remove it; the salary sheet already kept does not change.` : "";
+    ? `This entry is ${dcSalaryText(row).toLowerCase()}${row.status === "settled" ? " in a submitted salary" : ""}. As an admin you can still change or delete it; the salary sheet already kept does not change.` : "";
   $("#dcModal").classList.remove("hidden");
   $("#dcDriver").focus();
 }
@@ -474,7 +476,7 @@ function dcFormData() {
   if (!code) throw new Error("Pick what it is for.");
   const amount = Number($("#dcAmount").value || 0);
   const cash = _dc.section === "cash";   // Cash Pending takes + and -: minus is cash owed to the driver
-  if (amount < 0 && !cash) throw new Error("A minus amount is not taken. To undo a wrong entry, an admin removes it.");
+  if (amount < 0 && !cash) throw new Error("A minus amount is not taken. To undo a wrong entry, an admin deletes it.");
   const asEntered = row && code === row.reason_code && amount === dcSigned(row);
   if (!asEntered && !(line && line.sub_type === "Fixed") && (!Number.isInteger(amount) || (cash ? amount === 0 : amount <= 0))) {
     throw new Error("Enter the amount: a whole number of rupees, more than 0.");
@@ -503,7 +505,7 @@ async function dcSave() {
 
 async function dcRemove() {
   const row = _dc.editing;
-  if (!row || !(await ask(`Remove this ${row.amount_type.toLowerCase()} of ${hrMoney(row.amount)} against ${row.driver_name}? This cannot be undone.`, { okText: "Remove", danger: true }))) return;
+  if (!row || !(await ask(`Delete this ${row.amount_type.toLowerCase()} of ${hrMoney(row.amount)} against ${row.driver_name}? This cannot be undone.`, { okText: "Delete", danger: true }))) return;
   try {
     await api(`${DC_API}/${row.id}`, { method: "DELETE" });
     dcClose();
@@ -514,7 +516,7 @@ async function dcRemove() {
 // Delete from the row itself, as the phone's bin does (the user, 16 Dec 2026: the web view had no Delete outside the form).
 async function dcRemoveRow(id) {
   const row = _dc.rows.find(found => found.id === id);
-  if (!row || !(await ask(`Remove this ${row.amount_type.toLowerCase()} of ${hrMoney(row.amount)} against ${row.driver_name}? This cannot be undone.`, { okText: "Remove", danger: true }))) return;
+  if (!row || !(await ask(`Delete this ${row.amount_type.toLowerCase()} of ${hrMoney(row.amount)} against ${row.driver_name}? This cannot be undone.`, { okText: "Delete", danger: true }))) return;
   try {
     await api(`${DC_API}/${id}`, { method: "DELETE" });
     await dcLoad();

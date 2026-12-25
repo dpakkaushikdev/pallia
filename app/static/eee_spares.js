@@ -87,12 +87,12 @@ function spRender() {
   const boughtThisMonth = bills.filter(d => d.date.slice(0, 7) === month).reduce((sum, d) => sum + d.amount, 0);
   $("#spSub").textContent = p.opening
     ? `${items.length} items · counted ${spDay(p.opening.date)} · ${hrMoney(value)} in stock`
-    : "No opening count yet: an admin enters the physical count the stock starts from.";
+    : "No opening count yet";
   pgCards("#spCards", [
-    { key: "value", label: "Stock value", value: hrMoney(value), tone: "lead", note: `${pgNum(items.filter(i => i.active).length)} items in the master` },
-    { key: "low", label: "Running low", value: pgNum(low), tone: low ? "bad" : "", note: "at or under their level", on: _sp.chip === "low", onClick: () => spChip("low") },
-    { key: "out", label: "Out of stock", value: pgNum(out), note: "nothing left to issue" },
-    { key: "used", label: "Used this month", value: hrMoney(usedThisMonth), note: `${pgNum(issues.filter(d => d.date.slice(0, 7) === month).length)} issues to job cards` },
+    { key: "value", label: "Stock value", value: hrMoney(value), tone: "lead", note: `${pgNum(items.filter(i => i.active).length)} items` },
+    { key: "low", label: "Running low", value: pgNum(low), tone: low ? "bad" : "", on: _sp.chip === "low", onClick: () => spChip("low") },
+    { key: "out", label: "Out of stock", value: pgNum(out) },
+    { key: "used", label: "Used this month", value: hrMoney(usedThisMonth), note: `${pgNum(issues.filter(d => d.date.slice(0, 7) === month).length)} issues` },
     { key: "bought", label: "Bought this month", value: hrMoney(boughtThisMonth), note: `${pgNum(bills.filter(d => d.date.slice(0, 7) === month).length)} bills` },
   ]);
   const kinds = p.lookups.categories.filter(c => items.some(i => i.category === c));
@@ -154,7 +154,7 @@ function spItemForm(id) {
   const kinds = _sp.page.lookups.categories;
   rcModal({
     title: item ? `Edit ${item.name}` : "Add an item", okText: item ? "Save" : "Add item",
-    sub: item ? `${pgNum(item.quantity)} ${item.unit} in stock, ${hrMoney(item.value)}. An item that has moved is switched off, never removed.`
+    sub: item ? `${pgNum(item.quantity)} ${item.unit} in stock, ${hrMoney(item.value)}. An item that has moved is switched off, never deleted.`
       : "A part or a consumable the stores hold. Its stock starts at 0 until the opening count or a bill.",
     bodyHtml: `<div class="mis-grid" style="margin-top:8px">
         <label class="field">Name *<input type="text" data-sp="name" maxlength="80" value="${spEsc(item ? item.name : "")}"></label>
@@ -282,7 +282,7 @@ function spRemove(id) {
   rcModal({ title: d.kind === "bill" ? `Delete bill ${d.bill_no}?` : `Take back the parts of ${d.job_number}?`,
     sub: d.kind === "bill" ? "The stock it brought in goes with it; a bill whose parts are already used cannot go." : "The parts go back into the stock.",
     okText: "Delete",
-    onOk: async () => { _sp.page = await api(`${SP_API}/docs/${encodeURIComponent(id)}`, { method: "DELETE" }); spRender(); spSay("Removed.", true); } });
+    onOk: async () => { _sp.page = await api(`${SP_API}/docs/${encodeURIComponent(id)}`, { method: "DELETE" }); spRender(); spSay("Deleted.", true); } });
 }
 async function spBillOpen(id) {
   try {

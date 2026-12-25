@@ -49,8 +49,8 @@ async function amLoad() {
 function amRender() {
   const spots = _am.branches.reduce((n, b) => n + b.spots.length, 0), noSpot = _am.branches.filter(b => !b.spots.length).length;
   pgCards("#amCards", [
-    { key: "branches", label: "Branches", value: _am.branches.length, tone: "lead", note: `${spots} location${spots === 1 ? "" : "s"} a punch counts at` },
-    { key: "nospot", label: "Without a location", value: noSpot, tone: noSpot ? "bad" : "", note: noSpot ? "a punch there cannot be checked" : "every branch has a place" },
+    { key: "branches", label: "Branches", value: _am.branches.length, tone: "lead", note: `${spots} location${spots === 1 ? "" : "s"}` },
+    { key: "nospot", label: "Without a location", value: noSpot, tone: noSpot ? "bad" : "" },
     { key: "shifts", label: "Shifts", value: _am.shifts.length, note: `${_am.shifts.filter(s => !s.start).length} without a start time` },
   ]);
   $("#amSub").textContent = `${_am.branches.length} branches · ${spots} locations · ${_am.shifts.length} shifts`;
@@ -125,7 +125,7 @@ function amHere(wrap, n) {
 }
 function amBranchDelete(at) {
   const gone = _am.branches[at];
-  mstConfirmDelete(`Delete branch ${gone.name}?`, () => amSave("branches", { branches: _am.branches.filter((_, ix) => ix !== at) }, `${gone.name} removed.`).catch(error => amMessage(error.message)));
+  mstConfirmDelete(`Delete branch ${gone.name}?`, () => amSave("branches", { branches: _am.branches.filter((_, ix) => ix !== at) }, `${gone.name} deleted.`).catch(error => amMessage(error.message)));
 }
 
 // ---- a shift ----
@@ -151,7 +151,7 @@ function amShiftForm(at) {
 }
 function amShiftDelete(at) {
   const gone = _am.shifts[at];
-  mstConfirmDelete(`Delete shift ${gone.name}?`, () => amSave("shifts", { shifts: _am.shifts.filter((_, ix) => ix !== at) }, `${gone.name} removed.`).catch(error => amMessage(error.message)));
+  mstConfirmDelete(`Delete shift ${gone.name}?`, () => amSave("shifts", { shifts: _am.shifts.filter((_, ix) => ix !== at) }, `${gone.name} deleted.`).catch(error => amMessage(error.message)));
 }
 
 async function amSave(what, body, said) {

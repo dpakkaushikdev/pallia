@@ -161,7 +161,7 @@ async function hrAdjustSend(remove) {
   const amount = Number($("#hrAdjustAmount").value || 0), remark = $("#hrAdjustRemark").value.trim();
   if (!remove && (!Number.isInteger(amount) || amount === 0)) { say("Enter the adjustment in whole rupees: plus to pay more, minus to take off."); return; }
   if (!remove && remark.length < 5) { say("Write why the salary is adjusted: everyone sees the remark."); return; }
-  if (remove && !(await ask(`Remove the adjustment of ${row.name}?`, { title: "Remove the adjustment", okText: "Remove", danger: true }))) return;
+  if (remove && !(await ask(`Delete the adjustment of ${row.name}?`, { title: "Delete the adjustment", okText: "Delete", danger: true }))) return;
   const buttons = document.querySelectorAll("#hrAdjustModal button");
   buttons.forEach(button => { button.disabled = true; });
   try {
@@ -170,7 +170,7 @@ async function hrAdjustSend(remove) {
     const name = row.name;
     hrAdjustClose();
     await hrLoad();
-    hrSay(remove ? `Adjustment of ${name} removed.` : `Salary of ${name} adjusted. It stays for the month, whenever the sheet is read again.`, true);
+    hrSay(remove ? `Adjustment of ${name} deleted.` : `Salary of ${name} adjusted. It stays for the month, whenever the sheet is read again.`, true);
   } catch (error) { say(error.message); }
   finally { buttons.forEach(button => { button.disabled = false; }); }
 }
@@ -338,17 +338,17 @@ function hrPaySteps(sheet) {
       has: row => hrHas(f, row) });
   });
   add("earned");
-  result("earned", "total", "Total", t.total, "Before anything comes off");
+  result("earned", "total", "Total", t.total, "");
   add("off");
-  result("off", "after", "Pay after debits", sum, "Total less this row");
+  result("off", "after", "Pay after debits", sum, "");
   add("last");
-  result("last", "net", "Net pay", t.net_pay, "What goes to the drivers", "lead");
+  result("last", "net", "Net pay", t.net_pay, "", "lead");
   steps.check = [
-    { key: "drivers", label: "Drivers", value: fmtNum(t.drivers), note: "Paid on this sheet", has: row => row.total != null },
-    { key: "grants", label: "HR grants", value: hrMoney(t.hr_grant || 0), note: "Already in the attendance incentive", has: row => row.incentive_grant },
-    { key: "check", label: "Drivers to check", value: fmtNum(t.to_check), note: "The reason is in the last column", tone: t.to_check ? "bad" : "", has: row => row.notes.length },
+    { key: "drivers", label: "Drivers", value: fmtNum(t.drivers), has: row => row.total != null },
+    { key: "grants", label: "HR grants", value: hrMoney(t.hr_grant || 0), note: "In the attendance incentive", has: row => row.incentive_grant },
+    { key: "check", label: "Drivers to check", value: fmtNum(t.to_check), tone: t.to_check ? "bad" : "", has: row => row.notes.length },
     { key: "missed", label: "Missed punch-outs", value: sheet.missed_punches_read ? fmtNum(t.missed_punches) : "–",
-      note: sheet.missed_punches_read ? "An In with no Out counts as absent" : "Not read from Truein just now", tone: t.missed_punches ? "bad" : "", has: row => row.missed_punches.length },
+      note: sheet.missed_punches_read ? "" : "Not read from Truein just now", tone: t.missed_punches ? "bad" : "", has: row => row.missed_punches.length },
   ];
   return steps;
 }
@@ -369,16 +369,14 @@ function hrRender() {
   if (!_hr.sheet) return;
   const sheet = _hr.sheet, totals = sheet.totals;
   $("#hrSub").textContent = sheet.submission
-    ? `As submitted by ${sheet.submission.submitted_by} on ${hrStampText(sheet.submission.submitted_at)}. Locked: a change in Truein since then does not move it`
-    : `${sheet.full_month ? "The whole month" : "Part of the month: pay is for these days only"} · read from Truein just now`;
+    ? `Submitted by ${sheet.submission.submitted_by} on ${hrStampText(sheet.submission.submitted_at)} · locked`
+    : `${sheet.full_month ? "The whole month" : "Part of the month"} · read from Truein just now`;
   // What the sheet could not know, or what somebody has to put right. The rules themselves are behind the i.
   const said = sheet.submission ? [] : [
-    sheet.running_today && "Today is still running, so today's attendance can still change.",
-    !sheet.full_month && "The incentives are decided on the whole month.",
-    !sheet.missed_punches_read ? "Missed punch-outs could not be read from Truein just now: press Get data again to see them."
-      : totals.missed_punches && "A missed punch-out counts as absent until it is corrected in Truein. Correct it there, then press Get data again.",
-    !sheet.challans_read ? "The challan register could not be read just now, so the quality incentive is not decided: press Get data again."
-      : sheet.challans_without_driver && `${sheet.challans_without_driver} ${sheet.challans_without_driver === 1 ? "challan" : "challans"} in these dates name no driver from the master, so they count against nobody: name the driver on the Challans page.`,
+    sheet.running_today && "Today's attendance can still change.",
+    !sheet.missed_punches_read && "Missed punch-outs could not be read from Truein: press Get data again.",
+    !sheet.challans_read ? "The challan register could not be read, so the quality incentive is not decided: press Get data again."
+      : sheet.challans_without_driver && `${sheet.challans_without_driver} ${sheet.challans_without_driver === 1 ? "challan names" : "challans name"} no driver: name the driver on the Challans page.`,
   ].filter(Boolean);
   $("#hrAbout").textContent = said.join(" ");
   $("#hrAbout").hidden = !said.length;

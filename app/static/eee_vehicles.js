@@ -163,7 +163,7 @@ function vmCards() {
   // a strip of nine said less than the list did (the user, 22 Dec 2026: "remove unnncesary details"). They
   // are "documents" everywhere on the page, never "papers" (the user, the same day: "rename papers to documents").
   pgCards("#vmCards", [
-    { key: "", label: "Cabs", value: n, note: `${inside} IN · ${n - inside} OUT by the gate`, tone: "lead" },
+    { key: "", label: "Cabs", value: n, note: `${inside} IN · ${n - inside} OUT`, tone: "lead" },
     { key: "expired", label: "Documents expired", value: expired, tone: expired ? "bad" : "",
       note: `${due} more due in ${VM_DUE_DAYS} days` },
     { key: "docs", label: "No copy on file", value: docs,
@@ -227,15 +227,13 @@ function vmOverview(rows, f) {
       s: `${one.due} more due within ${VM_DUE_DAYS} days · ${one.none} with no date`, n: one.expired })),
     ...papers.filter(one => !one.expired && one.due).map(one => ({ tone: "amber", key: one.key,
       t: `${one.name} due soon`, s: `within ${VM_DUE_DAYS} days`, n: one.due })),
-    ...(missing ? [{ tone: "amber", key: "docs", t: "No copy on file", s: "of a required document", n: missing }] : []),
+    ...(missing ? [{ tone: "amber", key: "docs", t: "No copy on file", s: "", n: missing }] : []),
     ...papers.filter(one => !one.expired && !one.due && one.none).map(one => ({ tone: "blue", key: one.key,
-      t: `${one.name} has no date`, s: "nobody has typed it in", n: one.none })),
+      t: `${one.name} has no date`, s: "", n: one.none })),
   ];
-  $("#vmPapersSub").textContent = list.length
-    ? "Worst first. Each one opens those cabs." : "Every document on every cab is in date.";
   $("#vmPapersList").innerHTML = list.length
     ? list.map(one => `<button type="button" class="dash-row ${one.tone}" ${onAttr("vmDrillCard", one.key)}>
-        <i></i><span class="t">${vmEsc(one.t)}<small>${vmEsc(one.s)}</small></span><b>${one.n}</b></button>`).join("")
+        <i></i><span class="t">${vmEsc(one.t)}${one.s ? `<small>${vmEsc(one.s)}</small>` : ""}</span><b>${one.n}</b></button>`).join("")
     : '<p class="dash-none">Nothing has run out and nothing is due in the next ' + VM_DUE_DAYS + ' days.</p>';
 
 }
@@ -255,13 +253,13 @@ function vmBand(rows, f) {
   const ranToday = f.lives.filter(l => l && l.km_today > 0).length;
   const tiles = [
     { v: n, l: "Cabs", note: `${f.inside} IN · ${out} OUT`, chip: "" },
-    { v: out, l: "OUT of the hub", note: "by the guard's gate", chip: "out" },
-    { v: road, l: "On the road", note: "moving or engine on", chip: "road" },
-    { v: parked, l: "Parked", note: "engine off, tracker heard from", chip: "parked" },
-    { v: quiet, l: "No signal", note: "nothing from the tracker for 6 h", chip: "nosignal", tone: quiet ? "dn" : "" },
+    { v: out, l: "OUT of the hub", chip: "out" },
+    { v: road, l: "On the road", chip: "road" },
+    { v: parked, l: "Parked", chip: "parked" },
+    { v: quiet, l: "No signal", chip: "nosignal", tone: quiet ? "dn" : "" },
     { v: f.charging, l: "Charging", note: `${f.low} under ${VM_LOW_CHARGE}%`, chip: "charging", tone: f.low ? "dn" : "" },
     hub && { v: hub.at_hub.length, l: "At the hub", chip: "athub",
-             note: hub.spots ? "inside a branch geofence" : "no branch location set yet" },
+             note: hub.spots ? "" : "no branch location set yet" },
     { v: vmNum(km), l: "Km today", note: `${ranToday} cabs ran`, fleet: true },
   ].filter(Boolean);
   $("#vmBand").innerHTML = tiles.map(t => {
@@ -334,17 +332,16 @@ function vmNeeds(rows, f) {
   const list = [
     f.expired && { tone: "red", key: "expired", t: "Documents expired", s: `${f.due} more due within ${VM_DUE_DAYS} days`, n: f.expired },
     withChallans && withChallans.length && { tone: "red", key: "challans", t: "Unpaid challans", s: `${hrMoney(penalty)} across these cabs`, n: withChallans.length },
-    f.docs && { tone: "amber", key: "docs", t: "No copy on file", s: "of a required document", n: f.docs },
-    onJobs && { tone: "amber", key: "jobs", t: "On an open job card", s: "in the workshop, or waiting for it", n: onJobs },
-    outLong && { tone: "amber", key: "outlong", t: `OUT over ${VM_OUT_LONG_H} hours`, s: "by the guard's gate", n: outLong },
-    f.low && { tone: "amber", key: "low", t: `Charge under ${VM_LOW_CHARGE}%`, s: "as the tracker last read it", n: f.low },
-    quiet && { tone: "amber", key: "nosignal", t: "No tracker signal", s: "nothing for 6 hours, or no tracker", n: quiet },
-    idle && { tone: "blue", key: "idle", t: "Not run this month", s: "no km on the tracker and no trip in the MIS", n: idle },
+    f.docs && { tone: "amber", key: "docs", t: "No copy on file", s: "", n: f.docs },
+    onJobs && { tone: "amber", key: "jobs", t: "On an open job card", s: "", n: onJobs },
+    outLong && { tone: "amber", key: "outlong", t: `OUT over ${VM_OUT_LONG_H} hours`, s: "", n: outLong },
+    f.low && { tone: "amber", key: "low", t: `Charge under ${VM_LOW_CHARGE}%`, s: "", n: f.low },
+    quiet && { tone: "amber", key: "nosignal", t: "No tracker signal", s: "", n: quiet },
+    idle && { tone: "blue", key: "idle", t: "Not run this month", s: "", n: idle },
   ].filter(Boolean);
-  $("#vmNeedSub").textContent = list.length ? "Worst first. Each row opens those cabs." : "";
   $("#vmNeedList").innerHTML = list.length
     ? list.map(one => `<button type="button" class="dash-row ${one.tone}" ${onAttr("vmDrillCard", one.key)}>
-        <i></i><span class="t">${vmEsc(one.t)}<small>${vmEsc(one.s)}</small></span><b>${one.n}</b></button>`).join("")
+        <i></i><span class="t">${vmEsc(one.t)}${one.s ? `<small>${vmEsc(one.s)}</small>` : ""}</span><b>${one.n}</b></button>`).join("")
     : '<p class="dash-none">Nothing needs anyone right now.</p>';
 }
 
@@ -546,7 +543,7 @@ function vmDocLine(plate, kind, d) {
   const url = `${VM_API}/${encodeURIComponent(plate)}/docs/${d.id}?inline=true`;
   return `<div class="vm-doc"><span>${vmEsc(kind.name)} <span class="pg-pill ok">${d.pdf ? "PDF" : "Photo"}</span></span>
     <span class="meta">${vmEsc(d.file_name)} · ${vmEsc(d.appsheet ? "from AppSheet" : d.added_by)} ${vmEsc(vmDay(d.added_at))}</span>
-    <span class="vm-doc-acts"><a class="ch-quick" href="${url}" onclick="return vmOpenDoc(event, this.href)">Open</a>${vmCan("e") ? `<button type="button" class="ch-quick" ${onAttr("vmUpload", plate, kind.key, d.id)}>Replace</button>` : ""}${vmCan("d") ? `<button type="button" class="ch-quick" ${onAttr("vmRemoveDoc", plate, d.id)}>Remove</button>` : ""}</span></div>`;
+    <span class="vm-doc-acts"><a class="ch-quick" href="${url}" onclick="return vmOpenDoc(event, this.href)">Open</a>${vmCan("e") ? `<button type="button" class="ch-quick" ${onAttr("vmUpload", plate, kind.key, d.id)}>Replace</button>` : ""}${vmCan("d") ? `<button type="button" class="ch-quick" ${onAttr("vmRemoveDoc", plate, d.id)}>Delete</button>` : ""}</span></div>`;
 }
 function vmRedrawDocs(plate) {
   const box = document.getElementById("vmDocs");
@@ -591,7 +588,7 @@ function vmUpload(plate, kind, docId) {
 function vmRemoveDoc(plate, docId) {
   const doc = (_vm.docs[plate] || []).find(d => d.id === docId);
   rcModal({
-    title: `Remove ${doc ? doc.name : "this document"} from ${plate}?`, sub: "The file is deleted. The expiry date on the cab stays.", okText: "Remove",
+    title: `Delete ${doc ? doc.name : "this document"} from ${plate}?`, sub: "The file is deleted. The expiry date on the cab stays.", okText: "Delete",
     onOk: async () => {
       await api(`${VM_API}/${encodeURIComponent(plate)}/docs/${docId}`, { method: "DELETE" });
       _vm.docs[plate] = (await api(`${VM_API}/${encodeURIComponent(plate)}/docs`)).docs;
@@ -634,7 +631,7 @@ function vmAddRow() {
 function vmDeleteRow(index) {
   if (!vmCan("d")) return;
   const gone = _vm.rows[index].vehicle_no;
-  mstConfirmDelete(`Delete vehicle ${gone}?`, () => vmSaveRows(_vm.rows.filter((_, at) => at !== index), `${gone} removed.`));
+  mstConfirmDelete(`Delete vehicle ${gone}?`, () => vmSaveRows(_vm.rows.filter((_, at) => at !== index), `${gone} deleted.`));
 }
 // The master is one row of JSON, so a change to one cab saves the whole list, as the old Save did. The form
 // stays open and shows the reason if the server refuses, because mstRowForm waits for this to settle.
@@ -693,13 +690,15 @@ function vmInit() {
     $("#vmHelp").innerHTML = "<p>Every cab of the fleet, as the forms, the invoices and the Tally export know it. <b>Live</b>, <b>Charge</b>, "
       + "<b>Location</b>, <b>Km today</b> and <b>Driver today</b> come from the Intellicar trackers through the fleet store; nothing on this page asks "
       + "Intellicar itself (Refresh live status runs the fleet's own poll). <b>Documents</b> on a cab's row opens its RC, insurance, fitness certificate and "
-      + "road tax receipt to add, replace or remove (a photo or PDF, up to 4 MB); the dates beside them are typed on the cab, and clicking the row opens "
+      + "road tax receipt to add, replace or delete (a photo or PDF, up to 4 MB); the dates beside them are typed on the cab, and clicking the row opens "
       + "everything about it. <b>IN/OUT is the guard's gate alone</b>: a cab is IN until the guard takes it OUT at IN/OUT and IN again when he brings it "
       + "back; it is never typed here. <b>Dispatcher</b> is picked from the list under the ... menu. <b>Overview</b> is the fleet as it stands: the band of what is "
       + "happening now, the month's rankings by revenue and by km, the documents, what needs someone (challans, job cards and the trackers included), the charge, "
       + "how much of the fleet is working and the highest-run cabs. Every figure on it opens those cabs under <b>Data</b>, which is the master itself. "
       + "<b>Pick a cab</b> in the dark strip over it, or press one of the ranked cabs, and Overview is that cab's own dashboard: where it is now, "
-      + "the year month by month, who drove it and what every page holds on it. <b>All cabs</b> brings the fleet back. Every card is a filter of one "
+      + "the year month by month, who drove it and what every page holds on it. <b>All cabs</b> brings the fleet back. <b>No signal</b> is a tracker "
+      + "silent for 6 hours, <b>At the hub</b> a cab inside a branch's location, <b>Not run this month</b> one with no km on the tracker and no trip in the MIS; "
+      + "the month's revenue is the MIS trip fare by cab number, hired cabs left out. Every card is a filter of one "
       + "click. <b>Add</b>, <b>Edit</b> and <b>Delete</b> show only to someone with that right on the page, and each is kept as soon as it is done.</p>";
   }
   abShow("cab", pgWanted("cab"));   // opened on one cab: the Overview is its own dashboard (eee_about.js)

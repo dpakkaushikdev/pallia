@@ -105,9 +105,9 @@ function khRender() {
   pgCards("#khCards", [
     { key: "balance", tone: "lead", label: "Cash in hand now", value: hrMoney(body.balance),
       note: body.opening ? `Started ${dcDayText(body.opening.entry_date)} with ${hrMoney(body.opening.amount)}` : "No opening balance yet" },
-    { key: "in", label: `In, ${khMonthText(body.month)}`, value: hrMoney(t.in), note: "Deposits, cash in, rent and other income" },
+    { key: "in", label: `In, ${khMonthText(body.month)}`, value: hrMoney(t.in) },
     { key: "out", label: `Out, ${khMonthText(body.month)}`, value: hrMoney(t.out), note: top || "No expense this month" },
-    { key: "lines", label: "Lines this month", value: String(t.entries), note: "In and out together" },
+    { key: "lines", label: "Lines this month", value: String(t.entries) },
   ]);
   $("#khSub").textContent = body.opening
     ? `${hrMoney(body.balance)} in hand · ${t.entries} line${t.entries === 1 ? "" : "s"} in ${khMonthText(body.month)}`
@@ -208,12 +208,12 @@ async function khSave() {
 
 async function khRemove() {
   const row = _kh.editing;
-  if (!row || !(await ask(`Remove this line of ${hrMoney(row.amount)} (${row.category})? This cannot be undone.`, { okText: "Remove", danger: true }))) return;
+  if (!row || !(await ask(`Delete this line of ${hrMoney(row.amount)} (${row.category})? This cannot be undone.`, { okText: "Delete", danger: true }))) return;
   try {
     await api(`${KH_API}/${row.id}`, { method: "DELETE" });
     khClose();
     await khLoad();
-    khSay("Line removed.", true);
+    khSay("Line deleted.", true);
   } catch (error) { $("#khFormMessage").textContent = error.message; }
 }
 

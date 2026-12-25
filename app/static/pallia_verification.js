@@ -112,7 +112,7 @@ function pMasterRatesRender() {
   if (!root) return;
   root.innerHTML = PALLIA_API_RATE_ROWS.map(([key, label]) => {
     const value = pMasterApiRates[key];
-    return `<tr><td>${label}</td><td><input type="number" min="0" step="0.01" data-p-api-rate="${key}" value="${value == null ? "" : pEscape(value)}" placeholder="Not set" ${pMasterRatesEditing ? "" : "disabled"} style="max-width:180px;"></td></tr>`;
+    return `<tr><td>${label}</td><td><input type="number" min="0" step="0.01" data-p-api-rate="${key}" aria-label="Rate for ${label}" value="${value == null ? "" : pEscape(value)}" placeholder="Not set" ${pMasterRatesEditing ? "" : "disabled"} style="max-width:180px;"></td></tr>`;
   }).join("");
   const unlock = document.getElementById("pMasterRatesUnlockBtn");
   const save = document.getElementById("pMasterRatesSaveBtn");
@@ -243,7 +243,7 @@ async function pVerifyLoad() {
     const data=await api(PALLIA_VEHICLE_MASTER_URL);pMasterVehicles=(data.vehicles||[]).map(pVehicleRecord);
     pMasterSavedVehicles=structuredClone(pMasterVehicles);pMasterSurepassConfigured=!!data.surepass_configured;
     pVerifySelected=new Set([...pVerifySelected].filter(no=>pMasterVehicles.some(v=>v.registration_no===no)));
-    status.textContent=pMasterSurepassConfigured?`${pMasterVehicles.length} Pallia vehicles available. Each vehicle lookup may incur a charge.`:"Surepass token is not configured on the server. Add AUTH_TOKEN_SUREPASS to the server environment.";
+    status.textContent=pMasterSurepassConfigured?`${pMasterVehicles.length} Pallia vehicles available.`:"Surepass token is not configured on the server. Add AUTH_TOKEN_SUREPASS to the server environment.";
     pVerifyRender();
     await pWalletLoad();
   } catch(error){

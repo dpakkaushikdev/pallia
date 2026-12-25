@@ -110,11 +110,11 @@ function cxdCard(day) {
 
 function cxdRender() {
   if (!_cxd.asked) return;
-  const find = $("#cxdFind").value.trim().toLowerCase(), { client, date_from, date_to } = _cxd.asked;
+  const find = $("#cxdFind").value.trim().toLowerCase(), { client } = _cxd.asked;
   const who = pgBandWho("#dcBand"), rows = _cxd.rows.filter(r => (!who || idKey(r.driver_id) === idKey(who.driver))
     && (!find || [r.driver_name, r.driver_id, r.mobile].some(v => (v || "").toLowerCase().includes(find))));
   const card = (key, tone, label, t, note) => ({ key, tone, label, value: cxdMoney(t.pending), line: `To collect ${cxdMoney(t.to_collect)} · Collected ${cxdMoney(t.collected)}`, note });
-  pgCards("#cxdCards", [card("all", "lead", `Pending, ${client || "all clients"}`, cxdSums(rows), `${dayText(date_from)} to ${dayText(date_to)}`),
+  pgCards("#cxdCards", [card("all", "lead", `Pending, ${client || "all clients"}`, cxdSums(rows), ""),
     ...(client ? [] : CXD_CLIENTS.map((c, i) => card(c, ["fare", "avg", "rate"][i], `${c} pending`, cxdSums(rows.filter(r => r.client === c)), "")))]);
   pgChips("#cxdView", [{ key: "driver", label: "By driver" }, { key: "day", label: "By day" }], _cxd.view, view => { _cxd.view = view; cxdRender(); });
   const day = _cxd.view === "day";

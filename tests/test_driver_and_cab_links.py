@@ -340,7 +340,7 @@ def test_a_name_in_a_list_is_plain_words_and_a_dashboard_opens_from_its_master_a
 @needs_node
 def test_on_the_trip_mis_a_name_is_words_and_a_deactive_driver_keeps_the_red():
     """A click anywhere on a trip's row only ticks it, so its cells hold nothing that could be pressed (the user, 17 Dec 2026,
-    on the red: "just show the name in red and bold")."""
+    on the red: "just show the name in red and bold"). The red has a word behind it for whoever cannot see it (Q-17)."""
     got = _node("""
 const own = { id: 7, driver_id: "EEED/VK/0245", driver_name: "ONE", cab_no: "HR55AX1234", date: "2026-12-24" }, left = { ...own, driver_deactive: true, driver_name: "O'Neil <b>" };
 const of = (cols, trip) => Object.fromEntries(cols.filter(col => ["driver_name", "cab_no"].includes(col.key)).map(col => [col.key, col.cell(trip)]));
@@ -349,7 +349,7 @@ process.stdout.write(JSON.stringify([of(MIS_DESK_COLS, own), of(MIS_SHEET_COLS, 
     desk, sheet, left, hired = got
     assert desk == {"driver_name": 'ONE<div class="meta">EEED/VK/0245</div>', "cab_no": "HR55AX1234"}
     assert sheet == {"driver_name": "ONE", "cab_no": "HR55AX1234"}
-    assert left["driver_name"].startswith('<span class="mis-deactive" title="This driver is Deactive') and "O&#39;Neil &lt;b&gt;</span>" in left["driver_name"]
+    assert left["driver_name"].startswith('<span class="mis-deactive" title="This driver is Deactive') and 'O&#39;Neil &lt;b&gt;<span class="ch-hide"> (Deactive)</span></span>' in left["driver_name"]
     assert hired == {"driver_name": 'ONE<div class="meta">Hired</div>', "cab_no": "HR55AX1234"}
     for cells in got:
         assert not re.search(r"<a |<button|data-fn=|onclick=", "".join(cells.values())), cells

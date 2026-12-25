@@ -38,9 +38,9 @@
     </div>
     <h1>Sign in</h1>
     <p class="login-sub">Pallia Trans Billing Automation Console</p>
-    <label>Email</label>
+    <label for="loginEmail">Email</label>
     <input type="email" id="loginEmail" placeholder="you@example.com" autocomplete="username" onkeydown="if(event.key==='Enter')$('#loginPassword').focus()" />
-    <label>Password</label>
+    <label for="loginPassword">Password</label>
     <input type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()" />
     <label class="pw-show"><input type="checkbox" id="loginShowPwd" onchange="loginShowPassword(this.checked)" /> Show password</label>
     <div id="loginError"></div>
@@ -62,11 +62,11 @@
     </div>
     <h1>First-time setup</h1>
     <p class="login-sub">No accounts exist yet. Create the admin account to get started.</p>
-    <label>Email</label>
+    <label for="setupEmail">Email</label>
     <input type="email" id="setupEmail" placeholder="admin@example.com" autocomplete="username" onkeydown="if(event.key==='Enter')$('#setupPassword').focus()" />
-    <label>Password</label>
+    <label for="setupPassword">Password</label>
     <input type="password" id="setupPassword" placeholder="Choose a strong password" autocomplete="new-password" onkeydown="if(event.key==='Enter')$('#setupPassword2').focus()" />
-    <label>Confirm Password</label>
+    <label for="setupPassword2">Confirm Password</label>
     <input type="password" id="setupPassword2" placeholder="Repeat password" autocomplete="new-password" onkeydown="if(event.key==='Enter')doSetup()" />
     <div id="setupError"></div>
     <button class="btn" style="width:100%;justify-content:center;" onclick="doSetup()">Create Admin Account</button>
@@ -88,12 +88,11 @@
     <!-- ───── BILLING TAB ───── -->
     <!-- ───── INVOICE SIGNING ───── -->
     <div class="tab-pane active" id="pane-billing">
-      <div class="page-hd"><div><h1>Invoice Signing</h1><div class="meta">Sign Pallia invoice PDFs with the USB DSC token. Everything happens on this PC: the PDFs and the PIN go to PalliaSignHelper, never to the server.</div></div></div>
+      <div class="page-hd"><div><h1>Invoice Signing</h1><div class="meta">Signed on this PC: the PDFs and the PIN never reach the server.</div></div></div>
       <div class="card" style="padding:18px 20px;">
         <div class="card-title">Sign Pallia invoices from ZIP</div>
-        <p style="color:#64748b;margin:0 0 12px;">Review the invoice PDFs in your ZIP, track each DSC signature, then download the signed ZIP. Each signature follows the space between &ldquo;For Pallia Logistics Private Limited&rdquo; (or &ldquo;For Pallia Trans Logistics&rdquo;) and &ldquo;Authorised Signatory&rdquo;, on the left or right of that invoice.</p>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-          <input type="file" id="palliaInvoiceZip" accept=".zip,application/zip" onchange="resetZipInvoiceReview()" />
+          <input type="file" id="palliaInvoiceZip" aria-label="The ZIP of invoice PDFs to sign" accept=".zip,application/zip" onchange="resetZipInvoiceReview()" />
           <button class="btn" id="btnSignInvoiceZip" onclick="inspectInvoiceZip()">Review ZIP</button>
         </div>
         <div id="zipSignStatus" class="meta" style="margin-top:10px;min-height:18px;" aria-live="polite"></div>
@@ -106,9 +105,9 @@
       <div class="page-hd"><div><h1>Accounts Signing</h1><div class="meta">Sign Pallia account PDFs with the USB DSC token, on this PC.</div></div></div>
       <div class="card" style="padding:18px 20px;">
         <div class="card-title">Sign Accounts PDFs with DSC</div>
-        <p style="color:#64748b;margin:0 0 12px;">Select account PDFs or ZIP files containing PDFs. Only 1-page PDFs can be signed. Each signature is positioned between "For Pallia Trans Logistics Private Limited" and "Authorised Signatory" based on that PDF's layout. Download the signed ZIP after completion. PDFs that cannot be signed remain unchanged in the ZIP, with their filenames and reasons listed here and in the included summary. Standalone PDFs can also be downloaded individually.</p>
+        <p style="color:#64748b;margin:0 0 12px;">Only 1-page PDFs can be signed. One that cannot be signed stays unchanged in the ZIP, with its reason listed here.</p>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-          <input type="file" id="accountsPdfFiles" accept=".pdf,.zip,application/pdf,application/zip,application/x-zip-compressed" multiple onchange="resetAccountsPdfReview()" />
+          <input type="file" id="accountsPdfFiles" aria-label="The PDFs or the ZIP to sign" accept=".pdf,.zip,application/pdf,application/zip,application/x-zip-compressed" multiple onchange="resetAccountsPdfReview()" />
           <button class="btn" id="btnReviewAccountsPdfs" onclick="inspectAccountsPdfs()">Review files</button>
         </div>
         <div id="accountsPdfStatus" class="meta" style="margin-top:10px;min-height:18px;" aria-live="polite"></div>
@@ -121,7 +120,7 @@
     <!-- ───── EEE-TAXI: BILLING TAB ───── -->
 
     <div class="tab-pane" id="pane-pallia-verification">
-      <div class="page-hd"><div><h1>Pallia — Vehicle Verification</h1><div class="meta">Verify selected Pallia fleet registrations with Surepass and download one CSV row per vehicle, including any lookup failures.</div></div></div>
+      <div class="page-hd"><div><h1>Pallia — Vehicle Verification</h1><div class="meta">Each lookup may incur a Surepass charge.</div></div></div>
       <div class="card" style="padding:20px;margin-bottom:16px;">
         <div class="card-title">Surepass wallet balance</div>
         <div id="pWalletBalance" style="font-size:30px;font-weight:700;margin:10px 0;">Loading balance...</div>
@@ -203,14 +202,14 @@
         <div class="card" style="padding:12px;margin-bottom:12px;"><div class="card-title">Selected vehicles</div><div id="pVerifySelectedList" class="vehicle-tag-list" style="margin-top:8px;"><span class="meta">No vehicles selected.</span></div></div>
         <div id="pVerifyVehicles" class="card" style="padding:8px;max-height:420px;overflow:auto;"></div>
       </div>
-      <div class="card" id="pVerifyRcResults"><div class="card-title">Verification results</div><p class="meta">Each vehicle lookup may incur a Surepass charge. The downloaded CSV contains one row per selected vehicle and includes any lookup error.</p><div id="pVerifyResult" class="meta" role="status">No verification has been run in this session.</div></div>
+      <div class="card" id="pVerifyRcResults"><div class="card-title">Verification results</div><div id="pVerifyResult" class="meta" role="status">No verification has been run in this session.</div></div>
     </div>
 
     <div class="tab-pane" id="pane-pallia-master">
-      <div class="page-hd"><div><h1>Pallia — Vehicle Master</h1><div class="meta">Shared Pallia fleet registrations used by Vehicle Verification. Separate from the EEE-Taxi vehicle master.</div></div></div>
+      <div class="page-hd"><div><h1>Pallia — Vehicle Master</h1><div class="meta">Separate from the EEE-Taxi vehicle master.</div></div></div>
       <div class="card">
         <div class="sec-hd"><div class="card-title">Pallia fleet vehicles</div><div style="display:flex;gap:8px;align-items:center;"><span id="pMasterCount" class="meta"></span><label class="btn secondary sm" for="pMasterCsv">Import CSV (replace master)</label><input type="file" id="pMasterCsv" accept=".csv,text/csv" class="hidden" onchange="pMasterImportCsv(this)"></div></div>
-        <p class="meta">CSV columns supported: exc, Registration No, registration_date, Make, Model. You can also add or delete vehicles below. Changes apply to everyone after saving.</p>
+        <p class="meta">CSV columns: exc, Registration No, registration_date, Make, Model.</p>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end;margin:12px 0;">
           <label class="field">Registration No<input type="text" id="pMasterInput" maxlength="20" placeholder="e.g. DL08AB1234"></label><label class="field">Registration date<input type="date" id="pMasterDate"></label><label class="field">Make<input type="text" id="pMasterMake" maxlength="128"></label><label class="field">Model<input type="text" id="pMasterModel" maxlength="128"></label><button class="btn sm" onclick="pMasterAdd()">Add vehicle</button>
         </div>
@@ -220,7 +219,7 @@
       </div>
       <div class="card" style="padding:20px;margin-top:16px;">
         <div class="card-title">API rates per hit</div>
-        <p class="meta">Rate changes are protected by the shared Masters edit password. The password is checked again when rates are saved.</p>
+        <p class="meta">Saving a rate asks for the Masters edit password.</p>
         <table class="data-table"><thead><tr><th>API</th><th>Rate per hit (&#8377;)</th></tr></thead><tbody id="pMasterApiRates"></tbody></table>
         <div id="pMasterRatesStatus" class="meta" role="status" style="margin:10px 0;"></div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
@@ -235,7 +234,7 @@
     <div class="tab-pane" id="pane-eee-documents">
       <div class="pg">
         <div class="pg-head">
-          <div class="pg-title"><h1>Documents</h1><span class="pg-sub">The slips an EY or PWC invoice goes out with</span></div>
+          <div class="pg-title"><h1>Documents</h1><span class="pg-sub"></span></div>
           <div class="pg-acts"><button type="button" class="pg-ic" onclick="pgHelp('edHelp', this)" aria-label="About this page" aria-expanded="false">i</button></div>
         </div>
         <div class="pg-help" id="edHelp">Open or create a DS/Route entry, then attach its documents: upload PDFs or images from your PC, or paste screenshots into a
@@ -277,7 +276,7 @@
     <div class="tab-pane" id="pane-eee-document-history">
       <div class="pg">
         <div class="pg-head">
-          <div class="pg-title"><h1>Document History</h1><span class="pg-sub">Every saved entry, ready and used</span></div>
+          <div class="pg-title"><h1>Document History</h1><span class="pg-sub"></span></div>
           <div class="pg-acts"><button type="button" class="pg-ic" onclick="pgHelp('ehHelp', this)" aria-label="About this page" aria-expanded="false">i</button></div>
         </div>
         <div class="pg-help" id="ehHelp">An entry is <b>Ready</b> until an invoice takes it, then <b>Used</b>. Select entries to delete their source uploads: the copies inside
@@ -400,7 +399,7 @@
         </div>
         <div class="pg-help" id="hrHelp">Salary for the days each driver was present, read from Truein. The page opens on this month so far; the dark band shows
           another month at once, or the days you type when you press <b>Get data</b>. The dates stay inside one month. Pay is by the hour: a driver is paid for the hours worked, up to the hours of the days present, and hours beyond those are overtime at ₹60 an
-          hour. The incentives are decided on the whole month. Correct a missed punch in Truein, press Get data again, and the salary follows. The cards read
+          hour. The incentives are decided on the whole month. A missed punch-out (an In with no Out) counts as absent: correct it in Truein, press Get data again, and the salary follows. A challan that names no driver counts against nobody. <b>HR grants</b> are already inside the attendance incentive, and why a driver is <b>to check</b> is in the sheet's last column. The cards read
           as the sum itself: what is earned, less what comes off, plus the credits and HR's adjustment, down to Net pay. Press a card to see the drivers who have it, and the arrow beside a column heading to filter or sort as in Excel. The download always has everyone. Once the month is
           paid, <b>Submit salary</b> locks it with the proof of payment.</div>
         <div class="pg-band" id="hrBand" role="group" aria-label="The days of the salary">
@@ -503,13 +502,13 @@
         <div class="pg-head">
           <div class="pg-title"><h1>Challans</h1><span class="pg-sub" id="chSub">Traffic challans on our cabs</span></div>
           <div class="pg-acts">
-            <button type="button" class="btn" onclick="document.getElementById('chFile').click()">Upload Excel list</button>
+            <button type="button" class="btn" id="chUploadBtn" onclick="document.getElementById('chFile').click()">Upload Excel list</button>
+            <button type="button" class="btn secondary" id="chAddBtn" onclick="chOpen()">Add challan</button>
             <input type="file" id="chFile" accept=".xlsx" hidden onchange="chPicked(this)" />
             <button type="button" class="pg-ic" onclick="pgHelp('chHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
             <div class="pg-menu" id="chMenu">
               <button type="button" class="pg-ic" onclick="pgMenu('chMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
               <div class="pg-menu-list" role="menu">
-                <button type="button" role="menuitem" onclick="pgMenu('chMenu'); chOpen()">Add challan</button>
                 <button type="button" role="menuitem" onclick="pgMenu('chMenu'); chLoad()">Refresh</button>
                 <button type="button" role="menuitem" onclick="pgMenu('chMenu'); hrColumnsOpen('ch')">Columns…</button>
                 <button type="button" role="menuitem" onclick="pgMenu('chMenu'); hrFilterClear('ch')">Clear filters</button>
@@ -570,7 +569,9 @@
         <b>earned a km</b> count closed corporate trips only; <b>earnings an hour</b> is our own drivers' revenue over their
         hours, as on Driver Revenue. A <b>Maintenance</b> run (the cab taken to the workshop) earns us nothing: it is counted
         in the driver's own revenue, trips and hours, and nowhere else. <b>Places</b> are the pick-up and drop zones typed on
-        the trips.</div>
+        the trips. In the strip of months, press a month; hold Shift and press a second for the months between. A table's
+        heading pressed sorts by it, twice for the lowest first. Uber and most Rapido days name no cab, so <b>Cabs</b>
+        leaves them out. <b>What stands out</b> is written from the figures on show, so it changes with every filter.</div>
       <section class="bz-card" id="bzPeriod" aria-label="Period"></section>
       <section class="bz-bar" aria-label="Filters">
         <div class="bz-bar-top">
@@ -652,20 +653,20 @@
           <div class="dash-main">
             <section class="card dash-card" id="drChartCard">
               <h3>Revenue, day by day</h3>
-              <p class="dash-sub" id="drChartSub">Corporate, Uber and Rapido together</p>
+              <p class="dash-sub" id="drChartSub"></p>
               <div class="dash-bars" id="drBars"></div>
               <div class="dash-foot" id="drChartFoot"></div>
             </section>
             <section class="card dash-card">
               <h3>Where the money came from</h3>
-              <p class="dash-sub">The period's revenue by stream</p>
+              <p class="dash-sub"></p>
               <div id="drStreams"></div>
             </section>
           </div>
           <div class="dash-main">
             <section class="card dash-card">
               <h3>Who earned what <a href="#" onclick="event.preventDefault(); pgTab('dr', 'data')">All drivers &rsaquo;</a></h3>
-              <p class="dash-sub">The best earners of the period, by total revenue</p>
+              <p class="dash-sub"></p>
               <div class="dash-scroll">
                 <table class="dash-table" id="drTopTable"></table>
               </div>
@@ -722,7 +723,7 @@
             </div>
           </div>
         </div>
-        <div class="pg-help" id="dyHelp">The day as the dispatcher's morning report: trips, revenue by client, drivers present in Truein and the drivers who ran, each driver's trips, revenue, hours and earnings an hour. Everything is read once with Get data; the chips, the search and the column filters then work on what is in, without asking the server again. Earnings an hour is coloured as the team's own sheet: ₹250 and over green, ₹200 to ₹249 amber, under ₹200 red. The Excel download is that sheet, column for column. A <b>Maintenance</b> run (the cab taken to the workshop) is credited to its driver and is no income: it is in the driver's own line and in earnings an hour, and in no other figure.</div>
+        <div class="pg-help" id="dyHelp">The day as the dispatcher's morning report: trips, revenue by client, drivers present in Truein and the drivers who ran, each driver's trips, revenue, hours and earnings an hour. Everything is read once with Get data; the chips, the search and the column filters then work on what is in, without asking the server again. Earnings an hour is coloured as the team's own sheet: ₹250 and over green, ₹200 to ₹249 amber, under ₹200 red. The Excel download is that sheet, column for column. A <b>Maintenance</b> run (the cab taken to the workshop) is credited to its driver and is no income: it is in the driver's own line and in earnings an hour, and in no other figure. A client pressed under <b>Revenue by client</b> shows its drivers alone; pressed again, everyone. <b>Drivers</b> has a line for each driver who ran a trip or was present in Truein; earnings an hour is the day's revenue over the Truein hours, or over the hours of the corporate trips when there is no punch.</div>
         <div class="pg-band" id="dyBand" role="group" aria-label="The day of the report">
           <input type="date" id="dyDate" aria-label="The day of the report">
           <button type="button" class="btn get-data" id="dyGet">Get data</button>
@@ -741,18 +742,16 @@
         <div class="dy-grid">
           <div class="card dy-panel">
             <div class="card-title">Revenue by client</div>
-            <p class="meta">Click a client to show its drivers alone; click again for all.</p>
             <div class="pg-body" id="dyClientBody"><div class="ed-table-wrap dy-short"><table class="data-table"><thead><tr id="dyClientHead"></tr></thead><tbody id="dyClientRows"></tbody><tfoot id="dyClientFoot"></tfoot></table></div><div class="pg-list" id="dyClientList"></div></div>
           </div>
           <div class="card dy-panel">
             <div class="card-title">Pick-ups by hour</div>
-            <p class="meta" id="dyHoursNote">Corporate pick-ups through the day.</p>
+            <p class="meta" id="dyHoursNote"></p>
             <div class="dy-bars" id="dyBars" role="img" aria-label="Pick-ups by hour"></div>
           </div>
         </div>
         <div class="card dy-panel">
           <div class="card-title">Drivers</div>
-          <p class="meta">One line a driver who ran a trip or was present in Truein. Earnings an hour is the day's revenue over his Truein hours; with no punch, over the hours of his corporate trips. Use the arrow beside a heading to filter or sort.</p>
           <div class="pg-body" id="dyBody"><div class="ed-table-wrap">
             <table class="data-table"><thead><tr id="dyHead"></tr></thead><tbody id="dyRows"><tr><td class="hr-empty">Pick a day and press Get data.</td></tr></tbody><tfoot id="dyFoot"></tfoot></table>
           </div><div class="pg-list" id="dyList"></div></div>
@@ -779,7 +778,7 @@
             </div>
           </div>
         </div>
-        <div class="pg-help" id="bxHelp">A branch enters what it paid in cash with the bill; it waits as <b>Pending</b> and the accounts side (whoever may change the Khata book) is told at once. <b>Approve</b> takes the cash out of the khata book on the expense's date; <b>Reject</b> keeps it with the reason. Either way the one who entered it is told. A pending expense can still be changed or removed; an approved one is the khata's and stays. The kinds of expense are a list an admin keeps from the menu.</div>
+        <div class="pg-help" id="bxHelp">A branch enters what it paid in cash with the bill; it waits as <b>Pending</b> and the accounts side (whoever may change the Khata book) is told at once. <b>Approve</b> takes the cash out of the khata book on the expense's date; <b>Reject</b> keeps it with the reason. Either way the one who entered it is told. A pending expense can still be changed or deleted; an approved one is the khata's and stays. The kinds of expense are a list an admin keeps from the menu.</div>
         <div class="pg-band" id="bxBand" role="group" aria-label="The month of the expenses">
           <select id="bxMonth" aria-label="Month of the expenses"></select>
           <button type="button" class="btn get-data" id="bxGet">Get data</button>
@@ -1013,10 +1012,10 @@
 
       <!-- Phase 1: Upload CSV -->
       <div id="eetPhase1" class="card" style="padding:20px 22px;margin-bottom:16px;">
-        <div class="meta" style="margin-bottom:14px;">Client is identified automatically from the Company Name column (PWC or EY). Excel uploads use the first worksheet and are converted before billing.</div>
+        <div class="meta" style="margin-bottom:14px;">The client (PWC or EY) is read from the Company Name column. Of an Excel file the first sheet is used.</div>
         <div class="card-title" style="margin-bottom:14px;">Step 1 — Upload Trip File</div>
         <div class="field-group">
-          <label class="field">Trip CSV or Excel workbook</label>
+          <label class="field" for="eetCsvFile">Trip CSV or Excel workbook</label>
           <input type="file" id="eetCsvFile" accept=".csv,.xlsx,.xlsm" style="width:100%;"
                  onchange="document.getElementById('eetPhase1Error').textContent = ''" />
         </div>
@@ -1045,7 +1044,7 @@
             </button>
 
             <div class="field-group" style="margin-bottom:14px;">
-              <label class="field" style="display:flex;align-items:center;gap:6px;">
+              <label class="field" style="display:flex;align-items:center;gap:6px;" for="eetModifiedCsvFile">
                 Upload Modified Calculated CSV
                 <span style="font-size:10px;font-weight:400;color:var(--text-dim);">(optional)</span>
               </label>
@@ -1057,12 +1056,12 @@
             </div>
 
             <div class="field-group">
-              <label class="field">Invoice Date</label>
+              <label class="field" for="eetInvDate">Invoice Date</label>
               <input type="date" id="eetInvDate" style="width:100%;" onchange="eetUpdateReviewTotals()" />
             </div>
 
             <div class="field-group" style="margin-top:12px;">
-              <label class="field">Starting Invoice Suffix</label>
+              <label class="field" for="eetStartSuffix">Starting Invoice Suffix</label>
               <input type="number" id="eetStartSuffix" min="1" max="9999" step="1" required
                      style="width:100%;" placeholder="Enter starting invoice suffix" oninput="eetUpdateReviewTotals()" />
               <div id="eetNumberRange" style="font-size:11px;color:var(--text-dim);margin-top:3px;">
@@ -1071,8 +1070,8 @@
             </div>
 
             <div class="field-group" style="margin-top:12px;">
-              <label class="field">Signing Mode</label>
-              <div style="display:flex;gap:18px;margin-top:4px;">
+              <label class="field" id="eetSignModeLabel">Signing Mode</label>
+              <div style="display:flex;gap:18px;margin-top:4px;" role="radiogroup" aria-labelledby="eetSignModeLabel">
                 <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;">
                   <input type="radio" name="eetSignMode" value="usb" id="eetSignModeUsb"
                          checked onchange="eetTogglePinField()" />
@@ -1087,7 +1086,7 @@
             </div>
 
             <div id="eetPinGroup" class="field-group" style="margin-top:12px;">
-              <label class="field">DSC PIN (mToken)</label>
+              <label class="field" for="eetPin">DSC PIN (mToken)</label>
               <input type="password" id="eetPin" autocomplete="off" style="width:100%;"
                      placeholder="Entered once for all invoices" />
               <div style="font-size:11px;color:var(--text-dim);margin-top:3px;">
@@ -1288,7 +1287,6 @@
         <!-- Cash Pending alone: the cash report and what each driver owes (eee_cash_report.js) -->
         <section class="card cxd-card hidden" id="cxdCash">
           <div class="card-title">Cash report</div>
-          <p class="meta">To collect: the MIS's Cash to be Collected, by the day the trip ran. Collected: cash, online and expenses handed in on Cash Collection. Pending is to collect less collected (minus: we owe the driver). Daily Rental drivers are left out: they pay us rent.</p>
           <div class="pg-band inner" id="cxdBand" role="group" aria-label="The days of the cash report">
             <input type="date" id="cxdFrom" aria-label="Cash report from this date">
             <input type="date" id="cxdTo" aria-label="Cash report up to this date">
@@ -1307,7 +1305,6 @@
         </section>
         <section class="card cxd-card hidden" id="dcOutstanding">
           <div class="card-title">Outstanding by driver</div>
-          <p class="meta">+ the driver owes us, - we owe the driver. Once taken from a submitted salary it is 0.</p>
           <div class="pg-body" id="dcOwedBody"><div class="ed-table-wrap">
             <table class="data-table"><thead><tr id="dcOwedHead"></tr></thead><tbody id="dcOwedRows"></tbody><tfoot id="dcOwedFoot"></tfoot></table>
           </div><div class="pg-list" id="dcOwedList"></div></div>
@@ -1377,7 +1374,6 @@
       <div class="page-hd">
         <div>
           <h1>EEE-Taxi — Invoice History</h1>
-          <div class="meta">All invoice records, including pending, failed, signed and Tally-exported invoices.</div>
         </div>
       </div>
       <div class="pg-band" id="histBand" role="group" aria-label="Invoices to show, by the day they were made">
@@ -1386,7 +1382,6 @@
         <label class="pg-pick">Client<select id="histClient"><option value="">All clients</option><option value="pwc">PWC</option><option value="ey">EY</option></select></label>
         <button type="button" class="btn get-data" id="histGet">Get data</button>
       </div>
-      <p class="meta" style="margin:0 0 14px;">Deleting an invoice removes its record and saved PDF from this app. It cannot remove a voucher already imported into Tally.</p>
       <div class="card" style="overflow:auto;">
         <div class="sec-hd" style="margin-bottom:12px;"><div class="meta" id="histSummary">Loading…</div><div><span class="meta" id="histSelectedCount"></span> <button class="btn secondary sm" id="histDownloadSelected" onclick="historyDownloadSelected()" disabled>Download selected</button> <button class="btn secondary sm" id="histDeleteSelected" onclick="historyDeleteSelected()" disabled>Delete selected</button></div></div>
         <table class="data-table" id="histTable">
@@ -1407,7 +1402,7 @@
       <div class="page-hd">
         <div>
           <h1>EEE-Taxi — Tally Export</h1>
-          <div class="meta">Select CSV batches to download their signed invoices together as an XML file for Tally: Gateway of Tally → Import → Transactions.</div>
+          <div class="meta">To import the file: Gateway of Tally → Import → Transactions.</div>
         </div>
       </div>
       <div class="pg-band" id="txBand" role="group" aria-label="Batches to show, by invoice date">
@@ -1481,38 +1476,38 @@
         <div class="card-title">Spot rental packages</div>
         <p class="meta" style="margin:-8px 0 14px;">The CSV <b>Package</b> column must match one of these fares for a trip to be billed as a rental. Any other value is a point-to-point trip.</p>
         <div class="grid-3" style="margin-bottom:14px;">
-          <div><label class="field">Package A fare (₹)</label><input type="number" min="1" step="1" data-rc="small_fare"></div>
-          <div><label class="field">Package A hours</label><input type="number" min="1" step="1" data-rc="small_hours"></div>
-          <div><label class="field">Package A kms</label><input type="number" min="1" step="1" data-rc="small_kms"></div>
+          <div><label class="field" for="rcBox_small_fare">Package A fare (₹)</label><input type="number" min="1" step="1" data-rc="small_fare" id="rcBox_small_fare"></div>
+          <div><label class="field" for="rcBox_small_hours">Package A hours</label><input type="number" min="1" step="1" data-rc="small_hours" id="rcBox_small_hours"></div>
+          <div><label class="field" for="rcBox_small_kms">Package A kms</label><input type="number" min="1" step="1" data-rc="small_kms" id="rcBox_small_kms"></div>
         </div>
         <div class="grid-3">
-          <div><label class="field">Package B fare (₹)</label><input type="number" min="1" step="1" data-rc="large_fare"></div>
-          <div><label class="field">Package B hours</label><input type="number" min="1" step="1" data-rc="large_hours"></div>
-          <div><label class="field">Package B kms</label><input type="number" min="1" step="1" data-rc="large_kms"></div>
+          <div><label class="field" for="rcBox_large_fare">Package B fare (₹)</label><input type="number" min="1" step="1" data-rc="large_fare" id="rcBox_large_fare"></div>
+          <div><label class="field" for="rcBox_large_hours">Package B hours</label><input type="number" min="1" step="1" data-rc="large_hours" id="rcBox_large_hours"></div>
+          <div><label class="field" for="rcBox_large_kms">Package B kms</label><input type="number" min="1" step="1" data-rc="large_kms" id="rcBox_large_kms"></div>
         </div>
       </div>
 
       <div class="card">
         <div class="card-title">Rental extra charges</div>
         <div class="grid-3" style="margin-bottom:14px;">
-          <div><label class="field">Extra hour (₹ per hour)</label><input type="number" min="0" step="0.01" data-rc="extra_hour_rate"></div>
-          <div><label class="field">Extra km (₹ per km)</label><input type="number" min="0" step="0.01" data-rc="extra_km_rate"></div>
-          <div><label class="field">Night charge (₹ flat)</label><input type="number" min="0" step="0.01" data-rc="night_charge"></div>
+          <div><label class="field" for="rcBox_extra_hour_rate">Extra hour (₹ per hour)</label><input type="number" min="0" step="0.01" data-rc="extra_hour_rate" id="rcBox_extra_hour_rate"></div>
+          <div><label class="field" for="rcBox_extra_km_rate">Extra km (₹ per km)</label><input type="number" min="0" step="0.01" data-rc="extra_km_rate" id="rcBox_extra_km_rate"></div>
+          <div><label class="field" for="rcBox_night_charge">Night charge (₹ flat)</label><input type="number" min="0" step="0.01" data-rc="night_charge" id="rcBox_night_charge"></div>
         </div>
         <div class="grid-3">
-          <div><label class="field">Night starts at (hour, 0–23)</label><input type="number" min="0" max="23" step="1" data-rc="night_start_hour"></div>
-          <div><label class="field">Night starts at (minute, 0–59)</label><input type="number" min="0" max="59" step="1" data-rc="night_start_minute"></div>
-          <div><label class="field">Night ends at (hour, 0–23)</label><input type="number" min="0" max="23" step="1" data-rc="night_end_hour"></div>
-          <div><label class="field">Night ends at (minute, 0–59)</label><input type="number" min="0" max="59" step="1" data-rc="night_end_minute"><div class="field-hint">Charged if pickup or drop time falls in this window.</div></div>
+          <div><label class="field" for="rcBox_night_start_hour">Night starts at (hour, 0–23)</label><input type="number" min="0" max="23" step="1" data-rc="night_start_hour" id="rcBox_night_start_hour"></div>
+          <div><label class="field" for="rcBox_night_start_minute">Night starts at (minute, 0–59)</label><input type="number" min="0" max="59" step="1" data-rc="night_start_minute" id="rcBox_night_start_minute"></div>
+          <div><label class="field" for="rcBox_night_end_hour">Night ends at (hour, 0–23)</label><input type="number" min="0" max="23" step="1" data-rc="night_end_hour" id="rcBox_night_end_hour"></div>
+          <div><label class="field" for="rcBox_night_end_minute">Night ends at (minute, 0–59)</label><input type="number" min="0" max="59" step="1" data-rc="night_end_minute" id="rcBox_night_end_minute"><div class="field-hint">Charged if pickup or drop time falls in this window.</div></div>
         </div>
       </div>
 
       <div class="card">
         <div class="card-title">Rental rules</div>
         <div class="grid-3">
-          <div><label class="field">Round up extra hour after (minutes)</label><input type="number" min="1" max="60" step="1" data-rc="partial_hour_minutes"><div class="field-hint">Leftover minutes at or above this count as a full hour.</div></div>
-          <div><label class="field">Upgrade A → B after (minutes)</label><input type="number" min="1" step="1" data-rc="upgrade_minutes"><div class="field-hint" id="rcUpgradeHint"></div></div>
-          <div><label class="field">Upgrade A → B at (kms)</label><input type="number" min="1" step="1" data-rc="upgrade_kms"><div class="field-hint">Package A trips reaching either threshold are billed as Package B.</div></div>
+          <div><label class="field" for="rcBox_partial_hour_minutes">Round up extra hour after (minutes)</label><input type="number" min="1" max="60" step="1" data-rc="partial_hour_minutes" id="rcBox_partial_hour_minutes"><div class="field-hint">Leftover minutes at or above this count as a full hour.</div></div>
+          <div><label class="field" for="rcBox_upgrade_minutes">Upgrade A → B after (minutes)</label><input type="number" min="1" step="1" data-rc="upgrade_minutes" id="rcBox_upgrade_minutes"><div class="field-hint" id="rcUpgradeHint"></div></div>
+          <div><label class="field" for="rcBox_upgrade_kms">Upgrade A → B at (kms)</label><input type="number" min="1" step="1" data-rc="upgrade_kms" id="rcBox_upgrade_kms"><div class="field-hint">Package A trips reaching either threshold are billed as Package B.</div></div>
         </div>
       </div>
 
@@ -1692,7 +1687,7 @@
           </div>
         </div>
         <div class="pg-stats mst-dash" id="cmDash" role="status" aria-label="Client entities: this month"></div>
-        <div class="meta" style="margin:0 0 12px;">Invoice entity name, GSTIN and address must match the selected company registration. State is read from the first two GSTIN digits. Changes apply to new batches; existing batches keep their saved buyer details.</div>
+        <div class="meta" style="margin:0 0 12px;">Name, GSTIN and address must match the company's registration. A change applies to new batches only.</div>
         <div class="card">
           <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;align-items:end;">
             <label class="field" style="margin:0;min-width:240px;">Entity name<input id="cmFilterName" type="search" placeholder="Filter entity name" oninput="cmRender()"></label>
@@ -1744,34 +1739,34 @@
           <div class="dash-pair">
             <section class="card dash-card dash-rankcard">
               <h3>Top cabs by revenue <small class="meta" id="vmTopRevSub"></small></h3>
-              <p class="dash-sub">This month to date: the MIS trip fare by cab number, hired cabs left out</p>
+              <p class="dash-sub">This month to date</p>
               <div id="vmTopRev"></div>
             </section>
             <section class="card dash-card dash-rankcard">
               <h3>Top cabs by km <small class="meta" id="vmTopKmSub"></small></h3>
-              <p class="dash-sub">This month to date, from the trackers</p>
+              <p class="dash-sub">This month to date</p>
               <div id="vmTopKm"></div>
             </section>
           </div>
           <div class="dash-main">
             <section class="card dash-card">
               <h3>Documents</h3>
-              <p class="dash-sub">Each document across the fleet: valid, due, expired, no date. A bar opens those cabs.</p>
+              <p class="dash-sub"></p>
               <div id="vmDocBars"></div>
               <h4 class="vm-h4">To put right</h4>
-              <p class="dash-sub" id="vmPapersSub">Each one opens those cabs</p>
+              <p class="dash-sub"></p>
               <div id="vmPapersList"></div>
             </section>
             <section class="card dash-card dash-attention">
               <h3>Needs someone</h3>
-              <p class="dash-sub" id="vmNeedSub">Each row opens those cabs</p>
+              <p class="dash-sub"></p>
               <div id="vmNeedList"></div>
             </section>
           </div>
           <div class="dash-three">
             <section class="card dash-card">
               <h3>Charge now</h3>
-              <p class="dash-sub">What the trackers last read</p>
+              <p class="dash-sub"></p>
               <div class="dash-bands" id="vmChargeBands"></div>
               <p class="dash-note" id="vmChargeNote"></p>
             </section>
@@ -1782,7 +1777,7 @@
             </section>
             <section class="card dash-card dash-rankcard">
               <h3>Highest-run cabs</h3>
-              <p class="dash-sub">The odometer, as the tracker reads it</p>
+              <p class="dash-sub"></p>
               <div id="vmOdo"></div>
               <p class="dash-note" id="vmOdoNote"></p>
             </section>
@@ -1790,14 +1785,14 @@
           <div class="dash-main">
             <section class="card dash-card">
               <h3>What the fleet is made of</h3>
-              <p class="dash-sub">Every cab by its make, who it is attached to, and when it was registered</p>
+              <p class="dash-sub"></p>
               <div id="vmByMake"></div>
               <div id="vmByCustomer" style="margin-top:12px"></div>
               <div id="vmByYear" style="margin-top:12px"></div>
             </section>
             <section class="card dash-card">
               <h3>Who the cabs are with</h3>
-              <p class="dash-sub">By dispatcher, as the master records it</p>
+              <p class="dash-sub"></p>
               <div id="vmByDispatcher"></div>
             </section>
           </div>
@@ -1844,26 +1839,26 @@
           <div class="dash-main">
             <section class="card dash-card">
               <h3>Who the drivers are</h3>
-              <p class="dash-sub">The active drivers, by department and by branch</p>
+              <p class="dash-sub"></p>
               <div id="dmByDepartment"></div>
               <div id="dmByBranch" style="margin-top:12px"></div>
             </section>
             <section class="card dash-card dash-attention">
               <h3>Needs someone</h3>
-              <p class="dash-sub" id="dmFixSub">Each one opens those drivers</p>
+              <p class="dash-sub"></p>
               <div id="dmFixList"></div>
             </section>
           </div>
           <div class="dash-main">
             <section class="card dash-card">
               <h3>Hours and shift</h3>
-              <p class="dash-sub">The categories the salary sheet pays by</p>
+              <p class="dash-sub"></p>
               <div id="dmByCategory"></div>
               <div id="dmByShift" style="margin-top:12px"></div>
             </section>
             <section class="card dash-card">
               <h3>On duty today</h3>
-              <p class="dash-sub" id="dmDutySub">From Truein</p>
+              <p class="dash-sub" id="dmDutySub"></p>
               <div id="dmDutyList"></div>
             </section>
           </div>
@@ -1902,7 +1897,7 @@
         <div class="dash-main">
           <section class="card dash-card">
             <h3>Branches and where a punch counts</h3>
-            <p class="dash-sub" id="amBranchSub">Up to two locations a branch, each a point and a radius</p>
+            <p class="dash-sub" id="amBranchSub"></p>
             <div class="pg-body" id="amBranchBody">
               <table class="data-table" id="amBranchTable"><thead><tr id="amBranchHead"></tr></thead>
                 <tbody id="amBranchRows"><tr><td colspan="4" class="hr-empty">Reading…</td></tr></tbody></table><div class="pg-list" id="amBranchList"></div>
@@ -1910,7 +1905,7 @@
           </section>
           <section class="card dash-card">
             <h3>Shifts, the roster</h3>
-            <p class="dash-sub" id="amShiftSub">The hours a day and the weekly offs the salary sheet pays by</p>
+            <p class="dash-sub" id="amShiftSub"></p>
             <div class="pg-body" id="amShiftBody">
               <table class="data-table" id="amShiftTable"><thead><tr id="amShiftHead"></tr></thead>
                 <tbody id="amShiftRows"><tr><td colspan="6" class="hr-empty">Reading…</td></tr></tbody></table><div class="pg-list" id="amShiftList"></div>
@@ -1938,7 +1933,7 @@
 
         <div class="card">
           <div class="card-title">Car → Tally cost centre</div>
-          <p class="meta" style="margin:-8px 0 14px;">In Tally, every invoice line is tagged with the car that earned it. The name must match Tally exactly, so import the list from Tally instead of typing it: <b>Gateway of Tally → Chart of Accounts → Cost Centres → Alt+E → Excel</b>.</p>
+          <p class="meta" style="margin:-8px 0 14px;">The name must match Tally exactly, so import the list: <b>Gateway of Tally → Chart of Accounts → Cost Centres → Alt+E → Excel</b>.</p>
           <div class="cc-tools">
             <input type="search" id="ccSearch" placeholder="Search car or name…" oninput="ccFilter()" aria-label="Search cost centres">
             <span class="meta" id="ccCount"></span>
@@ -1991,7 +1986,7 @@
 
       <div class="card" style="padding:18px 20px;margin-top:16px;">
         <div class="card-title">Surepass calls by user</div>
-        <p class="meta">A call is counted for each submitted request, including failed lookups. Estimated spend uses the configured rate at the time of each hit.</p>
+        <p class="meta">A failed lookup counts as a call.</p>
         <table class="data-table" id="apiUserCallsTable"><thead><tr><th>User</th><th>Total calls</th><th>Successful</th><th>Failed</th><th>Estimated charged (&#8377;)</th></tr></thead><tbody></tbody></table>
       </div>
     </div>
@@ -2115,7 +2110,7 @@
     <div id="chFormMessage" class="ch-error" role="alert"></div>
     <div class="modal-actions">
       <button class="btn secondary" onclick="chClose()">Cancel</button>
-      <button class="btn danger hidden" id="chDelete" onclick="chRemove()">Remove</button>
+      <button class="btn danger hidden" id="chDelete" onclick="chRemove()">Delete</button>
       <button class="btn" id="chSaveBtn" onclick="chSave()">Save</button>
     </div>
   </div>
@@ -2134,7 +2129,7 @@
     <div id="hrAdjustMessage" class="ch-error" role="alert"></div>
     <div class="modal-actions">
       <button class="btn secondary" onclick="hrAdjustClose()">Cancel</button>
-      <button class="btn danger hidden" id="hrAdjustRemove" onclick="hrAdjustSend(true)">Remove adjustment</button>
+      <button class="btn danger hidden" id="hrAdjustRemove" onclick="hrAdjustSend(true)">Delete adjustment</button>
       <button class="btn" onclick="hrAdjustSend(false)">Save</button>
     </div>
   </div>
@@ -2293,7 +2288,7 @@
       <span class="meta" id="akFileText" aria-live="polite"></span>
     </div></fieldset>
     <fieldset><legend>Items</legend>
-      <table class="data-table ak-lines"><thead><tr><th>Item</th><th class="num">Quantity</th><th class="num" id="akAmountHead">Amount (Rs)</th><th><span class="ch-hide">Remove</span></th></tr></thead>
+      <table class="data-table ak-lines"><thead><tr><th>Item</th><th class="num">Quantity</th><th class="num" id="akAmountHead">Amount (Rs)</th><th><span class="ch-hide">Delete</span></th></tr></thead>
         <tbody id="akLines"></tbody></table>
       <button type="button" class="btn secondary sm" onclick="akLineAdd()">Add item</button>
       <p class="meta" id="akLinesTotal"></p>
@@ -2484,7 +2479,7 @@
   <div class="modal">
     <h3>Sign invoice PDFs with DSC</h3>
     <p class="modal-sub">Enter your USB token PIN. It is sent only to PalliaSignHelper running on this PC. Keep the DSC token connected until signing finishes.</p>
-    <label class="field">Token PIN</label>
+    <label class="field" for="zipSignPin">Token PIN</label>
     <input type="password" id="zipSignPin" placeholder="Enter PIN" autocomplete="off" onkeydown="if(event.key==='Enter')signInvoiceZip()" />
     <div id="zipSignModalStatus" class="meta" style="margin-top:8px;min-height:18px;" aria-live="polite"></div>
     <div class="modal-actions">
@@ -2498,7 +2493,7 @@
   <div class="modal">
     <h3>Sign Accounts PDFs with DSC</h3>
     <p class="modal-sub">Enter your USB token PIN. It is sent only to PalliaSignHelper on this PC. Each PDF is checked again for both footer lines before signing.</p>
-    <label class="field">Token PIN</label>
+    <label class="field" for="accountsSignPin">Token PIN</label>
     <input type="password" id="accountsSignPin" placeholder="Enter PIN" autocomplete="off" onkeydown="if(event.key==='Enter')signAccountsPdfs()" />
     <div id="accountsSignModalStatus" class="meta" style="margin-top:8px;min-height:18px;" aria-live="polite"></div>
     <div class="modal-actions">
@@ -2516,7 +2511,7 @@
     <input type="hidden" id="userModalId" value="" />
 
     <div style="margin-bottom:14px;">
-      <label class="field">Business</label>
+      <label class="field" for="umBusiness">Business</label>
       <select id="umBusiness" onchange="onUserBusinessChange()">
         <option value="">Choose business first</option>
         <option value="pallia">Signing &amp; API</option>
@@ -2527,17 +2522,17 @@
 
     <div class="grid-2" style="gap:12px;margin-bottom:14px;">
       <div>
-        <label class="field">Email</label>
+        <label class="field" for="umEmail">Email</label>
         <input type="email" id="umEmail" placeholder="user@example.com" autocomplete="off" />
       </div>
       <div>
-        <label class="field">Full Name</label>
+        <label class="field" for="umFullName">Full Name</label>
         <input type="text" id="umFullName" placeholder="Optional" />
       </div>
     </div>
     <div class="grid-2" style="gap:12px;margin-bottom:14px;">
       <div>
-        <label class="field">Password <span id="umPwdHint" style="font-size:10px;color:var(--muted);text-transform:none;">(leave blank to keep)</span></label>
+        <label class="field" for="umPassword">Password <span id="umPwdHint" style="font-size:10px;color:var(--muted);text-transform:none;">(leave blank to keep)</span></label>
         <!-- Plain text unless the admin unticks Show password: what is saved must be what the admin sees, and a
              browser's password manager (auto-fill, "suggest strong password") leaves a text box alone. -->
         <input type="text" id="umPassword" placeholder="Type a password" autocomplete="new-password" spellcheck="false" autocapitalize="off" />
@@ -2546,7 +2541,7 @@
         <div id="umPwdLine" style="display:none;margin-top:4px;font-size:12px;font-family:ui-monospace,Consolas,monospace;word-break:break-all;"></div>
       </div>
       <div id="umRoleBox">
-        <label class="field">Role</label>
+        <label class="field" for="umRole">Role</label>
         <select id="umRole" onchange="onUserRoleChange()">
           <option value="user">User</option>
           <option value="admin">Admin</option>
@@ -2566,8 +2561,8 @@
       <div class="meta" style="margin-top:4px;">The driver signs in with this e-mail and password and sees his own pages only: notifications, his cash collections, debits and credits, salary slips, kit and cash pending. The password stays readable here.</div>
     </div>
 
-    <label class="field" style="margin-bottom:8px;">Module Permissions</label>
-    <div class="perm-grid" id="umPermGrid">
+    <label class="field" style="margin-bottom:8px;" id="umPermLabel">Module Permissions</label>
+    <div class="perm-grid" id="umPermGrid" role="group" aria-labelledby="umPermLabel">
       <!-- injected by JS -->
     </div>
 
@@ -2915,9 +2910,9 @@ const MST_RIGHT = { rates: "masters.rates", ey: "masters.rates", mongo: "masters
   attendance: "masters.attendance" };
 // The pane's own header, for a master that draws no pg-head of its own (mstShow); the rest draw theirs.
 const MST_HEAD = {
-  rates: ["Rate cards", "PWC, EY, MongoDB, Capgemini, Dalmia and Decathlon. A fare typed on a trip still wins over the card."],
-  clients: ["Client entities", "The billing entities on every invoice, one profile a client."],
-  cc: ["Cost centres", "Each cab's cost centre, as the Tally export reads it."],
+  rates: ["Rate cards", ""],
+  clients: ["Client entities", ""],
+  cc: ["Cost centres", ""],
 };
 
 function canAccessEee() {
@@ -3125,17 +3120,18 @@ function rcEsc(v) { return esc(v); }
 function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", cancelText = "Cancel", danger = false, closeOnly = false, onOk = () => {}, onCancel }) {
   if (closeOnly) okText = "Close";   // something to read: one button
   const wrap = document.createElement("div");
+  const box = "rcf" + Math.random().toString(36).slice(2, 8);   // a label finds its own box, two dialogs deep too
   wrap.className = "modal-backdrop";
   wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" style="max-width:520px;">
       <h3>${rcEsc(title)}</h3>
       ${sub ? `<p class="modal-sub">${rcEsc(sub)}</p>` : ""}
       ${bodyHtml}
-      ${fields.map(f => `<label class="field" style="margin-top:10px;">${rcEsc(f.label)}</label>
+      ${fields.map(f => `<label class="field" for="${box}_${f.id}" style="margin-top:10px;">${rcEsc(f.label)}</label>
         ${f.options
-          ? `<select data-f="${f.id}">${f.options.map(o => `<option${o === f.value ? " selected" : ""}>${rcEsc(o)}</option>`).join("")}</select>`
+          ? `<select id="${box}_${f.id}" data-f="${f.id}">${f.options.map(o => `<option${o === f.value ? " selected" : ""}>${rcEsc(o)}</option>`).join("")}</select>`
           : f.type === "textarea"
-          ? `<textarea data-f="${f.id}" rows="${f.rows || 6}" style="width:100%;font:inherit;">${rcEsc(f.value ?? "")}</textarea>`
-          : `<input type="${f.type || "password"}" data-f="${f.id}" value="${rcEsc(f.value ?? "")}" autocomplete="off">`}`).join("")}
+          ? `<textarea id="${box}_${f.id}" data-f="${f.id}" rows="${f.rows || 6}" style="width:100%;font:inherit;">${rcEsc(f.value ?? "")}</textarea>`
+          : `<input id="${box}_${f.id}" type="${f.type || "password"}" data-f="${f.id}" value="${rcEsc(f.value ?? "")}" autocomplete="off">`}`).join("")}
       <div class="text-err" data-err style="min-height:18px;margin-top:10px;"></div>
       <div class="modal-actions">
         <button class="btn secondary${closeOnly ? " hidden" : ""}" data-cancel>${rcEsc(cancelText)}</button>

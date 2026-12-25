@@ -92,14 +92,14 @@ function gtRender() {
   // Each card a filter of one click (pg.js): a key of its own, and the chip it picks decided here.
   pgCards("#gtCards", [
     { key: "out", label: "Out now", value: gtNum(c.out_now), tone: "lead", on: _gt.chip === "out",
-      note: c.out_now ? "cabs away from the hub" : "every cab is in", onClick: () => gtChip("out") },
-    { key: "out_today", label: "Out today", value: gtNum(c.out_today), note: "went out today",
+      onClick: () => gtChip("out") },
+    { key: "out_today", label: "Out today", value: gtNum(c.out_today),
       on: _gt.chip === "all", onClick: () => gtChip("all") },
     { key: "in_today", label: "Back today", value: gtNum(c.in_today), on: _gt.chip === "all",
-      note: c.avg_hours != null ? `${c.avg_hours} h a trip on average` : "trips completed",
+      note: c.avg_hours != null ? `${c.avg_hours} h a trip on average` : "",
       onClick: () => gtChip("all") },
     { key: "km_today", label: "Km today", value: gtNum(c.run_today), on: _gt.chip === "all",
-      note: "by the guard's readings, cabs back", onClick: () => gtChip("all") },
+      onClick: () => gtChip("all") },
   ]);
   pgChips("#gtChips", [{ key: "out", label: "Out now" }, { key: "all", label: `All of ${p.days} days` }], _gt.chip, gtChip);
   pgRender({ name: "gt", body: "#gtBody", table: "#gtRows", list: "#gtList", count: "#gtCount", noun: "entries",

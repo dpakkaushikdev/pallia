@@ -54,9 +54,9 @@ function mstDashRender() {
         note: c.trips ? `${c.closed} closed · ${c.trips - c.closed} open` : "No trips yet this month", onClick: toMis },
       { key: "fare", label: "Revenue this month", value: hrMoney(c.fare), title: seeTrips,
         note: c.trips ? `${hrMoney(c.avg)} a trip on average` : "", onClick: toMis },
-      { key: "kms", label: "Average kms a trip", value: c.avg_kms, note: types || "By trip type once trips are in" },
+      { key: "kms", label: "Average kms a trip", value: c.avg_kms, note: types },
       { key: "changed", label: "Rates last changed", value: c.updated_at ? dcDayText(c.updated_at.slice(0, 10)) : "–",
-        note: c.updated_by ? `by ${c.updated_by}` : "Never saved: the built-in card" },
+        note: !c.updated_by ? "Never saved: the built-in card" : c.updated_by.startsWith("seed") ? "The code's figures, not saved yet" : `by ${c.updated_by}` },
     ]);
   });
   const entitiesBox = document.getElementById("cmDash"), profileBox = $("#cmProfile");
@@ -65,8 +65,8 @@ function mstDashRender() {
     if (e) pgCards("#cmDash", [
       { key: "entities", label: `${profile.toUpperCase()} entities`, value: e.entities, tone: "lead",
         note: other ? `${profile === "pwc" ? "EY" : "PWC"} has ${other.entities}` : "" },
-      { key: "local", label: "Delhi GST (local)", value: e.local, note: "CGST and SGST on their invoices" },
-      { key: "other", label: "Other states", value: e.other, note: "IGST on their invoices" },
+      { key: "local", label: "Delhi GST (local)", value: e.local, note: "CGST and SGST" },
+      { key: "other", label: "Other states", value: e.other, note: "IGST" },
       { key: "saved", label: "Last saved", value: e.updated_at ? dcDayText(e.updated_at.slice(0, 10)) : "–",
         note: e.updated_by ? `by ${e.updated_by}` : "The built-in list" },
     ]);
@@ -75,10 +75,10 @@ function mstDashRender() {
   if (ccBox && cc) pgCards("#ccDash", [
     { key: "centres", label: "Cost centres", value: cc.count, tone: "lead",
       note: cc.not_in_master ? `${cc.not_in_master} for cabs not in the vehicle master`
-        : "Every one is a cab of the vehicle master" },
+        : "" },
     { key: "with", label: "Cabs with a cost centre", value: cc.with, note: `of ${cc.cabs} in the vehicle master` },
     { key: "without", label: "Cabs without one", value: cc.without.length, tone: cc.without.length ? "bad" : "",
-      note: cc.without.length ? cc.without.slice(0, 6).join(", ") + (cc.without.length > 6 ? " …" : "") : "Nothing to add" },
+      note: cc.without.length ? cc.without.slice(0, 6).join(", ") + (cc.without.length > 6 ? " …" : "") : "" },
     { key: "saved", label: "Last saved", value: cc.updated_at ? dcDayText(cc.updated_at.slice(0, 10)) : "–",
       note: cc.updated_by ? `by ${cc.updated_by}` : "Not saved yet" },
   ]);

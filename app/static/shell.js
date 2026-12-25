@@ -584,7 +584,7 @@ function homeDash(groups) {
       ${homeRevenue(per)}
       <section class="card dash-card dash-attention">
         <h3>Needs someone</h3>
-        <p class="dash-sub">As things stand now · each one opens its page</p>
+        <p class="dash-sub">As things stand now</p>
         ${attentionHtml}
       </section>
     </div>
@@ -626,7 +626,7 @@ function homeToday(sum) {
     has(mis.trips_today) && { v: shellNum(mis.trips_today), l: "Duties today", page: "mis.trips",
                               note: `${shellNum(mis.closed_today || 0)} closed so far` },
     has(mis.fare_today) && { v: shellMoney(mis.fare_today), l: "Earned today", page: "mis.day",
-                             note: "fares arrive as duties close" },
+                             note: "so far" },
     has(ops.cash_pending) && { v: shellMoney(ops.cash_pending), l: "Cash not handed in", page: "ops.cash_pending",
                                note: has(ops.cash_drivers) ? `${shellNum(ops.cash_drivers)} drivers` : "", tone: "dn" },
     has(ops.km_today) && { v: shellNum(ops.km_today), l: "Km run today", page: "ops.fleet",
@@ -801,8 +801,7 @@ function homeClients(per) {
   return `<section class="card dash-card dash-rankcard">
     <h3>Top clients · ${shellEsc(per.label.toLowerCase())} <a href="#eee-day" data-page="mis.day">Day report ›</a></h3>
     <p class="dash-sub">${open > 0
-      ? `${shellNum(open)} ${open === 1 ? "duty is" : "duties are"} still open · a fare appears when its duty is closed`
-      : "Share of the period's revenue, best first · a row opens the MIS"}</p>
+      ? `${shellNum(open)} ${open === 1 ? "duty is" : "duties are"} still open` : ""}</p>
     ${body}</section>`;
 }
 
@@ -859,7 +858,7 @@ function homeHourly(per) {
   const counted = (band.good || 0) + (band.fair || 0) + (band.poor || 0);
   return `<section class="card dash-card">
     <h3>Earnings an hour${link}</h3>
-    <p class="dash-sub">The team's own line: ₹250 and over good, under ₹200 to look at</p>
+    <p class="dash-sub"></p>
     <div class="dash-bands">
       <div class="dash-band good"><b>${shellNum(band.good || 0)}</b><span>₹250 and over</span></div>
       <div class="dash-band fair"><b>${shellNum(band.fair || 0)}</b><span>₹200 to 249</span></div>
@@ -895,7 +894,7 @@ function homeFleetCash(per, sum) {
   if (!dial && !cash.length) return "";
   return `<section class="card dash-card">
     <h3>Cabs and cash${ran != null ? ` <a href="#eee-fleet" data-page="ops.fleet">Fleet ›</a>` : ""}</h3>
-    <p class="dash-sub">How much of the fleet worked the period, and what came back</p>
+    <p class="dash-sub"></p>
     ${dial}${cash.length ? `<div class="dash-cash">${cash.join("")}</div>` : ""}</section>`;
 }
 

@@ -159,12 +159,10 @@ function dhRender() {
   const short = scope.filter(row => row.missing.length), none = scope.filter(row => !row.docs.length);
   const label = _dh.status === "All" ? "All drivers" : `${_dh.status} drivers`;
   const cards = [
-    ["all", "lead", label, scope.length.toLocaleString("en-IN"), "", "From the driver master (Truein)"],
+    ["all", "lead", label, scope.length.toLocaleString("en-IN"), "", ""],
     ["missing", short.length ? "bad" : "", "Documents missing", short.length.toLocaleString("en-IN"),
-      none.length ? `${none.length} with no document at all` : "",
-      `One of the ${required.length} required documents is not on the file`],
-    ["complete", "ok", "Documents complete", (scope.length - short.length).toLocaleString("en-IN"), "",
-      `All ${required.length} required documents are there`],
+      none.length ? `${none.length} with no document at all` : "", ""],
+    ["complete", "ok", "Documents complete", (scope.length - short.length).toLocaleString("en-IN"), "", ""],
   ];
   // Each card a filter of one click: the same card again goes back to everyone (pg.js wires them).
   pgCards("#dhCards", cards.map(([show, tone, label, value, line, note]) => ({
@@ -269,7 +267,7 @@ function dhDocs() {
     const acts = doc
       ? `<button type="button" class="btn secondary xs" ${onAttr("dhView", doc.id)}>View</button>`
         + (canEdit ? `<button type="button" class="btn secondary xs" ${onAttr("dhChoose", kind.key, doc.id)}>Change</button>` : "")
-        + (canDelete ? `<button type="button" class="btn secondary xs dh-remove" ${onAttr("dhRemove", doc.id)}>Remove</button>` : "")
+        + (canDelete ? `<button type="button" class="btn secondary xs dh-remove" ${onAttr("dhRemove", doc.id)}>Delete</button>` : "")
       : (canAdd ? `<button type="button" class="btn xs" ${onAttr("dhChoose", kind.key, "")}>Add</button>` : "");
     return `<div class="dh-doc ${doc ? "" : kind.required ? "dh-short" : ""}">${picture}<div class="dh-doc-text"><b>${hrEsc(kind.name)}${kind.required ? ' <i title="Required">*</i>' : ""}</b>${note}<div class="dh-acts">${acts}</div></div></div>`;
   };
@@ -325,11 +323,11 @@ async function dhPicked(input) {
 async function dhRemove(docId) {
   const doc = _dh.file.docs.find(d => d.id === docId);
   if (!doc) return;
-  if (!(await ask(`Remove ${dhNames()[doc.kind]} from ${_dh.file.driver.name}'s file? This cannot be undone.`, { title: "Remove the document", okText: "Remove", danger: true }))) return;
+  if (!(await ask(`Delete ${dhNames()[doc.kind]} from ${_dh.file.driver.name}'s file? This cannot be undone.`, { title: "Delete the document", okText: "Delete", danger: true }))) return;
   try {
     await api(`${DH_API}/docs/${docId}`, { method: "DELETE" });
     await dhAgain();
-  } catch (error) { dhFormSay(error.message || "The document could not be removed."); }
+  } catch (error) { dhFormSay(error.message || "The document could not be deleted."); }
 }
 
 async function dhAgain() {   // the file as it now is, in the pop-up and in the list behind it

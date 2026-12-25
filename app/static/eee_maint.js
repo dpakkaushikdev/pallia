@@ -150,13 +150,13 @@ function mjRender() {
   $("#mjSub").textContent = `${pending} issue${pending === 1 ? "" : "s"} to decide · ${live} card${live === 1 ? "" : "s"} not closed`;
   pgCards("#mjCards", [
     { key: "issues", label: "Issues to decide", value: pgNum(pending), tone: pending ? "lead" : "", on: _mj.ichip === "pending" && _pgTabs.mj.now === "issues",
-      note: pending ? "waiting for the maintenance manager" : "nothing waiting", onClick: () => mjIssueChip("pending") },
-    { key: "open", label: "Open", value: pgNum(by("open")), on: _mj.chip === "open" && _pgTabs.mj.now === "jobs", note: "not yet at a workshop", onClick: () => mjChip("open") },
-    { key: "workshop", label: "At workshop", value: pgNum(by("workshop")), on: _mj.chip === "workshop" && _pgTabs.mj.now === "jobs", note: "cabs away for repair", onClick: () => mjChip("workshop") },
-    { key: "ready", label: "Ready", value: pgNum(by("ready")), on: _mj.chip === "ready" && _pgTabs.mj.now === "jobs", note: "to collect and close", onClick: () => mjChip("ready") },
+      onClick: () => mjIssueChip("pending") },
+    { key: "open", label: "Open", value: pgNum(by("open")), on: _mj.chip === "open" && _pgTabs.mj.now === "jobs", onClick: () => mjChip("open") },
+    { key: "workshop", label: "At workshop", value: pgNum(by("workshop")), on: _mj.chip === "workshop" && _pgTabs.mj.now === "jobs", onClick: () => mjChip("workshop") },
+    { key: "ready", label: "Ready", value: pgNum(by("ready")), on: _mj.chip === "ready" && _pgTabs.mj.now === "jobs", onClick: () => mjChip("ready") },
     { key: "closed", label: "Closed", value: pgNum(closed.length), on: _mj.chip === "closed" && _pgTabs.mj.now === "jobs",
-      note: offRoad == null ? "opened in the period" : `${offRoad.toFixed(1)} days off road on average`, onClick: () => mjChip("closed") },
-    { key: "cost", label: "Cost", value: hrMoney(cost), note: `${pgNum(inPeriod.length)} card${inPeriod.length === 1 ? "" : "s"} opened in the period` },
+      note: offRoad == null ? "" : `${offRoad.toFixed(1)} days off road on average`, onClick: () => mjChip("closed") },
+    { key: "cost", label: "Cost", value: hrMoney(cost), note: `${pgNum(inPeriod.length)} card${inPeriod.length === 1 ? "" : "s"}` },
   ]);
   pgChips("#mjJobChips", MJ_JOB_CHIPS.map(([key, label]) => ({ key, label })), _mj.chip, mjChip);
   pgChips("#mjIssueChips", MJ_ISSUE_CHIPS.map(([key, label]) => ({ key, label })), _mj.ichip, mjIssueChip);
@@ -339,7 +339,7 @@ function mjDetails(id) {
   if (!j) return;
   const row = (label, value) => `<div class="mj-field"><span>${label}</span><b>${value}</b></div>`;
   const bill = j.bill_no || j.bill_amount ? `${mjEsc(j.bill_no || "no number")} · ${hrMoney(j.bill_amount)}${j.bill_gst ? " · GST" : ""} · ${j.bill_standing === "paid" ? "Paid" : j.bill_standing === "warranty" ? "Under warranty" : "Not paid"}${j.bill_date ? ` · ${hrDayText(j.bill_date)}` : ""}` : "None yet";
-  const gallery = j.photos.map(ph => `<figure><img alt="photo" data-pic="${MJ_API}/photos/${ph.id}/thumb" ${onAttr("mjPhotoFull", ph.id)}><figcaption>${mjEsc(mjDay(ph.at))}${mjCan("d") ? ` <button type="button" class="ch-quick danger" ${onAttr("mjPhotoRemove", ph.id, j.id)}>Remove</button>` : ""}</figcaption></figure>`).join("");
+  const gallery = j.photos.map(ph => `<figure><img alt="photo" data-pic="${MJ_API}/photos/${ph.id}/thumb" ${onAttr("mjPhotoFull", ph.id)}><figcaption>${mjEsc(mjDay(ph.at))}${mjCan("d") ? ` <button type="button" class="ch-quick danger" ${onAttr("mjPhotoRemove", ph.id, j.id)}>Delete</button>` : ""}</figcaption></figure>`).join("");
   const { form } = mjModal(`
     <div class="mj-detail">
     <h3>${mjEsc(j.number)} · ${mjEsc(j.vehicle_no)} ${mjPill(j.status, j.status_label)}</h3>
@@ -448,7 +448,7 @@ async function mjPhotosAdd(id, input) {
   } catch (error) { mjSay(error.message); }
 }
 function mjPhotoRemove(fileId, jobId) {
-  rcModal({ title: "Remove this photo?", okText: "Remove", onOk: async () => {
+  rcModal({ title: "Delete this photo?", okText: "Delete", onOk: async () => {
     await api(`${MJ_API}/photos/${fileId}`, { method: "DELETE" });
     await mjLoad();
     document.querySelectorAll(".mj-detail").forEach(d => d.closest(".modal-backdrop").remove());
@@ -489,7 +489,7 @@ async function mjWorkshopsOpen() {
     <td><button type="button" class="ch-quick danger" onclick="this.closest('tr').remove()">x</button></td></tr>`;
   const { form, err, close } = mjModal(`
     <h3>Workshops</h3>
-    <p class="modal-sub">The workshops a card can name. One on a card cannot be removed: untick Active instead and the forms stop offering it.</p>
+    <p class="modal-sub">The workshops a card can name. One on a card cannot be deleted: untick Active instead and the forms stop offering it.</p>
     <table class="data-table mj-lines-edit"><thead><tr><th>Workshop</th><th>Phone</th><th>Address</th><th>Active</th><th></th></tr></thead><tbody data-lines>${shops.map(line).join("")}</tbody></table>
     <button type="button" class="ch-quick" onclick="this.previousElementSibling.querySelector('[data-lines]').insertAdjacentHTML('beforeend', mjShopRow())">+ Add workshop</button>
     <div class="mis-foot"><span data-err></span></div>

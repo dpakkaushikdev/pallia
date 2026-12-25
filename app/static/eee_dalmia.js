@@ -18,7 +18,7 @@ function dlCell(attrs, value, label, type = "number") {
 }
 function dlRemoveCell(what, index) {
   if (!_dl.editing) return "<td></td>";
-  return `<td><button type="button" class="btn secondary xs" ${onAttr("dlRemove", what, index)}>Remove</button></td>`;
+  return `<td><button type="button" class="btn secondary xs" ${onAttr("dlRemove", what, index)}>Delete</button></td>`;
 }
 function dlFill(rates) {
   const names = dlNames(rates), off = _dl.editing ? "" : "disabled";
@@ -97,13 +97,13 @@ function dlShow(data) {
 function dlLoad() { return mstRead("dl", () => _dl, DL_URL, "the Dalmia rates", dlShow, dlLoad); }
 function dlStartEdit() {
   if (!_dl.saved) return;
-  _dl.editing = true; dlFill(_dl.saved); dlMessage("Editing the Dalmia rates. Add or remove rows, then Save.", true);
+  _dl.editing = true; dlFill(_dl.saved); dlMessage("Editing the Dalmia rates. Add or delete rows, then Save.", true);
 }
 function dlCancelEdit() { _dl.editing = false; dlFill(_dl.saved); appSay(""); }
 async function dlSave() {
   const rates = dlRead();
-  if (rates.vehicles.some(v => !v.name)) { dlMessage("Every vehicle type needs a name, or remove the row."); return; }
-  if (rates.airport.some(row => !row.location)) { dlMessage("Every airport row needs its location, or remove the row."); return; }
+  if (rates.vehicles.some(v => !v.name)) { dlMessage("Every vehicle type needs a name, or delete the row."); return; }
+  if (rates.airport.some(row => !row.location)) { dlMessage("Every airport row needs its location, or delete the row."); return; }
   if (!rates.packages.length) { dlMessage("Keep at least one rental package."); return; }
   try {
     const data = await api(DL_URL, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rates }) });

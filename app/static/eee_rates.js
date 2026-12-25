@@ -73,7 +73,7 @@ async function rateHistory(key) {
   try { data = await api(`/api/eee-taxi/rate-cards/${key}/history`); }
   catch (e) { appSay("Could not load the change history: " + e.message, { tone: "err", action: { label: "Retry", fn: () => rateHistory(key) } }); return; }
   const line = c => `<li><span>${esc(c.what)}</span> ${c.was === null ? `<b>${esc(c.now)}</b> <em>added</em>`
-    : c.now === null ? `<s>${esc(c.was)}</s> <em>removed</em>` : `<s>${esc(c.was)}</s> <b>${esc(c.now)}</b>`}</li>`;
+    : c.now === null ? `<s>${esc(c.was)}</s> <em>deleted</em>` : `<s>${esc(c.was)}</s> <b>${esc(c.now)}</b>`}</li>`;
   rcModal({
     title: `${data.client} rates: change history`, closeOnly: true,
     bodyHtml: data.saves.length
@@ -109,17 +109,17 @@ function rcMetaText(data) {
 
 function rcRouteRow(r = { from_area: "", to_area: "", fare: "" }) {
   return `<tr>
-    <td><input type="text" list="rcAreaList" maxlength="40" data-k="from_area" value="${rcEsc(r.from_area)}"></td>
-    <td><input type="text" list="rcAreaList" maxlength="40" data-k="to_area" value="${rcEsc(r.to_area)}"></td>
-    <td><input type="number" min="1" step="0.01" data-k="fare" value="${rcEsc(rcNum(r.fare))}"></td>
-    <td><button class="btn danger xs rc-edit-only" title="Remove" onclick="this.closest('tr').remove()">✕</button></td>
+    <td><input type="text" list="rcAreaList" maxlength="40" data-k="from_area" aria-label="From area" value="${rcEsc(r.from_area)}"></td>
+    <td><input type="text" list="rcAreaList" maxlength="40" data-k="to_area" aria-label="To area" value="${rcEsc(r.to_area)}"></td>
+    <td><input type="number" min="1" step="0.01" data-k="fare" aria-label="Fare in rupees" value="${rcEsc(rcNum(r.fare))}"></td>
+    <td><button class="btn danger xs rc-edit-only" title="Delete" onclick="this.closest('tr').remove()">✕</button></td>
   </tr>`;
 }
 function rcZoneRow(z = { zone: "", area: "" }) {
   return `<tr>
-    <td><input type="text" maxlength="40" data-k="zone" value="${rcEsc(z.zone)}"></td>
-    <td><input type="text" list="rcAreaList" maxlength="40" data-k="area" value="${rcEsc(z.area)}"></td>
-    <td><button class="btn danger xs rc-edit-only" title="Remove" onclick="this.closest('tr').remove()">✕</button></td>
+    <td><input type="text" maxlength="40" data-k="zone" aria-label="Zone as the CSV names it" value="${rcEsc(z.zone)}"></td>
+    <td><input type="text" list="rcAreaList" maxlength="40" data-k="area" aria-label="Rate-card area" value="${rcEsc(z.area)}"></td>
+    <td><button class="btn danger xs rc-edit-only" title="Delete" onclick="this.closest('tr').remove()">✕</button></td>
   </tr>`;
 }
 
@@ -205,7 +205,7 @@ function rcDiff(before, after) {
     if (!old) lines.push({ kind: "added", text: `Route added: ${name} = ₹${rcNum(r.fare)}` });
     else if (rcNum(old.fare) !== rcNum(r.fare)) lines.push({ kind: "changed", text: `Route ${name}: ₹${rcNum(old.fare)} → ₹${rcNum(r.fare)}` });
   }
-  for (const [k, r] of rb) if (!ra.has(k)) lines.push({ kind: "removed", text: `Route removed: ${r.from_area} → ${r.to_area} (was ₹${rcNum(r.fare)})` });
+  for (const [k, r] of rb) if (!ra.has(k)) lines.push({ kind: "removed", text: `Route deleted: ${r.from_area} → ${r.to_area} (was ₹${rcNum(r.fare)})` });
   const zk = z => z.zone.toLowerCase().replace(/\s+/g, " ");
   const zb = keyed(before.zone_areas || [], zk), za = keyed(after.zone_areas || [], zk);
   for (const [k, z] of za) {
@@ -213,7 +213,7 @@ function rcDiff(before, after) {
     if (!old) lines.push({ kind: "added", text: `Zone added: ${z.zone} → ${z.area}` });
     else if (old.area !== z.area) lines.push({ kind: "changed", text: `Zone ${z.zone}: ${old.area} → ${z.area}` });
   }
-  for (const [k, z] of zb) if (!za.has(k)) lines.push({ kind: "removed", text: `Zone removed: ${z.zone} (was ${z.area})` });
+  for (const [k, z] of zb) if (!za.has(k)) lines.push({ kind: "removed", text: `Zone deleted: ${z.zone} (was ${z.area})` });
   return lines;
 }
 
@@ -285,7 +285,7 @@ function ccRow(r = { vehicle_no: "", cost_centre: "" }) {
   return `<tr>
     <td><input type="text" maxlength="20" data-k="vehicle_no" value="${rcEsc(r.vehicle_no)}" aria-label="Car number"></td>
     <td><input type="text" maxlength="100" data-k="cost_centre" value="${rcEsc(r.cost_centre)}" aria-label="Cost centre name in Tally"></td>
-    <td><button class="btn danger xs cc-edit-only" title="Remove" onclick="this.closest('tr').remove();ccFilter()">✕</button></td>
+    <td><button class="btn danger xs cc-edit-only" title="Delete" onclick="this.closest('tr').remove();ccFilter()">✕</button></td>
   </tr>`;
 }
 
@@ -395,7 +395,7 @@ function ccDiff(before, after) {
     if (!b.has(car)) lines.push({ kind: "added", text: `Added: ${car} → ${name}` });
     else if (b.get(car) !== name) lines.push({ kind: "changed", text: `${car}: ${b.get(car)} → ${name}` });
   }
-  for (const [car, name] of b) if (!a.has(car)) lines.push({ kind: "removed", text: `Removed: ${car} (was ${name})` });
+  for (const [car, name] of b) if (!a.has(car)) lines.push({ kind: "removed", text: `Deleted: ${car} (was ${name})` });
   return lines;
 }
 
@@ -470,7 +470,7 @@ async function ccImport(input) {
     items.push(`Skipped because they are not a single car: ${skipped.map(mono).join(", ")}.`);
   }
   if (keptOnly.length) {
-    items.push(`Kept from before but not in this file: ${keptOnly.map(mono).join(", ")}. Remove them if they no longer exist in Tally.`);
+    items.push(`Kept from before but not in this file: ${keptOnly.map(mono).join(", ")}. Delete them if they no longer exist in Tally.`);
   }
   const note = $("#ccImportNote");
   note.innerHTML = `<b>Read ${data.rows.length} cars from ${rcEsc(file.name)}.</b> Nothing is saved until you click Review &amp; save.` +
@@ -526,7 +526,7 @@ async function mstDownload(master, button, message, only = "") {
   finally { button.disabled = false; }
 }
 function mstConfirmDelete(title, onDelete) {
-  rcModal({ title, sub: "The row is removed when you save the master.", okText: "Delete", onOk: () => onDelete() });
+  rcModal({ title, sub: "The row is deleted when you save the master.", okText: "Delete", onOk: () => onDelete() });
 }
 
 // Buyer entity masters are separate for PWC and EY.
@@ -542,7 +542,7 @@ function cmRow(r = {}) {
     <td><input data-cm="entity_name" maxlength="255" value="${rcEsc(r.entity_name || "")}" aria-label="Entity name"></td>
     <td><textarea data-cm="address" maxlength="600" rows="3" aria-label="Invoice address" style="width:100%;min-height:76px;box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere;resize:vertical;">${rcEsc(r.address || "")}</textarea></td>
     <td class="meta" data-cm-state>${rcEsc(state)}</td>
-    <td><button class="btn danger xs cm-edit-only" title="Remove entity" onclick="this.closest('tr').remove();cmApplyMode()">×</button></td>
+    <td><button class="btn danger xs cm-edit-only" title="Delete entity" onclick="this.closest('tr').remove();cmApplyMode()">×</button></td>
   </tr>`;
 }
 function cmUpdateState(input) {
@@ -658,7 +658,7 @@ function cmReview() {
     if (!before.has(gstin)) changes.push(`Added ${gstin}: ${row.entity_name}`);
     else if (before.get(gstin).entity_name !== row.entity_name || before.get(gstin).address !== row.address) changes.push(`Changed ${gstin}: ${row.entity_name}`);
   }
-  for (const [gstin, row] of before) if (!after.has(gstin)) changes.push(`Removed ${gstin}: ${row.entity_name}`);
+  for (const [gstin, row] of before) if (!after.has(gstin)) changes.push(`Deleted ${gstin}: ${row.entity_name}`);
   if (!changes.length) { cmShowMsg("No changes to save.", true); return; }
   rcModal({ title: `Save ${changes.length} client master change${changes.length === 1 ? "" : "s"}`,
     sub: `${cmProfile().toUpperCase()} entries will be used for new batches.`,

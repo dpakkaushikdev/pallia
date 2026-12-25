@@ -6,7 +6,7 @@ const ED_LISTS = {
   ed: {size: 10, page: 1, total: 0, all: 0, version: 0, entries: [], asked: null},
   eh: {size: 30, page: 1, total: 0, all: 0, version: 0, entries: [], asked: null, picked: new Set()},
 };
-const edNames = {invoice: "Previously uploaded invoice (remove)", ds: "DS", parking: "Parking", toll_mcd: "Toll / MCD", gps: "GPS", email_screenshot: "Email Screenshot"};
+const edNames = {invoice: "Previously uploaded invoice (delete)", ds: "DS", parking: "Parking", toll_mcd: "Toll / MCD", gps: "GPS", email_screenshot: "Email Screenshot"};
 const edBase = "/api/eee-taxi/documents";
 const edEl = id => document.getElementById(id);
 const edEscape = value => esc(value);
@@ -177,9 +177,9 @@ function edRender() {
   edEl("edCards").innerHTML = entry.categories.map(category => {
     const files = entry.files.filter(file => file.category === category);
     return `<section class="ed-doc-card"><div class="ed-card-title"><strong>${edNames[category]}</strong><span class="meta">${files.length} attached</span></div>
-      ${category === "invoice" ? '<div class="meta">Invoices are generated in Billing. Remove this previously uploaded invoice if it is no longer needed.</div>' : `<div class="ed-paste" tabindex="0" role="textbox" aria-label="Paste screenshot for ${edNames[category]}" data-doc-paste="${category}">Click here and press Ctrl+V to paste a screenshot</div>
+      ${category === "invoice" ? '<div class="meta">Invoices are generated in Billing. Delete this previously uploaded invoice if it is no longer needed.</div>' : `<div class="ed-paste" tabindex="0" role="textbox" aria-label="Paste screenshot for ${edNames[category]}" data-doc-paste="${category}">Click here and press Ctrl+V to paste a screenshot</div>
       <label class="btn secondary sm ed-upload-label">Upload from PC<input type="file" data-doc-upload="${category}" accept="application/pdf,image/png,image/jpeg,image/webp" multiple ${ed.busy || edLocked() ? "disabled" : ""}></label>`}
-      <ul class="ed-file-list">${files.map(file => `<li><span title="${edEscape(file.filename)}">${edEscape(file.filename)} <small class="meta">(${Math.ceil(file.size / 1024)} KB)</small></span><div><button class="btn sm" data-doc-view="${file.id}">View</button> <button class="btn secondary sm" data-doc-download="${file.id}">Download</button> <button class="btn danger sm" data-doc-remove="${file.id}" ${ed.busy || edLocked() ? "disabled" : ""}>Remove</button></div></li>`).join("") || '<li class="meta">No files added.</li>'}</ul></section>`;
+      <ul class="ed-file-list">${files.map(file => `<li><span title="${edEscape(file.filename)}">${edEscape(file.filename)} <small class="meta">(${Math.ceil(file.size / 1024)} KB)</small></span><div><button class="btn sm" data-doc-view="${file.id}">View</button> <button class="btn secondary sm" data-doc-download="${file.id}">Download</button> <button class="btn danger sm" data-doc-remove="${file.id}" ${ed.busy || edLocked() ? "disabled" : ""}>Delete</button></div></li>`).join("") || '<li class="meta">No files added.</li>'}</ul></section>`;
   }).join("");
 }
 
@@ -268,11 +268,11 @@ async function edUpload(category, files) {
 
 async function edRemove(fileId) {
   if (ed.busy || !ed.entry || edLocked()) return;
-  if (!(await ask("Remove this attachment from the document entry?", { title: "Remove the attachment", okText: "Remove", danger: true }))) return;
+  if (!(await ask("Delete this attachment from the document entry?", { title: "Delete the attachment", okText: "Delete", danger: true }))) return;
   edSetBusy(true);
   try {
     ed.entry = await api(`${edBase}/${ed.entry.id}/files/${fileId}`, {method: "DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({edit_password:ed.password})});
-    edRender(); edStatus("Attachment removed."); await edLoad(false);
+    edRender(); edStatus("Attachment deleted."); await edLoad(false);
   } catch (error) { edStatus(error.message, true); }
   finally { edSetBusy(false); }
 }

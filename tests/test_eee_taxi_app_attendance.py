@@ -284,6 +284,6 @@ def test_hr_removes_a_wrong_punch_and_the_record_keeps_it(db):
         cell = next(iter(body["rows"]["EEEDVK9701"].values()))
         assert body["punches"] == 1 and [p["id"] for p in cell["removed"]] == [first["id"]] and cell["in"]["id"] != first["id"]
         assert "already" in client.post(f"{HR}/{first['id']}/remove", json={"reason": "again"}, headers=admin).json()["detail"]
-        assert "removed" in client.put(f"{HR}/{first['id']}", json={"time": "08:00", "reason": "late fix"}, headers=admin).json()["detail"]
+        assert "deleted" in client.put(f"{HR}/{first['id']}", json={"time": "08:00", "reason": "late fix"}, headers=admin).json()["detail"]
         hr = _login(client, "punch-hr@test.com")
         assert client.post(f"{HR}/{cell['in']['id']}/remove", json={"reason": "no right"}, headers=hr).status_code == 403

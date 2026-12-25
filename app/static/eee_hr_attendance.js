@@ -196,13 +196,13 @@ function atRender() {
   if (!_at.sheet) return;
   const sheet = _at.sheet, totals = sheet.totals, current = sheet.month === hrToday().slice(0, 7);
   const upTo = sheet.read_to === sheet.to ? "" : `Up to ${atDayText(sheet.read_to)} · `;
-  $("#atSub").textContent = `${upTo}read from Truein at ${atClock(_at.readAt)}${current ? ", and again every 5 minutes while this page is open" : ""}`
-    + (sheet.punches_read ? "" : ". The punches could not be read just now, so the reasons for absent days are missing: press Refresh");
+  $("#atSub").textContent = `${upTo}read from Truein at ${atClock(_at.readAt)}`
+    + (sheet.punches_read ? "" : ". The punches could not be read just now: press Refresh");
   pgCards("#atCards", [
-    { key: "all", label: "People", value: fmtNum(totals.people), note: "On the register this month", tone: "lead", onClick: atShow },
-    ...(totals.in_today == null ? [] : [{ key: "today", label: "In today", value: fmtNum(totals.in_today), note: "Punched in at Truein today" }]),
+    { key: "all", label: "People", value: fmtNum(totals.people), tone: "lead", onClick: atShow },
+    ...(totals.in_today == null ? [] : [{ key: "today", label: "In today", value: fmtNum(totals.in_today) }]),
     { key: "fix", label: "Days to fix in Truein", value: fmtNum(totals.fix), note: `${fmtNum(totals.fix_people)} ${totals.fix_people === 1 ? "driver has" : "drivers have"} one`, tone: totals.fix ? "bad" : "", on: _at.show === "fix", onClick: atShow },
-    { key: "check", label: "Days to check", value: fmtNum(totals.check), note: "Odd, and may be right", on: _at.show === "check", onClick: atShow },
+    { key: "check", label: "Days to check", value: fmtNum(totals.check), on: _at.show === "check", onClick: atShow },
   ]);
   pgChips("#atShows", [["all", "Everyone"], ["fix", "With a day to fix"], ["check", "With a day to check"]]
     .map(([key, label]) => ({ key, label, count: sheet.rows.filter(row => key === "all" || row[key] > 0).length })), _at.show, atShow);
@@ -255,7 +255,7 @@ function apPunch(p) {
     + (p.source === "hr" ? ` <span class="pg-pill off" title="${hrEsc(p.edit_reason)}">by HR</span>` : p.edited_by ? ` <span class="pg-pill off" title="${hrEsc(p.edit_reason)}">corrected</span>` : "");
 }
 function apPunches(row) {
-  const cell = row.app, gone = (cell.removed || []).map(p => `<div class="ap-gone" title="${hrEsc(p.remove_reason)}">${p.kind === "in" ? "In" : "Out"} ${hrEsc(p.time)} removed by ${hrEsc((p.removed_by || "").split("@")[0])}</div>`);
+  const cell = row.app, gone = (cell.removed || []).map(p => `<div class="ap-gone" title="${hrEsc(p.remove_reason)}">${p.kind === "in" ? "In" : "Out"} ${hrEsc(p.time)} deleted by ${hrEsc((p.removed_by || "").split("@")[0])}</div>`);
   return `In ${apPunch(cell.in)} · Out ${apPunch(cell.out)}${cell.extra ? ` <span class="meta">+${fmtNum(cell.extra)} more</span>` : ""}${gone.join("")}`;
 }
 function apWhere(row) {
@@ -279,7 +279,7 @@ const AP_COLUMNS = [
 function apActs(row) {
   const canEdit = eeeCan("hr.attendance", "e"), canDelete = eeeCan("hr.attendance", "d");
   return [row.app.in, row.app.out].filter(Boolean).map(p => (canEdit ? pgAct(`Correct ${p.kind}`, onAttr("apCorrect", p.id)) : "")
-    + (canDelete ? pgAct(`Remove ${p.kind}`, onAttr("apRemove", p.id), "del") : "")).join("");
+    + (canDelete ? pgAct(`Delete ${p.kind}`, onAttr("apRemove", p.id), "del") : "")).join("");
 }
 function apRender() {
   const all = apRows(), of = { all: all.length };
@@ -335,11 +335,11 @@ function apRemove(id) {
   const p = apFind(id);
   if (!p) return;
   rcModal({
-    title: `Remove the ${p.kind === "in" ? "In" : "Out"} of ${hrEsc(atDayText(p.day))} at ${p.time}?`,
-    sub: "It stays on the record as removed, with your reason, and counts for nothing.",
+    title: `Delete the ${p.kind === "in" ? "In" : "Out"} of ${hrEsc(atDayText(p.day))} at ${p.time}?`,
+    sub: "It stays on the record as deleted, with your reason, and counts for nothing.",
     fields: [{ id: "reason", label: "Why", value: "", type: "text" }],
-    okText: "Remove",
-    onOk: values => apSend(`/${id}/remove`, "POST", { reason: values.reason }, "Punch removed."),
+    okText: "Delete",
+    onOk: values => apSend(`/${id}/remove`, "POST", { reason: values.reason }, "Punch deleted."),
   });
 }
 // A punch the driver could not make: a forgotten punch-out, a phone that died. The driver from the master.

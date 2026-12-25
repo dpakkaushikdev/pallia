@@ -378,7 +378,7 @@ function bzDrawPeriod() {
       <div class="band-quick" id="bzChips" role="group" aria-label="Quick periods">${Object.entries(BZ_CHIPS).map(([key, label]) => `<button type="button" class="band-pick${key === lit ? " on" : ""}" aria-pressed="${key === lit}" ${onAttr("bzChip", key)}>${label}</button>`).join("")}</div>
       ${years.length > 1 ? `<div class="seg bz-seg" role="group" aria-label="Year">${years.map(one => `<button type="button" class="seg-btn${one === year ? " active" : ""}" ${onAttr("bzYear", one)}>${one}</button>`).join("")}</div>` : `<b class="bz-year">${year}</b>`}
       ${yearAgo ? `<label class="pg-pick">Against<select onchange="bzAgainst(this.value)"><option value="before">the months before</option><option value="year" ${_bz.against === "year" ? "selected" : ""}>the same months last year</option></select></label>` : ""}
-    </div><p class="bz-hint">Press a month. Shift and press a second for the months between.</p><div class="bz-months" role="group" aria-label="Months of ${year}, by ${BZ_MEASURES[measure].toLowerCase()}">${bars}</div>`;
+    </div><div class="bz-months" role="group" aria-label="Months of ${year}, by ${BZ_MEASURES[measure].toLowerCase()}">${bars}</div>`;
 }
 // The year's months for the strip: added up by the server, following the client and the business filter alone, since
 // the year's trips are not in the browser until the whole year is asked for.
@@ -412,7 +412,7 @@ function bzDrawBar(v) {
     else keys.forEach(key => chip(bzKeyText(dim, key), onAttr("bzPick", dim, key)));
   }
   $("#bzPicks").innerHTML = chips.length ? chips.join("") + `<button type="button" class="bz-clear" ${onAttr("bzClear")}>Clear all</button>`
-    : '<span class="bz-hint">Press anything below to narrow the whole page to it: a client, a driver, a cab, a place, an hour, a day.</span>';
+    : '<span class="bz-hint">Press anything below to filter the page.</span>';
   const all = bzOne(bzSum(v.rows, v.fail, 0x7fff)), share = bzRatio(v.now.f, all.f) * 100;
   $("#bzCount").innerHTML = _bz.picks.size ? `<b>${esc(shellMoney(v.now.f))}</b> of ${esc(shellMoney(all.f))} · ${bzPct(share, share < 10 ? 1 : 0)}` : "";
   const open = $("#bzTrips");
@@ -665,7 +665,7 @@ function bzDrawYear(v) {
   const year = Number(v.range.to.slice(0, 4)), measure = _bz.measure === "t" ? "f" : _bz.measure, all = bzYearRows(year, measure), open = _bz.more.year, now = _bz.today.slice(0, 7);
   const rows = open ? all : all.slice(0, 12), most = Math.max(...all.flatMap(row => row.months), 1);
   const sum = at => all.reduce((total, row) => total + row.months[at], 0);
-  $("#bzYear").innerHTML = bzHead(`${year}, client by month`, `${BZ_MEASURES[measure]} of the whole year. Press a figure for that client in that month, or a month for all of it`)
+  $("#bzYear").innerHTML = bzHead(`${year}, client by month`, `${BZ_MEASURES[measure]} of the whole year`)
     + `<div class="bz-scroll"><table class="bz-heat bz-yearly"><thead><tr><th></th>${MONTHS_SHORT.map((name, at) => {
       const month = `${year}-${String(at + 1).padStart(2, "0")}`;
       return `<th class="${_bz.months.includes(month) ? "on" : ""}"><button type="button" ${month > now ? "disabled" : ""} ${onAttr("bzSetMonths", [month])}>${name}</button></th>`;
@@ -700,7 +700,7 @@ function bzDrawDrivers(v) {
   worked.forEach(row => band[bzEphTone(row.eph)].push(row.key));
   const strip = [["good", `₹${BZ_EPH_GOOD} an hour and over`], ["fair", `₹${BZ_EPH_FAIR} to ${BZ_EPH_GOOD - 1}`], ["poor", `under ₹${BZ_EPH_FAIR}`]].map(([tone, words]) =>
     `<button type="button" class="${tone}" ${onAttr("bzPickMany", "driver", band[tone])} ${band[tone].length ? "" : "disabled"} title="Narrow the page to these drivers"><b>${fmtNum(band[tone].length)}</b><span>${words}</span></button>`).join("");
-  $("#bzDrivers").innerHTML = bzHead("Drivers", `${fmtNum(rows.filter(row => row.days).length)} drove · press a heading to sort, twice for the lowest first${rows.some(row => row.w) ? ` · ${shellMoney(rows.reduce((sum, row) => sum + row.w, 0))} of it is Maintenance runs, credited to the driver and no revenue of ours` : ""}`) + `<div class="bz-bands">${strip}</div>`
+  $("#bzDrivers").innerHTML = bzHead("Drivers", `${fmtNum(rows.filter(row => row.days).length)} drove${rows.some(row => row.w) ? ` · ${shellMoney(rows.reduce((sum, row) => sum + row.w, 0))} of it is Maintenance runs` : ""}`) + `<div class="bz-bands">${strip}</div>`
     + bzTable({ id: "drivers", dim: "driver", rows, sort: { key: "value", dir: -1 }, cols: [
       { key: "name", label: "Driver", num: false, of: row => row.one.n, cell: row => bzName(row.one.n, row.one.team < 0 ? (row.one.id ? "" : "not in the driver master") : _bz.names.team[row.one.team], driverFace(row.one.n, row.one.photo, "sm")) },
       { key: "value", label: BZ_MEASURES[m], of: row => row[m], cell: row => bzBarCell(row[m], most) },
@@ -721,7 +721,7 @@ function bzDrawCabs(v) {
   const ran = new Set(), keys = v.rows.keys.cab;
   for (let i = 0; i < v.rows.size; i++) if (keys[i] >= 0) ran.add(_bz.names.cab[keys[i]].n);
   const idle = _bz.fleet.filter(plate => !ran.has(plate));
-  $("#bzCabs").innerHTML = bzHead("Cabs", `${fmtNum(rows.filter(row => row.n).length)} ran · Uber and most Rapido days name no cab, so they are not in this list`)
+  $("#bzCabs").innerHTML = bzHead("Cabs", `${fmtNum(rows.filter(row => row.n).length)} ran`)
     + bzTable({ id: "cabs", dim: "cab", rows, sort: { key: "value", dir: -1 }, cols: [
       { key: "name", label: "Cab", num: false, of: row => row.one.n, cell: row => bzName(row.one.n, _bz.names.make[row.one.make]) },
       { key: "value", label: BZ_MEASURES[m], of: row => row[m], cell: row => bzBarCell(row[m], most) },
@@ -745,7 +745,7 @@ function bzDrawPlaces(v) {
   const down = order.filter(at => from[at]), across = order.filter(at => to[at]);       // a place nobody is picked up at has no line
   const most = Math.max(...order.flatMap(a => order.map(b => cells[a * BZ_ZONES + b])), 1), whole = from.reduce((sum, one) => sum + one, 0);
   v.places = { order, from, to, whole };
-  $("#bzPlaces").innerHTML = bzHead("Where the trips run", `${BZ_MEASURES[m]} of corporate trips, pick-up down the side and drop across the top. Press a figure for that route, a place for all of it`)
+  $("#bzPlaces").innerHTML = bzHead("Where the trips run", `${BZ_MEASURES[m]} of corporate trips · pick-up down the side, drop across the top`)
     + (order.length ? `<div class="bz-scroll"><table class="bz-heat"><thead><tr><th>From \\ To</th>${across.map(b => `<th class="${bzPicked("to", b) ? "on" : ""}"><button type="button" ${onAttr("bzPick", "to", b)}>${esc(_bz.names.zone[b])}</button></th>`).join("")}<th>All</th></tr></thead>
     <tbody>${down.map(a => `<tr><th class="${bzPicked("from", a) ? "on" : ""}"><button type="button" ${onAttr("bzPick", "from", a)}>${esc(_bz.names.zone[a])}</button></th>${across.map(b => {
       const key = a * BZ_ZONES + b, value = cells[key], shade = bzShade(value, most);
@@ -786,7 +786,7 @@ function bzDrawTimes(v) {
 }
 function bzDrawBands(v) {
   const m = _bz.measure, rows = v.bands = bzGroups("band", BZ_BANDS.length), most = Math.max(...rows.map(row => row[m]), 1), whole = rows.reduce((sum, row) => sum + row[m], 0);
-  $("#bzBands").innerHTML = bzHead("How far they go", "Corporate trips by their kms, and what each distance pays")
+  $("#bzBands").innerHTML = bzHead("How far they go", "Corporate trips by their kms")
     + (rows.length ? `<table class="bz-table"><thead><tr><th>Distance</th><th class="num">${BZ_MEASURES[m]}</th><th class="num">Share</th><th class="num wide">Average fare</th><th class="num">A km</th></tr></thead><tbody>${rows.map(row =>
       `<tr class="pick${bzMark("band", row.key)}" ${onAttr("bzPick", "band", row.key)}><td>${bzName(BZ_BANDS[row.key][0])}</td><td class="num">${bzBarCell(row[m], most)}</td><td class="num">${bzPct(bzRatio(row[m], whole) * 100)}</td><td class="num wide">${bzPer(bzRatio(row.jf, row.j))}</td><td class="num">${bzPer(bzRatio(row.jf, row.jk))}</td></tr>`).join("")}</tbody></table>` : '<p class="bz-none">No closed corporate trip for these filters.</p>');
 }
@@ -876,7 +876,7 @@ function bzStands(v) {
 }
 function bzDrawStands(v) {
   const list = v.stands = bzStands(v);
-  $("#bzStands").innerHTML = bzHead("What stands out", "Written from the figures on show, so it changes with every filter")
+  $("#bzStands").innerHTML = bzHead("What stands out", "")
     + (list.length ? `<ul class="bz-stands">${list.map(one => `<li class="${one.tone}"><p>${bzRich(one.text)}</p>${one.acts.length ? `<div>${one.acts.map(([label, fn, ...args]) => `<button type="button" ${onAttr(fn, ...args)}>${esc(label)}</button>`).join("")}</div>` : ""}</li>`).join("")}</ul>` : '<p class="bz-none">Nothing out of the ordinary for these filters.</p>');
 }
 

@@ -322,17 +322,17 @@ function mDash(kind, list) {
   let cards;
   if (kind === "cx") {
     const cash = add(row => row.cash), online = add(row => row.online), expenses = add(row => row.parking_toll + row.misc_expense);
-    cards = [["lead", "Total", hrMoney(cash + online + expenses), `${list.length.toLocaleString("en-IN")} collection${list.length === 1 ? "" : "s"} · cash, online and expenses`],
+    cards = [["lead", "Total", hrMoney(cash + online + expenses), `${list.length.toLocaleString("en-IN")} collection${list.length === 1 ? "" : "s"}`],
       ["", "Cash", hrMoney(cash), ""], ["", "Online", hrMoney(online), ""], ["", "Expenses", hrMoney(expenses), "parking, toll, other"]];
   } else if (_dc.section === "cash") {
     const open = list.filter(row => row.status === "open");
     cards = [["lead", "Pending", hrMoney(add(row => row.status === "open" ? dcSigned(row) : 0)), `${open.length} open entr${open.length === 1 ? "y" : "ies"}`],
-      ["", "Debited", hrMoney(add(row => row.status === "settled" ? dcSigned(row) : 0)), "by a submitted salary"],
+      ["", "Debited", hrMoney(add(row => row.status === "settled" ? dcSigned(row) : 0)), ""],
       ["", "Recoverable", hrMoney(add(row => row.status === "recoverable" ? dcSigned(row) : 0)), ""], ["", "Entries", String(list.length), ""]];
   } else {
     const debits = add(row => row.amount_type === "Credit" ? 0 : row.amount), credits = add(row => row.amount_type === "Credit" ? row.amount : 0);
     cards = [["lead", "Debits", hrMoney(debits), `${list.length.toLocaleString("en-IN")} entr${list.length === 1 ? "y" : "ies"}`], ["", "Credits", hrMoney(credits), ""],
-      ["", "Not taken yet", hrMoney(add(row => row.status === "open" && row.amount_type !== "Credit" ? row.amount : 0)), "open debits"],
+      ["", "Not taken yet", hrMoney(add(row => row.status === "open" && row.amount_type !== "Credit" ? row.amount : 0)), ""],
       ["", "Recoverable", hrMoney(add(row => row.status === "recoverable" && row.amount_type !== "Credit" ? row.amount : 0)), ""]];
   }
   return `<div class="m-dash">${cards.map(([tone, label, value, note]) => `<div class="m-dcard ${tone}"><span>${hrEsc(label)}</span><b>${value}</b>${note ? `<small>${hrEsc(note)}</small>` : ""}</div>`).join("")}</div>`;
@@ -347,7 +347,7 @@ function mCards(kind, rows, more = false) {
   mSync();
   const list = rows.filter(row => mPasses(kind, row)), shown = list.slice(0, _m.shown[kind]);
   const chips = Object.entries(_m.pick[kind]).filter(([, value]) => value).map(([key, value]) =>
-    `<span class="m-chip">${hrEsc(value === "open" ? "Not taken yet" : value === "settled" ? "Taken" : value === "recoverable" ? "Recoverable" : value)}<button type="button" ${onAttr("mPickClear", key)} aria-label="Remove this filter">✕</button></span>`).join("");
+    `<span class="m-chip">${hrEsc(value === "open" ? "Not taken yet" : value === "settled" ? "Taken" : value === "recoverable" ? "Recoverable" : value)}<button type="button" ${onAttr("mPickClear", key)} aria-label="Clear this filter">✕</button></span>`).join("");
   const period = kind === "cx" ? cxPeriodText() : dcPeriodText();
   const empty = kind === "cx" ? `No cash collection: ${period}. Tap + to add one.` : `No entry: ${period}.`;
   $(`#${kind}Mobile`).innerHTML = `${mDash(kind, list)}
@@ -398,11 +398,11 @@ async function mDelete(kind, id) {
   const cx = kind === "cx", row = (cx ? _cx.rows : _dc.rows).find(found => found.id === id);
   if (!row) return;
   const what = cx ? `collection of ${hrMoney(mCashTotal(row))} from ${row.driver_name}` : `${row.amount_type.toLowerCase()} of ${hrMoney(row.amount)} against ${row.driver_name}`;
-  if (!(await ask(`Remove this ${what}? This cannot be undone.`, { okText: "Remove", danger: true }))) return;
+  if (!(await ask(`Delete this ${what}? This cannot be undone.`, { okText: "Delete", danger: true }))) return;
   try {
     await api(`${cx ? CX_API : DC_API}/${id}`, { method: "DELETE" });
     await (cx ? cxLoad() : dcLoad());
-    mToast("Removed.");
+    mToast("Deleted.");
   } catch (error) { mToast(error.message, false); }
 }
 

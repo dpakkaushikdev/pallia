@@ -140,13 +140,13 @@ function dmCounts() {
 function dmCards(f) {
   pgCards("#dmCards", [
     { key: "", label: "Drivers", value: f.n, tone: "lead", note: `${f.active} active · ${f.deactive} deactive` },
-    { key: "active", label: "Active", value: f.active, note: _dm.fromTruein ? "Active in Truein" : "Working now" },
+    { key: "active", label: "Active", value: f.active },
     _dm.fromTruein
       ? { key: "duty", label: "On duty now", value: f.duty, note: `${f.out} clocked out today · ${f.notin} not in` }
-      : { key: "", label: "Available", value: _dm.rows.filter(r => r.availability === "Available").length, note: "As the master records it" },
-    { key: "deactive", label: "Deactive", value: f.deactive, note: "They keep their past records" },
+      : { key: "", label: "Available", value: _dm.rows.filter(r => r.availability === "Available").length },
+    { key: "deactive", label: "Deactive", value: f.deactive },
     { key: "licence", label: "Licence expired", value: f.expired, tone: f.expired ? "bad" : "",
-      note: `active drivers · ${f.due} more expire within ${DM_DUE_DAYS} days` },
+      note: `${f.due} more expire within ${DM_DUE_DAYS} days` },
     { key: "rental", label: "Daily Rental", value: f.rental,
       note: f.rental ? `${f.rentalWith} with a cab · ${f.rentalFree} active without one` : "No rental drivers" },
   ].map(card => ({ ...card, on: _dm.chip === card.key && card.key !== "", onClick: dmChip })));
@@ -178,14 +178,14 @@ function dmBars(sel, key, rows, label) {
   }
   const items = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([name, n]) => ({
     key: name === "Not set" ? "" : name, label: name, value: n,
-    note: `${Math.round((n / Math.max(rows.length, 1)) * 100)}% of the active drivers`,
+    note: `${Math.round((n / Math.max(rows.length, 1)) * 100)}%`,
   }));
   // Only the department bars drill: it is the one group the Data chips filter by.
   pgBreakdown(sel, { title: label, items, onPick: key === "department" ? dmDrill : null });
 }
 function dmRow(one) {
   return `<button type="button" class="dash-row ${one.tone}" ${onAttr("dmDrillCard", one.key)}>`
-    + `<i></i><span class="t">${dmEsc(one.t)}<small>${dmEsc(one.s)}</small></span><b>${one.n}</b></button>`;
+    + `<i></i><span class="t">${dmEsc(one.t)}${one.s ? `<small>${dmEsc(one.s)}</small>` : ""}</span><b>${one.n}</b></button>`;
 }
 function dmOverview(f) {
   const active = f.activeRows;
@@ -198,24 +198,22 @@ function dmOverview(f) {
   const list = [
     f.expired && { tone: "red", key: "licence", t: "Licence expired", s: `${f.noDate} more have no expiry typed in`, n: f.expired },
     f.due && { tone: "amber", key: "licence_due", t: "Licence expires soon", s: `within ${DM_DUE_DAYS} days`, n: f.due },
-    f.rentalFree && { tone: "amber", key: "rental_free", t: "Rental driver with no cab", s: "a deposit but nothing assigned", n: f.rentalFree },
-    f.noDl && { tone: "amber", key: "no_dl", t: "No licence number", s: "nothing to check an expiry against", n: f.noDl },
-    f.noId && { tone: "amber", key: "no_id", t: "No Truein ID", s: "the MIS cannot match these by Driver ID", n: f.noId },
-    f.noMobile && { tone: "blue", key: "no_mobile", t: "No mobile", s: "Uber and the sheets match by phone", n: f.noMobile },
-    f.noEmail && { tone: "blue", key: "no_email", t: "No e-mail in Truein", s: "a driver's own login needs one", n: f.noEmail },
-    f.noDob && { tone: "blue", key: "no_dob", t: "No date of birth", s: "the login password rule needs it", n: f.noDob },
+    f.rentalFree && { tone: "amber", key: "rental_free", t: "Rental driver with no cab", s: "", n: f.rentalFree },
+    f.noDl && { tone: "amber", key: "no_dl", t: "No licence number", s: "", n: f.noDl },
+    f.noId && { tone: "amber", key: "no_id", t: "No Truein ID", s: "", n: f.noId },
+    f.noMobile && { tone: "blue", key: "no_mobile", t: "No mobile", s: "", n: f.noMobile },
+    f.noEmail && { tone: "blue", key: "no_email", t: "No e-mail in Truein", s: "", n: f.noEmail },
+    f.noDob && { tone: "blue", key: "no_dob", t: "No date of birth", s: "", n: f.noDob },
   ].filter(Boolean);
-  $("#dmFixSub").textContent = list.length
-    ? "Active drivers, worst first. Each one opens them." : "Every active driver's details are complete.";
   $("#dmFixList").innerHTML = list.length ? list.map(dmRow).join("")
-    : '<p class="dash-none">Nothing to put right: every licence is in date and no detail is missing.</p>';
+    : '<p class="dash-none">Nothing to put right.</p>';
 
   // Today, from Truein.
-  $("#dmDutySub").textContent = _dm.fromTruein ? "Truein, today" : "Truein is not connected, so there are no punches";
+  $("#dmDutySub").textContent = _dm.fromTruein ? "" : "Truein is not connected";
   $("#dmDutyList").innerHTML = _dm.fromTruein ? [
-    { tone: "green", key: "duty", t: "On duty now", s: "clocked in and not out", n: f.duty },
-    { tone: "blue", key: "out", t: "Clocked out today", s: "the duty is over", n: f.out },
-    { tone: "amber", key: "notin", t: "Not in today", s: "active, with no punch today", n: f.notin },
+    { tone: "green", key: "duty", t: "On duty now", s: "", n: f.duty },
+    { tone: "blue", key: "out", t: "Clocked out today", s: "", n: f.out },
+    { tone: "amber", key: "notin", t: "Not in today", s: "", n: f.notin },
   ].map(dmRow).join("") : '<p class="dash-none">Set the Truein keys to see who is on duty.</p>';
 }
 
@@ -487,7 +485,7 @@ function dmAddRow() {
 function dmDeleteRow(index) {
   if (!dmCan("d")) return;
   const gone = _dm.rows[index].name;
-  mstConfirmDelete(`Delete driver ${gone}?`, () => dmSaveRows(_dm.rows.filter((_, at) => at !== index), `${gone} removed.`));
+  mstConfirmDelete(`Delete driver ${gone}?`, () => dmSaveRows(_dm.rows.filter((_, at) => at !== index), `${gone} deleted.`));
 }
 // The master is one row of JSON, so a change to one driver saves the whole list, as the old Save did.
 async function dmSaveRows(rows, said) {
@@ -524,6 +522,8 @@ function dmInit() {
       + "here by itself, nobody is added or deleted here, and Edit changes only what Truein does not hold (licence expiry, alternate mobile, "
       + "availability, branch, part time share, driver room charge, emergency contact). A click on a row opens everything about him, "
       + "with his <b>Daily Rental</b> deposit and cab, his phone's last position and, for an admin, his own login. "
+      + "<b>Needs someone</b> counts the active drivers, worst first: a Truein ID is how the MIS knows a driver, a mobile how Uber's file and the "
+      + "sheets do, and an e-mail and a date of birth are what a driver's own login is made from. "
       + "<b>Add</b>, <b>Edit</b> and <b>Delete</b> show only to someone with that right on the page, and each is kept as soon as it is done.</p>";
   }
   abShow("driver", pgWanted("driver"));   // opened on one driver: the Overview is their own dashboard (eee_about.js)

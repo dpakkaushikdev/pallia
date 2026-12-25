@@ -1162,7 +1162,8 @@ body.m-on #hlPane .hl-grid {grid-template-columns:1fr;padding:8px;}
 /* A trip's driver who is Deactive in the driver master (the user, 17 Dec 2026): his name in red, bold and a little
    bigger on the list and in the form's Driver Name box, with the reason under the box. It stops nothing; the
    status is Truein's. */
-.mis-deactive {color:var(--err);font-weight:700;font-size:1.1em;}
+/* position:relative: the hidden word "(Deactive)" behind the red is absolute, and has to scroll with its own cell */
+.mis-deactive {color:var(--err);font-weight:700;font-size:1.1em;position:relative;}
 .drv-pick.deactive > input, .mis-grid .drv-pick.deactive > input[readonly] {color:var(--err);font-weight:700;font-size:1.1em;}
 .field-hint.alert {color:var(--err);font-weight:600;}
 .modal.mis-form {max-width:1000px;padding:22px 24px;}

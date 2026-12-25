@@ -355,7 +355,7 @@ def _at_ist(day: date, clock: str) -> datetime:
 def correct(db: Session, row: Punch, clock: str, reason: str, who: str) -> Punch:
     """A new time for a punch; the first correction keeps the original. The day stays the day."""
     if row.removed:
-        raise ValueError("That punch was removed. Add a new one instead.")
+        raise ValueError("That punch was deleted. Add a new one instead.")
     reason = _reason(reason)
     when = _at_ist(row.day, clock)
     if row.original_at is None:
@@ -386,7 +386,7 @@ def add_by_hr(db: Session, driver: DriverRow, day: date, kind: str, clock: str, 
 def remove(db: Session, row: Punch, reason: str, who: str) -> Punch:
     """Marked removed, never deleted: it counts for nothing and the audit still reads."""
     if row.removed:
-        raise ValueError("That punch is already removed.")
+        raise ValueError("That punch is already deleted.")
     row.removed, row.removed_by, row.removed_at, row.remove_reason = True, who, utcnow(), _reason(reason)
     db.flush()
     return row

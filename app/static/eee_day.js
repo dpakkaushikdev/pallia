@@ -203,11 +203,10 @@ function dyCards(trips, rows) {
   const fix = dyFixLines(), fixRev = dyFixRevenue(), fixTrips = fix.reduce((s, c) => s + c.trips, 0), all = revenue + fixRev;
   const share = part => all ? `${(part / all * 100).toFixed(1)}%` : "–";
   const streams = [["Corporate", corpRev], ["Uber", uberRev], ["Rapido", rapidoRev], ...fix.map(c => [c.client, c.revenue])].filter(([, money]) => money);
-  const filtered = dyFiltered() ? " (filtered)" : "";
   pgCards("#dyCards", [
     { key: "trips", tone: "lead", label: "Corporate trips", value: dyNum(corp.length),
       line: `${closed} closed${open ? ` · ${open} open` : ""}`,
-      note: `Every trip but Uber and Rapido${filtered}` },
+      note: dyFiltered() ? "Filtered" : "" },
     { key: "revenue", label: "Revenue", value: hrMoney(all),
       line: `${dyNum(corp.length + uberRides + rapidoRides + fixTrips)} trips in all`,
       note: streams.map(([name, money]) => `${name} ${hrMoney(Math.round(money))} (${share(money)})`).join(" · ") },
@@ -215,18 +214,17 @@ function dyCards(trips, rows) {
       line: present === null ? r.attendance.reason : `${dyNum(executed)} ran a corporate trip`,
       note: present === null ? "" : `${presentNoTrip} present with no trip${noPunch ? ` · ${noPunch} ran with no punch` : ""}` },
     { key: "per_driver", label: "Trips a driver", value: executed ? dyNum(corp.length / executed, 2) : "–",
-      line: `${dyNum(corp.length)} trips / ${dyNum(executed)} drivers`,
-      note: "Corporate trips over the drivers who ran one" },
+      line: `${dyNum(corp.length)} trips / ${dyNum(executed)} drivers` },
     { key: "avg_fare", label: "Average fare", value: corp.length ? hrMoney(corpRev / corp.length) : "–",
       line: "a corporate trip",
       note: `Uber ${uberRides ? hrMoney(uberRev / uberRides) : "–"} a ride · Rapido ${rapidoRides ? hrMoney(rapidoRev / rapidoRides) : "–"} a ride` },
     { key: "avg_kms", label: "Average kms", value: kmsTrips.length ? dyNum(kms / kmsTrips.length, 1) : "–",
       line: `a corporate trip · ${dyNum(kms)} km in all`,
-      note: kmsTrips.length < corp.length ? `${corp.length - kmsTrips.length} trips with no kms yet` : "Every trip has its kms" },
+      note: kmsTrips.length < corp.length ? `${corp.length - kmsTrips.length} trips with no kms yet` : "" },
     { key: "eph", label: "Earnings an hour",
       value: trueinHours ? hrMoney((revenue + credit) / trueinHours) : corpHours ? hrMoney((revenue + credit) / corpHours) : "–",
       line: trueinHours ? `${dyNum(trueinHours, 1)} Truein hours` : `${dyNum(corpHours, 1)} trip hours`,
-      note: trueinHours ? `Revenue over the drivers' Truein hours · ${dyNum(corpHours, 1)} hours on corporate trips` : "Revenue over pick-up to drop of the corporate trips" },
+      note: trueinHours ? `${dyNum(corpHours, 1)} hours on corporate trips` : "" },
   ]);
 }
 

@@ -193,7 +193,7 @@ def remove_entry(entry_id: str, user: User = Depends(_eee_user), db: Session = D
     submitted salary sheet it was on is kept as it was and does not move."""
     row = _row(db, entry_id)
     if status_of(row) != "open" and user.role != UserRole.ADMIN:
-        raise HTTPException(400, f"{why_closed(row)}: it cannot be removed. An admin can.")
+        raise HTTPException(400, f"{why_closed(row)}: it cannot be deleted. An admin can.")
     stale = proof_keys(row)
     db.delete(row)
     db.commit()

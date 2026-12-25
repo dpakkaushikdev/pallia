@@ -348,7 +348,7 @@ async function cxSave() {
 
 async function cxRemove() {
   const row = _cx.editing;
-  if (!row || !(await ask(`Remove this collection of ${hrMoney(row.cash + row.online)} from ${row.driver_name}? This cannot be undone.`, { okText: "Remove", danger: true }))) return;
+  if (!row || !(await ask(`Delete this collection of ${hrMoney(row.cash + row.online)} from ${row.driver_name}? This cannot be undone.`, { okText: "Delete", danger: true }))) return;
   try {
     await api(`${CX_API}/${row.id}`, { method: "DELETE" });
     cxClose();
@@ -359,7 +359,7 @@ async function cxRemove() {
 // Delete from the row itself, as the phone's bin does (the user, 16 Dec 2026: the web view had no Delete outside the form).
 async function cxRemoveRow(id) {
   const row = _cx.rows.find(found => found.id === id);
-  if (!row || !(await ask(`Remove this collection of ${hrMoney(row.cash + row.online + row.parking_toll + row.misc_expense)} from ${row.driver_name}? This cannot be undone.`, { okText: "Remove", danger: true }))) return;
+  if (!row || !(await ask(`Delete this collection of ${hrMoney(row.cash + row.online + row.parking_toll + row.misc_expense)} from ${row.driver_name}? This cannot be undone.`, { okText: "Delete", danger: true }))) return;
   try {
     await api(`${CX_API}/${id}`, { method: "DELETE" });
     await cxLoad();

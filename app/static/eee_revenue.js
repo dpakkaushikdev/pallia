@@ -270,11 +270,11 @@ function drOverview(rows, totals) {
       note: `${share(totals.corporate_revenue)} · ${ueNum(totals.corporate_trips, 0)} trips` },
     { key: "uber", label: "Uber", value: hrMoney(Math.round(totals.uber_earning)), note: share(totals.uber_earning) },
     { key: "rapido", label: "Rapido", value: hrMoney(Math.round(totals.rapido_earning)), note: share(totals.rapido_earning) },
-    { key: "hours", label: "Hours", value: ueNum(totals.total_hours, 0), note: "Online and on corporate trips" },
+    { key: "hours", label: "Hours", value: ueNum(totals.total_hours, 0) },
     { key: "eph", label: "Earnings an hour", value: hrMoney(Math.round(eph)),
-      note: eph >= DR_LOW_EPH ? "Over the line" : `Under ${hrMoney(DR_LOW_EPH)}`, tone: eph >= DR_LOW_EPH ? "ok" : "bad" },
+      note: eph >= DR_LOW_EPH ? `${hrMoney(DR_LOW_EPH)} and over` : `Under ${hrMoney(DR_LOW_EPH)}`, tone: eph >= DR_LOW_EPH ? "ok" : "bad" },
     ...(totals.maintenance ? [{ key: "upkeep", label: "Maintenance runs", value: hrMoney(Math.round(totals.maintenance)),
-      note: "In the drivers' total, not company income" }] : []),
+      note: "Not company income" }] : []),
   ]);
 
   drChart(rows);
@@ -344,7 +344,7 @@ function drWatch(drivers, ran) {
     ...idle.slice(0, 4).map(driver => ({ tone: "red", t: driver.driver_name, s: `${ueNum(driver.total_hours, 0)} hours, nothing earned`, n: "–" })),
   ];
   $("#drWatchSub").textContent = rows.length
-    ? `Under ${hrMoney(DR_LOW_EPH)} an hour, with 8 hours or more in the period`
+    ? `Under ${hrMoney(DR_LOW_EPH)} an hour, with 8 hours or more`
     : `Nobody is under ${hrMoney(DR_LOW_EPH)} an hour`;
   $("#drWatch").innerHTML = rows.length
     ? rows.map(one => `<div class="dash-row ${one.tone}"><i></i><span class="t">${hrEsc(one.t)}<small>${hrEsc(one.s)}</small></span><b>${hrEsc(one.n)}</b></div>`).join("")

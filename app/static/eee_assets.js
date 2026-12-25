@@ -172,7 +172,7 @@ function akCards() {
     { key: "Car kit", label: "Car kit", value: hrMoney(Math.round(inCategory("Car kit"))),
       note: `${akNum(piecesIn("Car kit"))} pieces`, onClick: akStockPick },
     { key: "low", label: "Low stock", value: akNum(low.length), tone: low.length ? "bad" : "ok",
-      note: low.length ? "items at or below their level" : "none at or below its level", onClick: akStockPick },
+      onClick: akStockPick },
     // Not a filter: it says how much of the book is ours rather than AppSheet's history.
     { key: "fresh", label: "Since the count", value: akNum(fresh.length),
       note: `bill${fresh.filter(d => d.kind === "bill").length === 1 ? "" : "s"} and issues · ${akNum(body.docs.length - fresh.length)} from AppSheet as history` },
@@ -234,7 +234,7 @@ function akMoves() {
 function akItemsText(doc) { return doc.lines.map(line => `${line.item} ${akNum(line.quantity)}`).join(", "); }
 
 function akRemoveCell(doc) {
-  return eeeCan("ops.uniform_kit", "d") ? `<button type="button" class="btn secondary xs dc-del" onclick="akRemove(this.dataset.id)" data-id="${hrEsc(doc.id)}">Remove</button>` : "";
+  return eeeCan("ops.uniform_kit", "d") ? `<button type="button" class="btn secondary xs dc-del" onclick="akRemove(this.dataset.id)" data-id="${hrEsc(doc.id)}">Delete</button>` : "";
 }
 
 function akByCell(doc) {
@@ -256,7 +256,7 @@ function akDocStats(kind, docs) {
       value: hrMoney(Math.round(amount(thisMonth))),
       note: `${thisMonth.length} ${word}${thisMonth.length === 1 ? "" : "s"} · ${akNum(pieces(thisMonth))} pieces` },
     { key: "fresh", label: "Since the count", value: hrMoney(Math.round(amount(fresh))),
-      note: `${fresh.length} ${word}${fresh.length === 1 ? "" : "s"} counted in the stock` },
+      note: `${fresh.length} ${word}${fresh.length === 1 ? "" : "s"}` },
     { key: "all", label: "All time", value: hrMoney(Math.round(amount(docs))),
       note: `${docs.length} ${word}${docs.length === 1 ? "" : "s"} · ${akNum(docs.length - fresh.length)} from AppSheet` },
   ];
@@ -334,7 +334,7 @@ function akLineRow() {
   return `<tr><td><select class="ak-item" aria-label="Item"><option value="">Pick the item</option>${options}</select></td>
     <td><input type="number" class="ak-qty" min="1" step="1" inputmode="numeric" aria-label="Quantity" /></td>
     <td class="ak-bill-cell"><input type="number" class="ak-amount" min="0" step="0.01" inputmode="decimal" aria-label="Amount" /></td>
-    <td><button type="button" class="btn secondary xs" onclick="this.closest('tr').remove(); akLinesTotal()" aria-label="Remove this item">×</button></td></tr>`;
+    <td><button type="button" class="btn secondary xs" onclick="this.closest('tr').remove(); akLinesTotal()" aria-label="Delete this item">×</button></td></tr>`;
 }
 
 function akLineAdd() {
@@ -429,10 +429,10 @@ async function akRemove(id) {
   const doc = _ak.body.docs.find(found => found.id === id);
   if (!doc) return;
   const what = doc.kind === "bill" ? `bill ${doc.bill_no} of ${doc.vendor}` : `the kit issued to ${doc.driver_name} on ${dcDayText(doc.date)}`;
-  if (!(await ask(`Remove ${what}? ${doc.history ? "" : doc.kind === "bill" ? "Its items come off the stock. " : "Its items go back into the stock. "}This cannot be undone.`, { okText: "Remove", danger: true }))) return;
+  if (!(await ask(`Delete ${what}? ${doc.history ? "" : doc.kind === "bill" ? "Its items come off the stock. " : "Its items go back into the stock. "}This cannot be undone.`, { okText: "Delete", danger: true }))) return;
   try {
     akShow(await api(`${AK_API}/docs/${id}`, { method: "DELETE" }));
-    akSay("Removed.", true);
+    akSay("Deleted.", true);
   } catch (error) { akSay(error.message); }
 }
 

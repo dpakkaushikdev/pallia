@@ -64,6 +64,7 @@ function chSay(text, retry = null) { appSay(text, { tone: retry ? "err" : "info"
 
 // The challans whose offence date is in the From and To boxes (a challan with no date rides along: it is one to fix).
 async function chLoad() {
+  ["#chUploadBtn", "#chAddBtn"].forEach(id => { $(id).hidden = !eeeCan("maint.challan", "a"); });   // adding is by right, as on every list
   $("#chPane").classList.add("mis-loading");
   $("#chLoaderText").textContent = "Getting the challans…";
   const from = $("#chFrom").value, to = $("#chTo").value, params = new URLSearchParams(), turn = pgBandStart("#chBand");
@@ -164,12 +165,12 @@ function chCards(rows) {
   const noDriver = rows.filter(row => !row.driver_id && !row.driver_name), notInMaster = rows.filter(row => !row.driver_id && row.driver_name);
   const noProof = paid.filter(row => !row.proof).length;
   return [
-    ["lead", "Challans", count(rows.length), "", `By the day of the offence${Object.keys(_ch.filters).length || $("#chSearch").value.trim() ? ", filtered" : ""}`],
-    ["fare", "Penalty", hrMoney(sum(rows)), "", "All the challans together"],
-    ["avg", "Not paid", hrMoney(sum(unpaid)), `${count(unpaid.length)} challans`, "Waiting for payment"],
-    ["km", "Paid", hrMoney(sum(paid)), `${count(paid.length)} challans`, noProof ? `${count(noProof)} with no proof attached` : "Each with its proof"],
-    ["rate", "Debited from drivers", hrMoney(sum(debited)), `${count(debited.length)} challans`, "Taken from a submitted salary"],
-    ["billed", "No driver named", count(noDriver.length), "", notInMaster.length ? `${count(notInMaster.length)} more named but not in the driver master` : "Count against nobody"],
+    ["lead", "Challans", count(rows.length), "", ""],
+    ["fare", "Penalty", hrMoney(sum(rows)), "", ""],
+    ["avg", "Not paid", hrMoney(sum(unpaid)), `${count(unpaid.length)} challans`, ""],
+    ["km", "Paid", hrMoney(sum(paid)), `${count(paid.length)} challans`, noProof ? `${count(noProof)} with no proof attached` : ""],
+    ["rate", "Debited from drivers", hrMoney(sum(debited)), `${count(debited.length)} challans`, ""],
+    ["billed", "No driver named", count(noDriver.length), "", notInMaster.length ? `${count(notInMaster.length)} more named but not in the driver master` : ""],
   ].map(([tone, label, value, line, note]) => ({ key: label, tone, label, value, line, note }));
 }
 
@@ -262,7 +263,7 @@ async function chSave() {
 
 async function chRemove() {
   const row = _ch.editing;
-  if (!row || !(await ask(`Remove challan ${row.challan_no} from the register? This cannot be undone.`, { okText: "Remove", danger: true }))) return;
+  if (!row || !(await ask(`Delete challan ${row.challan_no} from the register? This cannot be undone.`, { okText: "Delete", danger: true }))) return;
   try {
     await api(`${CH_API}/${row.id}`, { method: "DELETE" });
     chClose();
@@ -306,7 +307,7 @@ async function chPaySave() {
 
 async function chUnpay(button) {
   const row = _ch.rows.find(found => found.id === button.dataset.id);
-  if (!row || !(await ask(`Mark challan ${row.challan_no} not paid? Its proof of payment is removed too.`, { okText: "Mark not paid", danger: true }))) return;
+  if (!row || !(await ask(`Mark challan ${row.challan_no} not paid? Its proof of payment is deleted too.`, { okText: "Mark not paid", danger: true }))) return;
   button.disabled = true;
   try { chReplaceRow(await api(`${CH_API}/${row.id}/payment`, { method: "DELETE" })); chSay(""); }
   catch (error) { chSay(error.message); button.disabled = false; }

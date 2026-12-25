@@ -1161,7 +1161,7 @@ function misDeactiveMark(form, deactive) {
 // The driver's name on the list, in red and bold when he is Deactive in the master (the user, 17 Dec 2026: "just show
 // the name in red and bold just a little bigger font"; it stops nothing).
 function misDriverNameCell(t, name) {
-  return t.driver_deactive ? `<span class="mis-deactive" title="This driver is Deactive in the driver master. The status comes from Truein: have them activated there, or the trip names the wrong driver.">${rcEsc(name)}</span>` : rcEsc(name);
+  return t.driver_deactive ? `<span class="mis-deactive" title="This driver is Deactive in the driver master. The status comes from Truein: have them activated there, or the trip names the wrong driver.">${rcEsc(name)}<span class="ch-hide"> (Deactive)</span></span>` : rcEsc(name);
 }
 // The chosen driver's photo inside the Driver Name field once he is known to the master.
 function misDriverFace(form, driver) {
@@ -1282,7 +1282,7 @@ function misDocsRows(form, state) {
     const onFile = files.map(f => `<span class="mis-doc-file">
         <button type="button" class="mis-doc-open" data-open="${rcEsc(f.id)}" data-name="${rcEsc(f.filename)}" data-type="${rcEsc(f.content_type)}"
           title="Open ${rcEsc(f.filename)}">${/^image\//.test(f.content_type) ? "🖼 " : "📄 "}${rcEsc(misDocShort(f.filename))}</button>
-        ${canEdit ? `<button type="button" class="mis-doc-x" data-remove="${rcEsc(f.id)}" data-name="${rcEsc(f.filename)}" title="Remove ${rcEsc(f.filename)} from the file">×</button>` : ""}</span>`).join("");
+        ${canEdit ? `<button type="button" class="mis-doc-x" data-remove="${rcEsc(f.id)}" data-name="${rcEsc(f.filename)}" title="Delete ${rcEsc(f.filename)} from the file">×</button>` : ""}</span>`).join("");
     const toSend = mine.map((f, i) => `<span class="mis-doc-file new" title="${rcEsc(f.name)} — goes up when you save">
         ${/^image\//.test(f.type) ? `<img class="mis-doc-thumb" alt="" data-thumb="${key}:${i}">` : '<span class="mis-doc-pdf">PDF</span>'}
         <span class="mis-doc-nm2">${rcEsc(misDocShort(f.name))}</span>
@@ -1439,13 +1439,13 @@ async function misDocPreview(form, state, button) {
 }
 
 async function misDocRemove(form, state, fileId, name, button) {
-  if (!(await ask(`Remove ${name} from this trip's file? The invoice will not carry it.`, { okText: "Remove", danger: true }))) return;
+  if (!(await ask(`Delete ${name} from this trip's file? The invoice will not carry it.`, { okText: "Delete", danger: true }))) return;
   button.disabled = true;
   try {
     const out = await api(`${MIS_DOC_API(form._docTrip)}/${encodeURIComponent(fileId)}`, { method: "DELETE" });
     state.filed = out.filed || {}; state.files = out.files || {};
     misDocsRows(form, state);
-    misDocSay(form, `${name} removed.`, true);
+    misDocSay(form, `${name} deleted.`, true);
   } catch (error) { misDocSay(form, error.message); button.disabled = false; }
 }
 
