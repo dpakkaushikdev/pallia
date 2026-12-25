@@ -40,13 +40,33 @@ ZONE_ALIASES = {
     "gaziabad": "Ghaziabad", "ghziabad": "Ghaziabad", "ghazibad": "Ghaziabad", "gzb": "Ghaziabad",
     "bahdurgarh": "Bahadurgarh", "newdelhi": "Delhi",
 }
-AIRPORT_WORDS = re.compile(r"\bairport\b|\bterminal\s*-?\s*[123]\b|\bt[123]\b|\bigi\b|indira gandhi int", re.I)
+# Mehram Nagar is the road of Terminal 1: maps name the terminal's gates and parking by it.
+AIRPORT_WORDS = re.compile(r"\bairport\b|\bterminal\s*-?\s*[123][a-d]?\b|\bt-?[123]\b|\bigi\b|\bindi?ra gandhi (?:int|rd)|"
+                           r"\b1[cd],? international\b|\bmehram nagar\b", re.I)
 # Longer names first, so "Greater Noida" is not read as "Noida".
 ZONE_WORDS = (
     ("greater noida", "Greater Noida"), ("gurgaon", "Gurgaon"), ("gurugram", "Gurgaon"), ("noida", "Noida"),
     ("ghaziabad", "Ghaziabad"), ("gaziabad", "Ghaziabad"), ("faridabad", "Faridabad"),
     ("bahadurgarh", "Bahadurgarh"), ("delhi", "Delhi"),
 )
+# Localities that say which city an address is in when it names none ("Cyber City", "Paschim Vihar"), read off the addresses
+# and zones of the trips since October 2026 (25 Dec 2026). Only a name that is one city's nearly every time is here: Aerocity
+# and Mahipalpur are filed as Delhi and as the Airport, and a sector number is in four cities.
+ZONE_PLACES = {
+    "Delhi": r"dwarka(?! *exp)|rohini|chh?att?arpur|jana?kpuri|uttam nagar|shahdara|pasch?im vihar|paharganj|najafgarh|malviya nagar|"
+             r"saket|vikas ?puri|okhla|hauz khas|tilak nagar|hari nagar|neb sarai|connaught place|sangam vihar|rajouri garden|"
+             r"moti nagar|muk(?:herjee|harji) nagar|green park|chandni chowk|rajinder nagar|karol bagh|punjabi bagh|jamia nagar|"
+             r"nizamuddin|burari|safdarjung|kashmere gate|gujranwala town|ajmeri gate|shalimar bagh|naraina|jangpura|south ext|"
+             r"mansarover garden|pitampura|lajpat nagar|greater kailash|vasant (?:kunj|vihar)|nehru place|mayur vihar|patel nagar|"
+             r"preet vihar|laxmi nagar|chittaranjan park|madanpur khadar|mehrauli|munirka|r\.? ?k\.? puram|patparganj|kalkaji|"
+             r"defence colony",
+    "Gurgaon": r"dlf ph|cyber ?city|cyber ?hub|sushant lok|golf course (?:road|rd|ext)|manesar|sohna|badshahpur|ardee city|udyog vihar|"
+               r"sun ?city|palam vihar|south city|cart[ae]r ?puri|nirvana country|huda city|iffco chowk",
+    "Noida": r"lotus (?:panache|boulevard)|botanical garden",
+    "Ghaziabad": r"indirapuram|vaishali|vasundhara|kaushambi|raj ?nagar ext|crossings? republi",
+    "Faridabad": r"suraj ?kund|greenfields? colony|ballabh?garh",
+}
+_PLACE_WORDS = {zone: re.compile(rf"\b(?:{words})", re.I) for zone, words in ZONE_PLACES.items()}
 
 
 def _key(text: str) -> str:
@@ -112,4 +132,5 @@ def guess_zone(address: str) -> str:
     # NCR addresses often mention Delhi as well ("Indirapuram, Ghaziabad, Delhi NCR").
     if len(found) > 1:
         found.discard("Delhi")
+    found = found or {zone for zone, words in _PLACE_WORDS.items() if words.search(address)}
     return found.pop() if len(found) == 1 else ""

@@ -270,7 +270,7 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("*", r"/reports/business(/export)?", OPEN, None),   # the export is a POST of the tables on screen: it writes nothing
     ("GET", r"/revenue/.+", OPEN, None),
     ("GET", r"/mis/day(/export)?", OPEN, None),
-    ("POST", r"/mis/quote", ("mis.trips",), SEE),
+    ("POST", r"/mis/(quote|zone)", ("mis.trips",), SEE),
     # An open trip is a booking still to be run: whoever may change it may delete it (the user, 18 Dec 2026).
     # The endpoint asks for Delete on top when any of the trips chosen is closed.
     ("POST", r"/mis/delete", ("mis.trips",), EDIT),
@@ -290,7 +290,7 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("POST", rf"/mis/{_ID}/tracker-km", ("mis.trips",), EDIT),
     ("POST", r"/mis/pipeline", ("mis.trips",), EDIT),
     ("POST", r"/mis/(copy|upload-mmt|upload-mongodb|upload-uber)", ("mis.trips",), ADD),
-    ("*", rf"/mis(/dashboard|/summary|/values|/export|/{_ID})?", ("mis.trips",), None),
+    ("*", rf"/mis(/dashboard|/summary|/values|/places|/export|/{_ID})?", ("mis.trips",), None),
 ]
 _COMPILED = [(methods, re.compile(f"^{pattern}$"), pages, act) for methods, pattern, pages, act in _RULES]
 _ENTRIES = re.compile(r"^/driver-entries(?:/(?P<rest>.+))?$")

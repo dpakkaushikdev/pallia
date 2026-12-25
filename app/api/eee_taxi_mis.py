@@ -41,12 +41,13 @@ from app.services.eee_taxi_mis_fares import cab_models, fill_fare, package_choic
 from app.services.eee_taxi_day_report import day_report, day_workbook
 from app.services.eee_taxi_mis_excel import build_mis_workbook, parse_mmt_export
 from app.services.eee_taxi_mis_mongodb import merge_file_values, parse_mongodb_report
+from app.services.eee_taxi_mis_memory import booked_lately, client_memory
 from app.services.eee_taxi_mis_platforms import find_platform_day, row_problems, row_driver, save_days
 from app.services.eee_taxi_mis_query import (
     FILTER_KEYS, TripFilter, column_values, dashboard, grouped, ist_today, list_page, view_total,
 )
 from app.services.eee_taxi_mis_zones import (
-    OTHERS, ZONES, all_companies, canonical_company, new_company_name, set_added_companies,
+    OTHERS, ZONES, all_companies, canonical_company, guess_zone, new_company_name, set_added_companies,
 )
 from app.services.eee_taxi_vehicles import get_vehicle_rows
 from app.services.mongodb_rates import MONGODB, get_mongodb_rates
@@ -229,7 +230,7 @@ def _page_version() -> str:
 
 
 @router.get("/lookups")
-def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+def lookups(user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Choices for the trip form: drivers (with today's clock-in from Truein), cabs and companies."""
     today, photos = attendance_today(db), photo_ids(db)
     _dalmia_card = get_dalmia_rates(db)
@@ -255,8 +256,26 @@ def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="f
         "decathlon": {"vehicles": list(DECATHLON_CLASSES), "cab_models": cab_models(db, DECATHLON),
                       "stores": list(get_decathlon_rates(db).stores), "auto_package": {"bands": AUTO_BANDS}},
         "trip_types": TRIP_TYPES_BY_CLIENT, "hub_to_hub": {"note": HUB_TO_HUB, "clients": list(HUB_TO_HUB_CLIENTS)},
+        "mine": booked_lately(db, user.email),   # the top of the client list, and Repeat last trip
         "page_version": _page_version(),
     }
+
+
+@router.get("/places")
+def places(company: str = Query(max_length=64), _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    """The places and guests of a client's own trips, offered under the boxes of the trip form."""
+    return client_memory(db, _client(company))
+
+
+class Address(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    address: str = Field(max_length=1000)
+
+
+@router.post("/zone")
+def zone_of(body: Address, _: User = Depends(_eee_user)):
+    """The zone the words of a new address name, or none. (In the body, so that a guest's address is in no log.)"""
+    return {"zone": guess_zone(body.address)}
 
 
 @router.post("/clients", status_code=201)

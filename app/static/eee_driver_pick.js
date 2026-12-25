@@ -25,10 +25,11 @@ function driverPickShow(driver) {
   return { name: driver.name || "", id, photo: driver.photo || "", inactive: driver.active === false || driver.status === "Deactive", tag: "" };
 }
 
-// The drivers whose label has every word typed; a box already holding a driver opens on the whole list.
-function driverPickChoices(drivers, typed, label) {
+// The drivers whose label has every word typed. A box that already holds a driver opens on the whole list, but not while
+// his name is being typed: until 25 Dec 2026 the last letter of a full name brought everybody back, and Enter took the first.
+function driverPickChoices(drivers, typed, label, typing = false) {
   const text = String(typed || "").trim().toLowerCase();
-  if (!text || drivers.some(d => label(d).toLowerCase() === text || (d.name || "").toLowerCase() === text)) return drivers;
+  if (!text || (!typing && drivers.some(d => label(d).toLowerCase() === text || (d.name || "").toLowerCase() === text))) return drivers;
   const words = text.replace(/\s+-\s+in$/, "").split(/[\s()]+/).filter(Boolean);
   return drivers.filter(d => { const found = label(d).toLowerCase(); return words.every(word => found.includes(word)); });
 }
@@ -50,8 +51,35 @@ function driverPick(input, options) {
   input._pick = { show: driverPickShow, enabled: () => true, face: true, meta: true, activeOnly: true, ...options };
   const box = input.closest(".drv-pick"), list = box && box.querySelector(".drv-list");
   if (!list) return;
-  let shown = [], active = -1;
+  let shown = [];
   const opts = () => input._pick;
+  input.addEventListener("input", () => { delete input.dataset.driverId; driverPickSync(input); });
+  listPick(input, list, {
+    find: typing => {
+      const o = opts();
+      if (!o.enabled()) return null;
+      const offered = (o.drivers() || []).filter(d => o.activeOnly === false || !o.show(d).inactive);
+      const found = driverPickChoices(offered, input.value, o.label, typing);
+      shown = found.slice(0, DRIVER_PICK_SHOWN);
+      return { lines: shown.map(d => {
+        const line = o.show(d);
+        return `${driverFace(line.name, line.photo, "lg")}
+        <span>${driverPickEsc(line.name)}<br><span class="meta">${driverPickEsc(line.id || "No Truein ID")}${line.inactive ? " · Deactive" : ""}</span></span>${line.tag ? `<span class="drv-in">${driverPickEsc(line.tag)}</span>` : ""}`;
+      }), note: found.length > shown.length ? `${found.length - shown.length} more: type more of the name` : shown.length ? "" : "No driver of the master has that name" };
+    },
+    pick: index => { if (shown[index]) driverPickSet(input, shown[index]); return !!shown[index]; },
+    opened: () => facesWatch(list),
+  });
+}
+
+// The list under a box, for every box that offers and still lets a person type: the drivers above, and the trip form's
+// guests and addresses (eee_mis_places.js). It opens on a click, on typing and, unless onFocus is false, when an empty
+// box is reached; arrows and Enter, mouse or tap; Escape closes the list and not the form.
+//   find(typing) what to offer now: { lines: [the inside of each line], note }, or null to stay closed
+//   pick(i)  puts line i in the box; false when there is none
+//   opened() optional, after the list is drawn
+function listPick(input, list, { find, pick, opened, onFocus = true }) {
+  let count = 0, active = -1;
   const isOpen = () => !list.classList.contains("hidden");
   const close = () => {
     list.classList.add("hidden");
@@ -65,35 +93,36 @@ function driverPick(input, options) {
     const item = list.querySelector(`li[data-i="${index}"]`);
     if (item) { input.setAttribute("aria-activedescendant", item.id); item.scrollIntoView({ block: "nearest" }); }
   };
-  const open = () => {
-    const o = opts();
-    if (!o.enabled()) { close(); return; }
-    const offered = (o.drivers() || []).filter(d => o.activeOnly === false || !o.show(d).inactive);
-    const found = driverPickChoices(offered, input.value, o.label);
-    shown = found.slice(0, DRIVER_PICK_SHOWN);
-    list.innerHTML = shown.map((d, i) => {
-      const line = o.show(d);
-      return `<li role="option" id="${list.id}-${i}" data-i="${i}" aria-selected="false">${driverFace(line.name, line.photo, "lg")}
-        <span>${driverPickEsc(line.name)}<br><span class="meta">${driverPickEsc(line.id || "No Truein ID")}${line.inactive ? " · Deactive" : ""}</span></span>${line.tag ? `<span class="drv-in">${driverPickEsc(line.tag)}</span>` : ""}</li>`;
-    }).join("") + (found.length > shown.length ? `<li class="drv-empty">${found.length - shown.length} more: type more of the name</li>` : "")
-      || '<li class="drv-empty">No driver of the master has that name</li>';
+  // Upwards when the box is near the foot of its dialog and there is more room over it than under it.
+  const place = () => {
+    list.classList.remove("up");
+    const dialog = (input.closest(".modal") || document.body).getBoundingClientRect(), box = input.getBoundingClientRect();
+    const under = Math.min(innerHeight, dialog.bottom) - box.bottom, over = box.top - Math.max(0, dialog.top);
+    list.classList.toggle("up", list.offsetHeight + 8 > under && over > under);
+  };
+  const open = (typing = false) => {
+    const found = find(typing);
+    if (!found) { close(); return; }
+    count = found.lines.length;
+    list.innerHTML = found.lines.map((line, i) => `<li role="option" id="${list.id}-${i}" data-i="${i}" aria-selected="false">${line}</li>`).join("")
+      + (found.note ? `<li class="drv-empty">${esc(found.note)}</li>` : "");
+    const was = isOpen();
     list.classList.remove("hidden");
+    if (!was) place();   // once an opening, so that it does not jump about while a person types
     input.setAttribute("aria-expanded", "true");
     active = -1;
     list.scrollTop = 0;
-    facesWatch(list);
+    if (opened) opened();
   };
-  const pick = index => {
-    const driver = shown[index];
-    if (!driver) return;
-    driverPickSet(input, driver);
+  const choose = index => {
+    if (!pick(index)) return;
     close();
-    input.dispatchEvent(new Event("change", { bubbles: true }));   // the page fills what follows from the driver
+    input.dispatchEvent(new Event("change", { bubbles: true }));   // the page fills what follows from the choice
     input.dataset.picked = input.value;
   };
-  input.addEventListener("input", () => { delete input.dataset.picked; delete input.dataset.driverId; driverPickSync(input); open(); });
+  input.addEventListener("input", () => { delete input.dataset.picked; open(true); });
   input.addEventListener("click", () => { if (!isOpen() && !input.readOnly) open(); });
-  input.addEventListener("focus", () => { if (!isOpen() && !input.readOnly && !input.value) open(); });
+  if (onFocus) input.addEventListener("focus", () => { if (!isOpen() && !input.readOnly && !input.value) open(); });
   // The browser's own change when the field is left after a pick would find the driver again by name alone.
   input.addEventListener("change", event => { if (input.dataset.picked && input.value === input.dataset.picked) event.stopImmediatePropagation(); });
   // Closed when the field is left, unless it has the focus back by then (the x beside the name gives it back).
@@ -102,9 +131,9 @@ function driverPick(input, options) {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (!isOpen()) { open(); return; }
-      if (shown.length) mark(event.key === "ArrowDown" ? (active + 1) % shown.length : (active <= 0 ? shown.length : active) - 1);
+      if (count) mark(event.key === "ArrowDown" ? (active + 1) % count : (active <= 0 ? count : active) - 1);
     } else if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && isOpen() && active >= 0) {
-      event.preventDefault(); event.stopPropagation(); pick(active);
+      event.preventDefault(); event.stopPropagation(); choose(active);
     } else if (event.key === "Escape" && isOpen()) {
       event.stopPropagation(); close();   // the list closes, not the form
     } else if (event.key === "Tab") close();
@@ -113,8 +142,9 @@ function driverPick(input, options) {
   list.addEventListener("click", event => {
     event.preventDefault();   // a click inside the label would otherwise be passed on to the field
     const item = event.target.closest("li[data-i]");
-    if (item) pick(Number(item.dataset.i));
+    if (item) choose(Number(item.dataset.i));
   });
+  return { open, close };
 }
 
 // The id of a driver of the list, however the page spells it.

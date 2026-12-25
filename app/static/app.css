@@ -343,6 +343,7 @@ table.data-table tbody tr:hover { background: #f9fafb; }
 .ed-status-badge.used {background:#ecfdf5;color:#047857;}
 /* ── EEE-Taxi MIS ── */
 #pane-eee-mis kbd, .mis-form kbd {font:inherit;font-size:11px;padding:1px 5px;margin-left:6px;border-radius:4px;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.3);}
+#pane-eee-mis .btn.secondary kbd {background:var(--panel-2);border-color:var(--border);color:var(--muted);}
 .ak-tabs {margin-bottom:0;}
 .hr-pill.hr-granted {background:#ede9fe; color:#5b21b6;}
 .ak-lines td, .ak-lines th {padding:4px 6px;}
@@ -846,10 +847,16 @@ body.m-on .fl-list {max-height:60vh;}
 .drv-meta {margin-top:4px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;}
 .drv-list {position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);max-height:360px;overflow-y:auto;margin:0;padding:4px;list-style:none;
   background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 28px rgba(15,23,42,.16);}
+.drv-list.up {top:auto;bottom:calc(100% + 4px);}
 .drv-list li {display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:7px;cursor:pointer;font-size:13.5px;font-weight:500;color:var(--text);}
 .drv-list li .meta {font-size:12px;font-weight:400;}
 .drv-list li .drv-in {margin-left:auto;font-size:11px;font-weight:600;color:var(--ok);}
 .drv-list li[aria-selected="true"], .drv-list li:hover {background:var(--accent-soft);}
+/* The trip form's guests and addresses: a long address takes two lines at most, its zone and count under it (mpLine). */
+.text-pick {position:relative;}
+.mp-text {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere;min-width:0;}
+.mp-text .meta {display:block;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.mp-text + .drv-in {flex:none;}
 .drv-list li.drv-empty {cursor:default;color:var(--muted);font-weight:400;}
 .drv-list li.drv-empty:hover {background:none;}
 /* In the small Add User pop-up the list would be clipped by the pop-up's edge: it opens in the flow instead. */

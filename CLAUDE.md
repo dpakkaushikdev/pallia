@@ -554,10 +554,33 @@ home parses the driver master three times a request; 46 services with no test fi
   A new page that reads by date adds itself to `BANDS` there. **My readings, not confirmed:** the pages open on the periods
   they opened on before; a date after today is taken as today; a second date before the first moves the first with it.
 
+- [x] **Q-13 The trip form remembers** (25 Dec 2026) — **a booking is picked and not typed again.** Counted first, read only, on
+  the 679 trips typed since 8 Dec: the same route comes twice running **once in seventy**, while **6 in 10 addresses and
+  guests are ones that client has had before**, and a known address was in the zone it always had 96 times in 100. So
+  what is remembered is each client's places and guests, and "the last route" is only the button.
+  - **Guest Name, Pickup Address and Drop Location offer the client's own** as they are typed or reached: the guest's own
+    places first ("This guest"), then the most used, each with its zone and how often. Anything can still be typed.
+  - **An empty zone is filled from the address** and says so; one a person chose is never changed, and the form says when the
+    address looks like another. On a new form that starts from another booking the zones follow the addresses. For Dalmia
+    only a place of its own card is offered.
+  - **Company Name still opens blank**; the five clients the person booked lately stand first in it.
+  - **Repeat last trip** (or **R**) beside New trip: the person's last booking again, with the DS number, driver and cab empty.
+  - **Code:** `app/services/eee_taxi_mis_memory.py`, `GET /mis/places?company=`, `POST /mis/zone` (in the body, so a guest's
+    address is in no log), `mine` on `/mis/lookups`, `app/static/eee_mis_places.js` (prefix `mp`). A client's memory is its
+    latest 1,000 trips of 120 days, 5 to 14 KB, read once a visit; what is booked joins it at once.
+  - **`guess_zone` knows localities** (`ZONE_PLACES`: Cyber City, Paschim Vihar, Terminal 1D), used only when nothing else in the
+    address names a city and only when they agree on one. Over every trip since October: right 10,309 to 13,813, wrong 1,227
+    to 933. The MMT and MongoDB uploads fill an empty zone by it too. Aerocity, Mahipalpur and a bare sector are left out
+    on purpose: they are filed under several zones.
+  - **One list under every box that offers**, `listPick` in `eee_driver_pick.js`; the driver box is built on it. It opens upwards near
+    the foot of a pop-up. **A fault it carried on every page, fixed:** the last letter of a driver's full name brought the whole
+    list back, so arrow and Enter took the first driver of the master and not the one typed.
+  - Tests: `tests/test_eee_taxi_mis_memory.py`. **My readings, not confirmed:** what is remembered is the client's, from every
+    dispatcher's trips and uploads, while Repeat and the clients on top are the person's own. **Left as it was, for the user to
+    say:** Save & add another still keeps the drop, which was right for the next trip 1 time in 4 (80 of 348).
+
 **Left, in order**
 
-- [ ] **Q-13 Trip form** — remembers the last client and route, Repeat last trip on the toolbar, the zone suggested
-  from the address.
 - [ ] **Q-14 Cross-links** — trip to driver, driver to debits and cash, cab to challans and job cards.
 - [ ] **Q-15 Masters** — one request an open, not 13; the MIS lookups cached for the session.
 - [ ] **Q-16 Phone cards** — Cash Pending, Challans, Day report, Driver Revenue, Attendance master.
@@ -1883,7 +1906,7 @@ Minimum before declaring done:
 
 1. `.\.venv\Scripts\python.exe -m ruff check app scripts tests` — passes.
 2. `.\.venv\Scripts\python.exe -m scripts.run_tests` — the whole suite in 4 parts at once, about a minute, green
-   (1,242 passed, 3 skipped on 25 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
+   (1,270 passed, 3 skipped on 25 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
    `-m pytest -p no:randomly -q` runs the same tests one after another. A failure here is a real
    regression, not environment noise.
 3. For anything on screen, open the page in Playwright at **1400px and 390px** against a throwaway

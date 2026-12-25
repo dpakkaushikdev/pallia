@@ -1,8 +1,13 @@
 """One driver list for every form that picks a driver (the user, 15 Dec 2026): the page's driver boxes use the shared
 picker with photos (eee_driver_pick.js), and each form's lookups carry the id of the driver's photo and his mobile,
 so the box can hold his name alone and show the rest worked out (the user, 17 Dec 2026)."""
+import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 STATIC = Path(__file__).resolve().parents[1] / "app" / "static"
 DRIVER_BOXES = ["dcDriver", "cxDriver", "akDriver", "akKitDriver", "chDriver"]
@@ -73,6 +78,19 @@ def test_a_driver_box_holds_the_name_alone_and_keeps_his_id():
         assert '.value = driver ? dcDriverText' not in page, script
         assert '.value = known ? dcDriverText' not in page, script
     assert ".drv-meta" in (STATIC / "app.css").read_text(encoding="utf-8")   # the CSS left index.html on 24 Dec 2026 (Q-4)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node is not installed on this PC")
+def test_a_full_name_typed_finds_that_driver_and_not_everybody():
+    code = (STATIC / "util.js").read_text(encoding="utf-8") + (STATIC / "eee_driver_pick.js").read_text(encoding="utf-8")
+    script = code + """
+      const all = [{ name: "Arun Khan", id: "1" }, { name: "Dinesh Kumar", id: "2" }], label = d => `${d.name} (${d.id})`;
+      const names = (typed, typing) => driverPickChoices(all, typed, label, typing).map(d => d.name);
+      console.log(JSON.stringify([names("dinesh kumar", true), names("Dinesh Kumar", false), names("", true), names("dinesh kumar x", true)]));"""
+    done = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, encoding="utf-8", check=True)
+    everybody = ["Arun Khan", "Dinesh Kumar"]
+    # Typed in full: him alone. A box that already holds him and is clicked: everybody, to choose another.
+    assert json.loads(done.stdout) == [["Dinesh Kumar"], everybody, everybody, []]
 
 
 def test_the_mis_form_fills_the_id_and_contact_from_the_driver_picked():
