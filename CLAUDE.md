@@ -870,6 +870,88 @@ home parses the driver master three times a request; 46 services with no test fi
 **Not doing, told to the user:** typing the responses of 270 endpoints (the one refactor that can silently break a
 page), a framework or build step, anything about business coverage.
 
+## The second review, after Q-18 (25 Dec 2026): the scores, and the R list that waits for his word
+
+The user, 25 Dec 2026: "after completing 18 review and rate again backend frontend code ui use friendlinesss database".
+Three reviewers who had seen none of the work, told to be strict and **not to believe this file**, read the code and 118
+pictures of every page and its main forms at 1400px and 390px (a seeded throwaway database; they ran nothing).
+**None of the six is at 8.** What I then read in the code myself is marked *read*; the rest is the reviewer's word.
+
+| | 24 Dec 2026 | 25 Dec 2026 |
+|---|---|---|
+| Backend | 7.5 | **7.6** |
+| Database | not rated | **6.2** |
+| Frontend code | not rated | **6.7** |
+| Code quality | 6 | **6.9** |
+| UI | 7 | **7.5** (computer 7.8, phone 7.0) |
+| User friendliness | 6.5 | **7.2** (computer 7.5, phone 6.8) |
+
+**Mended since the first review, by their own reading:** the rate-card registry, the one way in for uploads, an error
+nobody handled, a master read once a request, one toast and one question, the period always said, Delete as the one
+verb, a label for every box. **Not judged:** the driver's own pages, what an account that is not an admin sees, the
+keyboard and a screen reader, speed.
+
+**The R list. Each is a short step; he was told "say go R-1" and has not said it. Start none without his word.**
+
+- **R-1 A trip can be overwritten by a page that is behind** (*read*). `PUT /mis/{id}` puts the form's whole copy of the
+  trip in place of the record, and nothing checks that the trip is still as the form found it: two people on one trip,
+  or a close form left open while the fare is corrected elsewhere, and the last save wins without a word. The cure is
+  Q-18's own (`seen`: write only what the person changed) or a version the save must match.
+- **R-2 Four requests hold a database connection while they wait for somebody else's server** (*read*, the fourth their
+  word): the driver's `/me/attendance` (four Truein calls one after another, `attendance` in
+  `eee_taxi_driver_portal.py`), `/hr/attendance`, the Day report, and the map preview of a trip. An instance has five
+  connections; this is the fault of 23 and 24 Dec 2026 in a smaller size. Let go of the session before the call, and a
+  test that refuses one held through it.
+- **R-3 The same thing can be entered twice by two presses at once** (*read*): a salary month submitted twice
+  (`api/eee_taxi_hr.py`), the invoice numbers of two runs that overlap (`_taken_numbers`), a branch expense approved
+  twice, which is two khata lines (`approve` in `eee_taxi_expenses.py`), one cab taken OUT twice at the gate
+  (`take_out`). Each looks and then inserts. A unique index each and a 409 in words, **after a read of live for the
+  doubles that may stand there already**: an index cannot be made over them.
+- **R-4 The home's figures** (*read*). `_safe` in `eee_taxi_home_summary.py` catches an error and does not roll back,
+  so on Postgres the first figure that fails takes every figure after it with it (a failed statement aborts the
+  transaction); a savepoint a figure. And the summary is slow: on live, 25 Dec 2026, `/home/summary` took **4.4 s** at
+  the median of 22 loads (2.0 s on the two after Q-18's deploy), `/mis` 1.2 s with one in ten over 5.7 s.
+- **R-5 The invoice run's errors** (their word, not pressed): a failure is wiped off the screen and the invoice tried
+  again at once, and one message of the server goes into the page unescaped (`eee_billing.js`).
+- **R-6 Nothing runs the tests before a deploy**: a push migrates live and deploys. The workflow file is written (see
+  Code standards); the GitHub token needs the `workflow` scope, which only he can give.
+- **R-7 A form must not lose what was typed, and Enter must not delete** (*read*). The Debit Credit and Cash
+  Collection forms close on a click outside them, with no question (`#dcModal`, `#cxModal`); and in a question with no
+  box to type in, `rcModal` puts the cursor on its red Delete.
+- **R-8 What is cut off or overlaps**, by picture (`data/design/review-2026-12-25/`, on this PC only, with the script
+  that takes them). At 1400px: the filter arrow of Drop location hidden on the MIS (`06`), "To fix" cut under Edit on
+  Challans (`27`), a card's number wrapping on Job cards (`29`), an entity's name cut on Client entities (`36`), the
+  column after Insurance down to "F" on the vehicle master (`40`), the licence pill reading "No dat" on the driver
+  master (`45`). At 390px: the home's name squeezed by four icons with no word and the rail's labels at 8.5px (`01`),
+  the + over a card's bin on Debit Credit (`08`), a "None" with no label on IN/OUT (`14`), a toast over the rail
+  (`16`), "..." alone on a second row and a tab cut on Job cards and Spares (`29`, `30`; Uniform & Kit's Debit tab is
+  off the screen the same way), the Delete question as an empty full screen with its buttons at the top (`42`), the
+  API Dashboard's chart and table off the right edge (`56`).
+
+**His to decide, asked and not answered:**
+
+- **The gate's checklist starts with all 14 ticked** (*read*, `gtChecklist`), so it can be saved unread. His own rule
+  is that nothing is pre-filled where a wrong value would hurt; against it, 14 presses on every OUT and every IN.
+- **The Trip MIS on a phone** is the reviewer's first complaint: a table that slides sideways and shows a date and a
+  time at first sight. It is a table by his word ("Cards for lists, keep sheets as tables"), so it is his to change,
+  from samples.
+- **The rail's names**: two modules read "Accounts" (the khata's, and Accounts Signing), and "Billing" stands beside
+  "Invoices" (Invoice Signing).
+- **Who may read a driver's date of birth** (*read*): `GET /drivers` is open to every office account and sends the date
+  of birth and the mobile, and with the name the date of birth is the whole of a driver's first password by the rule
+  of 15 Dec 2026.
+
+**Rejected, because he decided the opposite:** "23 cards over the Salary sheet" (his word of 25 Dec 2026: do not cut
+that strip down); the older look of Invoices, the rate cards and the signing pages (left alone at his word); Fleet.
+
+**Also said, and bigger than a step** (not offered as one): the trips' fields are a JSON value read through text casts,
+with no unique rule on an invoice number, a submitted month, an open gate entry or a khata line that was posted, dates
+as text and a mix of UTC and India's time; 19,000 lines of page script share one scope with nothing that refuses the
+same name twice (the lesson of Q-14), 280 places write HTML, the login token is in `localStorage`, a changed password
+ends no session, 16 pop-ups are built by hand and none keeps the Tab key inside; the invoice routes and the tracker's
+push are `async def` over work that blocks (*read*); 7 of 292 endpoints say what they answer; the test that every route
+has a right lists its routers by hand and is said to miss two. Foreign keys still wait for the rule Q-18 names.
+
 ## Reports and the Business dashboard (built 24 Dec 2026)
 
 The user, on seeing the MIS with Overview and Trips tabs: "MIS should be the part of operations. and reports should be a
@@ -2151,7 +2233,8 @@ Operations is a sidebar group like HR (EEE-Taxi, Operations, Driver Debit Credit
 **Things they want next (in their words):**
 
 1. **The quality upgrade, Q-1 to Q-18, is finished** (25 Dec 2026). What each step left for the user to confirm stands under its own "My readings".
-2. An **LLM agent that talks to the database** for natural-language questions. Not started; the idea predates the deletion of the LR bot and is the only piece of that plan still wanted.
+2. **The second review's list, R-1 to R-8, waits for his word** (25 Dec 2026; its section follows the Q list), with four things that are his to decide.
+3. An **LLM agent that talks to the database** for natural-language questions. Not started; the idea predates the deletion of the LR bot and is the only piece of that plan still wanted.
 
 ---
 
