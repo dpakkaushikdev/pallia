@@ -35,9 +35,9 @@ const AK_BILL_COLUMNS = [AK_DOC.date,
   AK_DOC.items, AK_DOC.quantity, akAmount("Amount"),
   { key: "copy", name: "Bill copy", values: d => [d.has_proof ? "Attached" : d.in_appsheet ? "In AppSheet" : "No copy"], cell: d => akCopy(d) }, AK_DOC.by];
 const AK_ISSUE_COLUMNS = [AK_DOC.date,
-  { key: "driver", name: "Driver", card: "main", values: d => [d.driver_name], cardCell: d => hrEsc(d.driver_name),
-    cell: d => `<b>${hrEsc(d.driver_name)}</b><span class="hr-sub">${hrEsc(d.driver_id || "not in the driver master")}</span>` },
-  { key: "vehicle", name: "Cab", card: "meta", values: d => [d.vehicle_no] },
+  { key: "driver", name: "Driver", card: "main", values: d => [d.driver_name], cardCell: d => abDriver(d.driver_id, d.driver_name),
+    cell: d => `<b>${abDriver(d.driver_id, d.driver_name)}</b><span class="hr-sub">${hrEsc(d.driver_id || "not in the driver master")}</span>` },
+  { key: "vehicle", name: "Cab", card: "meta", values: d => [d.vehicle_no], cell: d => abCab(d.vehicle_no) },
   AK_DOC.items, AK_DOC.quantity, akAmount("Cost"), { key: "remarks", name: "Remarks", cls: "dc-remarks", values: d => [d.remarks] }, AK_DOC.by];
 function akSum(rows, pick) { return rows.reduce((total, row) => total + pick(row), 0); }
 
@@ -67,7 +67,15 @@ function akInit() {
     filterListen();
     akLoad();
   }
-  akTab(_ak.tab);
+  const who = pgWanted("driver");
+  akTab(who ? "debit" : _ak.tab);
+  if (who || _ak.kitFor) { _ak.kitFor = who ? who.driver : ""; akKitFor(); }
+}
+// Opened on one driver: the kit given to them, over the debits for it. Taken off again when it is next opened plainly.
+function akKitFor() {
+  if (!_ak.body) return;   // akShow does it when the issues are in
+  driverPickSet($("#akKitDriver"), _ak.kitDrivers.find(driver => idKey(driver.id) === idKey(_ak.kitFor)) || null);
+  akKitRender();
 }
 
 function akSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
@@ -123,6 +131,7 @@ function akShow(body) {
   });
   _ak.kitDrivers = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
   driverPick($("#akKitDriver"), { drivers: () => _ak.kitDrivers, label: dcDriverText, activeOnly: false });   // a leaving driver's kit is looked up here
+  if (_ak.kitFor && !$("#akKitDriver").value) akKitFor();
   $("#akOpeningBtn").classList.toggle("hidden", !isAdmin());
   $("#akItemBtn").classList.toggle("hidden", !isAdmin());
   $("#akSub").textContent = body.opening ? `Stock counted ${dcDayText(body.opening.date)}` : "No opening count yet: an admin enters it from the Manage menu before any bill or issue";
@@ -297,7 +306,7 @@ function akKitRender() {
   const total = driver.issues.reduce((sum, doc) => sum + doc.amount, 0);
   box.innerHTML = `<div class="ed-table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Items</th><th class="num">Qty</th><th class="num">Cost</th><th>Cab</th></tr></thead>
     <tbody>${driver.issues.map(doc => `<tr><td>${hrEsc(dcDayText(doc.date))}${doc.history ? '<span class="hr-sub">AppSheet</span>' : ""}</td>
-      <td>${hrEsc(akItemsText(doc))}</td><td class="num">${akNum(doc.quantity)}</td><td class="num">${akRupees(doc.amount)}</td><td>${hrEsc(doc.vehicle_no)}</td></tr>`).join("")}</tbody>
+      <td>${hrEsc(akItemsText(doc))}</td><td class="num">${akNum(doc.quantity)}</td><td class="num">${akRupees(doc.amount)}</td><td>${abCab(doc.vehicle_no)}</td></tr>`).join("")}</tbody>
     <tfoot><tr><th colspan="3">Total: ${akNum(driver.issues.length)} issues</th><th class="num">${akRupees(total)}</th><th></th></tr></tfoot></table></div>`;
 }
 

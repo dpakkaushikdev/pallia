@@ -87,7 +87,7 @@ const DM_COLUMNS = [
     text: iso => (iso ? iso.split("-").reverse().join("/") : ""),
     cell: r => { const e = dmLicence(r); return `<span class="pg-pill ${e.state === "ok" ? "ok" : e.state === "none" ? "off" : e.state === "due" ? "warn" : "bad"}">${dmEsc(e.state === "ok" ? "Valid" : e.state === "none" ? "No date" : e.state === "due" ? e.label : "Expired")}</span>`; } },
   { key: "email", name: "Email", values: r => [r.email || ""], cell: r => dmEsc(r.email || "") },
-  { key: "rental_vehicle", name: "Rental cab", values: r => [dmRentalPlate(r)], cell: r => dmEsc(dmRentalPlate(r)) },
+  { key: "rental_vehicle", name: "Rental cab", values: r => [dmRentalPlate(r)], cell: r => abCab(dmRentalPlate(r)) },
 ];
 
 // ---- which drivers are shown: the card picked, the department chip, the search ----
@@ -276,7 +276,7 @@ function dmDetails(index) {
       ${dmLocationSection(row)}
       ${isAdmin() ? dmLoginSection(row) : ""}
       ${sections}
-      <div class="modal-actions">${dmCan("e") ? '<button type="button" class="btn secondary" data-edit>Edit</button>' : ""}<button type="button" class="btn" data-close>Close</button></div>
+      <div class="modal-actions">${idKey(row.truein_id) ? `<button type="button" class="btn secondary" ${onAttr("abDriverOpen", row.truein_id, row.name)}>Trips, debits and cash</button>` : ""}${dmCan("e") ? '<button type="button" class="btn secondary" data-edit>Edit</button>' : ""}<button type="button" class="btn" data-close>Close</button></div>
     </div>`;
   document.body.appendChild(wrap);
   const close = () => wrap.remove();
@@ -290,7 +290,7 @@ function dmDetails(index) {
   const loginButton = wrap.querySelector("[data-login]");
   if (loginButton) loginButton.onclick = () => { close(); dmLoginEdit(index); };
   facesWatch(wrap);
-  wrap.querySelector("[data-close]").focus();
+  wrap.querySelector("[data-close]").focus({ preventScroll: true });   // Close is at the foot: the pop-up opens at its top
   if (isAdmin()) dmLoginFill(row);
 }
 
@@ -316,7 +316,7 @@ function dmRentalSection(row) {
     ["Security deposit", r && r.deposit_amount ? `Rs ${Number(r.deposit_amount).toLocaleString("en-IN")}` : ""],
     ["Paid on", r ? dmDate(r.deposit_paid_on) : ""],
     ["Proof of payment", r && r.has_proof ? `<button type="button" class="ch-quick" ${onAttr("dmRentalProof", row.driver_id)} data-el>Open ${dmEsc(r.proof_name)}</button>` : ""],
-    ["Cab assigned", r && r.vehicle_no ? `<b>${dmEsc(r.vehicle_no)}</b>` : row.status === "Deactive" ? "None (Deactive)" : "None"],
+    ["Cab assigned", r && r.vehicle_no ? `<b>${abCab(r.vehicle_no)}</b>` : row.status === "Deactive" ? "None (Deactive)" : "None"],
     ["Since", r ? dmDate(r.assigned_on) : ""],
     ["Note", r ? dmEsc(r.deposit_note) : ""],
     ["Refunded", r && r.refund_amount ? `Rs ${Number(r.refund_amount).toLocaleString("en-IN")} on ${dmDate(r.refunded_on)}${r.refund_note ? ` (${dmEsc(r.refund_note)})` : ""}` : ""],
@@ -521,9 +521,13 @@ function dmInit() {
       + "with his <b>Daily Rental</b> deposit and cab, his phone's last position and, for an admin, his own login. "
       + "<b>Add</b>, <b>Edit</b> and <b>Delete</b> show only to someone with that right on the page, and each is kept as soon as it is done.</p>";
   }
-  dmLoad();
+  // Opened on one driver: alone in the list, working or left, and their details once it is read.
+  const who = pgWanted("driver"), fresh = pgFindFor("#dmSearch", who);
+  if (fresh) Object.assign(_dm, { chip: who ? "" : "active", group: "", filters: {} });
+  if (who) pgTab("dm", "data");
+  dmLoad(fresh ? who : null);
 }
-async function dmLoad() {
+async function dmLoad(who = null) {
   try {
     const data = await api(DM_API);
     const checked = data.synced_at ? new Date(data.synced_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "not yet";
@@ -532,7 +536,8 @@ async function dmLoad() {
       meta: data.from_truein ? ` · copied from Truein, last checked ${checked}` : data.updated_by ? ` · last saved by ${data.updated_by}` : "" });
     dmMessage(data.sync_error ? "The last check with Truein did not work, so the list is as it was before: " + data.sync_error : "");
     dmRender();
-  } catch (error) { dmMessage("Could not load the driver master: " + error.message, false, () => dmLoad()); }
+    if (who) dmDetails(_dm.rows.findIndex(row => idKey(row.truein_id) === idKey(who.driver)));
+  } catch (error) { dmMessage("Could not load the driver master: " + error.message, false, () => dmLoad(who)); }
 }
 async function dmSync() {
   const button = $("#dmPrimary");

@@ -436,6 +436,13 @@ def id_key(value: str) -> str:
     return "" if key == "NA" else key
 
 
+def of_driver(column, truein_id: str):
+    """The rows of one driver in a table that keeps his Truein ID in a column of its own (or its key, on a row worked
+    out for somebody who is not in the master)."""
+    typed = (truein_id or "").strip()
+    return column.in_(sorted({typed, typed.upper(), id_key(typed)} - {""}))
+
+
 def hours_for_duration(duration: str) -> str:
     """Driver Hours from Trip Duration ('HH:MM'): the minutes rounded up to the hour, plus one (the user, 8 Dec 2026,
     as the MMT upload): 35 min is 2, 3 h 5 min is 5, exactly 2 h is 3."""

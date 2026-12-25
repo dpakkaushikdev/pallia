@@ -5,7 +5,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.api.uploads import read_upload
@@ -18,6 +18,7 @@ from app.services.auth import require_admin, require_permission
 from app.services.eee_taxi_driver_entries import (CASH, EXPORT_NAMES, OWN_SECTIONS, SECTIONS, SETTLED, TO_RECOVER, EntryIn, now_ist, TypeIn,
                                                   all_types, apply, drivers_by_id, entries_workbook, lookups, row_response, save_type,
                                                   status_of, type_response, why_closed)
+from app.services.eee_taxi_mis import of_driver
 from app.services.eee_taxi_notifications import notify
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_files import (
@@ -88,13 +89,14 @@ def cash_by_day(date_from: date, date_to: date, client: str = "", _: User = Depe
 
 
 @router.get("")
-def list_entries(section: str = "", date_from: date | None = None, date_to: date | None = None, _: User = Depends(_eee_user),
-                 db: Session = Depends(get_db, scope="function")):
+def list_entries(section: str = "", date_from: date | None = None, date_to: date | None = None, driver: str = "",
+                 _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The entries of the page asking dated in the dates asked for, the newest first (the page filters, adds up and
     pages them); with no dates, every entry. The page always sends dates (the user, 23 Dec 2026: a list that loads
     whole is 800 KB an open and grows), so ``open_rows`` carries what stands outside them and is not yet settled --
     open or Recoverable -- for the figures that are a position and not a period: Outstanding by driver, Cash pending
-    now, Recoverable. The Cash Pending page first brings the cash pending worked out from the MIS up to date."""
+    now, Recoverable. The Cash Pending page first brings the cash pending worked out from the MIS up to date.
+    ``driver`` (a Truein ID) is one driver's entries alone: the page opened from his card (eee_taxi_about)."""
     if date_from and date_to and date_to < date_from:
         raise HTTPException(400, "The To date is before the From date.")
     if section == CASH:
@@ -103,6 +105,8 @@ def list_entries(section: str = "", date_from: date | None = None, date_to: date
     drivers = _drivers(db)
     mine = EeeTaxiDriverEntry.section == section if _section(section) else or_(
         EeeTaxiDriverEntry.section.is_(None), EeeTaxiDriverEntry.section.notin_(OWN_SECTIONS))
+    if driver:
+        mine = and_(mine, of_driver(EeeTaxiDriverEntry.driver_id, driver))
     newest = (EeeTaxiDriverEntry.entry_at.desc(), EeeTaxiDriverEntry.created_at.desc())
     within, outside = [], []
     if date_from:

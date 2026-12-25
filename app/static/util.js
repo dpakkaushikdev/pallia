@@ -133,6 +133,15 @@ function fmtMoney(value, { places = 0, exact = false, blank = "â€“", symbol = "â
   return text === blank ? blank : text.startsWith("-") ? "-" + symbol + text.slice(1) : symbol + text;
 }
 
+// ---- Driver IDs ----
+
+// A Truein ID without its case and marks, so that "EEED/VK-0044" and "eeed vk 0044" are one driver (the server's id_key).
+// "N/A" is no ID.
+function idKey(id) {
+  const key = String(id || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return key === "NA" ? "" : key;
+}
+
 // ---- India's day ----
 
 const IST_OFFSET_MS = 330 * 60000;

@@ -20,6 +20,7 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from app.models import EeeTaxiMisTrip as Trip
 from app.services.eee_taxi_contracts import contract_totals
+from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.services.eee_taxi_mis import (
     CLOSING_KEYS, CLOSING_RULES_FROM, COLUMN_LABELS, DEAD_RUN_CLIENT, END_DATE_KEY, HOURS_KEY, PLATFORM_CLOSING_KEYS, Crew,
     MasterIndex, id_key,
@@ -59,6 +60,8 @@ class TripFilter:
     columns: tuple[tuple[str, tuple[str, ...]], ...] = ()   # column filters: the values left ticked in each
     sort: str = ""   # a column to sort by, else the usual order
     sort_dir: int = 1
+    driver: str = ""   # one driver's trips alone, by his Truein ID: a link from his card opened the page
+    cab: str = ""      # one cab's
 
 
 def ist_today() -> date:
@@ -138,8 +141,30 @@ def _closed_count() -> ColumnElement:
     return func.coalesce(func.sum(case((_closed(), 1), else_=0)), 0)
 
 
-def _scope(date_from: date | None, date_to: date | None, company: str, q: str) -> list[ColumnElement]:
+# What stands between the letters and the digits of a Driver ID in the trips ("EEED/VK-0044", "EEED VK (0044)").
+ID_MARKS = "/- ._()#"
+
+
+def driver_is(truein_id: str) -> ColumnElement:
+    """The trips of one driver, however his ID was typed: ``id_key``, as the database works it out."""
+    key, typed = id_key(truein_id), func.upper(field("driver_id"))
+    for mark in ID_MARKS:
+        typed = func.replace(typed, mark, "")
+    return typed == key if key else false()
+
+
+def cab_is(plate: str) -> ColumnElement:
+    """The trips of one cab. A trip's Cab No is kept without spaces, in capitals (``MisTrip``)."""
+    wanted = normalize_vehicle_no(plate)
+    return field("cab_no") == wanted if wanted else false()
+
+
+def _scope(date_from: date | None, date_to: date | None, company: str, q: str, driver: str = "", cab: str = "") -> list[ColumnElement]:
     conditions = []
+    if driver:
+        conditions.append(driver_is(driver))
+    if cab:
+        conditions.append(cab_is(cab))
     if date_from:
         conditions.append(Trip.trip_date >= date_from)
     if date_to:
@@ -157,7 +182,7 @@ def _scope(date_from: date | None, date_to: date | None, company: str, q: str) -
 
 def _pipeline_scope(chosen: TripFilter) -> list[ColumnElement]:
     """Bookings still to be picked up, whatever dates the page is showing."""
-    return [*_scope(chosen.pipeline_from or ist_today(), None, chosen.company, chosen.q), Trip.in_pipeline.is_(True)]
+    return [*_scope(chosen.pipeline_from or ist_today(), None, chosen.company, chosen.q, chosen.driver, chosen.cab), Trip.in_pipeline.is_(True)]
 
 
 def _totals(db: Session, conditions: list[ColumnElement]) -> dict:
@@ -276,7 +301,7 @@ class Columns:
 
 def _with_columns(db: Session, index: MasterIndex, chosen: TripFilter, skip: str = ""):
     """The dates' trips and the pipeline's, each narrowed by the column filters; and the columns used."""
-    ranged = _scope(chosen.date_from, chosen.date_to, chosen.company, chosen.q)
+    ranged = _scope(chosen.date_from, chosen.date_to, chosen.company, chosen.q, chosen.driver, chosen.cab)
     piped = _pipeline_scope(chosen)
     columns = Columns(db, index, [or_(and_(true(), *ranged), and_(true(), *piped))])
     extra = columns.conditions(chosen, skip)
@@ -410,6 +435,15 @@ def _platform_totals(db: Session, conditions: list[ColumnElement]) -> dict[str, 
              for name, earnings, trips, entries, counted in rows}
     nothing = {"earnings": 0.0, "trips": 0, "entries": 0, "no_trip_count": 0}
     return {name.lower(): found.get(name, nothing) for name in PLATFORMS}
+
+
+def trips_with(db: Session, date_from: date, date_to: date, driver: str = "", cab: str = "") -> dict:
+    """What the MIS shows of one driver or one cab in these dates, for the card that opens it (eee_taxi_about): its Trips
+    and its Total, which leaves the runs to the workshop out and names them apart."""
+    here = _scope(date_from, date_to, "", "", driver, cab)
+    trips, closed, fare = db.query(func.count(Trip.id), _closed_count(), _amount("trip_fare")).filter(*here).one()
+    runs, run_fare = db.query(func.count(Trip.id), _amount("trip_fare")).filter(*here, not_(is_income())).one()
+    return {"n": trips, "open": trips - int(closed), "fare": round(float(fare - run_fare)), "runs": runs, "run_fare": round(float(run_fare))}
 
 
 def fare_by_driver(db: Session, date_from: date, date_to: date) -> dict[str, dict]:

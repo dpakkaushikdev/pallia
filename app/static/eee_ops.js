@@ -26,13 +26,13 @@ const DC_ADVANCES = [DC_SALARY_ADVANCE, DC_OPERATION_ADVANCE];
 // dates still open or Recoverable, for the figures that are a position and not a period (Outstanding by driver,
 // Cash pending now, Recoverable); they are never in the list.
 const _dc = { section: "", rows: [], openRows: [], lookups: null, started: false, editing: null, file: null, line: null, filters: {}, sort: null,
-  from: "", to: "" };
+  from: null, to: null };   // null: not read yet; "" is no limit on that side
 
 const DC_COLUMNS = [
   { key: "date", name: "Date", dates: true, text: dayText, cls: "ch-when", values: row => [row.entry_at.slice(0, 10)], order: row => row.entry_at,
     cell: row => `${hrEsc(dcDayText(row.entry_at))}<span class="hr-sub">${hrEsc(row.entry_at.slice(11, 16))}</span>` },
   { key: "driver", name: "Driver", values: row => [row.driver_name || row.driver_id],
-    cell: row => `<b>${hrEsc(row.driver_name || row.driver_id)}</b><span class="hr-sub">${hrEsc(row.driver_id || "not in the driver master")}</span>` },
+    cell: row => `<b>${abDriver(row.driver_id, row.driver_name)}</b><span class="hr-sub">${hrEsc(row.driver_id || "not in the driver master")}</span>` },
   { key: "branch", name: "Branch", values: row => [row.branch] },
   { key: "type", name: "Type", values: row => [row.amount_type],
     cell: row => `<span class="dc-type ${row.amount_type === "Credit" ? "dc-credit" : "dc-debit"}">${hrEsc(row.amount_type)}</span><span class="hr-sub">${hrEsc(row.sub_type)}</span>` },
@@ -97,14 +97,16 @@ function dcInit(section = "") {
   const other = _dc.section !== section;
   _dc.section = section;
   if (_dc.started) {
-    if (!other) return;
-    // The other page's entries: start from a clean list, with no filter left from the page before, on the month so far.
-    _dc.rows = []; _dc.openRows = []; _dc.filters = {}; _dc.sort = null; _dc.from = _dc.to = null;
-    $("#dcSearch").value = "";
-    dcThisMonth();
-    dcMode();
-    if (_dc.lookups) dcRender();
-    dcLoad();
+    if (other) {
+      // The other page's entries: start from a clean list, with no filter left from the page before, on the month so far.
+      _dc.rows = []; _dc.openRows = []; _dc.filters = {}; _dc.sort = null; _dc.from = _dc.to = null;
+      $("#dcSearch").value = "";
+      pgBandForget("#dcBand");
+      dcThisMonth();
+      dcMode();
+      if (_dc.lookups) dcRender();
+    }
+    if (pgBandFor("#dcBand") || other) dcLoad();
     return;
   }
   _dc.started = true;
@@ -115,8 +117,10 @@ function dcInit(section = "") {
   dcListen();
   // The page opens on the month so far; From, To and Get data ask for any other dates (the user, 23 Dec 2026: the
   // list loaded whole was 826 KB an open and grows). The search and the column filters work on what is in.
-  pgBand("#dcBand", { boxes: ["#dcFrom", "#dcTo"], quick: ["today", "yesterday", "month", "last", "all"], blank: true, open: "Dates", load: dcLoad, shown: () => (_dc.from == null ? null : [_dc.from, _dc.to]) });
+  pgBand("#dcBand", { boxes: ["#dcFrom", "#dcTo"], quick: ["today", "yesterday", "month", "last", "all"], blank: true, open: "Dates", load: dcLoad, shown: () => (_dc.from == null ? null : [_dc.from, _dc.to]),
+    only: { clear: ["#dcSearch", "#cxdFind"], reset: () => [[_dc, { filters: {} }], [_m.pick, { dc: { type: "", state: "" } }]], drivers: () => (_dc.lookups || {}).drivers } });
   dcThisMonth();
+  pgBandFor("#dcBand");
   dcLoad();
 }
 
@@ -138,6 +142,7 @@ async function dcLoad() {
   if (section) params.set("section", section);
   if (from) params.set("date_from", from);
   if (to) params.set("date_to", to);
+  pgBandAsk("#dcBand", params);
   try {
     const body = await api(`${DC_API}?${params}`);
     if (!pgBandLast("#dcBand", turn)) return;   // the other page was opened, or it was asked again, meanwhile: that read fills the list
@@ -157,7 +162,8 @@ async function dcLoad() {
 // shows -- its dates, search, column filters and sort, every page of them -- posted by id in that order, and the
 // server sends them back as a workbook with an About sheet naming the period and the filters.
 function dcFilterWords() {
-  const words = [];
+  const words = [], who = pgBandWho("#dcBand");
+  if (who) words.push(`Only ${who.name}`);
   const q = $("#dcSearch").value.trim();
   if (q) words.push(`Search "${q}"`);
   for (const [key, picked] of Object.entries(_dc.filters || {})) {

@@ -7,7 +7,7 @@
 const CXD_CLIENTS = ["MMT", "Uber", "Rapido"];
 const CXD_PERIOD_END = 6;   // the 6th ends a salary month's cash (7 Dec to 6 Jan is December)
 // asked: the dates and client last asked for with Get data (the boxes can hold others). view: driver or day.
-const _cxd = { asked: null, view: "driver", rows: [] };
+const _cxd = { asked: null, view: "driver", rows: [], whose: "" };   // whose: the one driver the page is opened on (pg_band.js), as asked
 
 function cxdToday() { return istToday(); }
 function cxdPeriodMonth(iso) {   // the salary month whose cash a day belongs to: "2026-12"
@@ -19,10 +19,13 @@ function cxdPeriodMonth(iso) {   // the salary month whose cash a day belongs to
 // The report is on Cash Pending alone. It opens on the salary month so far, the 7th to today.
 function cxdShow(on) {
   $("#cxdCash").classList.toggle("hidden", !on);
-  if (!on || $("#cxdTo").value) return;   // already opened: keep what is shown
+  if (!on) return;
+  const whose = pgWhoQuery(pgBandWho("#dcBand")), other = whose !== _cxd.whose;
+  _cxd.whose = whose;
+  if ($("#cxdTo").value) { if (other) { cxdRender(); pgBandShow("#cxdBand"); } return; }   // already opened: keep what is shown
   pgBand("#cxdBand", { boxes: ["#cxdFrom", "#cxdTo"], label: "This report shows", arrows: false, load: cxdLoad,
     quick: [["cycle", "Since the 7th", cxdCycle], ["before", "The 7th to 6th before", today => { const start = cxdCycle(today)[0]; return [`${cxdPeriodMonth(shiftDay(start, -1))}-07`, shiftDay(start, -1)]; }]],
-    shown: () => _cxd.asked && [_cxd.asked.date_from, _cxd.asked.date_to], also: () => (_cxd.asked && _cxd.asked.client) || "",
+    shown: () => _cxd.asked && [_cxd.asked.date_from, _cxd.asked.date_to], also: () => { const who = pgBandWho("#dcBand"); return [_cxd.asked && _cxd.asked.client, who && `only ${who.name}`].filter(Boolean).join(" · "); },
     waiting: () => (_cxd.asked.client !== $("#cxdClient").value ? "the client" : "") });
   pgBandSet("#cxdBand", cxdCycle(cxdToday()));
   cxdLoad();
@@ -62,7 +65,7 @@ function cxdTrio(group, pick) {
   ];
 }
 const CXD_NOTHING = { to_collect: 0, collected: 0, pending: 0 };
-const CXD_WHO = { key: "driver", name: "Driver", cell: r => `<b>${hrEsc(r.driver_name || "–")}</b><span class="hr-sub">${hrEsc(r.driver_id || "No Driver ID in the MIS")}</span>` };
+const CXD_WHO = { key: "driver", name: "Driver", cell: r => `<b>${abDriver(r.driver_id, r.driver_name || "–")}</b><span class="hr-sub">${hrEsc(r.driver_id || "No Driver ID in the MIS")}</span>` };
 const CXD_MOBILE = { key: "mobile", name: "Mobile", cell: r => hrEsc(r.mobile || "–") };
 function cxdColumns() {
   if (_cxd.view === "day") return [{ key: "date", name: "Date", cls: "ch-when", cell: r => dayText(r.date) }, CXD_WHO, CXD_MOBILE, { key: "client", name: "Client", cell: r => hrEsc(r.client) }, ...cxdTrio("", r => r)];
@@ -86,7 +89,8 @@ function cxdDrivers(rows) {   // a line a driver, who owes the most first
 function cxdRender() {
   if (!_cxd.asked) return;
   const find = $("#cxdFind").value.trim().toLowerCase(), { client, date_from, date_to } = _cxd.asked;
-  const rows = _cxd.rows.filter(r => !find || [r.driver_name, r.driver_id, r.mobile].some(v => (v || "").toLowerCase().includes(find)));
+  const who = pgBandWho("#dcBand"), rows = _cxd.rows.filter(r => (!who || idKey(r.driver_id) === idKey(who.driver))
+    && (!find || [r.driver_name, r.driver_id, r.mobile].some(v => (v || "").toLowerCase().includes(find))));
   const card = (key, tone, label, t, note) => ({ key, tone, label, value: cxdMoney(t.pending), line: `To collect ${cxdMoney(t.to_collect)} · Collected ${cxdMoney(t.collected)}`, note });
   pgCards("#cxdCards", [card("all", "lead", `Pending, ${client || "all clients"}`, cxdSums(rows), `${dayText(date_from)} to ${dayText(date_to)}`),
     ...(client ? [] : CXD_CLIENTS.map((c, i) => card(c, ["fare", "avg", "rate"][i], `${c} pending`, cxdSums(rows.filter(r => r.client === c)), "")))]);
@@ -101,7 +105,7 @@ function cxdRender() {
 
 const CXD_PLATFORMS = [["MMT Cash Pending", "MMT"], ["Uber Cash Pending", "Uber"], ["Rapido Cash Pending", "Rapido"]];
 const CXD_OWED_COLUMNS = [
-  { key: "driver", name: "Driver", cell: d => `<b>${hrEsc(d.name)}</b><span class="hr-sub">${hrEsc(d.id || "not in the driver master")}</span>` },
+  { key: "driver", name: "Driver", cell: d => `<b>${abDriver(d.id, d.name)}</b><span class="hr-sub">${hrEsc(d.id || "not in the driver master")}</span>` },
   ...CXD_PLATFORMS.map(([reason, name]) => ({ key: name, name, number: true, money: true, foot: "sum", values: d => [d.sums[reason] || 0], cell: d => (d.sums[reason] ? hrMoney(d.sums[reason]) : "–") })),
   { key: "open", name: "Outstanding", number: true, money: true, foot: "sum", values: d => [d.open], cell: d => `<b>${hrMoney(d.open)}</b>` },
   { key: "state", name: "Status", cell: d => (d.open === 0 ? '<span class="ch-yes">Paid</span>' : d.recover ? '<span class="dc-recover">Recoverable</span>'

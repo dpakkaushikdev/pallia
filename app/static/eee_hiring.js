@@ -122,19 +122,26 @@ function dhInit() {
     filterListen();
     dhBuildModal();
   }
-  dhLoad();
+  // Opened on one driver: alone in the list, whether or not they still work here, and their file once it is read.
+  const who = pgWanted("driver"), fresh = pgFindFor("#dhFind", who);
+  if (fresh) {
+    Object.assign(_dh, { status: who ? "All" : "Active", show: "all", doc: "", filters: {} });
+    $("#dhStatus").value = _dh.status;
+  }
+  dhLoad(fresh ? who : null);
 }
 
-async function dhLoad() {
+async function dhLoad(who = null) {
   $("#dhRows").innerHTML = `<tr><td colspan="${DH_COLUMNS.length + 1}" class="hr-empty">Reading the drivers…</td></tr>`;
   dhSay("");
   try {
     const body = await api(DH_API);
     _dh.rows = body.rows; _dh.docs = body.docs;
     dhRender();
+    if (who) dhOpen(who.driver);
   } catch (error) {
     $("#dhRows").innerHTML = "";
-    dhSay("Could not read the drivers: " + (error.message || "no reason given."), false, () => dhLoad());
+    dhSay("Could not read the drivers: " + (error.message || "no reason given."), false, () => dhLoad(who));
   }
 }
 
@@ -203,12 +210,7 @@ function dhFace(row) {
 
 // The driver's name opens him in Masters -> Driver master, found by his Truein ID.
 function dhToMaster(trueinId) {
-  if (!eeeCan("masters.drivers")) return;
-  $("#dmSearch").value = trueinId;
-  ["#dmFilterStatus", "#dmFilterDepartment", "#dmFilterBranch"].forEach(id => { if ($(id)) $(id).value = ""; });
-  switchTab("eee-rates");
-  mstShow("drivers");
-  if (_dm && _dm.rows) dmRender();
+  pgOpenFor({ driver: trueinId }, () => shellOpen("masters.drivers"));
 }
 
 // ── One driver's file ──
@@ -218,7 +220,7 @@ function dhBuildModal() {
     <div id="dhModal" class="modal-backdrop hidden" onclick="if (event.target === this) dhClose()">
       <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="dhTitle">
         <h3 id="dhTitle">Driver</h3>
-        <p class="modal-sub" id="dhSub"></p>
+        <p class="modal-sub" id="dhFileSub"></p>
         <fieldset><legend>From Truein</legend><div class="mis-grid dh-facts" id="dhFacts"></div></fieldset>
         <fieldset><legend>Details kept here</legend><div class="mis-grid" id="dhDetails"></div>
           <div class="dh-save"><span class="meta" id="dhEdited"></span><button class="btn" type="button" id="dhSave" onclick="dhSaveDetails()">Save details</button></div></fieldset>
@@ -248,7 +250,7 @@ function dhClose() { $("#dhModal").classList.add("hidden"); _dh.file = null; dhR
 function dhForm() {
   const file = _dh.file, driver = file.driver, canEdit = eeeCan(DH_PAGE, "e");
   $("#dhTitle").textContent = driver.name;
-  $("#dhSub").textContent = `${driver.truein_id} · ${driver.status || "No status"}` + (file.missing.length ? ` · ${file.missing.length} required document${file.missing.length > 1 ? "s" : ""} missing` : " · documents complete");
+  $("#dhFileSub").textContent = `${driver.truein_id} · ${driver.status || "No status"}` + (file.missing.length ? ` · ${file.missing.length} required document${file.missing.length > 1 ? "s" : ""} missing` : " · documents complete");
   $("#dhFacts").innerHTML = DH_TRUEIN.map(([key, label]) => `<div class="dh-fact"><span>${label}</span><b>${hrEsc(driver[key] || "–")}</b></div>`).join("");
   $("#dhDetails").innerHTML = DH_DETAILS.map(([key, label, hint]) => `<label>${label}<input type="${DH_DATE_KEYS.includes(key) ? "date" : "text"}" id="dh_${key}"
     value="${hrEsc(file.details[key] || "")}" placeholder="${hint}" autocomplete="off" ${DH_DATE_KEYS.includes(key) ? `max="${hrToday()}"` : ""} ${canEdit ? "" : "disabled"}></label>`).join("");

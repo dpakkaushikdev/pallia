@@ -11,7 +11,7 @@ const MJ_JOB_CHIPS = [["active", "Not closed"], ["open", "Open"], ["workshop", "
 const MJ_ISSUE_CHIPS = [["pending", "To decide"], ["approved", "Approved"], ["declined", "Declined"], ["all", "All"]];
 // The two tables keep their own column filters and sort (eee_hr_filter.js reads state.filters / state.sort),
 // so narrowing the job cards never narrows the issues beside them.
-const _mj = { page: null, lookups: null, chip: "active", ichip: "pending", pictures: new Map(), files: [], wired: false };
+const _mj = { page: null, lookups: null, chip: "active", ichip: "pending", pictures: new Map(), files: [], wired: false, whose: "" };
 const _mjJobs = { filters: {}, sort: null };
 const _mjIssues = { filters: {}, sort: null };
 
@@ -27,9 +27,9 @@ function mjStatusLabel(key) { const found = (_mj.page ? _mj.page.statuses : []).
 // ---- the columns: one array a table draws the heading, the filter popup, the row and the phone card ----
 const MJ_JOB_COLUMNS = [
   { key: "number", name: "Card", values: r => [r.number], cell: r => `<b>${mjEsc(r.number)}</b>`, card: "main" },
-  { key: "vehicle_no", name: "Cab", values: r => [r.vehicle_no], cell: r => `<b>${mjEsc(r.vehicle_no)}</b>`, card: "main" },
+  { key: "vehicle_no", name: "Cab", values: r => [r.vehicle_no], cell: r => `<b>${abCab(r.vehicle_no)}</b>`, card: "main" },
   { key: "opened_at", name: "Opened", values: r => [mjDay(r.opened_at)], order: r => r.opened_at || "", cell: r => mjWhen(r.opened_at), card: "meta" },
-  { key: "driver_name", name: "Driver", values: r => [r.driver_name || "(Blank)"], cell: r => mjEsc(r.driver_name || "–"), card: "meta" },
+  { key: "driver_name", name: "Driver", values: r => [r.driver_name || "(Blank)"], cell: r => abDriver(r.driver_id, r.driver_name) || "–", card: "meta" },
   { key: "category", name: "Category", values: r => [r.category || "(Blank)"], cell: r => mjEsc(r.category || "–"), card: "meta" },
   { key: "complaint", name: "Complaint", values: r => [r.complaint], cell: r => `<span class="cut" title="${mjEsc(r.complaint)}">${mjEsc(r.complaint)}</span>`,
     cardCell: r => mjEsc(r.complaint.length > 90 ? r.complaint.slice(0, 88) + "…" : r.complaint), card: "note" },
@@ -47,8 +47,8 @@ const MJ_JOB_COLUMNS = [
 ];
 const MJ_ISSUE_COLUMNS = [
   { key: "created_at", name: "Filed", values: r => [mjDay(r.created_at)], order: r => r.created_at || "", cell: r => mjWhen(r.created_at), card: "meta" },
-  { key: "vehicle_no", name: "Cab", values: r => [r.vehicle_no], cell: r => `<b>${mjEsc(r.vehicle_no)}</b>`, card: "main" },
-  { key: "driver_name", name: "Driver", values: r => [r.driver_name || "(Blank)"], cell: r => mjEsc(r.driver_name || "–"), card: "meta" },
+  { key: "vehicle_no", name: "Cab", values: r => [r.vehicle_no], cell: r => `<b>${abCab(r.vehicle_no)}</b>`, card: "main" },
+  { key: "driver_name", name: "Driver", values: r => [r.driver_name || "(Blank)"], cell: r => abDriver(r.driver_id, r.driver_name) || "–", card: "meta" },
   { key: "category", name: "Category", values: r => [r.category || "(Blank)"], cell: r => mjEsc(r.category || "–"), card: "meta" },
   { key: "complaint", name: "Complaint", values: r => [r.complaint], cell: r => `<span class="cut" title="${mjEsc(r.complaint)}">${mjEsc(r.complaint)}</span>`,
     cardCell: r => mjEsc(r.complaint.length > 90 ? r.complaint.slice(0, 88) + "…" : r.complaint), card: "note" },
@@ -67,7 +67,9 @@ function mjInit() {
   $("#mjCategoriesBtn").classList.toggle("hidden", !mjCan("e"));
   if (!_mj.wired) {
     _mj.wired = true;
-    pgBand("#mjBand", { boxes: ["#mjFrom", "#mjTo"], quick: ["month", "last"], load: mjLoad, shown: () => _mj.page && [_mj.page.from, _mj.page.to] });
+    pgBand("#mjBand", { boxes: ["#mjFrom", "#mjTo"], quick: ["month", "last"], load: mjLoad, shown: () => _mj.page && [_mj.page.from, _mj.page.to],
+      only: { cab: true, clear: ["#mjJobSearch", "#mjIssueSearch"], reset: () => [[_mj, { chip: "all", ichip: "all" }], [_mjJobs, { filters: {} }], [_mjIssues, { filters: {} }]],
+        drivers: () => (_mj.page ? [..._mj.page.jobs, ..._mj.page.requests] : []).map(one => ({ id: one.driver_id, name: one.driver_name })) } });
     pgBandSet("#mjBand", PG_QUICK.month[1](hrToday()));
     filterTable({ name: "mjJobs", state: _mjJobs, columns: MJ_JOB_COLUMNS, searched: mjJobsShown, render: mjRender, head: "#mjJobHead",
       clear: "#mjJobClear", search: "#mjJobSearch", ready: () => !!_mj.page });
@@ -76,16 +78,21 @@ function mjInit() {
     filterListen();
     pgTabs({ key: "mj", nav: "#mjTabs", views: { jobs: "#mjJobs", issues: "#mjIssues" }, labels: { jobs: "Job cards", issues: "Issues" }, start: "jobs" });
   }
+  pgBandFor("#mjBand");
   mjLoad();
 }
 async function mjLoad() {
   const turn = pgBandStart("#mjBand");
   $("#mjPane").classList.add("mis-loading");
   try {
-    const query = new URLSearchParams({ date_from: $("#mjFrom").value, date_to: $("#mjTo").value });
+    const query = pgBandAsk("#mjBand", new URLSearchParams({ date_from: $("#mjFrom").value, date_to: $("#mjTo").value }));
     const page = await api(`${MJ_API}?${query}`);
     if (!pgBandLast("#mjBand", turn)) return;
     _mj.page = page;
+    // Just opened on one driver or cab: on the tab that has something of theirs.
+    const who = pgBandWho("#mjBand"), whose = pgWhoQuery(who);
+    if (who && whose !== _mj.whose) pgTab("mj", page.jobs.length || !page.requests.length ? "jobs" : "issues");
+    _mj.whose = whose;
     mjRender();
     mjSay("");
   } catch (error) { mjSay("Could not load the job cards: " + error.message, false, () => mjLoad()); }
@@ -135,7 +142,7 @@ function mjRender() {
   if (!p) return;
   const jobs = p.jobs, pending = p.requests.filter(r => r.status === "pending").length;
   const by = status => jobs.filter(j => j.status === status).length;
-  const inPeriod = jobs.filter(j => j.opened_at && j.opened_at.slice(0, 10) >= p.from && j.opened_at.slice(0, 10) <= p.to);
+  const inPeriod = jobs.filter(j => j.opened_at && (!p.from || j.opened_at.slice(0, 10) >= p.from) && (!p.to || j.opened_at.slice(0, 10) <= p.to));
   const cost = inPeriod.reduce((sum, j) => sum + (j.total_cost == null ? (j.cost_total || 0) : j.total_cost), 0);
   const closed = inPeriod.filter(j => j.status === "closed");
   const offRoad = closed.length ? closed.reduce((sum, j) => sum + j.days_off_road, 0) / closed.length : null;
@@ -335,11 +342,11 @@ function mjDetails(id) {
   const gallery = j.photos.map(ph => `<figure><img alt="photo" data-pic="${MJ_API}/photos/${ph.id}/thumb" ${onAttr("mjPhotoFull", ph.id)}><figcaption>${mjEsc(mjDay(ph.at))}${mjCan("d") ? ` <button type="button" class="ch-quick danger" ${onAttr("mjPhotoRemove", ph.id, j.id)}>Remove</button>` : ""}</figcaption></figure>`).join("");
   const { form } = mjModal(`
     <div class="mj-detail">
-    <h3>${mjEsc(j.number)} · ${mjEsc(j.vehicle_no)} ${mjPill(j.status, j.status_label)}</h3>
+    <h3>${mjEsc(j.number)} · ${abCab(j.vehicle_no)} ${mjPill(j.status, j.status_label)}</h3>
     <p class="modal-sub">${mjEsc(j.category || "Job card")} · ${hrMoney(j.total_cost == null ? j.cost_total : j.total_cost)}${j.spares_total ? ` (${hrMoney(j.spares_total)} from the stores)` : ""} · opened ${mjWhen(j.opened_at)} by ${mjEsc(j.created_by)} · ${j.days_off_road} day${j.days_off_road === 1 ? "" : "s"} off road${j.closed_at ? ` · closed ${mjWhen(j.closed_at)} (${mjEsc(j.verdict || "no verdict")})` : ""}</p>
     <div class="mj-fields">
       ${row("Complaint", mjEsc(j.complaint))}
-      ${row("Driver", mjEsc(j.driver_name || "–"))}
+      ${row("Driver", abDriver(j.driver_id, j.driver_name) || "–")}
       ${row("Work", j.type === "Outside" ? mjEsc(j.workshop_name ? `Outside · ${j.workshop_name}` : "Outside, workshop not named") : "In-House")}
       ${row("Odometer", j.odometer == null ? "–" : `${pgNum(j.odometer)} km`)}
       ${j.at_workshop_at ? row("At workshop", mjWhen(j.at_workshop_at)) : ""}

@@ -69,10 +69,12 @@ function vmLiveText(l) { return l && l.status ? VM_LIVE[l.status] || ["–", ""]
 function vmCharge(l) { return l && l.soc != null ? `${l.soc}%${l.charging ? (l.fast_charge ? " · fast charging" : " · charging") : ""}` : ""; }
 function vmWhere(l) { return l && l.lat != null ? (l.place || `${l.lat.toFixed(4)}, ${l.lng.toFixed(4)}`) : ""; }
 function vmMap(l) { return l && l.lat != null ? `https://www.openstreetmap.org/?mlat=${l.lat}&mlon=${l.lng}#map=16/${l.lat}/${l.lng}` : ""; }
-function vmDriver(row) {
+function vmDriver(row) { const [, name, also] = vmDriverToday(row); return name + also; }
+function vmDriverCell(row) { const [id, name, also] = vmDriverToday(row); return name ? abDriver(id, name) + vmEsc(also) : VM_DASH; }
+function vmDriverToday(row) {   // [the Truein ID, the name, what else is said of them]
   const l = vmLive(row), r = _vm.rental[row.vehicle_no];
-  if (l && l.driver) return `${l.driver.name}${l.driver.company ? " · " + l.driver.company : ""}${l.driver.open ? " · on a trip" : ""}`;
-  return r ? `${r.name} (rental)` : "";
+  if (l && l.driver) return [l.driver.truein_id, l.driver.name, `${l.driver.company ? " · " + l.driver.company : ""}${l.driver.open ? " · on a trip" : ""}`];
+  return r ? [r.truein_id, r.name, " (rental)"] : ["", "", ""];
 }
 function vmMissing(row) {
   const have = new Set((_vm.docs[row.vehicle_no] || []).map(d => d.kind));
@@ -96,7 +98,7 @@ const VM_COLUMNS = [
     cell: r => { const l = vmLive(r), where = vmWhere(l), map = vmMap(l); return !where ? VM_DASH : map ? `<a href="${map}" target="_blank" rel="noopener">${vmEsc(where)}</a>` : vmEsc(where); } },
   { key: "km", name: "Km today", head: "Km<br>today", number: true, values: r => [vmLive(r) && vmLive(r).km_today != null ? vmLive(r).km_today : ""],
     cell: r => { const l = vmLive(r); return l && l.km_today != null ? String(l.km_today) : VM_DASH; } },
-  { key: "driver", name: "Driver today", values: r => [vmDriver(r)], cell: r => vmEsc(vmDriver(r)) || VM_DASH },
+  { key: "driver", name: "Driver today", values: r => [vmDriver(r)], cell: vmDriverCell },
   ...VM_PAPERS.map(([key, name]) => ({ key, name, dates: true, values: r => [vmExpiry(r[key]).iso], text: vmDmy, order: r => vmExpiry(r[key]).iso,
     cell: r => { const e = vmExpiry(r[key]); return vmPill(e) + (e.iso ? `<div class="meta">${vmEsc(r[key])}</div>` : ""); } })),
   { key: "docs", name: "Documents", head: "Documents<br>on file", values: r => { const m = vmMissing(r); return m.length ? m.map(n => `Missing ${n}`) : ["Complete"]; }, order: r => -vmMissing(r).length,
@@ -474,7 +476,7 @@ function vmPapers(plate) {
   wrap.querySelector("[data-close]").onclick = close;
   wrap.addEventListener("click", event => { if (event.target === wrap) close(); });
   wrap.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
-  wrap.querySelector("[data-close]").focus();
+  wrap.querySelector("[data-close]").focus({ preventScroll: true });   // Close is at the foot: the pop-up opens at its top
 }
 
 // ---- one cab: the live picture, the vehicle, its papers' validity and the documents ----
@@ -491,8 +493,8 @@ function vmDetails(plate) {
     fact("Range left", l.dte != null ? `${l.dte} km` : ""),
     fact("Odometer", l.odometer != null ? `${Math.round(l.odometer).toLocaleString("en-IN")} km` : ""),
     fact("Km today", l.km_today != null ? `${l.km_today} km` : ""),
-    fact("Driver today", l.driver ? `${vmEsc(l.driver.name)}${l.driver.truein_id ? " (" + vmEsc(l.driver.truein_id) + ")" : ""}${l.driver.company ? " · " + vmEsc(l.driver.company) : ""}${l.driver.open ? " · on a trip" : ""}` : "No MIS trip today"),
-    fact("Rental driver", rental ? `${vmEsc(rental.name)} (${vmEsc(rental.truein_id)})` : ""),
+    fact("Driver today", l.driver ? `${abDriver(l.driver.truein_id, l.driver.name)}${l.driver.truein_id ? " (" + vmEsc(l.driver.truein_id) + ")" : ""}${l.driver.company ? " · " + vmEsc(l.driver.company) : ""}${l.driver.open ? " · on a trip" : ""}` : "No MIS trip today"),
+    fact("Rental driver", rental ? `${abDriver(rental.truein_id, rental.name)} (${vmEsc(rental.truein_id)})` : ""),
   ].join("") : "";
   const vehicle = [fact("IN/OUT", vmInOutCell(row)), fact("Customer", vmEsc(row.customer)), fact("Dispatcher group", vmEsc(row.dispatcher)),
     fact("Registration date", vmEsc(row.registration_date)), fact("Chassis number", vmEsc(row.chassis_no)), fact("Engine number", vmEsc(row.engine_no))].join("");
@@ -502,11 +504,11 @@ function vmDetails(plate) {
   wrap.innerHTML = `<div class="modal mis-form dm-details" role="dialog" aria-modal="true" aria-labelledby="vmDetailsTitle">
       <div class="dm-head"><div><h3 id="vmDetailsTitle">${vmEsc(row.vehicle_no)}</h3><p class="modal-sub">${vmEsc(row.make)} · ${vmInOut(row)}${l && l.seen_at ? " · " + live : ""}</p></div></div>
       ${liveFacts ? `<fieldset><legend>Live, from the tracker</legend><dl class="dm-facts">${liveFacts}</dl></fieldset>`
-        : `<p class="meta">No tracker position for this cab yet${_vm.configured === false ? " (Intellicar is not set up)" : ""}.${rental ? ` Rental driver: ${vmEsc(rental.name)}.` : ""}</p>`}
+        : `<p class="meta">No tracker position for this cab yet${_vm.configured === false ? " (Intellicar is not set up)" : ""}.${rental ? ` Rental driver: ${abDriver(rental.truein_id, rental.name)}.` : ""}</p>`}
       <fieldset><legend>Vehicle</legend><dl class="dm-facts">${vehicle}</dl></fieldset>
       <fieldset><legend>Documents' validity</legend><dl class="dm-facts">${papers}</dl></fieldset>
       <fieldset><legend>Documents</legend><div id="vmDocs">${vmDocsHtml(plate)}</div></fieldset>
-      <div class="modal-actions">${vmCan("e") ? '<button type="button" class="btn secondary" data-edit>Edit</button>' : ""}<button type="button" class="btn" data-close>Close</button></div>
+      <div class="modal-actions"><button type="button" class="btn secondary" ${onAttr("abCabOpen", plate)}>Trips, challans and job cards</button>${vmCan("e") ? '<button type="button" class="btn secondary" data-edit>Edit</button>' : ""}<button type="button" class="btn" data-close>Close</button></div>
     </div>`;
   document.body.appendChild(wrap);
   const close = () => { wrap.remove(); _vm.open = ""; };
@@ -516,7 +518,7 @@ function vmDetails(plate) {
   wrap.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
   const edit = wrap.querySelector("[data-edit]");
   if (edit) edit.onclick = () => { close(); vmEditRow(index); };
-  wrap.querySelector("[data-close]").focus();
+  wrap.querySelector("[data-close]").focus({ preventScroll: true });   // Close is at the foot: the pop-up opens at its top
   if (l && l.lat != null && !l.place) vmPlace(plate);
 }
 // The place in words is looked up once a spot, when a cab's details are opened (eee_taxi_fleet.place_of).
@@ -698,9 +700,12 @@ function vmInit() {
       + "how much of the fleet is working and the highest-run cabs. Every figure on it opens those cabs under <b>Data</b>, which is the master itself. Every card is a filter of one "
       + "click. <b>Add</b>, <b>Edit</b> and <b>Delete</b> show only to someone with that right on the page, and each is kept as soon as it is done.</p>";
   }
-  vmLoad();
+  const who = pgWanted("cab"), fresh = pgFindFor("#vmSearch", who);   // opened on one cab: alone in the list, and its details once it is read
+  if (fresh) Object.assign(_vm, { chip: "", group: "", filters: {} });
+  if (who) pgTab("vm", "data");
+  vmLoad(fresh ? who : null);
 }
-async function vmLoad() {
+async function vmLoad(who = null) {
   try {
     // The master and the Overview's figures from beyond it, side by side; the Overview draws without the
     // second if it fails, saying so, and the master itself never waits on it.
@@ -710,7 +715,9 @@ async function vmLoad() {
       meta: data.updated_by ? ` · last saved by ${data.updated_by}` : " · from Vehicle Master.csv" });
     vmMessage("");
     vmRender();
-  } catch (error) { vmMessage("Could not load the vehicle master: " + error.message, false, () => vmLoad()); }
+    const found = who && _vm.rows.find(row => idKey(row.vehicle_no) === idKey(who.cab));
+    if (found) vmDetails(found.vehicle_no);
+  } catch (error) { vmMessage("Could not load the vehicle master: " + error.message, false, () => vmLoad(who)); }
 }
 // The fleet page's budgeted poll (the stalest cabs first), then the store as it stands.
 async function vmRefresh() {

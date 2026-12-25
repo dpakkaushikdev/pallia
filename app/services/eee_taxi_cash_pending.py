@@ -24,11 +24,12 @@ from sqlalchemy.orm import Session
 from app.models import EeeTaxiCashCollection as Collection
 from app.models import EeeTaxiDriverEntry as Entry
 from app.models import EeeTaxiMisTrip as Trip
-from app.services.eee_taxi_driver_entries import (BRANCHES, CASH, CASH_LINES, CREDIT, DEBIT, NOT_FIXED, TO_RECOVER,
-                                                  all_types)
+from app.services.eee_taxi_driver_entries import (BRANCHES, CASH, CASH_LINES, CREDIT, DEBIT, NOT_FIXED, SETTLED, TO_RECOVER,
+                                                  all_types, now_ist, status_of)
 from app.services.eee_taxi_drivers import get_driver_rows
 from app.services.eee_taxi_earnings import number
-from app.services.eee_taxi_mis import id_key
+from app.services.eee_taxi_mis import id_key, of_driver
+from app.services.eee_taxi_mis_query import driver_is, field as trip_field
 from app.utils.clock import utcnow
 
 LIVE_FROM = "2026-12"   # before it, the loaded report stands
@@ -70,18 +71,18 @@ def month_of_day(day: date) -> str:
     return f"{day.year - 1}-12" if day.month == 1 else f"{day.year}-{day.month - 1:02d}"
 
 
-def due(db: Session, start: date, end: date, skip: frozenset[str] | set[str] = frozenset()) -> tuple[dict[Key, float], int]:
+def due(db: Session, start: date, end: date, skip: frozenset[str] | set[str] = frozenset(), only: str = "") -> tuple[dict[Key, float], int]:
     """Cash to be Collected in the MIS by driver and platform, and how many rows with cash have no driver.
-    ``skip``: drivers left out (Daily Rental)."""
+    ``skip``: drivers left out (Daily Rental). ``only``: one driver's, by his Truein ID."""
     found: dict[Key, float] = defaultdict(float)
     unplaced = 0
-    rows = db.query(Trip.company_name, Trip.data).filter(Trip.company_name.in_(PLATFORM_OF), Trip.trip_date >= start,
-                                                         Trip.trip_date <= end)
-    for company, data in rows:
-        cash = number((data or {}).get("cash_to_receive"))
+    rows = db.query(Trip.company_name, trip_field("driver_id"), trip_field("cash_to_receive")).filter(
+        Trip.company_name.in_(PLATFORM_OF), Trip.trip_date >= start, Trip.trip_date <= end, *([driver_is(only)] if only else []))
+    for company, typed, amount in rows:
+        cash = number(amount)
         if not cash:
             continue
-        driver = id_key((data or {}).get("driver_id", ""))
+        driver = id_key(typed)
         if not driver:
             unplaced += 1
             continue
@@ -103,11 +104,11 @@ def _handed_in(row: Collection) -> dict[str, int]:
     return money
 
 
-def collected(db: Session, start: date, end: date, skip: frozenset[str] | set[str] = frozenset()) -> dict[Key, float]:
-    """What the drivers handed in on the Cash Collection page, by driver and platform (``skip`` as in ``due``)."""
+def collected(db: Session, start: date, end: date, skip: frozenset[str] | set[str] = frozenset(), only: str = "") -> dict[Key, float]:
+    """What the drivers handed in on the Cash Collection page, by driver and platform (``skip`` and ``only`` as in ``due``)."""
     found: dict[Key, float] = defaultdict(float)
     rows = db.query(Collection).filter(Collection.collected_at >= datetime.combine(start, time.min),
-                                       Collection.collected_at <= datetime.combine(end, time.max))
+                                       Collection.collected_at <= datetime.combine(end, time.max), *([of_driver(Collection.driver_id, only)] if only else []))
     for row in rows:
         driver = id_key(row.driver_id or "")
         if driver in skip:
@@ -194,6 +195,34 @@ def open_months(today: date) -> list[str]:
         months.append(month)
         month = "%d-%02d" % _next_month(month)
     return months
+
+
+def standing(db: Session, truein_id: str, rental: bool = False) -> dict[str, int]:
+    """One driver's cash pending, platform by platform, as the Cash Pending page will show it once it has brought its
+    entries up to date (``sync``): what no submitted salary has taken yet. Nothing is written here, so the months still
+    worked out from the MIS are worked out again, for this driver alone. ``rental``: a Daily Rental driver has none of those."""
+    from app.services.eee_taxi_salary_months import locked_months   # it reads the entries service too
+
+    locked, key = locked_months(db), id_key(truein_id)
+    months = [month for month in open_months(now_ist().date()) if month not in locked]
+    worked_out = tuple(_source_id(month, ("", ""))[:-2] for month in months)
+    platforms = {name: platform for platform, name in CASH_LINES.items()}
+    found = {**{platform: 0 for platform in LABEL}, "other": 0}   # other: a line added to the cash pending master
+    kept = db.query(Entry.reason, Entry.amount_type, Entry.amount, Entry.section, Entry.entry_at, Entry.debit_month, Entry.settled_in,
+                    Entry.settled_as, Entry.source, Entry.source_id).filter(Entry.section == CASH, of_driver(Entry.driver_id, truein_id)).all()
+    settled = {row.source_id for row in kept if row.settled_in}
+    for row in kept:
+        if row.source == SOURCE and not row.settled_in and (row.source_id or "").startswith(worked_out):
+            continue
+        if status_of(row) != SETTLED:
+            found[platforms.get(row.reason, "other")] += row.amount if row.amount_type == DEBIT else -row.amount
+    for month in [] if rental else months:
+        owed, _ = due(db, *period(month), only=truein_id)
+        handed = collected(db, *period(month), only=truein_id)
+        for platform in LABEL:
+            if _source_id(month, (platform, key)) not in settled:
+                found[platform] += round(owed.get((platform, key), 0) - handed.get((platform, key), 0))
+    return found
 
 
 MAX_DAY_ROWS = 5000

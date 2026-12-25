@@ -32,7 +32,7 @@ from app.services import eee_rights
 from app.services import eee_taxi_notifications as notes
 from app.services.eee_taxi_driver_sync import IST_OFFSET
 from app.services.eee_taxi_drivers import DriverRow
-from app.services.eee_taxi_mis import id_key
+from app.services.eee_taxi_mis import id_key, of_driver
 from app.services.eee_user_groups import rights_for
 from app.utils.clock import utcnow
 
@@ -459,14 +459,21 @@ def files_of(db: Session, kind: str, ids: list[str]) -> dict[str, list[File]]:
     return found
 
 
-def page(db: Session, start: date, end: date) -> dict:
+def whose(model, driver: str = "", cab: str = "") -> list:
+    """The filter for one driver's or one cab's issues or job cards; none for everybody's."""
+    return ([of_driver(model.driver_id, driver)] if driver else []) + ([model.vehicle_no == _plate(cab)] if cab else [])
+
+
+def page(db: Session, start: date | None, end: date | None, driver: str = "", cab: str = "") -> dict:
     """The issues still to decide (whenever filed) and those decided in the period; the job cards opened in the
-    period and every one not yet closed, so an open card never vanishes off the end of a month."""
-    from_at, to_at = datetime.combine(start, datetime.min.time()) - IST_OFFSET, datetime.combine(end + timedelta(days=1), datetime.min.time()) - IST_OFFSET
-    requests = (db.query(Request).filter((Request.status == PENDING) | ((Request.created_at >= from_at) & (Request.created_at < to_at)))
-                .order_by(Request.created_at.desc()).all())
-    cards = (db.query(JobCard).filter((JobCard.status != CLOSED) | ((JobCard.opened_at >= from_at) & (JobCard.opened_at < to_at)))
-             .order_by(JobCard.opened_at.desc()).all())
+    period and every one not yet closed, so an open card never vanishes off the end of a month. No period is every day."""
+    asked, opened = [], []
+    if start and end:
+        from_at, to_at = datetime.combine(start, datetime.min.time()) - IST_OFFSET, datetime.combine(end + timedelta(days=1), datetime.min.time()) - IST_OFFSET
+        asked = [(Request.status == PENDING) | ((Request.created_at >= from_at) & (Request.created_at < to_at))]
+        opened = [(JobCard.status != CLOSED) | ((JobCard.opened_at >= from_at) & (JobCard.opened_at < to_at))]
+    requests = db.query(Request).filter(*asked, *whose(Request, driver, cab)).order_by(Request.created_at.desc()).all()
+    cards = db.query(JobCard).filter(*opened, *whose(JobCard, driver, cab)).order_by(JobCard.opened_at.desc()).all()
     lines: dict[str, list[Line]] = {}
     if cards:
         for row in db.query(Line).filter(Line.job_card_id.in_([card.id for card in cards])).order_by(Line.order).all():
@@ -477,7 +484,7 @@ def page(db: Session, start: date, end: date) -> dict:
         job_files.setdefault(row.job_card_id, []).append(row)
     from app.services.eee_taxi_spares import spares_of_cards
     drawn = spares_of_cards(db, [card.id for card in cards])
-    return {"from": start.isoformat(), "to": end.isoformat(),
+    return {"from": start.isoformat() if start else "", "to": end.isoformat() if end else "",
             "requests": [request_response(row, request_files.get(row.id)) for row in requests],
             "jobs": [job_response(card, lines.get(card.id), job_files.get(card.id), drawn.get(card.id)) for card in cards],
             "workshops": [workshop_response(row) for row in workshops(db)], "categories": categories(db),

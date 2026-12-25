@@ -72,7 +72,7 @@ const MIS_DESK_COLS = [
   { key: "driver_name", name: "Driver name / ID", cell: t => (t.driver_name || !t.in_pipeline ? misDriverNameCell(t, t.driver_name || "–") : misToAssign("driver"))
     + `<div class="meta">${rcEsc(t.driver_id || (t.hired ? "Hired" : ""))}</div>` },
   { key: "department", name: "Department", cell: t => rcEsc(t.department || "–") },
-  { key: "cab_no", name: "Cab No", cell: t => (t.cab_no || !t.in_pipeline ? rcEsc(t.cab_no || "–") : misToAssign("cab")) },
+  { key: "cab_no", name: "Cab No", cell: t => (t.cab_no || !t.in_pipeline ? misCabCell(t, "–") : misToAssign("cab")) },
   { key: "route_no", name: "DS no/Route No", cell: t => rcEsc(t.route_no || "–") },
   { key: "company_name", name: "Company", cell: t => `<b>${rcEsc(t.company_name)}</b>${t.company_other ? `<div class="meta">${rcEsc(t.company_other)}</div>` : ""}` },
   { key: "guest_name", name: "Client name", cell: t => `<div class="cut" title="${rcEsc(t.guest_name)}">${rcEsc(t.guest_name
@@ -91,7 +91,7 @@ const MIS_DESK_COLS = [
 const MIS_SHEET_COLS = [{ key: "status", name: "Status", cell: misStatus },
   ...MIS_SHEET.map(([key, name, kind]) => ({ key, name, number: kind === "num", dates: kind === "date", text: kind === "date" ? misDmy : undefined,
     cls: kind === "long" ? "cut" : "", title: kind === "long" ? t => t[key] || "" : undefined,
-    cell: key === "driver_name" ? t => misDriverNameCell(t, t.driver_name || "") : t => rcEsc(kind === "date" ? misDmy(t[key]) : t[key] || "") })),
+    cell: key === "driver_name" ? t => misDriverNameCell(t, t.driver_name || "") : key === "cab_no" ? t => misCabCell(t, "") : t => rcEsc(kind === "date" ? misDmy(t[key]) : t[key] || "") })),
   { key: "check", name: "Check", cell: misCheck }, { key: "docs", name: "Documents", plain: true, cell: misDocsCell }];
 // The server's refusal when the same client, route, date and pick-up time are already on another trip
 // (DUPLICATE in app/api/eee_taxi_mis.py). On an edit the page offers to save it anyway.
@@ -137,13 +137,15 @@ async function misInit() {
     });
     filterListen();
     pgBand("#misAsk", { boxes: ["#misFrom", "#misTo"], quick: ["today", "yesterday", "tomorrow", "month", "last"], future: true, blank: true,
-      shown: () => _mis.shown, load: misGetData, also: misAlso, waiting: misChanged });
+      shown: () => _mis.shown, load: misGetData, also: misAlso, waiting: misChanged,
+      only: { cab: true, period: PG_QUICK.month[1], clear: ["#misSearch"], reset: () => [[_mis, { filters: {}, view: "all", page: 1 }]], drivers: () => (_mis.lookups || {}).drivers } });
     const today = misIstToday();
     misUseDates(today, today);
     misAsk();   // a kept sort is asked for with the first read
     document.addEventListener("keydown", misShortcut);
   }
   $$("#pane-eee-mis .mis-add").forEach(button => button.classList.toggle("hidden", !eeeCan("mis.trips", "a")));
+  if (pgBandFor("#misAsk")) { misUseDates($("#misFrom").value, $("#misTo").value); misAsk(); }   // one driver's or one cab's trips, or everyone's again
   if (wanted) misWant(wanted);
   misLoad();
   await misLoadLookups();
@@ -186,6 +188,7 @@ async function misLoadLookups() {
     misOptions("#misDecathlonStores", (_mis.lookups.decathlon || {}).stores || []);
     mpRepeatButton();
     misClientMenu();
+    pgBandShow("#misAsk");   // the name of the one driver the page is opened on
   } catch (error) { misMessage("Could not load the driver and vehicle masters: " + error.message, false, () => misLoadLookups()); }
 }
 // What is chosen on the page -- the column filters (the Client ticks among them), the sort and the search box -- in
@@ -213,7 +216,7 @@ function misQuery() {
   if (asked.search) params.set("q", asked.search);
   if (Object.keys(asked.filters).length) params.set("filters", JSON.stringify(asked.filters));
   if (asked.sort) { params.set("sort", asked.sort.key); params.set("sort_dir", asked.sort.dir); }
-  return params;
+  return pgBandAsk("#misAsk", params);
 }
 // Reads one page of the chosen tab. The server does the filtering, so a month is never loaded whole.
 async function misLoad() {
@@ -231,6 +234,7 @@ async function misLoad() {
     // The last trip of the last page was deleted or closed: show the page that is left.
     if (_mis.page > pages) { _mis.page = pages; await misLoad(); return; }
     Object.assign(_mis, { trips: data.trips, total: data.total, sum: data.summary, shown: [_mis.from, _mis.to] });
+    pgBandRead("#misAsk");
     misBinCount(data.bin_waiting);      // the bin's number rides with the list, so it is never stale
     const t = data.trips;
     misRemember("#misPackages", ["City to Airport", "Airport to City", ...t.map(x => x.package)]);
@@ -709,7 +713,7 @@ function misFindByName(drivers, name) {
   return starts.length === 1 ? starts[0] : null;
 }
 // A Driver ID without case or punctuation; "N/A" counts as no ID.
-function misIdKey(id) { const key = (id || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); return key === "NA" ? "" : key; }
+function misIdKey(id) { return idKey(id); }
 function misHasPhone(driver, phone) { return phone.length === 10 && [driver.mobile, driver.alternate_mobile].some(m => misDigits(m) === phone); }
 // "Faisal" fits "FAISAL KHAN"; a different name, or one too short to tell, does not.
 function misNameFits(typed, driver) {
@@ -1148,9 +1152,13 @@ function misDeactiveMark(form, deactive) {
 }
 // The driver's name on the list, in red and bold when he is Deactive in the master (the user, 17 Dec 2026: "just show
 // the name in red and bold just a little bigger font"; it stops nothing).
+// The name and the cab open their cards (eee_about.js); a click anywhere else on the row ticks the trip, as before.
 function misDriverNameCell(t, name) {
-  return t.driver_deactive ? `<span class="mis-deactive" title="This driver is Deactive in the driver master. The status comes from Truein: have him activated there, or the trip names the wrong driver.">${rcEsc(name)}</span>` : rcEsc(name);
+  const why = t.driver_deactive ? "This driver is Deactive in the driver master. The status comes from Truein: have them activated there, or the trip names the wrong driver." : "";
+  const who = t.hired || !t.driver_name ? rcEsc(name) : abDriver(t.driver_id, name, why);
+  return why ? `<span class="mis-deactive" title="${rcEsc(why)}">${who}</span>` : who;
 }
+function misCabCell(t, none) { return t.hired || !t.cab_no ? rcEsc(t.cab_no || none) : abCab(t.cab_no); }
 // The chosen driver's photo inside the Driver Name field once he is known to the master.
 function misDriverFace(form, driver) {
   const box = form.querySelector(".drv-pick");

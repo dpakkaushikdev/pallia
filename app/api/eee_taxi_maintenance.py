@@ -106,7 +106,10 @@ def keep_photos(db: Session, kind: str, ref_id: str, job_card_id: str | None, ph
     return kept
 
 
-def _period(date_from: str, date_to: str) -> tuple[date, date]:
+def _period(date_from: str | None, date_to: str | None) -> tuple[date | None, date | None]:
+    """The days asked for; the month so far when none are, and every day when they are sent empty."""
+    if date_from == date_to == "":
+        return None, None
     today = maint.ist_day()
     try:
         start = date.fromisoformat(date_from) if date_from else today.replace(day=1)
@@ -121,11 +124,13 @@ def _period(date_from: str, date_to: str) -> tuple[date, date]:
 
 
 @router.get("")
-def read(date_from: str = "", date_to: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+def read(date_from: str | None = None, date_to: str | None = None, driver: str = "", cab: str = "",
+         _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    """The issues and the job cards of the dates; one driver's or one cab's alone when its card opened the page (eee_taxi_about)."""
     start, end = _period(date_from, date_to)
     if maint.seed_workshops(db):
         db.commit()
-    return maint.page(db, start, end)
+    return maint.page(db, start, end, driver, cab)
 
 
 @router.get("/lookups")

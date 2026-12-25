@@ -27,6 +27,7 @@ from app.services.decathlon_rates import (
     AUTO_BANDS, CLASSES as DECATHLON_CLASSES, DECATHLON, get_decathlon_rates, set_stores as set_decathlon_stores,
 )
 from app.services.eee_taxi_challans import Masters
+from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.services.eee_taxi_driver_sync import attendance_today
 from app.services.eee_taxi_drivers import get_driver_rows
 from app.services.eee_taxi_hiring import photo_ids
@@ -149,11 +150,12 @@ def _chosen(date_from: date | None = None, date_to: date | None = None,
             company: str = Query("", max_length=32), q: str = Query("", max_length=120),
             view: View = "all", pipeline_from: date | None = None,
             filters: str = Query("", max_length=20000), sort: str = Query("", max_length=40),
-            sort_dir: int = Query(1, ge=-1, le=1)) -> TripFilter:
+            sort_dir: int = Query(1, ge=-1, le=1), driver: str = Query("", max_length=40),
+            cab: str = Query("", max_length=20)) -> TripFilter:
     if sort and sort not in FILTER_KEYS:
         raise HTTPException(422, f"Cannot sort by {sort}.")
     return TripFilter(date_from, date_to, _client(company), q, view, pipeline_from, _column_filters(filters),
-                      sort, -1 if sort_dir < 0 else 1)
+                      sort, -1 if sort_dir < 0 else 1, driver, cab)
 
 
 def _column_filters(text: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
@@ -324,8 +326,13 @@ def day_export(day: date | None = Query(None, alias="date"), _: User = Depends(_
 def export(date_from: date | None = None, date_to: date | None = None,
            company: str = Query("", max_length=32), q: str = Query("", max_length=120),
            status: Literal["", "Open", "Closed"] = "", filters: str = Query("", max_length=20000),
+           driver: str = Query("", max_length=40), cab: str = Query("", max_length=20),
            _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     trips, _truncated = _filtered(db, date_from, date_to, company, q, status)
+    if driver:
+        trips = [t for t in trips if id_key(t["driver_id"]) == id_key(driver)]
+    if cab:
+        trips = [t for t in trips if t["cab_no"] == normalize_vehicle_no(cab)]
     # Several clients ticked in the Client box come as the Company column's filter (the user, 17 Dec 2026).
     clients = {_client(value) for key, values in _column_filters(filters) if key == "company_name" for value in values}
     if clients:

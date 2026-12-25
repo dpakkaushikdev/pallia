@@ -24,7 +24,9 @@ const DR_EMPTY = ["bench", "ot", "bench_hour", "truein_hours", "ot_after"];
 const DR_RATES = ["earnings_per_hour", "trips_per_hour", "confirmation_rate", "cancellation_rate", "eph"];   // not added up over days
 
 function drInit() {
-  if (_dr.started) return;
+  const who = pgWanted("driver"), found = pgFindFor("#drSearch", who);
+  if (found) { [_dr.clients, _dr.models, _dr.teams].forEach(chips => chips.clear()); Object.values(DR_SHEETS).forEach(sheet => { sheet.filters = {}; }); }
+  if (_dr.started) { if (who) pgTab("dr", "data"); if (found && _dr.report) { drChips(); drRender(); } return; }
   _dr.started = true;
   pgBand("#drBand", { boxes: ["#drFrom", "#drTo"], quick: ["today", "yesterday", "month", "last"], load: drLoad, shown: () => _dr.report && [_dr.report.from, _dr.report.to] });
   pgBandSet("#drBand", PG_QUICK.month[1](hrToday()));
@@ -32,6 +34,7 @@ function drInit() {
   pgTabs({ key: "dr", nav: "#drTabs", start: "overview",
            views: { overview: "#drOverview", data: "#drData" },
            labels: { overview: "Overview", data: "Data" } });
+  if (who) pgTab("dr", "data");
   ueLoader("#drPane");
   drLoad();
 }
@@ -176,7 +179,8 @@ function drTables() {
   const blank = '<span class="ch-no">0</span>';
   const column = ([key, label]) => {
     if (key === "date") return { key, name: label, dates: true, cls: "ch-when", text: dayText, values: row => [row.date] };
-    if (DR_TEXT.includes(key)) return { key, name: label, cls: key === "driver_name" ? "dr-name" : "", values: row => [row[key]] };
+    if (key === "driver_name") return { key, name: label, cls: "dr-name", values: row => [row.driver_name], cell: row => abDriver(row.driver_code, row.driver_name) };
+    if (DR_TEXT.includes(key)) return { key, name: label, values: row => [row[key]] };
     const rate = DR_RATES.includes(key), none = DR_EMPTY.includes(key);
     return { key, name: label, number: true, text: value => ueNum(Number(value)), cls: key === "total_revenue" ? "dr-strong" : "",
       values: row => [none ? null : row[key]], cell: row => (none || row[key] == null ? "" : row[key] ? ueNum(row[key]) : blank),
@@ -302,7 +306,7 @@ function drTop(ran) {
   const top = ran.slice(0, DR_TOP);
   $("#drTopTable").innerHTML = top.length
     ? `<thead><tr><th>Driver</th><th class="r">Days</th><th class="r">Revenue</th><th class="r">Hours</th><th class="r">An hour</th></tr></thead>`
-      + `<tbody>${top.map(driver => `<tr><td><b>${hrEsc(driver.driver_name)}</b></td>
+      + `<tbody>${top.map(driver => `<tr><td><b>${abDriver(driver.driver_code, driver.driver_name)}</b></td>
           <td class="r">${driver.days}</td><td class="r">${hrEsc(hrMoney(Math.round(driver.total_revenue)))}</td>
           <td class="r">${ueNum(driver.total_hours, 0)}</td>
           <td class="r${driver.eph < DR_LOW_EPH ? " dr-low" : ""}">${hrEsc(hrMoney(Math.round(driver.eph)))}</td></tr>`).join("")}</tbody>`

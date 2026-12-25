@@ -2600,6 +2600,7 @@
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_faces.js?v=20261210-1"></script>
 <script src="/static/eee_driver_pick.js?v=20261215-2"></script>
+<script src="/static/eee_about.js?v=20261225-1"></script>
 <script src="/static/eee_mis_places.js?v=20261225-1"></script>
 <script src="/static/eee_mis.js?v=20261218-4"></script>
 <script src="/static/eee_capgemini.js?v=20261208-1"></script>
@@ -2812,8 +2813,9 @@ function authKeepAlive() {
 // (shell.js); before 19 Dec 2026 this looked for a node of the hidden old sidebar instead, which is why
 // #eee-expenses could not be opened by its address at all. Returns false when the address names no page
 // this user can open, and the caller falls back to the home screen.
+// An address may say whose records the page is opened on, #eee-maintenance/challan?driver=EEED/VK/0245 (pg_band.js).
 function openPageFromAddress() {
-  const address = decodeURIComponent(location.hash.slice(1));
+  const [path, query] = location.hash.slice(1).split("?"), address = decodeURIComponent(path);
   if (!address) return false;
   const [head, tail] = address.split("/");
   if (head === "home") { homeOpen(tail || ""); return true; }   // #home, or #home/ops for one module (UI-7)
@@ -2826,7 +2828,7 @@ function openPageFromAddress() {
   // before the page had one of its own).
   const page = shellByAddress(address) || shellFirstOf(head);
   if (!page || !page.can()) return false;
-  page.open();
+  pgOpenFor(pgWhoAsked(query), () => page.open());
   return true;
 }
 
@@ -2838,10 +2840,12 @@ function openPageFromAddress() {
 // entry rather than adding one. An open driven by Back itself (_navPopping) never pushes.
 const NAV_ONE_STEP_MS = 400;
 let _navAddress = "", _navPopping = false, _navPushedAt = 0;
-function pageAddress(address) {
+// instead: the page is the same one with another address, no new step (the x that shows everyone again).
+function pageAddress(address, instead = false) {
+  address += pgWhoQuery(_pgWanted);
   _navAddress = address;
   if (location.hash === `#${address}`) return;
-  const now = Date.now(), oneStep = _navPopping || now - _navPushedAt < NAV_ONE_STEP_MS;
+  const now = Date.now(), oneStep = instead || _navPopping || now - _navPushedAt < NAV_ONE_STEP_MS;
   history[oneStep ? "replaceState" : "pushState"]({ page: address }, "", `#${address}`);
   if (!oneStep) _navPushedAt = now;
 }

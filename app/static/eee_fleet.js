@@ -35,9 +35,11 @@ function flLeaflet() {
 }
 
 function flInit() {
+  const who = pgWanted("cab");   // opened on one cab: that one picked, on the list and on the map
+  if (who) { _fl.filter = ""; $("#flSearch").value = ""; _fl.picked = who.cab; }
   $("#flDay").max = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
   if (!$("#flDay").value) $("#flDay").value = $("#flDay").max;
-  flLoad();
+  flLoad(who);
   _fl.touched = Date.now();
   if (_fl.timer) clearInterval(_fl.timer);
   // While the page is open and watched: a refresh a minute; the timer stops itself once the page is left.
@@ -59,7 +61,7 @@ function flInit() {
   }
 }
 
-async function flLoad() {
+async function flLoad(who = null) {
   $("#flPane").classList.add("mis-loading");
   try {
     await api(`${FL_API}/sync`).catch(error => console.warn("The fleet's day sync did not run", error));   // today's running, when due: one call, so the first picture has the kilometres
@@ -67,8 +69,9 @@ async function flLoad() {
     _fl.body = body;
     await flLeaflet();
     flRender();
+    if (who) flGoTo();
     flSay(body.configured ? "" : "Intellicar is not set up on this server: the username and password are missing.");
-  } catch (error) { flSay("Could not load the fleet: " + error.message, false, () => flLoad()); }
+  } catch (error) { flSay("Could not load the fleet: " + error.message, false, () => flLoad(who)); }
   finally { $("#flPane").classList.remove("mis-loading"); }
 }
 
@@ -137,13 +140,14 @@ function flFilter(key) { _fl.filter = key; flRender(); }
 
 // ---- the map ----
 function flMap(shown) {
-  if (!window.L) return;
+  if (!window.L || !$("#pane-eee-fleet").classList.contains("active")) return;   // made while the page is hidden it has no size and stays grey
   if (!_fl.map) {
     _fl.map = L.map("flMap", { zoomControl: true, attributionControl: true }).setView([28.56, 77.17], 11);
     L.tileLayer(FL_TILES, { maxZoom: 19, attribution: "&copy; OpenStreetMap" }).addTo(_fl.map);
     _fl.layer = L.layerGroup().addTo(_fl.map);
     _fl.trailLayer = L.layerGroup().addTo(_fl.map);
   }
+  _fl.map.invalidateSize();   // the window may have changed while another page was open
   _fl.layer.clearLayers();
   _fl.markers = {};
   const placed = shown.filter(c => c.lat != null && c.lng != null);
@@ -166,8 +170,17 @@ function flPick(cab) {
   _fl.picked = _fl.picked === cab ? "" : cab;
   if (_fl.trailLayer) _fl.trailLayer.clearLayers();
   flRender();
+  flPan();
+}
+function flPan() {
   const marker = _fl.markers[_fl.picked];
   if (marker && _fl.map) { _fl.map.panTo(marker.getLatLng()); marker.openPopup(); }
+}
+// Opened on one cab: its row is brought into view as well, wherever it is in the list.
+function flGoTo() {
+  const row = $("#flList .fl-row.on"), list = $("#flList");
+  if (row) list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top - 8;
+  flPan();
 }
 
 function flDetail() {

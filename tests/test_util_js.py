@@ -16,7 +16,7 @@ import pytest
 
 STATIC = Path(__file__).resolve().parents[1] / "app" / "static"
 UTIL = ("esc", "fmtNum", "fmtMoney", "istDate", "istToday", "shiftDay", "dayText", "dayShort", "dayWeek", "dmyText",
-        "monthText", "whenText")
+        "monthText", "whenText", "idKey")
 # Every helper that used to be a copy, and the util function its one-line alias must call.
 ALIASES = {
     "index.html": {"today": "istToday", "rcEsc": "esc"},
@@ -28,7 +28,7 @@ ALIASES = {
     "shell.js": {"shellEsc": "esc", "shellNum": "fmtNum", "shellMonthName": "monthText", "shellToday": "dayWeek",
                  "shellDay": "dayShort"},
     "eee_hr.js": {"hrEsc": "esc", "hrToday": "istToday", "hrMoney": "fmtMoney", "hrDayText": "dayText", "hrMonthText": "monthText"},
-    "eee_mis.js": {"misIstToday": "istToday", "misDmy": "dmyText",
+    "eee_mis.js": {"misIdKey": "idKey", "misIstToday": "istToday", "misDmy": "dmyText",
                    "misDay": "dayWeek", "misCount": "fmtNum", "misMoney": "fmtMoney"},
     "eee_ops.js": {"dcMonthText": "monthText", "dcDayText": "dayText", "dcToday": "istToday"},
     "eee_cash_report.js": {"cxdToday": "istToday"},

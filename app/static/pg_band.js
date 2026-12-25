@@ -85,7 +85,8 @@ function pgPeriodStep([from, to], way, today = istToday()) {
 //   months    how many months back a month box offers, when the page does not fill it itself
 //   label     in place of "You are seeing";  all  in place of "All dates";  arrows  false: no arrows;  open  the phone's
 //             button, in place of "Filter", on a page whose other filters are in the phone's own bar
-const _pgBands = new Map();   // selector -> { spec, band, boxes, kind, turn, busy }
+//   only      the page can be opened for one driver or one cab alone: how (the end of this file)
+const _pgBands = new Map();   // selector -> { spec, band, boxes, kind, turn, busy, asking, who, read, kept }
 
 function pgBand(sel, spec) {
   const band = $(sel);
@@ -98,6 +99,7 @@ function pgBand(sel, spec) {
   const step = (way, mark, words) => (spec.arrows === false ? "" : `<button type="button" class="band-step" data-step="${way}" aria-label="${words}" title="${words}">${mark}</button>`);
   now.className = "band-now";
   now.innerHTML = step(-1, "‹", "The period before") + pgBandIcon("calendar") + '<span class="band-what" role="status"><i></i><b></b></span>' + step(1, "›", "The period after")
+    + (spec.only ? '<button type="button" class="band-who" hidden></button>' : "")
     + `<button type="button" class="band-open" aria-expanded="false">${pgBandIcon(spec.open ? "calendar" : "filter")}<span>${spec.open || "Filter"}</span></button>`;
   inner.className = "band-in";
   inner.innerHTML = `<span class="band-sign"><i>${pgBandIcon("filter")}</i>Filter</span>`
@@ -114,7 +116,7 @@ function pgBand(sel, spec) {
   say.className = "band-say";
   say.setAttribute("role", "status");
   band.append(now, inner, say);
-  _pgBands.set(sel, { spec, band, boxes, kind, turn: 0, busy: false, asking: false });
+  _pgBands.set(sel, { spec, band, boxes, kind, turn: 0, busy: false, asking: false, who: null, read: null, kept: null });
   band.addEventListener("click", event => pgBandClick(sel, event));
   band.addEventListener("input", () => pgBandShow(sel));
   band.addEventListener("change", event => { if (boxes.includes(event.target)) pgBandTyped(sel, event.target); else pgBandShow(sel); });
@@ -122,7 +124,12 @@ function pgBand(sel, spec) {
   band.addEventListener("keyup", event => { if (event.key === "Enter" && event.target.matches('.pg-date-text, input[type="search"]')) pgBandGet(sel); });
   pgBandShow(sel);
 }
-function pgBandQuick(spec) { return spec.quick.map(one => (Array.isArray(one) ? one : [one, ...PG_QUICK[one]])); }
+// One driver's or one cab's records may be asked for whole, which everyone's may not: "All dates" is there for them.
+function pgBandQuick(spec) {
+  const quick = spec.quick.map(one => (Array.isArray(one) ? one : [one, ...PG_QUICK[one]]));
+  return pgBandWhole(spec) ? [...quick, ["all", ...PG_QUICK.all]] : quick;
+}
+function pgBandWhole(spec) { return !!spec.only && !spec.quick.includes("all"); }
 function pgBandMonths(select, count) {
   const first = pgMonthFirst(istToday()), months = [first.slice(0, 7)];
   for (let day = first; months.length < count;) { day = pgMonthFirst(shiftDay(day, -1)); months.push(day.slice(0, 7)); }
@@ -147,6 +154,7 @@ function pgBandClick(sel, event) {
   const one = _pgBands.get(sel), hit = event.target.closest("button"), today = istToday();
   if (!hit) { if (event.target.closest(".band-what")) pgBandOpen(sel); return; }
   if (hit.classList.contains("band-open")) pgBandOpen(sel);
+  else if (hit.classList.contains("band-who")) pgBandEveryone(sel);
   else if (hit.classList.contains("get-data")) pgBandGet(sel);
   else if (hit.dataset.quick) pgBandPress(sel, pgBandQuick(one.spec).find(([key]) => key === hit.dataset.quick)[2](today));
   else if (hit.dataset.step) pgBandPress(sel, pgBandBeside(one, Number(hit.dataset.step)));
@@ -169,7 +177,7 @@ function pgBandPress(sel, period) {
 function pgBandGet(sel) {
   const one = _pgBands.get(sel), { band, spec, boxes } = one;
   if (band.querySelector(".pg-date-text.bad")) { appSay("Type the date as DD/MM/YYYY, then press Get data."); return; }
-  if (!spec.blank && boxes.some(box => box.type === "date" && !box.value)) { appSay(boxes.length === 2 ? "Pick both dates, then press Get data." : "Pick the day, then press Get data."); return; }
+  if (!spec.blank && !one.who && boxes.some(box => box.type === "date" && !box.value)) { appSay(boxes.length === 2 ? "Pick both dates, then press Get data." : "Pick the day, then press Get data."); return; }
   pgBandOpen(sel, false);
   one.asking = true;
   spec.load();
@@ -196,9 +204,11 @@ function pgBandTyped(sel, box) {
   pgBandShow(sel);
 }
 
-// A read begins and ends. The number pgBandStart gives says whether another read has begun since: only the last one counts.
+// A read begins and ends. The number pgBandStart gives says whether another read has begun since: only the last one counts,
+// and once its answer is in, the page is of whom it was asked for (read).
 function pgBandStart(sel) { const one = _pgBands.get(sel); one.busy = true; one.turn += 1; pgBandShow(sel); return one.turn; }
-function pgBandLast(sel, turn) { return _pgBands.get(sel).turn === turn; }
+function pgBandLast(sel, turn) { const last = _pgBands.get(sel).turn === turn; if (last) pgBandRead(sel); return last; }
+function pgBandRead(sel) { const one = _pgBands.get(sel); one.read = one.who; }
 function pgBandEnd(sel, turn) {
   const one = _pgBands.get(sel);
   if (turn && one.turn !== turn) return false;
@@ -216,11 +226,13 @@ function pgBandShow(sel) {
   const shown = has ? pgPeriodOf(loaded) : held, named = words(busy && one.asking ? held : shown);
   const told = period => { const { name, note } = words(period); return note === "so far" ? `${name} so far` : name; };
   const other = has && String(shown) !== String(held), more = has && spec.waiting ? spec.waiting() : "", also = spec.also ? spec.also() : "";
-  const waits = !busy && (other || !!more), what = band.querySelector(".band-what");
+  const elses = has && pgWhoQuery(one.who) !== pgWhoQuery(one.read);   // a read for someone else that failed
+  const waits = !busy && (other || elses || !!more), what = band.querySelector(".band-what");
   what.children[0].textContent = busy ? "Getting" : has ? spec.label || "You are seeing" : "Not read yet";
   what.children[1].innerHTML = pgEsc(named.name) + ([named.note, also].some(Boolean) ? ` <small>${pgEsc([named.note, also].filter(Boolean).join(" · "))}</small>` : "");
   band.classList.toggle("waits", waits);
-  const text = !waits ? "" : (other ? `You picked ${told(held)}. The page still shows ${told(shown)}.` : `You changed ${more}. The page does not show it yet.`) + " Press Get data.";
+  const text = !waits ? "" : (elses ? `You asked for ${pgWhoText(one, one.who)}. The page still shows ${pgWhoText(one, one.read)}.`
+    : other ? `You picked ${told(held)}. The page still shows ${told(shown)}.` : `You changed ${more}. The page does not show it yet.`) + " Press Get data.";
   const say = band.querySelector(".band-say");
   if (say.textContent !== text) say.innerHTML = text ? `${pgBandIcon("warn")}<span>${pgEsc(text)}</span>` : "";
   const get = band.querySelector(".get-data");
@@ -234,6 +246,102 @@ function pgBandShow(sel) {
     chip.classList.toggle("on", on);
     chip.setAttribute("aria-pressed", String(on));
     chip.disabled = !pgBandHas(one, quick[at][2](today));
+    chip.hidden = quick[at][0] === "all" && pgBandWhole(spec) && !one.who;
   });
+  pgBandWhoShow(one, busy || !has ? one.who : one.read);
   band.querySelectorAll(".band-step").forEach(arrow => { arrow.disabled = !pgBandBeside(one, Number(arrow.dataset.step)); });
+}
+
+// ── One driver or one cab alone (Q-14, 25 Dec 2026) ──────────────────────────
+//
+// A driver's name and a cab's number are links wherever they stand (eee_about.js), and a line of the card they open is one of
+// the app's pages with that driver's or cab's own records and nobody else's. The page's address says whose:
+// #eee-maintenance/challan?driver=EEED/VK/0245. So Back, a refresh, a bookmark and a new tab keep to that one, and the same
+// page opened from the menu is everyone's again, as it was left.
+//
+// A page with a band is narrowed here, once for all of them, by `only` in its spec:
+//   cab        true when the page can be asked for a cab as well as for a driver
+//   period     today => the days it opens on; every day when it is not given, one driver's records being few
+//   clear      its search boxes, and
+//   reset()    [[state, { key: value }], ...], whatever else would hide some of the records: column filters, chips
+//   drivers()  the page's own list of drivers, which gives the name when only the address was there to open it
+// What everyone's page had in these is kept and put back with everyone. A page that asks the server for nobody in particular
+// (the salary, a master) puts the driver's ID or the cab's number in its search box instead (pgFindFor).
+//
+// A name pressed again opens its page afresh, whatever was narrowed on it since, so that it always shows what the line counts;
+// Back finds the page as it was left.
+
+let _pgWanted = null;   // whom the page now being opened is for: { driver, name } or { cab }; null is everyone
+
+function pgOpenFor(who, open) {
+  _pgWanted = who;
+  try { return open(); } finally { _pgWanted = null; }
+}
+function pgWanted(kind) { return _pgWanted && _pgWanted[kind] ? _pgWanted : null; }
+function pgWhoQuery(who) { return who ? `?${who.cab ? "cab" : "driver"}=${encodeURIComponent(who.cab || who.driver).replace(/%2F/g, "/")}` : ""; }
+function pgWhoAsked(query) {
+  const asked = new URLSearchParams(query), cab = asked.get("cab"), driver = asked.get("driver");
+  return cab ? { cab } : driver ? { driver } : null;
+}
+
+// The page is being opened: true when it has to be read again, being for someone else than it was or pressed again.
+function pgBandFor(sel, who = _pgWanted) {
+  const one = _pgBands.get(sel), { only } = one.spec, was = one.who;
+  if (who && who.cab && !only.cab) who = null;   // no page of a cab's: everyone's
+  if (pgWhoQuery(who) === pgWhoQuery(was) && (!who || _navPopping)) return false;
+  const boxes = (only.clear || []).map(box => $(box)), states = only.reset ? only.reset() : [];
+  if (!was) {   // what everyone's page shows now, and not a date only typed in it
+    const shown = one.spec.shown();
+    one.kept = { period: shown == null ? pgBandHeld(one) : pgPeriodOf(shown), texts: boxes.map(box => box.value),
+      states: states.map(([state, values]) => Object.fromEntries(Object.keys(values).map(key => [key, state[key]]))) };
+  }
+  const back = who ? null : one.kept;
+  Object.assign(one, { who, asking: true, kept: who ? one.kept : null });
+  pgBandPut(one, back ? back.period : only.period ? only.period(istToday()) : ["", ""]);
+  boxes.forEach((box, at) => { box.value = back ? back.texts[at] : ""; });
+  states.forEach(([state, values], at) => Object.assign(state, back ? back.states[at] : values));
+  pgBandShow(sel);
+  return true;
+}
+// The page has become another one under the same band (the four pages of the debits and credits): nobody is asked for yet.
+function pgBandForget(sel) { Object.assign(_pgBands.get(sel), { who: null, read: null, kept: null }); }
+// What the loader adds to its request, and who the page is of now ({ driver, name } or { cab, name }), null for everyone.
+function pgBandAsk(sel, params, who = _pgBands.get(sel).who) { if (who) params.set(who.cab ? "cab" : "driver", who.cab || who.driver); return params; }
+function pgBandWho(sel) { const one = _pgBands.get(sel); return one && one.read ? { ...one.read, name: pgWhoName(one, one.read) } : null; }
+
+function pgWhoName({ spec }, who) {
+  if (who.cab || who.name) return who.cab || who.name;
+  const known = (spec.only.drivers() || []).find(driver => idKey(driver.id || driver.truein_id) === idKey(who.driver));
+  return (known && known.name) || who.driver;
+}
+function pgWhoText(one, who) { return who ? `only ${pgWhoName(one, who)}` : "everyone"; }
+function pgBandWhoShow(one, who) {
+  const chip = one.band.querySelector(".band-who");
+  one.band.classList.toggle("of-one", !!who);
+  if (!chip) return;
+  chip.hidden = !who;
+  if (!who) return;
+  const name = pgWhoName(one, who), back = `Show ${who.cab ? "every cab" : "everyone"} again`;
+  chip.innerHTML = `Only <b>${pgEsc(name)}</b><i aria-hidden="true">×</i>`;
+  chip.title = back;
+  chip.setAttribute("aria-label", `Only ${name}. ${back}`);
+}
+// The x beside the name. The page's address changes with it, and is no new step of the history.
+function pgBandEveryone(sel) {
+  pgBandFor(sel, null);
+  pageAddress(_navAddress.split("?")[0], true);
+  _pgBands.get(sel).spec.load();
+}
+
+// A page with no such band: the ID or the cab's number goes into its search box, and out of it when the page is next opened
+// plainly, unless other words have been typed there since. True when the list is to be drawn afresh.
+const _pgFound = {};   // search box -> what was put in it here
+function pgFindHeld(box) { return !!_pgFound[box] && $(box).value === _pgFound[box]; }
+function pgFindFor(box, who = _pgWanted) {
+  const input = $(box), put = who ? who.cab || who.driver : "";
+  if (!put && input.value !== _pgFound[box]) return false;
+  _pgFound[box] = put;
+  if (input.value === put && (!put || _navPopping)) return false;
+  input.value = put;
+  return true;
 }

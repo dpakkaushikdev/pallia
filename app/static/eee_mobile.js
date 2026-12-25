@@ -143,6 +143,7 @@ function mHomeOpened() {
 // history now points at -- the previous one -- through navOpenCurrent (index.html). Until 24 Dec 2026 it went
 // home whatever came before, and the browser's Back on a computer did nothing at all.
 function mBackPressed() {
+  if (abClose(true)) { navStay(); return; }   // a driver's or a cab's card lies over everything else
   if (_m.on) {
     if ($("#mViewer").classList.contains("open")) { mViewerClose(); navStay(); return; }
     if ($("#mDetail").classList.contains("open")) { mDetailClose(); navStay(); return; }
@@ -153,7 +154,8 @@ function mBackPressed() {
   if (!$("#cxModal").classList.contains("hidden")) { cxClose(); navStay(); return; }
   if (!$("#dcModal").classList.contains("hidden")) { dcClose(); navStay(); return; }
   const open = $$(".modal-backdrop:not(.hidden)");   // any other pop-up: closed as its backdrop closes it
-  if (open.length) { open.forEach(modal => modal.classList.add("hidden")); navStay(); return; }
+  // One of the page's own is hidden; one drawn for the occasion has no id and is taken away.
+  if (open.length) { open.forEach(modal => (modal.id ? modal.classList.add("hidden") : modal.remove())); navStay(); return; }
   navOpenCurrent();
 }
 
@@ -371,7 +373,7 @@ function mShow(kind, id) {
   const files = mFiles(kind, row), amount = kind === "cx" ? hrMoney(mCashTotal(row)) : hrMoney(dcSigned(row));
   $("#mDetailTitle").textContent = kind === "cx" ? "Cash collection" : (row.reason || row.amount_type);
   $("#mDetailBody").innerHTML = `<div class="m-dhead">${driverFace(row.driver_name, mPhotoId(kind, row), "lg")}
-      <div><b>${hrEsc(row.driver_name || row.driver_id)}</b><span>${hrEsc(kind === "cx" ? [row.client || "Several", mWhen(row.collected_at)].join(" · ") : [row.amount_type, mWhen(row.entry_at)].join(" · "))}</span></div>
+      <div><b>${abDriver(row.driver_id, row.driver_name)}</b><span>${hrEsc(kind === "cx" ? [row.client || "Several", mWhen(row.collected_at)].join(" · ") : [row.amount_type, mWhen(row.entry_at)].join(" · "))}</span></div>
       <b class="m-damt${kind === "dc" ? (row.amount_type === "Credit" ? " credit" : " debit") : ""}">${amount}</b></div>
     <h3>Documents</h3>
     ${files.length ? `<div class="m-docs">${files.map((file, i) => `<button type="button" class="m-doc${file.thumb ? "" : " pdf"}" ${onAttr("mView", kind, id, i)} aria-label="Open ${hrEsc(file.label)}">${

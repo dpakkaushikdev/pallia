@@ -151,6 +151,10 @@ _ID = r"[^/]+"
 _FORMER_RATES = r"rates|ey/rates|mis/(mongodb|capgemini|dalmia|decathlon)-rates"
 _ACT = {"GET": SEE, "POST": ADD, "PUT": EDIT, "PATCH": EDIT, "DELETE": DELETE}
 
+# Whoever sees one of these sees a driver's photo (the forms and lists that show his face).
+PHOTO_PAGES = ("mis.trips", "masters.drivers", "hr.hiring", "ops.debit_credit", "ops.uniform_kit", "ops.cash_collection",
+               "ops.cash_pending", "maint.challan", "maint.debit")
+
 # (methods or "*", path after /api/eee-taxi, pages (any one will do) or OPEN, action or None for the method's own)
 _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     # Lists every form reads; their own pages check changes below.
@@ -194,8 +198,7 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("GET", r"/drivers/export", ("masters.drivers",), SEE),
     # A driver's photo (never another document of his file): beside his name in the trip form, the driver master,
     # the Driver Hiring list, and the driver list of every form that picks a driver (eee_driver_pick.js).
-    ("GET", rf"/drivers/photos/{_ID}", ("mis.trips", "masters.drivers", "hr.hiring", "ops.debit_credit", "ops.uniform_kit",
-                                        "ops.cash_collection", "ops.cash_pending", "maint.challan", "maint.debit"), SEE),
+    ("GET", rf"/drivers/photos/{_ID}", PHOTO_PAGES, SEE),
     # A Daily Rental driver's deposit and cab: seen and changed from the Driver master, without the masters password.
     ("GET", rf"/drivers/{_ID}/rental(/proof)?", ("masters.drivers",), SEE),
     ("*", rf"/drivers/{_ID}/rental(/proof)?", ("masters.drivers",), EDIT),
@@ -258,6 +261,8 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     # The home screen's figures (UI-6): no page of its own, because what it answers is decided page by
     # page inside the service — a module the user cannot see is not in the reply and runs no query.
     ("GET", r"/home/(summary|period)", OPEN, None),
+    # The card a driver's name or a cab's number opens (Q-14): what it answers is decided page by page inside, as the home's is.
+    ("GET", r"/about/(driver|cab)", OPEN, None),
     # An office user's own notifications: the endpoint reads the account's own and nothing else.
     ("*", r"/notifications(/.*)?", OPEN, None),
     # Accounts: the khata book (the opening balance is admin only in the endpoint as well)

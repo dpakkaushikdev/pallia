@@ -15,6 +15,8 @@ from app.services import file_store
 from app.services.auth import require_permission
 from app.services.eee_taxi_challans import (ChallanIn, Masters, apply, import_challans, lookups, mark_paid, mark_unpaid,
                                             read_workbook, row_response, same_challan)
+from app.services.eee_taxi_cost_centres import normalize_vehicle_no
+from app.services.eee_taxi_mis import of_driver
 from app.services.eee_taxi_salary_months import locked_months
 from app.services.eee_taxi_files import proof_bytes
 
@@ -52,15 +54,20 @@ def _save(db: Session, row: EeeTaxiChallan, data: ChallanIn, masters: Masters, u
 
 
 @router.get("")
-def list_challans(date_from: date | None = None, date_to: date | None = None, _: User = Depends(_hr_user),
-                  db: Session = Depends(get_db, scope="function")):
+def list_challans(date_from: date | None = None, date_to: date | None = None, driver: str = "", cab: str = "",
+                  _: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
     """The challans whose offence date is in the dates asked for, the last changed first (the page filters, adds up
     and pages them). A challan with no offence date rides along whatever the dates: it is one to fix. With no
-    dates, every challan (the page always sends them: the register grows, and a byte read is egress)."""
+    dates, every challan (the page always sends them: the register grows, and a byte read is egress).
+    ``driver`` (a Truein ID) or ``cab`` is one's challans alone: the page opened from that card (eee_taxi_about)."""
     if date_from and date_to and date_to < date_from:
         raise HTTPException(400, "The To date is before the From date.")
     masters = _masters(db)
     query = db.query(EeeTaxiChallan)
+    if driver:
+        query = query.filter(of_driver(EeeTaxiChallan.driver_id, driver))
+    if cab:
+        query = query.filter(EeeTaxiChallan.vehicle_no == normalize_vehicle_no(cab))
     if date_from:
         query = query.filter(or_(EeeTaxiChallan.offence_at.is_(None), EeeTaxiChallan.offence_at >= datetime.combine(date_from, datetime.min.time())))
     if date_to:

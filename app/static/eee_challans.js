@@ -24,10 +24,10 @@ const CH_COLUMNS = [
   { key: "offence_at", name: "Offence date", dates: true, text: chDayText, cls: "ch-when", values: row => [row.offence_at.slice(0, 10)], order: row => row.offence_at,
     cell: row => hrEsc(chWhenText(row.offence_at)) || '<span class="ch-no">No date</span>' },
   { key: "challan_no", name: "Challan no", cls: "ch-no-cell", values: row => [row.challan_no] },
-  { key: "vehicle", name: "Vehicle", values: row => [row.vehicle_no], cell: row => `<b>${hrEsc(row.vehicle_no)}</b>` },
+  { key: "vehicle", name: "Vehicle", values: row => [row.vehicle_no], cell: row => `<b>${abCab(row.vehicle_no)}</b>` },
   { key: "driver", name: "Driver", values: row => [row.driver_name || row.driver_id || CH_NOT_NAMED],
     cell: row => (row.driver_name || row.driver_id
-      ? `<b>${hrEsc(row.driver_name || row.driver_id)}</b><span class="hr-sub">${hrEsc(row.driver_id || "not in the driver master")}</span>` : '<span class="ch-no">Not named</span>') },
+      ? `<b>${abDriver(row.driver_id, row.driver_name)}</b><span class="hr-sub">${hrEsc(row.driver_id || "not in the driver master")}</span>` : '<span class="ch-no">Not named</span>') },
   { key: "offence", name: "Offence", cls: "ch-offence", values: row => [row.offence], cell: row => `${hrEsc(row.offence)}<span class="hr-sub">${hrEsc(row.location)}</span>` },
   { key: "amount", name: "Penalty", number: true, money: true, foot: "sum", values: row => [row.amount], cell: row => `<b>${hrMoney(row.amount)}</b>` },
   { key: "status", name: "Status", values: row => [row.status] },
@@ -41,7 +41,7 @@ const CH_COLUMNS = [
 ];
 
 function chInit() {
-  if (_ch.started) return;
+  if (_ch.started) { if (pgBandFor("#chBand")) chLoad(); return; }
   _ch.started = true;
   filterTable({ name: "ch", state: _ch, columns: CH_COLUMNS, searched: chSearched, render: chRender, head: "#chHead",
     clear: "#chClear", search: "#chSearch", ready: () => !!_ch.lookups });
@@ -49,8 +49,10 @@ function chInit() {
   chListen();
   // The page opens on the month so far; From, To and Get data ask for any other dates (the user, 23 Dec 2026: the
   // register loaded whole was 554 KB an open and grows). The search and the column filters work on what is in.
-  pgBand("#chBand", { boxes: ["#chFrom", "#chTo"], quick: ["month", "last"], blank: true, load: chLoad, shown: () => _ch.lookups && [_ch.from, _ch.to] });
+  pgBand("#chBand", { boxes: ["#chFrom", "#chTo"], quick: ["month", "last"], blank: true, load: chLoad, shown: () => _ch.lookups && [_ch.from, _ch.to],
+    only: { cab: true, clear: ["#chSearch"], reset: () => [[_ch, { filters: {} }]], drivers: () => (_ch.lookups || {}).drivers } });
   pgBandSet("#chBand", PG_QUICK.month[1](dcToday()));
+  pgBandFor("#chBand");
   chLoad();
 }
 
@@ -67,6 +69,7 @@ async function chLoad() {
   const from = $("#chFrom").value, to = $("#chTo").value, params = new URLSearchParams(), turn = pgBandStart("#chBand");
   if (from) params.set("date_from", from);
   if (to) params.set("date_to", to);
+  pgBandAsk("#chBand", params);
   try {
     const body = await api(`${CH_API}?${params}`);
     if (!pgBandLast("#chBand", turn)) return;   // asked again meanwhile: that read fills the list
@@ -157,7 +160,7 @@ function chRender() {
     acts: row => pgAct("Edit", onAttr("chOpen", row.id), "", `challan ${row.challan_no}`),
     // A phone reads the register as cards: the challan and its cab, the penalty, and where it stands.
     main: row => hrEsc(row.challan_no || "(no number)"),
-    meta: row => [row.vehicle_no, row.offence, row.driver_name].filter(Boolean).map(hrEsc).join(" · "),
+    meta: row => [abCab(row.vehicle_no), hrEsc(row.offence), abDriver(row.driver_id, row.driver_name)].filter(Boolean).join(" · "),
     side: row => hrMoney(row.amount), note: row => (row.paid ? "Paid" : "Not paid"),
   });
   pgCards("#chCards", chCards(rows));

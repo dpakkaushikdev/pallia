@@ -22,9 +22,9 @@ const CX_COLUMNS = [
   { key: "date", name: "Date", dates: true, text: dayText, cls: "ch-when", values: row => [row.collected_at.slice(0, 10)], order: row => row.collected_at,
     cell: row => `${hrEsc(dcDayText(row.collected_at))}<span class="hr-sub">${hrEsc(row.collected_at.slice(11, 16))}</span>` },
   { key: "driver", name: "Driver", values: row => [row.driver_name || row.driver_id],
-    cell: row => `<b>${hrEsc(row.driver_name || row.driver_id)}</b><span class="hr-sub">${hrEsc(row.driver_id || "not in the driver master")}</span>` },
+    cell: row => `<b>${abDriver(row.driver_id, row.driver_name)}</b><span class="hr-sub">${hrEsc(row.driver_id || "not in the driver master")}</span>` },
   { key: "branch", name: "Branch", values: row => [row.branch] },
-  { key: "client", name: "Client", values: row => [row.client], cell: row => hrEsc(row.client || "–") + cxSeveral(row) + (row.vehicle_no ? `<span class="hr-sub">${hrEsc(row.vehicle_no)}</span>` : "") },
+  { key: "client", name: "Client", values: row => [row.client], cell: row => hrEsc(row.client || "–") + cxSeveral(row) + (row.vehicle_no ? `<span class="hr-sub">${abCab(row.vehicle_no)}</span>` : "") },
   { key: "cash", name: "Cash", number: true, money: true, foot: "sum", values: row => [row.cash], cell: cxMoneyCell(row => row.cash) },
   { key: "online", name: "Online", number: true, money: true, foot: "sum", values: row => [row.online], cell: cxMoneyCell(row => row.online) },
   { key: "order", name: "Order ID", head: "Order<br>ID", values: row => [row.order_ids] },
@@ -41,14 +41,16 @@ function cxSeveral(row) {   // an AppSheet row with money on several clients: wh
 }
 
 function cxInit() {
-  if (_cx.started) return;
+  if (_cx.started) { if (pgBandFor("#cxBand")) cxLoad(); return; }
   _cx.started = true;
   filterTable({ name: "cx", state: _cx, columns: CX_COLUMNS, searched: cxSearched, render: cxRender, head: "#cxHead",
     clear: "#cxClear", search: "#cxSearch", ready: () => !!_cx.lookups });
   $("#cxAddBtn").hidden = !eeeCan(CX_RIGHT, "a");
   filterListen();
-  pgBand("#cxBand", { boxes: ["#cxFrom", "#cxTo"], quick: ["today", "yesterday", "month", "last", "all"], blank: true, open: "Dates", load: cxLoad, shown: () => _cx.lookups && _cx.asked });
+  pgBand("#cxBand", { boxes: ["#cxFrom", "#cxTo"], quick: ["today", "yesterday", "month", "last", "all"], blank: true, open: "Dates", load: cxLoad, shown: () => _cx.lookups && _cx.asked,
+    only: { period: PG_QUICK.month[1], clear: ["#cxSearch"], reset: () => [[_cx, { filters: {} }], [_m.pick, { cx: { client: "", branch: "" } }]], drivers: () => (_cx.lookups || {}).drivers } });
   pgBandSet("#cxBand", PG_QUICK.month[1](dcToday()));
+  pgBandFor("#cxBand");
   $("#cxModal").addEventListener("input", () => { $("#cxFormMessage").textContent = ""; cxRequired(); });
   $("#cxDriver").addEventListener("change", cxRentalVehicle);
   document.addEventListener("keydown", event => {
@@ -61,6 +63,7 @@ async function cxExport() {
   const [from, to] = _cx.asked, params = new URLSearchParams();   // the collections on the page, never dates only typed
   if (from) params.set("date_from", from);
   if (to) params.set("date_to", to);
+  pgBandAsk("#cxBand", params, pgBandWho("#cxBand"));
   const button = $("#cxExport");
   button.disabled = true;
   try {
@@ -89,6 +92,7 @@ async function cxLoad() {
   const from = $("#cxFrom").value, to = $("#cxTo").value, params = new URLSearchParams(), turn = pgBandStart("#cxBand");
   if (from) params.set("date_from", from);
   if (to) params.set("date_to", to);
+  pgBandAsk("#cxBand", params);
   try {
     const body = await api(`${CX_API}?${params}`);
     if (!pgBandLast("#cxBand", turn)) return;   // asked again meanwhile: that read fills the list

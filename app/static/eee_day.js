@@ -11,7 +11,7 @@ const _dy = { report: null, started: false, clients: new Set(), teams: new Set()
 
 // The driver table's columns, with the Excel-like filter of eee_hr_filter.js on each.
 const DY_COLUMNS = [
-  { key: "name", name: "Driver", values: row => [row.name], cell: row => `<b>${hrEsc(row.name)}</b>` },
+  { key: "name", name: "Driver", values: row => [row.name], cell: row => `<b>${abDriver(row.id, row.name)}</b>` },
   { key: "id", name: "Truein ID", cls: "meta", values: row => [row.id] },
   { key: "team", name: "Team", values: row => [row.team] },
   { key: "shift", name: "Shift", values: row => [row.shift] },

@@ -18,6 +18,7 @@ from app.services.eee_taxi_cash_collection import (
     EXPENSE, ONLINE, CollectionIn, apply, appsheet_photos, collections_workbook, lookups, row_response,
 )
 from app.services.eee_taxi_files import THUMB_HEADERS, THUMB_TYPE, proof_bytes, proof_keys, proof_thumb
+from app.services.eee_taxi_mis import of_driver
 from app.services.eee_taxi_notifications import notify
 from app.services.file_store import FileStoreError
 
@@ -91,14 +92,17 @@ def _save(db: Session, row: EeeTaxiCashCollection, data: CollectionIn, uploads: 
 
 
 @router.get("")
-def list_collections(month: str = "", date_from: date | None = None, date_to: date | None = None,
+def list_collections(month: str = "", date_from: date | None = None, date_to: date | None = None, driver: str = "",
                      _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The collections of a date range (both days included), or of a month ("2026-12") or year ("2026"), newest
-    first. The page asks only when Get data is pressed, so nothing is read from the database until it is."""
+    first. The page asks only when Get data is pressed, so nothing is read from the database until it is.
+    ``driver`` (a Truein ID) is one driver's alone: the page opened from his card (eee_taxi_about)."""
     if date_from and date_to and date_to < date_from:
         raise HTTPException(422, "The To date is before the From date.")
     drivers = _drivers(db)
     query = db.query(EeeTaxiCashCollection)
+    if driver:
+        query = query.filter(of_driver(EeeTaxiCashCollection.driver_id, driver))
     span = _months(month)
     if date_from:
         query = query.filter(EeeTaxiCashCollection.collected_at >= datetime.combine(date_from, time.min))
@@ -147,13 +151,15 @@ def remove_collection(collection_id: str, _: User = Depends(_eee_user), db: Sess
 
 
 @router.get("/export")
-def export(date_from: date | None = None, date_to: date | None = None,
+def export(date_from: date | None = None, date_to: date | None = None, driver: str = "",
            _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The collections of a date range as Excel (the user, 17 Dec 2026). Both days are included; with no dates
-    every collection is sent."""
+    every collection is sent. ``driver`` as on the list: the file is of what the page shows."""
     if date_from and date_to and date_to < date_from:
         raise HTTPException(422, "The To date is before the From date.")
     query = db.query(EeeTaxiCashCollection)
+    if driver:
+        query = query.filter(of_driver(EeeTaxiCashCollection.driver_id, driver))
     if date_from:
         query = query.filter(EeeTaxiCashCollection.collected_at >= datetime.combine(date_from, time.min))
     if date_to:
