@@ -703,10 +703,49 @@ home parses the driver master three times a request; 46 services with no test fi
   - Tests: `tests/test_masters_one_request.py`. **My readings, not confirmed:** ten minutes; a master is read again every
     time it is shown and never kept, so that what is on screen is what is saved; the vehicle master's two reads side by side
     became one longer one. **Not measured on live.**
+  - **The ten minutes are the user's to decide, later** (25 Dec 2026, asked "why so", then "may be later"). Measured on
+    live that day, read only: the lists are asked for 55 to 80 times a day by 8 to 10 people, about a quarter of a second
+    each, so keeping them saves perhaps half of that, some ten seconds of server time a day, while a zone, a cab or a
+    driver changed by somebody else reaches a dispatcher's form up to ten minutes late. My recommendation was to read
+    them at every opening again; **it is not done: `MIS_LOOKUPS_KEEP_MS` stays as it is until the user says.**
+
+- [x] **Q-16 Phone cards** (25 Dec 2026) — **on a phone a list is cards, and five pages still showed tables cut off at
+  the right edge.** The cash report gave a driver's name, mobile and days with every figure off the screen; the Day
+  report and Driver Revenue the same. Each is now the standard card of `pgRender` at 760px and less (`body.m-on`); on a
+  computer nothing moved.
+  - **Cash Pending:** the Cash report (`#cxdList`, `cxdCard` in `eee_cash_report.js`) is the driver with their ID, mobile
+    and days, what is pending on the right in its colour, and a line a client with what was to collect and collected (a
+    client's own pending only where the card adds up several); By day gives a card a line. Outstanding by driver
+    (`#dcOwedList`) says what is outstanding, where it stands and the platforms it is made of. The entries at the foot
+    were the phone's own cards already (`mCards`).
+  - **Challans** (`CH_CARD`, `chCardActs`): the card had the number, the cab and one Edit button. It now says the day of
+    the offence, the offence and place, the driver, the debit month and what there is to fix, and carries what the row
+    offers: **Mark paid**, or **Open proof** and **Mark not paid**, then Edit.
+  - **Day report:** Revenue by client (`#dyClientList`; a card pressed still shows that client's drivers alone) and Drivers
+    (`#dyList`, `DY_DRIVER_CARD`): team and shift, the trips and each stream, the attendance and hours, the note, and the
+    day's revenue with earnings an hour in its colour.
+  - **Driver Revenue** (`#drList`, `DR_CARD`): a row of the sheet is a card, a day of a driver or their total of the
+    period: the three streams, the hours, the revenue and what it comes to an hour. **The 28 columns are the computer's
+    and the Excel's**; a phone shows the figures that are read.
+  - **Attendance master:** a branch with its locations and radius, a shift with its times, hours and offs, by the
+    columns' own `card` roles, each with Edit and Delete.
+  - **What a list needs to be cards:** a `.pg-list` beside its table, no `pg-sheet` on its body, `list:` in its view and
+    the card's parts (`main`, `meta`, `line`, `side`, `note`, `cardActs`, or `card:` on the columns). `CARDS` in
+    `tests/test_phone_cards.py` names these eight lists, and the test draws each card in Node with the page's own code.
+  - **Still tables on a phone, on purpose** (`pg-sheet`, they scroll sideways): the MIS's trips, summary and bin, the
+    Salary sheet, the Attendance grid and the kit a driver holds. Cash Collection's and Debit Credit's entries are the
+    phone's own cards.
+  - Checked by pressing, at 390px and 1400px against a throwaway database: on the phone no table of the five pages runs
+    off the screen and no page slides sideways; By day and the search on the cash report; Mark paid and Edit on a challan;
+    a client's card pressed and pressed again; the next hundred cards and the total per driver on Driver Revenue; a branch
+    and a shift added, opened and deleted from their cards. On a computer each list is still its table.
+  - **My readings, not confirmed:** Driver Revenue's sheet is cards on a phone although it is a sheet (the plan named it,
+    and the Excel is one press away); a phone's cards are not sorted or filtered by column, as on every other list (the
+    chips and the search still narrow them); no total card, since the cards over the list say the totals; Mark paid shows
+    to everyone on the card, as it does on the row, and the server refuses whoever may not.
 
 **Left, in order**
 
-- [ ] **Q-16 Phone cards** — Cash Pending, Challans, Day report, Driver Revenue, Attendance master.
 - [ ] **Q-17 Access and copy** — labels wired to inputs, a word beside every colour, focus rings back on the home,
   one Delete verb, Add challan out of the menu.
 - [ ] **Q-18 Masters as tables** — vehicle and driver masters as real rows behind the same functions, then foreign
@@ -2030,7 +2069,7 @@ Minimum before declaring done:
 
 1. `.\.venv\Scripts\python.exe -m ruff check app scripts tests` — passes.
 2. `.\.venv\Scripts\python.exe -m scripts.run_tests` — the whole suite in 4 parts at once, about a minute, green
-   (1,359 passed, 3 skipped on 25 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
+   (1,361 passed, 3 skipped on 25 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
    `-m pytest -p no:randomly -q` runs the same tests one after another. A failure here is a real
    regression, not environment noise.
 3. For anything on screen, open the page in Playwright at **1400px and 390px** against a throwaway

@@ -1138,6 +1138,7 @@ body.m-on #hlPane .hl-grid {grid-template-columns:1fr;padding:8px;}
 .dy-eph.good {background:var(--ok-bg);color:var(--ok);}
 .dy-eph.fair {background:var(--warn-bg);color:var(--warn);}
 .dy-eph.poor {background:var(--err-bg);color:var(--err);}
+.pg-row-side .dy-eph {min-width:0;}   /* on a phone's card the pill is as wide as its figure */
 /* A group a line: Client, Model and Team each keep their own row, however many chips they have. */
 .dy-picks {display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;align-items:center;margin-bottom:8px;}
 .dy-picks > .pg-chips {margin:0;}

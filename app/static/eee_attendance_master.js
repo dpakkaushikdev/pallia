@@ -7,15 +7,17 @@ const AM_PAGE = "masters.attendance";
 let _am = { branches: [], shifts: [], radius: { default: 150, min: 30, max: 2000 }, spotsABranch: 2, wired: false };
 
 const AM_BRANCH_COLUMNS = [
-  { key: "name", name: "Branch", cell: b => `<b>${amEsc(b.name)}</b>${b.active ? "" : " · switched off"}` },
-  { key: "spots", name: "Locations", cell: b => b.spots.map(s => `<span class="am-spot">${amEsc(s.label)} · ${s.lat.toFixed(5)}, ${s.lng.toFixed(5)}</span>`).join("") || '<span class="meta">No location yet</span>' },
+  { key: "name", name: "Branch", card: "main", cell: b => `<b>${amEsc(b.name)}</b>${b.active ? "" : " · switched off"}` },
+  { key: "spots", name: "Locations", card: "line", cardCell: b => b.spots.map(s => `${amEsc(s.label)} · ${s.lat.toFixed(5)}, ${s.lng.toFixed(5)} · within ${s.radius_m} m`).join("<br>") || "No location yet",
+    cell: b => b.spots.map(s => `<span class="am-spot">${amEsc(s.label)} · ${s.lat.toFixed(5)}, ${s.lng.toFixed(5)}</span>`).join("") || '<span class="meta">No location yet</span>' },
   { key: "radius", name: "Radius", cell: b => b.spots.map(s => `<span class="am-spot">${s.radius_m} m</span>`).join("") },
 ];
 const AM_SHIFT_COLUMNS = [
-  { key: "name", name: "Shift", cell: s => `<b>${amEsc(s.name)}</b>` },
-  { key: "start", name: "From", cell: s => amEsc(s.start) || '<span class="meta">–</span>' },
+  { key: "name", name: "Shift", card: "main", cell: s => `<b>${amEsc(s.name)}</b>` },
+  { key: "start", name: "From", card: "meta", cardCell: s => (s.start || s.end ? `${amEsc(s.start) || "–"} to ${amEsc(s.end) || "–"}` : "No times typed yet"),
+    cell: s => amEsc(s.start) || '<span class="meta">–</span>' },
   { key: "end", name: "To", cell: s => amEsc(s.end) || '<span class="meta">–</span>' },
-  { key: "hours", name: "Hours", number: true, cell: s => String(s.hours) },
+  { key: "hours", name: "Hours", number: true, card: "line", cardCell: s => `${s.hours} hours a day · ${s.weekly_offs} offs a month`, cell: s => String(s.hours) },
   { key: "offs", name: "Offs a month", number: true, cell: s => String(s.weekly_offs) },
 ];
 
@@ -55,7 +57,7 @@ function amRender() {
   $("#amPrimary").classList.toggle("hidden", !amCan("e"));
   $("#amAddShift").hidden = !amCan("e");
   const sheet = (kind, columns, rows, empty) => pgRender({
-    body: `#am${kind}Body`, table: `#am${kind}Rows`, head: `#am${kind}Head`, columns, key: row => row.name, rows: () => rows, empty, rowClass: row => (row.active ? "" : "meta"),
+    body: `#am${kind}Body`, table: `#am${kind}Rows`, list: `#am${kind}List`, head: `#am${kind}Head`, columns, key: row => row.name, rows: () => rows, empty, rowClass: row => (row.active ? "" : "meta"),
     acts: !amCan("e") ? null : row => pgAct("Edit", onAttr(`am${kind}Form`, rows.indexOf(row)))
       + pgAct("Delete", onAttr(`am${kind}Delete`, rows.indexOf(row)), "del"),
   });

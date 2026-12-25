@@ -31,6 +31,22 @@ const DY_COLUMNS = [
 const DY_NONE = '<span class="dy-no">–</span>';
 function dyCell(value, words = dyNum) { return value ? words(value) : DY_NONE; }
 
+// On a phone a driver's line is a card (Q-16): who, the day's revenue and earnings an hour on the right, and under the
+// name what it was made of, the attendance and the note.
+const DY_DRIVER_CARD = {
+  main: row => hrEsc(row.name),
+  meta: row => [row.id, row.team, row.shift].filter(Boolean).map(hrEsc).join(" · "),
+  line: row => [
+    [row.corp ? `${dyNum(row.corp)} corp trip${row.corp === 1 ? "" : "s"}\u00a0${hrMoney(row.corp_rev)}` : "", row.uber ? `Uber\u00a0${hrMoney(row.uber)}` : "",
+      row.rapido ? `Rapido\u00a0${hrMoney(row.rapido)}` : ""].filter(Boolean).join(" · "),
+    [`Present: ${hrEsc(row.present_text)}`, row.truein_hours ? `${dyNum(row.truein_hours, 1)} Truein hours` : "",
+      row.hours ? `${dyNum(row.hours, 1)} trip hours` : ""].filter(Boolean).join(" · "),
+    row.note ? `<span class="dy-note">${hrEsc(row.note)}</span>` : "",
+  ],
+  side: row => dyCell(row.revenue, hrMoney),
+  note: row => (row.eph ? `<span class="dy-eph ${dyEphTone(row.eph)}">${hrMoney(row.eph)}</span> an hour${row.no_punch ? ", trip hours" : ""}` : ""),
+};
+
 // Revenue by client: a line a client, and a click on one shows its drivers alone.
 const DY_CLIENT_COLUMNS = [
   { key: "client", name: "Client", cell: l => hrEsc(l.client) + (l.fixed ? '<span class="hr-sub">fixed monthly contract</span>' : ""), title: l => l.title || "Show this client's drivers alone" },
@@ -158,8 +174,8 @@ function dyDriverRows() {
 function dyRender() {
   if (!_dy.report) return;
   const r = _dy.report, trips = dyIncome(dyTrips());
-  const rows = pgRender({ name: "dy", body: "#dyBody", table: "#dyRows", foot: "#dyFoot", noun: "drivers", key: row => row.key, rows: dyDriverRows,
-    empty: r.drivers.length ? "No driver matches the filters." : "No trips and no attendance on this day." });
+  const rows = pgRender({ name: "dy", body: "#dyBody", table: "#dyRows", list: "#dyList", foot: "#dyFoot", noun: "drivers", key: row => row.key, rows: dyDriverRows,
+    empty: r.drivers.length ? "No driver matches the filters." : "No trips and no attendance on this day.", ...DY_DRIVER_CARD });
   dyCards(trips, rows);
   dyClientTable(trips);
   dyBars(trips);
@@ -225,9 +241,14 @@ function dyClientTable(trips) {
   for (const c of dyFixLines()) by.set(c.client, { client: c.client, trips: c.trips, revenue: c.revenue, kms: 0, kmsTrips: 0, hours: 0, fixed: true,
     title: `Fixed monthly contract: ${hrMoney(c.monthly)} over the ${c.days_in_month} days of the month, ${c.trips} trips a day. No trip of the MIS stands behind it.` });
   const lines = [...by.values()].sort((a, b) => b.revenue - a.revenue), all = lines.reduce((s, l) => s + l.revenue, 0);
-  pgRender({ body: "#dyClientBody", table: "#dyClientRows", head: "#dyClientHead", foot: "#dyClientFoot", columns: DY_CLIENT_COLUMNS,
+  pgRender({ body: "#dyClientBody", table: "#dyClientRows", list: "#dyClientList", head: "#dyClientHead", foot: "#dyClientFoot", columns: DY_CLIENT_COLUMNS,
     key: l => l.client, rows: () => lines.map(l => ({ ...l, all })), empty: "No trips.", on: l => _dy.clients.has(l.client), rowClass: l => (l.fixed ? "dy-fixed" : ""),
-    click: l => dyToggle("clients", l.client) });
+    click: l => dyToggle("clients", l.client),
+    // The phone's card: the client, its revenue and share of the day, and the trips behind it.
+    main: l => hrEsc(l.client),
+    meta: l => `${dyNum(l.trips)} trip${l.trips === 1 ? "" : "s"}${l.trips ? ` · ${hrMoney(l.revenue / l.trips)} a trip` : ""}`,
+    line: l => (l.fixed ? "Fixed monthly contract" : [l.kmsTrips ? `${dyNum(l.kms / l.kmsTrips, 1)} km a trip` : "", `${dyNum(l.hours, 1)} hours`].filter(Boolean).join(" · ")),
+    side: l => hrMoney(l.revenue), note: l => (l.all ? `${(l.revenue / l.all * 100).toFixed(1)}% of the day` : "") });
 }
 
 // Corporate pick-ups by hour of the day: a bar an hour, the busiest hour marked.

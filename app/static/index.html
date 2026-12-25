@@ -688,14 +688,14 @@
             <button type="button" class="mis-chip" id="drClear" onclick="hrFilterClear(drSheet())" hidden>Clear filters</button>
             <span class="pg-count" id="drCount"></span>
           </div>
-          <div class="pg-body pg-sheet" id="drBody">
+          <div class="pg-body" id="drBody">
             <div class="ed-table-wrap">
               <table class="data-table dr-table">
                 <thead><tr id="drHead"></tr></thead>
                 <tbody id="drRows"><tr><td class="hr-empty">Getting the report.</td></tr></tbody>
                 <tfoot id="drFoot"></tfoot>
               </table>
-            </div>
+            </div><div class="pg-list" id="drList"></div>
           </div>
           <p class="meta" id="drAbout"></p>
         </div>
@@ -742,7 +742,7 @@
           <div class="card dy-panel">
             <div class="card-title">Revenue by client</div>
             <p class="meta">Click a client to show its drivers alone; click again for all.</p>
-            <div class="pg-body pg-sheet" id="dyClientBody"><div class="ed-table-wrap dy-short"><table class="data-table"><thead><tr id="dyClientHead"></tr></thead><tbody id="dyClientRows"></tbody><tfoot id="dyClientFoot"></tfoot></table></div></div>
+            <div class="pg-body" id="dyClientBody"><div class="ed-table-wrap dy-short"><table class="data-table"><thead><tr id="dyClientHead"></tr></thead><tbody id="dyClientRows"></tbody><tfoot id="dyClientFoot"></tfoot></table></div><div class="pg-list" id="dyClientList"></div></div>
           </div>
           <div class="card dy-panel">
             <div class="card-title">Pick-ups by hour</div>
@@ -753,9 +753,9 @@
         <div class="card dy-panel">
           <div class="card-title">Drivers</div>
           <p class="meta">One line a driver who ran a trip or was present in Truein. Earnings an hour is the day's revenue over his Truein hours; with no punch, over the hours of his corporate trips. Use the arrow beside a heading to filter or sort.</p>
-          <div class="pg-body pg-sheet" id="dyBody"><div class="ed-table-wrap">
+          <div class="pg-body" id="dyBody"><div class="ed-table-wrap">
             <table class="data-table"><thead><tr id="dyHead"></tr></thead><tbody id="dyRows"><tr><td class="hr-empty">Pick a day and press Get data.</td></tr></tbody><tfoot id="dyFoot"></tfoot></table>
-          </div></div>
+          </div><div class="pg-list" id="dyList"></div></div>
         </div>
       </div>
     </div>
@@ -1301,16 +1301,16 @@
             <span class="pg-count" id="cxdCount"></span>
           </div>
           <div class="pg-stats" id="cxdCards"></div>
-          <div class="pg-body pg-sheet" id="cxdBody"><div class="ed-table-wrap">
+          <div class="pg-body" id="cxdBody"><div class="ed-table-wrap">
             <table class="data-table"><thead id="cxdHead"></thead><tbody id="cxdRows"><tr><td class="hr-empty">Reading the cash report.</td></tr></tbody><tfoot id="cxdFoot"></tfoot></table>
-          </div></div>
+          </div><div class="pg-list" id="cxdList"></div></div>
         </section>
         <section class="card cxd-card hidden" id="dcOutstanding">
           <div class="card-title">Outstanding by driver</div>
           <p class="meta">+ the driver owes us, - we owe the driver. Once taken from a submitted salary it is 0.</p>
-          <div class="pg-body pg-sheet" id="dcOwedBody"><div class="ed-table-wrap">
+          <div class="pg-body" id="dcOwedBody"><div class="ed-table-wrap">
             <table class="data-table"><thead><tr id="dcOwedHead"></tr></thead><tbody id="dcOwedRows"></tbody><tfoot id="dcOwedFoot"></tfoot></table>
-          </div></div>
+          </div><div class="pg-list" id="dcOwedList"></div></div>
         </section>
         <div class="pg-filters">
           <input type="search" class="pg-search" id="dcSearch" placeholder="Search driver, what for, remarks or who entered" oninput="dcRender()" aria-label="Search driver, what for, remarks or who entered" />
@@ -1903,17 +1903,17 @@
           <section class="card dash-card">
             <h3>Branches and where a punch counts</h3>
             <p class="dash-sub" id="amBranchSub">Up to two locations a branch, each a point and a radius</p>
-            <div class="pg-body pg-sheet" id="amBranchBody">
+            <div class="pg-body" id="amBranchBody">
               <table class="data-table" id="amBranchTable"><thead><tr id="amBranchHead"></tr></thead>
-                <tbody id="amBranchRows"><tr><td colspan="4" class="hr-empty">Reading…</td></tr></tbody></table>
+                <tbody id="amBranchRows"><tr><td colspan="4" class="hr-empty">Reading…</td></tr></tbody></table><div class="pg-list" id="amBranchList"></div>
             </div>
           </section>
           <section class="card dash-card">
             <h3>Shifts, the roster</h3>
             <p class="dash-sub" id="amShiftSub">The hours a day and the weekly offs the salary sheet pays by</p>
-            <div class="pg-body pg-sheet" id="amShiftBody">
+            <div class="pg-body" id="amShiftBody">
               <table class="data-table" id="amShiftTable"><thead><tr id="amShiftHead"></tr></thead>
-                <tbody id="amShiftRows"><tr><td colspan="6" class="hr-empty">Reading…</td></tr></tbody></table>
+                <tbody id="amShiftRows"><tr><td colspan="6" class="hr-empty">Reading…</td></tr></tbody></table><div class="pg-list" id="amShiftList"></div>
             </div>
           </section>
         </div>

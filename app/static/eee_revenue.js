@@ -219,6 +219,21 @@ function drPickedText() {
   return parts.join(" · ");
 }
 
+// On a phone a row of the sheet is a card (Q-16): the driver and the day (or how many days), the revenue and what it
+// comes to an hour on the right, and under the name the three streams and the hours. The sheet itself is the computer's
+// and the Excel's.
+const DR_CARD = {
+  main: row => hrEsc(row.driver_name || "–"),
+  meta: row => [row.date ? dayText(row.date) : `${row.days} day${row.days === 1 ? "" : "s"}`, row.driver_code || "No Driver Code"].map(hrEsc).join(" · "),
+  line: row => [
+    [row.corporate_revenue || row.corporate_trips ? `Corporate\u00a0${hrMoney(Math.round(row.corporate_revenue))} · ${ueNum(row.corporate_trips, 0)}\u00a0trip${row.corporate_trips === 1 ? "" : "s"}` : "",
+      row.uber_earning ? `Uber\u00a0${hrMoney(Math.round(row.uber_earning))}` : "", row.rapido_earning ? `Rapido\u00a0${hrMoney(Math.round(row.rapido_earning))}` : ""].filter(Boolean).join(" · "),
+    row.total_hours ? `${ueNum(row.total_hours, 1)} hours` : "",
+  ],
+  side: row => hrMoney(Math.round(row.total_revenue)),
+  note: row => (row.eph ? `${hrMoney(Math.round(row.eph))} an hour` : ""),
+};
+
 function drRender() {
   const report = _dr.report;
   if (!report) return;
@@ -231,7 +246,7 @@ function drRender() {
   if (report.hired_left_out.trips) notes.push(`${report.hired_left_out.trips} hired-cab trips (${hrMoney(Math.round(report.hired_left_out.fare))}) are left out: their driver is not ours.`);
   if (totals.no_code) notes.push(`${totals.no_code} rows have no Driver Code: the driver is not in the driver master.`);
   $("#drAbout").textContent = notes.join(" ");
-  pgRender({ name: drSheet(), body: "#drBody", table: "#drRows", foot: "#drFoot", count: "#drCount", noun: "rows", size: 100, scope: drSheet(),
+  pgRender({ name: drSheet(), body: "#drBody", table: "#drRows", list: "#drList", foot: "#drFoot", count: "#drCount", noun: "rows", size: 100, scope: drSheet(), ...DR_CARD,
     key: row => `${row.driver_key} ${row.date}`, rows: drSearched, total: () => _dr.sheet.length,
     empty: _dr.sheet.length ? "Nothing matches the filters." : drPicked() ? "Nothing matches these chips." : "No trips or earnings in this period." });
 }

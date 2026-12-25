@@ -52,7 +52,8 @@ function cxdSums(rows) {
   return rows.reduce((t, r) => ({ to_collect: t.to_collect + r.to_collect, collected: t.collected + r.collected, pending: t.pending + r.pending }),
     { to_collect: 0, collected: 0, pending: 0 });
 }
-function cxdPending(n) { n = Math.round(n); return `<b class="${n > 0 ? "ch-no" : n < 0 ? "dc-recover" : "ch-yes"}">${cxdMoney(n)}</b>`; }
+function cxdTone(n) { n = Math.round(n); return n > 0 ? "ch-no" : n < 0 ? "dc-recover" : "ch-yes"; }   // owed, owed back, square
+function cxdPending(n) { return `<b class="${cxdTone(n)}">${cxdMoney(n)}</b>`; }
 
 // To collect, collected and pending: three columns, of all the clients or (the user, 9 Dec 2026) a group a client.
 function cxdTrio(group, pick) {
@@ -86,6 +87,27 @@ function cxdDrivers(rows) {   // a line a driver, who owes the most first
   return [...drivers.values()].sort((a, b) => b.pending - a.pending);
 }
 
+// On a phone a line is a card (Q-16): who, what is still pending on the right, and under the name the cash behind
+// it, a line a client where the report is of all three.
+function cxdCashLine(one, client = "", pending = false) {   // pending: only where the card's own figure is of several clients
+  return client ? `${client} · to collect ${cxdMoney(one.to_collect)} · collected ${cxdMoney(one.collected)}${pending ? ` · pending ${cxdMoney(one.pending)}` : ""}`
+    : `To collect ${cxdMoney(one.to_collect)} · Collected ${cxdMoney(one.collected)}`;
+}
+function cxdCard(day) {
+  const id = r => hrEsc(r.driver_id || "No Driver ID in the MIS");
+  return {
+    main: r => hrEsc(r.driver_name || "–"),
+    meta: r => (day ? [dayText(r.date), hrEsc(r.client), id(r)] : [id(r), hrEsc(r.mobile), `${r.days.size} day${r.days.size === 1 ? "" : "s"}`]).filter(Boolean).join(" · "),
+    line: r => {
+      if (day || _cxd.asked.client) return [cxdCashLine(r)];
+      const clients = CXD_CLIENTS.filter(client => r.by[client] && (r.by[client].to_collect || r.by[client].collected));
+      return clients.map(client => cxdCashLine(r.by[client], client, clients.length > 1));
+    },
+    side: r => `<span class="${cxdTone(r.pending)}">${cxdMoney(r.pending)}</span>`,
+    note: () => "pending",
+  };
+}
+
 function cxdRender() {
   if (!_cxd.asked) return;
   const find = $("#cxdFind").value.trim().toLowerCase(), { client, date_from, date_to } = _cxd.asked;
@@ -96,7 +118,7 @@ function cxdRender() {
     ...(client ? [] : CXD_CLIENTS.map((c, i) => card(c, ["fare", "avg", "rate"][i], `${c} pending`, cxdSums(rows.filter(r => r.client === c)), "")))]);
   pgChips("#cxdView", [{ key: "driver", label: "By driver" }, { key: "day", label: "By day" }], _cxd.view, view => { _cxd.view = view; cxdRender(); });
   const day = _cxd.view === "day";
-  pgRender({ body: "#cxdBody", table: "#cxdRows", head: "#cxdHead", foot: "#cxdFoot", count: "#cxdCount", noun: day ? "lines" : "drivers",
+  pgRender({ body: "#cxdBody", table: "#cxdRows", list: "#cxdList", head: "#cxdHead", foot: "#cxdFoot", count: "#cxdCount", noun: day ? "lines" : "drivers", ...cxdCard(day),
     columns: cxdColumns(), key: r => (day ? `${r.date} ${r.driver_id || r.driver_name} ${r.client}` : r.key), rows: () => (day ? rows : cxdDrivers(rows)),
     empty: "No cash to collect or collected on these dates." });
 }
@@ -108,9 +130,12 @@ const CXD_OWED_COLUMNS = [
   { key: "driver", name: "Driver", cell: d => `<b>${hrEsc(d.name)}</b><span class="hr-sub">${hrEsc(d.id || "not in the driver master")}</span>` },
   ...CXD_PLATFORMS.map(([reason, name]) => ({ key: name, name, number: true, money: true, foot: "sum", values: d => [d.sums[reason] || 0], cell: d => (d.sums[reason] ? hrMoney(d.sums[reason]) : "–") })),
   { key: "open", name: "Outstanding", number: true, money: true, foot: "sum", values: d => [d.open], cell: d => `<b>${hrMoney(d.open)}</b>` },
-  { key: "state", name: "Status", cell: d => (d.open === 0 ? '<span class="ch-yes">Paid</span>' : d.recover ? '<span class="dc-recover">Recoverable</span>'
-    : `<span class="ch-no">On the ${hrEsc([...d.months].join(", ") || "–")} salary</span>`) },
+  { key: "state", name: "Status", cell: d => cxdOwedState(d) },
 ];
+function cxdOwedState(d) {
+  return d.open === 0 ? '<span class="ch-yes">Paid</span>' : d.recover ? '<span class="dc-recover">Recoverable</span>'
+    : `<span class="ch-no">On the ${hrEsc([...d.months].join(", ") || "–")} salary</span>`;
+}
 function dcOutstanding(rows) {
   const on = _dc.section === "cash";
   cxdShow(on);
@@ -127,6 +152,10 @@ function dcOutstanding(rows) {
     if (row.status === "open" && row.debit_month) found.months.add(dcMonthText(row.debit_month));
     drivers.set(key, found);
   }
-  pgRender({ body: "#dcOwedBody", table: "#dcOwedRows", head: "#dcOwedHead", foot: "#dcOwedFoot", columns: CXD_OWED_COLUMNS, key: d => d.key,
-    rows: () => [...drivers.values()].sort((a, b) => b.open - a.open), empty: "No cash pending." });
+  pgRender({ body: "#dcOwedBody", table: "#dcOwedRows", list: "#dcOwedList", head: "#dcOwedHead", foot: "#dcOwedFoot", columns: CXD_OWED_COLUMNS, key: d => d.key,
+    rows: () => [...drivers.values()].sort((a, b) => b.open - a.open), empty: "No cash pending.",
+    // The phone's card: the driver, what is outstanding and where it stands, and the platforms it is made of.
+    main: d => hrEsc(d.name), meta: d => hrEsc(d.id || "not in the driver master"),
+    line: d => CXD_PLATFORMS.filter(([reason]) => d.sums[reason]).map(([reason, name]) => `${name}\u00a0${hrMoney(d.sums[reason])}`).join(" · "),
+    side: d => hrMoney(d.open), note: cxdOwedState });
 }

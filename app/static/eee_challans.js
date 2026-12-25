@@ -110,6 +110,29 @@ function chSearched() {
   return _ch.rows.filter(row => !q || [row.challan_no, row.vehicle_no, row.driver_name, row.driver_id, row.offence, row.location].some(text => text.toLowerCase().includes(q)));
 }
 
+// A phone card's buttons: what the Payment cell and the row offer on a computer.
+function chCardActs(row) {
+  const of = `challan ${row.challan_no}`;
+  const pay = !row.paid ? pgAct("Mark paid", onAttr("chPayOpen", row.id), "go", of)
+    : (row.proof ? pgAct("Open proof", `${onAttr("chProof", row.id)} data-el`, "", `of ${of}`) : "")
+      + pgAct("Mark not paid", `${onAttr("chUnpay")} data-el data-id="${hrEsc(row.id)}"`, "", of);
+  return pay + pgAct("Edit", onAttr("chOpen", row.id), "", of);
+}
+
+// A phone reads the register as cards: the challan, its cab and day, the penalty and where it stands, then the
+// offence, the driver and the salary it comes off, and the same buttons as the row (Q-16).
+const CH_CARD = {
+  main: row => hrEsc(row.challan_no || "(no number)"),
+  meta: row => [row.vehicle_no, chWhenText(row.offence_at) || "No offence date"].filter(Boolean).map(hrEsc).join(" · "),
+  line: row => [[row.offence, row.location].filter(Boolean).map(hrEsc).join(" · "),
+    row.driver_name || row.driver_id ? `Driver: ${hrEsc(row.driver_name || row.driver_id)}` : '<span class="ch-no">Driver not named</span>',
+    row.debit_month ? `Debit month ${chMonthText(row.debit_month)}${row.driver_debit ? " · debited" : ""}` : row.driver_debit ? "Debited" : "Debit month not set",
+    ...row.issues.map(issue => `<span class="hr-note">${hrEsc(issue)}</span>`)],
+  side: row => hrMoney(row.amount),
+  note: row => (row.paid ? `<span class="ch-yes">${row.proof ? "Paid" : "Paid, no proof"}</span>` : '<span class="ch-no">Not paid</span>'),
+  cardActs: row => chCardActs(row),
+};
+
 function chTick(on, yes, no) { return on ? `<span class="ch-yes">${yes}</span>` : `<span class="ch-no">${no}</span>`; }
 
 function chPayCell(row) {
@@ -158,10 +181,7 @@ function chRender() {
     empty: _ch.rows.length ? "No challan matches. Press Clear filters to see them all." : "No challans of these dates. Ask for others, add one, or upload the Excel list.",
     rowClass: row => (row.issues.length ? "hr-flag" : ""),
     acts: row => pgAct("Edit", onAttr("chOpen", row.id), "", `challan ${row.challan_no}`),
-    // A phone reads the register as cards: the challan and its cab, the penalty, and where it stands.
-    main: row => hrEsc(row.challan_no || "(no number)"),
-    meta: row => [row.vehicle_no, row.offence, row.driver_name].filter(Boolean).map(hrEsc).join(" · "),
-    side: row => hrMoney(row.amount), note: row => (row.paid ? "Paid" : "Not paid"),
+    ...CH_CARD,
   });
   pgCards("#chCards", chCards(rows));
   const unpaid = rows.filter(row => !row.paid);
