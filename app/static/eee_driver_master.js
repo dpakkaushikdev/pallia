@@ -471,7 +471,8 @@ function dmEditRow(index) {
   mstRowForm("Edit driver", DM_FIELDS, current, async values => {
     if (!values.name) throw new Error("Name is required.");
     const kept = { ...row, ...values, part_time_share: Number(values.part_time_share) || 35, room_charge: dmRoomCharge(values.room_charge) };
-    await dmSaveRow("PUT", { was: row.driver_id, row: kept }, `${kept.name} saved.`);
+    // "seen" is the driver as this page showed them: the server writes only what differs from it (see vmEditRow).
+    await dmSaveRow("PUT", { was: row.driver_id, seen: row, row: kept }, `${kept.name} saved.`);
   }, DM_CHOICES, _dm.fromTruein ? DM_TRUEIN_SECTIONS : DM_SECTIONS, _dm.fromTruein ? DM_TRUEIN_FIELDS : []);
 }
 function dmAddRow() {

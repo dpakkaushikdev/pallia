@@ -33,6 +33,7 @@ class Change(NamedTuple):
     """What one person did to one row on a page."""
     was: str        # the key the row had on their page; empty for a new row
     row: object     # the row as it is to be kept; None to delete it
+    seen: object = None   # the row as their page showed it when the form opened (an edit by the pages of today)
 
 
 class Master:
@@ -152,8 +153,20 @@ class Master:
                 raise Refused(f"{self.label(change.row)} is no longer in the {self.name}: it was deleted since this "
                               "page was opened. Refresh the page.")
             else:
-                out[at] = change.row
+                out[at] = self._theirs(out[at], change)
         return out
+
+    def _theirs(self, now, change: Change):
+        """The row to keep after an edit of the row the table holds as ``now``.
+
+        A page may have been open for hours. With the row as it showed it (``seen``), only the fields the person changed
+        are theirs, and every other field stays as the table has it now: saving a cab's insurance date does not put
+        back the availability the gate has changed since, nor a driver's room charge the status Truein has. Without
+        ``seen`` (a page opened before this was built) the whole row is theirs, as it was."""
+        if change.seen is None:
+            return change.row
+        return now.model_copy(update={name: getattr(change.row, name) for name in self.fields
+                                      if getattr(change.row, name) != getattr(change.seen, name)})
 
 
 def _places(there: dict, order: list) -> dict:

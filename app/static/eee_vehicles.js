@@ -616,7 +616,9 @@ function vmEditRow(index) {
   mstRowForm("Edit vehicle", VM_FIELDS, row, async values => {
     if (!values.vehicle_no || !values.make) throw new Error("Vehicle registration and make are required.");
     // "was" is the plate the cab had on this page: it is how the server finds it when the plate itself was corrected.
-    await vmSaveRow("PUT", { was: row.vehicle_no, row: { ...row, ...values } }, `${values.vehicle_no} saved.`);
+    // "seen" is the cab as this page showed it: the server writes only what differs from it, so a page open since the
+    // morning does not put back the availability the gate has changed since.
+    await vmSaveRow("PUT", { was: row.vehicle_no, seen: row, row: { ...row, ...values } }, `${values.vehicle_no} saved.`);
   }, vmChoices(row), VM_SECTIONS);
 }
 function vmAddRow() {

@@ -40,10 +40,12 @@ class VehicleUpdate(VehicleRows):
 
 class VehicleIn(BaseModel):
     """One cab as Add or Edit on its row sends it. ``was`` is the plate it had on the page: Edit alone sends it, and it
-    differs from the row's when the plate itself was corrected."""
+    differs from the row's when the plate itself was corrected. ``seen`` is the cab as the page showed it when the form
+    opened: with it only the fields the person changed are written (``Master._theirs``)."""
     model_config = ConfigDict(extra="forbid")
     row: VehicleRow
     was: str = Field(default="", max_length=20)
+    seen: VehicleRow | None = None
 
 
 class DispatchersIn(BaseModel):
@@ -182,7 +184,9 @@ def add_row(body: VehicleIn, user: User = Depends(_eee_user), db: Session = Depe
 
 @router.put("/rows")
 def edit_row(body: VehicleIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
-    return _change(db, user, Change(body.was or body.row.vehicle_no, body.row))
+    was = normalize_vehicle_no(body.was or body.row.vehicle_no)
+    seen = body.seen if body.seen is not None and body.seen.vehicle_no == was else None
+    return _change(db, user, Change(was, body.row, seen))
 
 
 @router.delete("/rows/{plate}")

@@ -814,6 +814,11 @@ home parses the driver master three times a request; 46 services with no test fi
     "... is already in the vehicle master.", "... is no longer in the vehicle master: it was deleted since this page was
     opened. Refresh the page." **Only the CSV import sends the whole list** (`PUT /vehicles`), and asks first ("Replace
     all 90 vehicles with the 2 in this file?"); a page left open from before the change still may.
+  - **An edit says what the page showed** (`seen`, the row as it stood when the form opened), and only the fields that
+    differ from it are written (`Master._theirs`): a page open since the morning does not put back, **on the same cab**,
+    the availability the gate has changed since, nor on a driver the status Truein has. Added the same evening, after
+    the review that followed found that the page's whole row still went in (my test had two people on two cabs, never
+    on one). A page opened before that sends no `seen` and its whole row is kept, as it was.
   - **Rights follow the tick at last**: adding a row needs Add, deleting one Delete, editing Edit, and a whole list that
     leaves a row out needs Delete as well, one that brings a new row Add. Until then every change of a master needed
     Edit alone, whatever it did. On live only the 4 admins have Edit on a master, so nobody lost anything.
@@ -849,11 +854,16 @@ home parses the driver master three times a request; 46 services with no test fi
     the copy is `data/backups/masters_before_q18_*.json`, on this PC only): the revision ran in under a second, both
     tables equal to the lists and in their order, no table left open to the public role. A read of the driver master
     took 12 ms there against 9 the old way, and the master's record alone under 1.
+  - **On live since 25 Dec 2026, 21:35** (the user, asked first: "if u feel we should skip then skip", of the paid
+    Point in Time Recovery the plan had named; it was not switched on). Pushed between two runs of the Truein cron, so
+    that no copy by the old code could land on the list after the revision had read it. `scripts.check_masters` on live
+    a minute later: revision 0005, **90 cabs in the table and 90 in the old list, the same; 344 drivers and 344, the
+    same**; both tables closed to the public role; no request failed.
   - Tests: `tests/test_masters_as_tables.py`, and two on a real Postgres in `tests/test_postgres_migration.py` (the
     copy with a junk list, and two saves at once taking turns).
   - **My readings, not confirmed:** the rights by verb, the whole list's two extra ticks among them; the old list kept
-    for now; a new row goes first in the list, as the pages always put it; when two people change the **same** cab the
-    last save still wins on that cab; a cab or driver with history can still be deleted from its master, as before.
+    for now; a new row goes first in the list, as the pages always put it; when two people change the **same box** of
+    the same cab the last save wins; a cab or driver with history can still be deleted from its master, as before.
 
 **Left:** nothing. All eighteen steps are done.
 
@@ -2177,7 +2187,7 @@ Minimum before declaring done:
 
 1. `.\.venv\Scripts\python.exe -m ruff check app scripts tests` — passes.
 2. `.\.venv\Scripts\python.exe -m scripts.run_tests` — the whole suite in 4 parts at once, about a minute, green
-   (1,392 passed, 3 skipped on 25 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
+   (1,393 passed, 3 skipped on 25 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
    `-m pytest -p no:randomly -q` runs the same tests one after another. A failure here is a real
    regression, not environment noise.
 3. For anything on screen, open the page in Playwright at **1400px and 390px** against a throwaway

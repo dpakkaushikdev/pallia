@@ -154,7 +154,7 @@ def save_vehicle_rows(db: Session, rows: list[VehicleRow], editor: str, commit: 
 def change_vehicle_rows(db: Session, changes: list[Change], editor: str, commit: bool = True) -> None:
     """Add, Edit and Delete on a row of the page: those cabs alone are written, so what somebody else did to another
     cab since this page was opened stays. ``Refused`` says why a change cannot be taken."""
-    changes = [Change(normalize_vehicle_no(change.was), change.row) for change in changes]
+    changes = [Change(normalize_vehicle_no(change.was), change.row, change.seen) for change in changes]
     after = VEHICLES.changed(get_vehicle_rows(db), changes)
     if not after:
         raise Refused("The vehicle master cannot be left with no vehicle.")

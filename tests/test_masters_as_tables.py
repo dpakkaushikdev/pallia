@@ -127,6 +127,48 @@ def test_two_people_on_two_cabs_no_longer_undo_each_other(client):
     assert {row["vehicle_no"]: row for row in _cabs(client, boss)}[one["vehicle_no"]]["dispatcher"] == ""
 
 
+def test_a_page_open_for_a_while_changes_only_what_the_person_changed_on_that_row(client):
+    """The same cab this time, not another one. The page was opened, the gate took the cab out, and then somebody saved
+    its insurance date from that page: the cab is still out. The page says what it showed (``seen``) and only what
+    differs from that is written. A page opened before this was built sends none, and its whole row is kept as it was."""
+    boss = _as(client, "boss", role="admin")
+    page, other = _cabs(client, boss)[:2]                           # the cabs as the page shows them: Available
+    with SessionLocal() as db:
+        assert set_availability(db, page["vehicle_no"], False, "guard") is True          # the gate, since then
+    mine = dict(page, insurance_expiry="31/03/2027")
+    with _writes("eee_taxi_vehicles") as wrote:
+        assert client.put(f"{VEHICLE_API}/rows", json={"was": page["vehicle_no"], "seen": page, "row": mine}, headers=boss).status_code == 200
+    assert len(wrote) == 1 and "insurance_expiry" in wrote[0] and "availability" not in wrote[0]
+    now = _cabs(client, boss)[0]
+    assert (now["availability"], now["insurance_expiry"]) == ("Not Available", "31/03/2027")
+
+    # The plate corrected from that same old page: the new plate in its place, and still what the gate wrote.
+    fixed = dict(page, vehicle_no="HR55QB0001")
+    assert client.put(f"{VEHICLE_API}/rows", json={"was": page["vehicle_no"], "seen": page, "row": fixed}, headers=boss).status_code == 200
+    now = _cabs(client, boss)[0]
+    assert (now["vehicle_no"], now["availability"], now["insurance_expiry"]) == ("HR55QB0001", "Not Available", "31/03/2027")
+
+    # What a page showed is believed only for the cab it names: another cab's row there is no "seen" at all.
+    assert client.put(f"{VEHICLE_API}/rows", json={"was": "HR55QB0001", "seen": other, "row": dict(now, availability="Available")}, headers=boss).status_code == 200
+    assert _cabs(client, boss)[0]["availability"] == "Available"
+
+    # A driver: Truein made them Deactive since the page was opened, and HR saves a room charge from it.
+    men = client.get(DRIVER_API, headers=boss).json()["rows"]
+    with SessionLocal() as db:
+        rows = DRIVERS.read(db)
+        rows[1].status = "Deactive"
+        DRIVERS.write(db, DRIVERS.read(db), rows, "Truein sync")
+        db.commit()
+    kept = dict(men[1], room_charge=1500)
+    assert client.put(f"{DRIVER_API}/rows", json={"was": "q2", "seen": men[1], "row": kept}, headers=boss).status_code == 200
+    with SessionLocal() as db:
+        assert [(row.status, row.room_charge) for row in get_driver_rows(db) if row.driver_id == "q2"] == [("Deactive", 1500)]
+    # Without what the page showed, the whole row is the page's, and the status it still had goes back with it.
+    assert client.put(f"{DRIVER_API}/rows", json={"was": "q2", "row": kept}, headers=boss).status_code == 200
+    with SessionLocal() as db:
+        assert next(row.status for row in get_driver_rows(db) if row.driver_id == "q2") == "Active"
+
+
 def test_a_cab_is_added_corrected_and_deleted_by_itself(client):
     boss = _as(client, "boss", role="admin")
     new = {"vehicle_no": "hr 55 qa-0009", "make": "CITREON -EC3"}
@@ -368,6 +410,7 @@ def test_the_pages_send_one_row_and_only_an_import_sends_the_list():
     for code, prefix in ((cabs, "vm"), (men, "dm")):
         assert f'{prefix}SaveRow("PUT", {{ was: row.' in code and f'{prefix}SaveRow("POST", {{ row: ' in code and f'{prefix}SaveRow("DELETE", ' in code
         assert f"{prefix}SaveRows" not in code
+        assert f'{prefix}SaveRow("PUT", {{ was: row.{"vehicle_no" if prefix == "vm" else "driver_id"}, seen: row, row: ' in code   # what the page showed
     assert cabs.count("JSON.stringify({ rows })") == 1 and "vmSaveAll(data.rows" in cabs      # the import, and nothing else
     assert "JSON.stringify({ rows })" not in men
 

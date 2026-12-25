@@ -42,10 +42,13 @@ class DriverUpdate(DriverRows):
 
 
 class DriverIn(BaseModel):
-    """One driver as Add or Edit on their row sends them; ``was`` is the row's own id on the page (Edit alone)."""
+    """One driver as Add or Edit on their row sends them; ``was`` is the row's own id on the page (Edit alone), and
+    ``seen`` the driver as the page showed them when the form opened: with it only the fields the person changed are
+    written (``Master._theirs``), so a page open since the morning does not put back what Truein has changed since."""
     model_config = ConfigDict(extra="forbid")
     row: DriverRow
     was: str = Field(default="", max_length=40)
+    seen: DriverRow | None = None
 
 
 def _response(db):
@@ -154,7 +157,9 @@ def add_row(body: DriverIn, user: User = Depends(_eee_user), db: Session = Depen
 def edit_row(body: DriverIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     if not (body.was or body.row.driver_id):
         raise HTTPException(422, "Say which driver this is.")
-    return _change(db, user, Change(body.was or body.row.driver_id, body.row))
+    was = body.was or body.row.driver_id
+    seen = body.seen if body.seen is not None and body.seen.driver_id == was else None
+    return _change(db, user, Change(was, body.row, seen))
 
 
 @router.delete("/rows/{driver_id}")
