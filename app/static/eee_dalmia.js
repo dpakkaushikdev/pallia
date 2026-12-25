@@ -94,13 +94,7 @@ function dlShow(data) {
   $("#dlMeta").textContent = "Dalmia · " + rcMetaText(data);
   dlFill(_dl.saved);
 }
-async function dlLoad() {
-  if (_dl.editing) return;
-  try {
-    const data = await api(DL_URL);
-    dlShow(data);
-  } catch (error) { dlMessage("Could not load the Dalmia rates: " + error.message, false, () => dlLoad()); }
-}
+function dlLoad() { return mstRead("dl", () => _dl, DL_URL, "the Dalmia rates", dlShow, dlLoad); }
 function dlStartEdit() {
   if (!_dl.saved) return;
   _dl.editing = true; dlFill(_dl.saved); dlMessage("Editing the Dalmia rates. Add or remove rows, then Save.", true);

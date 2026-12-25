@@ -4,7 +4,9 @@ Decathlon's rate list). Each figure is by vehicle class, Sedan or SUV.
 Three kinds of duty (Trip Type):
 * Km to Km: the fare of the km slab the trip's Total kms fall in (0-10, 11-15, ... 46-55 km); beyond the last slab,
   the last slab's fare plus the extra km rate for each km over (the team billed 62 km as 900 + 7 x 15).
-* Airport Transfer: a fixed fare by the location of the end that is not the Airport (Gurgaon, Noida, Faridabad, Delhi).
+* Airport Transfer: a fixed fare by the location of the end that is not the Airport. Each location says which other zones
+  it covers (Ghaziabad is billed as Noida), and locations are added and removed on the master; the Airport, the locations
+  and what they cover are the zones the trip form offers for a Decathlon trip.
 * Rental: 4/40 to 12/120 packages. The package is picked by the kms (the user, 10 Dec 2026): under 60 km 4/40, 60 to
   79 km 6/60, 80 to 99 km 8/80, 100 to 119 km 10/100, 120 km and over 12/120 (extra km beyond); the dispatcher may
   pick another. It is billed with its extra km and extra hours (each hour begun counts in full).
@@ -23,6 +25,7 @@ from typing import Annotated, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
+from app.services.eee_taxi_mis_zones import CardZone, canonical_zone, named_zones, settle_covers
 from app.services.rate_cards import CardType, read_card
 
 DECATHLON = "Decathlon"
@@ -30,11 +33,11 @@ DECATHLON_RATE_ID = 6
 SEDAN, SUV = "Sedan", "SUV"
 CLASSES = (SEDAN, SUV)
 KM_TO_KM, AIRPORT_TRANSFER = "Km to Km", "Airport Transfer"
-LOCATIONS = ("Gurgaon", "Noida", "Faridabad", "Delhi")
-# The MIS zone of the non-airport end -> the airport row it is billed on. Ghaziabad was billed as Noida (1400);
-# Greater Noida and Gr Gurgaon are my reading. Bahadurgarh has no row: typed by hand.
-ZONE_LOCATIONS = {"Gurgaon": "Gurgaon", "Gr Gurgaon": "Gurgaon", "Noida": "Noida", "Greater Noida": "Noida",
-                  "Ghaziabad": "Noida", "Faridabad": "Faridabad", "Delhi": "Delhi"}
+AIRPORT = "Airport"
+# What an airport row saved before 25 Dec 2026 starts with; after that the master says. Ghaziabad was billed as Noida
+# (1400); Greater Noida and Gr Gurgaon are my reading. Bahadurgarh has no row: typed by hand.
+COVERS = {"Gurgaon": "Gr Gurgaon", "Noida": "Greater Noida, Ghaziabad"}
+MAX_LOCATIONS = 40
 # Hub Out of a Decathlon duty is the store the cab starts from (the team's own spellings, cleaned); another is typed.
 # These are only the list a new card starts with: the stores live in the card itself and are kept in the master
 # (the user, 17 Dec 2026: "if we have a master for something make sure the drop down for that should reference
@@ -115,14 +118,17 @@ class KmSlab(ByClass):
 
 
 class AirportRow(ByClass):
-    location: str
+    location: str = Field(max_length=40)
+    covers: str | None = Field(default=None, max_length=200)   # other zones billed on this row, comma separated
 
     @field_validator("location")
     @classmethod
-    def known(cls, value: str) -> str:
-        name = next((place for place in LOCATIONS if _key(place) == _key(value)), "")
+    def tidy(cls, value: str) -> str:
+        name = canonical_zone(value)
         if not name:
-            raise ValueError(f"'{value}' is not a Decathlon airport location ({', '.join(LOCATIONS)}).")
+            raise ValueError("Each airport row needs its location.")
+        if name == AIRPORT:
+            raise ValueError("An airport row is named for the other end of the transfer, not for the Airport.")
         return name
 
 
@@ -153,7 +159,7 @@ class DecathlonRates(BaseModel):
     extra_hour: RateByClass = Field(default_factory=lambda: RateByClass(**_two(165, 250)))
     night: RateByClass = Field(default_factory=lambda: RateByClass(**_two(200, 300)))
     km_slabs: list[KmSlab] = Field(default_factory=_default_slabs, min_length=1, max_length=12)
-    airport: list[AirportRow] = Field(default_factory=_default_airport, max_length=len(LOCATIONS))
+    airport: list[AirportRow] = Field(default_factory=_default_airport, max_length=MAX_LOCATIONS)
     # The stores a duty starts from: the trip form's Hub Out list (the user, 17 Dec 2026).
     stores: list[Annotated[str, Field(max_length=60)]] = Field(default_factory=lambda: list(STORES), max_length=MAX_STORES)
     # Kept for later: an outstation fare is typed by hand.
@@ -180,18 +186,29 @@ class DecathlonRates(BaseModel):
         kms = [slab.up_to_km for slab in self.km_slabs]
         if kms != sorted(set(kms)):
             raise ValueError("Each km slab must go further than the one before it.")
-        if sorted(row.location for row in self.airport) != sorted(LOCATIONS):
-            raise ValueError(f"The card has one airport row for each location: {', '.join(LOCATIONS)}.")
-        self.airport = sorted(self.airport, key=lambda row: LOCATIONS.index(row.location))
+        repeated = next((row.location for at, row in enumerate(self.airport) if row.location in [r.location for r in self.airport[:at]]), "")
+        if repeated:
+            raise ValueError(f"'{repeated}' has two airport rows.")
+        settle_covers(self.airport, "location", COVERS)
         return self
 
     def package_fares(self, name: str) -> list[tuple[int, int, Decimal]]:
         """The class's rental packages that have a fare: (hours, kms, fare)."""
         return [(p.hours, p.kms, fare) for p in self.packages if (fare := p.of(name)) is not None]
 
-    def airport_fare(self, location: str, name: str) -> Decimal | None:
-        row = next((row for row in self.airport if row.location == location), None)
+    def airport_row(self, zone: str) -> AirportRow | None:
+        """The row an airport transfer to or from this zone is billed on."""
+        name = canonical_zone(zone)
+        return next((row for row in self.airport if name and name in (row.location, *named_zones(row.covers))), None)
+
+    def airport_fare(self, zone: str, name: str) -> Decimal | None:
+        row = self.airport_row(zone)
         return row.of(name) if row else None
+
+    def trip_zones(self) -> list[CardZone]:
+        """The zones a Decathlon trip is filed under."""
+        return [CardZone(AIRPORT)] + [CardZone(zone, "" if zone == row.location else f"billed as {row.location}")
+                                      for row in self.airport for zone in (row.location, *named_zones(row.covers))]
 
 
 @dataclass(frozen=True)
@@ -243,17 +260,17 @@ def km_to_km(rates: DecathlonRates, name: str, kms: Decimal, night: bool) -> Dec
 
 def airport_transfer(rates: DecathlonRates, name: str, pickup_zone: str, drop_zone: str, night: bool) -> DecathlonFare | str:
     zones = [pickup_zone, drop_zone]
-    if zones.count("Airport") != 1:
+    if zones.count(AIRPORT) != 1:
         return "A Decathlon airport transfer has the Airport at one end: check the zones, or type the fare."
-    other = next(zone for zone in zones if zone != "Airport")
-    location = ZONE_LOCATIONS.get(other)
-    if not location:
+    other = next(zone for zone in zones if zone != AIRPORT)
+    row = rates.airport_row(other)
+    if row is None:
         return f"Decathlon has no airport fare for {other or 'that zone'}: type the fare."
-    base = rates.airport_fare(location, name)
+    base = row.of(name)
     if base is None:
-        return f"No Decathlon airport fare for a {name} from {location}: type the fare."
+        return f"No Decathlon airport fare for a {name} from {row.location}: type the fare."
     charge = _night(rates, name, night)
-    return DecathlonFare(base + charge, base, f"Decathlon {name} airport transfer, {location}", night=charge)
+    return DecathlonFare(base + charge, base, f"Decathlon {name} airport transfer, {row.location}", night=charge)
 
 
 def auto_package_kms(kms: Decimal) -> int:
@@ -284,8 +301,8 @@ def rental(rates: DecathlonRates, name: str, package_fare: Decimal | None, kms: 
 
 
 CARD = CardType(key="decathlon", rate_id=DECATHLON_RATE_ID, client=DECATHLON, model=DecathlonRates, default=DecathlonRates,
-                falls_back=True, labels={"suv": "SUV", "sedan": "Sedan"},
-                extras=lambda rates: {"classes": list(CLASSES), "locations": list(LOCATIONS), "default_stores": list(STORES)})
+                falls_back=True, labels={"suv": "SUV", "sedan": "Sedan", "covers": "also covers"},
+                extras=lambda rates: {"classes": list(CLASSES), "default_stores": list(STORES)})
 
 
 def get_decathlon_rates(db: Session) -> DecathlonRates:

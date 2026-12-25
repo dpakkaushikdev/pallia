@@ -106,7 +106,23 @@ def seed_rate_cards(db: Session) -> list[str]:
 
 def read_card(db: Session, card: CardType) -> Any:
     """The card as its row holds it."""
-    rates = seed_card(db, card).rates
+    return _figures_of(card, seed_card(db, card).rates)
+
+
+def read_cards(db: Session) -> dict[str, Any]:
+    """Every client's card by the client, in one read of the rows. One whose row does not pass the card's own rules is
+    left out, with an error in the log: the trips of the other clients must go on."""
+    rows, found = {row.id: row for row in db.query(EeeTaxiRateCard)}, {}
+    for card in cards().values():
+        row = rows.get(card.rate_id)
+        try:
+            found[card.client] = _figures_of(card, (row if row is not None and row.rates else seed_card(db, card)).rates)
+        except ValidationError as exc:
+            logger.error("The saved {} rate card is not valid and is left out: {}", card.client, exc)
+    return found
+
+
+def _figures_of(card: CardType, rates: dict) -> Any:
     try:
         return card.read(rates)
     except ValidationError as exc:

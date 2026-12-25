@@ -32,13 +32,7 @@ function cgShow(data) {
   $("#cgMeta").textContent = "Capgemini · " + rcMetaText(data);
   cgFill(_cg.saved);
 }
-async function cgLoad() {
-  if (_cg.editing) return;
-  try {
-    const data = await api(CG_URL);
-    cgShow(data);
-  } catch (error) { cgMessage("Could not load the Capgemini rates: " + error.message, false, () => cgLoad()); }
-}
+function cgLoad() { return mstRead("cg", () => _cg, CG_URL, "the Capgemini rates", cgShow, cgLoad); }
 function cgStartEdit() {
   if (!_cg.saved) return;
   _cg.editing = true; cgFill(_cg.saved); cgMessage("Editing the Capgemini rates. Save when ready.", true);

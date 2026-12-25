@@ -29,6 +29,7 @@ from typing import Annotated, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
+from app.services.eee_taxi_mis_zones import CardZone, canonical_zone
 from app.services.rate_cards import CardType, read_card
 
 DALMIA = "Dalmia"
@@ -66,11 +67,6 @@ def current_locations() -> tuple[str, ...]:
     return _current["locations"]
 
 
-def zone_list() -> tuple[str, ...]:
-    """The Pickup Zone and Drop Zone list of a Dalmia trip: the Airport and the card's own places."""
-    return (AIRPORT, *current_locations())
-
-
 def _key(value: str) -> str:
     return re.sub(r"[^a-z0-9]", "", (value or "").lower())
 
@@ -92,7 +88,9 @@ def vehicle_name(value: str) -> str:
 
 
 def location_name(value: str) -> str:
-    return _spelled(value, current_locations(), "location")
+    # A trip's zone is in the MIS's spelling ("Gurgaon"), the card's as it was typed there ("Gurugram").
+    same = next((place for place in current_locations() if value and canonical_zone(place) == canonical_zone(value)), value)
+    return _spelled(same, current_locations(), "location")
 
 
 def airport_location(pickup_zone: str, drop_zone: str) -> str:
@@ -226,6 +224,10 @@ class DalmiaRates(BaseModel):
     def vehicle_for_make(self, make: str) -> str:
         """The card's vehicle type of a make in the vehicle master ('TIGOR-EV' -> 'Tigor'); '' when none matches."""
         return next((v.name for v in self.vehicles if v.matches(make)), "")
+
+    def trip_zones(self) -> list[CardZone]:
+        """The zones a Dalmia trip is filed under: the Airport and the card's own places."""
+        return [CardZone(AIRPORT)] + [CardZone(canonical_zone(row.location)) for row in self.airport]
 
     def airport_fare(self, location: str, vehicle: str) -> Decimal | None:
         row = next((p for p in self.airport if p.location == location), None)

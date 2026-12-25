@@ -22,9 +22,7 @@ from app.services import eee_rights
 from app.services.auth import require_permission
 from app.services.eee_user_groups import rights_for
 from app.utils.assets import script_version
-from app.services.dalmia_rates import (
-    DALMIA, get_dalmia_rates, set_lists as set_dalmia_lists, zone_list as dalmia_zone_list,
-)
+from app.services.dalmia_rates import DALMIA, get_dalmia_rates, set_lists as set_dalmia_lists
 from app.services.decathlon_rates import (
     AUTO_BANDS, CLASSES as DECATHLON_CLASSES, DECATHLON, get_decathlon_rates, set_stores as set_decathlon_stores,
 )
@@ -37,7 +35,9 @@ from app.services.eee_taxi_mis import (
     HUB_TO_HUB, HUB_TO_HUB_CLIENTS, STATUSES, TRIP_TYPES_BY_CLIENT, FixList, MasterIndex, MisTrip, copy_for_date,
     drop_before_pickup, id_key, find_duplicate, list_trips, parse_trip, stamp_closer, store_trip, trip_response,
 )
-from app.services.eee_taxi_mis_fares import cab_models, fill_fare, package_choices, quote, with_cab_model
+from app.services.eee_taxi_mis_fares import (
+    ENGINES, cab_models, fill_fare, package_choices, quote, with_cab_model, zones_of,
+)
 from app.services.eee_taxi_day_report import day_report, day_workbook
 from app.services.eee_taxi_mis_excel import build_mis_workbook, parse_mmt_export
 from app.services.eee_taxi_mis_mongodb import merge_file_values, parse_mongodb_report
@@ -47,22 +47,25 @@ from app.services.eee_taxi_mis_query import (
     FILTER_KEYS, TripFilter, column_values, dashboard, grouped, ist_today, list_page, view_total,
 )
 from app.services.eee_taxi_mis_zones import (
-    OTHERS, ZONES, all_companies, canonical_company, guess_zone, new_company_name, set_added_companies,
+    OTHERS, ZONES, all_companies, canonical_company, canonical_zone, card_zones, guess_zone, new_company_name,
+    set_added_companies, set_card_zones, zone_on_card, zone_spellings,
 )
 from app.services.eee_taxi_vehicles import get_vehicle_rows
 from app.services.mongodb_rates import MONGODB, get_mongodb_rates
+from app.services.rate_cards import read_cards
 
 _eee_user = require_permission("eee_taxi")
 
 
 def _load_clients(db: Session = Depends(get_db, scope="function")) -> None:
-    """Every MIS request starts with the lists the masters hold — the clients, Decathlon's stores and Dalmia's vehicle
-    types and locations — because the trip's own validators have no database session (each server instance has its
-    own memory of them)."""
+    """Every MIS request starts with the lists the masters hold — the clients, the zones each rate card names,
+    Decathlon's stores and Dalmia's vehicle types and locations — because the trip's own validators have no database
+    session (each server instance has its own memory of them)."""
     set_added_companies([name for (name,) in db.query(EeeTaxiMisClient.name).order_by(EeeTaxiMisClient.created_at)])
-    set_decathlon_stores(get_decathlon_rates(db).stores)
-    dalmia = get_dalmia_rates(db)
-    set_dalmia_lists([v.name for v in dalmia.vehicles], [p.location for p in dalmia.airport])
+    cards = read_cards(db)
+    set_card_zones(zones_of(cards))
+    set_decathlon_stores(cards[DECATHLON].stores)
+    set_dalmia_lists([v.name for v in cards[DALMIA].vehicles], [p.location for p in cards[DALMIA].airport])
 
 
 router = APIRouter(prefix="/api/eee-taxi/mis", tags=["eee-taxi"], dependencies=[Depends(_load_clients)])
@@ -242,16 +245,20 @@ def lookups(user: User = Depends(_eee_user), db: Session = Depends(get_db, scope
                     for d in get_driver_rows(db)],
         "cabs": sorted(row.vehicle_no for row in get_vehicle_rows(db)),
         "companies": list(all_companies()), "statuses": list(STATUSES), "zones": list(ZONES),
-        # A client whose rate card names its own places gets them as its zone list (the user, 17 Dec 2026: "drop down
-        # should always reference the masters"): Dalmia's Airport and ten locations. The others keep the MIS zones,
-        # which their cards already price by.
-        "zones_by_client": {DALMIA: list(dalmia_zone_list())},
+        # The zones of a client whose rate card names any are the card's own (the user, 17 and 25 Dec 2026: "drop down
+        # should always reference the masters", "because rate is going to be calculated on master"). EY's names none, and
+        # a client without a card has none to name: those have the MIS's zones ("").
+        "zones_by_client": {client: [zone.name for zone in named] for client, named in card_zones().items()},
+        "zone_rules": {client: {"typed": zone_spellings(client),   # what is typed -> the client's zone
+                                "notes": {zone.name: zone.note for zone in card_zones().get(client, ()) if zone.note},
+                                "types": list(ENGINES[client].by_zone) if client else []}   # the trip types priced by zone
+                       for client in ("", *card_zones())},
         "rate_packages": package_choices(db),
         # Model Name: a hired cab's is chosen from the card's vehicle types, an own cab's is its make in the master.
         # Every list is the card's own: a vehicle type, a location or a package is added on Masters, Dalmia rates.
         "dalmia": {"vehicles": [v.name for v in _dalmia_card.vehicles],
                    "locations": [p.location for p in _dalmia_card.airport], "cab_models": cab_models(db),
-                   "zone_locations": {p.location: p.location for p in _dalmia_card.airport}},
+                   "zone_locations": {canonical_zone(p.location): p.location for p in _dalmia_card.airport}},
         # Decathlon: Sedan or SUV (an own cab's from the master), and the stores a duty starts from (Hub Out).
         "decathlon": {"vehicles": list(DECATHLON_CLASSES), "cab_models": cab_models(db, DECATHLON),
                       "stores": list(get_decathlon_rates(db).stores), "auto_package": {"bands": AUTO_BANDS}},
@@ -270,12 +277,14 @@ def places(company: str = Query(max_length=64), _: User = Depends(_eee_user), db
 class Address(BaseModel):
     model_config = ConfigDict(extra="forbid")
     address: str = Field(max_length=1000)
+    company: str = Field("", max_length=64)
 
 
 @router.post("/zone")
 def zone_of(body: Address, _: User = Depends(_eee_user)):
-    """The zone the words of a new address name, or none. (In the body, so that a guest's address is in no log.)"""
-    return {"zone": guess_zone(body.address)}
+    """The zone the words of a new address name, as the client's rate card has it, or none. (In the body, so that a
+    guest's address is in no log.)"""
+    return {"zone": zone_on_card(_client(body.company), guess_zone(body.address))}
 
 
 @router.post("/clients", status_code=201)

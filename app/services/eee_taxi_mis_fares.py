@@ -28,6 +28,7 @@ from app.services.dalmia_rates import DALMIA, DalmiaRates
 from app.services.decathlon_rates import DECATHLON, DecathlonRates
 from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.services.eee_taxi_mis import TRIP_TYPES_BY_CLIENT, MisTrip, parse_trip
+from app.services.eee_taxi_mis_zones import CardZone
 from app.services.eee_taxi_rates import RateCard
 from app.services.eee_taxi_rental_calc import calculate_rental_fare
 from app.services.eee_taxi_vehicles import vehicle_make_map
@@ -238,19 +239,27 @@ class Engine:
     price: Callable[[Any, Any], MisQuote]                       # (trip, the card) -> the fare
     packages: Callable[[Any], list[dict]] | None = None         # its rental packages for the form
     cab_model: Callable[[Any], Callable[[str], str]] | None = None   # the card -> a make's Model Name, when priced by it
+    # The trip types whose fare goes by the zones ("" for a client with no Trip Type); none when its card names no zones.
+    by_zone: tuple[str, ...] = ()
     # A trip saved with no Trip Fare is given the card's. Not MongoDB's: its trips come priced by the uploader, and one
     # left without a fare is a cab no guest boarded or a zone not on the list, which must not be billed by itself.
     fills: bool = True
 
 
 ENGINES: dict[str, Engine] = {
-    PWC: Engine(eee_taxi_rates.CARD, _pwc, _pwc_packages),
+    PWC: Engine(eee_taxi_rates.CARD, _pwc, _pwc_packages, by_zone=(P2P,)),
     EY: Engine(ey_rates.CARD, _ey, _ey_packages),
-    MONGODB: Engine(mongodb_rates.CARD, _mongodb, fills=False),
-    CAPGEMINI: Engine(capgemini_rates.CARD, _capgemini),
-    DALMIA: Engine(dal.CARD, _dalmia, _dalmia_packages, cab_model=lambda card: card.vehicle_for_make),
-    DECATHLON: Engine(dec.CARD, _decathlon, _decathlon_packages, cab_model=lambda card: dec.own_cab_class),
+    MONGODB: Engine(mongodb_rates.CARD, _mongodb, by_zone=("",), fills=False),
+    CAPGEMINI: Engine(capgemini_rates.CARD, _capgemini, by_zone=("",)),
+    DALMIA: Engine(dal.CARD, _dalmia, _dalmia_packages, cab_model=lambda card: card.vehicle_for_make, by_zone=(P2P,)),
+    DECATHLON: Engine(dec.CARD, _decathlon, _decathlon_packages, cab_model=lambda card: dec.own_cab_class,
+                      by_zone=(dec.AIRPORT_TRANSFER,)),
 }
+
+
+def zones_of(cards: dict[str, Any]) -> dict[str, tuple[CardZone, ...]]:
+    """The zones each client's rate card names (``cards`` by the client): what its trips are filed under."""
+    return {client: tuple(cards[client].trip_zones()) for client, engine in ENGINES.items() if engine.by_zone and client in cards}
 
 
 def package_choices(db: Session) -> dict[str, list[dict]]:

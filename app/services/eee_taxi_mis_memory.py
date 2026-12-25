@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiMisTrip as Trip
 from app.services.eee_taxi_mis_query import ist_today
-from app.services.eee_taxi_mis_zones import OTHERS, PLATFORMS, canonical_zone
+from app.services.eee_taxi_mis_zones import OTHERS, PLATFORMS, zone_on_card
 
 WINDOW_DAYS = 120       # a client's places and guests are read from its latest trips
 TRIPS = 1000
@@ -30,9 +30,10 @@ def _key(text: str | None) -> str:
     return re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).strip()
 
 
-def _zone(typed: str | None) -> str:
-    """The zone of an old trip in one spelling; a package typed in its box by mistake ("8/80") is no zone."""
-    zone = canonical_zone(typed or "")
+def _zone(company: str, typed: str | None) -> str:
+    """The zone of an old trip as the client's rate card names it now: one its card does not have is not offered again. A
+    package typed in the box by mistake ("8/80") is no zone."""
+    zone = zone_on_card(company, typed or "")
     return zone if any(ch.isalpha() for ch in zone) else ""
 
 
@@ -54,8 +55,8 @@ def client_memory(db: Session, company: str) -> dict:
                 continue
             place = places.setdefault(key, {"text": " ".join(address.split()), "times": 0, "zones": Counter()})
             place["times"] += 1
-            if _zone(zone):
-                place["zones"][_zone(zone)] += 1
+            if filed := _zone(company, zone):
+                place["zones"][filed] += 1
             ends.append(key)
         if _key(name):
             guest = guests.setdefault(_key(name), {"name": " ".join(name.split()), "ends": []})

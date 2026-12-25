@@ -26,7 +26,9 @@ from app.services.dalmia_rates import DALMIA, airport_location, location_name, v
 from app.services.decathlon_rates import AIRPORT_TRANSFER, DECATHLON, KM_TO_KM, class_name, store_name
 from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
-from app.services.eee_taxi_mis_zones import OTHERS, PLATFORMS, canonical_company, canonical_zone, guess_zone
+from app.services.eee_taxi_mis_zones import (
+    OTHERS, PLATFORMS, canonical_company, canonical_zone, guess_zone, zone_on_card,
+)
 from app.services.eee_taxi_vehicles import get_vehicle_rows
 from app.utils.clock import utcnow
 
@@ -330,8 +332,9 @@ class MisTrip(BaseModel):
         if self.trip_fare:
             total = sum(Decimal(getattr(self, key) or "0") for key in TOTAL_KEYS)
             self.total_trip_fare = format_number(str(total))
-        self.pickup_zone = self.pickup_zone or guess_zone(self.pickup_address)
-        self.drop_zone = self.drop_zone or guess_zone(self.drop_location)
+        # A zone left empty is the address's, as the client's rate card names it; one that was typed is never changed.
+        self.pickup_zone = self.pickup_zone or zone_on_card(self.company_name, guess_zone(self.pickup_address))
+        self.drop_zone = self.drop_zone or zone_on_card(self.company_name, guess_zone(self.drop_location))
         if self.company_name == DALMIA and not self.dalmia_location:
             self.dalmia_location = airport_location(self.pickup_zone, self.drop_zone)
         return self

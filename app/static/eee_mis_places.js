@@ -3,12 +3,14 @@
 //
 // Counted on 679 bookings: the exact last trip comes again once in seventy, while 6 in 10 addresses and guests were ones
 // that client had had before. So nothing is filled in for the dispatcher to find wrong later: the boxes offer, a person
-// picks. The one thing filled in is an empty zone, from the address, and the form says so.
+// picks. The one thing filled in is an empty zone, from the address, and the form says so. The zones are the client's
+// rate card's own.
 //
 // A client's memory is read once a visit, when it is first needed, and grows by what is booked here since.
 const MP_SHOWN = 12;
 const MP_BOXES = ["guest_name", "pickup_address", "drop_location"];
 const MP_ZONE_OF = { pickup_address: "pickup_zone", drop_location: "drop_zone" };
+const MP_ZONES = Object.values(MP_ZONE_OF);
 const MP_NONE = { places: [], guests: [] };   // places: [address, zone, times]; guests: [name, [their own places]]
 
 function mpKey(text) { return String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
@@ -63,10 +65,33 @@ function mpBooked(trip) {
   if (kept && kept.places) mpAdd(kept, trip);
 }
 
+// ── the zones ──
+// Where a client's rate card prices by the zone, the form offers the zones that card names and no others (the user, 25 Dec
+// 2026: "make sure where there is rate master zone is from the mentioned zone in master because rate is going to be
+// calculated on master"). EY's card names none, and a client without a card has none to name: those have the MIS's own.
+// From /mis/lookups: the names; how each is billed (notes); every way one is typed (typed); the trip types whose fare goes
+// by them (types). A zone the card does not have can still be typed, since a cab is booked at any hour: the form says so.
+function mpZones(client) {
+  const sent = _mis.lookups || {}, own = (sent.zones_by_client || {})[client];
+  return { own: !!own, names: own || sent.zones || [], notes: {}, typed: {}, types: [], ...(sent.zone_rules || {})[own ? client : ""] };
+}
+// A zone by the name the client's card has for it (MongoDB's "Noida/Gr. Noida/Ghaziabad" for Ghaziabad); "" when it has none.
+function mpNamed(client, zone) {
+  const card = mpZones(client);
+  return card.typed[mpKey(zone).replace(/ /g, "")] || (card.own ? "" : zone || "");
+}
+// What to offer for the letters typed: the zone they name ("ggn"), then those with every word of them in the name or the note.
+function mpZoneFind(card, typed) {
+  const key = mpKey(typed), named = card.typed[key.replace(/ /g, "")], words = key.split(" ").filter(Boolean);
+  const found = card.names.filter(name => { const text = mpKey(`${name} ${card.notes[name] || ""}`); return words.every(word => text.includes(word)); });
+  return named ? [named, ...found.filter(name => name !== named)] : found;
+}
+
 // ── the boxes ──
 function mpBox(key, label, value) {
-  return `<label class="wide">${esc(label)}<div class="text-pick"><input type="text" data-m="${key}" value="${esc(value || "")}" autocomplete="off" role="combobox"
-    aria-autocomplete="list" aria-expanded="false" aria-controls="mpList-${key}"><ul class="drv-list hidden" id="mpList-${key}" role="listbox" aria-label="${key === "guest_name" ? "This client's guests" : "This client's places"}"></ul></div></label>`;
+  const zone = MP_ZONES.includes(key), list = zone ? "Zones" : key === "guest_name" ? "This client's guests" : "This client's places";
+  return `<label${zone ? "" : ' class="wide"'}>${esc(label)}<div class="text-pick"><input type="text" data-m="${key}" value="${esc(value || "")}" autocomplete="off" role="combobox"
+    aria-autocomplete="list" aria-expanded="false" aria-controls="mpList-${key}"><ul class="drv-list hidden" id="mpList-${key}" role="listbox" aria-label="${list}"></ul></div>${zone ? `<span class="field-hint" data-hint="${key}"></span>` : ""}</label>`;
 }
 function mpLine(text, meta, tag = "") {
   return `<span class="mp-text">${esc(text)}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</span>${tag ? `<span class="drv-in">${esc(tag)}</span>` : ""}`;
@@ -101,6 +126,19 @@ function mpWire(form, done) {
       if (document.activeElement === input && client() === asked && (input.value !== before || (!guests && !input.value))) list.open();
     });
   });
+  MP_ZONES.filter(box).forEach(key => {
+    const input = box(key);
+    let rows = [];
+    listPick(input, form.querySelector(`#mpList-${key}`), {
+      find: typing => {
+        const card = mpZones(client()), whose = card.own ? `${client()}'s rate card` : "";
+        rows = mpZoneFind(card, typing ? input.value : "");   // a box clicked while it holds one offers them all
+        if (!rows.length && !whose) return null;
+        return { lines: rows.map(name => mpLine(name, card.notes[name])), note: !whose ? "" : rows.length ? `The zones of ${whose}` : `Not on ${whose}` };
+      },
+      pick: at => { if (rows[at]) { input.value = rows[at]; input.dataset.auto = ""; } return !!rows[at]; },
+    });
+  });
   form._mpDone = done;
 }
 
@@ -108,20 +146,29 @@ function mpWire(form, done) {
 // Only an empty zone, or one that came from an address, is filled; one a person chose stays, and the form points out
 // when the address says another.
 async function mpZone(form, key) {
-  const zone = form.querySelector(`[data-m="${MP_ZONE_OF[key]}"]`), input = form.querySelector(`[data-m="${key}"]`);
+  const box = name => form.querySelector(`[data-m="${name}"]`), zone = box(MP_ZONE_OF[key]), input = box(key);
   if (!zone || !input) return;
-  const client = (form.querySelector('[data-m="company_name"]') || {}).value || "", address = input.value.trim(), asked = `${client}|${address}`;
+  const client = (box("company_name") || {}).value || "", address = input.value.trim(), asked = `${client}|${address}`;
   zone.dataset.asked = asked;
-  const place = mpPlaceOf(mpMemory(client), address), list = misZoneList(client);
-  const offer = says => mpSays(zone, list.own && !list.zones.includes(says) ? "" : says || "");
-  if (!address || (place && place[1])) { offer(address ? place[1] : ""); return; }
-  offer("");
+  const place = mpPlaceOf(mpMemory(client), address), known = place ? mpNamed(client, place[1]) : "";
+  mpSays(zone, known);
+  if (!address || known) return;
   try {
-    const got = await misPost("/zone", { address: address.slice(0, 1000) });
-    if (!form.isConnected || zone.dataset.asked !== asked) return;   // the address has changed since
-    offer(got.zone);
+    const got = await misPost("/zone", { address: address.slice(0, 1000), company: client });
+    if (!form.isConnected || zone.dataset.asked !== asked) return;   // the address or the client has changed since
+    mpSays(zone, mpNamed(client, got.zone));
     form._mpDone();
   } catch (error) { console.warn("The zone could not be worked out; it can be chosen:", error); }
+}
+// The client was chosen or changed: a zone already in its box takes the name this client's card has for it, and one that
+// came from an address is worked out again. One a person chose stays, and the form points out when the card has none such.
+async function mpClient(form) {
+  const box = name => form.querySelector(`[data-m="${name}"]`), client = box("company_name").value;
+  MP_ZONES.map(box).filter(Boolean).forEach(zone => { zone.value = mpNamed(client, zone.value) || zone.value; });
+  await mpLoad(client);
+  if (!form.isConnected || box("company_name").value !== client) return;
+  Object.keys(MP_ZONE_OF).filter(key => box(key) && box(key).value.trim()).forEach(key => mpZone(form, key));
+  form._mpDone();
 }
 function mpSays(zone, says) {
   zone.dataset.says = says;
@@ -136,10 +183,29 @@ function mpZoneHint(zone) {
   if (zone.dataset.auto === "1") return ["From the address. Change it if it is wrong.", true];
   return says === zone.value || zone.value.endsWith(says) || says.endsWith(zone.value) ? ["", true] : [`The address looks like ${says}`, false];
 }
+// Under each zone box, once it is left: that the client's card does not have the zone, when the fare goes by it; else
+// where the zone came from.
+function mpZoneControls(form, v, typing) {
+  if (!_mis.lookups) return;
+  const card = mpZones(v.company_name), priced = card.own && (!v.trip_type || card.types.includes(v.trip_type));
+  MP_ZONES.forEach(key => {
+    const off = priced && v[key] && !mpNamed(v.company_name, v[key]);
+    misHint(form, key, ...(key === typing ? [""] : off ? [`Not on ${v.company_name}'s rate card: choose one of its zones from the list`, false]
+      : mpZoneHint(form.querySelector(`[data-m="${key}"]`))));
+  });
+}
 // A new form that starts from another booking (Repeat, Book again, Save & add another): its zones are its addresses', so
-// they follow when an address is changed. On a trip being edited the zone is what somebody saved, and stays.
+// they follow when an address is changed, and one the client's card no longer has is worked out again. On a trip being
+// edited the zone is what somebody saved, and stays.
 function mpZoneStart(form) {
-  Object.values(MP_ZONE_OF).map(key => form.querySelector(`[data-m="${key}"]`)).filter(Boolean).forEach(zone => { zone.dataset.says = ""; zone.dataset.auto = zone.value ? "1" : ""; });
+  const box = name => form.querySelector(`[data-m="${name}"]`), client = (box("company_name") || {}).value || "";
+  Object.entries(MP_ZONE_OF).filter(([, zone]) => box(zone)).forEach(([key, name]) => {
+    const zone = box(name), was = zone.value;
+    zone.value = mpNamed(client, was);
+    zone.dataset.says = "";
+    zone.dataset.auto = zone.value ? "1" : "";
+    if (was && !zone.value) mpZone(form, key);
+  });
 }
 
 // ── the client list and Repeat last trip ──

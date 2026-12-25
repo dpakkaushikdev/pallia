@@ -5,6 +5,25 @@
 // ── EEE-Taxi rate card ────────────────────────────────────────────
 let _rc = { saved: null, defaults: null, editing: false };
 
+// Reads one master and shows it. Every master is read again each time the page opens, and an edit under way is never
+// drawn over: until 25 Dec 2026 an answer that came just after Edit was pressed put the saved figures back over what had
+// been typed by then. ``id`` is the prefix of its elements (#cgMeta, #cgEdit), ``master()`` its state, ``again`` the loader.
+async function mstRead(id, master, url, what, show, again) {
+  const asked = master(), first = !asked.saved, edit = $(`#${id}Edit`);
+  if (asked.editing) return;
+  if (first) edit.disabled = true;   // nothing to edit until it has been read once
+  try {
+    const data = await api(url);
+    if (master() !== asked || asked.editing) return;
+    show(data);
+    if (first) edit.disabled = false;
+  } catch (error) {
+    if (master() !== asked) return;
+    if (first) $(`#${id}Meta`).textContent = "Not read yet.";
+    appSay(`Could not load ${what}: ${error.message}`, { tone: "err", action: { label: "Retry", fn: again } });
+  }
+}
+
 // The Masters tabs a user may see (rights by page); the page opens on the first of them.
 function mstRights() {
   $$("#pane-eee-rates .seg-btn[data-mst]").forEach(b => { b.hidden = !eeeCan(MST_RIGHT[b.dataset.mst]); });
@@ -124,19 +143,13 @@ function rcUpdateHint() {
   $("#rcUpgradeHint").textContent = Number.isFinite(m) ? `= ${Math.floor(m / 60)} h ${m % 60} m` : "";
 }
 
-async function rcLoad() {
-  _rc.editing = false;
-  rcHideMsg();
-  try {
-    const data = await api("/api/eee-taxi/rate-cards/pwc");
+function rcLoad() {
+  return mstRead("rc", () => _rc, "/api/eee-taxi/rate-cards/pwc", "the PWC rates", data => {
     _rc.saved = data.rates;
     _rc.defaults = data.defaults;
     rcFill(data.rates);
     $("#rcMeta").textContent = rcMetaText(data);
-  } catch (e) {
-    $("#rcMeta").textContent = "";
-    rcShowMsg("Could not load the rate card: " + e.message, false, () => rcLoad());
-  }
+  }, rcLoad);
 }
 
 // Collect the form; returns null (and marks the first bad field) when invalid.
@@ -206,6 +219,7 @@ function rcEnterEditMode() {
 // being edited when its own `editing` says so, never when a password is there: until 24 Dec 2026 five rate cards
 // went by the password, which had been empty since that day, so their Edit button did nothing.
 function rcStartEdit() {
+  if (!_rc.saved) return;
   rcHideMsg();
   rcEnterEditMode();
 }
@@ -253,7 +267,7 @@ function rcReview() {
   });
 }
 
-let _cc = { saved: [], editing: false };
+let _cc = { saved: null, editing: false };
 
 function ccShowMsg(text, ok, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function ccHideMsg() { appSay(""); }
@@ -307,22 +321,17 @@ function ccMetaText(data) {
     : cars;
 }
 
-async function ccLoad() {
-  _cc.editing = false;
-  ccHideMsg();
-  ccHideImportNote();
-  try {
-    const data = await api("/api/eee-taxi/cost-centres");
+function ccLoad() {
+  return mstRead("cc", () => _cc, "/api/eee-taxi/cost-centres", "the cost centres", data => {
     _cc.saved = data.rows;
+    ccHideImportNote();
     ccFill(data.rows);
     $("#ccMeta").textContent = ccMetaText(data);
-  } catch (e) {
-    $("#ccMeta").textContent = "";
-    ccShowMsg("Could not load the cost centres: " + e.message, false, () => ccLoad());
-  }
+  }, ccLoad);
 }
 
 function ccStartEdit() {
+  if (!_cc.saved) return;
   ccHideMsg();
   _cc.editing = true; ccApplyMode();
 }
@@ -514,7 +523,7 @@ function mstConfirmDelete(title, onDelete) {
 }
 
 // Buyer entity masters are separate for PWC and EY.
-let _cm = { saved: [], editing: false };
+let _cm = { saved: null, editing: false, profile: "" };   // profile: whose entities these are
 const CM_STATES = {"01":"Jammu and Kashmir","02":"Himachal Pradesh","03":"Punjab","04":"Chandigarh","05":"Uttarakhand","06":"Haryana","07":"Delhi","08":"Rajasthan","09":"Uttar Pradesh","10":"Bihar","11":"Sikkim","12":"Arunachal Pradesh","13":"Nagaland","14":"Manipur","15":"Mizoram","16":"Tripura","17":"Meghalaya","18":"Assam","19":"West Bengal","20":"Jharkhand","21":"Odisha","22":"Chhattisgarh","23":"Madhya Pradesh","24":"Gujarat","25":"Daman and Diu","26":"Dadra and Nagar Haveli","27":"Maharashtra","28":"Andhra Pradesh","29":"Karnataka","30":"Goa","31":"Lakshadweep","32":"Kerala","33":"Tamil Nadu","34":"Puducherry","35":"Andaman and Nicobar Islands","36":"Telangana","37":"Andhra Pradesh","38":"Ladakh"};
 function cmProfile() { return $("#cmProfile").value; }
 function cmShowMsg(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
@@ -542,21 +551,21 @@ function cmFill(rows) {
 function cmRender() {
   const name = (_cm.editing ? "" : $("#cmFilterName").value).trim().toLocaleLowerCase();
   const state = _cm.editing ? "" : $("#cmFilterState").value;
-  const rows = _cm.saved.filter(r => {
+  const all = _cm.saved || [], rows = all.filter(r => {
     const gstinState = CM_STATES[(r.gstin || "").slice(0, 2)] || "Unknown state code";
     return (!name || (r.entity_name || "").toLocaleLowerCase().includes(name)) && (!state || gstinState === state);
   });
   $("#cmTable tbody").innerHTML = rows.map(cmRow).join("");
   $("#cmEmpty").classList.toggle("hidden", rows.length > 0);
   $("#cmTable").classList.toggle("hidden", rows.length === 0);
-  $("#cmFilterCount").textContent = `${rows.length} of ${_cm.saved.length} entities`;
+  $("#cmFilterCount").textContent = `${rows.length} of ${all.length} entities`;
   cmApplyMode();
 }
 function cmApplyMode() {
   const editing = _cm.editing;
   $("#cmProfile").disabled = editing;
   $("#cmEdit").classList.toggle("hidden", editing);
-  $("#cmEdit").disabled = !_cm.saved.length;
+  $("#cmEdit").disabled = !_cm.saved;
   $("#cmAdd").classList.toggle("hidden", !editing);
   $("#cmCancel").classList.toggle("hidden", !editing);
   $("#cmSave").classList.toggle("hidden", !editing);
@@ -571,23 +580,20 @@ function cmMetaText(data) {
   const label = `${n} entity ${n === 1 ? "registration" : "registrations"}`;
   return data.updated_at ? `${label} · last changed by ${data.updated_by} on ${new Date(data.updated_at).toLocaleString("en-IN")}` : label;
 }
-async function cmLoad() {
-  _cm = { saved: [], editing: false };
+function cmLoad() {
+  const profile = cmProfile();
+  // The other client is chosen: a state of its own, so that an answer still on its way for the first is not shown as its.
+  if (_cm.profile !== profile) _cm = { saved: null, editing: false, profile };
   if ($("#cmFilterState").options.length === 1) {
     for (const name of [...new Set(Object.values(CM_STATES))].sort()) $("#cmFilterState").add(new Option(name, name));
   }
-  cmShowMsg("");
-  try {
-    const data = await api(`/api/eee-taxi/clients?client_profile=${encodeURIComponent(cmProfile())}`);
-    _cm.saved = data.rows;
+  return mstRead("cm", () => _cm, `/api/eee-taxi/clients?client_profile=${encodeURIComponent(profile)}`, "the client entities", data => {
     cmFill(data.rows);
     $("#cmMeta").textContent = cmMetaText(data);
-  } catch (e) {
-    $("#cmMeta").textContent = "";
-    cmShowMsg("Could not load the client entities: " + e.message, false, () => cmLoad());
-  }
+  }, cmLoad);
 }
 function cmStartEdit() {
+  if (!_cm.saved) return;
   cmShowMsg("");
   $("#cmFilterName").value = ""; $("#cmFilterState").value = ""; _cm.editing = true; cmRender();
 }
@@ -689,14 +695,12 @@ function eyApplyMode() {
   $("#eyCancel").classList.toggle("hidden", !editing);
   $("#eySave").classList.toggle("hidden", !editing);
 }
-async function eyLoad() {
-  if (_ey.editing) return;
-  try {
-    const data = await api("/api/eee-taxi/rate-cards/ey");
+function eyLoad() {
+  return mstRead("ey", () => _ey, "/api/eee-taxi/rate-cards/ey", "the EY rates", data => {
     _ey.saved = data.rates;
     $("#eyMeta").textContent = "EY · " + rcMetaText(data);
     eyFill(data.rates);
-  } catch (e) { eyMessage("Could not load the EY rates: " + e.message, false, () => eyLoad()); }
+  }, eyLoad);
 }
 function eyStartEdit() {
   if (!_ey.saved) return;

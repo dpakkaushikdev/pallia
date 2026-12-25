@@ -276,7 +276,7 @@ def test_the_zone_list_of_a_client_is_its_rate_card_places(client, headers):
     dalmia = got["zones_by_client"]["Dalmia"]
     assert dalmia[0] == "Airport" and dalmia[1:] == got["dalmia"]["locations"]
     assert {"North Delhi", "East Delhi", "South Delhi", "West Delhi", "Central Delhi"} <= set(dalmia)
-    assert list(got["zones_by_client"]) == ["Dalmia"]        # the others' cards already price by the MIS zones
+    # The other cards' zones: tests/test_eee_taxi_mis_card_zones.py. The MIS's own are for a client without a card, and EY.
     assert "Delhi" in got["zones"] and "South Delhi" not in got["zones"]
 
 

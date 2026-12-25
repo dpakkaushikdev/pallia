@@ -3,11 +3,11 @@
 // Uber and Rapido are in it too, with one row for a driver's whole day: Trip Fare is the day's
 // earnings, the driver's cash is in Cash to be Collected, and the last column (No of Trips) is filled for them only.
 
-// [key, label, kind]; kind is date, time, num, wide, company, auto, driverpick (the Driver Name list with photos), recall (offers the client's own guests and places, eee_mis_places.js), or list:<datalist id>.
+// [key, label, kind]; kind is date, time, num, wide, company, auto, driverpick (the Driver Name list with photos), recall (offers the client's own guests, places and zones, eee_mis_places.js), or list:<datalist id>.
 const MIS_SECTIONS = [
   ["dispatch", "Booking", [["date", "Date (pick-up date) *", "date"], ["company_name", "Company Name *", "company"], ["company_other", "Client name (for Others) *"], ["route_no", "DS no/Route No *"], ["dispatcher_name", "Dispatcher Name *", "locked"], ["guest_name", "Guest Name *", "recall"], ["guard_route", "Guard route (adds the guard's fare)", "check"]]],
   ["dispatch", "Driver and cab", [["hired", "Cab and driver from *", "hired"], ["driver_name", "Driver Name *", "driverpick"], ["driver_id", "Driver ID (Truein) *", "list:misDriverIds"], ["driver_contact", "Driver Cont No *", "phone"], ["cab_no", "Cab No *", "list:misCabs"], ["vehicle_model", "Model Name *", "vehmodel"]]],
-  ["dispatch", "Route", [["pickup_address", "Pickup Address *", "recall"], ["pickup_zone", "Pickup Zone *", "list:misZones"], ["pickup_time", "Pick up Time *", "time"], ["drop_location", "Drop Location *", "recall"], ["drop_zone", "Drop Zone *", "list:misZones"], ["dalmia_location", "Dalmia location (the end that is not the Airport)", "dalmialoc"]]],
+  ["dispatch", "Route", [["pickup_address", "Pickup Address *", "recall"], ["pickup_zone", "Pickup Zone *", "recall"], ["pickup_time", "Pick up Time *", "time"], ["drop_location", "Drop Location *", "recall"], ["drop_zone", "Drop Zone *", "recall"], ["dalmia_location", "Dalmia location (the end that is not the Airport)", "dalmialoc"]]],
   ["closing", "Timing and distance", [["hub_out", "Hub Out", "list:misHubs"], ["drop_time", "Drop Time *", "time"], ["trip_end_date", "Trip End Date *", "date"], ["trip_duration", "Trip Duration", "auto"], ["driver_hours", "Driver Hours *", "num"], ["no_of_trips", "No of Trips (rides in the day)", "num"], ["tracker_km", "Odometer and km from the cab's tracker", "tracker"], ["start_odometer", "Start Odometer", "num"], ["end_odometer", "End Odometer", "num"], ["total_kms", "Total kms *", "num"], ["dead_run_kms", "Dead Run Kms (* for Decathlon)", "num"], ["hub_in", "Hub In", "list:misHubIns"]]],
   ["closing", "Charges", [["trip_type", "Trip Type", "triptype"], ["package", "Package (name or base price)", "list:misPackages"], ["extra_km_charges", "Km/Extra/Km Charges", "num"], ["extra_time_charges", "Time Extra/Time Charges", "num"], ["night_charge", "Night Charge 11pm to 5am", "num"], ["trip_fare", "Trip Fare *", "num"], ["gst", "GST", "num"], ["mcd", "MCD", "num"], ["parking", "Parking", "num"], ["toll", "Toll", "num"], ["total_trip_fare", "Total Trip Fare", "auto"], ["cash_to_receive", "Cash to be Collected", "num"], ["mmt_base_cost", "MMT Base Cost", "num"], ["mmt_prepaid_amount", "MMT Prepaid Amt", "num"]]],
   ["closing", "Wrap-up", [["remarks", "Remarks", "wide list:misRemarks"], ["duty_closed_by", "Duty closed by"], ["b2c_payment_status", "B2C payment Status", "list:misPayments"]]],
@@ -37,7 +37,7 @@ const MIS_BOOKING = [["date", "Date"], ["company_name", "Company Name"], ["route
 const MIS_CREW = ["driver_name", "driver_id", "driver_contact", "cab_no"];
 // From this trip date on a duty also needs Trip End Date to close, and a Decathlon duty Dead Run Kms (CLOSING_RULES_FROM on the server).
 const MIS_DEAD_RUN = { client: "Decathlon", from: "2026-12-08" };
-const MIS_CAPGEMINI = "Capgemini";
+const MIS_CAPGEMINI = "Capgemini", MIS_MONGODB = "MongoDB";
 // PWC and EY trips are priced from their rate cards (Masters) by the invoice code, through /quote (the user, 8 Dec 2026);
 // Dalmia from its own card the same way (10 Dec 2026), by the cab's Model Name and, on an airport transfer, its location.
 // Decathlon from its own card (10 Dec 2026): Km to Km, Airport Transfer and Rental, by Sedan or SUV.
@@ -184,9 +184,6 @@ async function misLoadLookups() {
     $("#misStale").classList.toggle("hidden", !(mine && _mis.lookups.page_version && mine[1] !== _mis.lookups.page_version));
     $("#misDriverIds").innerHTML = _mis.lookups.drivers.filter(d => d.truein_id).map(d => `<option value="${rcEsc(d.truein_id)}">${rcEsc(d.name)}</option>`).join("");
     // The Driver Name list is drawn by misDriverPick from _mis.lookups.drivers, with each driver's photo.
-    // Zones come from the fixed list only: the old sheets hold mistyped zones such as "8/80".
-    _mis.zoneListFor = null;   // the zone list is set again for the client of the form that is open
-    misOptions("#misZones", _mis.lookups.zones);
     misOptions("#misCabs", _mis.lookups.cabs);
     misOptions("#misDecathlonStores", (_mis.lookups.decathlon || {}).stores || []);
     mpRepeatButton();
@@ -771,7 +768,7 @@ function misField([key, label, kind = ""], value) {
   const list = (kind.match(/list:(\w+)/) || [])[1];
   // A number box takes digits and a point, whatever is typed or pasted (data-num; misNumericBox); Driver Hours also 4:30.
   const attrs = (list ? ` list="${list}"` : "") + (kind === "num" ? ` inputmode="decimal" data-num="${key === "driver_hours" ? "hours" : "1"}"` : "") + (kind === "auto" ? ' readonly tabindex="-1" placeholder="Worked out for you"' : "");
-  const hinted = ["driver_name", "cab_no", "drop_time", "night_charge", "trip_fare", "total_kms", "driver_hours", "dead_run_kms", "package", "pickup_zone", "drop_zone"].includes(key) ? `<span class="field-hint" data-hint="${key}"></span>` : "";
+  const hinted = ["driver_name", "cab_no", "drop_time", "night_charge", "trip_fare", "total_kms", "driver_hours", "dead_run_kms", "package"].includes(key) ? `<span class="field-hint" data-hint="${key}"></span>` : "";
   return `<label class="${wide}">${rcEsc(label)}<input type="${type}" data-m="${key}"${attrs} value="${rcEsc(value || "")}" autocomplete="off">${hinted}</label>`;
 }
 // "+ Add new client…" in the Company Name list: the name joins the list for every dispatcher.
@@ -802,8 +799,8 @@ function misBookingGaps(v, awaitingCrew) {
     .concat(MIS_MODEL_CLIENTS.includes(v.company_name) && v.hired === "Yes" && !awaitingCrew && !v.vehicle_model ? ["Model Name"] : []);
 }
 function misCrewGaps(v) { return misBookingGaps(v).filter(label => MIS_BOOKING.some(([key, name]) => name === label && MIS_CREW.includes(key))); }
-// Priced by the server from the client's rate card (misQuoteSoon): the clients with a Trip Type, and Capgemini.
-function misQuoted(v) { return misRated(v) || v.company_name === MIS_CAPGEMINI; }
+// Priced by the server from the client's rate card (misQuoteSoon): the clients with a Trip Type, Capgemini and MongoDB.
+function misQuoted(v) { return misRated(v) || [MIS_CAPGEMINI, MIS_MONGODB].includes(v.company_name); }
 function misRated(v) { return MIS_RATE_CLIENTS.includes(v.company_name) && !!v.trip_type; }
 // A select whose choices are the client's own (Trip Type, Model Name): refilled when the client changes, keeping the
 // value when the new client has it too.
@@ -938,7 +935,8 @@ function misHubControls(form, v) {
   }
 }
 // Ask the server for the rate card fare (eee_taxi_mis_fares.py, every client's rule in one place) and put it in, unless
-// the fare was typed over. A fare the card gave goes again when the trip becomes one the card cannot price.
+// the fare was typed over. A fare the card gave goes again when the trip becomes one the card cannot price. MongoDB's is
+// told and never filled in: its trip without a fare is a cab no guest boarded, and opening it must not bill it.
 let _misQuoteTimer = null;
 function misQuoteSoon(form, base) {
   clearTimeout(_misQuoteTimer);
@@ -956,22 +954,32 @@ function misQuoteSoon(form, base) {
       if (!fare || !form.isConnected) return;
       // A saved fare equal to the card's for the saved trip is the card's, so it follows the kms and times from now on;
       // one that differs was typed and stays.
-      if (fare.dataset.auto === "saved") fare.dataset.auto = got.fare && Number(got.fare) === Number(fare.value) ? "quote" : "0";
+      const told = v.company_name === MIS_MONGODB, fills = told ? "" : got.fare;
+      if (fare.dataset.auto === "saved") fare.dataset.auto = fills && Number(fills) === Number(fare.value) ? "quote" : "0";
       const fillable = !fare.value || fare.dataset.auto === "1" || fare.dataset.auto === "quote";
       const pack = form.querySelector('[data-m="package"]');
       // The package the trip is billed as (its fare): every rental of PWC, EY, Dalmia and Decathlon, and Decathlon's
       // Km to Km slab or airport fare.
       // A package the dispatcher picks or the kms pick (Decathlon) is never changed by the quote.
       if (pack && !(pack.tagName === "SELECT" && !pack.disabled) && (pack.tagName === "SELECT" || got.package)) pack.value = got.package || "";
-      if (got.fare ? fillable : fare.dataset.auto === "quote") {
-        fare.value = got.fare; fare.dataset.auto = got.fare ? "quote" : "1";
+      if (fills ? fillable : fare.dataset.auto === "quote") {
+        fare.value = fills; fare.dataset.auto = fills ? "quote" : "1";
         // Capgemini's card has no extras and sends none, so what was typed in those boxes stays.
         MIS_QUOTE_PARTS.forEach(key => { const input = form.querySelector(`[data-m="${key}"]`); if (input && key in got) input.value = got[key] === "0" ? "" : got[key]; });
       }
-      form.dataset.quoteNote = got.fare ? (fare.dataset.auto === "quote" ? `${got.note}. Type over it to change.` : `Rate card says ${got.fare} (${got.note}).`) : got.note;
+      form.dataset.quoteNote = !got.fare ? got.note : fare.dataset.auto === "quote" ? `${got.note}. Type over it to change.`
+        : `Rate card says ${got.fare} (${got.note}).${told && !fare.value ? " Type it in if the cab is billed." : ""}`;
       misRecalc(form, base);
     } catch (error) { form.dataset.quoteNote = "Could not work out the rate card fare: " + error.message; }
   }, 300);
+}
+// The client was changed: a fare its rate card filled in goes with it, with the package and the extras that came along, or
+// Capgemini's 1,200 would be saved on another client's trip. A fare that was typed stays.
+function misUnquote(form) {
+  const box = key => form.querySelector(`[data-m="${key}"]`), fare = box("trip_fare");
+  if (!fare || fare.dataset.auto !== "quote") return;
+  ["trip_fare", "package", ...MIS_QUOTE_PARTS].map(box).filter(Boolean).forEach(input => { input.value = ""; delete input.dataset.auto; });
+  fare.dataset.auto = "1";
 }
 // A drop dated and timed before the pick-up is a typing mistake; the server refuses it too (drop_before_pickup).
 function misDropBeforePickup(v) {
@@ -1001,25 +1009,6 @@ function misDuration(v) {
   const minutes = Math.round((end - start) / 60000);
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
-// The Pickup Zone and Drop Zone list follows the client (the user, 17 Dec 2026: "drop down should always reference the
-// masters like we did for drivers"): a client whose rate card names its own places (Dalmia: the Airport and its ten
-// locations, the five parts of Delhi included) gets them; the others keep the MIS zones, which their cards price by.
-// A zone typed that is not on the card is pointed out, as the fare cannot be worked out from it.
-function misZoneList(company) {
-  const byClient = (_mis.lookups && _mis.lookups.zones_by_client) || {};
-  return { own: !!byClient[company], zones: byClient[company] || (_mis.lookups && _mis.lookups.zones) || [] };
-}
-function misZoneControls(form, v, platform) {
-  if (platform || !_mis.lookups) return;
-  const list = misZoneList(v.company_name);
-  if (_mis.zoneListFor !== v.company_name) { _mis.zoneListFor = v.company_name; misOptions("#misZones", list.zones); }
-  ["pickup_zone", "drop_zone"].forEach(key => {
-    const value = v[key] || "";
-    const off = list.own && value && !list.zones.includes(value);
-    if (off) misHint(form, key, `Not on ${v.company_name}'s rate card: choose one of its places from the list`, false);
-    else misHint(form, key, ...mpZoneHint(form.querySelector(`[data-m="${key}"]`)));
-  });
-}
 // Everything the form works out while you type: driver/cab checks, duration, kms, fare, total, status.
 function misRecalc(form, base, changed = "") {
   const set = (key, value) => { const input = form.querySelector(`[data-m="${key}"]`); if (input) input.value = value; };
@@ -1034,7 +1023,7 @@ function misRecalc(form, base, changed = "") {
     else if (!MIS_PLATFORM_KEYS.includes(key)) field.closest("label").style.display = platform ? "none" : "";
   });
   if (platform && input("hired")) input("hired").value = "";
-  misZoneControls(form, v, platform);
+  if (!platform) mpZoneControls(form, v, changed);
   if (platform && form.querySelector(".mis-later")) form.querySelector(".mis-later").open = true;
   misHint(form, "driver_hours", platform ? (v.company_name === "Uber" ? "Hours online" : "Total login time") + ", in hours: 4.5 or 4:30" : "");
   v = { ...base, ...misFormValues(form) };
@@ -1726,7 +1715,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     }
     if (e.target.dataset.m === "trip_fare") e.target.dataset.auto = e.target.value ? "0" : "1";
     if (e.target.dataset.m === "driver_hours") e.target.dataset.auto = e.target.value ? "0" : "1";
-    if (["pickup_zone", "drop_zone"].includes(e.target.dataset.m)) e.target.dataset.auto = "";
+    if (MP_ZONES.includes(e.target.dataset.m)) e.target.dataset.auto = "";
     misRecalc(form, isNew ? {} : base, e.target.dataset.m);
     if (e.target.dataset.m !== "trip_fare") misQuoteSoon(form, isNew ? {} : base);
     // A map previewed for other times says so.
@@ -1744,8 +1733,10 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
       if (fare && !fare.value) fare.dataset.auto = "0";
     }
     if (["driver_id", "driver_name", "driver_contact"].includes(key)) misFillDriver(form, key);
-    if (key === "company_name") mpLoad(e.target.value);
+    if (key === "company_name") { misUnquote(form); mpClient(form); }
     if (key in MP_ZONE_OF) mpZone(form, key);
+    // "ggn" is Gurgaon, and Ghaziabad is MongoDB's "Noida/Gr. Noida/Ghaziabad": the zone as the client's card names it.
+    if (MP_ZONES.includes(key)) e.target.value = mpNamed(misFormValues(form).company_name, e.target.value) || e.target.value.trim();
     if (key === "cab_no") e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (key === "dalmia_location") e.target.dataset.auto = e.target.value ? "0" : "1";
     // A Decathlon package is picked for the duty's own Trip Type: a Km to Km slab fare is not a rental package.
@@ -1794,31 +1785,26 @@ function mgMessage(text, ok = false, retry = null) { appSay(text, { tone: ok ? "
 function mgFill(zones) {
   const off = _mg.editing ? "" : "disabled";
   $("#mgRows").innerHTML = zones.map(z => `<tr><td><input type="text" data-mg="zone" maxlength="60" value="${rcEsc(z.zone)}" ${off} aria-label="Billing zone"></td>
+    <td><input type="text" data-mg="covers" maxlength="200" value="${rcEsc(z.covers || "")}" ${off} aria-label="Places billed at ${rcEsc(z.zone || "this zone")}"></td>
     <td><input type="number" data-mg="fare" min="1" step="any" value="${rcEsc(z.fare)}" ${off} aria-label="Fare in rupees"></td></tr>`).join("");
   ["#mgCancel", "#mgAdd", "#mgSave"].forEach(sel => $(sel).classList.toggle("hidden", !_mg.editing));
   $("#mgEdit").classList.toggle("hidden", _mg.editing);
 }
 function mgRead() {
-  return [...$$("#mgRows tr")].map(tr => ({ zone: tr.querySelector('[data-mg="zone"]').value.trim(), fare: tr.querySelector('[data-mg="fare"]').value.trim() })).filter(z => z.zone);
+  return [...$$("#mgRows tr")].map(tr => Object.fromEntries(["zone", "covers", "fare"].map(key => [key, tr.querySelector(`[data-mg="${key}"]`).value.trim()]))).filter(z => z.zone);
 }
 function mgShow(data) {
   _mg.saved = data.rates.zones;
   $("#mgMeta").textContent = "MongoDB · " + rcMetaText(data);
   mgFill(_mg.saved);
 }
-async function mgLoad() {
-  if (_mg.editing) return;
-  try {
-    const data = await api(MG_URL);
-    mgShow(data);
-  } catch (error) { mgMessage("Could not load the MongoDB rate list: " + error.message, false, () => mgLoad()); }
-}
+function mgLoad() { return mstRead("mg", () => _mg, MG_URL, "the MongoDB rate list", mgShow, mgLoad); }
 function mgStartEdit() {
   if (!_mg.saved) return;
   _mg.editing = true; mgFill(_mg.saved); mgMessage("Editing the MongoDB rate list. Save when ready.", true);
 }
 function mgCancelEdit() { _mg.editing = false; mgFill(_mg.saved); appSay(""); }
-function mgAddRow() { mgFill([...mgRead(), { zone: "", fare: "" }]); }
+function mgAddRow() { mgFill([...mgRead(), { zone: "", covers: "", fare: "" }]); }
 async function mgSave() {
   const zones = mgRead();
   if (!zones.length || zones.some(z => !(Number(z.fare) > 0))) { mgMessage("Every zone needs a fare above 0."); return; }
@@ -1827,7 +1813,7 @@ async function mgSave() {
     _mg.editing = false;
     mgShow(data);
     mstDashSaved("mongo", data);
-    mgMessage("MongoDB rate list saved. The next MongoDB upload uses these fares.", true);
+    mgMessage("MongoDB rate list saved. The next MongoDB upload and the trip form use it.", true);
   } catch (error) { mgMessage("Could not save: " + error.message); }
 }
 

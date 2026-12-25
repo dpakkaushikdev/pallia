@@ -12,7 +12,7 @@ from decimal import Decimal, InvalidOperation
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
-from app.services.eee_taxi_mis_zones import ZONES, canonical_zone
+from app.services.eee_taxi_mis_zones import ZONES, CardZone, canonical_zone
 from app.services.rate_cards import CardType, read_card
 
 CAPGEMINI = "Capgemini"
@@ -64,6 +64,10 @@ class CapgeminiRates(BaseModel):
         except (InvalidOperation, TypeError):
             return None
         return next((slab.fare for slab in self.slabs if kms <= slab.up_to_km), None)
+
+    def trip_zones(self) -> list[CardZone]:
+        """The zones a Capgemini trip is filed under: the master shows them all, ticked for the flat fare or not."""
+        return [CardZone(zone, f"Rs {self.flat_fare.normalize():,f}, whatever the kms" if zone in self.flat_zones else "by the kms") for zone in ZONES]
 
     def fare(self, pickup_zone: str, drop_zone: str, total_kms: str, guard_route: bool) -> Decimal | None:
         base = self.base_fare(pickup_zone, drop_zone, total_kms)

@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiRateCard
+from app.services.eee_taxi_mis_zones import CardZone, canonical_zone
 from app.services.rate_cards import CardType, read_card, seed_card
 
 AIRPORT_AREA = "Airport"
@@ -111,7 +112,20 @@ class RateCard:
             for area in (route.from_area, route.to_area):
                 if _norm(area) == key:
                     return area
-        return None
+        # A trip's zone is in the MIS's one spelling ("Gr Gurgaon"), the card's as it was typed there ("Gr. Gurgaon").
+        name = canonical_zone(zone)
+        return next((area for typed, area in self._named() if canonical_zone(typed) == name), None)
+
+    def _named(self) -> list[tuple[str, str]]:
+        """Every zone the card names with the area it is billed as: its table, then the areas of the routes."""
+        return [(za.zone, za.area) for za in self.zone_areas] + [(area, area) for route in self.routes for area in (route.from_area, route.to_area)]
+
+    def trip_zones(self) -> list[CardZone]:
+        """The zones a PWC trip is filed under; two spellings of one ("Delhi", "New Delhi") are one."""
+        named: dict[str, str] = {}
+        for typed, area in self._named():
+            named.setdefault(canonical_zone(typed), area)
+        return [CardZone(zone, "" if canonical_zone(area) == zone else f"billed as {area}") for zone, area in named.items()]
 
     def card_fare(self, pickup_zone: str, drop_zone: str) -> CardFareMatch:
         """Fixed fare for a P2P trip, matched on the CSV pickup and drop zones.

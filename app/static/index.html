@@ -373,7 +373,7 @@
       </div>
       <div id="misPagerBottom"></div>
      </div>
-      <datalist id="misZones"></datalist><datalist id="misPackages"></datalist><datalist id="misDriverIds"></datalist>
+      <datalist id="misPackages"></datalist><datalist id="misDriverIds"></datalist>
       <datalist id="misCabs"></datalist>
       <datalist id="misDispatchers"></datalist>
       <datalist id="misHubs"></datalist><datalist id="misHubIns"></datalist><datalist id="misDecathlonStores"></datalist>
@@ -1463,7 +1463,7 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button class="btn secondary sm" onclick="rateHistory('pwc')">Change history</button>
           <span id="rcLockedActions" class="hidden">
-            <button class="btn sm" onclick="rcStartEdit()">Edit rates</button>
+            <button class="btn sm" id="rcEdit" onclick="rcStartEdit()">Edit rates</button>
           </span>
           <span id="rcEditActions" class="hidden" style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn secondary sm" onclick="rcFillDefaults()">Fill defaults</button>
@@ -1527,7 +1527,7 @@
 
       <div class="card">
         <div class="card-title">CSV zone names</div>
-        <p class="meta" style="margin:-8px 0 14px;">Which rate-card area each CSV zone belongs to, e.g. Noida → UP. Zones already named like an area (Delhi, Gurgaon…) need no row.</p>
+        <p class="meta" style="margin:-8px 0 14px;">Which rate-card area each CSV zone belongs to, e.g. Noida → UP. Zones already named like an area (Delhi, Gurgaon…) need no row. <b>The trip form offers these zones and the areas of the routes above for every PWC trip</b>, so one added here is offered at once.</p>
         <table class="data-table" id="rcZones">
           <thead><tr><th>Zone in CSV</th><th>Rate-card area</th><th style="width:60px;"></th></tr></thead>
           <tbody></tbody>
@@ -1578,8 +1578,8 @@
         </div>
         <div class="pg-stats mst-dash" id="mgDash" role="status" aria-label="MongoDB rate list: this month"></div>
         <div class="card"><div class="card-title">MongoDB rate list</div>
-          <p class="meta">One fare for each Billing Zone of the MongoDB report. A trip whose guests are in two zones is billed at the higher fare. The MongoDB upload on the MIS page fills Package and Trip Fare from this list. To remove a zone, clear its name and save.</p>
-          <table class="data-table" style="max-width:560px;"><thead><tr><th>Billing zone</th><th>Fare (Rs)</th></tr></thead><tbody id="mgRows"></tbody></table>
+          <p class="meta">One fare for each Billing Zone of the MongoDB report. A trip whose guests are in two zones is billed at the higher fare. The MongoDB upload on the MIS page fills Package and Trip Fare from this list. <b>These are the zones the trip form offers for every MongoDB trip.</b> Also covers: the places billed at that zone, separated by commas, so that an address in Ghaziabad is filed under the right one. To remove a zone, clear its name and save.</p>
+          <div style="overflow-x:auto;"><table class="data-table" style="max-width:820px;"><thead><tr><th style="min-width:210px;">Billing zone</th><th style="min-width:250px;">Also covers</th><th style="min-width:110px;">Fare (Rs)</th></tr></thead><tbody id="mgRows"></tbody></table></div>
         </div>
       </section>
       <section id="mstCapgemini" class="hidden">
@@ -1661,8 +1661,9 @@
           <div style="overflow-x:auto;"><table class="data-table" id="dtKm" style="max-width:560px;"></table></div>
         </div>
         <div class="card"><div class="card-title">Airport transfer</div>
-          <p class="meta">A fixed fare by the zone of the end that is not the Airport: Gurgaon and Gr Gurgaon are Gurgaon; Noida, Greater Noida and Ghaziabad are Noida.</p>
-          <div style="overflow-x:auto;"><table class="data-table" id="dtAirport" style="max-width:560px;"></table></div>
+          <p class="meta">A fixed fare by the zone of the end that is not the Airport. Also covers: the other zones billed on that row, separated by commas (Ghaziabad is billed as Noida). <b>The Airport, these locations and the zones they cover are what the trip form offers for every Decathlon trip</b>, so one added here is offered at once.</p>
+          <div style="overflow-x:auto;"><table class="data-table" id="dtAirport" style="max-width:860px;"></table></div>
+          <button class="btn secondary sm hidden" id="dtAddLocation" onclick="dtAdd()" style="margin-top:10px;">Add location</button>
         </div>
         <div class="card"><div class="card-title">Outstation</div>
           <p class="meta">Kept here for later: an outstation fare is typed by hand for now.</p>
@@ -1917,7 +1918,7 @@
           <div class="meta" id="ccMeta">Loading…</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <span id="ccLockedActions" class="hidden">
-              <button class="btn sm" onclick="ccStartEdit()">Edit cost centres</button>
+              <button class="btn sm" id="ccEdit" onclick="ccStartEdit()">Edit cost centres</button>
             </span>
             <span id="ccEditActions" class="hidden" style="display:flex;gap:8px;flex-wrap:wrap;">
               <button class="btn secondary sm" onclick="$('#ccFile').click()">Import Tally Excel</button>
@@ -2689,7 +2690,7 @@ async function api(path, opts = {}) {
   const body = ct.includes("application/json") ? await res.json() : await res.text();
   if (!res.ok) {
     const detail = body && body.detail;
-    const msg = Array.isArray(detail) ? detail.map(d => d.msg).join("; ") : detail;
+    const msg = Array.isArray(detail) ? detail.map(d => String(d.msg).replace(/^Value error, /, "")).join("; ") : detail;
     // HTTP/2 carries no status text, so on Vercel res.statusText is always "". Without the status code a
     // refusal that is not the app's own JSON — a gateway timeout, a request too large, a crash — reached the
     // user as an empty message and there was nothing to report (19 Dec 2026, an Uber upload that said

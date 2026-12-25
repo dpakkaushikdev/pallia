@@ -180,7 +180,11 @@ def test_decathlon_rates_are_edited_by_anyone_with_edit(client, headers):
         assert quoted.json()["fare"] == "320"
         assert put(dict(rates, km_slabs=list(reversed(rates["km_slabs"])))).status_code == 422       # slabs in order
         assert put(dict(rates, packages=list(reversed(rates["packages"])))).status_code == 422       # packages in order
-        assert put(dict(rates, airport=rates["airport"][:3])).status_code == 422                      # every location
+        assert put(dict(rates, airport=rates["airport"] + rates["airport"][:1])).status_code == 422   # one row a location
+        assert [row["location"] for row in rates["airport"]] == ["Gurgaon", "Noida", "Faridabad", "Delhi"]
+        assert put(dict(rates, airport=rates["airport"][:3])).status_code == 200                      # rows are added and removed
+        delhi = _decathlon(trip_type="Airport Transfer", pickup_zone="Airport", drop_zone="Delhi")
+        assert client.post(f"{ENDPOINT}/quote", json=delhi, headers=headers).json()["note"] == "Decathlon has no airport fare for Delhi: type the fare."
     finally:   # other test files expect the masters password and rate rows as they found them
         with SessionLocal() as db:
             db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == DECATHLON_RATE_ID).delete()

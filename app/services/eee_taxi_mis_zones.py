@@ -7,6 +7,7 @@ Every spelling is folded onto one name so filters and totals stay whole.
 from __future__ import annotations
 
 import re
+from typing import NamedTuple
 
 COMPANIES = (
     "MMT", "Amazon", "ARC ETS", "ARC Adhoc", "ATOZ", "B2C", "Capgemini", "Dalmia", "Decathlon",
@@ -38,7 +39,8 @@ ZONE_ALIASES = {
     "aiport": "Airport", "ariport": "Airport", "gurugram": "Gurgaon", "gurgon": "Gurgaon", "ggn": "Gurgaon",
     "grgurgaon": "Gr Gurgaon", "greatergurgaon": "Gr Gurgaon", "grnoida": "Greater Noida",
     "gaziabad": "Ghaziabad", "ghziabad": "Ghaziabad", "ghazibad": "Ghaziabad", "gzb": "Ghaziabad",
-    "bahdurgarh": "Bahadurgarh", "newdelhi": "Delhi",
+    "ghz": "Ghaziabad", "gazaiabad": "Ghaziabad", "gurgoan": "Gurgaon", "dehli": "Delhi", "graternoida": "Greater Noida",
+    "fraidabad": "Faridabad", "bahdurgarh": "Bahadurgarh", "newdelhi": "Delhi",
 }
 # Mehram Nagar is the road of Terminal 1: maps name the terminal's gates and parking by it.
 AIRPORT_WORDS = re.compile(r"\bairport\b|\bterminal\s*-?\s*[123][a-d]?\b|\bt-?[123]\b|\bigi\b|\bindi?ra gandhi (?:int|rd)|"
@@ -105,6 +107,85 @@ def canonical_zone(value: str) -> str:
     """Known zones in one spelling; anything else (e.g. 'Disposal') is kept as typed."""
     key = _key(value)
     return next((zone for zone in ZONES if _key(zone) == key), ZONE_ALIASES.get(key, value.strip()))
+
+
+# ── The zones of a client's rate card ───────────────────────────────────────────────────────────────────────────────
+# Where a client's card prices by the zone, its trips' zones are the ones the card names (the user, 25 Dec 2026: "make sure
+# where there is rate master zone is from the mentioned zone in master because rate is going to be calculated on master").
+# The MIS router hands them over at the start of every request: the trip's own validator has no database session.
+class CardZone(NamedTuple):
+    name: str                      # as a trip is filed under it and the trip form offers it
+    note: str = ""                 # how the card bills it: the line under it in the form's list
+    covers: tuple[str, ...] = ()   # the places it stands for: an address in one of them is filed under this zone
+
+
+_on_cards: dict[str, tuple[tuple[CardZone, ...], dict[str, str]]] = {}   # client -> its card's zones, and every spelling of them
+
+
+def set_card_zones(zones: dict[str, tuple[CardZone, ...]]) -> None:
+    global _on_cards
+    if {client: kept for client, (kept, _) in _on_cards.items()} != zones:
+        _on_cards = {client: (named, _spellings(named)) for client, named in zones.items()}
+
+
+def card_zones() -> dict[str, tuple[CardZone, ...]]:
+    """The zones of every client whose rate card names any."""
+    return {client: named for client, (named, _) in _on_cards.items()}
+
+
+def _spellings(zones: tuple[CardZone, ...]) -> dict[str, str]:
+    """Every way one of these zones is typed, and the zone it is. A zone's own name comes before what another covers."""
+    found = {_key(zone.name): zone.name for zone in zones}
+    for zone in zones:
+        for place in zone.covers:
+            found.setdefault(_key(place), zone.name)
+    for typed, name in ZONE_ALIASES.items():
+        if _key(name) in found:
+            found.setdefault(typed, found[_key(name)])
+    return found
+
+
+def zone_spellings(client: str) -> dict[str, str]:
+    """For the trip form: what is typed -> the client's zone. A client whose card names no zones has the MIS's own."""
+    kept = _on_cards.get(client)
+    return kept[1] if kept else _spellings(tuple(CardZone(zone) for zone in ZONES))
+
+
+def zone_on_card(client: str, zone: str) -> str:
+    """The zone the client's rate card knows this one as: 'Ghaziabad' is MongoDB's 'Noida/Gr. Noida/Ghaziabad'. Blank when
+    its card has none for it; a client whose card names no zones keeps the MIS's own."""
+    kept = _on_cards.get(client)
+    return kept[1].get(_key(zone), "") if kept else canonical_zone(zone)
+
+
+def named_zones(text: str) -> tuple[str, ...]:
+    """The zones typed in one box of a rate card, separated by commas: each once, in the MIS's spelling."""
+    return tuple(dict.fromkeys(name for part in (text or "").split(",") if (name := canonical_zone(part))))
+
+
+def settle_covers(rows: list, name: str, starts: dict[str, str]) -> None:
+    """The "Also covers" box of each row of a rate card (``row.covers``; ``name`` is the field that names the row), tidied. A
+    row saved before there was a box (None) takes what ``starts`` has for it, less what another row names. A zone on two
+    rows is refused: only one of them can bill it."""
+    billed: dict[str, str] = {}
+
+    def take(zone: str, row) -> None:
+        other = billed.setdefault(_key(zone), getattr(row, name))
+        if other != getattr(row, name):
+            raise ValueError(f"'{zone}' is on two rows, {other} and {getattr(row, name)}: only one of them can bill it.")
+
+    for row in rows:
+        take(canonical_zone(getattr(row, name)), row)
+    for row in (row for row in rows if row.covers is not None):
+        others = [zone for zone in named_zones(row.covers) if _key(zone) != _key(canonical_zone(getattr(row, name)))]
+        for zone in others:
+            take(zone, row)
+        row.covers = ", ".join(others)
+    for row in (row for row in rows if row.covers is None):
+        free = [zone for zone in named_zones(starts.get(getattr(row, name), "")) if _key(zone) not in billed]
+        for zone in free:
+            take(zone, row)
+        row.covers = ", ".join(free)
 
 
 def _pincode_zone(pincode: str) -> str:

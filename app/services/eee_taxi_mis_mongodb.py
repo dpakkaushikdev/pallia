@@ -13,7 +13,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from app.services.eee_taxi_mis import MisTrip, format_number, parse_trip
-from app.services.eee_taxi_mis_zones import guess_zone
+from app.services.eee_taxi_mis_zones import guess_zone, zone_on_card
 from app.services.mongodb_rates import MONGODB, MongoRateList
 
 REQUIRED = {"Trip ID", "Date", "Name", "Direction", "Employee Status", "Planned Pickup Time",
@@ -73,7 +73,7 @@ def group_to_trip(trip_id: str, guests: list[dict[str, str]], dispatcher: str,
     end = drops[-1] if drops else None
 
     office = _place(_first(guests, "Office", "Trip Office"))
-    office_zone = guess_zone(office)
+    office_zone = zone_on_card(MONGODB, guess_zone(office))
     zone, fare, unknown = rates.costliest([g.get("Billing Zone", "") for g in guests])
     logout = _first(guests, "Direction").upper() == "LOGOUT"
     if logout:
