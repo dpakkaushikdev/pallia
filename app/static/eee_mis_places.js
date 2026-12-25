@@ -194,9 +194,9 @@ function mpZoneControls(form, v, typing) {
       : mpZoneHint(form.querySelector(`[data-m="${key}"]`))));
   });
 }
-// A new form that starts from another booking (Repeat, Book again, Save & add another): its zones are its addresses', so
-// they follow when an address is changed, and one the client's card no longer has is worked out again. On a trip being
-// edited the zone is what somebody saved, and stays.
+// A new form that starts from another booking (Repeat, Book again): its zones are its addresses', so they follow when an
+// address is changed, and one the client's card no longer has is worked out again. On a trip being edited the zone is what
+// somebody saved, and stays.
 function mpZoneStart(form) {
   const box = name => form.querySelector(`[data-m="${name}"]`), client = (box("company_name") || {}).value || "";
   Object.entries(MP_ZONE_OF).filter(([, zone]) => box(zone)).forEach(([key, name]) => {

@@ -576,8 +576,10 @@ home parses the driver master three times a request; 46 services with no test fi
     the foot of a pop-up. **A fault it carried on every page, fixed:** the last letter of a driver's full name brought the whole
     list back, so arrow and Enter took the first driver of the master and not the one typed.
   - Tests: `tests/test_eee_taxi_mis_memory.py`. **My readings, not confirmed:** what is remembered is the client's, from every
-    dispatcher's trips and uploads, while Repeat and the clients on top are the person's own. **Left as it was, for the user to
-    say:** Save & add another still keeps the drop, which was right for the next trip 1 time in 4 (80 of 348).
+    dispatcher's trips and uploads, while Repeat and the clients on top are the person's own.
+  - **"Save & add another" is gone from the New trip form** (the user, 25 Dec 2026: "i dont think we need save and add another do
+    we , user can just press save or cancel , for next he will agaon click new trip"). The drop it carried into the next trip
+    was right 1 time in 4 (80 of 348). For several trips of a later day, New trip opens on the one day the page shows.
 
 - [x] **A trip's zones are the ones its client's rate master names** (25 Dec 2026, asked for between Q-13 and Q-14; the user:
   "make sure where there is rate master zone is from the mentioned zone in master because rate is going to be calculated on
@@ -1937,7 +1939,7 @@ Minimum before declaring done:
 
 1. `.\.venv\Scripts\python.exe -m ruff check app scripts tests` — passes.
 2. `.\.venv\Scripts\python.exe -m scripts.run_tests` — the whole suite in 4 parts at once, about a minute, green
-   (1,297 passed, 3 skipped on 25 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
+   (1,298 passed, 3 skipped on 25 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
    `-m pytest -p no:randomly -q` runs the same tests one after another. A failure here is a real
    regression, not environment noise.
 3. For anything on screen, open the page in Playwright at **1400px and 390px** against a throwaway

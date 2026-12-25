@@ -156,6 +156,14 @@ def test_a_zone_a_person_chose_is_never_overwritten():
                    ["Noida", "", "The address looks like Delhi", False], ["Noida", "", "", True], ["Greater Noida", "", "", True]]
 
 
+def test_a_saved_trip_closes_the_form_and_the_next_one_starts_from_new_trip():
+    """The user, 25 Dec 2026: "i dont think we need save and add another do we , user can just press save or cancel"."""
+    form = (STATIC / "eee_mis.js").read_text(encoding="utf-8")
+    form = form[form.index("function misOpenForm"):form.index("function misShortcut")]
+    assert "data-cancel" in form and 'type="submit"' in form
+    assert "add another" not in form and "data-again" not in form
+
+
 def test_repeat_last_trip_leaves_the_ds_number_the_driver_and_the_cab():
     page, places = ((STATIC / name).read_text(encoding="utf-8") for name in ("index.html", "eee_mis_places.js"))
     assert 'id="misRepeat"' in page and "misRepeatLast()" in page

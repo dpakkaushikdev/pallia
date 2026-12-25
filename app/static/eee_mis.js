@@ -47,8 +47,6 @@ const MIS_RATE_CLIENTS = ["PWC", "EY", MIS_DALMIA, MIS_DECATHLON];
 const MIS_MODEL_CLIENTS = [MIS_DALMIA, MIS_DECATHLON];
 const MIS_QUOTE_PARTS = ["extra_km_charges", "extra_time_charges", "night_charge"];
 const MIS_DISPATCH_KEYS = MIS_SECTIONS.filter(s => s[0] === "dispatch").flatMap(s => s[2].map(f => f[0]));
-// Kept for "Save & add another": the next booking is usually the same day and client.
-const MIS_KEEP = ["date", "company_name", "dispatcher_name", "drop_location", "drop_zone"];
 const MIS_PAGE_SIZES = [50, 100, 200];
 // Nothing is read from the server while the dates, clients, column filters or search are still being chosen (the user,
 // 17 and 23 Dec 2026): a change lights Get data, and one press sends everything chosen together. What the table
@@ -1596,7 +1594,6 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
       <div class="modal-actions">
         ${isNew || closing ? "" : '<button type="button" class="btn secondary" data-dup style="margin-right:auto;">Book again</button>'}
         <button type="button" class="btn secondary" data-cancel>Cancel</button>
-        ${isNew ? '<button type="button" class="btn secondary" data-again>Save &amp; add another</button>' : ""}
         ${closing ? '<button type="button" class="btn secondary" data-next>Save &amp; next open</button>' : ""}
         <button type="submit" class="btn">Save <kbd>Ctrl+Enter</kbd></button>
         ${misPipelineButton(base, isNew, closing)}
@@ -1682,15 +1679,6 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
       if (paper && paper.map) said.push(paper.map);
       if (paper && paper.trouble.length) said.push(paper.trouble.join(" "));
       appSay(said.join(" "), { tone: !paper || !paper.trouble.length ? "ok" : "err", action: misDocsMessageAction(paper) });
-      if (after === "again") {
-        form.querySelectorAll("[data-m]").forEach(input => { if (MIS_KEEP.includes(input.dataset.m)) return; if (input.type === "checkbox") input.checked = false; else input.value = ""; });
-        if (fare) fare.dataset.auto = "1";
-        mpZoneStart(form);
-        misRecalc(form, {});
-        err.className = "mis-ok"; err.textContent = "Booked. Enter the next one.";
-        form.querySelector(`[data-m="${MIS_PLATFORMS.includes(body.company_name) ? "driver_name" : "guest_name"}"]`).focus();
-        return;
-      }
       close();
       if (after === "next") {
         const open = _mis.trips.filter(t => t.status === "Open" && t.id !== base.id);
@@ -1747,8 +1735,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     if (key !== "trip_fare") misQuoteSoon(form, isNew ? {} : base);
   });
   wrap.querySelector("[data-cancel]").onclick = close;
-  if (isNew) wrap.querySelector("[data-again]").onclick = () => save("again");
-  else if (!closing) {
+  if (!isNew && !closing) {
     wrap.querySelector("[data-dup]").onclick = () => { close(); misOpenForm(null, "new", { ...Object.fromEntries(MIS_DISPATCH_KEYS.map(key => [key, base[key]])), dispatcher_name: misMe(), date: misIstToday(), route_no: /^\d{10}$/.test(base.route_no) ? base.route_no : "" }); };
   }
   if (closing) wrap.querySelector("[data-next]").onclick = () => save("next");
