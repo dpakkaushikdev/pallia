@@ -8,6 +8,7 @@ let _historyPage = 1;
 let _historyPages = 1;
 let _historySelected = new Set();
 let _historyBusy = false;
+let _historyAsked = null;   // the dates and client last asked for: what every page of the list is of
 
 function historySelectionUpdate() {
   const count = _historySelected.size;
@@ -91,27 +92,38 @@ function historyRender() {
   historySelectionUpdate();
 }
 
+function historyBand() {
+  pgBand("#histBand", { boxes: ["#histFrom", "#histTo"], label: "Invoices made", quick: ["all", "today", "month", "last"], blank: true, load: () => historyLoad(true),
+    shown: () => _historyAsked && [_historyAsked.from, _historyAsked.to], also: () => (_historyAsked ? _historyAsked.client.toUpperCase() : ""),
+    waiting: () => (_historyAsked.client !== $("#histClient").value ? "the client" : "") });
+}
+
 async function historyLoad(resetPage = false) {
   if (!$("#histClient")) return;
+  historyBand();
   if (resetPage) _historyPage = 1;
+  const asked = resetPage || !_historyAsked ? { client: $("#histClient").value, from: $("#histFrom").value, to: $("#histTo").value } : _historyAsked;
+  const turn = pgBandStart("#histBand");
   _historySelected.clear();
   historyShowMsg("");
   $("#histSummary").textContent = "Loading…";
   const params = new URLSearchParams();
-  if ($("#histClient").value) params.set("client_profile", $("#histClient").value);
-  if ($("#histFrom").value) params.set("created_from", $("#histFrom").value);
-  if ($("#histTo").value) params.set("created_to", $("#histTo").value);
+  if (asked.client) params.set("client_profile", asked.client);
+  if (asked.from) params.set("created_from", asked.from);
+  if (asked.to) params.set("created_to", asked.to);
   params.set("page", String(_historyPage));
   try {
     const data = await api(`/api/eee-taxi/tally/history?${params}`);
+    if (!pgBandLast("#histBand", turn)) return;
+    _historyAsked = asked;
     _historyInvoices = data.invoices || [];
     _historyPages = data.pages || 1;
     historyRender();
   } catch (e) {
     _historyInvoices = [];
     historyRender();
-    historyShowMsg("Could not load the invoice history: " + e.message, false, () => historyLoad());
-  }
+    historyShowMsg("Could not load the invoice history: " + e.message, false, () => historyLoad(resetPage));
+  } finally { pgBandEnd("#histBand", turn); }
 }
 
 function historyPage(delta) {

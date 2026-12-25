@@ -56,28 +56,36 @@ function edAsked(prefix) {   // what the boxes say now
   if (prefix === "eh") asked.used = edEl("ehFilterStatus").value;
   return asked;
 }
-function edShowAsked(prefix) {   // Get data lights when the boxes no longer say what the list was read with
-  edEl(prefix + "Get").classList.toggle("secondary", JSON.stringify(edAsked(prefix)) === JSON.stringify(ED_LISTS[prefix].asked));
+function edBand(prefix) {   // drawn with the list's first read
+  const list = ED_LISTS[prefix], boxes = ["#" + prefix + "From", "#" + prefix + "To"], words = {ey: "EY", pwc: "PWC", false: "Ready", true: "Used"};
+  const beside = asked => ({...asked, document_date_from: "", document_date_to: ""});
+  pgBand("#" + prefix + "Band", { boxes, quick: ["all", "month", "last"], blank: true, future: true, load: () => edList(prefix),
+    shown: () => list.read && [list.read.document_date_from, list.read.document_date_to],
+    also: () => list.read ? [words[list.read.client_profile], words[list.read.used], list.read.search && `“${list.read.search}”`].filter(Boolean).join(" · ") : "",
+    waiting: () => JSON.stringify(beside(edAsked(prefix))) === JSON.stringify(beside(list.read)) ? "" : "the client, the status or the number" });
 }
 function edClear(prefix) {
-  for (const box of ["Search", "FilterClient", "From", "To", ...(prefix === "eh" ? ["FilterStatus"] : [])]) edEl(prefix + box).value = "";
+  for (const box of ["Search", "FilterClient", ...(prefix === "eh" ? ["FilterStatus"] : [])]) edEl(prefix + box).value = "";
+  pgBandSet("#" + prefix + "Band", "");
   edList(prefix);
 }
 
 async function edList(prefix, reset = true) {
-  const list = ED_LISTS[prefix], version = ++list.version;
+  const list = ED_LISTS[prefix], version = ++list.version, band = "#" + prefix + "Band";
+  edBand(prefix);
   if (reset || !list.asked) Object.assign(list, {page: 1, asked: edAsked(prefix)});
-  edShowAsked(prefix);
+  const turn = pgBandStart(band);
   try {
     const params = new URLSearchParams({offset: (list.page - 1) * list.size, limit: list.size, search: list.asked.search});
     for (const [key, value] of Object.entries(list.asked)) if (value) params.set(key, value);
     const data = await api(`${edBase}?${params}`);
     if (version !== list.version) return;
     Object.assign(ed.entriesById, Object.fromEntries(data.entries.map(entry => [entry.id, entry])));
-    Object.assign(list, {entries: data.entries, total: data.total, all: data.total_all});
+    Object.assign(list, {entries: data.entries, total: data.total, all: data.total_all, read: list.asked});
     if (list.picked) list.picked.clear();
     edListRender(prefix);
   } catch (error) { edStatus("Could not load the document entries: " + error.message, true, () => edList(prefix, false)); }
+  finally { pgBandEnd(band, turn); }
 }
 function edListRender(prefix) {
   const list = ED_LISTS[prefix], history = prefix === "eh";
@@ -305,12 +313,6 @@ edEl("edForm").addEventListener("submit", edCreate);
 edEl("edFinish").addEventListener("click",edFinish);
 edEl("edCancel").addEventListener("click",edCancel);
 edEl("edEdit").addEventListener("click",async()=>{try {await edUnlock(); edSetBusy(false);} catch(error){edStatus(error.message,true);}});
-for (const prefix of ["ed", "eh"]) {
-  for (const box of ["Search", "FilterClient", "From", "To", ...(prefix === "eh" ? ["FilterStatus"] : [])]) edEl(prefix + box).addEventListener("input", () => edShowAsked(prefix));
-  edEl(prefix + "Search").addEventListener("keydown", event => { if (event.key === "Enter") edList(prefix); });
-  edEl(prefix + "Get").addEventListener("click", () => edList(prefix));
-  edEl(prefix + "Clear").addEventListener("click", () => edClear(prefix));
-}
 edEl("ehDelete").addEventListener("click", () => edDelete([...ED_LISTS.eh.picked], true));
 edEl("edCards").addEventListener("change", event => {
   if (event.target.matches("[data-doc-upload]")) edUpload(event.target.dataset.docUpload, Array.from(event.target.files));

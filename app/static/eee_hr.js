@@ -9,11 +9,6 @@ const _hr = { sheet: null, from: "", to: "", loadSeq: 0, started: false, filters
 
 function hrEsc(value) { return esc(value); }
 
-function hrIso(year, month, day) {   // month is 1-12; day 0 gives the last day of the month before
-  const d = new Date(Date.UTC(year, month - 1, day));
-  return d.toISOString().slice(0, 10);
-}
-
 function hrToday() { return istToday(); }
 
 function hrMoney(amount) { return fmtMoney(amount, { places: 2 }); }
@@ -23,11 +18,8 @@ function hrDayText(iso) { return dayText(iso); }
 function hrInit() {
   if (_hr.started) return;
   _hr.started = true;
-  const today = hrToday();
-  $("#hrFrom").value = today.slice(0, 8) + "01";
-  $("#hrTo").value = today;
-  $("#hrFrom").max = $("#hrTo").max = today;
-  hrShowDates();
+  pgBand("#hrBand", { boxes: ["#hrFrom", "#hrTo"], quick: ["month", "last"], oneMonth: true, load: hrLoad, shown: () => _hr.sheet && [_hr.from, _hr.to] });
+  pgBandSet("#hrBand", PG_QUICK.month[1](hrToday()));
   filterTable({ name: "hr", state: _hr, columns: HR_COLUMNS, searched: hrSearched, render: hrRender, head: "#hrHead",
     clear: "#hrClear", search: "#hrSearch", ready: () => !!_hr.sheet });
   filterListen();
@@ -41,33 +33,11 @@ function hrClearFilters() {
 // ok: news of something done, not a problem; retry: a function the toast offers as Retry (a failed load).
 function hrSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 
-// Dates picked but not fetched yet light Get data; the chip whose range the boxes hold is lit.
-function hrShowDates() {
-  const from = $("#hrFrom").value, to = $("#hrTo").value, today = hrToday(), [year, month] = today.split("-").map(Number);
-  $("#hrGet").classList.toggle("secondary", !!_hr.sheet && from === _hr.from && to === _hr.to);
-  pgMarkChips("#hrQuick", from === today.slice(0, 8) + "01" && to === today ? "month"
-    : from === hrIso(year, month - 1, 1) && to === hrIso(year, month, 0) ? "last" : null);
-}
-
-function hrQuick(kind) {
-  const today = hrToday();
-  const [year, month] = today.split("-").map(Number);
-  if (kind === "last") {
-    $("#hrFrom").value = hrIso(year, month - 1, 1);
-    $("#hrTo").value = hrIso(year, month, 0);
-  } else {
-    $("#hrFrom").value = today.slice(0, 8) + "01";
-    $("#hrTo").value = today;
-  }
-  hrLoad();
-}
-
 function hrBusy(on) {
   $("#hrSalary").classList.toggle("mis-loading", on);
   $("#hrBody").setAttribute("aria-busy", on ? "true" : "false");
   $("#hrLoaderText").textContent = on ? "Getting attendance from Truein…" : "";
-  $("#hrGet").disabled = on;
-  hrShowDates();
+  if (on) pgBandStart("#hrBand"); else pgBandEnd("#hrBand");
 }
 
 function hrCheckDates(from, to) {
@@ -96,7 +66,7 @@ async function hrLoad() {
     _hr.from = from;
     _hr.to = to;
     // A To date after today comes back as today.
-    if (sheet.to !== to) { $("#hrTo").value = sheet.to; _hr.to = sheet.to; }
+    if (sheet.to !== to) { _hr.to = sheet.to; pgBandSet("#hrBand", [from, sheet.to]); }
     hrRender();
     $("#hrDownload").disabled = false;
   } catch (error) {
@@ -398,10 +368,9 @@ function hrFigures(sheet) {
 function hrRender() {
   if (!_hr.sheet) return;
   const sheet = _hr.sheet, totals = sheet.totals;
-  const range = sheet.from === sheet.to ? hrDayText(sheet.from) : `${hrDayText(sheet.from)} to ${hrDayText(sheet.to)}`;
   $("#hrSub").textContent = sheet.submission
-    ? `${range}, as submitted by ${sheet.submission.submitted_by} on ${hrStampText(sheet.submission.submitted_at)}. Locked: a change in Truein since then does not move it`
-    : `${range}, ${sheet.full_month ? "the whole month" : "part of the month: pay is for these days only"} · read from Truein just now`;
+    ? `As submitted by ${sheet.submission.submitted_by} on ${hrStampText(sheet.submission.submitted_at)}. Locked: a change in Truein since then does not move it`
+    : `${sheet.full_month ? "The whole month" : "Part of the month: pay is for these days only"} · read from Truein just now`;
   // What the sheet could not know, or what somebody has to put right. The rules themselves are behind the i.
   const said = sheet.submission ? [] : [
     sheet.running_today && "Today is still running, so today's attendance can still change.",

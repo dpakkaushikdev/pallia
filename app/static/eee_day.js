@@ -48,43 +48,29 @@ function dyInit() {
   filterTable({ name: "dy", state: _dy, columns: DY_COLUMNS, searched: dyDriverRows, render: dyRender, head: "#dyHead",
     clear: "#dyClear", search: "#dySearch", ready: () => !!_dy.report });
   filterListen();
-  $("#dyDate").max = hrToday();
-  dyPickDay(-1, false);
+  pgBand("#dyBand", { boxes: ["#dyDate"], quick: ["today", "yesterday", "before"], load: dyLoad, shown: () => _dy.report && _dy.report.date });
+  pgBandSet("#dyBand", shiftDay(hrToday(), -1));   // yesterday: the morning report
   dyLoad();
 }
 
 function dySay(text, retry = null) { appSay(text, { tone: retry ? "err" : "info", action: retry ? { label: "Retry", fn: retry } : null }); }
 function dyNum(value, digits = 0) { return fmtNum(value || 0, { places: digits, exact: true }); }
-function dyShift(iso, days) { return shiftDay(iso, days); }
-
-// The quick chips: yesterday (the morning report), today so far, the day before.
-function dyPickDay(offset, load = true) {
-  $("#dyDate").value = dyShift(hrToday(), offset);
-  dyMarkDays();
-  if (load) dyLoad();
-}
-// The chip of the day in the box is lit; a day typed by hand that is none of them lights nothing.
-function dyMarkDays() {
-  const day = $("#dyDate").value, today = hrToday();
-  const offset = [-1, 0, -2].find(back => dyShift(today, back) === day);
-  pgMarkChips("#dyPane .dy-days .pg-chips", offset == null ? null : String(offset));
-}
 
 // Get data: the one request. Everything else on the page works on what it brings.
 async function dyLoad() {
   const day = $("#dyDate").value;
-  if (!day) { dySay("Pick a day."); return; }
-  if (day > hrToday()) { dySay("That day has not come yet."); return; }
+  const turn = pgBandStart("#dyBand");
   $("#dyPane").classList.add("mis-loading");
-  $("#dyGet").disabled = true;
   try {
-    _dy.report = await api(`${DY_API}?date=${day}`);
+    const report = await api(`${DY_API}?date=${day}`);
+    if (!pgBandLast("#dyBand", turn)) return;   // asked again meanwhile
+    _dy.report = report;
     _dy.clients.clear(); _dy.teams.clear(); _dy.shifts.clear();
     dyChips();
     dyRender();
     dySay(_dy.report.attendance.available ? "" : `Drivers present and Truein hours are not shown: ${_dy.report.attendance.reason}`);
   } catch (error) { dySay("Could not load the day report: " + error.message, () => dyLoad()); }
-  finally { $("#dyPane").classList.remove("mis-loading"); $("#dyGet").disabled = false; }
+  finally { if (pgBandEnd("#dyBand", turn)) $("#dyPane").classList.remove("mis-loading"); }
 }
 
 // ---- the filters: client, team and shift chips, each a set; the search is on the driver table ----
@@ -180,7 +166,7 @@ function dyRender() {
   $("#dyCount").textContent = `${rows.length.toLocaleString("en-IN")} driver${rows.length === 1 ? "" : "s"} of ${r.drivers.length.toLocaleString("en-IN")} · ${hrDayText(r.date)}${dyFiltered() ? " · filtered" : ""}`;
   // The one line of state under the page's title (the page standard).
   const read = r.attendance.available ? "" : " · Truein not read";
-  $("#dySub").textContent = `${hrDayText(r.date)} · ${dyNum(trips.filter(t => !t.platform).length)} corporate trips · ${hrMoney(trips.reduce((s, t) => s + t.fare, 0) + dyFixRevenue())}${read}`;
+  $("#dySub").textContent = `${dyNum(trips.filter(t => !t.platform).length)} corporate trips · ${hrMoney(trips.reduce((s, t) => s + t.fare, 0) + dyFixRevenue())}${read}`;
   // After pgRender: it hides the Clear button with no column filtered or sorted, and the chips count here too.
   if (dyFiltered()) $("#dyClear").hidden = false;
 }
@@ -205,7 +191,7 @@ function dyCards(trips, rows) {
   pgCards("#dyCards", [
     { key: "trips", tone: "lead", label: "Corporate trips", value: dyNum(corp.length),
       line: `${closed} closed${open ? ` · ${open} open` : ""}`,
-      note: `${hrDayText(r.date)}${filtered}. Every trip but Uber and Rapido` },
+      note: `Every trip but Uber and Rapido${filtered}` },
     { key: "revenue", label: "Revenue", value: hrMoney(all),
       line: `${dyNum(corp.length + uberRides + rapidoRides + fixTrips)} trips in all`,
       note: streams.map(([name, money]) => `${name} ${hrMoney(Math.round(money))} (${share(money)})`).join(" · ") },
@@ -263,8 +249,8 @@ const DY_EPH_GOOD = 250, DY_EPH_FAIR = 200;
 function dyEphTone(value) { return value >= DY_EPH_GOOD ? "good" : value >= DY_EPH_FAIR ? "fair" : "poor"; }
 
 async function dyDownload(button) {
-  const day = $("#dyDate").value;
-  if (!day) { dySay("Pick a day."); return; }
+  if (!_dy.report) return;
+  const day = _dy.report.date;   // the day on the page, never one only typed
   button.disabled = true;
   try {
     const resp = await fetch(`${DY_API}/export?date=${day}`, { headers: { Authorization: `Bearer ${authToken}` } });

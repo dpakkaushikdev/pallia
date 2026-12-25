@@ -99,7 +99,7 @@ function dcInit(section = "") {
   if (_dc.started) {
     if (!other) return;
     // The other page's entries: start from a clean list, with no filter left from the page before, on the month so far.
-    _dc.rows = []; _dc.openRows = []; _dc.filters = {}; _dc.sort = null;
+    _dc.rows = []; _dc.openRows = []; _dc.filters = {}; _dc.sort = null; _dc.from = _dc.to = null;
     $("#dcSearch").value = "";
     dcThisMonth();
     dcMode();
@@ -115,59 +115,13 @@ function dcInit(section = "") {
   dcListen();
   // The page opens on the month so far; From, To and Get data ask for any other dates (the user, 23 Dec 2026: the
   // list loaded whole was 826 KB an open and grows). The search and the column filters work on what is in.
-  $("#dcMonth").innerHTML = '<option value="">Whole year</option>' +
-    DC_MONTHS.map((name, i) => `<option value="${String(i + 1).padStart(2, "0")}">${name}</option>`).join("");
-  dcYears(Number(dcToday().slice(0, 4)) - 3);
+  pgBand("#dcBand", { boxes: ["#dcFrom", "#dcTo"], quick: ["today", "yesterday", "month", "last", "all"], blank: true, open: "Dates", load: dcLoad, shown: () => (_dc.from == null ? null : [_dc.from, _dc.to]) });
   dcThisMonth();
   dcLoad();
 }
 
-// The phone picks a period as a year and a month (its chips and its filter sheet, eee_mobile.js); the hidden year
-// and month boxes hold it, and this puts the same period in the From and To boxes, which are what the page asks for.
-function dcYears(first) {
-  const now = Number(dcToday().slice(0, 4)), picked = $("#dcYear").value;
-  const years = [];
-  for (let year = now; year >= Math.min(first || now, now); year -= 1) years.push(String(year));
-  $("#dcYear").innerHTML = years.map(year => `<option>${year}</option>`).join("") + '<option value="">Every year</option>';
-  if (picked === "" || years.includes(picked)) $("#dcYear").value = picked;
-}
-function dcThisMonth() {
-  const today = dcToday();
-  $("#dcYear").value = today.slice(0, 4);
-  $("#dcMonth").value = today.slice(5, 7);
-  dcExportDates();
-}
-function dcExportDates() {
-  const year = $("#dcYear").value, month = $("#dcMonth").value;
-  if (!year) { $("#dcFrom").value = ""; $("#dcTo").value = ""; return; }
-  const first = month ? `${year}-${month}-01` : `${year}-01-01`;
-  const last = month ? new Date(Number(year), Number(month), 0) : new Date(Number(year), 11, 31);
-  const today = dcToday();
-  $("#dcFrom").value = first;
-  $("#dcTo").value = [last.getFullYear(), String(last.getMonth() + 1).padStart(2, "0"), String(last.getDate()).padStart(2, "0")].join("-");
-  if ($("#dcTo").value > today && first <= today) $("#dcTo").value = today;
-}
-// The phone's year and month boxes: the dates follow them and the list is asked for at once (a chip is itself the
-// press). On a computer the dates are typed and Get data asks.
-function dcPeriodChanged() { dcExportDates(); return dcLoad(); }
-// Get data: the one thing that asks the server for other dates. A changed box only lights it.
-function dcGetData() {
-  const from = $("#dcFrom").value, to = $("#dcTo").value;
-  if (from && to && to < from) { dcSay("The To date is before the From date."); return; }
-  return dcLoad();
-}
-function dcDatesPending() { return $("#dcFrom").value !== _dc.from || $("#dcTo").value !== _dc.to; }
-function dcShowDates() {
-  const pending = dcDatesPending();
-  $("#dcGet").classList.toggle("secondary", !pending);
-  $("#dcGet").title = pending ? "The dates were changed. Press to get the entries of the new dates." : "Get the latest entries of these dates";
-}
-function dcPeriodText() {
-  const from = _dc.from, to = _dc.to;
-  if (!from && !to) return "Every date";
-  if (from && to) return from === to ? dcDayText(from) : `${dcDayText(from)} to ${dcDayText(to)}`;
-  return from ? `${dcDayText(from)} onward` : `up to ${dcDayText(to)}`;
-}
+function dcThisMonth() { pgBandSet("#dcBand", PG_QUICK.month[1](dcToday())); }
+function dcPeriodText() { const { name, note } = pgPeriodName([_dc.from, _dc.to]); return name + (note ? ` (${note})` : ""); }
 
 function dcSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 
@@ -179,26 +133,24 @@ function dcToday() { return istToday(); }   // India's day (the PC's own until 2
 async function dcLoad() {
   $("#dcPane").classList.add("mis-loading");
   $("#dcLoaderText").textContent = dcWords().loading;
-  const section = _dc.section, from = $("#dcFrom").value, to = $("#dcTo").value;
+  const section = _dc.section, from = $("#dcFrom").value, to = $("#dcTo").value, turn = pgBandStart("#dcBand");
   const params = new URLSearchParams();
   if (section) params.set("section", section);
   if (from) params.set("date_from", from);
   if (to) params.set("date_to", to);
   try {
     const body = await api(`${DC_API}?${params}`);
-    // The other page was opened, or other dates picked, meanwhile: that load fills the list.
-    if (section !== _dc.section || from !== $("#dcFrom").value || to !== $("#dcTo").value) return;
+    if (!pgBandLast("#dcBand", turn)) return;   // the other page was opened, or it was asked again, meanwhile: that read fills the list
     _dc.rows = body.rows;
     _dc.openRows = body.open_rows || [];
     _dc.lookups = body.lookups;
     _dc.from = from;
     _dc.to = to;
-    dcShowDates();
     dcFillLists();
     dcRender();
     dcSay("");
   } catch (error) { dcSay("Could not load the entries: " + error.message, false, () => dcLoad()); }
-  finally { $("#dcPane").classList.remove("mis-loading"); }
+  finally { if (pgBandEnd("#dcBand", turn)) $("#dcPane").classList.remove("mis-loading"); }
 }
 
 // Download Excel (the user, 24 Dec 2026: "download the Drivers Debit Report filter based"): the rows the page
@@ -335,7 +287,7 @@ function dcCashCards(rows, period) {
     ["rate", `Till ${endText}`, hrMoney(sum(before)), count(before.length), (months ? `On the ${months} salary: cleared when HR submits it` : "Nothing waiting on an earlier salary") + dcOutsideNote(before)],
     ["fare", `Since ${startText}`, hrMoney(sum(since)), count(since.length), `${dcMonthText(current)} so far${later.length ? `; ${later.length} entries with no or a later month (${hrMoney(sum(later))})` : ""}${dcOutsideNote(since)}`],
     ["billed", "Recoverable", hrMoney(sum(recover)), count(recover.length), `The driver has left or had no pay: to be recovered${dcOutsideNote(recover)}`],
-    ["km", "Debited", hrMoney(sum(debited)), count(debited.length), `${period}: already taken from a submitted salary`],
+    ["km", "Debited", hrMoney(sum(debited)), count(debited.length), `${period}, taken from a submitted salary`],
   ].map(dcCard);
 }
 
@@ -362,12 +314,11 @@ function dcCards(rows) {
   const advances = debits.filter(row => DC_ADVANCES.includes(row.reason)), penalties = debits.filter(row => !DC_ADVANCES.includes(row.reason));
   const fromHr = advances.filter(row => row.reason === DC_SALARY_ADVANCE), fromOps = advances.filter(row => row.reason === DC_OPERATION_ADVANCE);
   const recover = rows.concat(dcOpenShown()).filter(row => row.status === "recoverable");   // a position: in the dates or outside them
-  const period = dcPeriodText();
-  const filtered = Object.keys(_dc.filters).length || $("#dcSearch").value.trim() ? ", filtered" : "";
-  if (_dc.section === "cash") return dcCashCards(rows, `${period}${filtered}`);
-  if (dcOwn()) return dcOwnCards(rows, `${period}${filtered}`);
+  const inDates = Object.keys(_dc.filters).length || $("#dcSearch").value.trim() ? "Of these dates, filtered" : "Of these dates";
+  if (_dc.section === "cash") return dcCashCards(rows, inDates);
+  if (dcOwn()) return dcOwnCards(rows, inDates);
   return [
-    ["lead", "Entries", count(rows.length), "", `${period}${filtered}`],
+    ["lead", "Entries", count(rows.length), "", inDates],
     ["fare", "Debits", hrMoney(sum(debits)), `${count(debits.length)} entries`, "Penalties and advances together"],
     ["avg", "Penalties", hrMoney(sum(penalties)), `${count(penalties.length)} entries`, "Debits other than advances"],
     ["rate", "Advances", hrMoney(sum(advances)), `${count(advances.length)} entries`,
@@ -386,7 +337,7 @@ function dcRender() {
   });
   pgCards("#dcCards", dcCards(rows));
   dcOutstanding(rows.concat(dcOpenShown()));   // what each driver owes now, whatever the dates of the list
-  $("#dcSub").textContent = `${dcPeriodText()} · ${pgNum(rows.length)} entr${rows.length === 1 ? "y" : "ies"}`;
+  $("#dcSub").textContent = `${pgNum(rows.length)} entr${rows.length === 1 ? "y" : "ies"}`;
   mCards("dc", rows);   // on a phone the entries are cards (eee_mobile.js)
 }
 

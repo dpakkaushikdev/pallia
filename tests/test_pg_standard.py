@@ -433,22 +433,6 @@ def test_a_master_saves_a_row_at_once_with_no_edit_mode():
 
 # ── The quick-period chip you pressed is lit (21 Dec 2026) ───────────────────
 
-QUICK_CHIP_PAGES = (("eee_mis.js", "#misPresets"), ("eee_day.js", "#dyPane .dy-days .pg-chips"), ("eee_revenue.js", "#drDays"))
-
-
-def test_every_quick_period_row_lights_the_chip_the_boxes_hold():
-    """The user, on the MIS: "why yesterday isnt highlighted how user will know he has chosen the yesterday
-    filter it should be same at other places as well". One helper marks the chip whose range the date boxes
-    hold, on every page that has such a row."""
-    for name, container in QUICK_CHIP_PAGES:
-        assert f'pgMarkChips("{container}"' in _read(name), name
-    page = _read("index.html")
-    for key in ("yesterday", "today", "tomorrow", "month", "lastMonth"):
-        assert f'data-key="{key}" onclick="misPreset(' in page, key
-    for key in ("-1", "0", "-2"):
-        assert f'data-key="{key}" onclick="dyPickDay(' in page, key
-
-
 def test_a_lit_chip_has_one_rule_for_every_page():
     page = _read("app.css")
     rules = re.findall(r"^\s*([^{\n]*\.mis-chip\.on[^{\n]*)\{", page, re.M)
@@ -495,17 +479,9 @@ def test_nothing_is_read_from_the_server_until_get_data_is_pressed():
     mis = _read("eee_mis.js")
     assert "setTimeout(misRefilter" not in mis and "MIS_CLIENT_DELAY" not in mis
     assert "render: misRender," in mis                     # a column filter or sort redraws; Get data asks
-    assert "function misOnSearch() { misShowDates(); }" in mis
     assert "function misAsk()" in mis and "asked.filters" in mis
-    page = _read("index.html")
-    for control in ('onchange="bxMonthChanged()"', 'id="bxGet"',
-                    'id="chFrom"', 'id="chGet"', 'id="dcFrom"', 'id="dcGet"', 'onchange="dcPeriodChanged()"'):
-        assert control in page, control
-    for gone in ('onchange="misSetDash()"', 'onchange="bxLoad()"', 'id="chYear"', 'onchange="dcFilter()"'):
-        assert gone not in page, gone
     for name in ("eee_challans.js", "eee_ops.js", "eee_cash.js"):
         assert 'params.set("date_from"' in _read(name), name   # the list is the dates asked for, never the table whole
-    assert ".btn.get-data:not(.secondary)" in _read("app.css")   # every Get data lights the same way
 
 
 def test_the_home_never_redraws_itself_on_a_summary_that_did_not_land():
@@ -566,7 +542,7 @@ def test_the_mis_is_its_trips_under_two_rows_and_adds_up_no_dashboard():
     the page is the trips, and the figures are Reports, Business dashboard."""
     page, mis = _read("index.html"), _read("eee_mis.js")
     pane = page[page.index('id="pane-eee-mis"'):page.index('id="misPagerBottom"')]
-    assert pane.count('class="pg-filters"') == 1, "one asking row"
+    assert pane.count('class="pg-band"') == 1 and 'class="pg-filters"' not in pane, "one asking row"
     menu = pane[pane.index('id="misMenu"'):pane.index('id="misHelp"')]
     for item in ("Upload MMT file", "Upload MongoDB file", "Upload Uber file", "Download Excel", "Desk table", "Full sheet"):
         assert item in menu, item
@@ -588,7 +564,6 @@ def test_the_mis_adds_its_trips_up_in_six_cards():
     assert "total_trip_fare" not in cards and "api(" not in cards
     for gone in ("misMoney\"", "mis-money", "mis-sum ", "misSumSplit"):
         assert gone not in page and gone not in mis and gone not in css, gone
-    assert ".btn.get-data.secondary {" in css, "Get data is blue on every page, lit or not"
 
 
 def test_a_clients_figure_opens_that_clients_trips():

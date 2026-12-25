@@ -16,9 +16,6 @@ function ueLoader(pane) {   // the same waiting cab as the other pages, copied w
 
 function ueNum(value, digits = 2) { return fmtNum(value || 0, { places: digits }); }
 function ueMonthText(month) { return monthText(month, true); }
-function drShiftDay(iso, days) { return shiftDay(iso, days); }
-function drMonthStart(iso) { return `${iso.slice(0, 7)}-01`; }
-function drMonthEnd(iso) { return drShiftDay(drMonthStart(drShiftDay(drMonthStart(iso), 32)), -1); }
 
 // ---- Driver Revenue: the month's report ----
 
@@ -26,22 +23,11 @@ const DR_TEXT = ["date", "driver_name", "driver_phone", "driver_code", "updated_
 const DR_EMPTY = ["bench", "ot", "bench_hour", "truein_hours", "ot_after"];
 const DR_RATES = ["earnings_per_hour", "trips_per_hour", "confirmation_rate", "cancellation_rate", "eph"];   // not added up over days
 
-// The fixed periods (the user, 19 Dec 2026: "today, yesterday, This Month, Last Month fixed filter over
-// that, Date range based filter"). A chip is a deliberate press, so it fetches at once; typing a From and To
-// by hand waits for Get data, as every other page does.
-const DR_PERIODS = [
-  ["today", "Today", () => [hrToday(), hrToday()]],
-  ["yesterday", "Yesterday", () => [drShiftDay(hrToday(), -1), drShiftDay(hrToday(), -1)]],
-  ["month", "This month", () => [drMonthStart(hrToday()), hrToday()]],
-  ["last", "Last month", () => { const back = drShiftDay(drMonthStart(hrToday()), -1); return [drMonthStart(back), back]; }],
-];
-
 function drInit() {
   if (_dr.started) return;
   _dr.started = true;
-  $("#drFrom").max = hrToday();
-  $("#drTo").max = hrToday();
-  drPeriod("month", false);
+  pgBand("#drBand", { boxes: ["#drFrom", "#drTo"], quick: ["today", "yesterday", "month", "last"], load: drLoad, shown: () => _dr.report && [_dr.report.from, _dr.report.to] });
+  pgBandSet("#drBand", PG_QUICK.month[1](hrToday()));
   // Overview is the period at a glance; Data is the ops team's own sheet, which the Excel copies.
   pgTabs({ key: "dr", nav: "#drTabs", start: "overview",
            views: { overview: "#drOverview", data: "#drData" },
@@ -50,35 +36,10 @@ function drInit() {
   drLoad();
 }
 
-function drPeriod(key, load = true) {
-  const found = DR_PERIODS.find(one => one[0] === key);
-  if (!found) return;
-  const [from, to] = found[2]();
-  $("#drFrom").value = from;
-  $("#drTo").value = to;
-  drDays();
-  if (load) drLoad();
-}
-// The chip whose range the boxes hold is lit, as on the MIS and the Day report (pgMarkChips): from the boxes,
-// so a typed range that is this month lights This month, and one that is nothing lights nothing.
-function drActivePeriod() {
-  const from = $("#drFrom").value, to = $("#drTo").value;
-  const found = DR_PERIODS.find(([, , range]) => { const [a, b] = range(); return a === from && b === to; });
-  return found ? found[0] : "";
-}
-function drDays() {
-  if (!$("#drDays").children.length) {
-    $("#drDays").innerHTML = DR_PERIODS.map(([key, label]) =>
-      `<button type="button" class="mis-chip" onclick="drPeriod(this.dataset.key)" data-key="${key}">${hrEsc(label)}</button>`).join("");
-  }
-  pgMarkChips("#drDays", drActivePeriod() || null);
-}
-function drDatesTyped() { drDays(); }
-
 function drSay(text, retry = null) { appSay(text, { tone: retry ? "err" : "info", action: retry ? { label: "Retry", fn: retry } : null }); }
 
 function drQuery() {
-  const parts = [`date_from=${$("#drFrom").value}`, `date_to=${$("#drTo").value}`];
+  const parts = [`date_from=${_dr.report.from}`, `date_to=${_dr.report.to}`];   // the report on the page, never dates only typed
   for (const [kind, set] of [["clients", _dr.clients], ["models", _dr.models], ["teams", _dr.teams]]) {
     for (const value of set) parts.push(`${kind}=${encodeURIComponent(value)}`);
   }
@@ -88,19 +49,19 @@ function drQuery() {
 // Get data: the one request. The chips under it work on what it brings, so none of them fetches again.
 async function drLoad() {
   const from = $("#drFrom").value, to = $("#drTo").value;
-  if (!from || !to) { drSay("Give a From and a To date."); return; }
-  if (to < from) { drSay("To is before From."); return; }
+  const turn = pgBandStart("#drBand");
   $("#drPane").classList.add("mis-loading");
-  $("#drGet").disabled = true;
   try {
-    _dr.report = await api(`${UE_API}/report?date_from=${from}&date_to=${to}`);
+    const report = await api(`${UE_API}/report?date_from=${from}&date_to=${to}`);
+    if (!pgBandLast("#drBand", turn)) return;   // asked again meanwhile
+    _dr.report = report;
     drTables();
     drDropGone();
     drChips();
     drRender();
     drSay("");
   } catch (error) { drSay("Could not load the driver revenue: " + error.message, () => drLoad()); }
-  finally { $("#drPane").classList.remove("mis-loading"); $("#drGet").disabled = false; }
+  finally { if (pgBandEnd("#drBand", turn)) $("#drPane").classList.remove("mis-loading"); }
 }
 
 // ---- the chips: client, cab model and team, each a set, all worked out in the browser ----
@@ -186,17 +147,7 @@ function drTotals(rows) {
            no_code: rows.filter(row => !row.driver_code).length };
 }
 
-// "December 2026", "1 Dec - 19 Dec 2026", or the chip's own word when one is on.
-function drPeriodText() {
-  const report = _dr.report;
-  if (!report) return "";
-  const chip = DR_PERIODS.find(one => one[0] === drActivePeriod());
-  if (chip && ["today", "yesterday"].includes(chip[0])) return chip[1];
-  if (report.from === report.to) return hrDayText(report.from);
-  if (report.from === drMonthStart(report.from)
-      && (report.to === drMonthEnd(report.from) || report.to === hrToday())) return ueMonthText(report.from.slice(0, 7));
-  return `${hrDayText(report.from)} - ${hrDayText(report.to)}`;
-}
+function drPeriodText() { return _dr.report ? pgPeriodName([_dr.report.from, _dr.report.to]).name : ""; }
 
 // A driver's month: the days added up; a rate is worked out again from the month's own totals.
 function drByDriver(rows) {
@@ -290,7 +241,7 @@ function drOverview(rows, totals) {
 
   pgCards("#drSums", [
     { key: "revenue", tone: "lead", label: "Total revenue", value: hrMoney(Math.round(totals.total_revenue)),
-      note: `${drPeriodText()} · ${ran.length} drivers earned` },
+      note: `${ran.length} drivers earned` },
     { key: "corp", label: "Corporate", value: hrMoney(Math.round(totals.corporate_revenue)),
       note: `${share(totals.corporate_revenue)} · ${ueNum(totals.corporate_trips, 0)} trips` },
     { key: "uber", label: "Uber", value: hrMoney(Math.round(totals.uber_earning)), note: share(totals.uber_earning) },
@@ -313,7 +264,7 @@ function drOverview(rows, totals) {
 
   drTop(ran);
   drWatch(drivers, ran);
-  $("#drSub").textContent = `${drPeriodText()} · ${hrMoney(Math.round(totals.total_revenue))} · `
+  $("#drSub").textContent = `${hrMoney(Math.round(totals.total_revenue))} · `
     + `${ran.length} of ${totals.drivers} drivers earned · ${hrMoney(Math.round(eph))} an hour`
     + (drPicked() ? ` · ${drPickedText()}` : "");
 }

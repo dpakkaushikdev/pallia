@@ -4,7 +4,7 @@
 // or toll and other expenses with their photo, and remarks. Rows loaded from AppSheet keep their photos there.
 // Each column heading filters and sorts as in Excel (eee_hr_filter.js). The prefix is cx: cc is Cost centres.
 // Uses $, $$, api, authHeaders, isAdmin from index.html, hrEsc, hrMoney from the salary script and
-// dcShrink, dcDayText, dcToday, dcDriverText, DC_MONTHS, DC_MAX_BYTES from eee_ops.js.
+// dcShrink, dcDayText, dcToday, dcDriverText, DC_MAX_BYTES from eee_ops.js.
 
 const CX_API = "/api/eee-taxi/cash-collections";
 const CX_PAGE_SIZE = 50;   // rows a page
@@ -13,8 +13,8 @@ const CX_RIGHT = "ops.cash_collection";
 const CX_STEP = 10;   // the - and + beside an amount, as in AppSheet
 // editing: the row in the form (null for a new one). files: the photos chosen in the form, by kind.
 // asked: the dates last asked for with Get data (the boxes can hold dates not asked for yet).
-const _cx = { rows: [], lookups: null, started: false, editing: null, files: {}, asked: "|", filters: {}, sort: null,
-  branch: "", client: "", firstYear: 0 };
+const _cx = { rows: [], lookups: null, started: false, editing: null, files: {}, asked: ["", ""], filters: {}, sort: null,
+  branch: "", client: "" };
 
 const CX_NONE = '<span class="ch-no">–</span>';
 const cxMoneyCell = pick => row => (pick(row) ? hrMoney(pick(row)) : CX_NONE);
@@ -47,13 +47,8 @@ function cxInit() {
     clear: "#cxClear", search: "#cxSearch", ready: () => !!_cx.lookups });
   $("#cxAddBtn").hidden = !eeeCan(CX_RIGHT, "a");
   filterListen();
-  $("#cxMonth").innerHTML = '<option value="">Whole year</option>' +
-    DC_MONTHS.map((name, i) => `<option value="${String(i + 1).padStart(2, "0")}">${name}</option>`).join("");
-  const today = dcToday();
-  cxYears(Number(today.slice(0, 4)));
-  $("#cxYear").value = today.slice(0, 4);
-  $("#cxMonth").value = today.slice(5, 7);
-  cxExportDates();
+  pgBand("#cxBand", { boxes: ["#cxFrom", "#cxTo"], quick: ["today", "yesterday", "month", "last", "all"], blank: true, open: "Dates", load: cxLoad, shown: () => _cx.lookups && _cx.asked });
+  pgBandSet("#cxBand", PG_QUICK.month[1](dcToday()));
   $("#cxModal").addEventListener("input", () => { $("#cxFormMessage").textContent = ""; cxRequired(); });
   $("#cxDriver").addEventListener("change", cxRentalVehicle);
   document.addEventListener("keydown", event => {
@@ -62,37 +57,8 @@ function cxInit() {
   cxLoad();
 }
 
-// The phone picks a period as a year and a month (its chips and its filter sheet); this puts the same period in
-// the From and To boxes, which are what the page actually asks for.
-function cxExportDates() {
-  const year = $("#cxYear").value, month = $("#cxMonth").value;
-  if (!year) { $("#cxFrom").value = ""; $("#cxTo").value = ""; return; }
-  const first = month ? `${year}-${month}-01` : `${year}-01-01`;
-  const last = month ? new Date(Number(year), Number(month), 0) : new Date(Number(year), 11, 31);
-  const today = dcToday();
-  $("#cxFrom").value = first;
-  $("#cxTo").value = [last.getFullYear(), String(last.getMonth() + 1).padStart(2, "0"), String(last.getDate()).padStart(2, "0")].join("-");
-  if ($("#cxTo").value > today && first <= today) $("#cxTo").value = today;
-}
-// Get data: the only thing that asks the server for a new period (the user, 17 Dec 2026: "unless get data is
-// pressed app should [not] start filtering, it will help us control unwanted egress or computation").
-function cxGetData() {
-  const from = $("#cxFrom").value, to = $("#cxTo").value;
-  if (from && to && to < from) { cxSay("The To date is before the From date."); return; }
-  return cxLoad();
-}
-function cxShowDates() {   // a changed box only lights Get data
-  const pending = cxPeriod() !== _cx.asked;
-  $("#cxGet").classList.toggle("secondary", !pending);
-  $("#cxGet").title = pending ? "The dates were changed. Press to get the collections of the new dates." : "Get the latest collections of these dates";
-}
-// The phone's year and month boxes: the dates follow them and the list is asked for at once (a chip is itself
-// the press). On a computer the dates are typed and Get data asks.
-function cxPeriodChanged() { cxExportDates(); return cxLoad(); }
 async function cxExport() {
-  const from = $("#cxFrom").value, to = $("#cxTo").value;
-  if (from && to && to < from) { cxSay("The To date is before the From date."); return; }
-  const params = new URLSearchParams();
+  const [from, to] = _cx.asked, params = new URLSearchParams();   // the collections on the page, never dates only typed
   if (from) params.set("date_from", from);
   if (to) params.set("date_to", to);
   const button = $("#cxExport");
@@ -110,48 +76,30 @@ async function cxExport() {
   finally { button.disabled = false; }
 }
 
-function cxYears(first) {
-  const now = Number(dcToday().slice(0, 4)), picked = $("#cxYear").value;
-  const years = [];
-  for (let year = now; year >= Math.min(first || now, now); year -= 1) years.push(String(year));
-  $("#cxYear").innerHTML = years.map(year => `<option>${year}</option>`).join("") + '<option value="">Every year</option>';
-  if (picked === "" || years.includes(picked)) $("#cxYear").value = picked;
-}
-
 function cxSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 
-// The dates in the From and To boxes are the one period of this page: the list, the cards and the download all
-// follow them (the user, 17 Dec 2026). Nothing is asked of the server until Get data is pressed.
-function cxPeriod() { return `${$("#cxFrom").value}|${$("#cxTo").value}`; }
+// The dates of the band are the one period of this page: the list, the cards and the download all follow them (the user, 17 Dec 2026).
 
-function cxPeriodText() {
-  const [from, to] = _cx.asked.split("|");
-  if (!from && !to) return "Every date";
-  if (from && to) return from === to ? dcDayText(from) : `${dcDayText(from)} to ${dcDayText(to)}`;
-  return from ? `${dcDayText(from)} onward` : `up to ${dcDayText(to)}`;
-}
+function cxPeriodText() { return pgPeriodName(_cx.asked).name; }
 
 // The days chosen, at a time: the list is not sent whole, so the page stays quick and little is read.
 async function cxLoad() {
   $("#cxPane").classList.add("mis-loading");
   $("#cxLoaderText").textContent = "Getting the cash collections…";
-  $("#cxMonth").disabled = !$("#cxYear").value;
-  const period = cxPeriod(), params = new URLSearchParams();
-  if ($("#cxFrom").value) params.set("date_from", $("#cxFrom").value);
-  if ($("#cxTo").value) params.set("date_to", $("#cxTo").value);
+  const from = $("#cxFrom").value, to = $("#cxTo").value, params = new URLSearchParams(), turn = pgBandStart("#cxBand");
+  if (from) params.set("date_from", from);
+  if (to) params.set("date_to", to);
   try {
     const body = await api(`${CX_API}?${params}`);
-    if (period !== cxPeriod()) return;   // other dates were picked meanwhile: their own load fills the list
+    if (!pgBandLast("#cxBand", turn)) return;   // asked again meanwhile: that read fills the list
     _cx.rows = body.rows;
     _cx.lookups = body.lookups;
-    if (body.first_year !== _cx.firstYear) { _cx.firstYear = body.first_year; cxYears(body.first_year); }
     driverPick($("#cxDriver"), { drivers: () => _cx.lookups.drivers, label: dcDriverText });   // the shared list with photos (eee_driver_pick.js)
-    _cx.asked = period;
-    cxShowDates();
+    _cx.asked = [from, to];
     cxRender();
     cxSay("");
   } catch (error) { cxSay("Could not load the cash collections: " + error.message, false, () => cxLoad()); }
-  finally { $("#cxPane").classList.remove("mis-loading"); }
+  finally { if (pgBandEnd("#cxBand", turn)) $("#cxPane").classList.remove("mis-loading"); }
 }
 
 function cxSearched() {
@@ -219,7 +167,7 @@ function cxRender() {
     empty: _cx.rows.length ? "No collection matches. Press Clear filters to see them all." : `No cash collections in ${cxPeriodText()}.`,
   });
   pgCards("#cxCards", cxCards(rows));
-  $("#cxSub").textContent = `${cxPeriodText()} · ${pgNum(rows.length)} collection${rows.length === 1 ? "" : "s"} · ${hrMoney(rows.reduce((sum, row) => sum + row.cash + row.online + row.parking_toll + row.misc_expense, 0))}`;
+  $("#cxSub").textContent = `${pgNum(rows.length)} collection${rows.length === 1 ? "" : "s"} · ${hrMoney(rows.reduce((sum, row) => sum + row.cash + row.online + row.parking_toll + row.misc_expense, 0))}`;
   mCards("cx", rows);   // on a phone the collections are cards (eee_mobile.js)
 }
 

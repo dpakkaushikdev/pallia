@@ -9,8 +9,8 @@
 
 /* The period: the year's months as bars, each a button */
 .bz-card {min-width:0;padding:16px 18px;border:1px solid var(--border);border-radius:14px;background:var(--panel);}
-.bz-when {display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:12px;}
-.bz-when .bz-hint {margin-left:auto;}
+.bz .bz-when {position:static;margin:0 0 10px;box-shadow:none;}   /* the filters under it are what stays in reach here */
+.bz-card > .bz-hint {margin:0 0 6px;text-align:right;}
 .bz-year {font-size:17px;}
 .bz-seg {margin:0;} .bz-seg .seg-btn {padding:5px 12px;font-size:12.5px;}
 .bz-months {display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;}
@@ -140,11 +140,9 @@
   .bz-grid > * {grid-column:1 / -1;}
   .bz-mix {display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));}
 }
-/* A phone. The pane clips instead of hiding its overflow: "hidden" would make it the thing that scrolls, and the
-   filters would no longer stay in reach. */
-body.m-on #pane-eee-business {overflow-x:clip;}
+/* A phone. */
 body.m-on .bz {gap:10px;} body.m-on .bz-card {padding:13px 12px;border-radius:12px;} body.m-on .bz-grid {gap:10px;}
-body.m-on .bz-when .bz-hint {display:none;} body.m-on .bz-when .pg-chips {flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none;} body.m-on .bz-when .mis-chip {flex:none;}
+body.m-on .bz-card > .bz-hint {display:none;}
 body.m-on .bz-months {grid-template-columns:repeat(6,minmax(0,1fr));} body.m-on .bz-month {grid-template-rows:15px 34px 18px;min-height:44px;}
 body.m-on .bz-bar {top:var(--m-bar);padding:8px;gap:6px;} body.m-on .bz-find {flex:1 1 0;max-width:none;} body.m-on .bz-bar .bz-tool {height:42px;order:1;} body.m-on .bz-measures {width:100%;order:2;} body.m-on .bz-measures .seg-btn {flex:1;padding:5px 6px;}
 body.m-on .bz-picks {flex-direction:column;align-items:stretch;} body.m-on .bz-chosen {flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;} body.m-on .bz-chosen > * {flex:none;} body.m-on .bz-picks:has(.bz-hint) {display:none;} body.m-on .bz-chip {min-height:36px;}

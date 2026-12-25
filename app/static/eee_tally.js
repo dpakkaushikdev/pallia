@@ -79,23 +79,29 @@ function txToggleAll(on) {
   txUpdate();
 }
 
+function txChosen() { return { client: $("#txClient").value, exported: $("#txIncludeExported").checked, from: $("#txFrom").value, to: $("#txTo").value }; }
 async function txLoad() {
   txShowMsg("");
+  pgBand("#txBand", { boxes: ["#txFrom", "#txTo"], label: "Invoice dates", quick: ["all", "month", "last"], blank: true, future: true, load: txLoad,
+    shown: () => _tx.asked && [_tx.asked.from, _tx.asked.to], also: () => (_tx.asked ? _tx.asked.client.toUpperCase() + (_tx.asked.exported ? " · already exported too" : "") : ""),
+    waiting: () => { const now = txChosen(); return now.client !== _tx.asked.client || now.exported !== _tx.asked.exported ? "the client or the exported ones" : ""; } });
+  const asked = txChosen(), turn = pgBandStart("#txBand");
   const params = new URLSearchParams();
-  params.set("client_profile", $("#txClient").value);
-  if ($("#txFrom").value) params.set("date_from", $("#txFrom").value);
-  if ($("#txTo").value) params.set("date_to", $("#txTo").value);
-  if ($("#txIncludeExported").checked) params.set("include_exported", "true");
+  params.set("client_profile", asked.client);
+  if (asked.from) params.set("date_from", asked.from);
+  if (asked.to) params.set("date_to", asked.to);
+  if (asked.exported) params.set("include_exported", "true");
   $("#txSummary").textContent = "Loading…";
   try {
     const data = await api(`/api/eee-taxi/tally/preview?${params}`);
-    _tx.items = data.invoices;
+    if (!pgBandLast("#txBand", turn)) return;
+    Object.assign(_tx, { items: data.invoices, asked });
     txRender();
   } catch (e) {
     _tx.items = [];
     txRender();
     txShowMsg("Could not load the invoices: " + e.message, false, () => txLoad());
-  }
+  } finally { pgBandEnd("#txBand", turn); }
 }
 
 async function txExport() {

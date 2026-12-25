@@ -24,12 +24,11 @@ const BX_COLUMNS = [
 function bxEsc(text) { return esc(text); }
 function bxSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function bxClears() { return eeeCan("accounts.khata", "e"); }
-function bxMonthText(month) { return monthText(month); }
 
 function bxInit() {
   if (!_bx.wired) {
     _bx.wired = true;
-    $("#bxMonth").value = istToday().slice(0, 7);
+    pgBand("#bxBand", { boxes: ["#bxMonth"], months: 24, quick: ["month", "last"], load: bxLoad, shown: () => _bx.page && _bx.page.month });
     filterTable({ name: "bx", state: _bx, columns: BX_COLUMNS, searched: bxShown, render: bxRender, head: "#bxHead",
       clear: "#bxClear", search: "#bxSearch", ready: () => !!_bx.page });
     filterListen();
@@ -38,26 +37,21 @@ function bxInit() {
   $("#bxTypesBtn").classList.toggle("hidden", !isAdmin());
   bxLoad();
 }
-// A changed Month only lights Get data; nothing is read until it is pressed (the user, 23 Dec 2026). The branch
-// box and the search narrow the month already loaded, in the browser, so they apply at once.
-function bxMonthChanged() {
-  const pending = !_bx.page || $("#bxMonth").value !== _bx.page.month;
-  $("#bxGet").classList.toggle("secondary", !pending);
-  $("#bxGet").title = pending ? "The month was changed. Press to get its expenses." : "Get the latest expenses of this month";
-}
-function bxGetData() { return bxLoad(); }
+// The branch box and the search narrow the month already loaded, in the browser, so they apply at once.
 async function bxLoad() {
+  const turn = pgBandStart("#bxBand");
   $("#bxPane").classList.add("mis-loading");
   try {
-    _bx.page = await api(`${BX_API}?month=${encodeURIComponent($("#bxMonth").value)}`);
+    const page = await api(`${BX_API}?month=${encodeURIComponent($("#bxMonth").value)}`);
+    if (!pgBandLast("#bxBand", turn)) return;
+    _bx.page = page;
     const branch = $("#bxBranch"), kept = branch.value;
     branch.innerHTML = '<option value="">All branches</option>' + _bx.page.lookups.branches.map(b => `<option value="${bxEsc(b)}">${bxEsc(b)}</option>`).join("");
     branch.value = kept;
-    bxMonthChanged();
     bxRender();
     bxSay("");
   } catch (error) { bxSay("Could not load the expenses: " + error.message, false, () => bxLoad()); }
-  finally { $("#bxPane").classList.remove("mis-loading"); }
+  finally { if (pgBandEnd("#bxBand", turn)) $("#bxPane").classList.remove("mis-loading"); }
 }
 function bxChip(chip) { _bx.chip = chip; bxRender(); }
 function bxShown() {
@@ -89,7 +83,7 @@ function bxRender() {
   const p = _bx.page;
   if (!p) return;
   const c = p.cards;
-  $("#bxSub").textContent = `${bxMonthText(p.month)} · ${c.pending} pending · ${hrMoney(c.amount)} this month${p.khata_open ? "" : " · the khata has no opening balance yet"}`;
+  $("#bxSub").textContent = `${c.pending} pending · ${hrMoney(c.amount)} spent${p.khata_open ? "" : " · the khata has no opening balance yet"}`;
   const top = c.by_type.length ? c.by_type.map(([kind, amount]) => `${kind} ${hrMoney(amount)}`).join(" · ") : "nothing approved yet";
   pgCards("#bxCards", [
     { key: "pending", label: "Pending", value: c.pending, tone: "lead",

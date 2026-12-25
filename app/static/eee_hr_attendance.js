@@ -33,21 +33,18 @@ function hrTab(name) {
   $("#contentTitle").textContent = `EEE-Taxi — HR — ${titles[_hr.tab]}`;
   pageAddress(`eee-hr/${_hr.tab}`);
   hrFilterClose();
+  if (_hr.tab === "salary" && !_hr.sheet) hrLoad();   // the month is there when the page opens (Q-12)
   if (_hr.tab === "attendance") atInit();
   if (_hr.tab === "hiring") dhInit();
   railSync();   // the rail and the phone's bar follow the page (shell.js)
 }
-
-function atMonthText(month) { return monthText(month); }
 
 function atDayText(iso) { return dayWeek(iso); }
 
 function atInit() {
   if (_at.started) { atRefreshIfStale(); return; }
   _at.started = true;
-  const [year, month] = hrToday().split("-").map(Number);
-  const months = Array.from({ length: AT_MONTHS_BACK }, (_, back) => new Date(Date.UTC(year, month - 1 - back, 1)).toISOString().slice(0, 7));
-  $("#atMonth").innerHTML = months.map(value => `<option value="${value}">${hrEsc(atMonthText(value))}</option>`).join("");
+  pgBand("#atBand", { boxes: ["#atMonth"], months: AT_MONTHS_BACK, quick: ["month", "last"], load: atLoad, shown: () => _at.month || null });
   setInterval(atRefreshIfStale, 60 * 1000);
   document.addEventListener("visibilitychange", atRefreshIfStale);
   atLoad();
@@ -63,7 +60,7 @@ function atRefreshIfStale() {
 function atSay(text, retry = null) { appSay(text, { tone: retry ? "err" : "info", action: retry ? { label: "Retry", fn: retry } : null }); }
 
 async function atLoad(quiet) {   // quiet: a refresh by itself, which must not blank the table being read
-  const month = $("#atMonth").value, request = ++_at.loadSeq;
+  const month = quiet ? _at.month : $("#atMonth").value, request = ++_at.loadSeq;   // never a month picked and not asked for yet
   $("#apAddBtn").hidden = !eeeCan("hr.attendance", "a");
   _at.loading = true;
   _at.triedAt = Date.now();
@@ -72,7 +69,7 @@ async function atLoad(quiet) {   // quiet: a refresh by itself, which must not b
     $("#hrAttendance").classList.add("mis-loading");
     $("#atLoaderText").textContent = "Getting attendance from Truein…";
   }
-  $("#atGet").disabled = true;
+  if (!quiet) pgBandStart("#atBand");
   try {
     const sheet = await api(`/api/eee-taxi/hr/attendance?month=${month}`);
     if (request !== _at.loadSeq) return;
@@ -89,20 +86,16 @@ async function atLoad(quiet) {   // quiet: a refresh by itself, which must not b
     if (request !== _at.loadSeq) return;
     if (quiet) atSay(`Truein could not be read just now, so this is the reading from ${atClock(_at.readAt)}. ${error.message}`);
     else atSay("Could not load the attendance: " + error.message, () => atLoad());
-    if (_at.month) $("#atMonth").value = _at.month;   // the table on screen is still that month's
   } finally {
     if (request === _at.loadSeq) {
       _at.loading = false;
       $("#hrAttendance").classList.remove("mis-loading");
-      $("#atGet").disabled = false;
-      atShowMonth();
+      pgBandEnd("#atBand");
     }
   }
 }
 
 function atClock(when) { return whenText(new Date(when).toISOString()).slice(-5); }
-
-function atShowMonth() { $("#atGet").classList.toggle("secondary", $("#atMonth").value === _at.month); }
 
 function atFillGroups() {
   const picked = $("#atGroup").value, groups = [...new Set(_at.sheet.rows.map(row => row.group))].sort();
@@ -196,8 +189,8 @@ function atPick(event) {   // a box that was clicked or tapped says what it is a
 function atRender() {
   if (!_at.sheet) return;
   const sheet = _at.sheet, totals = sheet.totals, current = sheet.month === hrToday().slice(0, 7);
-  const upTo = sheet.read_to === sheet.to ? "" : ` up to ${atDayText(sheet.read_to)}`;
-  $("#atSub").textContent = `${atMonthText(sheet.month)}${upTo} · read from Truein at ${atClock(_at.readAt)}${current ? ", and again every 5 minutes while this page is open" : ""}`
+  const upTo = sheet.read_to === sheet.to ? "" : `Up to ${atDayText(sheet.read_to)} · `;
+  $("#atSub").textContent = `${upTo}read from Truein at ${atClock(_at.readAt)}${current ? ", and again every 5 minutes while this page is open" : ""}`
     + (sheet.punches_read ? "" : ". The punches could not be read just now, so the reasons for absent days are missing: press Refresh");
   pgCards("#atCards", [
     { key: "all", label: "People", value: fmtNum(totals.people), note: "On the register this month", tone: "lead", onClick: atShow },

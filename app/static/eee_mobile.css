@@ -20,7 +20,7 @@ body.m-on .rail-user { width: 30px; height: 30px; font-size: 11px; }
 body.m-on #railMenu { left: var(--m-rail); bottom: 8px; max-width: calc(100vw - var(--m-rail) - 12px); }
 body.m-on #contentArea { margin-left: var(--m-rail); padding-top: var(--m-bar); min-width: 0;
   width: calc(100% - var(--m-rail)); }
-body.m-on .tab-pane { padding: 12px 12px 96px; overflow-x: hidden; }
+body.m-on .tab-pane { padding: 12px 12px 96px; overflow-x: clip; }   /* clip, not hidden: hidden makes the pane the scroller and the band would not stick */
 
 /* ── the Control room on a phone (19 Dec 2026) ── */
 body.m-on .dash { gap: 11px; }
@@ -94,10 +94,7 @@ body.m-on .home-tile:active { transform: scale(.98); }
 body.m-on .card { padding: 14px; margin-bottom: 12px; border-radius: 12px; }
 body.m-on :is(.page-hd, .sec-hd, .ed-list-toolbar) { flex-direction: column; align-items: stretch; gap: 10px; }
 body.m-on .page-hd h1 { font-size: 19px; }
-body.m-on :is(.tx-filters, .cc-tools, .row-actions, .ed-bulk-tools) { gap: 8px 10px; }
-body.m-on .tx-filters > :is(label, .btn, input, select) { flex: 1 1 140px; min-width: 0; }
-body.m-on .tx-filters > .mis-chip { flex: 0 1 auto; }
-body.m-on :is(.tx-filters, .cc-tools) :is(input, select) { width: 100% !important; max-width: none; }
+body.m-on :is(.cc-tools, .row-actions, .ed-bulk-tools) { gap: 8px 10px; }
 body.m-on .pg-multi-pop { left: 0; right: 0; min-width: 0; }
 body.m-on .seg { display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 body.m-on .seg::-webkit-scrollbar { display: none; }
@@ -110,25 +107,11 @@ body.m-on .tab-pane table.data-table:not(:is(.ed-table-wrap, .dc-master-wrap, .c
 body.m-on .ed-table-wrap { max-height: none !important; min-height: 0 !important; }
 body.m-on .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 body.m-on .stat-value { font-size: 22px; }
-/* The MIS (24 Dec 2026, Q-10): its chips, its dates and its six lists of trips each take one line; the lists scroll. */
-body.m-on .mis-dates { flex: 1 1 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto; gap: 4px; }
-body.m-on .pg-filters .mis-dates .btn { width: 34px; height: 42px; min-width: 0; }
-body.m-on .pg-filters .mis-dates .pg-date-text { flex: 1 1 auto; width: 100%; min-width: 0; height: 42px; padding: 0 26px 0 8px !important; font-size: 14px !important; }
-body.m-on .mis-dates .pg-date-btn { right: 0; width: 26px; }
-body.m-on .mis-dates .pg-date { display: flex; width: 100%; min-width: 0; }
-body.m-on #misAsk .pg-multi { flex: 1 1 100%; }
-body.m-on #misAsk .pg-multi-btn { width: 100%; max-width: none; height: 42px; font-size: 14px; }
-body.m-on #misAsk > .pg-search { flex: 1 1 0; min-width: 0; min-height: 42px; }
-body.m-on #misAsk > .btn { height: 42px; }
+/* The MIS: its six lists of trips take one line, which scrolls. */
 body.m-on .mis-tabrow { gap: 0; }
 body.m-on .mis-tabs { flex: 1 1 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 body.m-on .mis-tabs::-webkit-scrollbar { display: none; }
 body.m-on .mis-tab { flex: none; min-height: 42px; margin-bottom: 0; }
-body.m-on #misAsk { padding: 10px; }
-body.m-on #misAsk .mis-dates { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr) 30px; }
-body.m-on #misAsk .mis-dates > .meta { display: none; }   /* "to": the two dates need its room to show the year */
-body.m-on #misAsk .mis-dates .btn { width: 30px; }
-body.m-on #misAsk .mis-dates .pg-date-text { padding: 0 22px 0 6px !important; font-size: 13px !important; font-weight: 600; letter-spacing: -.02em; }
 body.m-on #misSums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 body.m-on #misSums .pg-stat.lead { grid-column: auto; }
 body.m-on #misSums .pg-stat b { font-size: 22px; }
@@ -206,8 +189,6 @@ body.m-on #mSheet.open { display: block; position: fixed; inset: 0; z-index: 150
 .m-sheet::before { content: ""; display: block; width: 40px; height: 4px; margin: 4px auto 12px; border-radius: 2px; background: var(--border-2); }
 .m-sheet h2 { margin: 0 0 10px; font-size: 16px; }
 .m-sheet h3 { margin: 14px 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
-.m-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.m-two select { width: 100%; height: 46px; font-size: 16px; padding: 0 10px; border: 1px solid var(--input-border); border-radius: 10px; background: var(--panel); }
 .m-pick { display: flex; flex-wrap: wrap; gap: 8px; }
 .m-pick button { min-height: 40px; padding: 0 14px; border: 1px solid var(--border-2); border-radius: 999px; background: var(--panel); color: var(--text); font: inherit; font-size: 13.5px; font-weight: 500; }
 .m-pick button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -236,10 +217,6 @@ body.m-on #cxModal .cx-step .btn { min-width: 46px; min-height: 46px; font-size:
 }
 
 /* ---- the dashboard above the cards, the driver's face on the card, and the entry's own panel (16 Dec 2026) ---- */
-.m-periods { display: flex; gap: 6px; overflow-x: auto; margin: 0 -2px 10px; padding: 2px 2px 4px; scrollbar-width: none; }
-.m-periods::-webkit-scrollbar { display: none; }
-.m-periods button { flex: none; min-height: 36px; padding: 0 14px; border: 1px solid var(--border-2); border-radius: 999px; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; }
-.m-periods button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .m-dash { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
 .m-dcard { padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); min-width: 0; }
 .m-dcard span { display: block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
@@ -287,11 +264,9 @@ body.m-on .pg-tabs .seg-btn { flex: none; min-height: 38px; }
 body.m-on .pg-acts { width: 100%; justify-content: flex-end; order: -1; }
 body.m-on .pg-acts .btn { flex: 1; min-height: 44px; }
 /* Two date boxes and a button do not fit a phone's width: the boxes shrink, then the row wraps. */
-body.m-on .pg-acts label { flex: 1 1 140px; min-width: 0; }
-body.m-on .pg-acts label input { min-width: 0; width: 100%; }
 body.m-on .pg-ic { width: 44px; height: 44px; }
 body.m-on .pg-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-body.m-on .pg-stat { min-height: 78px; padding: 10px 12px; }
+body.m-on .pg-stat { max-width: none; min-height: 78px; padding: 10px 12px; }
 body.m-on .pg-stat b { font-size: 18px; }
 body.m-on .pg-stat.lead { grid-column: 1 / -1; }
 body.m-on .pay-steps > section .pg-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -313,3 +288,38 @@ body.m-on .pg-cols .pg-move { width: 36px; height: 36px; }
 
 /* The one message (appSay) sits above the phone's bar and clear of the + button, where mToast used to. */
 body.m-on #appToasts { left: 16px; right: 84px; bottom: calc(22px + env(safe-area-inset-bottom)); transform: none; width: auto; }
+
+/* The filter band on a phone (pg_band.js): the same dark strip under the bar, saying what is shown; its button opens the rest,
+   so the figures keep the screen. Cash Collection and Debit Credit keep their quick choices out, as they had them. */
+body.m-on .pg-band { top: var(--m-bar); gap: 10px; margin: 0 0 12px; padding: 9px 10px; border-radius: 12px; }
+body.m-on .pg-band.inner { top: auto; }
+body.m-on .band-now { flex: 1 1 100%; margin: 0; }
+body.m-on .band-now > svg, body.m-on .band-sign { display: none; }
+body.m-on .band-what { flex: 1 1 0; }
+body.m-on .band-now { gap: 7px; }
+body.m-on .band-what b { font-size: 16px; }
+body.m-on .band-step { width: 28px; height: 42px; flex: none; }
+body.m-on .band-open { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 42px; padding: 0 10px; border: 0; border-radius: 10px; background: #fff; color: #111d35; font: inherit; font-size: 14px; font-weight: 700; }
+body.m-on .pg-band.waits .band-open { background: #ea7a0c; color: #fff; }
+body.m-on .band-in { display: none; }
+body.m-on .pg-band.open .band-in { display: flex; flex-wrap: wrap; gap: 10px; flex: 1 1 100%; }
+body.m-on .band-quick { flex: 1 1 100%; flex-wrap: wrap; gap: 8px; border: 0; overflow: visible; }
+body.m-on .band-pick { flex: 1 1 calc(50% - 8px); height: 42px; border: 1px solid #50638b; border-radius: 10px; font-size: 14.5px; }
+body.m-on .inner .band-pick { border-color: #b9c5dc; }
+body.m-on .band-dates { flex: 1 1 100%; }
+body.m-on .band-dates .pg-date { flex: 1 1 0; min-width: 0; display: flex; }
+body.m-on .pg-band .pg-date-text { width: 100%; min-width: 0; padding: 0 6px 0 31px !important; }
+body.m-on .band-month { flex: 1 1 100%; }
+body.m-on .pg-band :is(select, input[type="search"], .pg-date-text, .pg-multi, .pg-multi-btn) { width: 100%; max-width: none; height: 44px; font-size: 16px; }
+body.m-on .pg-band .pg-date-text { font-size: 14.5px !important; }
+body.m-on .pg-band :is(.pg-multi, input[type="search"]) { flex: 1 1 100%; }
+body.m-on .pg-band .pg-pick { flex: 1 1 calc(50% - 5px); min-width: 0; }
+body.m-on .bz-when .pg-pick { flex: 1 1 100%; }   /* its words are long: a line of its own under the year */
+body.m-on .pg-band .pg-pick input[type="checkbox"] { width: 20px; height: 20px; flex: none; }
+body.m-on .pg-band .band-clear { flex: 1 1 40%; height: 46px; font-size: 14.5px; }
+body.m-on .pg-band .get-data { flex: 2 1 55%; height: 46px; font-size: 16px; }
+body.m-on .band-say { font-size: 13px; }
+body.m-on :is(#cxBand, #dcBand) .band-in { display: flex; flex-wrap: wrap; gap: 10px; flex: 1 1 100%; min-width: 0; }
+body.m-on :is(#cxBand, #dcBand) .band-quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+body.m-on :is(#cxBand, #dcBand) .band-pick { flex: none; height: 38px; padding: 0 14px; }
+body.m-on :is(#cxBand, #dcBand):not(.open) :is(.band-dates, .get-data) { display: none; }

@@ -62,16 +62,13 @@ const MJ_ISSUE_COLUMNS = [
 
 // ---- the page ----
 function mjInit() {
-  if (!$("#mjFrom").value) {
-    const today = hrToday();
-    $("#mjFrom").value = today.slice(0, 8) + "01";
-    $("#mjTo").value = today;
-  }
   $("#mjAddBtn").classList.toggle("hidden", !mjCan("a"));
   $("#mjWorkshopsBtn").classList.toggle("hidden", !mjCan("e"));
   $("#mjCategoriesBtn").classList.toggle("hidden", !mjCan("e"));
   if (!_mj.wired) {
     _mj.wired = true;
+    pgBand("#mjBand", { boxes: ["#mjFrom", "#mjTo"], quick: ["month", "last"], load: mjLoad, shown: () => _mj.page && [_mj.page.from, _mj.page.to] });
+    pgBandSet("#mjBand", PG_QUICK.month[1](hrToday()));
     filterTable({ name: "mjJobs", state: _mjJobs, columns: MJ_JOB_COLUMNS, searched: mjJobsShown, render: mjRender, head: "#mjJobHead",
       clear: "#mjJobClear", search: "#mjJobSearch", ready: () => !!_mj.page });
     filterTable({ name: "mjIssues", state: _mjIssues, columns: MJ_ISSUE_COLUMNS, searched: mjIssuesShown, render: mjRender, head: "#mjIssueHead",
@@ -82,14 +79,17 @@ function mjInit() {
   mjLoad();
 }
 async function mjLoad() {
+  const turn = pgBandStart("#mjBand");
   $("#mjPane").classList.add("mis-loading");
   try {
     const query = new URLSearchParams({ date_from: $("#mjFrom").value, date_to: $("#mjTo").value });
-    _mj.page = await api(`${MJ_API}?${query}`);
+    const page = await api(`${MJ_API}?${query}`);
+    if (!pgBandLast("#mjBand", turn)) return;
+    _mj.page = page;
     mjRender();
     mjSay("");
   } catch (error) { mjSay("Could not load the job cards: " + error.message, false, () => mjLoad()); }
-  finally { $("#mjPane").classList.remove("mis-loading"); }
+  finally { if (pgBandEnd("#mjBand", turn)) $("#mjPane").classList.remove("mis-loading"); }
 }
 async function mjLookups() {
   if (!_mj.lookups) _mj.lookups = await api(`${MJ_API}/lookups`);
@@ -140,7 +140,7 @@ function mjRender() {
   const closed = inPeriod.filter(j => j.status === "closed");
   const offRoad = closed.length ? closed.reduce((sum, j) => sum + j.days_off_road, 0) / closed.length : null;
   const live = jobs.filter(j => j.status !== "closed").length;
-  $("#mjSub").textContent = `${hrDayText(p.from)} to ${hrDayText(p.to)} · ${pending} issue${pending === 1 ? "" : "s"} to decide · ${live} card${live === 1 ? "" : "s"} not closed`;
+  $("#mjSub").textContent = `${pending} issue${pending === 1 ? "" : "s"} to decide · ${live} card${live === 1 ? "" : "s"} not closed`;
   pgCards("#mjCards", [
     { key: "issues", label: "Issues to decide", value: pgNum(pending), tone: pending ? "lead" : "", on: _mj.ichip === "pending" && _pgTabs.mj.now === "issues",
       note: pending ? "waiting for the maintenance manager" : "nothing waiting", onClick: () => mjIssueChip("pending") },

@@ -369,14 +369,16 @@ function bzDrawPeriod() {
       <span class="v">${table && !off ? esc(bzShort(value, measure)) : ""}</span><i style="height:${table && !off ? Math.max(4, Math.round((value / most) * 100)) : 0}%"></i><span class="m">${MONTHS_SHORT[at]}</span></button>`;
   }).join("");
   const yearAgo = _bz.span && bzMonthShift(_bz.months[0], -12) >= _bz.span.first;
-  $("#bzPeriod").innerHTML = `<div class="bz-when">
-      ${years.length > 1 ? `<div class="seg bz-seg" role="group" aria-label="Year">${years.map(one => `<button type="button" class="seg-btn${one === year ? " active" : ""}" ${onAttr("bzYear", one)}>${one}</button>`).join("")}</div>` : `<b class="bz-year">${year}</b>`}
-      <div class="pg-chips" id="bzChips" role="group" aria-label="Quick periods">${Object.entries(BZ_CHIPS).map(([key, label]) => `<button type="button" class="mis-chip" data-key="${key}" ${onAttr("bzChip", key)}>${label}</button>`).join("")}</div>
-      ${yearAgo ? `<label class="pg-pick">Against<select onchange="bzAgainst(this.value)"><option value="before">the months before</option><option value="year" ${_bz.against === "year" ? "selected" : ""}>the same months last year</option></select></label>` : ""}
-      <span class="bz-hint">Press a month. Shift and press a second for the months between.</span>
-    </div><div class="bz-months" role="group" aria-label="Months of ${year}, by ${BZ_MEASURES[measure].toLowerCase()}">${bars}</div>`;
+  // The look of every other page's filter band (pg_band.js); here every choice is itself the press, so there is no Get data.
+  const range = bzRange(), { name, note } = pgPeriodName([range.from, range.to], { today: _bz.today });
   const lit = Object.keys(BZ_CHIPS).find(key => bzChipMonths(key).join() === _bz.months.join());
-  pgMarkChips("#bzChips", lit || "");
+  $("#bzPeriod").innerHTML = `<div class="pg-band bz-when">
+      <div class="band-now">${pgBandIcon("calendar")}<span class="band-what" role="status"><i>You are seeing</i><b>${esc(name)}${note ? ` <small>${esc(note)}</small>` : ""}</b></span></div>
+      <span class="band-sign"><i>${pgBandIcon("filter")}</i>Filter</span>
+      <div class="band-quick" id="bzChips" role="group" aria-label="Quick periods">${Object.entries(BZ_CHIPS).map(([key, label]) => `<button type="button" class="band-pick${key === lit ? " on" : ""}" aria-pressed="${key === lit}" ${onAttr("bzChip", key)}>${label}</button>`).join("")}</div>
+      ${years.length > 1 ? `<div class="seg bz-seg" role="group" aria-label="Year">${years.map(one => `<button type="button" class="seg-btn${one === year ? " active" : ""}" ${onAttr("bzYear", one)}>${one}</button>`).join("")}</div>` : `<b class="bz-year">${year}</b>`}
+      ${yearAgo ? `<label class="pg-pick">Against<select onchange="bzAgainst(this.value)"><option value="before">the months before</option><option value="year" ${_bz.against === "year" ? "selected" : ""}>the same months last year</option></select></label>` : ""}
+    </div><p class="bz-hint">Press a month. Shift and press a second for the months between.</p><div class="bz-months" role="group" aria-label="Months of ${year}, by ${BZ_MEASURES[measure].toLowerCase()}">${bars}</div>`;
 }
 // The year's months for the strip: added up by the server, following the client and the business filter alone, since
 // the year's trips are not in the browser until the whole year is asked for.

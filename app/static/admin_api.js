@@ -2,26 +2,21 @@
 // Declares only: $ and $$ are declared in index.html after every <script src>, so nothing here may run at load.
 
 // ── API Dashboard ─────────────────────────────────────────────────────────────
-function setApiRange(days) {
-  const to = new Date();
-  const from = new Date(); from.setDate(to.getDate() - (days - 1));
-  $("#apiDateTo").value = to.toISOString().split("T")[0];
-  $("#apiDateFrom").value = from.toISOString().split("T")[0];
+
+let _apiAsked = null;   // the dates the figures on screen are of
+function initApiDashboard() {
+  const first = !_apiAsked;
+  pgBand("#apiBand", { boxes: ["#apiDateFrom", "#apiDateTo"], quick: ["week", "thirty", "month", "last"], load: refreshApiDashboard, shown: () => _apiAsked });
+  if (first) pgBandSet("#apiBand", PG_QUICK.week[1](istToday()));
   refreshApiDashboard();
 }
 
-function initApiDashboard() {
-  if (!$("#apiDateTo").value) setApiRange(7);
-  else refreshApiDashboard();
-}
-
 async function refreshApiDashboard() {
-  const from = $("#apiDateFrom").value;
-  const to = $("#apiDateTo").value;
-  let url = "/api/dashboard/external-apis";
-  if (from || to) url += `?date_from=${from}&date_to=${to}`;
+  const from = $("#apiDateFrom").value, to = $("#apiDateTo").value, turn = pgBandStart("#apiBand");
   try {
-    const data = await api(url);
+    const data = await api(`/api/dashboard/external-apis?date_from=${from}&date_to=${to}`);
+    if (!pgBandLast("#apiBand", turn)) return;
+    _apiAsked = [from, to];
     const totalCalls = data.by_api.reduce((s, a) => s + a.total_calls, 0);
     const totalOk = data.by_api.reduce((s, a) => s + a.successful, 0);
     const totalFailed = data.by_api.reduce((s, a) => s + a.failed, 0);
@@ -84,5 +79,5 @@ async function refreshApiDashboard() {
     $("#apiByApiTable tbody").innerHTML = `<tr><td colspan="7" class="placeholder">${message}</td></tr>`;
     $("#apiRecentTable tbody").innerHTML = `<tr><td colspan="7" class="placeholder">${message}</td></tr>`;
     $("#apiUserCallsTable tbody").innerHTML = `<tr><td colspan="5" class="placeholder">${message}</td></tr>`;
-  }
+  } finally { pgBandEnd("#apiBand", turn); }
 }

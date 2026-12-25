@@ -20,25 +20,27 @@ function cxdPeriodMonth(iso) {   // the salary month whose cash a day belongs to
 function cxdShow(on) {
   $("#cxdCash").classList.toggle("hidden", !on);
   if (!on || $("#cxdTo").value) return;   // already opened: keep what is shown
-  $("#cxdTo").value = cxdToday();
-  $("#cxdFrom").value = `${cxdPeriodMonth(cxdToday())}-0${CXD_PERIOD_END + 1}`;
+  pgBand("#cxdBand", { boxes: ["#cxdFrom", "#cxdTo"], label: "This report shows", arrows: false, load: cxdLoad,
+    quick: [["cycle", "Since the 7th", cxdCycle], ["before", "The 7th to 6th before", today => { const start = cxdCycle(today)[0]; return [`${cxdPeriodMonth(shiftDay(start, -1))}-07`, shiftDay(start, -1)]; }]],
+    shown: () => _cxd.asked && [_cxd.asked.date_from, _cxd.asked.date_to], also: () => (_cxd.asked && _cxd.asked.client) || "",
+    waiting: () => (_cxd.asked.client !== $("#cxdClient").value ? "the client" : "") });
+  pgBandSet("#cxdBand", cxdCycle(cxdToday()));
   cxdLoad();
 }
+// The salary month's cash so far: from its 7th.
+function cxdCycle(today) { return [`${cxdPeriodMonth(today)}-0${CXD_PERIOD_END + 1}`, today]; }
 function cxdChosen() { return { date_from: $("#cxdFrom").value, date_to: $("#cxdTo").value, client: $("#cxdClient").value }; }
-function cxdShowAsked() { $("#cxdGet").classList.toggle("secondary", JSON.stringify(cxdChosen()) === JSON.stringify(_cxd.asked)); }
 
 async function cxdLoad() {
   const chosen = cxdChosen();
-  if (!chosen.date_from || !chosen.date_to) { dcSay("Give the cash report a From and a To date."); return; }
-  if (chosen.date_to < chosen.date_from) { dcSay("The To date is before the From date."); return; }
-  $("#cxdGet").disabled = true;
+  const turn = pgBandStart("#cxdBand");
   try {
-    _cxd.rows = (await api(`${DC_API}/cash-by-day?${new URLSearchParams(chosen)}`)).rows;
-    _cxd.asked = chosen;
-    cxdShowAsked();
+    const { rows } = await api(`${DC_API}/cash-by-day?${new URLSearchParams(chosen)}`);
+    if (!pgBandLast("#cxdBand", turn)) return;
+    Object.assign(_cxd, { rows, asked: chosen });
     cxdRender();
   } catch (error) { dcSay("Could not load the cash report: " + error.message, false, () => cxdLoad()); }
-  finally { $("#cxdGet").disabled = false; }
+  finally { pgBandEnd("#cxdBand", turn); }
 }
 
 // Whole rupees on the page; the sums are of the exact figures, so a total agrees with Uber's own.

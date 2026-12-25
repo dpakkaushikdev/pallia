@@ -254,13 +254,15 @@
         <div class="ed-grid" id="edCards"></div><div style="margin-top:16px;display:flex;gap:10px;"><button class="btn" id="edFinish">Save</button><button class="btn secondary" id="edCancel" hidden>Cancel</button><button class="btn secondary" id="edEdit">Edit with password</button></div>
       </div>
         <h2 class="pg-h2">Saved entries</h2>
-        <div class="pg-filters">
+        <div class="pg-band" id="edBand" role="group" aria-label="Saved entries to show, by document date">
+          <input id="edFrom" type="date" aria-label="Document date from">
+          <input id="edTo" type="date" aria-label="Document date to">
           <label class="pg-pick">Client<select id="edFilterClient"><option value="">All clients</option><option value="ey">EY</option><option value="pwc">PWC</option></select></label>
-          <label class="pg-pick">Document date<input id="edFrom" type="date" aria-label="Document date from"></label>
-          <label class="pg-pick">to<input id="edTo" type="date" aria-label="Document date to"></label>
-          <input type="search" class="pg-search" id="edSearch" maxlength="64" placeholder="DS no or Route No" aria-label="Search a DS no or Route No">
-          <button type="button" class="btn secondary get-data" id="edGet">Get data</button>
-          <button type="button" class="mis-chip" id="edClear">Clear filters</button>
+          <input type="search" id="edSearch" maxlength="64" placeholder="DS no or Route No" aria-label="Search a DS no or Route No">
+          <button type="button" class="band-clear" id="edClear" onclick="edClear('ed')">Clear filters</button>
+          <button type="button" class="btn get-data" id="edGet">Get data</button>
+        </div>
+        <div class="pg-filters">
           <span class="pg-count" id="edCount" role="status"></span>
         </div>
         <div class="pg-body" id="edBody">
@@ -279,14 +281,16 @@
         </div>
         <div class="pg-help" id="ehHelp">An entry is <b>Ready</b> until an invoice takes it, then <b>Used</b>. Select entries to delete their source uploads: the copies inside
           the invoices remain. <b>Get data</b> reads the entries for the filters chosen.</div>
-        <div class="pg-filters">
+        <div class="pg-band" id="ehBand" role="group" aria-label="Saved entries to show, by document date">
+          <input id="ehFrom" type="date" aria-label="Document date from">
+          <input id="ehTo" type="date" aria-label="Document date to">
           <label class="pg-pick">Client<select id="ehFilterClient"><option value="">All clients</option><option value="ey">EY</option><option value="pwc">PWC</option></select></label>
-          <label class="pg-pick">Document date<input id="ehFrom" type="date" aria-label="Document date from"></label>
-          <label class="pg-pick">to<input id="ehTo" type="date" aria-label="Document date to"></label>
           <label class="pg-pick">Status<select id="ehFilterStatus"><option value="">All</option><option value="false">Ready</option><option value="true">Used</option></select></label>
-          <input type="search" class="pg-search" id="ehSearch" maxlength="64" placeholder="DS no or Route No" aria-label="Search a DS no or Route No">
-          <button type="button" class="btn secondary get-data" id="ehGet">Get data</button>
-          <button type="button" class="mis-chip" id="ehClear">Clear filters</button>
+          <input type="search" id="ehSearch" maxlength="64" placeholder="DS no or Route No" aria-label="Search a DS no or Route No">
+          <button type="button" class="band-clear" id="ehClear" onclick="edClear('eh')">Clear filters</button>
+          <button type="button" class="btn get-data" id="ehGet">Get data</button>
+        </div>
+        <div class="pg-filters">
           <span class="pg-count" id="ehCount" role="status"></span>
         </div>
         <div class="ed-bulk-tools"><button type="button" class="btn danger sm" id="ehDelete" disabled>Delete selected</button><span class="meta" id="ehSelected"></span></div>
@@ -326,32 +330,20 @@
         </div>
       </div>
       <div class="pg-help" id="misHelp">Duties are booked and closed here: whoever closes a duty adds its
-        fare, drop time and kms. A <b>period chip</b> or an <b>arrow</b> shows those days at once; dates typed in, a client,
-        a search and the arrow beside a column heading wait for <b>Get data</b>. Tick a trip, then <b>Edit</b> or
+        fare, drop time and kms. In the dark band a <b>quick choice</b> or an <b>arrow</b> shows those days at once; dates typed in, a client,
+        a search and the arrow beside a column heading wait for <b>Get data</b>, which turns orange. Tick a trip, then <b>Edit</b> or
         <b>Delete</b> it; the red bin holds what was deleted. The <b>&#8943;</b> menu has the MMT, MongoDB and Uber uploads,
         the Excel download, and the choice between the <b>Desk table</b> and the <b>Full sheet</b> of every column.
         Press <b>N</b> for a new trip and <b>/</b> to search. The cards add up every trip of the dates,
         clients and search chosen, whichever list is open; more figures are in <b>Reports</b>.</div>
       <div id="misStale" class="extraction-note err hidden" role="alert">This page has been updated since you opened it. <button class="btn sm" onclick="location.reload()">Reload now</button> to get the latest version before you upload or book trips.</div>
-      <div class="pg-filters" id="misAsk" aria-label="Trips to show">
-        <span class="pg-chips" id="misPresets">
-          <button type="button" class="mis-chip" data-key="yesterday" onclick="misPreset('yesterday')">Yesterday</button>
-          <button type="button" class="mis-chip" data-key="today" onclick="misPreset('today')">Today</button>
-          <button type="button" class="mis-chip" data-key="tomorrow" onclick="misPreset('tomorrow')">Tomorrow</button>
-          <button type="button" class="mis-chip" data-key="month" onclick="misPreset('month')">This month</button>
-          <button type="button" class="mis-chip" data-key="lastMonth" onclick="misPreset('lastMonth')">Last month</button>
-        </span>
-        <div class="mis-dates">
-          <button type="button" class="btn secondary" onclick="misStep(-1)" aria-label="Earlier dates">&#8249;</button>
-          <input type="date" id="misFrom" onchange="misShowDates()" aria-label="Trip date from">
-          <span class="meta">to</span>
-          <input type="date" id="misTo" onchange="misShowDates()" aria-label="Trip date to">
-          <button type="button" class="btn secondary" onclick="misStep(1)" aria-label="Later dates">&#8250;</button>
-        </div>
+      <div class="pg-band" id="misAsk" role="group" aria-label="Trips to show">
+        <input type="date" id="misFrom" aria-label="Trip date from">
+        <input type="date" id="misTo" aria-label="Trip date to">
         <div class="pg-multi" id="misCompany" aria-label="Clients"></div>
-        <input type="search" id="misSearch" class="pg-search" maxlength="120" placeholder="Guest, driver, cab, route…" oninput="misOnSearch()" aria-label="Search trips by guest, driver, cab, route or place">
-        <button type="button" class="btn secondary get-data" id="misGet" onclick="misGetData()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8.5V20l-4-2v-4.5z"/></svg>Get data</button>
-        <button type="button" class="btn secondary" id="misClearFilters" hidden onclick="misClearFilters()">Clear filters</button>
+        <input type="search" id="misSearch" maxlength="120" placeholder="Guest, driver, cab, route…" aria-label="Search trips by guest, driver, cab, route or place">
+        <button type="button" class="band-clear" id="misClearFilters" hidden onclick="misClearFilters()">Clear filters</button>
+        <button type="button" class="btn get-data" id="misGet">Get data</button>
       </div>
       <div class="pg-stats" id="misSums" role="status" aria-label="What the trips of these dates come to"></div>
       <div class="mis-tabrow">
@@ -390,7 +382,7 @@
     <div class="tab-pane" id="pane-eee-hr">
       <div id="hrSalary" class="pg">
         <div class="pg-head">
-          <div class="pg-title"><h1>Salary</h1><span class="pg-sub" id="hrSub" role="status">Pick the dates and press Get data</span></div>
+          <div class="pg-title"><h1>Salary</h1><span class="pg-sub" id="hrSub" role="status">Read from Truein</span></div>
           <div class="pg-acts">
             <button type="button" class="btn secondary" id="hrDownload" onclick="hrDownload(this)" title="Everyone in these dates, whatever the filters" disabled>Download Excel</button>
             <button type="button" class="pg-ic" onclick="pgHelp('hrHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
@@ -403,11 +395,16 @@
             </div>
           </div>
         </div>
-        <div class="pg-help" id="hrHelp">Salary for the days each driver was present, read from Truein when you press <b>Get data</b>; the dates stay inside
-          one month. Pay is by the hour: a driver is paid for the hours worked, up to the hours of the days present, and hours beyond those are overtime at ₹60 an
+        <div class="pg-help" id="hrHelp">Salary for the days each driver was present, read from Truein. The page opens on this month so far; the dark band shows
+          another month at once, or the days you type when you press <b>Get data</b>. The dates stay inside one month. Pay is by the hour: a driver is paid for the hours worked, up to the hours of the days present, and hours beyond those are overtime at ₹60 an
           hour. The incentives are decided on the whole month. Correct a missed punch in Truein, press Get data again, and the salary follows. The cards read
           as the sum itself: what is earned, less what comes off, plus the credits and HR's adjustment, down to Net pay. Press a card to see the drivers who have it, and the arrow beside a column heading to filter or sort as in Excel. The download always has everyone. Once the month is
           paid, <b>Submit salary</b> locks it with the proof of payment.</div>
+        <div class="pg-band" id="hrBand" role="group" aria-label="The days of the salary">
+          <input type="date" id="hrFrom" aria-label="Salary from this date">
+          <input type="date" id="hrTo" aria-label="Salary up to this date">
+          <button type="button" class="btn get-data" id="hrGet">Get data</button>
+        </div>
         <div id="hrSubmitBar" class="hr-submit" hidden></div>
         <p class="meta" id="hrAbout" hidden></p>
         <div class="pay-steps" id="hrSteps" hidden>
@@ -417,13 +414,6 @@
           <section><h4>To check, not part of the sum</h4><div class="pg-stats" id="hrStep_check"></div></section>
         </div>
         <div class="pg-filters">
-          <span class="pg-chips" id="hrQuick">
-            <button type="button" class="mis-chip" data-key="month" onclick="hrQuick('month')">This month so far</button>
-            <button type="button" class="mis-chip" data-key="last" onclick="hrQuick('last')">Last month</button>
-          </span>
-          <label class="pg-pick">From<input type="date" id="hrFrom" onchange="hrShowDates()" aria-label="Salary from this date" /></label>
-          <label class="pg-pick">to<input type="date" id="hrTo" onchange="hrShowDates()" aria-label="Salary up to this date" /></label>
-          <button type="button" class="btn get-data" id="hrGet" onclick="hrLoad()">Get data</button>
           <input type="search" class="pg-search" id="hrSearch" placeholder="Search name or Truein ID" oninput="hrRender()" aria-label="Search name or Truein ID" />
           <button type="button" class="mis-chip" id="hrClear" onclick="hrClearFilters()" hidden>Clear filters</button>
           <span class="pg-count" id="hrCount"></span>
@@ -461,6 +451,10 @@
           <b>Refresh</b> from the menu: this register and the salary sheet both follow. Truein has no weekly offs marked, so a day off shows as absent.
           <b>App punches</b> are the drivers punching in and out in this app, read beside Truein's: nothing there moves the salary yet. A day differs when one
           side has a punch the other has not, or the times are more than 15 minutes apart.</div>
+        <div class="pg-band" id="atBand" role="group" aria-label="The month of the register">
+          <select id="atMonth" aria-label="Month of the register"></select>
+          <button type="button" class="btn get-data" id="atGet">Get data</button>
+        </div>
         <div class="pg-stats" id="atCards"></div>
         <details class="card at-fixcard" id="atFix">
           <summary><span class="at-fixarrow" aria-hidden="true">&#9654;</span><h3>Needs correction</h3><span class="meta" id="atFixCount"></span><span class="at-fixopen"></span></summary>
@@ -482,8 +476,6 @@
           </div>
         </details>
         <div class="pg-filters">
-          <label class="pg-pick">Month<select id="atMonth" onchange="atShowMonth()"></select></label>
-          <button type="button" class="btn secondary get-data" id="atGet" onclick="atLoad()">Get data</button>
           <div class="pg-chips" id="atShows"></div>
           <select id="atGroup" onchange="atRender()" aria-label="Group"><option value="">All groups</option></select>
           <input type="search" class="pg-search" id="atSearch" placeholder="Search name or Truein ID" oninput="atRender()" aria-label="Search name or Truein ID" />
@@ -528,11 +520,13 @@
           marked by hand, with the proof of payment attached. <b>Debited from the driver</b> is never set here: it
           happens when HR submits the salary of the challan's debit month. Use the arrow beside a column heading to
           filter or sort as in Excel; with no sort, the last updated come first.</div>
+        <div class="pg-band" id="chBand" role="group" aria-label="Challans to show, by the day of the offence">
+          <input type="date" id="chFrom" aria-label="Challans with an offence from this date">
+          <input type="date" id="chTo" aria-label="Challans with an offence up to this date">
+          <button type="button" class="btn get-data" id="chGet">Get data</button>
+        </div>
         <div class="pg-stats" id="chCards"></div>
         <div class="pg-filters">
-          <label class="pg-pick">From<input type="date" id="chFrom" onchange="chShowDates()" aria-label="Challans with an offence from this date" /></label>
-          <label class="pg-pick">to<input type="date" id="chTo" onchange="chShowDates()" aria-label="Challans with an offence up to this date" /></label>
-          <button type="button" class="btn secondary sm get-data" id="chGet" onclick="chGetData()">Get data</button>
           <input type="search" class="pg-search" id="chSearch" placeholder="Search challan, vehicle, driver or offence" oninput="chRender()" aria-label="Search challan, vehicle, driver or offence" />
           <button class="mis-chip" id="chClear" onclick="hrFilterClear('ch')" hidden>Clear filters</button>
           <span class="pg-count" id="chCount"></span>
@@ -614,9 +608,6 @@
             <div class="seg pg-tabs" id="drTabs"></div>
           </div>
           <div class="pg-acts">
-            <label>From<input type="date" id="drFrom" onchange="drDatesTyped()" /></label>
-            <label>To<input type="date" id="drTo" onchange="drDatesTyped()" /></label>
-            <button type="button" class="btn" id="drGet" onclick="drLoad()">Get data</button>
             <button type="button" class="btn secondary" onclick="drDownload(this)" title="A row a driver with the period's totals, and the ops team's sheet with a row a day">Download Excel</button>
             <button type="button" class="pg-ic" onclick="pgHelp('drHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
             <div class="pg-menu" id="drMenu">
@@ -635,14 +626,16 @@
           <b>Data</b> is the ops team's own sheet, one row a driver a day; the arrow beside a heading filters or sorts it as
           in Excel, on screen alone. <b>Download Excel</b> has both, for the period and the client, model and team chosen: <b>Drivers</b>, a row a driver with the period's totals, and the team's sheet, a row a driver a day.
           A <b>Maintenance</b> run (the cab taken to the workshop) counts here, so that no driver loses an incentive by it;
-          it is no income of the company and the Business dashboard leaves it out. The <b>period chips</b> fetch at once; typing a <b>From</b> and
-          <b>To</b> needs <b>Get data</b>. <b>Client</b>, <b>Model</b> and <b>Team</b> then narrow what was fetched
+          it is no income of the company and the Business dashboard leaves it out. In the dark band a <b>quick choice</b> or an <b>arrow</b> fetches at once; dates typed
+          need <b>Get data</b>. <b>Client</b>, <b>Model</b> and <b>Team</b> then narrow what was fetched
           without asking again: picking a client shows that client's money alone, so Uber and Rapido fall to zero
           unless they are picked too. <b>Model</b> is the cab's make in the vehicle master; a hired cab (BYD, MGZS)
           has none here, as a hired trip is left out.</div>
 
-        <div class="pg-filters dy-days">
-          <div class="pg-chips" id="drDays" role="group" aria-label="Quick periods"></div>
+        <div class="pg-band" id="drBand" role="group" aria-label="The days of the report">
+          <input type="date" id="drFrom" aria-label="Revenue from this date">
+          <input type="date" id="drTo" aria-label="Revenue up to this date">
+          <button type="button" class="btn get-data" id="drGet">Get data</button>
         </div>
         <div class="pg-filters dy-picks" id="drPicks">
           <span class="dy-label">Client</span><div class="pg-chips" id="drClients"></div>
@@ -712,11 +705,9 @@
         <div class="pg-head">
           <div class="pg-title">
             <h1>Day report</h1>
-            <span class="pg-sub" id="dySub">Pick a day and press Get data.</span>
+            <span class="pg-sub" id="dySub">One day in full</span>
           </div>
           <div class="pg-acts">
-            <label>Day<input type="date" id="dyDate" onchange="dyMarkDays()" /></label>
-            <button class="btn" id="dyGet" onclick="dyLoad()">Get data</button>
             <button type="button" class="pg-ic" onclick="pgHelp('dyHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
             <div class="pg-menu" id="dyMenu">
               <button type="button" class="pg-ic" onclick="pgMenu('dyMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
@@ -729,12 +720,9 @@
           </div>
         </div>
         <div class="pg-help" id="dyHelp">The day as the dispatcher's morning report: trips, revenue by client, drivers present in Truein and the drivers who ran, each driver's trips, revenue, hours and earnings an hour. Everything is read once with Get data; the chips, the search and the column filters then work on what is in, without asking the server again. Earnings an hour is coloured as the team's own sheet: ₹250 and over green, ₹200 to ₹249 amber, under ₹200 red. The Excel download is that sheet, column for column. A <b>Maintenance</b> run (the cab taken to the workshop) is credited to its driver and is no income: it is in the driver's own line and in earnings an hour, and in no other figure.</div>
-        <div class="pg-filters dy-days">
-          <div class="pg-chips" role="group" aria-label="Quick days">
-            <button type="button" class="mis-chip" data-key="-1" onclick="dyPickDay(-1)">Yesterday</button>
-            <button type="button" class="mis-chip" data-key="0" onclick="dyPickDay(0)">Today so far</button>
-            <button type="button" class="mis-chip" data-key="-2" onclick="dyPickDay(-2)">Day before</button>
-          </div>
+        <div class="pg-band" id="dyBand" role="group" aria-label="The day of the report">
+          <input type="date" id="dyDate" aria-label="The day of the report">
+          <button type="button" class="btn get-data" id="dyGet">Get data</button>
         </div>
         <div class="pg-stats" id="dyCards" role="status" aria-label="The day's figures"></div>
         <div class="pg-filters dy-picks">
@@ -776,8 +764,6 @@
         <div class="pg-head">
           <div class="pg-title"><h1>Branch expenses</h1><span class="pg-sub" id="bxSub">Cash a branch spent, cleared by Accounts</span></div>
           <div class="pg-acts">
-            <label>Month<input type="month" id="bxMonth" onchange="bxMonthChanged()" /></label>
-            <button type="button" class="btn secondary get-data" id="bxGet" onclick="bxGetData()">Get data</button>
             <button type="button" class="btn" id="bxAddBtn" onclick="bxOpen()">Add expense</button>
             <button type="button" class="pg-ic" onclick="pgHelp('bxHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
             <div class="pg-menu" id="bxMenu">
@@ -791,6 +777,10 @@
           </div>
         </div>
         <div class="pg-help" id="bxHelp">A branch enters what it paid in cash with the bill; it waits as <b>Pending</b> and the accounts side (whoever may change the Khata book) is told at once. <b>Approve</b> takes the cash out of the khata book on the expense's date; <b>Reject</b> keeps it with the reason. Either way the one who entered it is told. A pending expense can still be changed or removed; an approved one is the khata's and stays. The kinds of expense are a list an admin keeps from the menu.</div>
+        <div class="pg-band" id="bxBand" role="group" aria-label="The month of the expenses">
+          <select id="bxMonth" aria-label="Month of the expenses"></select>
+          <button type="button" class="btn get-data" id="bxGet">Get data</button>
+        </div>
         <div class="pg-stats" id="bxCards"></div>
         <div class="pg-filters">
           <div class="pg-chips" id="bxChips"></div>
@@ -815,9 +805,6 @@
         <div class="pg-head">
           <div class="pg-title"><h1>Job cards</h1><span class="pg-sub" id="mjSub">Issues with the cabs and the work orders they become</span></div>
           <div class="pg-acts">
-            <label>From<input type="date" id="mjFrom" /></label>
-            <label>To<input type="date" id="mjTo" /></label>
-            <button type="button" class="btn secondary" id="mjGet" onclick="mjLoad()">Get data</button>
             <button type="button" class="btn secondary" id="mjIssueBtn" onclick="mjIssueForm()">Report an issue</button>
             <button type="button" class="btn" id="mjAddBtn" onclick="mjJobForm()">Open job card</button>
             <button type="button" class="pg-ic" onclick="pgHelp('mjHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
@@ -833,6 +820,11 @@
           </div>
         </div>
         <div class="pg-help" id="mjHelp">A driver reports a problem from his own app, anyone of the office from <b>Report an issue</b>; it waits under <b>Issues</b> for the maintenance manager (whoever may change this page), who is told at once. <b>Approve</b> opens a job card with the complaint, the photos and the cab's odometer from the tracker; <b>Decline</b> keeps the issue with the reason. Whoever filed it is told either way. A job card moves <b>Open</b>, <b>At workshop</b>, <b>Ready</b>, <b>Closed</b>; on it go the parts and labour as lines, the workshop's bill with its copy, and the photos. The days off road run from opening to closing. The workshops and the categories are lists kept from the menu.</div>
+        <div class="pg-band" id="mjBand" role="group" aria-label="Job cards and issues to show">
+          <input type="date" id="mjFrom" aria-label="Job cards and issues from this date">
+          <input type="date" id="mjTo" aria-label="Job cards and issues up to this date">
+          <button type="button" class="btn get-data" id="mjGet">Get data</button>
+        </div>
         <div class="pg-stats" id="mjCards"></div>
         <nav id="mjTabs" class="seg pg-tabs" aria-label="Job cards or issues"></nav>
         <div id="mjJobs">
@@ -949,12 +941,14 @@
           recovery) or money out (fuel, parking, a repair, an office expense) — you pick which inside the form. A
           security deposit saved on the Driver master comes in here by itself, and its refund goes out; those lines
           are the app's and cannot be edited here. A branch expense the accounts side approves posts its own line too.</div>
+        <div class="pg-band" id="khBand" role="group" aria-label="The khata lines to show">
+          <select id="khMonth" aria-label="Month of the khata"><option value="">All months</option></select>
+          <label class="pg-pick">Branch<select id="khBranch"><option value="">All branches</option></select></label>
+          <button type="button" class="btn get-data" id="khGet">Get data</button>
+        </div>
         <div class="pg-stats" id="khCards" role="status" aria-label="Khata totals"></div>
         <div class="pg-filters">
-          <label class="pg-pick">Month<select id="khMonth"><option value="">All months</option></select></label>
-          <label class="pg-pick">Branch<select id="khBranch"><option value="">All branches</option></select></label>
           <label class="pg-pick">Show<select id="khKind" onchange="khRender()"><option value="">In and out</option><option value="in">Cash in</option><option value="out">Cash out</option></select></label>
-          <button class="btn" id="khGet" onclick="khLoad()">Get data</button>
           <input type="search" class="pg-search" id="khSearch" placeholder="Search category, driver, cab or remarks" oninput="khRender()" aria-label="Search the khata" />
           <button type="button" class="mis-chip" id="khClear" onclick="hrFilterClear('kh')" hidden>Clear filters</button>
           <span class="pg-count" id="khCount"></span>
@@ -1282,16 +1276,23 @@
           </div>
         </div>
         <div class="pg-help" id="dcAbout"></div>
+        <div class="pg-band" id="dcBand" role="group" aria-label="Entries to show">
+          <input type="date" id="dcFrom" aria-label="Entries from this date">
+          <input type="date" id="dcTo" aria-label="Entries up to this date">
+          <button type="button" class="btn get-data" id="dcGet">Get data</button>
+        </div>
         <div class="pg-stats" id="dcCards"></div>
         <!-- Cash Pending alone: the cash report and what each driver owes (eee_cash_report.js) -->
         <section class="card cxd-card hidden" id="cxdCash">
           <div class="card-title">Cash report</div>
           <p class="meta">To collect: the MIS's Cash to be Collected, by the day the trip ran. Collected: cash, online and expenses handed in on Cash Collection. Pending is to collect less collected (minus: we owe the driver). Daily Rental drivers are left out: they pay us rent.</p>
+          <div class="pg-band inner" id="cxdBand" role="group" aria-label="The days of the cash report">
+            <input type="date" id="cxdFrom" aria-label="Cash report from this date">
+            <input type="date" id="cxdTo" aria-label="Cash report up to this date">
+            <label class="pg-pick">Client<select id="cxdClient"><option value="">All</option><option>MMT</option><option>Uber</option><option>Rapido</option></select></label>
+            <button type="button" class="btn get-data" id="cxdGet">Get data</button>
+          </div>
           <div class="pg-filters">
-            <label class="pg-pick">From<input type="date" id="cxdFrom" onchange="cxdShowAsked()" aria-label="Cash report from this date" /></label>
-            <label class="pg-pick">to<input type="date" id="cxdTo" onchange="cxdShowAsked()" aria-label="Cash report up to this date" /></label>
-            <label class="pg-pick">Client<select id="cxdClient" onchange="cxdShowAsked()"><option value="">All</option><option>MMT</option><option>Uber</option><option>Rapido</option></select></label>
-            <button type="button" class="btn secondary sm get-data" id="cxdGet" onclick="cxdLoad()">Get data</button>
             <div class="pg-chips" id="cxdView"></div>
             <input type="search" class="pg-search" id="cxdFind" placeholder="Search name, ID or mobile" oninput="cxdRender()" aria-label="Search the cash report by name, ID or mobile" />
             <span class="pg-count" id="cxdCount"></span>
@@ -1309,12 +1310,6 @@
           </div></div>
         </section>
         <div class="pg-filters">
-          <label class="pg-pick">From<input type="date" id="dcFrom" onchange="dcShowDates()" aria-label="Entries from this date" /></label>
-          <label class="pg-pick">to<input type="date" id="dcTo" onchange="dcShowDates()" aria-label="Entries up to this date" /></label>
-          <button type="button" class="btn secondary sm get-data" id="dcGet" onclick="dcGetData()">Get data</button>
-          <!-- The phone picks its period as a year and a month (its chips and filter sheet); the boxes are kept
-               here, out of sight, and dcExportDates puts their period into the From and To dates. -->
-          <span hidden><select id="dcYear" onchange="dcPeriodChanged()" aria-label="Year of the entry"></select><select id="dcMonth" onchange="dcPeriodChanged()" aria-label="Month of the entry"></select></span>
           <input type="search" class="pg-search" id="dcSearch" placeholder="Search driver, what for, remarks or who entered" oninput="dcRender()" aria-label="Search driver, what for, remarks or who entered" />
           <button type="button" class="mis-chip" id="dcClear" onclick="hrFilterClear('dc')" hidden>Clear filters</button>
           <span class="pg-count" id="dcCount"></span>
@@ -1351,14 +1346,13 @@
           are the days chosen, and nothing is read until you press it. Use the arrow beside a column heading to filter or sort as in
           Excel; with no sort the newest come first. What is still to be handed in is worked out on <b>Cash Pending</b>, from the MIS and
           these entries. The older rows from AppSheet keep their photos in AppSheet.</div>
+        <div class="pg-band" id="cxBand" role="group" aria-label="Collections to show">
+          <input type="date" id="cxFrom" aria-label="Cash collections from this date">
+          <input type="date" id="cxTo" aria-label="Cash collections up to this date">
+          <button type="button" class="btn get-data" id="cxGet">Get data</button>
+        </div>
         <div class="pg-stats" id="cxCards"></div>
         <div class="pg-filters">
-          <label class="pg-pick">From<input type="date" id="cxFrom" onchange="cxShowDates()" aria-label="Cash collections from this date" /></label>
-          <label class="pg-pick">to<input type="date" id="cxTo" onchange="cxShowDates()" aria-label="Cash collections up to this date" /></label>
-          <button type="button" class="btn secondary sm get-data" id="cxGet" onclick="cxGetData()">Get data</button>
-          <!-- The phone picks its period as a year and a month (its chips and filter sheet); the boxes are kept
-               here, out of sight, and cxExportDates puts their period into the From and To dates. -->
-          <span hidden><select id="cxYear" onchange="cxPeriodChanged()"></select><select id="cxMonth" onchange="cxPeriodChanged()"></select></span>
           <input type="search" class="pg-search" id="cxSearch" placeholder="Search driver, client, order ID, cab, remarks or who entered" oninput="cxRender()" aria-label="Search driver, client, order ID, cab, remarks or who entered" />
           <button type="button" class="mis-chip" id="cxClear" onclick="hrFilterClear('cx')" hidden>Clear filters</button>
           <span class="pg-count" id="cxCount"></span>
@@ -1383,15 +1377,13 @@
           <div class="meta">All invoice records, including pending, failed, signed and Tally-exported invoices.</div>
         </div>
       </div>
-      <div class="card">
-        <div class="tx-filters">
-          <div><label class="field" for="histClient">Client</label><select id="histClient" onchange="historyLoad(true)"><option value="">All clients</option><option value="pwc">PWC</option><option value="ey">EY</option></select></div>
-          <div><label class="field" for="histFrom">Created from</label><input type="date" id="histFrom"></div>
-          <div><label class="field" for="histTo">to</label><input type="date" id="histTo"></div>
-          <button class="btn secondary sm" onclick="historyLoad(true)">Show invoices</button>
-        </div>
-        <div class="meta" style="margin-top:10px;">Deleting an invoice removes its record and saved PDF from this app. It cannot remove a voucher already imported into Tally.</div>
+      <div class="pg-band" id="histBand" role="group" aria-label="Invoices to show, by the day they were made">
+        <input type="date" id="histFrom" aria-label="Invoices made from this date">
+        <input type="date" id="histTo" aria-label="Invoices made up to this date">
+        <label class="pg-pick">Client<select id="histClient"><option value="">All clients</option><option value="pwc">PWC</option><option value="ey">EY</option></select></label>
+        <button type="button" class="btn get-data" id="histGet">Get data</button>
       </div>
+      <p class="meta" style="margin:0 0 14px;">Deleting an invoice removes its record and saved PDF from this app. It cannot remove a voucher already imported into Tally.</p>
       <div class="card" style="overflow:auto;">
         <div class="sec-hd" style="margin-bottom:12px;"><div class="meta" id="histSummary">Loading…</div><div><span class="meta" id="histSelectedCount"></span> <button class="btn secondary sm" id="histDownloadSelected" onclick="historyDownloadSelected()" disabled>Download selected</button> <button class="btn secondary sm" id="histDeleteSelected" onclick="historyDeleteSelected()" disabled>Delete selected</button></div></div>
         <table class="data-table" id="histTable">
@@ -1415,14 +1407,12 @@
           <div class="meta">Select CSV batches to download their signed invoices together as an XML file for Tally: Gateway of Tally → Import → Transactions.</div>
         </div>
       </div>
-      <div class="card">
-        <div class="tx-filters">
-          <div><label class="field" for="txClient">Client</label><select id="txClient" onchange="txLoad()"><option value="pwc">PWC</option><option value="ey">EY</option></select></div>
-          <div><label class="field" for="txFrom">Invoice date from</label><input type="date" id="txFrom"></div>
-          <div><label class="field" for="txTo">to</label><input type="date" id="txTo"></div>
-          <label class="tx-check"><input type="checkbox" id="txIncludeExported"> Include invoices already exported</label>
-          <button class="btn secondary sm" onclick="txLoad()">Show invoices</button>
-        </div>
+      <div class="pg-band" id="txBand" role="group" aria-label="Batches to show, by invoice date">
+        <input type="date" id="txFrom" aria-label="Invoice date from">
+        <input type="date" id="txTo" aria-label="Invoice date to">
+        <label class="pg-pick">Client<select id="txClient"><option value="pwc">PWC</option><option value="ey">EY</option></select></label>
+        <label class="pg-pick"><input type="checkbox" id="txIncludeExported">Already exported too</label>
+        <button type="button" class="btn get-data" id="txGet">Get data</button>
       </div>
       <div class="card">
         <div class="sec-hd" style="margin-bottom:12px;">
@@ -1960,17 +1950,13 @@
     <div class="tab-pane" id="pane-api-dashboard">
       <div class="page-hd">
         <h1>API Dashboard</h1>
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-          <label class="field" style="margin:0;">From</label>
-          <input type="date" id="apiDateFrom" style="width:140px;" />
-          <label class="field" style="margin:0;">To</label>
-          <input type="date" id="apiDateTo" style="width:140px;" />
-          <button class="btn sm" onclick="refreshApiDashboard()">Apply</button>
-          <button class="btn secondary sm" onclick="setApiRange(7)">Last 7 days</button>
-          <button class="btn secondary sm" onclick="setApiRange(30)">Last 30 days</button>
-        </div>
       </div>
 
+      <div class="pg-band" id="apiBand" role="group" aria-label="The days of the usage figures">
+        <input type="date" id="apiDateFrom" aria-label="Usage from this date">
+        <input type="date" id="apiDateTo" aria-label="Usage up to this date">
+        <button type="button" class="btn get-data" id="apiGet">Get data</button>
+      </div>
       <div class="stat-grid" id="apiStatGrid"></div>
 
       <div class="grid-2" style="gap:16px;margin-bottom:16px;">
@@ -2607,6 +2593,7 @@
 </div>
 <script src="/static/util.js?v=20261224-1"></script>
 <script src="/static/pg.js?v=20261219-1"></script>
+<script src="/static/pg_band.js?v=20261225-1"></script>
 <script src="/static/eee_documents.js"></script>
 <script src="/static/eee_faces.js?v=20261210-1"></script>
 <script src="/static/eee_driver_pick.js?v=20261215-2"></script>

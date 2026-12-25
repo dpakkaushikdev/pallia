@@ -32,6 +32,9 @@ function khSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" 
 function khInit() {
   if (!_kh.started) {
     _kh.started = true;
+    pgBand("#khBand", { boxes: ["#khMonth"], quick: [["all", "All months", PG_QUICK.all[1]], "month", "last"], all: "All months", load: khLoad,
+      shown: () => _kh.asked && _kh.asked.month, also: () => (_kh.asked && _kh.asked.branch) || "",
+      waiting: () => (_kh.asked.branch !== $("#khBranch").value ? "the branch" : "") });
     filterTable({ name: "kh", state: _kh, columns: KH_COLUMNS, searched: khShown, render: khRender, head: "#khHead",
       clear: "#khClear", search: "#khSearch", ready: () => !!_kh.body });
     filterListen();
@@ -44,15 +47,16 @@ function khInit() {
 
 async function khLoad() {
   $("#khPane").classList.add("mis-loading");
-  const month = $("#khMonth").value, branch = $("#khBranch").value;
+  const month = $("#khMonth").value, branch = $("#khBranch").value, turn = pgBandStart("#khBand");
   try {
     const body = await api(`${KH_API}?month=${encodeURIComponent(month)}&branch=${encodeURIComponent(branch)}`);
-    _kh.body = body;
+    if (!pgBandLast("#khBand", turn)) return;
+    Object.assign(_kh, { body, asked: { month, branch } });
     khFillLists();
     khRender();
     khSay("");
   } catch (error) { khSay("Could not load the khata book: " + error.message, false, () => khLoad()); }
-  finally { $("#khPane").classList.remove("mis-loading"); }
+  finally { if (pgBandEnd("#khBand", turn)) $("#khPane").classList.remove("mis-loading"); }
 }
 
 function khFillLists() {
@@ -90,7 +94,7 @@ function khRender() {
   if (!body) return;
   const edit = row => (row.locked ? "" : pgAct("Edit", onAttr("khOpen", row.kind, row.id)));
   pgRender({ name: "kh", body: "#khBody", table: "#khRows", list: "#khList", count: "#khCount", foot: "#khFoot", noun: "lines",
-    rows: khShown, total: () => body.rows.length, key: row => row.id, size: 100, scope: `${$("#khMonth").value}|${$("#khBranch").value}|${$("#khKind").value}`,
+    rows: khShown, total: () => body.rows.length, key: row => row.id, size: 100, scope: `${_kh.asked.month}|${_kh.asked.branch}|${$("#khKind").value}`,
     empty: body.opening ? "No line matches." : "Set the opening balance to start the khata.",
     acts: eeeCan("accounts.khata", "e") ? edit : null,
     // A phone reads the book as cards: the day and what for, the amount, and the running balance under it.

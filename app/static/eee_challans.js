@@ -49,29 +49,9 @@ function chInit() {
   chListen();
   // The page opens on the month so far; From, To and Get data ask for any other dates (the user, 23 Dec 2026: the
   // register loaded whole was 554 KB an open and grows). The search and the column filters work on what is in.
-  const today = dcToday();
-  $("#chFrom").value = today.slice(0, 8) + "01";
-  $("#chTo").value = today;
+  pgBand("#chBand", { boxes: ["#chFrom", "#chTo"], quick: ["month", "last"], blank: true, load: chLoad, shown: () => _ch.lookups && [_ch.from, _ch.to] });
+  pgBandSet("#chBand", PG_QUICK.month[1](dcToday()));
   chLoad();
-}
-
-// Get data: the one thing that asks the server for other dates. A changed box only lights it.
-function chGetData() {
-  const from = $("#chFrom").value, to = $("#chTo").value;
-  if (from && to && to < from) { chSay("The To date is before the From date."); return; }
-  return chLoad();
-}
-function chDatesPending() { return $("#chFrom").value !== _ch.from || $("#chTo").value !== _ch.to; }
-function chShowDates() {
-  const pending = chDatesPending();
-  $("#chGet").classList.toggle("secondary", !pending);
-  $("#chGet").title = pending ? "The dates were changed. Press to get the challans of the new dates." : "Get the latest challans of these dates";
-}
-function chPeriodText() {
-  const from = _ch.from, to = _ch.to;
-  if (!from && !to) return "Every date";
-  if (from && to) return from === to ? dcDayText(from) : `${dcDayText(from)} to ${dcDayText(to)}`;
-  return from ? `${dcDayText(from)} onward` : `up to ${dcDayText(to)}`;
 }
 
 function chDayText(iso) { return chWhenText(iso, false); }
@@ -84,22 +64,21 @@ function chSay(text, retry = null) { appSay(text, { tone: retry ? "err" : "info"
 async function chLoad() {
   $("#chPane").classList.add("mis-loading");
   $("#chLoaderText").textContent = "Getting the challans…";
-  const from = $("#chFrom").value, to = $("#chTo").value, params = new URLSearchParams();
+  const from = $("#chFrom").value, to = $("#chTo").value, params = new URLSearchParams(), turn = pgBandStart("#chBand");
   if (from) params.set("date_from", from);
   if (to) params.set("date_to", to);
   try {
     const body = await api(`${CH_API}?${params}`);
-    if (from !== $("#chFrom").value || to !== $("#chTo").value) return;   // other dates were picked meanwhile: their own load fills the list
+    if (!pgBandLast("#chBand", turn)) return;   // asked again meanwhile: that read fills the list
     _ch.rows = body.rows;
     _ch.lookups = body.lookups;
     _ch.from = from;
     _ch.to = to;
-    chShowDates();
     chFillLists();
     chRender();
     chSay("");
   } catch (error) { chSay("Could not load the challans: " + error.message, () => chLoad()); }
-  finally { $("#chPane").classList.remove("mis-loading"); }
+  finally { if (pgBandEnd("#chBand", turn)) $("#chPane").classList.remove("mis-loading"); }
 }
 
 function chDriverText(id, name) { return id ? `${name} (${id})` : name || ""; }
@@ -158,9 +137,8 @@ function chCards(rows) {
   const unpaid = rows.filter(row => !row.paid), paid = rows.filter(row => row.paid), debited = rows.filter(row => row.driver_debit);
   const noDriver = rows.filter(row => !row.driver_id && !row.driver_name), notInMaster = rows.filter(row => !row.driver_id && row.driver_name);
   const noProof = paid.filter(row => !row.proof).length;
-  const period = chPeriodText();
   return [
-    ["lead", "Challans", count(rows.length), "", `${period}, by offence date${Object.keys(_ch.filters).length || $("#chSearch").value.trim() ? ", filtered" : ""}`],
+    ["lead", "Challans", count(rows.length), "", `By the day of the offence${Object.keys(_ch.filters).length || $("#chSearch").value.trim() ? ", filtered" : ""}`],
     ["fare", "Penalty", hrMoney(sum(rows)), "", "All the challans together"],
     ["avg", "Not paid", hrMoney(sum(unpaid)), `${count(unpaid.length)} challans`, "Waiting for payment"],
     ["km", "Paid", hrMoney(sum(paid)), `${count(paid.length)} challans`, noProof ? `${count(noProof)} with no proof attached` : "Each with its proof"],

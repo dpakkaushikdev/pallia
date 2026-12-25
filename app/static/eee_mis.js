@@ -107,9 +107,7 @@ function misAskAnyway(message) {
 
 // ── small helpers ──
 function misMessage(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
-function misIso(d) { return istDate(d); }
 function misIstToday() { return istToday(); }
-function misShift(iso, days) { return shiftDay(iso, days); }
 function misDmy(iso) { return dmyText(iso); }
 function misDay(iso) { return iso ? dayWeek(iso) : ""; }
 function misNum(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
@@ -140,13 +138,11 @@ async function misInit() {
         head: "#misHead", clear: "#misClearFilters", search: "#misSearch", ready: () => true, loadValues: misColumnValues });
     });
     filterListen();
+    pgBand("#misAsk", { boxes: ["#misFrom", "#misTo"], quick: ["today", "yesterday", "tomorrow", "month", "last"], future: true, blank: true,
+      shown: () => _mis.shown, load: misGetData, also: misAlso, waiting: misChanged });
     const today = misIstToday();
     misUseDates(today, today);
     misAsk();   // a kept sort is asked for with the first read
-    [$("#misFrom"), $("#misTo")].forEach(pgDate);
-    // Enter in a date box or the search box is the same as pressing Get data (keyup: the box has taken the typed text by then).
-    $("#misFrom").closest(".mis-dates").addEventListener("keyup", event => { if (event.key === "Enter" && event.target.classList.contains("pg-date-text")) misGetData(); });
-    $("#misSearch").addEventListener("keyup", event => { if (event.key === "Enter") misGetData(); });
     document.addEventListener("keydown", misShortcut);
   }
   $$("#pane-eee-mis .mis-add").forEach(button => button.classList.toggle("hidden", !eeeCan("mis.trips", "a")));
@@ -154,8 +150,6 @@ async function misInit() {
   misLoad();
   await misLoadLookups();
 }
-// The line under the title: the days on screen.
-function misShowSub() { $("#misSub").textContent = (misDatesPending() ? "Showing " : "") + misRangeLabel(); }
 function misNew() { misOpenForm(); }
 function misMenuPick(act) { pgMenu("misMenu"); act(); }
 // The layout on screen: the pipeline is always the desk table.
@@ -206,7 +200,13 @@ function misChosen() {
 }
 // Get data takes a snapshot of what is chosen: from then on it is what the table, the summary and the download show.
 function misAsk() { _mis.asked = misChosen(); }
-function misFiltersPending() { return JSON.stringify(misChosen()) !== JSON.stringify(_mis.asked); }
+// What is chosen and not asked for yet, in words for the band; "" when the table shows it all.
+function misChanged() {
+  const now = misChosen(), was = _mis.asked, differs = (one, two) => JSON.stringify(one || null) !== JSON.stringify(two || null);
+  const { company_name: client, ...columns } = now.filters, { company_name: had, ...before } = was.filters;
+  const words = [differs(client, had) && "the client", differs(columns, before) && "a column filter", differs(now.sort, was.sort) && "the sort", now.search !== was.search && "the search"].filter(Boolean);
+  return words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words.join("");
+}
 // The one client asked for, for the server's `company` (one ticked); "" with none or several.
 function misAskedClient() { const names = _mis.asked.filters.company_name || []; return names.length === 1 ? names[0] : ""; }
 // Dates, clients, column filters and search text as last asked for with Get data: what every tab, the summary and
@@ -234,7 +234,7 @@ async function misLoad() {
     const pages = Math.max(1, Math.ceil(data.total / _mis.pageSize));
     // The last trip of the last page was deleted or closed: show the page that is left.
     if (_mis.page > pages) { _mis.page = pages; await misLoad(); return; }
-    Object.assign(_mis, { trips: data.trips, total: data.total, sum: data.summary });
+    Object.assign(_mis, { trips: data.trips, total: data.total, sum: data.summary, shown: [_mis.from, _mis.to] });
     misBinCount(data.bin_waiting);      // the bin's number rides with the list, so it is never stale
     const t = data.trips;
     misRemember("#misPackages", ["City to Airport", "Airport to City", ...t.map(x => x.package)]);
@@ -251,6 +251,7 @@ function misBusy(on) {
   $("#pane-eee-mis").classList.toggle("mis-loading", on);
   $("#misTableBox").setAttribute("aria-busy", on ? "true" : "false");
   $("#misLoaderText").textContent = on ? "Getting trips…" : "";
+  if (on) pgBandStart("#misAsk"); else pgBandEnd("#misAsk");
 }
 // The latest open duty of the dates, client and search chosen, wherever in the pages it is.
 async function misNextOpen() {
@@ -266,63 +267,21 @@ function misRefilter() { _mis.page = 1; return misLoad(); }
 // ── date range ──
 // The dates on screen (_mis.from, _mis.to) change only here; the boxes can hold dates not asked for yet.
 function misUseDates(from, to) {
-  $("#misFrom").value = _mis.from = from;
-  $("#misTo").value = _mis.to = to;
-  // The boxes the user reads are the text overlays (pgDate), which only a typed change kept in step:
-  // a chip or an arrow moved the hidden date and left yesterday's text on screen (found 21 Dec 2026).
-  pgDateSync($("#misFrom").closest(".mis-dates"), true);
+  _mis.from = from;
+  _mis.to = to;
+  pgBandSet("#misAsk", [from, to]);
 }
-// A chip, an arrow or a summary date is itself the deliberate press: it asks at once, with whatever else is chosen.
-function misSetRange(from, to) { misUseDates(from, to); misAsk(); misShowDates(); misRefilter(); }
-function misDatesPending() { return $("#misFrom").value !== _mis.from || $("#misTo").value !== _mis.to; }
-// Says which dates the table is showing, and lights up Get data when the boxes hold other dates, or a client, a
-// column filter, a sort or a search is chosen that the table does not show yet.
-function misShowDates() {
-  const dates = misDatesPending(), filters = misFiltersPending(), pending = dates || filters;
-  misMarkPresets();
-  misShowSub();
-  $("#misGet").classList.toggle("secondary", !pending);
-  $("#misGet").title = pending
-    ? `The ${[dates ? "dates" : "", filters ? "filters" : ""].filter(Boolean).join(" and ")} changed. Press to get those trips.`
-    : "Get the latest trips of these dates";
+// A quick choice, an arrow or a summary date is itself the deliberate press: it asks at once, with whatever else is chosen.
+function misSetRange(from, to) { misUseDates(from, to); misAsk(); misRefilter(); }
+// What the trips on screen are narrowed to beside their dates, for the band.
+function misAlso() {
+  const { filters = {}, search = "" } = _mis.asked || {}, clients = filters.company_name || [], columns = Object.keys(filters).filter(key => key !== "company_name").length;
+  return [clients.length > 2 ? `${clients.length} clients` : clients.join(", "), search && `“${search}”`, columns && misPlural(columns, "column filter")].filter(Boolean).join(" · ");
 }
 // Get data: the one thing that asks the server for what is chosen. Nothing is read while it is still being chosen.
 function misGetData() {
-  if ($("#misFrom").closest(".mis-dates").querySelector(".pg-date-text.bad")) { misMessage("Type the date as DD/MM/YYYY, then press Get data."); return; }
-  const from = $("#misFrom").value, to = $("#misTo").value;
   misMessage("");
-  // A range typed backwards is read the right way round.
-  if (from && to && from > to) misSetRange(to, from);
-  else misSetRange(from, to);
-  pgDateSync($("#misFrom").closest(".mis-dates"), true);
-}
-// The quick periods, each as [from, to] of today, so a chip and the dates it stands for are one thing.
-function misPresetRanges() {
-  const today = misIstToday(), monthStart = today.slice(0, 8) + "01", lastEnd = misShift(monthStart, -1);
-  return { yesterday: [misShift(today, -1), misShift(today, -1)], today: [today, today], tomorrow: [misShift(today, 1), misShift(today, 1)],
-           month: [monthStart, today], lastMonth: [lastEnd.slice(0, 8) + "01", lastEnd] };
-}
-function misPreset(name) {
-  const range = misPresetRanges()[name];
-  if (range) misSetRange(range[0], range[1]);
-}
-// The chip whose range the boxes hold is lit (the user, 21 Dec 2026: "how user will know he has chosen the
-// yesterday filter"). From the boxes, so the arrows and a typed range light the right one too.
-function misMarkPresets() {
-  const from = $("#misFrom").value, to = $("#misTo").value;
-  const key = Object.entries(misPresetRanges()).find(([, range]) => range[0] === from && range[1] === to);
-  pgMarkChips("#misPresets", key ? key[0] : null);
-}
-// Step the whole range back or forward by its own length (one day when it is a single day).
-function misStep(direction) {
-  const from = _mis.from || misIstToday(), to = _mis.to || from;
-  const days = Math.round((new Date(to) - new Date(from)) / 86400000) + 1;
-  misSetRange(misShift(from, direction * days), misShift(to, direction * days));
-}
-function misRangeLabel() {
-  const from = _mis.from, to = _mis.to, today = misIstToday();
-  if (from && from === to) return (from === today ? "Today, " : "") + misDay(from);
-  return `${from ? misDay(from) : "Start"} to ${to ? misDay(to) : "latest"}`;
+  misSetRange($("#misFrom").value, $("#misTo").value);
 }
 
 // ── rendering ──
@@ -333,8 +292,7 @@ function misRender() {
   const shown = new Set(trips.map(t => t.id));
   _mis.selected = new Set([..._mis.selected].filter(id => shown.has(id)));
   const counts = { all: sum.trips, open: sum.open, closed: sum.closed, fix: sum.need_fixing, pipeline: sum.pipeline, docs: sum.docs_missing || 0 };
-  misShowDates();
-  pgDateSync($("#pane-eee-mis"));
+  pgBandShow("#misAsk");
   $("#misViews").innerHTML = MIS_VIEWS.map(([id, label]) => `<button class="mis-tab${_mis.view === id ? " active" : ""}${(id === "open" || id === "fix" || id === "docs") && counts[id] ? " warn" : ""}" role="tab" data-view="${id}" aria-selected="${_mis.view === id}"${MIS_VIEW_TITLES[id] ? ` title="${MIS_VIEW_TITLES[id]}"` : ""} ${onAttr("misSetView", id)}><span>${label}</span><b>${misCount(counts[id])}</b></button>`).join("");
   pgCards("#misSums", misSumCards(sum));
   $$("#misMenu [data-layout]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.layout === _mis.layout)));
@@ -374,7 +332,7 @@ function misClientsSet(names) {
   _mis.filters = names && names.length ? { ...others, company_name: new Set(names) } : others;
   misClientMenu();
   hrFilterMarks(misTable());
-  misShowDates();
+  pgBandShow("#misAsk");
 }
 // After an upload for one client, a choice that would hide the uploaded trips is dropped, and the reload that
 // follows shows them.
@@ -463,8 +421,6 @@ function misSetView(view) {
   misRefilter();
 }
 function misSetLayout(layout) { _mis.layout = layout; misSavePrefs(); misRender(); }
-// The search runs on the server, so typing only lights Get data; Enter or the button asks.
-function misOnSearch() { misShowDates(); }
 
 // ── summary: the trips of the chosen tab added up by client, date, dispatcher... ──
 function misToggleSummary() { _mis.summary = !_mis.summary; misSavePrefs(); misRenderSummary(); if (_mis.summary) misLoadSummary(); }

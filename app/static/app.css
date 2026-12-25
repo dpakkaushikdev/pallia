@@ -278,9 +278,6 @@ table.data-table tbody tr:hover { background: #f9fafb; }
 .cc-import .mono { font-family: var(--font-mono); font-size: 12px; }
 
 /* ── Tally export ── */
-.tx-filters { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
-.tx-filters input[type="date"] { width: 170px; }
-.tx-check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; padding-bottom: 8px; cursor: pointer; }
 #txTable td.num { text-align: right; font-variant-numeric: tabular-nums; }
 #txTable td.inv { font-family: var(--font-mono); font-size: 12.5px; white-space: nowrap; }
 #txTable tr.blocked td { color: var(--muted); }
@@ -367,11 +364,6 @@ table.data-table tbody tr:hover { background: #f9fafb; }
 .pg-tabs {margin:10px 0 0;} nav.pg-tabs {margin:2px 0 10px;}   /* under the title, or a row of its own */
 .pg-acts {display:flex;align-items:center;gap:8px;flex:none;padding-top:2px;flex-wrap:wrap;justify-content:flex-end;}
 .pg-acts .btn {height:38px;}
-/* A labelled box in the header (a month, a day) reads on one line and stands the same height as the
-   button beside it, instead of the label sitting above and pushing the box down. */
-.pg-acts label {display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:12.5px;color:var(--muted);}
-.pg-acts label :is(input, select) {height:38px;box-sizing:border-box;width:auto;min-width:150px;max-width:200px;
-  padding:0 8px;border:1px solid var(--input-border);border-radius:8px;background:var(--panel);font:inherit;font-size:13px;color:var(--text);}
 .pg-ic {width:38px;height:38px;display:grid;place-items:center;padding:0;border:1px solid var(--border);border-radius:10px;background:var(--panel);color:var(--muted);font:inherit;font-size:15px;font-weight:700;cursor:pointer;}
 .pg-ic:hover, .pg-ic[aria-expanded="true"] {color:var(--accent);border-color:var(--accent);background:var(--accent-soft);}
 .pg-menu {position:relative;}
@@ -420,6 +412,57 @@ table.data-table tbody tr:hover { background: #f9fafb; }
 }
 .pg-filters > .pg-search {max-width:320px; flex:1 1 200px;}
 .pg-filters .pg-chips {display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+/* The filter band (pg_band.js, Q-12, 25 Dec 2026): the one dark strip under a page's title. It says what the page is showing,
+   holds what the server is asked for, and stays in sight while the list is read. */
+.pg-band {position:sticky;top:60px;z-index:15;display:flex;align-items:center;justify-content:flex-end;gap:8px 12px;flex-wrap:wrap;margin:0 0 14px;padding:10px 14px;border-radius:13px;background:#111d35;color:#fff;box-shadow:0 6px 18px rgba(17,29,53,.18);}
+.pg-band svg {width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.band-now {display:flex;align-items:center;gap:8px;margin-right:auto;}
+.band-now > svg {width:26px;height:26px;color:#8fb4ff;}
+.band-what {min-width:0;}
+.band-what i {display:block;font-style:normal;font-size:12px;font-weight:600;line-height:1.25;color:#a9badb;}
+.band-what b {display:block;font-size:19px;font-weight:700;line-height:1.2;letter-spacing:-.01em;}
+.band-what small {white-space:nowrap;font-size:12.5px;font-weight:600;letter-spacing:0;color:#a9badb;}
+.band-step {width:28px;height:38px;padding:0;border:0;border-radius:8px;background:rgba(255,255,255,.09);color:#fff;font:inherit;font-size:20px;line-height:1;cursor:pointer;}
+.band-step:hover {background:rgba(255,255,255,.22);}
+.band-step:disabled {opacity:.3;cursor:default;background:none;}
+.band-open {display:none;}
+.band-in {display:contents;}
+.band-sign {display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:700;}
+.band-sign i {display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:#fff;color:#111d35;}
+.band-quick {display:flex;border:1px solid #50638b;border-radius:10px;overflow:hidden;}
+.band-pick {height:36px;padding:0 11px;border:0;border-left:1px solid #3a4a6c;background:none;color:#e6edfb;font:inherit;font-size:13.5px;font-weight:600;white-space:nowrap;cursor:pointer;}
+.band-pick:first-child {border-left:0;}
+.band-pick:hover {background:#22325a;}
+.band-pick.on, .band-pick.on:hover {background:#fff;color:#111d35;}
+.band-pick:disabled {opacity:.4;cursor:default;background:none;}
+body:not(.m-on) :is(#cxBand, #dcBand) .band-pick[data-quick="all"] {display:none;}   /* everything at once was the phone's choice alone */
+.band-dates {display:flex;align-items:center;gap:7px;font-size:13px;color:#c9d6f0;}
+.pg-band :is(select, input[type="search"], .pg-date-text, .pg-multi-btn) {height:38px;box-sizing:border-box;border:1px solid #b9c5dc;border-radius:9px;background:#fff;color:var(--text);font:inherit;font-size:13.5px;font-weight:600;}
+.pg-band .pg-date-text {width:128px;padding:0 6px 0 33px;}
+.pg-band .pg-date .pg-date-btn {left:2px;right:auto;color:var(--accent);}
+.pg-band select {width:auto;min-width:112px;max-width:200px;padding:0 8px;}
+.pg-band input[type="search"] {flex:1 1 150px;width:auto;min-width:130px;padding:0 11px;font-weight:500;}
+.pg-band .pg-multi-btn {min-width:126px;max-width:220px;padding:0 32px 0 11px;}
+.pg-band .pg-pick {color:#c9d6f0;} .pg-band .pg-pick input {margin:0;}
+.band-month {position:relative;display:inline-flex;align-items:center;}
+.band-month svg {position:absolute;left:9px;color:var(--accent);pointer-events:none;}
+.pg-band .band-month select {min-width:168px;padding-left:33px;}
+.pg-band .get-data {display:inline-flex;align-items:center;justify-content:center;gap:8px;height:38px;padding:0 16px;border:0;border-radius:9px;background:var(--accent);color:#fff;font-size:14.5px;font-weight:700;box-shadow:none;}
+.pg-band .get-data:hover {background:#3b76f0;}
+.pg-band .band-clear {height:36px;padding:0 10px;border:1px solid #50638b;border-radius:9px;background:none;color:#e6edfb;font:inherit;font-size:13px;font-weight:600;cursor:pointer;}
+.pg-band .band-clear:hover {background:#22325a;}
+.pg-band :is(button, select, input):focus-visible {outline:3px solid #93b4ff;outline-offset:1px;}
+.band-say {flex-basis:100%;display:flex;align-items:center;gap:8px;margin:0;font-size:13.5px;font-weight:600;color:#ffcf7a;}
+.band-say:empty {display:none;}
+.pg-band.waits .get-data {background:#ea7a0c;box-shadow:0 0 0 4px rgba(255,190,110,.35);}
+.pg-band.waits .get-data:hover {background:#d96d05;}
+/* A report inside a page that has a band of its own (the cash report on Cash Pending): the same parts, light and in place. */
+.pg-band.inner {position:static;margin:12px 0;background:var(--panel-2);color:var(--text);border:1px solid var(--border-2);box-shadow:none;}
+.inner :is(.band-what i, .band-what small, .band-dates, .pg-pick) {color:var(--muted);} .inner .band-now > svg {color:var(--accent);}
+.inner .band-sign i {background:var(--accent);color:#fff;}
+.inner .band-quick {border-color:#b9c5dc;background:var(--panel);} .inner .band-pick {border-left-color:var(--border);color:var(--text);} .inner .band-pick:hover {background:var(--accent-soft);}
+.inner .band-pick.on, .inner .band-pick.on:hover {background:var(--accent);color:#fff;}
+.inner .band-say {color:#b45309;}
 #drSums {grid-template-columns:repeat(auto-fit, minmax(164px, 1fr));}   /* seven cards on one line, not six and one */
 /* The Driver Revenue dashboard's own chart and table. The home drew with these once; when it stopped, its stylesheet
    dropped them and this page's bars were invisible for two days (found 24 Dec 2026), so they live with their page now. */
@@ -581,33 +624,6 @@ table.data-table tbody tr:hover { background: #f9fafb; }
 .vm-makes {margin:12px 0 0;padding:12px 0 0;border-top:1px solid var(--border);list-style:none;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:var(--muted);}
 .vm-makes b {color:var(--text);}
 body.m-on .vm-stack {grid-template-columns:1fr;} body.m-on .vm-stack small {grid-column:1;}
-.mis-dates {display:flex;align-items:center;gap:6px;}
-.mis-dates input {width:132px;}
-/* In the MIS's asking row (24 Dec 2026, Q-10): the one height of .pg-filters for the dates and the client box too. */
-.pg-filters .mis-dates {gap:4px;}
-.pg-filters .mis-dates input:not([type="date"]) {height:34px;box-sizing:border-box;padding:0 32px 0 10px;border-radius:8px;font-size:12.5px;}
-.pg-filters .mis-dates .btn {height:34px;width:30px;padding:0;font-size:18px;line-height:1;}
-.pg-filters .pg-multi-btn {height:34px;min-width:130px;max-width:220px;border-color:var(--input-border);border-radius:8px;font-size:12.5px;font-weight:500;}
-/* The MIS's asking row stands out (the user, 24 Dec 2026: "the date filter and filter button should be visible more"): a
-   panel of its own, taller controls, the dates in bold. */
-#misAsk {gap:8px 10px;padding:12px;border:1px solid var(--border-2);border-radius:12px;background:var(--panel);box-shadow:var(--shadow);}
-#misAsk .mis-chip {font-weight:600;}
-#misAsk .mis-chip:not(.on, :hover) {color:var(--text);}
-#misAsk .pg-date-text {font-weight:700;border-color:#b6c2d4;}
-#misAsk .pg-date-btn {color:var(--accent);}
-#misGet {display:inline-flex;align-items:center;justify-content:center;gap:7px;}
-#misGet svg {width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linejoin:round;}
-@media(min-width:761px) {
-  #misAsk :is(.btn, .mis-chip, .pg-search, .pg-multi-btn, .pg-date-text) {height:40px;font-size:14px;}
-  #misAsk .mis-chip {padding:0 11px;}
-  #misAsk .mis-dates .btn {width:32px;font-size:20px;}
-  #misAsk .pg-date-text {width:130px;padding-right:32px;}
-  #misAsk .pg-search {flex:1 1 130px;}   /* the one that gives way, so the row is one line at 1366px */
-}
-/* Every Get data button is blue, and fills when a box holds something the page does not show yet. */
-.btn.get-data.secondary {color:var(--accent-2);border-color:var(--accent);background:var(--accent-soft);font-weight:600;}
-.btn.get-data.secondary:hover {background:#dbe6fe;}
-.btn.get-data:not(.secondary) {box-shadow:0 0 0 4px var(--accent-glow);}
 .mis-chip {border:1px solid var(--border);background:var(--panel);color:var(--muted);border-radius:999px;padding:6px 12px;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;transition:color .12s,border-color .12s,background .12s;}
 .mis-chip:hover {color:var(--accent);border-color:var(--accent);background:var(--accent-soft);}
 /* A chip that is on -- a period, a client, a kind -- looks the same on every page (21 Dec 2026). */
@@ -1103,7 +1119,6 @@ body.m-on #hlPane .hl-grid {grid-template-columns:1fr;padding:8px;}
 .sp-off td {opacity:.55;}
 /* MIS: Day report (eee_day.js), on the page standard since 18 Dec 2026. Cards, two panels side by side,
    bars by hour, the driver table. */
-.dy-days {margin-top:-4px;}
 /* Earnings an hour, coloured as the team's own sheet: 250 and over green, 200 to 249 amber, under 200 red. */
 .dy-eph {display:inline-block;min-width:68px;padding:2px 8px;border-radius:999px;font-weight:700;text-align:right;
   font-variant-numeric:tabular-nums;}

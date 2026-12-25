@@ -17,10 +17,7 @@ const M_STEP = 30;                 // cards shown at a time
 const M_THUMBS = "eee-thumbs-v1";  // the phone's own store of small pictures
 const M_FULL_KEPT = 12;            // full photos kept in memory for the visit
 const _m = { on: false, home: false, kind: "", shown: { cx: M_STEP, dc: M_STEP }, rows: { cx: [], dc: [] },
-  pick: { cx: { client: "", branch: "" }, dc: { type: "", state: "" } }, period: { cx: "month", dc: "month" }, detail: null, viewer: null, watch: null };
-// The period chips above the cards (the user, 16 Dec 2026): each is a month to load (the page's own year and month)
-// and, for a day, the day to keep. "" is a year and month picked by hand in the filter sheet.
-const M_PERIODS = [["today", "Today"], ["yesterday", "Yesterday"], ["month", "This month"], ["last", "Last month"], ["all", "All"]];
+  pick: { cx: { client: "", branch: "" }, dc: { type: "", state: "" } }, detail: null, viewer: null, watch: null };
 const _mPictures = new Map();      // address -> promise of an object URL
 const _mFull = [];                 // addresses of the full photos kept, oldest first
 
@@ -132,10 +129,6 @@ function mPageOpened() {
   if (!_m.on) return;
   _m.home = false;
   mSync();
-  // The lit period chip and the page's own year and month agree from the first picture (a Debit Credit page
-  // opens on every month by itself). A Cash Collection load already under way with another month would be
-  // dropped by its own guard, so it is asked for again.
-  if (_m.kind && mPeriodBoxes(_m.kind, _m.period[_m.kind])) { if (_m.kind === "cx") cxLoad(); else dcLoad(); }
   window.scrollTo(0, 0);
 }
 
@@ -154,6 +147,8 @@ function mBackPressed() {
     if ($("#mViewer").classList.contains("open")) { mViewerClose(); navStay(); return; }
     if ($("#mDetail").classList.contains("open")) { mDetailClose(); navStay(); return; }
     if ($("#mSheet").classList.contains("open")) { mSheetClose(); navStay(); return; }
+    const band = [...$$(".pg-band.open")].find(one => one.offsetParent);
+    if (band) { pgBandOpen("#" + band.id, false); navStay(); return; }
   }
   if (!$("#cxModal").classList.contains("hidden")) { cxClose(); navStay(); return; }
   if (!$("#dcModal").classList.contains("hidden")) { dcClose(); navStay(); return; }
@@ -178,7 +173,7 @@ function mSearchTyped() {
 function mRefresh() { if (_m.kind === "cx") cxLoad(); else if (_m.kind === "dc") dcLoad(); }
 function mAdd() { if (_m.kind === "cx") cxOpen(); else if (_m.kind === "dc") dcOpen(); }
 
-// ---- the filter sheet: the period (the page's own year and month) and one tap choices ----
+// ---- the filter sheet: one tap choices over the rows already in. The period is the page's band (pg_band.js) ----
 
 function mFiltered() {
   const pick = _m.pick[_m.kind] || {};
@@ -193,35 +188,20 @@ function mPickRow(title, key, values) {
 
 function mSheetOpen() {
   if (!_m.kind) return;
-  const cx = _m.kind === "cx", year = $(cx ? "#cxYear" : "#dcYear"), month = $(cx ? "#cxMonth" : "#dcMonth");
+  const cx = _m.kind === "cx";
   const same = values => values.map(value => [value, value]);
   const picks = cx ? mPickRow("Client", "client", same(_cx.lookups ? _cx.lookups.clients : [])) + mPickRow("Branch", "branch", same(_cx.lookups ? _cx.lookups.branches : []))
     : (_dc.section ? "" : mPickRow("Debit or credit", "type", same(["Debit", "Credit"]))) +
       mPickRow("In the salary", "state", [["open", "Not taken yet"], ["settled", "Taken"], ["recoverable", "Recoverable"]]);
-  $("#mSheet .m-sheet").innerHTML = `<h2>Filter</h2><h3>Period</h3><div class="m-two">
-      <select id="mYear" aria-label="Year" onchange="mPeriod()">${year.innerHTML}</select>
-      <select id="mMonth" aria-label="Month" onchange="mPeriod()">${month.innerHTML}</select></div>${picks}
+  $("#mSheet .m-sheet").innerHTML = `<h2>Filter the list</h2>${picks}
     <div class="m-sheet-acts"><button type="button" class="btn secondary" onclick="mFilterClear()">Clear</button>
       <button type="button" class="btn" onclick="mSheetClose()">Show the list</button></div>`;
-  $("#mYear").value = year.value;
-  $("#mMonth").value = month.value;
-  $("#mMonth").disabled = month.disabled;
   $("#mSheet").classList.add("open");
 }
 
 function mSheetClose() { $("#mSheet").classList.remove("open"); }
 // The x on a filter chip: clears that one filter and closes the sheet.
 function mPickClear(key) { mPick(key, ""); mSheetClose(); }
-
-function mPeriod() {
-  const cx = _m.kind === "cx";
-  _m.period[_m.kind] = "";   // a year and month picked by hand: no period chip is lit
-  $(cx ? "#cxYear" : "#dcYear").value = $("#mYear").value;
-  $(cx ? "#cxMonth" : "#dcMonth").value = $("#mMonth").value;
-  // Both pages ask by date (cxExportDates, dcExportDates put the period in From and To); a pick here is the press.
-  if (cx) { cxExportDates(); cxLoad(); } else { dcExportDates(); dcLoad(); }
-  $("#mMonth").disabled = !$("#mYear").value;
-}
 
 function mPick(key, value) {
   _m.pick[_m.kind][key] = value;
@@ -231,7 +211,6 @@ function mPick(key, value) {
 
 function mFilterClear() {
   Object.keys(_m.pick[_m.kind]).forEach(key => { _m.pick[_m.kind][key] = ""; });
-  if (_m.kind === "dc") { $("#dcYear").value = ""; $("#dcMonth").value = ""; dcExportDates(); dcLoad(); }
   mSheetClose();
   mAgain();
 }
@@ -240,25 +219,8 @@ function mAgain() { if (_m.kind) mCards(_m.kind, _m.rows[_m.kind], true); }
 
 // ---- the cards ----
 
-// The days a period chip keeps: today and yesterday are one day each; the rest are the month the page loaded.
-// A day shifted by so many days, worked out in UTC on both sides so the answer is never a day out.
-// (Until 17 Dec 2026 Yesterday read local midnight back through toISOString, which in India is 18:30 the day
-// before, so the chip showed the day before yesterday: 15 Dec when yesterday was the 16th.)
-function mShiftDay(iso, days) {
-  const day = new Date(`${iso}T00:00:00Z`);
-  day.setUTCDate(day.getUTCDate() + days);
-  return day.toISOString().slice(0, 10);
-}
-function mDays(kind) {
-  const today = dcToday(), period = _m.period[kind];
-  if (period === "today") return [today, today];
-  if (period === "yesterday") { const day = mShiftDay(today, -1); return [day, day]; }
-  return null;
-}
-
 function mPasses(kind, row) {
-  const pick = _m.pick[kind], days = mDays(kind), stamp = (kind === "cx" ? row.collected_at : row.entry_at).slice(0, 10);
-  if (days && (stamp < days[0] || stamp > days[1])) return false;
+  const pick = _m.pick[kind];
   if (kind === "cx") return (!pick.client || row.client === pick.client || !!(row.money[pick.client] && (row.money[pick.client].cash || row.money[pick.client].online))) && (!pick.branch || row.branch === pick.branch);
   return (!pick.type || row.amount_type === pick.type) && (!pick.state || row.status === pick.state);
 }
@@ -375,16 +337,6 @@ function mDash(kind, list) {
   return `<div class="m-dash">${cards.map(([tone, label, value, note]) => `<div class="m-dcard ${tone}"><span>${hrEsc(label)}</span><b>${value}</b>${note ? `<small>${hrEsc(note)}</small>` : ""}</div>`).join("")}</div>`;
 }
 
-// What the loaded month is called, for the dashboard's line.
-function mPeriodText(kind) {
-  const period = _m.period[kind];
-  if (period === "today") return "Today";
-  if (period === "yesterday") return "Yesterday";
-  if (period === "all") return "All time";
-  const year = $(kind === "cx" ? "#cxYear" : "#dcYear").value, month = $(kind === "cx" ? "#cxMonth" : "#dcMonth").value;
-  return year ? (month ? `${DC_MONTHS[Number(month) - 1]} ${year}` : year) : "All time";
-}
-
 // cxRender and dcRender end here with the rows every filter of the page lets through, the newest first.
 // ``more``: the same list again (Show more, a choice in the filter sheet), so the count shown is kept.
 function mCards(kind, rows, more = false) {
@@ -393,45 +345,17 @@ function mCards(kind, rows, more = false) {
   if (!more) _m.shown[kind] = M_STEP;
   mSync();
   const list = rows.filter(row => mPasses(kind, row)), shown = list.slice(0, _m.shown[kind]);
-  const periods = `<div class="m-periods">${M_PERIODS.map(([key, label]) => `<button type="button" class="${_m.period[kind] === key ? "on" : ""}" ${onAttr("mPeriodPick", kind, key)}>${label}</button>`).join("")}</div>`;
   const chips = Object.entries(_m.pick[kind]).filter(([, value]) => value).map(([key, value]) =>
     `<span class="m-chip">${hrEsc(value === "open" ? "Not taken yet" : value === "settled" ? "Taken" : value === "recoverable" ? "Recoverable" : value)}<button type="button" ${onAttr("mPickClear", key)} aria-label="Remove this filter">✕</button></span>`).join("");
-  const empty = kind === "cx" ? `No cash collection ${mPeriodText(kind).toLowerCase()}. Tap + to add one.` : `No entry ${mPeriodText(kind).toLowerCase()}.`;
-  $(`#${kind}Mobile`).innerHTML = `${periods}${mDash(kind, list)}
-    <div class="m-sum"><span>${hrEsc(mPeriodText(kind))}</span><b>${list.length.toLocaleString("en-IN")} of ${rows.length.toLocaleString("en-IN")} loaded</b></div>
+  const period = kind === "cx" ? cxPeriodText() : dcPeriodText();
+  const empty = kind === "cx" ? `No cash collection: ${period}. Tap + to add one.` : `No entry: ${period}.`;
+  $(`#${kind}Mobile`).innerHTML = `${mDash(kind, list)}
+    <div class="m-sum"><span>The newest first</span><b>${list.length.toLocaleString("en-IN")} of ${rows.length.toLocaleString("en-IN")}</b></div>
     ${chips ? `<div class="m-chips">${chips}</div>` : ""}
     ${shown.map(kind === "cx" ? mCashCard : mEntryCard).join("") || `<div class="m-empty">${hrEsc(empty)}</div>`}
     ${list.length > shown.length ? `<button type="button" class="m-morebtn" ${onAttr("mMore", kind)}>Show ${Math.min(M_STEP, list.length - shown.length)} more of ${(list.length - shown.length).toLocaleString("en-IN")}</button>` : ""}`;
   mWatchPictures($(`#${kind}Mobile`));
   facesWatch($(`#${kind}Mobile`));
-}
-
-// A period chip: the month it needs is loaded (both pages load the dates asked for and nothing else), then the
-// day it keeps, if one, is applied in mPasses.
-function mPeriodBoxes(kind, period) {
-  if (!period) return false;
-  const today = dcToday();
-  let year = today.slice(0, 4), month = today.slice(5, 7);
-  if (period === "yesterday") { const day = new Date(`${today}T00:00:00`); day.setDate(day.getDate() - 1); year = String(day.getFullYear()); month = String(day.getMonth() + 1).padStart(2, "0"); }
-  if (period === "last") { const day = new Date(`${today.slice(0, 7)}-01T00:00:00`); day.setMonth(day.getMonth() - 1); year = String(day.getFullYear()); month = String(day.getMonth() + 1).padStart(2, "0"); }
-  if (period === "all") { year = ""; month = ""; }
-  const yearBox = $(kind === "cx" ? "#cxYear" : "#dcYear"), monthBox = $(kind === "cx" ? "#cxMonth" : "#dcMonth");
-  const changed = yearBox.value !== year || monthBox.value !== month;
-  yearBox.value = year;
-  monthBox.value = month;
-  if (kind === "cx") cxExportDates(); else dcExportDates();   // both ask by date: the chip's month goes into From and To
-  // A select with no option for that year keeps its old value: then nothing changed, and the caller must not ask again.
-  return changed && yearBox.value === year && monthBox.value === month;
-}
-
-// A chip is itself the press: the dates it stands for are asked for at once; a chip of the same month only
-// narrows the day in the browser.
-function mPeriodPick(kind, period) {
-  _m.period[kind] = period;
-  const changed = mPeriodBoxes(kind, period);
-  if (!changed) mAgain();
-  else if (kind === "cx") cxLoad();
-  else dcLoad();
 }
 
 function mMore(kind) { _m.shown[kind] += M_STEP; mCards(kind, _m.rows[kind], true); }
