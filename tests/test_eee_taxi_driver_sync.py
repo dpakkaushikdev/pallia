@@ -88,7 +88,15 @@ def test_truein_staff_become_master_rows_and_keep_the_web_apps_own_details():
     left = rows["EEED/TP/9002"]
     assert (left.deactive_reason, left.last_working_day, left.id_type, left.id_number, left.truein_photo) == ("Left Organisation", "31/03/2026", "aadhaar", "999900009999", "")
     licensed = {**person, "id_type": "driving licence", "id_number": "DL0420110000002", "valid_until_date": "2033-04-05"}
-    assert sync.rows_from_truein([licensed], [respelled])[0].dl_expiry == "05/04/2033"     # Truein's validity wins over the kept one
+    # The licence is kept here (the user, 26 Dec 2026): Truein's number and validity only fill an empty box.
+    ours = sync.rows_from_truein([licensed], [respelled])[0]
+    assert (ours.dl_number, ours.dl_expiry) == ("DL0420110000002", "07/08/2032")
+    typed = respelled.model_copy(update={"dl_number": "HR2620200001111", "dl_expiry": ""})
+    kept = sync.rows_from_truein([licensed], [typed])[0]
+    assert (kept.dl_number, kept.dl_expiry) == ("HR2620200001111", "05/04/2033")
+    # Truein holds one ID a person: with an Aadhaar there, the licence typed here stays and the Aadhaar is carried.
+    aadhaar = sync.rows_from_truein([{**person, "id_type": "Aadhaar", "id_number": "1234 5678 9012"}], [typed])[0]
+    assert (aadhaar.dl_number, aadhaar.id_type, aadhaar.id_number) == ("HR2620200001111", "aadhaar", "123456789012")
 
 
 def test_sync_replaces_the_master_and_a_failed_or_empty_reply_leaves_it_alone(truein):

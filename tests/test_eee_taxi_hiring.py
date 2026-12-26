@@ -275,3 +275,44 @@ def test_a_dispatcher_without_hr_sees_the_photo_and_nothing_else_of_the_file(cli
     assert client.get(f"{PHOTO_API}/{photo}", headers=dispatcher).status_code == 200
     assert client.get(f"{API}/docs/{photo}/thumb", headers=dispatcher).status_code == 403   # the HR route stays HR's
     assert client.get(f"{PHOTO_API}/{photo}", headers=stranger).status_code == 403
+
+
+def test_the_licence_and_emergency_contact_are_typed_on_the_file_and_kept_on_the_drivers_own_row(client):
+    """The user, 26 Dec 2026: "DL, DL expiry, Emergency contact, Emergency Number, Relationship to be under our
+    control". They are boxes of the hiring form, saved on the driver's row, and only a box that was sent is written."""
+    headers = _headers(client)
+
+    saved = client.put(f"{API}/details?driver={LEFT}", headers=headers, json={
+        **DETAILS, "dl_number": "hr-26 2020 0001111", "dl_expiry": "2031-04-05", "emergency_contact_name": "Kin Two",
+        "emergency_contact_number": "+91 90000 00009", "emergency_contact_relationship": "Brother"})
+    assert saved.status_code == 200, saved.text
+    driver = saved.json()["driver"]
+    assert (driver["dl_number"], driver["dl_expiry"]) == ("HR2620200001111", "05/04/2031")
+    assert (driver["emergency_contact_name"], driver["emergency_contact_number"], driver["emergency_contact_relationship"]) == ("Kin Two", "9000000009", "Brother")
+    rows = {row["truein_id"]: row for row in client.get(API, headers=headers).json()["rows"]}
+    assert rows[LEFT]["dl_number"] == "HR2620200001111"
+
+    # A save that names none of the five leaves them; one box alone changes that box alone.
+    assert client.put(f"{API}/details?driver={LEFT}", headers=headers, json=DETAILS).json()["driver"]["dl_number"] == "HR2620200001111"
+    one = client.put(f"{API}/details?driver={LEFT}", headers=headers, json={**DETAILS, "emergency_contact_number": ""}).json()["driver"]
+    assert (one["emergency_contact_number"], one["emergency_contact_name"], one["dl_expiry"]) == ("", "Kin Two", "05/04/2031")
+
+    for wrong in ({"emergency_contact_number": "12345"}, {"dl_expiry": "31/02/2030"}, {"dl_number": "<b>"}):
+        assert client.put(f"{API}/details?driver={LEFT}", headers=headers, json={**DETAILS, **wrong}).status_code == 422, wrong
+
+
+def test_an_aadhaar_typed_as_the_govt_id_in_truein_shows_on_a_file_that_has_none(client):
+    """Truein keeps one government ID a person. HR typed a driver's Aadhaar there and the hiring form showed nothing."""
+    headers = _headers(client)
+    with SessionLocal() as db:
+        db.query(EeeTaxiDriver).filter_by(driver_id="d2").update({"id_type": "aadhaar", "id_number": "999900009999"})
+        db.commit()
+
+    file = client.get(f"{API}/driver?driver={LEFT}", headers=headers).json()
+    assert file["details"]["aadhaar_no"] == "999900009999" and file["from_truein"] == ["aadhaar_no"]
+    rows = {row["truein_id"]: row for row in client.get(API, headers=headers).json()["rows"]}
+    assert rows[LEFT]["details_filled"] == 1 and rows[ONE]["details_filled"] == 0
+
+    # Typed on the file, the file's own number is the one shown, and nothing is borrowed any more.
+    kept = client.put(f"{API}/details?driver={LEFT}", headers=headers, json={**DETAILS, "aadhaar_no": "1111 2222 3333"}).json()
+    assert kept["details"]["aadhaar_no"] == "111122223333" and kept["from_truein"] == []

@@ -47,6 +47,9 @@ DETAILS = (("aadhaar_no", "Aadhar Number"), ("dl_issue_date", "Driver Licenese I
            ("proposal_date", ""))   # the day the driver was proposed (the user, 24 Dec 2026); AppSheet had none
 DETAIL_KEYS = tuple(key for key, _ in DETAILS)
 DATE_KEYS = ("dl_issue_date", "proposal_date")   # typed as a date (ISO), the loader reads a date cell for them
+# Five boxes of the driver's own row in the master that Truein does not keep for us and HR fills on this form
+# (the user, 26 Dec 2026). They are saved on the driver's row, so the master, the MIS and his own app read them.
+OURS = ("dl_number", "dl_expiry", "emergency_contact_name", "emergency_contact_number", "emergency_contact_relationship")
 
 
 def _digits(value: str) -> str:
@@ -119,8 +122,60 @@ class DetailsIn(BaseModel):
         return day.isoformat()
 
 
-def details_of(row: HiringFile | None) -> dict:
-    return {key: (getattr(row, key) or "") if row is not None else "" for key in DETAIL_KEYS}
+class FileIn(DetailsIn):
+    """The typed details and, when the page sends them, the five boxes of the driver's own row (``OURS``)."""
+    dl_number: str = Field(default="", max_length=60)
+    dl_expiry: str = Field(default="", max_length=20)
+    emergency_contact_name: str = Field(default="", max_length=120)
+    emergency_contact_number: str = Field(default="", max_length=30)
+    emergency_contact_relationship: str = Field(default="", max_length=40)
+
+
+def own_changes(driver, data: FileIn) -> dict:
+    """What of ``OURS`` the form changed on the driver's row, tidied. Only a box that was sent and differs is looked
+    at, so an old value of another shape never stops the rest of the file being saved. ``ValueError`` in words."""
+    changed = {}
+    for key in OURS:
+        if key not in data.model_fields_set:
+            continue
+        value = getattr(data, key)
+        if key == "dl_number":
+            value = re.sub(r"[\s-]+", "", value).upper()
+            if len(value) > 40 or (value and not re.fullmatch(r"[A-Z0-9/]{5,40}", value)):
+                raise ValueError("A licence number is letters and digits, like DL0420110012345.")
+        elif key == "dl_expiry" and value:
+            try:
+                day = date.fromisoformat(value) if "-" in value[:5] else date(*reversed([int(part) for part in value.split("/")]))
+            except (ValueError, TypeError) as exc:
+                raise ValueError("The licence expiry is not a date.") from exc
+            value = day.strftime("%d/%m/%Y")
+        elif key == "emergency_contact_number" and value:
+            digits = _digits(value)
+            digits = digits[-10:] if len(digits) in (11, 12) and digits[:-10] in ("0", "91") else digits
+            if len(digits) != 10 or re.search(r"[^\d\s+-]", value):
+                raise ValueError("An emergency number has 10 digits.")
+            value = digits
+        if value != (getattr(driver, key) or ""):
+            changed[key] = value
+    return changed
+
+
+def from_truein(driver) -> dict:
+    """An Aadhaar or a PAN that HR typed as the driver's one government ID in Truein, for a file that has none."""
+    kind, number = (driver.id_type or "").strip().lower(), re.sub(r"[\s-]+", "", driver.id_number or "").upper()
+    if "aadha" in kind and re.fullmatch(r"\d{12}", number):
+        return {"aadhaar_no": number}
+    if kind == "pan" and re.fullmatch(r"[A-Z]{5}\d{4}[A-Z]", number):
+        return {"pan_no": number}
+    return {}
+
+
+def details_of(row: HiringFile | None, driver=None) -> dict:
+    """The typed details; with ``driver``, an empty Aadhaar or PAN box shows the one Truein holds."""
+    details = {key: (getattr(row, key) or "") if row is not None else "" for key in DETAIL_KEYS}
+    if driver is not None:
+        details.update({key: value for key, value in from_truein(driver).items() if not details[key]})
+    return details
 
 
 def doc_response(doc: Doc) -> dict:
@@ -148,8 +203,8 @@ def save_details(db: Session, truein_id: str, data: DetailsIn, editor: str, sour
     if row is None:
         row = HiringFile(driver_key=key, truein_id=truein_id)
         db.add(row)
-    for name, value in data.model_dump().items():
-        setattr(row, name, value)
+    for name in DETAIL_KEYS:
+        setattr(row, name, getattr(data, name))
     row.truein_id, row.updated_by, row.updated_at = truein_id, editor[:120], utcnow()
     row.source = source   # "" once HR has saved it here: the AppSheet loader then leaves the file alone
     return row
@@ -167,7 +222,7 @@ def overview(db: Session, drivers: list) -> dict:
         if not key:
             continue
         mine = docs.get(key, [])
-        details = details_of(typed.get(key))
+        details = details_of(typed.get(key), driver)
         # Two columns the user asked for on 24 Dec 2026: the licence number (Truein's) and the proposal date (typed
         # here). Neither is a personal number, so the list may carry them; the other typed details stay off it.
         rows.append({"truein_id": driver.truein_id, "name": driver.name, "mobile": driver.mobile, "status": driver.status or "",

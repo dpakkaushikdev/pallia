@@ -10,8 +10,12 @@ const DH_DETAILS = [["aadhaar_no", "Aadhaar number", "12 digits"], ["dl_issue_da
 const DH_DATE_KEYS = ["dl_issue_date", "proposal_date"];   // typed as dates, never still to come
 const DH_TRUEIN =[["mobile", "Mobile"], ["alternate_mobile", "Alternate mobile"], ["father_name", "Father's name"],
   ["date_of_joining", "Date of joining"], ["branch", "Branch"], ["department", "Department"], ["shift", "Shift"],
-  ["dl_number", "Licence number"], ["dl_expiry", "Licence expiry"], ["emergency_contact_name", "Emergency contact"],
-  ["emergency_contact_number", "Emergency number"], ["emergency_contact_relationship", "Relationship"]];
+  ["govt_id", "Govt ID in Truein"]];
+// Kept here and not in Truein (the user, 26 Dec 2026), on the driver's own row of the master: Truein holds one
+// government ID a person and no emergency contact. Only a box that was changed is sent.
+const DH_OURS = [["dl_number", "Licence number", "DL0420110012345"], ["dl_expiry", "Licence expiry", ""],
+  ["emergency_contact_name", "Emergency contact", ""], ["emergency_contact_number", "Emergency number", "10 digits"],
+  ["emergency_contact_relationship", "Relationship", ""]];
 const _dh = { started: false, rows: [], docs: [], status: "Active", show: "all", doc: "", file: null, target: null, busy: false,
   filters: {}, sort: null };
 const DH_COMPLETE = "Complete";
@@ -35,7 +39,7 @@ const DH_COLUMNS = [
     cell: row => hrEsc(row.department || "–"), cardCell: row => hrEsc(row.department || "") },
   { key: "joined", name: "Joined", dates: true, values: row => [dhIso(row.date_of_joining)], text: dhDayText,
     cell: row => hrEsc(row.date_of_joining || "–") },
-  // The user, 24 Dec 2026: the licence number (Truein's) and the proposal date (typed on the file) as columns.
+  // The user, 24 Dec 2026: the licence number and the proposal date (both typed on the file) as columns.
   { key: "dl_number", name: "DL number", card: "meta", values: row => [row.dl_number],
     cell: row => hrEsc(row.dl_number || "–"), cardCell: row => row.dl_number ? `DL ${hrEsc(row.dl_number)}` : "" },
   { key: "proposal", name: "Proposal date", dates: true, card: "meta", values: row => [dhIso(row.proposal_date)], text: dhDayText,
@@ -249,12 +253,25 @@ function dhForm() {
   const file = _dh.file, driver = file.driver, canEdit = eeeCan(DH_PAGE, "e");
   $("#dhTitle").textContent = driver.name;
   $("#dhFileSub").textContent = `${driver.truein_id} · ${driver.status || "No status"}` + (file.missing.length ? ` · ${file.missing.length} required document${file.missing.length > 1 ? "s" : ""} missing` : " · documents complete");
-  $("#dhFacts").innerHTML = DH_TRUEIN.map(([key, label]) => `<div class="dh-fact"><span>${label}</span><b>${hrEsc(driver[key] || "–")}</b></div>`).join("");
-  $("#dhDetails").innerHTML = DH_DETAILS.map(([key, label, hint]) => `<label>${label}<input type="${DH_DATE_KEYS.includes(key) ? "date" : "text"}" id="dh_${key}"
-    value="${hrEsc(file.details[key] || "")}" placeholder="${hint}" autocomplete="off" ${DH_DATE_KEYS.includes(key) ? `max="${hrToday()}"` : ""} ${canEdit ? "" : "disabled"}></label>`).join("");
+  const facts = { ...driver, govt_id: [driver.id_type, driver.id_number].filter(Boolean).join(" ") };
+  $("#dhFacts").innerHTML = DH_TRUEIN.map(([key, label]) => `<div class="dh-fact"><span>${label}</span><b>${hrEsc(facts[key] || "–")}</b></div>`).join("");
+  // What the five boxes of the driver's row showed when the form opened: a save sends only those that differ.
+  _dh.ours = Object.fromEntries(DH_OURS.map(([key]) => [key, key === "dl_expiry" ? dhExpiryIso(driver[key]) : (driver[key] || "")]));
+  const borrowed = file.from_truein || [];
+  $("#dhDetails").innerHTML = DH_OURS.map(([key, label, hint]) => `<label>${label}<input type="${key === "dl_expiry" ? "date" : "text"}" id="dh_${key}"
+      value="${hrEsc(_dh.ours[key])}" placeholder="${hint}" autocomplete="off" ${canEdit ? "" : "disabled"}></label>`).join("")
+    + DH_DETAILS.map(([key, label, hint]) => `<label>${label}<input type="${DH_DATE_KEYS.includes(key) ? "date" : "text"}" id="dh_${key}"
+    value="${hrEsc(file.details[key] || "")}" placeholder="${hint}" autocomplete="off" ${DH_DATE_KEYS.includes(key) ? `max="${hrToday()}"` : ""} ${canEdit ? "" : "disabled"}>${
+      borrowed.includes(key) ? `<span class="field-hint">From the Govt ID in Truein${canEdit ? ". Save details to keep it here." : "."}</span>` : ""}</label>`).join("");
   $("#dhSave").classList.toggle("hidden", !canEdit);
   $("#dhEdited").textContent = file.updated_by ? `Last saved by ${file.updated_by}` : "";
   dhDocs();
+}
+
+// The master keeps the licence's expiry as 05/11/2027; a date box wants 2027-11-05, and nothing when it is not a date.
+function dhExpiryIso(text) {
+  const iso = dhIso(text);
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : "";
 }
 
 function dhDocs() {
@@ -284,6 +301,10 @@ function dhDocs() {
 async function dhSaveDetails() {
   if (_dh.busy) return;
   const details = Object.fromEntries(DH_DETAILS.map(([key]) => [key, $("#dh_" + key).value.trim()]));
+  DH_OURS.forEach(([key]) => {
+    const now = $("#dh_" + key).value.trim();
+    if (now !== (_dh.ours || {})[key]) details[key] = now;
+  });
   _dh.busy = true; dhFormSay("");
   try {
     _dh.file = await api(`${DH_API}/details?driver=${encodeURIComponent(_dh.file.driver.truein_id)}`,
@@ -341,6 +362,7 @@ function dhKeep() {   // the open file's documents and details, put on its row o
   if (!row) return;
   row.docs = file.docs; row.missing = file.missing;
   row.proposal_date = file.details.proposal_date || "";
+  row.dl_number = file.driver.dl_number || "";
   row.details_filled = Object.values(file.details).filter(Boolean).length;
 }
 

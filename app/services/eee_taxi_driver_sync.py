@@ -3,8 +3,12 @@
 Truein is where a driver is hired and where they are marked inactive, so the
 master follows its list. The Truein cron refreshes the copy when the last
 attempt is older than ``SYNC_EVERY``. Details Truein does not hold (licence
-expiry when Truein has no validity date, alternate mobile, availability, branch,
-emergency contact) are carried over from the row the driver had before. Since 15
+number and expiry, alternate mobile, availability, branch, emergency contact) are
+carried over from the row the driver had before. The licence is ours since 26 Dec
+2026 (the user: "DL, DL expiry, emergency contact ... to be under our control"):
+Truein keeps ONE government ID a person, so a driver entered there with an Aadhaar
+had no licence number here and nowhere to type one. Truein's licence number and
+validity now only fill a box that is still empty. Since 15
 Dec 2026 everything useful Truein holds is copied (designation, date of birth,
 blood group, marital status, qualification, hours category, staff type,
 contractor, deactive reason, last working day, the ID's type, Truein's photo link).
@@ -30,7 +34,7 @@ ATTENDANCE_EVERY = timedelta(minutes=settings.truein_attendance_minutes)   # Tru
 IST_OFFSET = timedelta(minutes=330)
 EDITOR = "Truein sync"
 LICENCE_ID_TYPES = ("driving license", "driving licence")
-KEPT_FIELDS = ("alternate_mobile", "availability", "branch", "dl_expiry", "emergency_contact_name",
+KEPT_FIELDS = ("alternate_mobile", "availability", "branch", "dl_number", "dl_expiry", "emergency_contact_name",
                "emergency_contact_number", "emergency_contact_relationship", "part_time_share", "room_charge",
                "uber_name")
 
@@ -86,16 +90,15 @@ def rows_from_truein(staff: list[dict], old_rows: list[DriverRow]) -> list[Drive
         used_ids.add(driver_id)
         kept = {field: getattr(old, field) for field in KEPT_FIELDS} if old else {}
         licence = str(person.get("id_type") or "").strip().lower() in LICENCE_ID_TYPES
-        # The licence's validity in Truein is the DL expiry; a driver whose Truein has none keeps the one typed here.
-        if licence and _date(person.get("valid_until_date")):
-            kept["dl_expiry"] = _date(person.get("valid_until_date"))
+        # The licence is kept here: Truein's number and validity only fill a box nobody has filled yet.
+        kept["dl_number"] = kept.get("dl_number") or _licence_number(person)
+        kept["dl_expiry"] = kept.get("dl_expiry") or (_date(person.get("valid_until_date")) if licence else "")
         rows.append(DriverRow(
             driver_id=driver_id, name=name, truein_id=truein_id, mobile=mobile,
             father_name=_text(person.get("father_name"), 120), email=_text(person.get("email"), 254),
             status="Active" if str(person.get("status") or "").strip().lower() == "active" else "Deactive",
             department=_text(person.get("department"), 80), date_of_joining=_date(person.get("joining_date")),
             gender=_text(person.get("gender"), 10).upper(), shift=_text(person.get("shift_code"), 80),
-            dl_number=_licence_number(person),
             designation=_text(person.get("designation"), 80), date_of_birth=_date(person.get("dob")),
             blood_group=_text(person.get("blood_group"), 10).upper(), marital_status=_text(person.get("marital_status"), 20),
             qualification=_text(person.get("qualification"), 80).upper(), category=_text(person.get("category"), 80),

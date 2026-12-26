@@ -30,10 +30,10 @@ const DM_DUE_DAYS = 30;
 // locations where his phone last was, sent by his own login.
 let _dm = { rows: [], fromTruein: false, attendance: {}, photos: {}, rental: {}, locations: {}, vehicles: null,
   meta: "", chip: "active", group: "", filters: {}, sort: null, wired: false };
-const DM_TRUEIN_FIELDS = ["name", "truein_id", "mobile", "father_name", "email", "status", "department", "designation", "date_of_joining", "gender", "shift", "category", "staff_type", "contractor", "date_of_birth", "blood_group", "marital_status", "qualification", "dl_number", "id_type", "id_number", "deactive_reason", "last_working_day"];
+const DM_TRUEIN_FIELDS = ["name", "truein_id", "mobile", "father_name", "email", "status", "department", "designation", "date_of_joining", "gender", "shift", "category", "staff_type", "contractor", "date_of_birth", "blood_group", "marital_status", "qualification", "id_type", "id_number", "deactive_reason", "last_working_day"];
 const DM_TRUEIN_SECTIONS = [
   ["From Truein (change these in Truein)", DM_TRUEIN_FIELDS],
-  ["Kept in the web app", ["alternate_mobile", "availability", "branch", "dl_expiry", "part_time_share", "room_charge", "uber_name"]],
+  ["Kept in the web app", ["alternate_mobile", "availability", "branch", "dl_number", "dl_expiry", "part_time_share", "room_charge", "uber_name"]],
   ["Emergency contact", ["emergency_contact_name", "emergency_contact_number", "emergency_contact_relationship"]],
 ];
 const DM_SECTIONS = [
@@ -523,7 +523,7 @@ function dmInit() {
       + "<b>Pick a driver</b> in the dark strip over it and Overview is that driver's own dashboard: what stands now, the year month by month, "
       + "and what every page holds on them, each figure opening its page on that driver alone. <b>All drivers</b> brings the team back. "
       + "With Truein connected <b>the list is a copy of Truein's staff and keeps itself up to date</b>: a driver added or made inactive there shows "
-      + "here by itself, nobody is added or deleted here, and Edit changes only what Truein does not hold (licence expiry, alternate mobile, "
+      + "here by itself, nobody is added or deleted here, and Edit changes only what is kept here and not in Truein (licence number and expiry, alternate mobile, "
       + "availability, branch, part time share, driver room charge, emergency contact). A click on a row opens everything about him, "
       + "with his <b>Daily Rental</b> deposit and cab, his phone's last position and, for an admin, his own login. "
       + "<b>Needs someone</b> counts the active drivers, worst first: a Truein ID is how the MIS knows a driver, a mobile how Uber's file and the "

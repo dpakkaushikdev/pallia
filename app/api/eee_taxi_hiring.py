@@ -12,10 +12,11 @@ from app.database import get_db
 from app.models import EeeTaxiDriverDoc, EeeTaxiDriverFile, User
 from app.services import file_store
 from app.services.auth import require_permission
-from app.services.eee_taxi_drivers import get_driver_rows
+from app.services.eee_taxi_drivers import change_driver_rows, get_driver_rows
 from app.services.eee_taxi_files import THUMB_TYPE, proof_bytes, proof_keys, proof_thumb
-from app.services.eee_taxi_hiring import (DOC_KEYS, DOC_NAMES, MAX_ADDITIONAL, SEVERAL, DetailsIn, details_of, doc_response,
-                                          missing, overview, save_details)
+from app.services.eee_taxi_hiring import (DOC_KEYS, DOC_NAMES, MAX_ADDITIONAL, SEVERAL, FileIn, details_of, doc_response,
+                                          from_truein, missing, overview, own_changes, save_details)
+from app.services.master_rows import Change, Refused
 from app.services.eee_taxi_mis import id_key
 from app.services.file_store import FileStoreError
 
@@ -46,7 +47,10 @@ def _file(db: Session, driver) -> dict:
     key = id_key(driver.truein_id)
     docs = db.query(EeeTaxiDriverDoc).filter_by(driver_key=key).order_by(EeeTaxiDriverDoc.created_at).all()
     typed = db.get(EeeTaxiDriverFile, key)
-    return {"driver": driver.model_dump(), "details": details_of(typed), "docs": [doc_response(doc) for doc in docs],
+    kept = details_of(typed)
+    return {"driver": driver.model_dump(), "details": details_of(typed, driver), "docs": [doc_response(doc) for doc in docs],
+            # the boxes that show Truein's own government ID because the file has none yet: Save keeps them here
+            "from_truein": [key for key in from_truein(driver) if not kept[key]],
             "missing": missing({doc.kind for doc in docs}),
             "updated_by": typed.updated_by if typed else "", "updated_at": typed.updated_at.isoformat() if typed else ""}
 
@@ -64,12 +68,24 @@ def driver_file(driver: str, _: User = Depends(_hr_user), db: Session = Depends(
 
 
 @router.put("/details")
-def put_details(data: DetailsIn, driver: str, user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
+def put_details(data: FileIn, driver: str, user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
+    """The typed details, and the licence and emergency contact on the driver's own row: those five are ours, not
+    Truein's, and only the boxes the form changed are written there."""
     found = _driver(db, driver)
+    try:
+        ours = own_changes(found, data)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     save_details(db, found.truein_id, data, user.email)
+    if ours:
+        try:
+            change_driver_rows(db, [Change(found.driver_id, found.model_copy(update=ours), found)], user.email)
+        except Refused as exc:
+            db.rollback()
+            raise HTTPException(409, str(exc)) from exc
     db.commit()
-    logger.info("Driver hiring: details of {} saved by {}", id_key(found.truein_id), user.email)
-    return _file(db, found)
+    logger.info("Driver hiring: details of {} saved by {} ({} of the driver's row)", id_key(found.truein_id), user.email, len(ours))
+    return _file(db, _driver(db, driver))
 
 
 @router.post("/docs", status_code=201)
