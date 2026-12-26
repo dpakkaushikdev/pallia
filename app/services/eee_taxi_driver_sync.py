@@ -7,8 +7,11 @@ number and expiry, alternate mobile, availability, branch, emergency contact) ar
 carried over from the row the driver had before. The licence is ours since 26 Dec
 2026 (the user: "DL, DL expiry, emergency contact ... to be under our control"):
 Truein keeps ONE government ID a person, so a driver entered there with an Aadhaar
-had no licence number here and nowhere to type one. Truein's licence number and
-validity now only fill a box that is still empty. Since 15
+had no licence number here and nowhere to type one. Truein's one ID is copied as
+what it is (``id_type``, ``id_number``, ``id_valid_until``) for HR to read on the
+hiring form, and it never fills a box of ours: "if user has filled aadhar on truein
+driver hiring guy could see it in driver hiring still he will fill below, same for
+DL, DL expiry". Since 15
 Dec 2026 everything useful Truein holds is copied (designation, date of birth,
 blood group, marital status, qualification, hours category, staff type,
 contractor, deactive reason, last working day, the ID's type, Truein's photo link).
@@ -33,7 +36,6 @@ SYNC_EVERY = timedelta(minutes=settings.truein_sync_minutes)
 ATTENDANCE_EVERY = timedelta(minutes=settings.truein_attendance_minutes)   # Truein allows one punches call every 40 seconds, shared with AppSheet
 IST_OFFSET = timedelta(minutes=330)
 EDITOR = "Truein sync"
-LICENCE_ID_TYPES = ("driving license", "driving licence")
 KEPT_FIELDS = ("alternate_mobile", "availability", "branch", "dl_number", "dl_expiry", "emergency_contact_name",
                "emergency_contact_number", "emergency_contact_relationship", "part_time_share", "room_charge",
                "uber_name")
@@ -62,13 +64,6 @@ def _id_number(truein_id: str) -> str:
     return (re.findall(r"\d+", truein_id or "") or [""])[-1].lstrip("0")
 
 
-def _licence_number(person: dict) -> str:
-    """Truein keeps one ID per person; it is copied only when that ID is the driving licence."""
-    if str(person.get("id_type") or "").strip().lower() not in LICENCE_ID_TYPES:
-        return ""
-    return re.sub(r"[\s-]+", "", str(person.get("id_number") or "")).upper()[:40]
-
-
 def rows_from_truein(staff: list[dict], old_rows: list[DriverRow]) -> list[DriverRow]:
     """One master row per person in Truein, with the web app's own details kept from their old row."""
     by_id = {id_key(row.truein_id): row for row in old_rows if id_key(row.truein_id)}
@@ -89,10 +84,6 @@ def rows_from_truein(staff: list[dict], old_rows: list[DriverRow]) -> list[Drive
         driver_id = old.driver_id if old and old.driver_id not in used_ids else hashlib.sha1(key.encode()).hexdigest()[:8]
         used_ids.add(driver_id)
         kept = {field: getattr(old, field) for field in KEPT_FIELDS} if old else {}
-        licence = str(person.get("id_type") or "").strip().lower() in LICENCE_ID_TYPES
-        # The licence is kept here: Truein's number and validity only fill a box nobody has filled yet.
-        kept["dl_number"] = kept.get("dl_number") or _licence_number(person)
-        kept["dl_expiry"] = kept.get("dl_expiry") or (_date(person.get("valid_until_date")) if licence else "")
         rows.append(DriverRow(
             driver_id=driver_id, name=name, truein_id=truein_id, mobile=mobile,
             father_name=_text(person.get("father_name"), 120), email=_text(person.get("email"), 254),
@@ -105,7 +96,9 @@ def rows_from_truein(staff: list[dict], old_rows: list[DriverRow]) -> list[Drive
             staff_type=_text(person.get("staff_type"), 40), contractor=_text(person.get("contractor"), 120),
             deactive_reason=_text(person.get("deactive_reason"), 120), last_working_day=_date(person.get("last_working_day")),
             id_type=_text(person.get("id_type"), 40).lower(),
-            id_number="" if licence else re.sub(r"\s+", "", str(person.get("id_number") or ""))[:40],
+            # Truein's one ID as it is typed there, to be read; the licence, Aadhaar and PAN boxes are typed here.
+            id_number=re.sub(r"\s+", "", str(person.get("id_number") or "")).upper()[:40],
+            id_valid_until=_date(person.get("valid_until_date")),
             truein_photo=_text(person.get("staff_pic"), 300) if str(person.get("staff_pic") or "").startswith("https://") else "",
             **kept,
         ))

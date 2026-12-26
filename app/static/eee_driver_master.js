@@ -12,12 +12,12 @@
 // pg.js and eee_hr_filter.js. Prefix dm.
 const DM_API = "/api/eee-taxi/drivers";
 const DM_PAGE = "masters.drivers";
-const DM_FIELDS = { name: "Name", truein_id: "Truein ID", mobile: "Mobile", alternate_mobile: "Alternate mobile", father_name: "Father name", email: "Email", status: "Status", availability: "Availability", branch: "Branch", department: "Department", designation: "Designation", date_of_joining: "Date of joining (DD/MM/YYYY)", gender: "Gender", shift: "Shift", category: "Hours category", staff_type: "Staff type", contractor: "Contractor", date_of_birth: "Date of birth", blood_group: "Blood group", marital_status: "Marital status", qualification: "Qualification", dl_number: "DL number", dl_expiry: "DL expiry (DD/MM/YYYY)", id_type: "ID type in Truein", id_number: "ID number (when not the licence)", deactive_reason: "Deactive reason", last_working_day: "Last working day", emergency_contact_name: "Emergency contact name", emergency_contact_number: "Emergency contact number", emergency_contact_relationship: "Emergency contact relationship", part_time_share: "Part time share (% of Trip Fare)", room_charge: "Driver Room Charge (Rs a month, empty if not in the room)", uber_name: "Uber name (only when Uber shows another name)", rental_vehicle: "Rental cab" };
+const DM_FIELDS = { name: "Name", truein_id: "Truein ID", mobile: "Mobile", alternate_mobile: "Alternate mobile", father_name: "Father name", email: "Email", status: "Status", availability: "Availability", branch: "Branch", department: "Department", designation: "Designation", date_of_joining: "Date of joining (DD/MM/YYYY)", gender: "Gender", shift: "Shift", category: "Hours category", staff_type: "Staff type", contractor: "Contractor", date_of_birth: "Date of birth", blood_group: "Blood group", marital_status: "Marital status", qualification: "Qualification", dl_number: "DL number", dl_expiry: "DL expiry (DD/MM/YYYY)", id_type: "ID type in Truein", id_number: "ID number in Truein", id_valid_until: "ID valid until in Truein", deactive_reason: "Deactive reason", last_working_day: "Last working day", emergency_contact_name: "Emergency contact name", emergency_contact_number: "Emergency contact number", emergency_contact_relationship: "Emergency contact relationship", part_time_share: "Part time share (% of Trip Fare)", room_charge: "Driver Room Charge (Rs a month, empty if not in the room)", uber_name: "Uber name (only when Uber shows another name)", rental_vehicle: "Rental cab" };
 const DM_DETAIL_SECTIONS = [
   ["Contact", ["mobile", "alternate_mobile", "email", "father_name"]],
   ["Work", ["truein_id", "status", "availability", "department", "designation", "branch", "date_of_joining", "shift", "category", "staff_type", "contractor", "gender"]],
   ["Personal", ["date_of_birth", "blood_group", "marital_status", "qualification"]],
-  ["Licence and ID", ["dl_number", "dl_expiry", "id_type", "id_number"]],
+  ["Licence and ID", ["dl_number", "dl_expiry", "id_type", "id_number", "id_valid_until"]],
   ["Left", ["deactive_reason", "last_working_day"]],
   ["Emergency contact", ["emergency_contact_name", "emergency_contact_number", "emergency_contact_relationship"]],
   ["Kept in the web app", ["part_time_share", "room_charge", "uber_name"]],
@@ -30,7 +30,7 @@ const DM_DUE_DAYS = 30;
 // locations where his phone last was, sent by his own login.
 let _dm = { rows: [], fromTruein: false, attendance: {}, photos: {}, rental: {}, locations: {}, vehicles: null,
   meta: "", chip: "active", group: "", filters: {}, sort: null, wired: false };
-const DM_TRUEIN_FIELDS = ["name", "truein_id", "mobile", "father_name", "email", "status", "department", "designation", "date_of_joining", "gender", "shift", "category", "staff_type", "contractor", "date_of_birth", "blood_group", "marital_status", "qualification", "id_type", "id_number", "deactive_reason", "last_working_day"];
+const DM_TRUEIN_FIELDS = ["name", "truein_id", "mobile", "father_name", "email", "status", "department", "designation", "date_of_joining", "gender", "shift", "category", "staff_type", "contractor", "date_of_birth", "blood_group", "marital_status", "qualification", "id_type", "id_number", "id_valid_until", "deactive_reason", "last_working_day"];
 const DM_TRUEIN_SECTIONS = [
   ["From Truein (change these in Truein)", DM_TRUEIN_FIELDS],
   ["Kept in the web app", ["alternate_mobile", "availability", "branch", "dl_number", "dl_expiry", "part_time_share", "room_charge", "uber_name"]],
@@ -39,7 +39,7 @@ const DM_TRUEIN_SECTIONS = [
 const DM_SECTIONS = [
   ["Personal details", ["name", "father_name", "mobile", "alternate_mobile", "email", "date_of_birth", "blood_group", "marital_status", "qualification"]],
   ["Work details", ["truein_id", "status", "availability", "branch", "department", "designation", "date_of_joining", "gender", "shift", "category", "staff_type", "contractor", "part_time_share", "room_charge", "uber_name"]],
-  ["Licence and ID", ["dl_number", "dl_expiry", "id_type", "id_number"]],
+  ["Licence and ID", ["dl_number", "dl_expiry", "id_type", "id_number", "id_valid_until"]],
   ["Left", ["deactive_reason", "last_working_day"]],
   ["Emergency contact", ["emergency_contact_name", "emergency_contact_number", "emergency_contact_relationship"]],
 ];

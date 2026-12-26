@@ -220,10 +220,10 @@ def test_the_masters_become_rows_on_postgres_and_a_save_writes_what_changed(pg_u
     odd = [{"driver_id": men[0]["driver_id"], "name": "THE SAME ID AGAIN"}, {"driver_id": "", "name": "NO ID"}, "not a row",
            {"driver_id": "long", "name": "N" * 500, "part_time_share": "many", "room_charge": 9_999_999, "mobile": None, "email": "a\x00b"}]
     _to_0004(engine, men + odd, cabs)
-    assert migrations.upgrade(engine) == ["0005"]
+    assert migrations.upgrade(engine)[0] == "0005"   # and whatever came after it
     with engine.begin() as c:
         assert migrations.open_tables(c) == []                     # the two new tables are closed to the public role
-        assert migrations.current(c) == "0005"
+        assert migrations.current(c) >= "0005"
     with Session(engine) as db:
         assert [row.model_dump() for row in VEHICLES.read(db)] == cabs
         drivers = DRIVERS.read(db)

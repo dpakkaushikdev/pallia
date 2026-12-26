@@ -160,22 +160,8 @@ def own_changes(driver, data: FileIn) -> dict:
     return changed
 
 
-def from_truein(driver) -> dict:
-    """An Aadhaar or a PAN that HR typed as the driver's one government ID in Truein, for a file that has none."""
-    kind, number = (driver.id_type or "").strip().lower(), re.sub(r"[\s-]+", "", driver.id_number or "").upper()
-    if "aadha" in kind and re.fullmatch(r"\d{12}", number):
-        return {"aadhaar_no": number}
-    if kind == "pan" and re.fullmatch(r"[A-Z]{5}\d{4}[A-Z]", number):
-        return {"pan_no": number}
-    return {}
-
-
-def details_of(row: HiringFile | None, driver=None) -> dict:
-    """The typed details; with ``driver``, an empty Aadhaar or PAN box shows the one Truein holds."""
-    details = {key: (getattr(row, key) or "") if row is not None else "" for key in DETAIL_KEYS}
-    if driver is not None:
-        details.update({key: value for key, value in from_truein(driver).items() if not details[key]})
-    return details
+def details_of(row: HiringFile | None) -> dict:
+    return {key: (getattr(row, key) or "") if row is not None else "" for key in DETAIL_KEYS}
 
 
 def doc_response(doc: Doc) -> dict:
@@ -222,7 +208,7 @@ def overview(db: Session, drivers: list) -> dict:
         if not key:
             continue
         mine = docs.get(key, [])
-        details = details_of(typed.get(key), driver)
+        details = details_of(typed.get(key))
         # Two columns the user asked for on 24 Dec 2026: the licence number (Truein's) and the proposal date (typed
         # here). Neither is a personal number, so the list may carry them; the other typed details stay off it.
         rows.append({"truein_id": driver.truein_id, "name": driver.name, "mobile": driver.mobile, "status": driver.status or "",

@@ -377,7 +377,7 @@ def test_the_revision_copies_both_lists_in_their_order_and_leaves_them_as_they_w
     made = create_engine(f"sqlite:///{(tmp_path / 'old.db').as_posix()}")
     cabs = [{"vehicle_no": "HR55AX3523", "make": "TIGOR-EV", "fitness_expiry": "03/01/2026"}, {"vehicle_no": "DL52GD5215", "make": "CITREON -EC3"}]
     _to_0004(made, LIKE_LIVE, cabs)
-    assert migrations.upgrade(made) == ["0005"]
+    assert migrations.upgrade(made)[0] == "0005"   # and whatever came after it
     with made.connect() as conn:
         kept = conn.execute(text("SELECT driver_id, position, name, part_time_share, room_charge, mobile, updated_by FROM eee_taxi_drivers ORDER BY position")).all()
         assert [tuple(row)[:2] for row in kept] == [("a1b2c3d4", 0), ("e5f6a7", 1), ("long", 5)]
@@ -395,7 +395,7 @@ def test_the_revision_makes_empty_tables_where_no_master_was_ever_saved(tmp_path
     from app import migrations
     made = create_engine(f"sqlite:///{(tmp_path / 'new.db').as_posix()}")
     _to_0004(made)
-    assert migrations.upgrade(made) == ["0005"]
+    assert migrations.upgrade(made)[0] == "0005"   # and whatever came after it
     with made.connect() as conn:
         assert inspect(conn).has_table("eee_taxi_vehicles")
         assert conn.execute(text("SELECT count(*) FROM eee_taxi_vehicles")).scalar() == 0

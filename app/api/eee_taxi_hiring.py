@@ -15,7 +15,7 @@ from app.services.auth import require_permission
 from app.services.eee_taxi_drivers import change_driver_rows, get_driver_rows
 from app.services.eee_taxi_files import THUMB_TYPE, proof_bytes, proof_keys, proof_thumb
 from app.services.eee_taxi_hiring import (DOC_KEYS, DOC_NAMES, MAX_ADDITIONAL, SEVERAL, FileIn, details_of, doc_response,
-                                          from_truein, missing, overview, own_changes, save_details)
+                                          missing, overview, own_changes, save_details)
 from app.services.master_rows import Change, Refused
 from app.services.eee_taxi_mis import id_key
 from app.services.file_store import FileStoreError
@@ -47,10 +47,7 @@ def _file(db: Session, driver) -> dict:
     key = id_key(driver.truein_id)
     docs = db.query(EeeTaxiDriverDoc).filter_by(driver_key=key).order_by(EeeTaxiDriverDoc.created_at).all()
     typed = db.get(EeeTaxiDriverFile, key)
-    kept = details_of(typed)
-    return {"driver": driver.model_dump(), "details": details_of(typed, driver), "docs": [doc_response(doc) for doc in docs],
-            # the boxes that show Truein's own government ID because the file has none yet: Save keeps them here
-            "from_truein": [key for key in from_truein(driver) if not kept[key]],
+    return {"driver": driver.model_dump(), "details": details_of(typed), "docs": [doc_response(doc) for doc in docs],
             "missing": missing({doc.kind for doc in docs}),
             "updated_by": typed.updated_by if typed else "", "updated_at": typed.updated_at.isoformat() if typed else ""}
 

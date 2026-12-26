@@ -123,7 +123,7 @@ def test_master_workbook_keeps_useful_driver_details_only():
         "room_charge": 0,
         "uber_name": "",
         "designation": "", "date_of_birth": "", "blood_group": "", "marital_status": "", "qualification": "", "category": "",
-        "staff_type": "", "contractor": "", "deactive_reason": "", "last_working_day": "", "id_type": "", "id_number": "",
+        "staff_type": "", "contractor": "", "deactive_reason": "", "last_working_day": "", "id_type": "", "id_number": "", "id_valid_until": "",
         "truein_photo": "",
     }
 

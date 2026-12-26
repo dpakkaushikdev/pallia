@@ -59,7 +59,8 @@ class DriverRow(BaseModel):
     deactive_reason: str = Field(default="", max_length=120)
     last_working_day: str = Field(default="", max_length=20)
     id_type: str = Field(default="", max_length=40)           # the one ID Truein keeps: driving licence, aadhaar, pan
-    id_number: str = Field(default="", max_length=40)         # that ID when it is not the licence (the licence is dl_number)
+    id_number: str = Field(default="", max_length=40)         # its number as typed in Truein, a licence's too (26 Dec 2026)
+    id_valid_until: str = Field(default="", max_length=20)    # and the validity Truein holds for it, DD/MM/YYYY
     truein_photo: str = Field(default="", max_length=300)     # Truein's own photo link, shown in the details only
 
     # Kept in the web app: the per cent of the MIS Trip Fare a Part Time driver is paid (the user, 4 Dec 2026).

@@ -72,8 +72,8 @@ def test_truein_staff_become_master_rows_and_keep_the_web_apps_own_details():
     assert (one.father_name, one.email, one.department, one.date_of_joining) == ("FATHER ONE", "one@example.com", "ETS", "05/02/2024")
     assert (one.dl_expiry, one.alternate_mobile, one.branch, one.emergency_contact_name) == ("01/02/2030", "9222222222", "Vasant Kunj", "KIN ONE")
     assert rows["EEED/TP/9002"].status == "Deactive" and rows["EEED/TP/9002"].dl_expiry == ""
-    # Truein's ID number is copied only when it is a driving licence, never an Aadhaar or PAN.
-    assert (one.dl_number, rows["EEED/TP/9002"].dl_number, rows["EEED/VK/9003"].dl_number) == ("DL0420110000001", "", "")
+    # Truein's ID never becomes our licence number: that box is typed on the hiring form.
+    assert (one.dl_number, rows["EEED/TP/9002"].dl_number, rows["EEED/VK/9003"].dl_number) == ("", "", "")
     # Gender and shift are copied for the HR salary sheet.
     assert (one.gender, one.shift, rows["EEED/TP/9002"].gender, rows["EEED/TP/9002"].shift) == ("M", "ETS MORNING 8AM", "", "")
     retyped = rows["EEED/VK/9003"]                                              # same mobile and name, mistyped ID before
@@ -84,19 +84,19 @@ def test_truein_staff_become_master_rows_and_keep_the_web_apps_own_details():
     assert sync.rows_from_truein([{**person, "empId": "EEED/VK/0777"}], [respelled])[0].dl_expiry == ""
     # Everything else useful in Truein is copied too (the user, 15 Dec 2026); the licence's validity is the DL expiry.
     assert (one.designation, one.date_of_birth, one.blood_group, one.marital_status, one.qualification) == ("Driver", "15/01/1998", "B+", "Married", "12TH")
-    assert (one.category, one.staff_type, one.contractor, one.id_type, one.id_number, one.truein_photo) == ("12 hours", "Contract", "Udhyog", "driving license", "", "https://storage.example/one.jpg")
+    assert (one.category, one.staff_type, one.contractor, one.id_type, one.id_number, one.truein_photo) == ("12 hours", "Contract", "Udhyog", "driving license", "DL0420110000001", "https://storage.example/one.jpg")
     left = rows["EEED/TP/9002"]
     assert (left.deactive_reason, left.last_working_day, left.id_type, left.id_number, left.truein_photo) == ("Left Organisation", "31/03/2026", "aadhaar", "999900009999", "")
     licensed = {**person, "id_type": "driving licence", "id_number": "DL0420110000002", "valid_until_date": "2033-04-05"}
-    # The licence is kept here (the user, 26 Dec 2026): Truein's number and validity only fill an empty box.
+    # The licence is typed here (the user, 26 Dec 2026). Truein's one ID is copied as what it is, to be read on the
+    # hiring form, and fills no box of ours: not the licence number, not its expiry, not the Aadhaar.
     ours = sync.rows_from_truein([licensed], [respelled])[0]
-    assert (ours.dl_number, ours.dl_expiry) == ("DL0420110000002", "07/08/2032")
-    typed = respelled.model_copy(update={"dl_number": "HR2620200001111", "dl_expiry": ""})
-    kept = sync.rows_from_truein([licensed], [typed])[0]
-    assert (kept.dl_number, kept.dl_expiry) == ("HR2620200001111", "05/04/2033")
-    # Truein holds one ID a person: with an Aadhaar there, the licence typed here stays and the Aadhaar is carried.
+    assert (ours.dl_number, ours.dl_expiry) == ("", "07/08/2032")
+    assert (ours.id_type, ours.id_number, ours.id_valid_until) == ("driving licence", "DL0420110000002", "05/04/2033")
+    typed = respelled.model_copy(update={"dl_number": "HR2620200001111"})
+    assert sync.rows_from_truein([licensed], [typed])[0].dl_number == "HR2620200001111"
     aadhaar = sync.rows_from_truein([{**person, "id_type": "Aadhaar", "id_number": "1234 5678 9012"}], [typed])[0]
-    assert (aadhaar.dl_number, aadhaar.id_type, aadhaar.id_number) == ("HR2620200001111", "aadhaar", "123456789012")
+    assert (aadhaar.dl_number, aadhaar.id_type, aadhaar.id_number, aadhaar.id_valid_until) == ("HR2620200001111", "aadhaar", "123456789012", "")
 
 
 def test_sync_replaces_the_master_and_a_failed_or_empty_reply_leaves_it_alone(truein):

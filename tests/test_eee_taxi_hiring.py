@@ -301,18 +301,16 @@ def test_the_licence_and_emergency_contact_are_typed_on_the_file_and_kept_on_the
         assert client.put(f"{API}/details?driver={LEFT}", headers=headers, json={**DETAILS, **wrong}).status_code == 422, wrong
 
 
-def test_an_aadhaar_typed_as_the_govt_id_in_truein_shows_on_a_file_that_has_none(client):
-    """Truein keeps one government ID a person. HR typed a driver's Aadhaar there and the hiring form showed nothing."""
+def test_the_govt_id_typed_in_truein_is_shown_and_fills_no_box_of_the_file(client):
+    """The user, 26 Dec 2026: "if user has filled aadhar on truein driver hiring guy could see it in driver hiring
+    still he will fill below, same for DL, DL expiry"."""
     headers = _headers(client)
     with SessionLocal() as db:
         db.query(EeeTaxiDriver).filter_by(driver_id="d2").update({"id_type": "aadhaar", "id_number": "999900009999"})
         db.commit()
 
     file = client.get(f"{API}/driver?driver={LEFT}", headers=headers).json()
-    assert file["details"]["aadhaar_no"] == "999900009999" and file["from_truein"] == ["aadhaar_no"]
-    rows = {row["truein_id"]: row for row in client.get(API, headers=headers).json()["rows"]}
-    assert rows[LEFT]["details_filled"] == 1 and rows[ONE]["details_filled"] == 0
-
-    # Typed on the file, the file's own number is the one shown, and nothing is borrowed any more.
-    kept = client.put(f"{API}/details?driver={LEFT}", headers=headers, json={**DETAILS, "aadhaar_no": "1111 2222 3333"}).json()
-    assert kept["details"]["aadhaar_no"] == "111122223333" and kept["from_truein"] == []
+    assert (file["driver"]["id_type"], file["driver"]["id_number"]) == ("aadhaar", "999900009999")
+    assert file["details"]["aadhaar_no"] == "" and file["driver"]["dl_number"] == ""
+    for wrong in ("12345678901", "1234567890123", "12345678901a"):
+        assert client.put(f"{API}/details?driver={LEFT}", headers=headers, json={**DETAILS, "aadhaar_no": wrong}).status_code == 422, wrong

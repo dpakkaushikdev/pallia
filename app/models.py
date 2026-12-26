@@ -442,6 +442,7 @@ class EeeTaxiDriver(Base):
     last_working_day: Mapped[str] = mapped_column(String(20), default="")
     id_type: Mapped[str] = mapped_column(String(40), default="")
     id_number: Mapped[str] = mapped_column(String(40), default="")
+    id_valid_until: Mapped[str] = mapped_column(String(20), default="", server_default="")
     truein_photo: Mapped[str] = mapped_column(String(300), default="")
     part_time_share: Mapped[int] = mapped_column(Integer, default=35)
     room_charge: Mapped[int] = mapped_column(Integer, default=0)
