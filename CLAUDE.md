@@ -952,6 +952,15 @@ ends no session, 16 pop-ups are built by hand and none keeps the Tab key inside;
 push are `async def` over work that blocks (*read*); 7 of 292 endpoints say what they answer; the test that every route
 has a right lists its routers by hand and is said to miss two. Foreign keys still wait for the rule Q-18 names.
 
+**The morning after (26 Dec 2026, 09:40; he had asked at night to "make sure everything is working fine").** Read on live,
+read only: no request failed in the twelve hours since Q-18 (554 of them), no session stuck, the four crons on time and
+every run 200, the two masters equal to their old lists, the page and its 56 files answering; nobody had yet edited a
+cab or a driver, and Truein's copy had found nothing to change, so **no row of the two new tables has been written on
+live yet**. One fault came out and was mended that morning: the rate cards' figures (Gotcha 8). Seen and left:
+`/api/cron/fleet-state` takes 52 s at the median and 77 s at its worst, of the 90 s a function may run, as on the two
+days before; the trip form's fare question is refused (422) in short bursts while one person types, as on 19 and
+21 Dec, which is a half-typed value and tells the form why.
+
 ## Reports and the Business dashboard (built 24 Dec 2026)
 
 The user, on seeing the MIS with Overview and Trips tabs: "MIS should be the part of operations. and reports should be a
@@ -1620,7 +1629,7 @@ The user, 18 Dec 2026: "check the vehicle master in appsheet excel and improve t
 - **The place of a position in words** (`fleet.place_of`, `GET /vehicles/{plate}/place`): reverse geocoded by **Nominatim (OpenStreetMap)**, free, with the named user agent its policy asks for, **only when a cab's details are opened**, and kept on the state row (`place`, `place_lat`, `place_lng`, added by the ALTER TABLE check) with the position it was found for; a cab within 150 m of that spot keeps the place (`place_known`, also on the fleet page's cabs), a failed lookup keeps nothing. A plain lat/lng and an Open map link stand in until then. AppSheet's "Location Text" was the same idea.
 - **The page** (`eee_vehicles.js`): `.pg-head` with the sub line (cabs, available, positions as of), **Edit vehicles** as the primary (it becomes Save vehicle master while editing; the masters password as before), "i", and the "..." menu (Refresh live status, Add vehicle while editing, Import vehicle CSV, Download Excel, Cancel editing); **cards each a filter of one click** (Cabs, On the road, Charging, Papers expired, Insurance, Fitness, Road tax, Pollution, Papers missing); chips by make, customer and dispatcher; search; the table with the Excel-like filter on every column (`VM_COLUMNS`: Vehicle, Make, Availability, Customer, Dispatcher, Live, Charge, Location, Km today, Driver today, the four papers, Papers), cards on a phone. **Papers is a button on every row** (`vmPapers`, a pop-up of the cab's validity and its documents with Open, Add, Replace and Delete by the rights; `vmPapersCell` shows "2/4" and opens the same), in an **action column pinned to the right** (`td.vm-acts`, `position:sticky right:0`) because the table scrolls sideways and anything at its right edge is never seen — the lesson of the MIS status column. The phone card carries the same button. **A click on the row opens the cab's details** (`vmDetails`): Live from the tracker, Vehicle, Papers' validity (Valid, n days left, Expired, No date; due within 30 days, `VM_DUE_DAYS`) and the same Documents section. Editing a row is the shared `mstRowForm` with three sections and Availability as a choice.
 - **The loader** `python -m scripts.load_vehicle_master "<Appsheet.xlsx>" [--files "<Vehicle Master_Files_ folder>"] [--write]`: for each of our cabs AppSheet knows, the three expiries, the dispatcher and the customer come from AppSheet, a blank registration date, chassis, engine or pollution expiry is filled; **make and availability stay ours** (a different availability is listed; AppSheet's 2026-12-16 export had 53 Available, 37 Not Available). Cabs AppSheet has that we lack are listed, not added (both have the same 90). With `--files` the four papers are found by file name anywhere under the downloaded folder (90 insurance, 90 RC, 27 fitness, 49 tax in AppSheet) and put on the cab once each (`source_name`), a paper already uploaded here left alone. **Not run on live**: the user is to download AppSheet's "Vehicle Master_Files_" folder first, as for the driver images; `--write` on this PC writes to the live database, so ask first.
-- **Every master has a dashboard** (`app/services/eee_taxi_masters_summary.py`, `GET /api/eee-taxi/masters/summary`, `app/static/eee_masters.js`, a `.pg-stats.mst-dash` row under each master's header): the rate masters (PWC, EY, MongoDB, Capgemini, Dalmia, Decathlon) show the month's MIS trips priced by that card (trips, closed and open, revenue as Trip Fare, average a trip, average kms, the split by trip type) and when the card was last changed (their rows of `eee_taxi_rate_card`: 1 PWC, 2 EY, 3 MongoDB, 4 Capgemini, 5 Dalmia, 6 Decathlon); Client entities the profile on show (entities, Delhi GST, other states, last saved); Cost centres the count against the cabs of the vehicle master (with one, without one by plate, not in the master). One read when the Masters page opens, until Q-15 (25 Dec 2026): a master's figures now come with the master's own read, and only that master's; See on any master allows them. The vehicle and driver masters count their own rows.
+- **Every master has a dashboard** (`app/services/eee_taxi_masters_summary.py`, `GET /api/eee-taxi/masters/summary`, `app/static/eee_masters.js`, a `.pg-stats.mst-dash` row under each master's header): the rate masters (PWC, EY, MongoDB, Capgemini, Dalmia, Decathlon) show the month's MIS trips priced by that card (trips, closed and open, revenue as Trip Fare, average a trip, average kms, the split by trip type) and when the card was last changed (their rows of `eee_taxi_rate_card`: 1 PWC, 2 EY, 3 MongoDB, 4 Capgemini, 5 Dalmia, 6 Decathlon); Client entities the profile on show (entities, Delhi GST, other states, last saved); Cost centres the count against the cabs of the vehicle master (with one, without one by plate, not in the master). One read when the Masters page opens, until Q-15 (25 Dec 2026): a master's figures now come with the master's own read, and only that master's; See on any master allows them. The vehicle and driver masters count their own rows. **The rate cards' strip never showed on live from the day it was written until 26 Dec 2026** (the live database refused its query, and a figure that cannot be read is left out without a word): Gotcha 8.
 - **My readings, not confirmed:** the four required papers; "Dispatcher" is a group of the cab and "Customer" its attachment, both free text; a paper's date is typed on the row rather than read from the file; Nominatim is acceptable for a lookup a few times a day (a tile key or a paid geocoder would be needed if it were asked for every cab on every open); the rental driver shows on the cab's details when no MIS trip names a driver today; the dashboards count every MIS trip of the client in the month to date, pipeline bookings included.
 
 ## EEE-Taxi HR: salary logic
@@ -2263,6 +2272,20 @@ with it on 19 Dec 2026. What is left that is not obvious from the code:
 7. **A cab and a driver are rows** (`eee_taxi_vehicles`, `eee_taxi_drivers`, Q-18), read and written through
    `app/services/master_rows.py` alone. The `rows` list on the two master records is a copy nobody reads; do not
    read it, and do not write a master by assigning it.
+8. **Postgres refuses a GROUP BY that SQLite takes, and a figure that fails is hidden** (found 26 Dec 2026).
+   `query(..., field("trip_type"), ...).group_by(..., field("trip_type"))` builds the expression twice, each with
+   parameters of its own; psycopg sends them as `$1` and `$12`, and Postgres answers that the column "must appear in
+   the GROUP BY clause". On SQLite every test passed. On live the six rate cards' strip of figures had **never** shown,
+   since 18 Dec 2026, and nothing said so: a figure that cannot be read is logged and its page drawn without it
+   (`_safe` on the home and the vehicle master's Overview, `beside` on a master, `read` on a driver's and a cab's
+   dashboard), so there is no 5xx and no message. It came out only because a page left open from before Q-15 still asked
+   the old `/masters/summary`, which answers 500. **The rules:** a query names what it groups by once, a variable or a
+   label by its name, and builds nothing inside `group_by(...)`
+   (`test_no_query_groups_by_an_expression_it_builds_a_second_time`); and **a new figure of that hidden kind adds
+   itself to `test_every_figure_a_page_is_drawn_without_is_read_on_postgres`** (`tests/test_postgres_migration.py`, a
+   real Postgres), which reads them all and refuses one that is logged or marked as failed. To look at live itself,
+   read only: the sweep of that morning called each of those functions in a `SET TRANSACTION READ ONLY` session with
+   loguru's warnings caught; the home, the four period chips, the vehicle overview and both dashboards read clean.
 
 ## How to verify any change
 
@@ -2270,7 +2293,7 @@ Minimum before declaring done:
 
 1. `.\.venv\Scripts\python.exe -m ruff check app scripts tests` — passes.
 2. `.\.venv\Scripts\python.exe -m scripts.run_tests` — the whole suite in 4 parts at once, about a minute, green
-   (1,393 passed, 3 skipped on 25 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
+   (1,395 passed, 3 skipped on 26 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
    `-m pytest -p no:randomly -q` runs the same tests one after another. A failure here is a real
    regression, not environment noise.
 3. For anything on screen, open the page in Playwright at **1400px and 390px** against a throwaway

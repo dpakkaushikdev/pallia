@@ -214,3 +214,15 @@ process.stdout.write(JSON.stringify([out, MIS_LOOKUPS_KEEP_MS]));
     assert "misLookupsDrop();" in _function(_read("eee_vehicles.js"), "vmSaved")
     drivers = _read("eee_driver_master.js")
     assert "misLookupsDrop();" in _function(drivers, "dmSaveRow") and "misLookupsDrop();" in _function(drivers, "dmSync")
+
+
+def test_no_query_groups_by_an_expression_it_builds_a_second_time():
+    """26 Dec 2026: ``group_by(Trip.company_name, field("trip_type"))`` beside ``query(..., field("trip_type"), ...)`` is two
+    expressions with parameters of their own. SQLite groups by them; Postgres answers that the column "must appear in the
+    GROUP BY clause", and the rate cards' figures had never shown on live. A query names what it groups by once (a
+    variable, or a label by its name) and uses that name: nothing is built inside ``group_by(...)``."""
+    built = [f"{path.name}:{at}: {line.strip()[:120]}"
+             for folder in ("app/services", "app/api") for path in sorted(Path(folder).glob("*.py"))
+             for at, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+             if re.search(r"\bgroup_by\([^)]*\(", line)]
+    assert built == []

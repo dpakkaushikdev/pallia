@@ -42,12 +42,16 @@ def trips_by_client(db: Session, first: date, last: date, only: str | None = Non
     """The period's MIS trips by client: how many, how many closed, their Trip Fare and kms, and the trip types
     (P2P, Rental, Km to Km, ...) they split into. Uber and Rapido days are clients here too; the page picks.
     ``only``: one client's alone, which is all that one rate card's page shows."""
-    asked = (db.query(Trip.company_name, field("trip_type"), func.count(Trip.id), func.sum(case((_closed(), 1), else_=0)),
+    # The trip type is built ONCE and that one expression both read and grouped by. Built twice it carries two sets of
+    # parameters, which Postgres takes for two columns ("must appear in the GROUP BY clause") and SQLite does not: these
+    # figures had never shown on live from the day they were written, 18 Dec 2026, until 26 Dec 2026.
+    kind = field("trip_type")
+    asked = (db.query(Trip.company_name, kind, func.count(Trip.id), func.sum(case((_closed(), 1), else_=0)),
                       _sum("trip_fare"), _sum("total_kms"))
              .filter(Trip.trip_date >= first, Trip.trip_date <= last))
     if only is not None:
         asked = asked.filter(Trip.company_name == only)
-    rows = asked.group_by(Trip.company_name, field("trip_type")).all()
+    rows = asked.group_by(Trip.company_name, kind).all()
     out: dict[str, dict] = {}
     for company, trip_type, trips, closed, fare, kms in rows:
         client = out.setdefault(company or "", {"trips": 0, "closed": 0, "fare": 0.0, "kms": 0.0, "types": {}})

@@ -293,3 +293,63 @@ def test_two_saves_of_a_master_at_once_take_turns(pg_url):
         assert (now[3].uber_name, now[4].uber_name) == ("SAVED BY 3", "SAVED BY 4")
         assert db.get(EeeTaxiDriverMaster, 1).rows == [row.model_dump() for row in now]
     engine.dispose()
+
+
+def test_every_figure_a_page_is_drawn_without_is_read_on_postgres(pg_url):
+    """26 Dec 2026: the strip of figures on the six rate cards had never shown on live. Its query named the trip type
+    twice, once to read it and once to group by it, and Postgres takes two expressions with parameters of their own for
+    two columns, where SQLite groups them. Nobody was told: a figure that cannot be read is logged and its page drawn
+    without it. So every figure of that kind is read here, on the database the app runs on, and none may fail."""
+    import json
+    from loguru import logger
+    from sqlalchemy.orm import Session
+    from app import migrations
+    from app.models import EeeTaxiMisTrip
+    from app.services import eee_taxi_about as about
+    from app.services import eee_taxi_about_month as about_month
+    from app.services import eee_taxi_home_summary as home
+    from app.services import eee_taxi_masters_summary as masters
+    from app.services import eee_taxi_vehicle_overview as overview
+    from app.services.eee_rights import PAGE_KEYS
+    from app.services.eee_taxi_drivers import DRIVERS, DriverRow
+    from app.services.eee_taxi_mis_query import ist_today
+    from app.services.eee_taxi_vehicles import VEHICLES, VehicleRow
+    from app.services.rate_cards import cards
+    engine = _database(pg_url, "figures")
+    migrations.upgrade(engine)
+    today, plate = ist_today(), "HR55AB0001"
+    first, rights = today.replace(day=1), {key: "saed" for key in PAGE_KEYS}
+    driver = DriverRow(driver_id="d1", name="ASHA RANI", truein_id="EEED/VK/0001", status="Active", department="ETS")
+    trip = {"driver_id": driver.truein_id, "driver_name": driver.name, "cab_no": plate, "trip_fare": "1800", "total_kms": "42",
+            "pickup_time": "09:15", "drop_time": "11:00", "trip_end_date": today.isoformat(), "driver_hours": "3"}
+    with Session(engine) as db:
+        VEHICLES.write(db, [], [VehicleRow(vehicle_no=plate, make="TIGOR-EV")], "test")
+        DRIVERS.write(db, [], [driver], "test")
+        db.add_all(EeeTaxiMisTrip(company_name=client, trip_date=today, route_no=f"R{at}", created_by="test", data={**trip, "trip_type": kind})
+                   for at, (client, kind) in enumerate([("PWC", "P2P"), ("PWC", "Rental"), ("PWC", "Rental"), ("EY", "P2P"), ("Uber", "")]))
+        db.commit()
+
+    def read(get):                      # a session a read, as a request has
+        with Session(engine) as db:
+            return get(db)
+    lines = []
+    sink = logger.add(lambda message: lines.append(str(message)), level="WARNING")
+    try:
+        summary = read(masters.summary)
+        strips = {key: read(lambda db, key=key: masters.figures(db, key)) for key in cards()}
+        rest = [read(lambda db: home.summary(db, rights)),
+                *(read(lambda db, period=period: home.period_block(db, rights, period)) for period in home.PERIODS),
+                read(lambda db: overview.overview(db, rights)),
+                read(lambda db: about.driver_now(db, rights, driver.truein_id, driver)),
+                read(lambda db: about_month.driver_year(db, driver.truein_id, today)),
+                read(lambda db: about_month.driver_month(db, rights, driver.truein_id, first, today)),
+                read(lambda db: about.cab_now(db, rights, plate)),
+                read(lambda db: about_month.cab_year(db, plate, today)),
+                read(lambda db: about_month.cab_month(db, rights, plate, first, today))]
+    finally:
+        logger.remove(sink)
+    assert [line for line in lines if "could not be read" in line] == []
+    assert '"failed": true' not in json.dumps([summary, strips, rest], default=str)      # a dashboard's mark for a part not read
+    assert summary["clients"]["PWC"]["trips"] == 3 and summary["clients"]["PWC"]["types"] == {"P2P": 1, "Rental": 2}
+    assert strips["pwc"]["cards"]["pwc"]["trips"] == 3 and strips["pwc"]["cards"]["pwc"]["fare"] == 5400
+    assert strips["ey"]["cards"]["ey"]["trips"] == 1 and strips["mongo"]["cards"]["mongo"]["trips"] == 0
