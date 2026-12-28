@@ -1,0 +1,98 @@
+"""What an expense can be for (EEE-Taxi -> Masters -> Expense master; the user, 28 Dec 2026: "there should be a master
+for expenses user can add a new expense subcategory under Operational Expense or Branch Expenses").
+
+Two headings, each with its sub-categories; the user's first eleven came with revision 0008. The name is what an
+expense carries, so it is unique over both headings, a new spelling is carried to the expenses already under it, and
+one that has been used is switched off and never deleted.
+"""
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app.models import EeeTaxiBranchExpense as Expense
+from app.models import EeeTaxiExpenseHead as Head
+from app.models import EeeTaxiKhataEntry as KhataEntry
+from app.services import eee_taxi_khata as khata
+
+HEADINGS = {"operational": "Operational Expense", "branch": "Branch Expense"}
+MAX_HEADS = 200
+
+
+class HeadIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    heading: Literal["operational", "branch"]
+    name: str = Field(min_length=1, max_length=60)
+    active: bool = True
+
+    @field_validator("name")
+    @classmethod
+    def one_line(cls, value: str) -> str:
+        name = " ".join(value.split())
+        if not name:
+            raise ValueError("Type the name of the sub-category.")
+        return name
+
+
+def find(db: Session, name: str) -> Head | None:
+    return db.query(Head).filter(func.lower(Head.name) == " ".join(name.split()).lower()).first() if name.strip() else None
+
+
+def _used(db: Session) -> dict[str, int]:
+    return dict(db.query(Expense.expense_type, func.count(Expense.id)).group_by(Expense.expense_type).all())
+
+
+def page(db: Session) -> dict:
+    used = _used(db)
+    heads = sorted(db.query(Head).all(), key=lambda head: (list(HEADINGS).index(head.heading), head.created_at, head.name.lower()))
+    return {"headings": [{"key": key, "name": name} for key, name in HEADINGS.items()],
+            "heads": [{"id": head.id, "heading": head.heading, "name": head.name, "active": head.active,
+                       "used": used.get(head.name, 0), "by": head.updated_by or head.created_by or ""} for head in heads]}
+
+
+def offered(db: Session) -> list[dict]:
+    """The sub-categories the form offers: those switched on, the operational ones first."""
+    return [{"heading": head["heading"], "name": head["name"]} for head in page(db)["heads"] if head["active"]]
+
+
+def _free(db: Session, name: str, but: str = "") -> None:
+    other = find(db, name)
+    if other is not None and other.id != but:
+        raise ValueError(f"{other.name} is already in the master, under {HEADINGS[other.heading]}"
+                         + ("." if other.active else ", switched off."))
+
+
+def add(db: Session, data: HeadIn, editor: str) -> Head:
+    _free(db, data.name)
+    if db.query(func.count(Head.id)).scalar() >= MAX_HEADS:
+        raise ValueError(f"At most {MAX_HEADS} sub-categories.")
+    head = Head(heading=data.heading, name=data.name, active=data.active, created_by=editor)
+    db.add(head)
+    db.flush()
+    return head
+
+
+def change(db: Session, head: Head, data: HeadIn, editor: str) -> Head:
+    """A new name or heading is carried to the expenses under it, and the name to their khata lines, so that one thing
+    never stands under two names."""
+    _free(db, data.name, head.id)
+    if (head.name, head.heading) != (data.name, data.heading):
+        ids = [row[0] for row in db.query(Expense.id).filter(Expense.expense_type == head.name).all()]
+        db.query(Expense).filter(Expense.expense_type == head.name).update(
+            {Expense.expense_type: data.name, Expense.heading: data.heading}, synchronize_session=False)
+        if ids and head.name != data.name:
+            db.query(KhataEntry).filter(KhataEntry.ref_type == khata.EXPENSE, KhataEntry.ref_id.in_(ids)).update(
+                {KhataEntry.category: data.name}, synchronize_session=False)
+    head.name, head.heading, head.active, head.updated_by = data.name, data.heading, data.active, editor
+    db.flush()
+    return head
+
+
+def remove(db: Session, head: Head) -> None:
+    if _used(db).get(head.name):
+        raise ValueError(f"{head.name} is on expenses already entered: switch it off instead, and it is no longer offered.")
+    db.delete(head)
+    db.flush()

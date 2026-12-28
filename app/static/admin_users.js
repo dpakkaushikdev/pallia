@@ -164,8 +164,8 @@ const EEE_PAGES = [
   ["hr.salary", "HR", "Salary"], ["hr.attendance", "HR", "Attendance"], ["hr.hiring", "HR", "Driver Hiring"],
   ["masters.rates", "Masters", "Rate cards"], ["masters.clients", "Masters", "Client entities"],
   ["masters.cost_centres", "Masters", "Cost centres"], ["masters.vehicles", "Masters", "Vehicle master"],
-  ["masters.drivers", "Masters", "Driver master"], ["masters.attendance", "Masters", "Attendance master"],
-  ["accounts.khata", "Accounts", "Khata book"], ["accounts.expenses", "Accounts", "Branch expenses"],
+  ["masters.drivers", "Masters", "Driver master"], ["masters.attendance", "Masters", "Attendance master"], ["masters.expenses", "Masters", "Expense master"],
+  ["accounts.khata", "Accounts", "Khata book"], ["accounts.expenses", "Accounts", "Expense Book"],
 ];
 const EEE_ACTIONS = [["s", "See"], ["a", "Add"], ["e", "Edit"], ["d", "Delete"]];
 let _umRights = {};   // the ticks of the user in the pop-up: what they have beyond their type when they have one

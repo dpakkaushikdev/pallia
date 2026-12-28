@@ -33,17 +33,17 @@ from app.models import EeeTaxiDriverEntry as Entry
 from app.models import (EeeTaxiAssetDoc, EeeTaxiAssetItem, EeeTaxiAssetLine, EeeTaxiCashCollection,
                         EeeTaxiGateEntry, EeeTaxiInvoice, EeeTaxiJobCard, EeeTaxiMaintRequest, EeeTaxiVehicleDay,
                         EeeTaxiVehicleState)
-from app.models import EeeTaxiKhataEntry as Khata
 from app.models import EeeTaxiMisTrip as Trip
 from app.models import EeeTaxiDriverDoc as DriverDoc
 from app.models import EeeTaxiSalaryMonth as SalaryMonth
+from app.services import eee_taxi_expenses as expenses
+from app.services import eee_taxi_khata as khata
 from app.services.eee_taxi_driver_sync import attendance_today
 from app.services.eee_taxi_drivers import DRIVERS, get_driver_rows
 from app.services.eee_taxi_hiring import REQUIRED
 from app.services.eee_taxi_mis import id_key
 from app.services.eee_taxi_vehicles import VEHICLES, date_of, get_vehicle_rows
 from app.services.eee_taxi_driver_entries import CASH, DEBIT
-from app.services.eee_taxi_khata import IN as KHATA_IN
 from app.services.eee_taxi_mis_query import (_amount, _closed, _closed_count, _is_platform, _trip_count,
                                              field as trip_field, is_income, ist_today)
 from app.services.eee_taxi_day_report import EPH_FAIR, EPH_GOOD
@@ -53,7 +53,6 @@ from app.utils.clock import utcnow
 
 # An invoice not finished with: the Invoices page's own work queue.
 WAITING = ("pending", "generating", "awaiting_signature")
-PENDING_EXPENSE = "pending"
 OUT = "out"
 
 
@@ -490,12 +489,12 @@ def _masters(db: Session, rights: dict[str, str]) -> dict:
 def _accounts(db: Session, rights: dict[str, str]) -> dict:
     out: dict = {}
     if _sees(rights, "accounts.khata"):
-        # The cash in hand: opening + in - out over the whole book, the same balance the Khata page shows.
-        signed = func.sum(case((Khata.kind == KHATA_IN, Khata.amount), else_=-Khata.amount))
-        out["balance"] = _safe("khata balance", lambda: int(db.query(func.coalesce(signed, 0)).scalar() or 0))
+        # The cash in hand: opening + in - out over the whole book, the balance the Khata page shows.
+        out["balance"] = _safe("khata balance", lambda: khata.balance(db))
     if _sees(rights, "accounts.expenses"):
-        out["to_clear"] = _safe("expenses to clear", lambda: db.query(func.count(Expense.id))
-                                .filter(Expense.status == PENDING_EXPENSE).scalar() or 0)
+        out["to_clear"] = _safe("expenses to approve", lambda: db.query(func.count(Expense.id))
+                                .filter(Expense.status == expenses.PENDING).scalar() or 0)
+        out["to_pay"] = _safe("expenses to pay", lambda: db.query(func.count(Expense.id)).filter(*expenses.TO_PAY).scalar() or 0)
     return {key: value for key, value in out.items() if value is not None}
 
 

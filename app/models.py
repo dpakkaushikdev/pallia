@@ -1214,8 +1214,7 @@ class EeeTaxiGateFile(Base):
 
 
 class EeeTaxiExpenseTypes(Base):
-    """What a branch expense can be for (EEE-Taxi -> Accounts -> Branch expenses): one row, the names as a list,
-    edited by an admin from the page; seeded with AppSheet's kinds the first time (``eee_taxi_expenses``)."""
+    """The one flat list of kinds before the Expense master (``EeeTaxiExpenseHead``, 28 Dec 2026). Nothing reads it."""
     __tablename__ = "eee_taxi_expense_types"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
@@ -1224,11 +1223,27 @@ class EeeTaxiExpenseTypes(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
 
+class EeeTaxiExpenseHead(Base):
+    """A sub-category of the Expense master (EEE-Taxi -> Masters; the user, 28 Dec 2026), under Operational Expense or
+    Branch Expense (``eee_taxi_expense_master.HEADINGS``). An expense keeps its name and heading."""
+    __tablename__ = "eee_taxi_expense_heads"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    heading: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str] = mapped_column(String(60), unique=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
 class EeeTaxiBranchExpense(Base):
-    """An expense a branch paid in cash (EEE-Taxi -> Accounts -> Branch expenses; the user, 18 Dec 2026), entered
-    with its bill, cleared by the accounts side: approving it posts the cash out of the khata book (``khata_id``),
-    rejecting it keeps it with the reason. AppSheet's "Branch Expense" sheet (``source_id`` its ID; its bill then
-    stays in AppSheet, ``appsheet_bill``)."""
+    """A line of the Expense Book (EEE-Taxi -> Accounts; the user, 18 and 28 Dec 2026), entered with its bill and
+    approved by the accounts side. ``pay_mode`` says how it is paid: **cash** goes out of the khata book when it is
+    approved (``khata_id``), **account** is then paid from the company's account (``paid_on``, ``paid_ref``). A rejected
+    one is kept with the reason. AppSheet's "Branch Expense" sheet came in here too (``source_id`` its ID; its bill
+    then stays in AppSheet, ``appsheet_bill``)."""
     __tablename__ = "eee_taxi_branch_expenses"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
@@ -1252,6 +1267,12 @@ class EeeTaxiBranchExpense(Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     decision_note: Mapped[str] = mapped_column(String(300), default="")
     khata_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    heading: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    pay_mode: Mapped[str] = mapped_column(String(10), default="cash", server_default="cash")
+    pay_to: Mapped[str] = mapped_column(String(160), default="", server_default="")
+    paid_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    paid_ref: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    paid_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     source: Mapped[str] = mapped_column(String(16), default="manual")
     source_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)

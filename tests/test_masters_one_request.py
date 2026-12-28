@@ -121,8 +121,8 @@ def test_opening_the_masters_page_reads_the_master_shown_and_no_other():
     assert opened.strip().startswith("mstRights();") and not re.search(r"\w+(Load|Init)\(", opened), "the page itself reads nothing"
     assert "mstShow(" not in _function(rates, "mstRights"), "and shows no master of its own choosing: whoever opens it names one"
     loads = dict(re.findall(r"(\w+): \(\) => (\w+)\(\)", re.search(r"const MST_LOADS = \{(.*?)\};", rates, re.S).group(1)))
-    assert set(loads) == set(re.findall(r'data-mst="(\w+)"', page)) and len(loads) == 11, "every master of the page reads itself, and only by its own loader"
-    assert len(set(loads.values())) == 11
+    assert set(loads) == set(re.findall(r'data-mst="(\w+)"', page)) and len(loads) == 12, "every master of the page reads itself, and only by its own loader"
+    assert len(set(loads.values())) == 12
     everything = "".join(path.read_text(encoding="utf-8") for path in sorted(STATIC.glob("*.js")))
     for loader in loads.values():
         assert re.search(rf"^(async )?function {loader}\(", everything, re.M), loader

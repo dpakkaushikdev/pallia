@@ -918,7 +918,7 @@ body.m-on .fl-list {max-height:60vh;}
    all then why ... I again see this unnecessary detail at top"): inside a master there is no second header and
    no strip of the others. The strip stays inside Rate cards alone, to move between its six cards. */
 #pane-eee-rates:not(.mst-plain) > .page-hd, #pane-eee-rates:not(.mst-rates) > .seg {display:none;}
-#pane-eee-rates > .seg .seg-btn:is([data-mst="clients"], [data-mst="cc"], [data-mst="vehicles"], [data-mst="drivers"], [data-mst="attendance"]) {display:none;}
+#pane-eee-rates > .seg .seg-btn:is([data-mst="clients"], [data-mst="cc"], [data-mst="vehicles"], [data-mst="drivers"], [data-mst="attendance"], [data-mst="expenses"]) {display:none;}
 .dc-remarks {min-width:160px;max-width:300px;overflow-wrap:anywhere;}
 .dc-type {font-weight:600;}
 .dc-debit {color:var(--err);}
@@ -1089,7 +1089,11 @@ td.at-c[data-d]:hover {filter:brightness(.93);}
 /* Accounts: branch expenses (eee_expenses.js). */
 .bx-pill {display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;}
 .bx-pill.pending {background:var(--warn-bg);color:var(--warn);}
-.bx-pill.approved {background:var(--ok-bg);color:var(--ok);}
+.bx-pill:is(.approved, .paid) {background:var(--ok-bg);color:var(--ok);}
+.bx-pill.topay {background:var(--accent-soft);color:var(--accent);}
+.bx-for {min-width:0;}
+@media (min-width:761px) {#bxForm .mis-grid {grid-template-columns:1fr 1fr;}}
+.bx-new {margin-top:6px;padding:0;border:0;background:none;color:var(--accent);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;}
 .bx-pill.rejected {background:var(--err-bg);color:var(--err);}
 .bx-note {display:block;font-size:11.5px;color:var(--muted);}
 .home-act.bx-bell {position:relative;}

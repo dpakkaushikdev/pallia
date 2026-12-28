@@ -66,6 +66,8 @@ const SHELL_ICON = {
   bolt: '<path d="M12 2.5 5.5 13h5l-1 8.5L18 11h-5z"/>',
   'job-card': '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.5h6v3H9z"/><path d="M8.5 11h7M8.5 15h4"/>',
   flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
+  // The expense master: a list with a tag to each line (28 Dec 2026).
+  headings: '<path d="M10 6h11M10 12h11M10 18h11"/><circle cx="4.5" cy="6" r="1.6"/><circle cx="4.5" cy="18" r="1.6"/><path d="M2.9 10.6h3.2v2.8H2.9z"/>',
   geofence: '<circle cx="12" cy="12" r="9.5" stroke-dasharray="3 2.5"/><path d="M12 6.5a3.2 3.2 0 0 1 3.2 3.2c0 2.6-3.2 5.8-3.2 5.8s-3.2-3.2-3.2-5.8A3.2 3.2 0 0 1 12 6.5z"/>',
   'rupee-note': '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M9 9h6M9 11.2h6M10.3 9c2.6 0 3.5.9 3.5 2.1s-.9 2.1-3.5 2.1l3.5 2.8"/>',
   'id-card': '<rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="8.5" cy="11" r="2.5"/><path d="M4.5 17a4.3 4.3 0 0 1 8 0M15 9.5h4M15 13h4"/>',
@@ -144,11 +146,11 @@ const shellMaint = name => ({ can: () => eeeCan(`maint.${name}`), open: () => ma
   tab: { master: "eee-rates", challan: "eee-challans", debit: "eee-operations", jobs: "eee-maint-jobs", spares: "eee-maint-spares" }[name], address: `eee-maintenance/${name}`, active: () => _maintPage === name });
 const shellHr = name => ({ can: () => eeeCan(`hr.${name}`), open: () => { _hr.tab = name; switchTab("eee-hr"); },
   tab: "eee-hr", address: `eee-hr/${name}`, active: () => _hr.tab === name });
-// The Masters pane has ten seg buttons but five pages: the six rate cards are one page. MST_FAMILY says
+// The Masters pane has a seg button a master, and one a rate card: the six rate cards are one page. MST_FAMILY says
 // which page a seg belongs to, so each master has an address of its own (#eee-rates/vehicles) and
 // shellActivePage can tell them apart — comparing MST_RIGHT made four of the five look identical.
 const MST_FAMILY = { rates: "rates", ey: "rates", mongo: "rates", capgemini: "rates", dalmia: "rates", decathlon: "rates",
-  clients: "clients", cc: "cc", vehicles: "vehicles", drivers: "drivers", attendance: "attendance" };
+  clients: "clients", cc: "cc", vehicles: "vehicles", drivers: "drivers", attendance: "attendance", expenses: "expenses" };
 const shellMaster = seg => ({ can: () => eeeCan(MST_RIGHT[seg]), open: () => { switchTab("eee-rates"); mstShow(seg); },
   tab: "eee-rates", address: `eee-rates/${seg}`,
   active: () => { const on = $("#pane-eee-rates .seg-btn[data-mst].active"); return !_maintPage && !!on && MST_FAMILY[on.dataset.mst] === seg; } });
@@ -256,13 +258,14 @@ const SHELL_GROUPS = [
     { id: "masters.vehicles", label: "Vehicle master", icon: "car", ...shellMaster("vehicles") },
     { id: "masters.drivers", label: "Driver master", icon: "id-card", ...shellMaster("drivers") },
     { id: "masters.attendance", label: "Attendance master", icon: "geofence", ...shellMaster("attendance") },
+    { id: "masters.expenses", label: "Expense master", icon: "headings", ...shellMaster("expenses") },
   ] },
   { id: "accounts", label: "Accounts", title: "Accounts", icon: "safe", tone: "#0f766e", soft: "#f0fdfa",
-    blurb: "The cash book and the branch expenses",
+    blurb: "The cash in hand and what was spent",
     stat: sum => [{ v: shellMoney(sum.balance), label: "Cash in hand" },
-                  { v: shellNum(sum.to_clear), label: "Expenses to clear" }], pages: [
+                  { v: shellNum(sum.to_clear), label: "Expenses to approve" }], pages: [
     { id: "accounts.khata", label: "Khata book", icon: "ledger", ...shellEee("accounts.khata", "eee-khata") },
-    { id: "accounts.expenses", label: "Branch expenses", icon: "receipt", ...shellEee("accounts.expenses", "eee-expenses") },
+    { id: "accounts.expenses", label: "Expense Book", icon: "receipt", ...shellEee("accounts.expenses", "eee-expenses") },
   ] },
   { id: "admin", label: "Admin", title: "Administration", icon: "shield", tone: "#0369a1", soft: "#f0f9ff",
     blurb: "The accounts and what each may see", pages: [
@@ -576,7 +579,8 @@ function homeDash(groups) {
     has(ops.cash_pending) && ops.cash_pending > 0 && { tone: "amber", n: ops.cash_drivers || "", t: "Cash pending", s: `${shellMoney(ops.cash_pending)} not handed in`, page: "ops.cash_pending" },
     has(mis.open_before_today) && mis.open_before_today > 0 && { tone: "blue", n: mis.open_before_today, t: "Trips still open", s: "Yesterday and before", page: "mis.trips" },
     has(billing.waiting) && billing.waiting > 0 && { tone: "blue", n: billing.waiting, t: "Invoices to make", s: "Billing", page: "billing.invoices" },
-    has(accounts.to_clear) && accounts.to_clear > 0 && { tone: "green", n: accounts.to_clear, t: "Expenses to clear", s: "Branch expenses", page: "accounts.expenses" },
+    has(accounts.to_clear) && accounts.to_clear > 0 && { tone: "green", n: accounts.to_clear, t: "Expenses to approve", s: "Expense Book", page: "accounts.expenses" },
+    has(accounts.to_pay) && accounts.to_pay > 0 && { tone: "green", n: accounts.to_pay, t: "Expenses to pay from the account", s: "Expense Book", page: "accounts.expenses" },
   ].filter(one => one && shellPage(one.page) && shellPage(one.page).can());
 
   const attentionHtml = attention.length

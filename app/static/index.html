@@ -773,7 +773,7 @@
     <div class="tab-pane" id="pane-eee-expenses">
       <div id="bxPane" class="pg">
         <div class="pg-head">
-          <div class="pg-title"><h1>Branch expenses</h1><span class="pg-sub" id="bxSub">Cash a branch spent, cleared by Accounts</span></div>
+          <div class="pg-title"><h1>Expense Book</h1><span class="pg-sub" id="bxSub">What was spent, approved by Accounts</span></div>
           <div class="pg-acts">
             <button type="button" class="btn" id="bxAddBtn" onclick="bxOpen()">Add expense</button>
             <button type="button" class="pg-ic" onclick="pgHelp('bxHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
@@ -782,12 +782,12 @@
               <div class="pg-menu-list" role="menu">
                 <button type="button" role="menuitem" onclick="pgMenu('bxMenu'); bxLoad()">Refresh</button>
                 <button type="button" role="menuitem" onclick="pgMenu('bxMenu'); hrColumnsOpen('bx')">Columns&hellip;</button>
-                <button type="button" role="menuitem" id="bxTypesBtn" class="hidden" onclick="pgMenu('bxMenu'); bxTypesOpen()">Expense types</button>
+                <button type="button" role="menuitem" id="bxMasterBtn" class="hidden" onclick="pgMenu('bxMenu'); shellOpen('masters.expenses')">Expense master</button>
               </div>
             </div>
           </div>
         </div>
-        <div class="pg-help" id="bxHelp">A branch enters what it paid in cash with the bill; it waits as <b>Pending</b> and the accounts side (whoever may change the Khata book) is told at once. <b>Approve</b> takes the cash out of the khata book on the expense's date; <b>Reject</b> keeps it with the reason. Either way the one who entered it is told. A pending expense can still be changed or deleted; an approved one is the khata's and stays. The kinds of expense are a list an admin keeps from the menu.</div>
+        <div class="pg-help" id="bxHelp">An expense is entered with its bill and waits as <b>Pending</b>; the accounts manager (whoever has Edit on the Khata book) is told at once and approves or rejects it, and whoever entered it is told back. Nobody approves their own. <b>Cash</b>, once approved, goes out of the cash in hand on the expense's date; one dated before the khata began leaves it as it is, because the cash counted that day had already gone down. <b>Account Pay</b>, once approved, stands under <b>To pay</b> until it is paid from the account and marked paid with the day and the reference; it never touches the cash in hand. A pending expense can be changed or deleted, an approved one stays. The sub-categories under Operational Expense and Branch Expense are the <b>Expense master</b>'s, from the menu.</div>
         <div class="pg-band" id="bxBand" role="group" aria-label="The month of the expenses">
           <select id="bxMonth" aria-label="Month of the expenses"></select>
           <button type="button" class="btn get-data" id="bxGet">Get data</button>
@@ -796,7 +796,7 @@
         <div class="pg-filters">
           <div class="pg-chips" id="bxChips"></div>
           <select id="bxBranch" onchange="bxRender()" aria-label="Branch"><option value="">All branches</option></select>
-          <input type="search" class="pg-search" id="bxSearch" placeholder="Search a kind, a remark or who entered it" oninput="bxRender()" aria-label="Search" />
+          <input type="search" class="pg-search" id="bxSearch" placeholder="Search a sub-category, a remark, who is paid or a reference" oninput="bxRender()" aria-label="Search" />
           <button type="button" class="mis-chip" id="bxClear" onclick="hrFilterClear('bx')" hidden>Clear filters</button>
           <span class="pg-count" id="bxCount"></span>
         </div>
@@ -951,7 +951,7 @@
           day, with a running balance down the page. <b>Add line</b> takes money in (a security deposit, rent, a
           recovery) or money out (fuel, parking, a repair, an office expense) — you pick which inside the form. A
           security deposit saved on the Driver master comes in here by itself, and its refund goes out; those lines
-          are the app's and cannot be edited here. A branch expense the accounts side approves posts its own line too.</div>
+          are the app's and cannot be edited here. A cash expense approved in the Expense Book posts its own line too.</div>
         <div class="pg-band" id="khBand" role="group" aria-label="The khata lines to show">
           <select id="khMonth" aria-label="Month of the khata"><option value="">All months</option></select>
           <label class="pg-pick">Branch<select id="khBranch"><option value="">All branches</option></select></label>
@@ -1457,6 +1457,7 @@
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="vehicles" onclick="mstShow('vehicles')">Vehicle master</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="drivers" onclick="mstShow('drivers')">Driver master</button>
         <button class="seg-btn" role="tab" aria-selected="false" data-mst="attendance" onclick="mstShow('attendance')">Attendance master</button>
+        <button class="seg-btn" role="tab" aria-selected="false" data-mst="expenses" onclick="mstShow('expenses')">Expense master</button>
       </div>
 
       <section id="mstRates">
@@ -1917,6 +1918,26 @@
                 <tbody id="amShiftRows"><tr><td colspan="6" class="hr-empty">Reading…</td></tr></tbody></table><div class="pg-list" id="amShiftList"></div>
             </div>
           </section>
+        </div>
+      </section>
+      <section id="mstExpenses" class="hidden pg">
+        <div class="pg-head">
+          <div class="pg-title"><h1>Expense master</h1><span class="pg-sub" id="emSub">Loading…</span></div>
+          <div class="pg-acts">
+            <button type="button" class="btn hidden" id="emAdd" onclick="emForm()">Add sub-category</button>
+            <button type="button" class="pg-ic" onclick="pgHelp('emHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
+          </div>
+        </div>
+        <div class="pg-help" id="emHelp">What an expense can be for, offered on the <b>Expense Book</b>'s form. Every sub-category stands under <b>Operational Expense</b> or <b>Branch Expense</b>. A new spelling or heading is carried to the expenses already under it. One that has been used cannot be deleted: switch it off, and it is no longer offered.</div>
+        <div class="pg-filters">
+          <div class="pg-chips" id="emChips"></div>
+          <input type="search" class="pg-search" id="emSearch" placeholder="Search a sub-category" oninput="emRender()" aria-label="Search" />
+          <span class="pg-count" id="emCount"></span>
+        </div>
+        <div class="pg-body" id="emBody">
+          <table class="data-table"><thead><tr id="emHead"></tr></thead>
+            <tbody id="emRows"><tr><td class="hr-empty">Reading the sub-categories.</td></tr></tbody></table>
+          <div class="pg-list" id="emList"></div>
         </div>
       </section>
       <section id="mstCc" class="hidden">
@@ -2634,6 +2655,7 @@
 <script src="/static/eee_vehicles.js?v=20261218-1"></script>
 <script src="/static/eee_driver_master.js?v=20261219"></script>
 <script src="/static/eee_attendance_master.js?v=20261220"></script>
+<script src="/static/eee_expense_master.js?v=20261228"></script>
 <script src="/static/eee_maint.js?v=20261221"></script>
 <script src="/static/eee_spares.js?v=20261221"></script>
 <script src="/static/eee_masters.js?v=20261218-1"></script>
@@ -2923,7 +2945,7 @@ function eeeCanAny(prefix) { return EEE_PAGES.some(([key]) => key.startsWith(pre
 const OPS_RIGHT = name => `ops.${name.replace("-", "_")}`;
 const MST_RIGHT = { rates: "masters.rates", ey: "masters.rates", mongo: "masters.rates", capgemini: "masters.rates", dalmia: "masters.rates", decathlon: "masters.rates",
   clients: "masters.clients", cc: "masters.cost_centres", vehicles: "masters.vehicles", drivers: "masters.drivers",
-  attendance: "masters.attendance" };
+  attendance: "masters.attendance", expenses: "masters.expenses" };
 // The pane's own header, for a master that draws no pg-head of its own (mstShow); the rest draw theirs.
 const MST_HEAD = {
   rates: ["Rate cards", ""],
@@ -2974,7 +2996,7 @@ const EEE_SUB_DEFS = [
   { id: "eee-revenue", label: "EEE-Taxi — Reports — Driver Revenue" },
   { id: "eee-day", label: "EEE-Taxi — Reports — Day report" },
   { id: "eee-khata", label: "EEE-Taxi — Accounts — Khata book" },
-  { id: "eee-expenses", label: "EEE-Taxi — Accounts — Branch expenses" },
+  { id: "eee-expenses", label: "EEE-Taxi — Accounts — Expense Book" },
   { id: "eee-fleet", label: "EEE-Taxi — Operations — Fleet" },
   { id: "eee-me", label: "EEE-Taxi — My account" },
   { id: "eee-maint-jobs", label: "EEE-Taxi — Maintenance — Job cards" },
@@ -3032,7 +3054,7 @@ function switchTab(tabId, maintPage = null) {
   if (tabId === "eee-revenue") drInit();
   if (tabId === "eee-day") dyInit();     // Reports: one day in full, as the dispatcher's daily report (eee_day.js)
   if (tabId === "eee-khata") khInit();   // Accounts: the khata book (eee_khata.js)
-  if (tabId === "eee-expenses") bxInit();   // Accounts: branch expenses (eee_expenses.js)
+  if (tabId === "eee-expenses") bxInit();   // Accounts: the Expense Book (eee_expenses.js)
   if (tabId === "eee-fleet") flInit();   // Operations: the Fleet map (eee_fleet.js)
   if (tabId === "eee-maint-jobs") mjInit();   // Maintenance: issues and job cards (eee_maint.js)
   if (tabId === "eee-maint-spares") spInit();   // Maintenance: the spares stock (eee_spares.js)

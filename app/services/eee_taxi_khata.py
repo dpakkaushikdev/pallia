@@ -16,6 +16,7 @@ from collections import defaultdict
 from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiKhataEntry as Entry
@@ -136,11 +137,17 @@ def update(db: Session, entry: Entry, data: KhataIn, drivers: dict[str, DriverRo
 def remove(db: Session, entry: Entry) -> list[str]:
     """Returns the storage keys of its proof, to delete once the change is committed."""
     if entry.ref_type:
-        raise ValueError("This line was posted by the app: it goes with the deposit, refund or branch expense it came from.")
+        raise ValueError("This line was posted by the app: it goes with the deposit, refund or expense it came from.")
     keys = [entry.proof_key] if entry.proof_key else []
     db.delete(entry)
     db.flush()
     return keys
+
+
+def balance(db: Session) -> int:
+    """The cash in hand: everything that came in, the opening included, less everything that went out."""
+    signed = func.sum(case((Entry.kind == IN, Entry.amount), else_=-Entry.amount))
+    return int(db.query(func.coalesce(signed, 0)).scalar() or 0)
 
 
 def post_rental(db: Session, record, editor: str) -> None:
@@ -209,9 +216,9 @@ def page(db: Session, drivers: dict[str, DriverRow], month: str | None = None, b
 
 
 def post_expense(db: Session, expense, editor: str) -> Entry:
-    """The cash out of a branch expense the accounts side has cleared (EEE-Taxi -> Accounts -> Branch expenses,
-    18 Dec 2026): one "out" line, its category the expense's kind, locked on the page like a deposit's. The khata
-    needs its opening, and the expense cannot be dated before it."""
+    """The cash out of an approved line of the Expense Book (18 Dec 2026): one "out" line, its category the expense's
+    sub-category, locked on the page like a deposit's. The khata needs its opening, and the expense cannot be dated
+    before it."""
     opening = opening_entry(db)
     if opening is None:
         raise ValueError("Set the khata's opening balance first: the expense goes out of it.")
@@ -222,7 +229,7 @@ def post_expense(db: Session, expense, editor: str) -> Entry:
         entry = Entry(kind=OUT, ref_type=EXPENSE, ref_id=expense.id, created_by=editor)
         db.add(entry)
     entry.entry_date, entry.category, entry.amount, entry.branch = expense.expense_date, expense.expense_type, expense.amount, expense.branch
-    entry.remarks = f"Branch expense by {expense.entered_by}" + (f": {expense.remarks}" if expense.remarks else "")
+    entry.remarks = f"Expense by {expense.entered_by}" + (f": {expense.remarks}" if expense.remarks else "")
     entry.updated_by, entry.updated_at = editor, utcnow()
     db.flush()
     return entry

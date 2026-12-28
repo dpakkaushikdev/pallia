@@ -1,28 +1,29 @@
-"""Branch expenses, cleared by the accounts side (EEE-Taxi -> Accounts -> Branch expenses; the user, 18 Dec 2026:
-"build branch expense link with accounts, account manager will clear the expense bills accounts manager will get
-notification for the expenses and will allow").
+"""The Expense Book (EEE-Taxi -> Accounts; the user, 18 Dec 2026: "account manager will clear the expense bills accounts
+manager will get notification for the expenses and will allow"; 28 Dec 2026: "there will be two ways for expense cash,
+Account Pay, cash will be debited from cash in hand and Account pay will be paid by account, each will be approved by
+account manager").
 
-* A branch user enters an expense with its bill (AppSheet's "Branch Expense": date, branch, expense type,
-  maintenance type, amount, bill date, GST or non-GST, the bill, a remark). It starts **pending**.
-* Every user who may clear it (Edit on Accounts, Khata book: the accounts side) gets a notification.
-* **Approving** posts the cash out of the khata book (``eee_taxi_khata.post_expense``) and tells the one who
-  entered it; **rejecting** keeps it with the reason and tells them too. A pending one can still be changed or
-  removed; an approved one is the khata's and stays.
-* The expense types are a list on the master, edited by an admin from the page (nothing fixed in code; the
-  tuple below only seeds a new one).
+* A branch enters an expense with its bill: a sub-category of the Expense master, the amount, and how it is paid. It
+  waits as **pending** and the accounts manager is told.
+* **Cash**, approved, goes out of the khata book (``eee_taxi_khata.post_expense``) on the expense's date. One dated
+  before the khata's opening posts nothing: the cash counted that day had already gone down by it.
+* **Account Pay**, approved, is still **to pay** until the accounts side marks it paid, with the day and the reference
+  of the bank or UPI. It never touches the cash in hand.
+* **Rejecting** keeps it with the reason. Whoever entered it is told each time, and nobody approves their own.
 """
 from __future__ import annotations
 
-from collections import defaultdict
 from datetime import date
 from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiBranchExpense as Expense
-from app.models import EeeTaxiExpenseTypes, User
+from app.models import User, UserRole
 from app.services import eee_rights
+from app.services import eee_taxi_expense_master as master
 from app.services import eee_taxi_khata as khata
 from app.services import eee_taxi_notifications as notes
 from app.services.eee_taxi_driver_entries import BRANCHES
@@ -32,14 +33,14 @@ from app.utils.clock import utcnow
 
 PENDING, APPROVED, REJECTED = "pending", "approved", "rejected"
 STATUSES = (PENDING, APPROVED, REJECTED)
-# AppSheet's kinds, the seed of the list on the master.
-DEFAULT_TYPES = ("Toll & Parking", "Staff Welfare", "Office Maintenance", "Employee Conveyance", "Driver Advance",
-                 "Spare Parts", "Breakdown Reimbursement", "Others")
+CASH, ACCOUNT = "cash", "account"
+PAY_MODES = {CASH: "Cash", ACCOUNT: "Account Pay"}
+# Approved, from the account, and not paid yet.
+TO_PAY = (Expense.status == APPROVED, Expense.pay_mode == ACCOUNT, Expense.paid_on.is_(None))
 BRANCHES_HERE = (*BRANCHES, "Maintenance")      # AppSheet books the workshop's spending under a branch of its own
 BILL_TYPES = ("NON-GST", "GST")
 MAX_AMOUNT = 10_000_000
-MAX_TYPES = 40
-CLEARS = ("accounts.khata",)                     # the page whose Edit right clears an expense
+CLEARS = ("accounts.khata",)                     # the page whose Edit right approves an expense
 
 
 class ExpenseIn(BaseModel):
@@ -52,6 +53,8 @@ class ExpenseIn(BaseModel):
     bill_date: Optional[date] = None
     bill_type: str = Field(default="", max_length=10)
     remarks: str = Field(default="", max_length=300)
+    pay_mode: str = Field(default="", max_length=10)
+    pay_to: str = Field(default="", max_length=160)
 
 
 class DecisionIn(BaseModel):
@@ -59,56 +62,47 @@ class DecisionIn(BaseModel):
     note: str = Field(default="", max_length=300)
 
 
-def types(db: Session) -> list[str]:
-    row = db.get(EeeTaxiExpenseTypes, 1)
-    if row is None or not row.names:
-        return list(DEFAULT_TYPES)
-    return [str(name) for name in row.names]
+class PaidIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    paid_on: date
+    paid_ref: str = Field(default="", max_length=80)
 
 
-def set_types(db: Session, names: list[str], editor: str) -> list[str]:
-    """The list as typed, one a line: blanks and repeats dropped, at least one kept. The caller commits."""
-    seen, kept = set(), []
-    for name in names:
-        clean = " ".join(str(name or "").split())[:60]
-        if clean and clean.lower() not in seen:
-            seen.add(clean.lower())
-            kept.append(clean)
-    if not kept:
-        raise ValueError("Keep at least one expense type.")
-    if len(kept) > MAX_TYPES:
-        raise ValueError(f"At most {MAX_TYPES} expense types.")
-    row = db.get(EeeTaxiExpenseTypes, 1)
-    if row is None:
-        row = EeeTaxiExpenseTypes(id=1)
-        db.add(row)
-    row.names, row.updated_by = kept, editor
-    db.flush()
-    return kept
-
-
-def _check(db: Session, data: ExpenseIn) -> None:
+def _check(db: Session, data: ExpenseIn, kept: str = "") -> str:
+    """Refuses what cannot be entered; gives the heading the sub-category is under. ``kept`` is the one the expense
+    already has, which stays allowed when it has been switched off since."""
     if data.expense_date > ist_today():
         raise ValueError("The date cannot be in the future.")
     if data.branch not in BRANCHES_HERE:
         raise ValueError("Pick the branch from the list.")
-    if data.expense_type not in types(db):
-        raise ValueError("Pick what the expense was for from the list (an admin adds a kind from the page's menu).")
+    head = master.find(db, data.expense_type)
+    if head is None or not (head.active or head.name == kept):
+        raise ValueError("Pick what the expense was for from the list: it is kept on the Expense master.")
+    if data.pay_mode not in PAY_MODES:
+        raise ValueError("Say how it is paid: Cash or Account Pay.")
+    if data.pay_mode == ACCOUNT and not data.pay_to:
+        raise ValueError("Account Pay needs who is to be paid, with their account or UPI.")
     if data.bill_type and data.bill_type not in BILL_TYPES:
         raise ValueError("The bill is GST or NON-GST.")
     if data.bill_date and data.bill_date > ist_today():
         raise ValueError("The bill date cannot be in the future.")
+    data.expense_type = head.name
+    if data.pay_mode == CASH:
+        data.pay_to = ""
+    return head.heading
 
 
-def _fill(expense: Expense, data: ExpenseIn) -> None:
-    for field in ("expense_date", "branch", "expense_type", "maintenance_type", "amount", "bill_date", "bill_type", "remarks"):
+def _fill(expense: Expense, data: ExpenseIn, heading: str) -> None:
+    for field in ("expense_date", "branch", "expense_type", "maintenance_type", "amount", "bill_date", "bill_type", "remarks",
+                  "pay_mode", "pay_to"):
         setattr(expense, field, getattr(data, field))
+    expense.heading = heading
 
 
 def add(db: Session, data: ExpenseIn, editor: str) -> Expense:
-    _check(db, data)
+    heading = _check(db, data)
     expense = Expense(status=PENDING, entered_by=editor)
-    _fill(expense, data)
+    _fill(expense, data, heading)
     db.add(expense)
     db.flush()
     return expense
@@ -117,8 +111,7 @@ def add(db: Session, data: ExpenseIn, editor: str) -> Expense:
 def update(db: Session, expense: Expense, data: ExpenseIn, editor: str) -> Expense:
     if expense.status != PENDING:
         raise ValueError(f"This expense is {expense.status}: it cannot be changed any more.")
-    _check(db, data)
-    _fill(expense, data)
+    _fill(expense, data, _check(db, data, expense.expense_type))
     expense.updated_by = editor
     return expense
 
@@ -126,7 +119,7 @@ def update(db: Session, expense: Expense, data: ExpenseIn, editor: str) -> Expen
 def remove(db: Session, expense: Expense) -> list[str]:
     """Returns the storage key of its bill, to delete once the change is committed."""
     if expense.status == APPROVED:
-        raise ValueError("This expense is approved and in the khata book: it stays.")
+        raise ValueError("This expense is approved: it stays in the book.")
     keys = [expense.proof_key] if expense.proof_key else []
     db.delete(expense)
     db.flush()
@@ -134,14 +127,15 @@ def remove(db: Session, expense: Expense) -> list[str]:
 
 
 def approvers(db: Session) -> list[User]:
-    """The accounts side: every active office account with Edit on the Khata book."""
+    """Who is told: the active office accounts with Edit on the Khata book, which is the accounts manager. An admin may
+    approve as well and is told only while nobody else can."""
     found = []
     for user in db.query(User).filter(User.is_active.is_(True)).all():
         if user.driver_id:
             continue
         if eee_rights.allowed(rights_for(db, user), CLEARS, eee_rights.EDIT):
             found.append(user)
-    return found
+    return [user for user in found if user.role != UserRole.ADMIN] or found
 
 
 def _rupees(amount: int) -> str:
@@ -149,13 +143,13 @@ def _rupees(amount: int) -> str:
 
 
 def announce(db: Session, expense: Expense) -> int:
-    """Tells the accounts side a new expense is waiting. Returns how many were told."""
+    """Tells the accounts manager a new expense is waiting. Returns how many were told."""
     told = 0
     for user in approvers(db):
         if user.email == expense.entered_by:
             continue
-        notes.notify_user(db, user.id, "expense", f"Expense to clear: {_rupees(expense.amount)} {expense.expense_type}",
-                          f"{expense.branch}, {expense.expense_date:%d %b %Y}, entered by {expense.entered_by}"
+        notes.notify_user(db, user.id, "expense", f"Expense to approve: {_rupees(expense.amount)} {expense.expense_type}",
+                          f"{PAY_MODES[expense.pay_mode]}. {expense.branch}, {expense.expense_date:%d %b %Y}, entered by {expense.entered_by}"
                           + (f". {expense.remarks}" if expense.remarks else ""), expense.id)
         told += 1
     return told
@@ -167,21 +161,56 @@ def _tell_entrant(db: Session, expense: Expense, title: str, text: str) -> None:
         notes.notify_user(db, user.id, "expense_decision", title, text, expense.id)
 
 
+def in_opening(expense: Expense, opening) -> bool:
+    """Cash spent before the khata began: the cash counted that day had already gone down by it."""
+    return opening is not None and expense.expense_date < opening.entry_date
+
+
 def approve(db: Session, expense: Expense, approver: User) -> Expense:
     if expense.status == APPROVED:
         raise ValueError("This expense is already approved.")
-    line = khata.post_expense(db, expense, approver.email)       # ValueError when the khata has no opening yet
-    expense.status, expense.khata_id = APPROVED, line.id
+    if expense.entered_by.lower() == approver.email.lower():
+        raise ValueError("You entered this expense yourself: somebody else approves it.")
+    if not expense.heading:
+        raise ValueError(f"{expense.expense_type} is not on the Expense master. Press Edit and pick the sub-category first.")
+    line, how = None, f"To be paid from the account to {expense.pay_to}."
+    if expense.pay_mode == CASH:
+        opening = khata.opening_entry(db)
+        if opening is None:
+            raise ValueError("Set the khata's opening balance first: the expense goes out of the cash in hand.")
+        if not in_opening(expense, opening):
+            line = khata.post_expense(db, expense, approver.email)
+        how = "Taken out of the cash in hand." if line else "Spent before the khata began, so the cash in hand stays as it is."
+    expense.status, expense.khata_id = APPROVED, line.id if line else None
     expense.decided_by, expense.decided_at, expense.decision_note = approver.email, utcnow(), ""
     expense._by_id = approver.id
-    _tell_entrant(db, expense, f"Expense cleared: {_rupees(expense.amount)} {expense.expense_type}",
-                  f"Approved by {approver.full_name or approver.email} and taken out of the khata book.")
+    _tell_entrant(db, expense, f"Expense approved: {_rupees(expense.amount)} {expense.expense_type}",
+                  f"Approved by {approver.full_name or approver.email}. {how}")
+    return expense
+
+
+def mark_paid(db: Session, expense: Expense, data: PaidIn, payer: User) -> Expense:
+    """An approved Account Pay, paid: the day and the reference. Pressed again, it corrects them."""
+    if expense.pay_mode != ACCOUNT:
+        raise ValueError("This expense is cash: it is not paid from the account.")
+    if expense.status != APPROVED:
+        raise ValueError("It is paid once it is approved.")
+    if data.paid_on > ist_today():
+        raise ValueError("The day it was paid cannot be in the future.")
+    if len(data.paid_ref) < 3:
+        raise ValueError("Type the reference of the payment: the UTR, the UPI or the cheque number.")
+    first = expense.paid_on is None
+    expense.paid_on, expense.paid_ref, expense.paid_by = data.paid_on, data.paid_ref, payer.email
+    if first:
+        expense._by_id = payer.id
+        _tell_entrant(db, expense, f"Expense paid: {_rupees(expense.amount)} {expense.expense_type}",
+                      f"Paid to {expense.pay_to} on {expense.paid_on:%d %b %Y}, reference {expense.paid_ref}.")
     return expense
 
 
 def reject(db: Session, expense: Expense, approver: User, note: str) -> Expense:
     if expense.status == APPROVED:
-        raise ValueError("This expense is approved and in the khata book: it cannot be rejected now.")
+        raise ValueError("This expense is approved: it cannot be rejected now.")
     if not note.strip():
         raise ValueError("Say why it is rejected.")
     expense.status, expense.khata_id = REJECTED, None
@@ -195,44 +224,50 @@ def reject(db: Session, expense: Expense, approver: User, note: str) -> Expense:
 def response(expense: Expense) -> dict:
     return {
         "id": expense.id, "expense_date": expense.expense_date.isoformat(), "branch": expense.branch,
-        "expense_type": expense.expense_type, "maintenance_type": expense.maintenance_type, "amount": expense.amount,
+        "heading": expense.heading, "expense_type": expense.expense_type, "maintenance_type": expense.maintenance_type, "amount": expense.amount,
         "bill_date": expense.bill_date.isoformat() if expense.bill_date else None, "bill_type": expense.bill_type,
         "remarks": expense.remarks, "has_bill": bool(expense.proof_name), "bill_name": expense.proof_name,
         "appsheet_bill": bool(expense.appsheet_bill), "status": expense.status, "entered_by": expense.entered_by,
+        "pay_mode": expense.pay_mode, "pay_to": expense.pay_to, "paid_on": expense.paid_on.isoformat() if expense.paid_on else None,
+        "paid_ref": expense.paid_ref, "paid_by": expense.paid_by,
         "created_at": expense.created_at.isoformat(timespec="minutes") + "Z" if expense.created_at else None,
         "decided_by": expense.decided_by, "decided_at": expense.decided_at.isoformat(timespec="minutes") + "Z" if expense.decided_at else None,
         "decision_note": expense.decision_note, "khata_id": expense.khata_id, "source": expense.source,
     }
 
 
-def page(db: Session, month: str | None = None, branch: str = "", status: str = "") -> dict:
-    """The month's expenses (pending ones of any month always), newest first, with the cards and the lists."""
+def _month(month: str) -> tuple[date, date]:
+    year, number = int(month[:4]), int(month[5:])
+    return date(year, number, 1), date(year + number // 12, number % 12 + 1, 1)
+
+
+def _split(rows: list[Expense]) -> dict:
+    return {"total": sum(row.amount for row in rows), "entries": len(rows),
+            **{mode: sum(row.amount for row in rows if row.pay_mode == mode) for mode in PAY_MODES}}
+
+
+def page(db: Session, month: str | None = None, sees_cash: bool = False) -> dict:
+    """The month's expenses, with whatever still waits for approval or payment of any month, newest first. The cash in
+    hand is the khata's figure, for whoever may see that page."""
     this_month = month or ist_today().isoformat()[:7]
-    rows = db.query(Expense).order_by(Expense.expense_date.desc(), Expense.created_at.desc()).all()
-    in_month = [row for row in rows if row.expense_date.isoformat().startswith(this_month)]
+    first, after = _month(this_month)
+    rows = db.query(Expense).filter(or_(Expense.status == PENDING, and_(*TO_PAY), and_(Expense.expense_date >= first, Expense.expense_date < after))) \
+        .order_by(Expense.expense_date.desc(), Expense.created_at.desc()).all()
     pending = [row for row in rows if row.status == PENDING]
-    by_type: dict[str, int] = defaultdict(int)
-    for row in in_month:
-        if row.status == APPROVED:
-            by_type[row.expense_type] += row.amount
-    shown = [row for row in rows if row.status == PENDING or row.expense_date.isoformat().startswith(this_month)]
-    if branch:
-        shown = [row for row in shown if row.branch == branch]
-    if status:
-        shown = [row for row in shown if row.status == status]
+    to_pay = [row for row in rows if row.status == APPROVED and row.pay_mode == ACCOUNT and row.paid_on is None]
+    spent = [row for row in rows if row.status == APPROVED and first <= row.expense_date < after]
+    opening = khata.opening_entry(db)
     return {
         "month": this_month,
         "cards": {
-            "pending": len(pending), "pending_amount": sum(row.amount for row in pending),
-            "approved": sum(1 for row in in_month if row.status == APPROVED),
-            "approved_amount": sum(row.amount for row in in_month if row.status == APPROVED),
-            "rejected": sum(1 for row in in_month if row.status == REJECTED),
-            "entries": len(in_month), "amount": sum(row.amount for row in in_month if row.status != REJECTED),
-            "by_type": sorted(by_type.items(), key=lambda item: -item[1])[:5],
+            "pending": _split(pending), "to_pay": _split(to_pay),
+            **{key: _split([row for row in spent if row.heading == key]) for key in (*master.HEADINGS, "")},
         },
-        "expenses": [response(row) for row in shown],
-        "lookups": {"types": types(db), "branches": list(BRANCHES_HERE), "bill_types": list(BILL_TYPES), "statuses": list(STATUSES)},
-        "khata_open": khata.opening_entry(db) is not None,
+        "expenses": [response(row) for row in rows],
+        "lookups": {"heads": master.offered(db), "headings": master.HEADINGS, "pay_modes": PAY_MODES,
+                    "branches": list(BRANCHES_HERE), "bill_types": list(BILL_TYPES)},
+        "khata_from": opening.entry_date.isoformat() if opening else None,
+        **({"cash_in_hand": khata.balance(db) if opening else None} if sees_cash else {}),
     }
 
 
@@ -241,12 +276,13 @@ def import_rows(db: Session, rows: list[dict]) -> dict:
     """Rows read from the sheet, each with the fields of ``Expense`` and a ``source_id``: they were cleared in
     AppSheet, so they come in approved as history, with no khata line (the khata's opening already holds the cash
     as of its day). Known by the ID; run again it updates a row not changed here and never removes."""
+    heads = {head["name"]: head["heading"] for head in master.page(db)["heads"]}
     known = {row.source_id: row for row in db.query(Expense).filter(Expense.source == "appsheet").all()}
     report = {"added": 0, "updated": 0, "same": 0, "left_alone": 0}
     for row in rows:
         expense = known.get(row["source_id"])
         if expense is None:
-            db.add(Expense(source="appsheet", status=APPROVED, appsheet_bill=True, **row))
+            db.add(Expense(source="appsheet", status=APPROVED, appsheet_bill=True, heading=heads.get(row["expense_type"], ""), **row))
             report["added"] += 1
             continue
         if expense.updated_by or expense.decided_by:

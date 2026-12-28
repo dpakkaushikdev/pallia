@@ -44,8 +44,9 @@ PAGES = (
     ("masters.vehicles", "Masters", "Vehicle master"),
     ("masters.drivers", "Masters", "Driver master"),
     ("masters.attendance", "Masters", "Attendance master"),   # branches with their locations, and the shifts (20 Dec 2026)
+    ("masters.expenses", "Masters", "Expense master"),   # what an expense can be for, under two headings (28 Dec 2026)
     ("accounts.khata", "Accounts", "Khata book"),   # the cash in hand (the user, 15 Dec 2026)
-    ("accounts.expenses", "Accounts", "Branch expenses"),   # a branch's cash expenses, cleared by the accounts side (18 Dec 2026)
+    ("accounts.expenses", "Accounts", "Expense Book"),   # what a branch spends, approved by the accounts side (18 and 28 Dec 2026)
 )
 PAGE_KEYS = tuple(key for key, _, _ in PAGES)
 # A page that no longer has a tick. Reports (the Business dashboard, Driver Revenue, the Day report) are open to every
@@ -260,11 +261,11 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("GET", r"/spares(/.*)?", ("maint.spares",), SEE),
     ("POST", r"/spares/(bills|issues)", ("maint.spares",), ADD),
     ("DELETE", r"/spares/docs/[^/]+", ("maint.spares",), DELETE),
-    # Accounts: branch expenses (18 Dec 2026). Clearing one (approve, reject) is the accounts side's: Edit on the
-    # Khata book, where the cash goes out. The expense types list is admin only in the endpoint as well.
+    # Accounts: the Expense Book (18 Dec 2026). Approving, rejecting and paying one from the account are the accounts
+    # side's: Edit on the Khata book. What an expense can be for is the Expense master's own page.
     ("GET", r"/expenses(/.*)?", ("accounts.expenses", "accounts.khata"), SEE),
-    ("POST", rf"/expenses/{_ID}/(approve|reject)", ("accounts.khata",), EDIT),
-    ("PUT", r"/expenses/types", ("accounts.expenses",), EDIT),
+    ("POST", rf"/expenses/{_ID}/(approve|reject|paid)", ("accounts.khata",), EDIT),
+    ("*", r"/expense-master(/.*)?", ("masters.expenses",), None),
     ("*", r"/expenses(/.*)?", ("accounts.expenses",), None),
     # The home screen's figures (UI-6): no page of its own, because what it answers is decided page by
     # page inside the service — a module the user cannot see is not in the reply and runs no query.

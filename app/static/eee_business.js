@@ -817,7 +817,7 @@ function bzDrawAround(v) {
   $("#bzAround").innerHTML = tile("Traffic challans", fmtNum(now.challans), `${fmtMoney(now.penalty)} in penalties, by the day of the offence`, page("maint.challan", "Challans"))
     + tile("Cash handed in", shellMoney(now.handed_in), "by drivers, cash and online", page("ops.cash_collection", "Cash Collection"))
     + tile("Debited to drivers", shellMoney(now.debits), "penalties, advances, kit and repairs", page("ops.debit_credit", "Debit Credit"))
-    + tile("Branch expenses", shellMoney(now.expenses), "approved, by their date", page("accounts.expenses", "Branch expenses"))
+    + tile("Expenses", shellMoney(now.expenses), "approved, by their date", page("accounts.expenses", "Expense Book"))
     + tile("Maintenance runs", shellMoney(now.credited), `${fmtNum(now.runs)} runs to the workshop, credited to the drivers and not in the revenue`, page("mis.revenue", "Driver Revenue"));
   $("#bzAroundNote").textContent = `Of ${bzMonthsText(v.range.months)} as a whole: these follow the months, not the filters.`;
 }

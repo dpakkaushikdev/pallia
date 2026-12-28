@@ -35,7 +35,8 @@ function mstRights() {
 // **One master is read when it is shown, and only that one** (Q-15, 25 Dec 2026). Until then opening the page read all
 // eleven and their figures, thirteen requests, whichever one was wanted, and refused two of them to whoever saw one master.
 const MST_LOADS = { rates: () => rcLoad(), ey: () => eyLoad(), mongo: () => mgLoad(), capgemini: () => cgLoad(), dalmia: () => dlLoad(),
-  decathlon: () => dtLoad(), clients: () => cmLoad(), cc: () => ccLoad(), vehicles: () => vmInit(), drivers: () => dmInit(), attendance: () => amInit() };
+  decathlon: () => dtLoad(), clients: () => cmLoad(), cc: () => ccLoad(), vehicles: () => vmInit(), drivers: () => dmInit(), attendance: () => amInit(),
+  expenses: () => emInit() };
 
 function mstShow(which) {
   $$("#pane-eee-rates .seg-btn[data-mst]").forEach(b => {
@@ -54,6 +55,7 @@ function mstShow(which) {
   $("#mstVehicles").classList.toggle("hidden", which !== "vehicles");
   $("#mstDrivers").classList.toggle("hidden", which !== "drivers");
   $("#mstAttendance").classList.toggle("hidden", which !== "attendance");
+  $("#mstExpenses").classList.toggle("hidden", which !== "expenses");
   // The module page is the picker, so the strip of the other masters is shown only inside Rate cards, between
   // its six, and the pane's header stands in only for a master with no pg-head of its own (MST_HEAD).
   const family = MST_FAMILY[which] || which, head = MST_HEAD[family], pane = $("#pane-eee-rates");

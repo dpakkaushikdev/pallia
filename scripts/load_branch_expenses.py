@@ -1,4 +1,4 @@
-"""Load AppSheet's "Branch Expense" sheet into the web app (EEE-Taxi -> Accounts -> Branch expenses).
+"""Load AppSheet's "Branch Expense" sheet into the web app (EEE-Taxi -> Accounts -> Expense Book).
 
     python -m scripts.load_branch_expenses "C:\\path\\Appsheet.xlsx"                      # check: this month, nothing saved
     python -m scripts.load_branch_expenses "C:\\path\\Appsheet.xlsx" --from 2026-11-01     # from a day

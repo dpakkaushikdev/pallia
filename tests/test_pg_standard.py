@@ -475,7 +475,7 @@ def test_a_square_keeps_its_shape_whatever_it_holds():
 def test_nothing_is_read_from_the_server_until_get_data_is_pressed():
     """The user, 17 and 23 Dec 2026: a control that costs a server request waits for Get data; one that only narrows
     what is already loaded applies at once. The MIS used to fetch on every client tick, column filter, pause in the
-    search and change of the dashboard's month; Branch expenses on its Month box; Challans and Debit Credit loaded
+    search and change of the dashboard's month; the Expense Book on its Month box; Challans and Debit Credit loaded
     their whole table on open."""
     mis = _read("eee_mis.js")
     assert "setTimeout(misRefilter" not in mis and "MIS_CLIENT_DELAY" not in mis
@@ -638,7 +638,7 @@ def test_every_function_a_button_of_the_page_names_exists():
 
 
 def test_every_page_has_a_title_of_its_own():
-    """Branch expenses opened under the Khata book's title: its tab was in no list of titles, so the last one stayed."""
+    """The Expense Book opened under the Khata book's title: its tab was in no list of titles, so the last one stayed."""
     page = _read("index.html")
     titled = set(re.findall(r'\{ id: "([\w-]+)",\s+label:', page))
     panes = set(re.findall(r'class="tab-pane[^"]*" id="pane-([\w-]+)"', page))
