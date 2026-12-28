@@ -98,7 +98,7 @@ function bxActs(e) {
   if (state === "topay" && bxApproves()) acts.push(pgAct("Mark paid", onAttr("bxPaid", e.id), "go"));
   if (state === "paid" && bxApproves()) acts.push(pgAct("Correct payment", onAttr("bxPaid", e.id)));
   if (state === "pending" && (isSuper() || bxMine(e))) acts.push(pgAct("Edit", onAttr("bxOpen", e.id)));
-  if (isSuper()) acts.push(pgAct("Delete", onAttr("bxRemove", e.id), "del"));
+  if (isSuper() && e.status !== "approved") acts.push(pgAct("Delete", onAttr("bxRemove", e.id), "del"));   // approved: the record of money spent
   return acts.join(" ");
 }
 function bxCount(n) { return `${pgNum(n)} expense${n === 1 ? "" : "s"}`; }
@@ -257,7 +257,7 @@ function bxPaid(id) {
 function bxRemove(id) {
   const e = bxFind(id);
   rcModal({ title: `Delete ${hrMoney(e.amount)} ${e.expense_type}?`, okText: "Delete", danger: true,
-    sub: e.khata_id ? "It goes with its bill and its line in the khata, and the cash in hand goes back up." : "It goes with its bill.",
+    sub: "It goes with its bill.",
     onOk: async () => { await api(`${BX_API}/${encodeURIComponent(id)}`, { method: "DELETE" }); await bxLoad(); bxSay("Deleted.", true); } });
 }
 async function bxBillOpen(id, which) {

@@ -130,10 +130,11 @@ def test_approving_posts_the_cash_out_of_the_khata_and_tells_the_branch(client):
     assert _send(client, branch, {"amount": 2000}, method="put", url=f"{API}/{row['id']}").status_code == 400
     assert client.post(f"{API}/{row['id']}/reject", json={"note": "no"}, headers=accounts).status_code == 400
     assert client.delete(f"{KHATA}/{line['id']}", headers=admin).status_code == 400
-    # only the super admin deletes it, and the cash goes back
+    # nor deleted, by the super admin either ("the only option to delete should be from backend database after approval")
     assert client.delete(f"{API}/{row['id']}", headers=accounts).status_code == 403
-    assert client.delete(f"{API}/{row['id']}", headers=admin).status_code == 204
-    assert client.get(KHATA, headers=accounts).json()["balance"] == 50000
+    refused = client.delete(f"{API}/{row['id']}", headers=admin)
+    assert refused.status_code == 400 and "cannot be deleted" in refused.json()["detail"]
+    assert client.get(KHATA, headers=accounts).json()["balance"] == 50000 - row["amount"]
 
 
 def test_rejecting_needs_a_reason_and_tells_the_branch(client):

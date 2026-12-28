@@ -1,5 +1,5 @@
 """The Expense Book (EEE-Taxi -> Accounts; ``app.services.eee_taxi_expenses``). Entering one is Add on the page;
-approving, rejecting and marking one paid are the accounts manager's, deleting the super admin's (``eee_taxi_approvals``)."""
+approving, rejecting and marking one paid are the accounts manager's, deleting one not approved the super admin's (``eee_taxi_approvals``)."""
 import json
 from urllib.parse import quote
 
@@ -90,7 +90,10 @@ def update(expense_id: str, data: str = Form(...), bill: UploadFile | None = Fil
 
 @router.delete("/{expense_id}", status_code=204)
 def remove(expense_id: str, _: User = Depends(require_super), db: Session = Depends(get_db, scope="function")):
-    stale = expenses.remove(db, _expense(db, expense_id, to_change=True))
+    try:
+        stale = expenses.remove(db, _expense(db, expense_id, to_change=True))
+    except ValueError as exc:
+        raise _refused(db, exc) from exc
     db.commit()
     file_store.delete(stale)
     return Response(status_code=204)

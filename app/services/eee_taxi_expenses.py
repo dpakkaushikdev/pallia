@@ -11,7 +11,8 @@ account manager").
   of the bank or UPI. It never touches the cash in hand.
 * **Rejecting** keeps it with the reason. Whoever entered it is told each time.
 * Every expense has its bill attached and every payment its proof. Who approves, and who may change what is kept, is
-  ``eee_taxi_approvals``: whoever entered it corrects it while it waits, and the super admin.
+  ``eee_taxi_approvals``: whoever entered it corrects it while it waits, and the super admin. An approved one
+  is neither changed nor deleted by anybody.
 """
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiBranchExpense as Expense
-from app.models import EeeTaxiKhataEntry, User
+from app.models import User
 from app.services import eee_taxi_approvals as approvals
 from app.services import eee_taxi_expense_master as master
 from app.services import eee_taxi_khata as khata
@@ -131,11 +132,11 @@ def update(db: Session, expense: Expense, data: ExpenseIn, user: User) -> Expens
 
 
 def remove(db: Session, expense: Expense) -> list[str]:
-    """The super admin's: with its files, and with its line of the khata when it was approved cash. Returns the storage
-    keys to delete once the change is committed."""
-    line = db.get(EeeTaxiKhataEntry, expense.khata_id) if expense.khata_id else None
-    if line is not None:
-        db.delete(line)
+    """The super admin's, with its files, and only while it is not approved: an approved one is the record of money spent
+    (the user, 28 Dec 2026: "the only option to delete should be from backend database after approval"). Returns the
+    storage keys to delete once the change is committed."""
+    if expense.status == APPROVED:
+        raise ValueError("This expense is approved: it cannot be deleted.")
     keys = [key for key in (expense.proof_key, expense.pay_proof_key) if key]
     db.delete(expense)
     db.flush()
