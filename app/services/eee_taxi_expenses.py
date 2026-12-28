@@ -63,6 +63,10 @@ class DecisionIn(BaseModel):
     note: str = Field(default="", max_length=300)
 
 
+class ApproveIn(DecisionIn):
+    expense_type: str = Field(default="", max_length=60)   # what it was for, picked while approving when it has no heading
+
+
 class Payment:
     """The proof of an Account Pay on its expense, under the names the file code reads and writes on any row (proof_*)."""
 
@@ -159,12 +163,17 @@ def in_opening(expense: Expense, opening) -> bool:
     return opening is not None and expense.expense_date < opening.entry_date
 
 
-def approve(db: Session, expense: Expense, approver: User) -> Expense:
+def approve(db: Session, expense: Expense, approver: User, expense_type: str = "") -> Expense:
+    """An expense entered under a name the master does not have ("Others") is given its sub-category here, picked
+    from the master, and needs no Edit first (the user, 28 Dec 2026: "why i cant approve these older entries")."""
     approvals.check(db, approver, expense.entered_by, "You entered this expense")
     if expense.status == APPROVED:
         raise ValueError("This expense is already approved.")
     if not expense.heading:
-        raise ValueError(f"{expense.expense_type} is not on the Expense master: {expense.entered_by} picks the sub-category with Edit first.")
+        head = master.find(db, expense_type)
+        if head is None or not head.active:
+            raise ValueError(f"{expense.expense_type} is not on the Expense master: pick what the expense was for.")
+        expense.expense_type, expense.heading, expense.updated_by = head.name, head.heading, approver.email
     if not (expense.proof_name or expense.appsheet_bill):
         raise ValueError(f"There is no bill on it: {expense.entered_by} attaches it with Edit first.")
     line, how = None, f"To be paid from the account to {expense.pay_to}."

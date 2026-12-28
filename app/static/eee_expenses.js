@@ -5,9 +5,10 @@
 // (bxBell). Uses $, $$, api, authHeaders, rcModal, eeeCan, hrMoney, dcDayText, shellSvg, shellOpen, emForm.
 const BX_API = "/api/eee-taxi/expenses";
 const BX_NOTES = "/api/eee-taxi/notifications";
-const _bx = { page: null, chip: "pending", file: null, filters: {}, sort: null, wired: false };
+const _bx = { page: null, chip: "all", file: null, filters: {}, sort: null, wired: false };
 const BX_STATUS = { pending: "Pending", topay: "To pay", approved: "Approved", paid: "Paid", rejected: "Rejected" };
-const BX_CHIPS = { pending: "Pending", topay: "To pay", approved: "Approved", rejected: "Rejected", all: "All" };
+// The page opens on All, so an expense stays where it was when it is approved (the user, 28 Dec 2026: "my main screen gets emptied").
+const BX_CHIPS = { all: "All", pending: "Pending", topay: "To pay", approved: "Approved", rejected: "Rejected" };
 const BX_COLUMNS = [
   { key: "date", name: "Date", dates: true, text: dayText, card: "meta", values: e => [e.expense_date], cardCell: e => bxEsc(dcDayText(e.expense_date)),
     cell: e => bxEsc(dcDayText(e.expense_date)) + (e.bill_date && e.bill_date !== e.expense_date ? `<span class="bx-note">bill ${bxEsc(dcDayText(e.bill_date))}</span>` : "") },
@@ -205,10 +206,18 @@ function bxEffect(e) {
   return `Cash in hand goes from ${hrMoney(p.cash_in_hand)} to ${hrMoney(p.cash_in_hand - e.amount)}.`;
 }
 function bxApprove(id) {
-  const e = bxFind(id);
-  if (!e.heading) { bxSay(`"${e.expense_type}" is not on the Expense master. ${bxMine(e) || isSuper() ? "Press Edit and pick" : `${e.entered_by} has to press Edit and pick`} the sub-category, then it can be approved.`); return; }
-  rcModal({ title: `Approve ${hrMoney(e.amount)} ${e.expense_type}?`, sub: `${bxMode(e)}, ${e.branch}, ${dcDayText(e.expense_date)}, entered by ${e.entered_by}. ${bxEffect(e)}`, okText: "Approve",
-    onOk: async () => { await bxSend(id, "approve", {}); bxSay(e.pay_mode === "account" ? "Approved. It is under To pay." : "Approved.", true); } });
+  const e = bxFind(id), about = `${bxMode(e)}, ${e.branch}, ${dcDayText(e.expense_date)}, entered by ${e.entered_by}. ${bxEffect(e)}`;
+  const send = async body => { await bxSend(id, "approve", body); bxSay(e.pay_mode === "account" ? "Approved. It is under To pay." : "Approved.", true); };
+  if (e.heading) { rcModal({ title: `Approve ${hrMoney(e.amount)} ${e.expense_type}?`, sub: about, okText: "Approve", onOk: () => send({}) }); return; }
+  // Entered under a name the master does not have: what it was for is picked here, and no Edit is needed first.
+  rcModal({ title: `Approve ${hrMoney(e.amount)}: what was it for?`, sub: `Entered as "${e.expense_type}", which is not on the Expense master. ${about}`, okText: "Approve",
+    bodyHtml: `<div id="bxForm" style="margin-top:10px"><label class="field">What for *<select data-bx="expense_type">${bxHeadOptions("", "")}</select></label>
+      ${eeeCan("masters.expenses", "a") ? '<button type="button" class="bx-new" onclick="bxNewHead()">+ New sub-category</button>' : ""}</div>`,
+    onOk: async () => {
+      const expense_type = $('#bxForm [data-bx="expense_type"]').value;
+      if (!expense_type) throw new Error("Choose what the expense was for.");
+      await send({ expense_type });
+    } });
 }
 function bxReject(id) {
   const e = bxFind(id);

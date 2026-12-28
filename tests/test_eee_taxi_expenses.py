@@ -2,6 +2,7 @@
 import io
 import json
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -294,19 +295,31 @@ def test_the_master_keeps_the_sub_categories_under_two_headings(client):
     assert "from the list" in _send(client, branch, {"expense_type": "Internet"}).json()["detail"]
 
 
-def test_an_expense_of_the_old_list_needs_a_sub_category_before_it_is_approved(client):
+def test_an_expense_of_the_old_list_is_given_its_sub_category_while_it_is_approved(client):
+    """The user, 28 Dec 2026: "why i cant approve these older entries"."""
     _open_khata(client, _boss(client))
-    branch, accounts = _branch(client), _accounts(client)
+    accounts = _accounts(client)
     with SessionLocal() as db:
-        old = EeeTaxiBranchExpense(expense_date=ist_today(), branch="Vasant Kunj", expense_type="Others", amount=400, entered_by="amit@expense.test.com")
+        old = EeeTaxiBranchExpense(expense_date=ist_today(), branch="Vasant Kunj", expense_type="Others", amount=400, entered_by="amit@expense.test.com",
+                                   proof_name="b.png", proof_type="image/png", proof_data=_photo())
         db.add(old)
         db.commit()
         old_id = old.id
-    refused = client.post(f"{API}/{old_id}/approve", headers=accounts)
-    assert refused.status_code == 400 and "picks the sub-category" in refused.json()["detail"]
-    saved = _send(client, branch, {"expense_type": "Puncture", "amount": 400}, method="put", url=f"{API}/{old_id}").json()
-    assert (saved["heading"], saved["expense_type"]) == ("operational", "Puncture")
-    assert client.post(f"{API}/{old_id}/approve", headers=accounts).status_code == 200
+    approve = lambda **body: client.post(f"{API}/{old_id}/approve", json=body, headers=accounts)  # noqa: E731
+    for body in ({}, {"expense_type": "Others"}):
+        refused = approve(**body)
+        assert refused.status_code == 400 and "pick what the expense was for" in refused.json()["detail"]
+    done = approve(expense_type="puncture").json()
+    assert (done["status"], done["heading"], done["expense_type"]) == ("approved", "operational", "Puncture")
+    with SessionLocal() as db:
+        line = db.get(EeeTaxiKhataEntry, db.get(EeeTaxiBranchExpense, old_id).khata_id)
+        assert (line.category, line.amount) == ("Puncture", 400)
+
+
+def test_an_approved_expense_stays_on_the_page_it_was_approved_on():
+    """The page opens on All: "as i approve the entries goes in approved screen and my main screen for expense gets emptied"."""
+    script = Path("app/static/eee_expenses.js").read_text(encoding="utf-8")
+    assert '_bx = { page: null, chip: "all"' in script and 'BX_CHIPS = { all: "All"' in script
 
 
 def test_a_name_put_on_the_master_takes_in_the_expenses_already_under_it(client):
