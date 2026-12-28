@@ -64,7 +64,7 @@ def home(db: Session, driver: DriverRow) -> dict:
     key = id_key(driver.truein_id)
     record = record_of(db, key)
     slips = salary_months(db, driver)
-    owed = entries(db, driver)["totals"]
+    owed, cash = entries(db, driver)["totals"], cash_pending(db, driver)
     kit = assets(db, driver)["pieces"]
     today = ist_today()
     mine = fare_by_driver(db, today.replace(day=1), today).get(key) or {}
@@ -82,7 +82,7 @@ def home(db: Session, driver: DriverRow) -> dict:
             # days, the same figure the senior and the top revenue incentives are decided on.
             "month": {"revenue": mine.get("fare", 0), "trips": mine.get("trips", 0),
                       "from": today.replace(day=1).isoformat(), "to": today.isoformat()},
-            "money": {"cash_pending": cash_pending(db, driver)["total"], "open_debit": owed["open_debit"],
+            "money": {"cash_pending": cash["total"], "cash_recoverable": cash["recoverable"], "open_debit": owed["open_debit"],
                       "open_credit": owed["open_credit"], "recoverable": owed["recoverable"]},
             "last_slip": slips[0] if slips else None,
             "kit_pieces": sum(count for _, count in kit),
@@ -167,11 +167,12 @@ def collections(db: Session, driver: DriverRow, month: str = "") -> dict:
 
 
 def entries(db: Session, driver: DriverRow) -> dict:
-    """Every debit and credit against the driver, of every page (penalties, advances, maintenance, uniform, cash
-    pending), newest first, with where each stands with the salary."""
+    """The debits and credits against the driver (penalties, advances, maintenance, uniform), newest first, with where each
+    stands with the salary. Cash pending is not among them: it has a card and a page of its own (the user, 28 Dec 2026)."""
     key = id_key(driver.truein_id)
     drivers = drivers_by_id(get_driver_rows(db))
-    rows = (db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.driver_id.in_([driver.truein_id, key]))
+    rows = (db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.driver_id.in_([driver.truein_id, key]),
+                                                or_(EeeTaxiDriverEntry.section.is_(None), EeeTaxiDriverEntry.section != CASH))
             .order_by(EeeTaxiDriverEntry.entry_at.desc(), EeeTaxiDriverEntry.created_at.desc()).limit(MAX_ROWS).all())
     shown = [entry_response(row, drivers) for row in rows]
     totals = {"open_debit": 0, "open_credit": 0, "recoverable": 0, "settled_debit": 0, "settled_credit": 0}
@@ -188,7 +189,7 @@ def entries(db: Session, driver: DriverRow) -> dict:
 
 
 def cash_pending(db: Session, driver: DriverRow) -> dict:
-    """The driver's cash pending entries (MMT, Uber, Rapido) that no salary has taken yet, and what is left."""
+    """The driver's cash pending entries (MMT, Uber, Rapido): what no salary has taken yet, and what is to be recovered."""
     key = id_key(driver.truein_id)
     drivers = drivers_by_id(get_driver_rows(db))
     rows = (db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.section == CASH, EeeTaxiDriverEntry.driver_id.in_([driver.truein_id, key]))
@@ -197,7 +198,8 @@ def cash_pending(db: Session, driver: DriverRow) -> dict:
     for row in rows:
         if status_of(row) == OPEN and row.reason in by_platform:
             by_platform[row.reason] += row.amount if row.amount_type == "Debit" else -row.amount
-    return {"rows": [entry_response(row, drivers) for row in rows], "pending": by_platform, "total": sum(by_platform.values())}
+    recoverable = sum(row.amount if row.amount_type == "Debit" else -row.amount for row in rows if status_of(row) == RECOVERABLE)
+    return {"rows": [entry_response(row, drivers) for row in rows], "pending": by_platform, "total": sum(by_platform.values()), "recoverable": recoverable}
 
 
 def salary_months(db: Session, driver: DriverRow) -> list[dict]:

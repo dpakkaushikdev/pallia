@@ -101,7 +101,7 @@ function dvSections() {
     dvCard("revenue", dvMoney(h.month.revenue), "My revenue", `${h.month.trips} trip${h.month.trips === 1 ? "" : "s"} · ${dvShort(h.month.from)} to ${dvShort(h.month.to)}`),
     dvCard("incentives", inc.value, "Incentives", inc.line, inc.cls),
   ]) + section("My money", [
-    dvCard("pending", dvMoney(m.cash_pending), "Cash pending", m.cash_pending > 0 ? "To hand in at the branch" : "Nothing pending", m.cash_pending > 0 ? "bad" : ""),
+    dvCard("pending", dvMoney(m.cash_pending), "Cash pending", m.cash_recoverable > 0 ? `To be recovered ${dvMoney(m.cash_recoverable)}` : m.cash_pending > 0 ? "To hand in at the branch" : "Nothing pending", m.cash_pending > 0 ? "bad" : ""),
     dvCard("entries", dvMoney(m.open_debit), "Debits not taken", m.open_credit ? `Credits due ${dvMoney(m.open_credit)}` : m.recoverable ? `To be recovered ${dvMoney(m.recoverable)}` : "Against you, not yet taken", m.open_debit > 0 ? "bad" : ""),
     dvCard("salary", slip ? dvMoney(slip.net_pay) : "–", "Last salary slip", slip ? `${slip.month_text} · net pay` : "No slip submitted yet"),
     d.deposit_held ? dvCard("deposit", dvMoney(d.deposit_held), "Deposit held", "Rental security deposit") : "",
@@ -279,11 +279,12 @@ function dvShort(iso) { return new Date(`${iso}T00:00:00`).toLocaleDateString("e
 function dvRows(rows, line, empty) {
   return rows.length ? rows.slice(0, 5).map(line).join("") + (rows.length > 5 ? `<div class="meta">and ${rows.length - 5} more on the page</div>` : "") : `<div class="meta">${hrEsc(empty)}</div>`;
 }
+function dvRecover(amount) { return amount > 0 ? `<div class="dv-sum"><span>To be recovered</span><b class="dc-debit">${dvMoney(amount)}</b></div>` : ""; }
 async function dvPendingPanel() {
   let body;
   try { body = await dvGet("/cash-pending"); } catch (error) { return dvPanel("Cash pending", `<div class="meta">${hrEsc(error.message)}</div>`); }
-  return dvPanel("Cash pending", `<div class="dv-sums">${Object.entries(body.pending).map(([name, amount]) => `<div class="dv-sum"><span>${hrEsc(name.replace(" Cash Pending", ""))}</span><b class="${amount > 0 ? "dc-debit" : ""}">${dvMoney(amount)}</b></div>`).join("")}</div>
-    ${dvRows(body.rows, r => `<div class="dv-line"><b>${hrEsc(r.reason.replace(" Cash Pending", ""))} · ${hrEsc(dvDay(r.entry_at))}</b><span class="${r.amount_type === "Debit" ? "dc-debit" : "dc-credit"}">${r.amount_type === "Credit" ? "-" : ""}${dvMoney(r.amount)}</span></div>`, "No cash pending.")}`,
+  return dvPanel("Cash pending", `<div class="dv-sums">${Object.entries(body.pending).map(([name, amount]) => `<div class="dv-sum"><span>${hrEsc(name.replace(" Cash Pending", ""))}</span><b class="${amount > 0 ? "dc-debit" : ""}">${dvMoney(amount)}</b></div>`).join("")}${dvRecover(body.recoverable)}</div>
+    ${dvRows(body.rows, r => `<div class="dv-line"><b>${hrEsc(r.reason.replace(" Cash Pending", ""))} · ${hrEsc(dvDay(r.entry_at))}<small class="meta"> ${hrEsc(dvState(r))}</small></b><span class="${r.amount_type === "Debit" ? "dc-debit" : "dc-credit"}">${r.amount_type === "Credit" ? "-" : ""}${dvMoney(r.amount)}</span></div>`, "No cash pending.")}`,
     "me.pending", "My cash pending");
 }
 async function dvEntriesPanel() {
@@ -519,7 +520,7 @@ async function dvPending() {
   let body;
   try { body = await api(`${DV_API}/cash-pending`); } catch (error) { dvSay(error.message); return; }
   $("#dvBody").innerHTML = `<div class="dv-sums">${Object.entries(body.pending).map(([name, amount]) => `<div class="dv-sum"><span>${hrEsc(name.replace(" Cash Pending", ""))}</span><b class="${amount > 0 ? "dc-debit" : ""}">${dvMoney(amount)}</b></div>`).join("")}
-      <div class="dv-sum"><span>Total pending</span><b class="${body.total > 0 ? "dc-debit" : ""}">${dvMoney(body.total)}</b></div></div>
+      <div class="dv-sum"><span>Total pending</span><b class="${body.total > 0 ? "dc-debit" : ""}">${dvMoney(body.total)}</b></div>${dvRecover(body.recoverable)}</div>
     <p class="meta">Cash collected on MMT, Uber or Rapido and not handed in yet; a minus is cash handed in beyond what was collected.</p>
     ${body.rows.length ? body.rows.map(r => `<div class="dv-card"><div class="dv-top"><b>${hrEsc(r.reason)}</b><b class="dv-amt ${r.amount_type === "Debit" ? "dc-debit" : "dc-credit"}">${r.amount_type === "Credit" ? "-" : ""}${dvMoney(r.amount)}</b></div>
         <div class="meta">${hrEsc(dvDay(r.entry_at))} · ${hrEsc(dvState(r))}${r.remarks ? " · " + hrEsc(r.remarks) : ""}</div></div>`).join("") : '<div class="dv-empty">No cash pending.</div>'}`;

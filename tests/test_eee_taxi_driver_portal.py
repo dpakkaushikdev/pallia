@@ -128,6 +128,17 @@ def test_the_driver_login_his_pages_and_his_notifications(db):
         assert client.get(f"{ME}/assets", headers=driver).json()["rows"] == []
         assert client.get(f"{ME}/cash-pending", headers=driver).json()["total"] == 0
 
+        # Cash pending is not a debit (the user, 28 Dec 2026): each amount stands on one card and one page alone.
+        for reason, amount, settled in (("Uber Cash Pending", 1419, None), ("MMT Cash Pending", 600, "recover")):
+            db.add(EeeTaxiDriverEntry(entry_at=datetime.utcnow(), branch="", driver_id="EEED/VK/9821", driver_name="Portal Driver", amount_type="Debit", sub_type="Not Fixed",
+                                      reason=reason, amount=amount, section="cash", debit_month=ist_today().isoformat()[:7], settled_as=settled, source="mis", created_by="t"))
+        db.commit()
+        money, debit = client.get(f"{ME}/home", headers=driver).json()["money"], mine["rows"][0]["amount"]
+        assert (money["cash_pending"], money["cash_recoverable"], money["open_debit"], money["recoverable"]) == (1419, 600, debit, 0)
+        body, cash = client.get(f"{ME}/entries", headers=driver).json(), client.get(f"{ME}/cash-pending", headers=driver).json()
+        assert [row["amount"] for row in body["rows"]] == [debit] and body["totals"]["open_debit"] == debit
+        assert sorted(row["amount"] for row in cash["rows"]) == [600, 1419] and (cash["total"], cash["recoverable"]) == (1419, 600)
+
         # The driver changes his password: the admin still reads the current one; a switched-off login cannot sign in.
         assert client.post("/api/auth/me/password", json={"current_password": "Driver@9821", "new_password": "DriverNew123"}, headers=driver).status_code == 204
         assert client.get(f"{DRIVERS}/p1/login", headers=admin).json()["password"] == "DriverNew123"
@@ -143,7 +154,7 @@ def test_the_driver_home_has_his_day_his_attendance_and_his_location(db, monkeyp
         client.put(f"{DRIVERS}/p1/login", json={"email": "portal9821@example.com", "password": "Driver@9821"}, headers=admin)
         driver = _login(client, "portal9821@example.com", "Driver@9821")
         home = client.get(f"{ME}/home", headers=driver).json()
-        assert home["today"]["in"] == "" and home["money"] == {"cash_pending": 0, "open_debit": 0, "open_credit": 0, "recoverable": 0}
+        assert home["today"]["in"] == "" and home["money"] == {"cash_pending": 0, "cash_recoverable": 0, "open_debit": 0, "open_credit": 0, "recoverable": 0}
         assert home["last_slip"] is None and home["kit_pieces"] == 0 and home["location"] is None
 
         # Truein not connected (the tests blank its keys): the home still answers, and attendance says why.
