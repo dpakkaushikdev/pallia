@@ -65,6 +65,12 @@ def _free(db: Session, name: str, but: str = "") -> None:
                          + ("." if other.active else ", switched off."))
 
 
+def _take_in(db: Session, head: Head) -> None:
+    """An expense of the old list already under this very name had no heading: it is under this one now, and can be approved."""
+    db.query(Expense).filter(Expense.heading == "", func.lower(Expense.expense_type) == head.name.lower()).update(
+        {Expense.expense_type: head.name, Expense.heading: head.heading}, synchronize_session=False)
+
+
 def add(db: Session, data: HeadIn, editor: str) -> Head:
     _free(db, data.name)
     if db.query(func.count(Head.id)).scalar() >= MAX_HEADS:
@@ -72,6 +78,7 @@ def add(db: Session, data: HeadIn, editor: str) -> Head:
     head = Head(heading=data.heading, name=data.name, active=data.active, created_by=editor)
     db.add(head)
     db.flush()
+    _take_in(db, head)
     return head
 
 
@@ -88,6 +95,7 @@ def change(db: Session, head: Head, data: HeadIn, editor: str) -> Head:
                 {KhataEntry.category: data.name}, synchronize_session=False)
     head.name, head.heading, head.active, head.updated_by = data.name, data.heading, data.active, editor
     db.flush()
+    _take_in(db, head)
     return head
 
 

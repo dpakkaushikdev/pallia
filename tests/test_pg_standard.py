@@ -84,7 +84,7 @@ def _shell_icons():
             pages[found.group(1)] = found.group(2)
     # A group line carries title: and no address of its own; 19 Dec 2026 took business: off it,
     # as every group is now a module in its own right.
-    assert len(pages) > 35 and len(groups) == 12
+    assert len(pages) > 35 and len(groups) == 11
     return pages, groups
 
 
@@ -106,6 +106,15 @@ def test_no_two_pages_wear_the_same_icon():
         if inside.count("{ id:") == 1:
             continue
         assert 'icon: "%s"' % icon not in inside, group
+
+
+def test_the_menu_names_no_two_modules_alike():
+    """The user, 28 Dec 2026: both signing pages under one Signing icon, where the menu read "Accounts" twice."""
+    code = _read("shell.js")
+    labels = re.findall(r'^  \{ id: "[\w-]+", label: "([^"]+)"', code[code.index("const SHELL_GROUPS = ["):], re.M)
+    assert len(labels) > 8 and len(set(labels)) == len(labels), labels
+    signing = code[code.index('{ id: "signing"'):code.index('{ id: "api", label')]
+    assert '"sign.invoices"' in signing and '"sign.accounts"' in signing
 
 
 def test_every_icon_a_page_names_is_drawn():
@@ -307,7 +316,7 @@ def test_a_top_row_carries_its_key_in_an_attribute_and_not_in_an_onclick():
 def test_every_module_says_what_it_is_for():
     """A card is a module's whole introduction, so each one carries a line of its own."""
     groups, _ = _shell_groups()
-    assert len(groups) == 12
+    assert len(groups) == 11
     assert sorted(id for id, rest in groups.items() if "blurb:" not in rest) == []
 
 

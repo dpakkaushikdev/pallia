@@ -84,6 +84,8 @@ const SHELL_ICON = {
   stack: '<rect x="3" y="8" width="13" height="13" rx="2"/><path d="M7 8V5.5A2.5 2.5 0 0 1 9.5 3h9A2.5 2.5 0 0 1 21 5.5v9a2.5 2.5 0 0 1-2.5 2.5H16"/>',
   garage: '<path d="M3 21V9.5L12 3l9 6.5V21"/><path d="M7 21v-7.5h10V21M7 17h10"/>',
   safe: '<rect x="2.5" y="3.5" width="19" height="17" rx="2"/><circle cx="10.5" cy="12" r="3.6"/><path d="M10.5 6.5v1.9M10.5 15.6v1.9M4.9 12h1.9M14.2 12h1.9M18 9v6"/>',
+  // The two signing pages under one icon (28 Dec 2026): the USB token itself, with its tick.
+  'usb-token': '<rect x="7" y="9" width="10" height="12" rx="2"/><path d="M9 9V3.5h6V9M11 6.2h.01M13 6.2h.01"/><path d="m9.8 15 1.6 1.6 2.9-3.1"/>',
   sign: '<path d="M3 19.5c2.6.6 4.4-.3 5.4-2.7 1-2.4-.1-4-1.4-3.8-1.6.3-1.6 3.4-.3 6 1 2 2.6 2.9 4.6 2.2"/><path d="M12 15.6c2.6-.6 5-2 7-4.3"/><path d="m14.5 9.3 5.1-5.1a1.6 1.6 0 0 1 2.3 2.3l-5.1 5.1-3 .7z"/>',
   plug: '<path d="M9 2v6M15 2v6"/><path d="M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v5"/>',
   route: '<circle cx="6" cy="19" r="2.6"/><circle cx="18" cy="5" r="2.6"/><path d="M9 19h7a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7"/>',
@@ -273,12 +275,9 @@ const SHELL_GROUPS = [
     { id: "admin", label: "Users", icon: "users", ...shellAdmin("admin") },
     { id: "health", label: "Health", icon: "pulse", ...shellAdmin("admin-health") },
   ] },
-  { id: "sign-invoices", label: "Invoices", title: "Invoice Signing", icon: "sign", tone: "#4f46e5", soft: "#eef2ff",
-    blurb: "Sign a ZIP of invoices with the DSC token", pages: [
+  { id: "signing", label: "Signing", title: "Signing", icon: "usb-token", tone: "#4f46e5", soft: "#eef2ff",
+    blurb: "Sign PDFs with the DSC token", pages: [
     { id: "billing", label: "Invoice Signing", icon: "sign", ...shellEee("sign.invoices", "billing") },
-  ] },
-  { id: "sign-accounts", label: "Accounts", title: "Accounts Signing", icon: "rupee", tone: "#0f766e", soft: "#f0fdfa",
-    blurb: "Sign account PDFs with the DSC token", pages: [
     { id: "accounts", label: "Accounts Signing", icon: "rupee", ...shellEee("sign.accounts", "accounts") },
   ] },
   { id: "api", label: "API", title: "API", icon: "plug", tone: "#0369a1", soft: "#f0f9ff",

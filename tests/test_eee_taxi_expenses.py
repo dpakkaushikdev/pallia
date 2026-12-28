@@ -309,6 +309,27 @@ def test_an_expense_of_the_old_list_needs_a_sub_category_before_it_is_approved(c
     assert client.post(f"{API}/{old_id}/approve", headers=accounts).status_code == 200
 
 
+def test_a_name_put_on_the_master_takes_in_the_expenses_already_under_it(client):
+    """The user, 28 Dec 2026: "expense name parking into toll and parking", the name one waiting expense had from the old list."""
+    admin = _boss(client)
+    _open_khata(client, admin)
+    with SessionLocal() as db:
+        for number, name in enumerate(("toll & parking", "Courier", "Others")):
+            db.add(EeeTaxiBranchExpense(id=f"old-{number}", expense_date=ist_today(), branch="Vasant Kunj", expense_type=name, amount=400,
+                                        entered_by="amit@expense.test.com", proof_name="b.png", proof_type="image/png", proof_data=_photo()))
+        db.commit()
+    parking = next(h for h in client.get(MASTER, headers=admin).json()["heads"] if h["name"] == "Parking")
+    try:
+        assert client.put(f"{MASTER}/{parking['id']}", json={"heading": "operational", "name": "Toll & Parking"}, headers=admin).status_code == 200
+        assert client.post(MASTER, json={"heading": "branch", "name": "Courier"}, headers=admin).status_code in (200, 201)
+        with SessionLocal() as db:
+            assert [(row.expense_type, row.heading) for row in (db.get(EeeTaxiBranchExpense, f"old-{n}") for n in range(3))] == [
+                ("Toll & Parking", "operational"), ("Courier", "branch"), ("Others", "")]
+        assert client.post(f"{API}/old-0/approve", headers=_accounts(client)).status_code == 200
+    finally:
+        client.put(f"{MASTER}/{parking['id']}", json={"heading": "operational", "name": "Parking"}, headers=admin)
+
+
 def test_appsheet_rows_come_in_approved_as_history_without_a_khata_line(client):
     row = {"source_id": "68b496dc", "expense_date": date(2026, 12, 14), "branch": "Vasant Kunj", "expense_type": "Staff Welfare",
            "maintenance_type": "", "amount": 1140, "bill_date": date(2026, 12, 10), "bill_type": "NON-GST", "remarks": "",
