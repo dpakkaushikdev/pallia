@@ -29,7 +29,7 @@ def _kept(db: Session, work) -> dict:
         raise HTTPException(400, str(exc)) from exc
     except IntegrityError as exc:       # the same name added twice at the same moment
         db.rollback()
-        raise HTTPException(400, "That name is already in the master.") from exc
+        raise HTTPException(400, "That name is already in the master, under the same category.") from exc
     return master.page(db)
 
 

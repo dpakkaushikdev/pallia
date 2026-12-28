@@ -215,9 +215,10 @@ def page(db: Session, drivers: dict[str, DriverRow], month: str | None = None, b
     }
 
 
-def post_expense(db: Session, expense, editor: str) -> Entry:
+def post_expense(db: Session, expense, editor: str, category: str = "Expense") -> Entry:
     """The cash out of an approved line of the Expense Book (18 Dec 2026): one "out" line, its category the expense's
-    sub-category, locked on the page like a deposit's. The khata needs its opening, and the expense cannot be dated
+    sub-category and its remark starting with the category ("Others" stands under both), locked on the page like a
+    deposit's. The khata needs its opening, and the expense cannot be dated
     before it."""
     opening = opening_entry(db)
     if opening is None:
@@ -229,7 +230,7 @@ def post_expense(db: Session, expense, editor: str) -> Entry:
         entry = Entry(kind=OUT, ref_type=EXPENSE, ref_id=expense.id, created_by=editor)
         db.add(entry)
     entry.entry_date, entry.category, entry.amount, entry.branch = expense.expense_date, expense.expense_type, expense.amount, expense.branch
-    entry.remarks = f"Expense by {expense.entered_by}" + (f": {expense.remarks}" if expense.remarks else "")
+    entry.remarks = f"{category} by {expense.entered_by}" + (f": {expense.remarks}" if expense.remarks else "")
     entry.updated_by, entry.updated_at = editor, utcnow()
     db.flush()
     return entry

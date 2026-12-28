@@ -103,7 +103,7 @@ def remove(expense_id: str, _: User = Depends(require_super), db: Session = Depe
 def approve(expense_id: str, body: expenses.ApproveIn | None = None, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     expense = _expense(db, expense_id, to_change=True)
     try:
-        expenses.approve(db, expense, user, body.expense_type if body else "")
+        expenses.approve(db, expense, user, **(body.model_dump(include={"heading", "expense_type"}) if body else {}))
     except (ValueError, PermissionError) as exc:
         raise _refused(db, exc) from exc
     db.commit()

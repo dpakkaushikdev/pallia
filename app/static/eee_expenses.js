@@ -12,7 +12,7 @@ const BX_CHIPS = { all: "All", pending: "Pending", topay: "To pay", approved: "A
 const BX_COLUMNS = [
   { key: "date", name: "Date", dates: true, text: dayText, card: "meta", values: e => [e.expense_date], cardCell: e => bxEsc(dcDayText(e.expense_date)),
     cell: e => bxEsc(dcDayText(e.expense_date)) + (e.bill_date && e.bill_date !== e.expense_date ? `<span class="bx-note">bill ${bxEsc(dcDayText(e.bill_date))}</span>` : "") },
-  { key: "heading", name: "Heading", card: "meta", values: e => [bxHeading(e)] },
+  { key: "heading", name: "Category", card: "meta", values: e => [bxHeading(e)] },
   { key: "type", name: "Sub-category", values: e => [e.expense_type],
     cell: e => `<b>${bxEsc(e.expense_type)}</b>${e.maintenance_type ? `<span class="bx-note">${bxEsc(e.maintenance_type)}</span>` : ""}${e.bill_type ? `<span class="bx-note">${bxEsc(e.bill_type)}</span>` : ""}` },
   { key: "branch", name: "Branch", values: e => [e.branch] },
@@ -30,7 +30,7 @@ function bxSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" 
 function bxApproves() { return isSuper() || (!isAdmin() && eeeCan("accounts.approve", "e")); }
 function bxMine(e) { return !!currentUser && e.entered_by.toLowerCase() === currentUser.email.toLowerCase(); }
 function bxFind(id) { return _bx.page.expenses.find(e => e.id === id); }
-function bxHeading(e) { return (_bx.page && _bx.page.lookups.headings[e.heading]) || "No heading yet"; }
+function bxHeading(e) { return (_bx.page && _bx.page.lookups.headings[e.heading]) || "No category yet"; }
 function bxMode(e) { return (_bx.page && _bx.page.lookups.pay_modes[e.pay_mode]) || ""; }
 // Approved from the account is To pay until it is marked paid; approved cash is done.
 function bxState(e) { return e.status !== "approved" || e.pay_mode !== "account" ? e.status : e.paid_on ? "paid" : "topay"; }
@@ -66,7 +66,7 @@ function bxChip(chip) { _bx.chip = chip; bxRender(); }
 function bxInChip(e, chip = _bx.chip) {
   if (chip === "all") return true;
   if (chip === "topay") return bxState(e) === "topay";
-  // A heading's card: what was approved in the month under it ("none" for an old kind the master does not have).
+  // A category's card: what was approved in the month under it ("head:" alone for an old one with no category).
   if (chip.startsWith("head:")) return e.status === "approved" && e.heading === chip.slice(5) && e.expense_date.startsWith(_bx.page.month);
   return e.status === chip;
 }
@@ -112,7 +112,7 @@ function bxCards(p) {
     filter("pending", { label: "Waiting for approval", value: hrMoney(c.pending.total), note: bxCount(c.pending.entries), tone: seesCash ? "" : "lead" }),
     filter("topay", { label: "To pay from the account", value: hrMoney(c.to_pay.total), note: bxCount(c.to_pay.entries), tone: c.to_pay.entries ? "bad" : "" }),
     ...Object.entries(p.lookups.headings).map(([key, name]) => filter(`head:${key}`, { label: name, value: hrMoney(c[key].total), note: split(c[key]) })),
-    ...(c[""].entries ? [filter("head:", { label: "No heading", value: hrMoney(c[""].total), note: bxCount(c[""].entries) })] : []),
+    ...(c[""].entries ? [filter("head:", { label: "No category", value: hrMoney(c[""].total), note: bxCount(c[""].entries) })] : []),
   ];
 }
 function bxRender() {
@@ -129,11 +129,32 @@ function bxRender() {
 }
 
 // ---- the form ----
-// The sub-categories under their two headings. One the expense already has stays on offer when it is switched off since.
-function bxHeadOptions(chosen, heading) {
-  const look = _bx.page.lookups, heads = look.heads.some(h => h.name === chosen) || !heading ? look.heads : [...look.heads, { heading, name: chosen }];
-  return `<option value="">Choose what it was for</option>` + Object.entries(look.headings).map(([key, name]) =>
-    `<optgroup label="${bxEsc(name)}">${heads.filter(h => h.heading === key).map(h => `<option${h.name === chosen ? " selected" : ""}>${bxEsc(h.name)}</option>`).join("")}</optgroup>`).join("");
+// What it was for: the category first, then a sub-category of its own ("Others" is in both). Used by the form and by Approve.
+// One the expense already has stays on offer when it is switched off since.
+function bxHeadOptions(heading, chosen, kept = null) {
+  if (!heading) return '<option value="">Choose the category first</option>';
+  const names = _bx.page.lookups.heads.filter(h => h.heading === heading).map(h => h.name);
+  if (kept && kept.heading === heading && !names.includes(kept.expense_type)) names.push(kept.expense_type);
+  return `<option value="">Choose the sub-category</option>` + names.map(name => `<option${name === chosen ? " selected" : ""}>${bxEsc(name)}</option>`).join("");
+}
+function bxForFields(row) {
+  const heading = row ? row.heading : "", type = row ? row.expense_type : "";
+  return `<label class="field">Category *<select data-bx="heading" onchange="bxForPick()"><option value="">Choose the category</option>${Object.entries(_bx.page.lookups.headings).map(([key, name]) =>
+      `<option value="${bxEsc(key)}"${key === heading ? " selected" : ""}>${bxEsc(name)}</option>`).join("")}</select></label>
+    <div class="bx-for"><label class="field">Sub-category *<select data-bx="expense_type" data-was="${bxEsc(type)}" data-kept="${bxEsc(row ? row.id : "")}"${heading ? "" : " disabled"}>${bxHeadOptions(heading, type, row)}</select></label>
+      ${eeeCan("masters.expenses", "a") ? '<button type="button" class="bx-new" onclick="bxNewHead()">+ New sub-category</button>' : ""}</div>`;
+}
+// Another category brings its own list; the name it stood under stays picked when the new one has it too.
+function bxForPick(name = "") {
+  const heading = $('#bxForm [data-bx="heading"]').value, sub = $('#bxForm [data-bx="expense_type"]');
+  sub.innerHTML = bxHeadOptions(heading, name || sub.value || sub.dataset.was, sub.dataset.kept ? bxFind(sub.dataset.kept) : null);
+  sub.disabled = !heading;
+}
+function bxForRead() {
+  const heading = $('#bxForm [data-bx="heading"]').value, expense_type = $('#bxForm [data-bx="expense_type"]').value;
+  if (!heading) throw new Error(`Choose the category: ${Object.values(_bx.page.lookups.headings).join(" or ")}.`);
+  if (!expense_type) throw new Error("Choose the sub-category.");
+  return { heading, expense_type };
 }
 function bxOpen(id) {
   const look = _bx.page.lookups, row = id ? bxFind(id) : null;
@@ -142,12 +163,11 @@ function bxOpen(id) {
   _bx.file = null;
   rcModal({
     title: row ? "Edit expense" : "Add expense", okText: row ? "Save" : "Add expense",
-    sub: row && !row.heading ? `Entered as "${row.expense_type}", which is not on the Expense master: pick the sub-category.` : "",
+    sub: row && !row.heading ? `Entered as "${row.expense_type}" with no category.` : "",
     bodyHtml: `<div id="bxForm"><div class="mis-grid" style="margin-top:8px">
         <label class="field">Date *<input type="date" data-bx="expense_date" value="${bxEsc(row ? row.expense_date : iso)}" max="${iso}"></label>
         <label class="field">Branch *<select data-bx="branch">${options(look.branches, row ? row.branch : look.branches[0])}</select></label>
-        <div class="bx-for"><label class="field">What for *<select data-bx="expense_type">${bxHeadOptions(row ? row.expense_type : "", row && row.heading)}</select></label>
-          ${eeeCan("masters.expenses", "a") ? '<button type="button" class="bx-new" onclick="bxNewHead()">+ New sub-category</button>' : ""}</div>
+        ${bxForFields(row)}
         <label class="field">Amount (Rs) *<input type="number" data-bx="amount" min="1" step="1" inputmode="numeric" value="${row ? bxEsc(row.amount) : ""}"></label>
         <label class="field">Paid by *<select data-bx="pay_mode" onchange="bxPayPick()"><option value="">Choose Cash or Account Pay</option>${Object.entries(look.pay_modes).map(([key, name]) =>
           `<option value="${bxEsc(key)}"${row && row.pay_mode === key ? " selected" : ""}>${bxEsc(name)}</option>`).join("")}</select></label>
@@ -160,10 +180,10 @@ function bxOpen(id) {
       <label class="field" style="margin-top:10px">Remarks<input type="text" data-bx="remarks" maxlength="300" value="${bxEsc(row ? row.remarks : "")}"></label></div>`,
     onOk: async () => {
       const get = key => $(`#bxForm [data-bx="${key}"]`).value.trim();
-      const body = Object.fromEntries(["expense_date", "branch", "expense_type", "maintenance_type", "bill_type", "remarks", "pay_mode", "pay_to"].map(key => [key, get(key)]));
+      const body = Object.fromEntries(["expense_date", "branch", "maintenance_type", "bill_type", "remarks", "pay_mode", "pay_to"].map(key => [key, get(key)]));
       Object.assign(body, { amount: Number(get("amount")), bill_date: get("bill_date") || null });
       if (!body.expense_date || !body.amount) throw new Error("The date and the amount are needed.");
-      if (!body.expense_type) throw new Error("Choose what the expense was for.");
+      Object.assign(body, bxForRead());
       if (!body.pay_mode) throw new Error("Choose how it is paid: Cash or Account Pay.");
       if (body.pay_mode === "account" && !body.pay_to) throw new Error("Type who is to be paid, with their account or UPI.");
       if (!_bx.file && !(row && row.has_bill)) throw new Error("Attach the bill: a photo or a PDF.");
@@ -178,12 +198,13 @@ function bxOpen(id) {
   bxPayPick();
 }
 function bxPayPick() { $("#bxPayTo").classList.toggle("hidden", $('#bxForm [data-bx="pay_mode"]').value !== "account"); }
-// A sub-category the master does not have yet, added from the form and picked in it.
+// A sub-category the master does not have yet, added from the form under the category picked, and picked in it.
 function bxNewHead() {
   emForm("", (heading, name) => {
     _bx.page.lookups.heads.push({ heading, name });
-    $('#bxForm [data-bx="expense_type"]').innerHTML = bxHeadOptions(name, heading);
-  });
+    $('#bxForm [data-bx="heading"]').value = heading;
+    bxForPick(name);
+  }, $('#bxForm [data-bx="heading"]').value);
 }
 async function bxPick(input) {
   const file = input.files && input.files[0];
@@ -209,15 +230,9 @@ function bxApprove(id) {
   const e = bxFind(id), about = `${bxMode(e)}, ${e.branch}, ${dcDayText(e.expense_date)}, entered by ${e.entered_by}. ${bxEffect(e)}`;
   const send = async body => { await bxSend(id, "approve", body); bxSay(e.pay_mode === "account" ? "Approved. It is under To pay." : "Approved.", true); };
   if (e.heading) { rcModal({ title: `Approve ${hrMoney(e.amount)} ${e.expense_type}?`, sub: about, okText: "Approve", onOk: () => send({}) }); return; }
-  // Entered under a name the master does not have: what it was for is picked here, and no Edit is needed first.
-  rcModal({ title: `Approve ${hrMoney(e.amount)}: what was it for?`, sub: `Entered as "${e.expense_type}", which is not on the Expense master. ${about}`, okText: "Approve",
-    bodyHtml: `<div id="bxForm" style="margin-top:10px"><label class="field">What for *<select data-bx="expense_type">${bxHeadOptions("", "")}</select></label>
-      ${eeeCan("masters.expenses", "a") ? '<button type="button" class="bx-new" onclick="bxNewHead()">+ New sub-category</button>' : ""}</div>`,
-    onOk: async () => {
-      const expense_type = $('#bxForm [data-bx="expense_type"]').value;
-      if (!expense_type) throw new Error("Choose what the expense was for.");
-      await send({ expense_type });
-    } });
+  // Entered before there were categories: what it was for is picked here, and no Edit is needed first.
+  rcModal({ title: `Approve ${hrMoney(e.amount)}: what was it for?`, sub: `Entered as "${e.expense_type}" with no category. ${about}`, okText: "Approve",
+    bodyHtml: `<div id="bxForm" style="margin-top:10px">${bxForFields(e)}</div>`, onOk: () => send(bxForRead()) });
 }
 function bxReject(id) {
   const e = bxFind(id);

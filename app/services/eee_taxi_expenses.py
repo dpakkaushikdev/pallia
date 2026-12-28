@@ -49,6 +49,7 @@ class ExpenseIn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     expense_date: date
     branch: str = Field(min_length=1, max_length=40)
+    heading: str = Field(default="", max_length=20)          # its category; the sub-category is one of its own
     expense_type: str = Field(min_length=1, max_length=60)
     maintenance_type: str = Field(default="", max_length=60)
     amount: int = Field(ge=1, le=MAX_AMOUNT)
@@ -65,7 +66,8 @@ class DecisionIn(BaseModel):
 
 
 class ApproveIn(DecisionIn):
-    expense_type: str = Field(default="", max_length=60)   # what it was for, picked while approving when it has no heading
+    heading: str = Field(default="", max_length=20)        # what it was for, picked while approving when it has no category
+    expense_type: str = Field(default="", max_length=60)
 
 
 class Payment:
@@ -81,16 +83,24 @@ class Payment:
         setattr(self.expense, f"pay_{name}", value)
 
 
-def _check(db: Session, data: ExpenseIn, kept: str = "") -> str:
-    """Refuses what cannot be entered; gives the heading the sub-category is under. ``kept`` is the one the expense
-    already has, which stays allowed when it has been switched off since."""
+def _head(db: Session, heading: str, name: str, kept: tuple[str, str] = ("", "")):
+    """The sub-category picked, of the category picked. ``kept`` is what the expense already has, which stays allowed
+    when it has been switched off since."""
+    if heading and heading not in master.HEADINGS or not heading and name and db.query(master.Head).filter_by(name=name).count() > 1:
+        raise ValueError(f"Choose the category: {' or '.join(master.HEADINGS.values())}.")
+    head = master.find(db, name, heading) if name else None
+    if head is None or not (head.active or (head.heading, head.name) == kept):
+        raise ValueError("Choose the sub-category from the list: it is kept on the Expense master.")
+    return head
+
+
+def _check(db: Session, data: ExpenseIn, kept: tuple[str, str] = ("", "")) -> str:
+    """Refuses what cannot be entered; gives the category."""
     if data.expense_date > ist_today():
         raise ValueError("The date cannot be in the future.")
     if data.branch not in BRANCHES_HERE:
         raise ValueError("Pick the branch from the list.")
-    head = master.find(db, data.expense_type)
-    if head is None or not (head.active or head.name == kept):
-        raise ValueError("Pick what the expense was for from the list: it is kept on the Expense master.")
+    head = _head(db, data.heading, data.expense_type, kept)
     if data.pay_mode not in PAY_MODES:
         raise ValueError("Say how it is paid: Cash or Account Pay.")
     if data.pay_mode == ACCOUNT and not data.pay_to:
@@ -126,7 +136,7 @@ def update(db: Session, expense: Expense, data: ExpenseIn, user: User) -> Expens
         raise PermissionError("Only whoever entered it, or the super admin, changes an expense.")
     if expense.status != PENDING:
         raise ValueError(f"This expense is {expense.status}: it cannot be changed any more.")
-    _fill(expense, data, _check(db, data, expense.expense_type))
+    _fill(expense, data, _check(db, data, (expense.heading, expense.expense_type)))
     expense.updated_by = user.email
     return expense
 
@@ -164,16 +174,14 @@ def in_opening(expense: Expense, opening) -> bool:
     return opening is not None and expense.expense_date < opening.entry_date
 
 
-def approve(db: Session, expense: Expense, approver: User, expense_type: str = "") -> Expense:
+def approve(db: Session, expense: Expense, approver: User, heading: str = "", expense_type: str = "") -> Expense:
     """An expense entered under a name the master does not have ("Others") is given its sub-category here, picked
     from the master, and needs no Edit first (the user, 28 Dec 2026: "why i cant approve these older entries")."""
     approvals.check(db, approver, expense.entered_by, "You entered this expense")
     if expense.status == APPROVED:
         raise ValueError("This expense is already approved.")
     if not expense.heading:
-        head = master.find(db, expense_type)
-        if head is None or not head.active:
-            raise ValueError(f"{expense.expense_type} is not on the Expense master: pick what the expense was for.")
+        head = _head(db, heading, expense_type)
         expense.expense_type, expense.heading, expense.updated_by = head.name, head.heading, approver.email
     if not (expense.proof_name or expense.appsheet_bill):
         raise ValueError(f"There is no bill on it: {expense.entered_by} attaches it with Edit first.")
@@ -183,7 +191,7 @@ def approve(db: Session, expense: Expense, approver: User, expense_type: str = "
         if opening is None:
             raise ValueError("Set the khata's opening balance first: the expense goes out of the cash in hand.")
         if not in_opening(expense, opening):
-            line = khata.post_expense(db, expense, approver.email)
+            line = khata.post_expense(db, expense, approver.email, master.HEADINGS[expense.heading])
         how = "Taken out of the cash in hand." if line else "Spent before the khata began, so the cash in hand stays as it is."
     expense.status, expense.khata_id = APPROVED, line.id if line else None
     expense.decided_by, expense.decided_at, expense.decision_note = approver.email, utcnow(), ""
@@ -278,7 +286,9 @@ def import_rows(db: Session, rows: list[dict]) -> dict:
     """Rows read from the sheet, each with the fields of ``Expense`` and a ``source_id``: they were cleared in
     AppSheet, so they come in approved as history, with no khata line (the khata's opening already holds the cash
     as of its day). Known by the ID; run again it updates a row not changed here and never removes."""
-    heads = {head["name"]: head["heading"] for head in master.page(db)["heads"]}
+    heads = [(head["name"], head["heading"]) for head in master.page(db)["heads"]]
+    names = [name for name, _ in heads]
+    heads = {name: heading for name, heading in heads if names.count(name) == 1}      # "Others" is under both: nobody said which
     known = {row.source_id: row for row in db.query(Expense).filter(Expense.source == "appsheet").all()}
     report = {"added": 0, "updated": 0, "same": 0, "left_alone": 0}
     for row in rows:

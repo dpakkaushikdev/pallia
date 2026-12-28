@@ -20,8 +20,8 @@ API = "/api/eee-taxi/expenses"
 NOTES = "/api/eee-taxi/notifications"
 MASTER = "/api/eee-taxi/expense-master"
 KHATA = "/api/eee-taxi/khata"
-FIRST = {"operational": ["Parking", "Puncture", "Driver Conveyance", "Client Rented Cab", "Water Bottle Client", "Dry Clean"],
-         "branch": ["Electricity", "Water", "Staff Welfare", "Driver Welfare", "Office Maintenance"]}     # the user's own list
+FIRST = {"operational": ["Parking", "Puncture", "Driver Conveyance", "Client Rented Cab", "Water Bottle Client", "Dry Clean", "Others"],
+         "branch": ["Electricity", "Water", "Staff Welfare", "Driver Welfare", "Office Maintenance", "Others"]}     # the user's own list, "Others" last in both
 
 
 def _photo() -> bytes:
@@ -278,7 +278,7 @@ def test_the_master_keeps_the_sub_categories_under_two_headings(client):
     assert client.post(MASTER, json={"heading": "branch", "name": "Internet"}, headers=branch).status_code == 403
     made = client.post(MASTER, json={"heading": "branch", "name": "  Internet  bill "}, headers=keeper).json()
     head = next(h for h in made["heads"] if h["name"] == "Internet bill")
-    twice = client.post(MASTER, json={"heading": "operational", "name": "internet BILL"}, headers=keeper)
+    twice = client.post(MASTER, json={"heading": "branch", "name": "internet BILL"}, headers=keeper)
     assert twice.status_code == 400 and "already in the master, under Branch Expense" in twice.json()["detail"]
     # on the form at once; a new name and heading are carried to the expense and to its line of the khata
     row = _send(client, branch, {"expense_type": "Internet bill"}).json()
@@ -307,14 +307,35 @@ def test_an_expense_of_the_old_list_is_given_its_sub_category_while_it_is_approv
         db.commit()
         old_id = old.id
     approve = lambda **body: client.post(f"{API}/{old_id}/approve", json=body, headers=accounts)  # noqa: E731
-    for body in ({}, {"expense_type": "Others"}):
+    for body, why in (({}, "Choose the sub-category"), ({"expense_type": "Others"}, "Choose the category: Operational Expense or Branch Expense."),
+                      ({"heading": "branch", "expense_type": "Puncture"}, "Choose the sub-category"), ({"heading": "x", "expense_type": "Others"}, "Choose the category")):
         refused = approve(**body)
-        assert refused.status_code == 400 and "pick what the expense was for" in refused.json()["detail"]
-    done = approve(expense_type="puncture").json()
-    assert (done["status"], done["heading"], done["expense_type"]) == ("approved", "operational", "Puncture")
+        assert refused.status_code == 400 and why in refused.json()["detail"], (body, refused.json())
+    done = approve(heading="branch", expense_type="Others").json()
+    assert (done["status"], done["heading"], done["expense_type"]) == ("approved", "branch", "Others")
     with SessionLocal() as db:
         line = db.get(EeeTaxiKhataEntry, db.get(EeeTaxiBranchExpense, old_id).khata_id)
-        assert (line.category, line.amount) == ("Puncture", 400)
+        assert (line.category, line.amount, line.remarks) == ("Others", 400, "Branch Expense by amit@expense.test.com")
+
+
+def test_others_is_under_both_categories_and_each_keeps_its_own_expenses(client):
+    """The user, 28 Dec 2026: "better use category sub category, both sub category will have others"."""
+    admin, branch = _boss(client), _branch(client)
+    rows = {heading: _send(client, branch, {"heading": heading, "expense_type": "Others"}).json() for heading in ("operational", "branch")}
+    assert {heading: (row["heading"], row["expense_type"]) for heading, row in rows.items()} == {key: (key, "Others") for key in rows}
+    unsaid = _send(client, branch, {"expense_type": "Others"})
+    assert unsaid.status_code == 400 and "Choose the category" in unsaid.json()["detail"]
+    assert _send(client, branch, {"expense_type": "Puncture"}).json()["heading"] == "operational"        # a page open since before sends no category
+    heads = {h["heading"]: h for h in client.get(MASTER, headers=admin).json()["heads"] if h["name"] == "Others"}
+    assert [heads[key]["used"] for key in ("operational", "branch")] == [1, 1]
+    try:      # renaming one leaves the other, and its expense, as they were
+        assert client.put(f"{MASTER}/{heads['branch']['id']}", json={"heading": "branch", "name": "Sundry"}, headers=admin).status_code == 200
+        with SessionLocal() as db:
+            assert [db.get(EeeTaxiBranchExpense, rows[key]["id"]).expense_type for key in ("operational", "branch")] == ["Others", "Sundry"]
+        clash = client.put(f"{MASTER}/{heads['branch']['id']}", json={"heading": "operational", "name": "Others"}, headers=admin)
+        assert clash.status_code == 400 and "under Operational Expense" in clash.json()["detail"]
+    finally:
+        client.put(f"{MASTER}/{heads['branch']['id']}", json={"heading": "branch", "name": "Others"}, headers=admin)
 
 
 def test_an_approved_expense_stays_on_the_page_it_was_approved_on():

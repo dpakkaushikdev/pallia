@@ -1238,10 +1238,11 @@ class EeeTaxiExpenseHead(Base):
     """A sub-category of the Expense master (EEE-Taxi -> Masters; the user, 28 Dec 2026), under Operational Expense or
     Branch Expense (``eee_taxi_expense_master.HEADINGS``). An expense keeps its name and heading."""
     __tablename__ = "eee_taxi_expense_heads"
+    __table_args__ = (UniqueConstraint("heading", "name", name="uq_eee_taxi_expense_heads_heading_name"),)   # "Others" is in both
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
-    heading: Mapped[str] = mapped_column(String(20))
-    name: Mapped[str] = mapped_column(String(60), unique=True)
+    heading: Mapped[str] = mapped_column(String(20))      # its category
+    name: Mapped[str] = mapped_column(String(60))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
