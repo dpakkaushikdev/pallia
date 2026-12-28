@@ -26,7 +26,8 @@ from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_mis_query import IST_OFFSET, fare_by_driver, ist_today
 from app.services.eee_taxi_punches import missed_punch_outs, punch_days
 from app.services.eee_taxi_salary import salary_sheet
-from app.services.eee_taxi_salary_grants import adjustments_by_driver, grants_by_driver
+from app.services.eee_taxi_salary_grants import adjustments_by_driver, departments_by_driver, grants_by_driver
+from app.services.eee_taxi_salary_payments import kept_sheet
 from app.utils.clock import utcnow
 
 
@@ -100,9 +101,9 @@ def _or_no_sheet(db: Session, message: str, read: Callable):
 
 
 def kept(db: Session, month: str) -> dict | None:
-    """The sheet of a submitted month: it no longer follows Truein."""
+    """The sheet of a submitted month, with what has been paid of it since: it no longer follows Truein."""
     record = salary_months.submitted(db, month)
-    return {**record.sheet, "submission": salary_months.info(record)} if record else None
+    return {**kept_sheet(db, record), "submission": salary_months.info(record)} if record else None
 
 
 def work_out(db: Session, drivers: list[DriverRow], read: Attendance, today: date) -> dict:
@@ -120,7 +121,7 @@ def work_out(db: Session, drivers: list[DriverRow], read: Attendance, today: dat
         _or_unknown(db, "Challan register", lambda: challans_by_driver(db, month)),
         _or_no_sheet(db, "The challan register could not be read, so the challans to debit are not known. Try again.", lambda: debits_by_driver(db, month)),
         _or_no_sheet(db, "The driver debits and credits could not be read, so the pay is not known. Try again.", entries),
-        grants_by_driver(db, month), adjustments_by_driver(db, month))
+        grants_by_driver(db, month), adjustments_by_driver(db, month), departments_by_driver(db, month))
     # A whole month that is over can be submitted: its salary is then kept as it is now.
     return {**sheet, "submission": None, "can_submit": sheet["full_month"] and read.end < today}
 

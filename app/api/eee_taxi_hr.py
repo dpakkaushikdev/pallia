@@ -15,14 +15,16 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
-from app.api.uploads import need_upload
-from app.models import EeeTaxiSalaryMonth, User
+from app.api.uploads import MAX_BYTES, need_upload
+from app.models import EeeTaxiSalaryMonth, EeeTaxiSalaryPayment, User
 from app.services import truein
 from app.services.auth import require_admin, require_permission
-from app.services.eee_taxi_salary_grants import adjust, grant, remove_adjustment, withdraw
+from app.services import eee_taxi_salary_payments as payments
+from app.services.eee_taxi_salary_grants import adjust, grant, remove_adjustment, set_department, withdraw
 from app.services.eee_taxi_attendance import attendance_register
 from app.services.eee_taxi_notifications import month_text, notify
-from app.services.eee_taxi_files import proof_bytes
+from app.services.eee_taxi_files import proof_bytes, proof_keys
+from app.services import file_store
 from app.services import eee_taxi_salary_live as salary_live
 from app.services import eee_taxi_salary_months as salary_months
 from app.services.eee_taxi_drivers import get_driver_rows
@@ -53,7 +55,8 @@ def _sheet(db: Session, start_text: str, end_text: str) -> dict:
 @router.get("/salary")
 def salary(start: str = Query(alias="from"), end: str = Query(alias="to"),
            _: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
-    return _sheet(db, start, end)
+    sheet = _sheet(db, start, end)
+    return {**sheet, "dues": payments.dues_elsewhere(db, sheet["from"][:7])}
 
 
 @router.get("/salary/export")
@@ -65,11 +68,8 @@ def salary_export(start: str = Query(alias="from"), end: str = Query(alias="to")
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
-@router.post("/salary/submit")
-def submit_salary(month: str = Form(...), proof: UploadFile = File(...), user: User = Depends(_hr_user),
-                  db: Session = Depends(get_db, scope="function")):
-    """Submit a month's salary, with the proof of payment. Its sheet is kept as it is now, the month's challans
-    are marked debited from the drivers and its debit credit entries Debited or Credited."""
+def _to_submit(db: Session, month: str, paid: UploadFile | None) -> dict:
+    """The month's sheet settled with what HR paid (``payments.settle``), or why it cannot be submitted."""
     try:
         first = date.fromisoformat(month + "-01")
     except ValueError:
@@ -79,21 +79,91 @@ def submit_salary(month: str = Form(...), proof: UploadFile = File(...), user: U
         raise HTTPException(400, "A month can be submitted only once it is over.")
     if salary_months.submitted(db, month):
         raise HTTPException(409, "This month's salary is already submitted.")
-    kept = need_upload(proof, "Attach the proof of payment: a PDF or a photo.", what="The proof of payment", fallback=f"salary-payment-{month}")
+    data = paid.file.read(MAX_BYTES + 1) if paid is not None else b""
+    if len(data) > MAX_BYTES:
+        raise HTTPException(413, "The salary sheet is too big.")
+    try:
+        told = payments.read_paid_sheet(data) if data else None
+    except payments.NotReadable as exc:
+        raise HTTPException(400, str(exc)) from exc
     sheet = _sheet(db, first.isoformat(), last.isoformat())
     if sheet.get("submission") or not sheet.get("full_month"):
         raise HTTPException(409, "This month's salary cannot be submitted now. Get the data again.")
+    return payments.settle(sheet, told, payments.payments_by_driver(db, month))
+
+
+@router.post("/salary/submit/check")
+def check_submission(month: str = Form(...), paid: UploadFile | None = File(None), _: User = Depends(_hr_user),
+                     db: Session = Depends(get_db, scope="function")):
+    """What submitting would do: who is paid less than the Net pay, who is left owing, and what is wrong with HR's sheet.
+    Nothing is saved."""
+    settled = _to_submit(db, month, paid)
+    return {key: value for key, value in settled.items() if key != "sheet"}
+
+
+@router.post("/salary/submit")
+def submit_salary(month: str = Form(...), proof: UploadFile = File(...), paid: UploadFile | None = File(None),
+                  checked: int | None = Form(None), user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
+    """Submit a month's salary, with the proof of payment and, when somebody was not paid their Net pay, HR's sheet with Salary
+    Paid. Its sheet is kept as it is now, the month's challans are marked debited from the drivers and its debit credit
+    entries Debited or Credited. ``checked``: the Net pay HR saw in the check, so a figure moved since is not submitted unseen."""
+    settled = _to_submit(db, month, paid)
+    if settled["problems"]:
+        raise HTTPException(422, " ".join(settled["problems"]))
+    sheet = settled["sheet"]
+    if checked is not None and checked != sheet["totals"]["net_pay"]:
+        raise HTTPException(409, f"The Net pay has changed since it was checked: {sheet['totals']['net_pay']:,} now, {checked:,} then. Check it again.")
+    kept = need_upload(proof, "Attach the proof of payment: a PDF or a photo.", what="The proof of payment", fallback=f"salary-payment-{month}")
     record = EeeTaxiSalaryMonth(id=uuid.uuid4().hex, month=month, submitted_by=user.email, submitted_at=utcnow())
     kept.store(record, "salary")
-    debited, settled, to_recover = salary_months.submit(db, record, sheet)
+    debited, settled_entries, to_recover = salary_months.submit(db, record, sheet)
     # Each paid driver's own login is told his slip is ready (app/services/eee_taxi_notifications.py).
     for row in sheet["rows"]:
-        if row.get("net_pay") is not None and row.get("truein_id"):
-            notify(db, row["truein_id"], "salary", f"Your salary slip for {month_text(month)} is ready",
-                   f"Net pay Rs {int(row['net_pay'] or 0):,}", record.id)
+        if row.get("truein_id") and (row.get("net_pay") or row.get("total")):
+            notify(db, row["truein_id"], "salary", f"Your salary slip for {month_text(month)} is ready", payments.paid_note(row), record.id)
     db.commit()
-    return {**record.sheet, "submission": salary_months.info(record), "challans_debited": debited, "entries_settled": settled,
+    return {**payments.kept_sheet(db, record), "submission": salary_months.info(record), "challans_debited": debited, "entries_settled": settled_entries,
             "entries_recoverable": to_recover}
+
+
+@router.post("/salary/payments")
+def pay_due(month: str = Form(...), truein_id: str = Form(...), amount: int = Form(...), paid_on: date = Form(...), remark: str = Form("", max_length=500),
+            proof: UploadFile = File(...), user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
+    """Pay a driver what was still due of a submitted month, or part of it: the date it was paid on and its proof."""
+    kept = need_upload(proof, "Attach the proof of payment: a PDF or a photo.", what="The proof of payment", fallback=f"salary-due-{month}")
+    record = payments.held(db, month)
+    if record is None:
+        raise HTTPException(409, "This month's salary is not submitted: what is due is paid after it is.")
+    try:
+        made = payments.pay(db, record, truein_id, amount, paid_on, remark, user.email, ist_today())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    kept.store(made, "salary")
+    left = payments.count_dues(db, record)
+    notify(db, made.truein_id, "salary", f"Rs {amount:,} of your {month_text(month)} salary is paid", f"Paid on {paid_on.day} {paid_on:%b %Y}", record.id)
+    db.commit()
+    return {"id": made.id, "month": month, "name": made.driver_name, "amount": amount, "due_total": left}
+
+
+@router.delete("/salary/payments/{payment_id}")
+def delete_payment(payment_id: str, user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
+    """A payment entered by mistake: the amount is due again."""
+    made = db.get(EeeTaxiSalaryPayment, payment_id)
+    if made is None:
+        raise HTTPException(404, "This payment is already deleted.")
+    record, keys = payments.held(db, made.month), proof_keys(made)
+    logger.info("Salary payment {} of {} for {} deleted by {}", made.id, made.truein_id, made.month, user.email)
+    db.delete(made)
+    if record is not None:
+        payments.count_dues(db, record)
+    db.commit()
+    file_store.delete(keys)
+    return {"ok": True}
+
+
+@router.get("/salary/payments/{payment_id}/proof")
+def payment_proof(payment_id: str, _: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
+    return _proof(db.get(EeeTaxiSalaryPayment, payment_id), inline=True)
 
 
 class GrantIn(BaseModel):
@@ -160,6 +230,21 @@ def remove_salary_adjustment(body: AdjustmentIn, _: User = Depends(_hr_user), db
     return {"ok": True}
 
 
+class DepartmentIn(BaseModel):
+    month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    truein_id: str = Field(min_length=1, max_length=40)
+    department: str = Field(default="", max_length=60)   # empty: as Truein has it
+
+
+@router.post("/salary/department")
+def department_that_month(body: DepartmentIn, user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
+    """The department a driver had in the month, when Truein has moved them since: the month's pay goes by it."""
+    _open_month(db, body.month)
+    set_department(db, body.month, body.truein_id, body.department, user.email)
+    db.commit()
+    return {"ok": True}
+
+
 class ReopenIn(BaseModel):
     month: str = Field(min_length=7, max_length=7)
     reason: str = Field(min_length=3, max_length=255)
@@ -179,7 +264,10 @@ def reopen_salary(body: ReopenIn, admin: User = Depends(require_admin), db: Sess
 
 @router.get("/salary/submissions/{submission_id}/proof")
 def salary_proof(submission_id: str, inline: bool = False, _: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
-    record = db.get(EeeTaxiSalaryMonth, submission_id)
+    return _proof(db.get(EeeTaxiSalaryMonth, submission_id), inline)
+
+
+def _proof(record: EeeTaxiSalaryMonth | EeeTaxiSalaryPayment | None, inline: bool) -> Response:
     if record is None or not record.proof_name:
         raise HTTPException(404, "No proof of payment.")
     disposition = "inline" if inline else "attachment"

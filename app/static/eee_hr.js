@@ -239,7 +239,7 @@ const HR_COLUMNS = [
     cell: row => `<b>${hrEsc(row.name)}</b>${hrSub(row.truein_id + (row.status === "Deactive" ? " · left" : ""))}` },
   // The driver master's mobile, beside the name and the Truein ID (the user, 18 Dec 2026).
   { key: "mobile", name: "Mobile", values: row => [row.mobile || HR_BLANK], cell: row => (row.mobile ? hrEsc(row.mobile) : "–") },
-  { key: "group", name: "Group", values: row => [row.group], cell: row => hrEsc(row.group) + hrSub(row.department + (row.gender === "F" ? " · Female" : "")) },
+  { key: "group", name: "Group", values: row => [row.group], cell: row => hrEsc(row.group) + hrSub(row.department + (row.gender === "F" ? " · Female" : "")) + hpDepartment(row) },
   { key: "shift", name: "Hours", values: row => [`${row.shift_hours} hours`], order: row => row.shift_hours,
     cell: row => `${row.shift_hours} hours${hrSub(row.shift || "No shift in Truein")}` },
   { key: "present", name: "Days present", head: "Days<br>present", number: true, values: row => [row.present_days],
@@ -285,6 +285,10 @@ const HR_COLUMNS = [
   // HR's adjustment of the final salary (the user, 9 Dec 2026): plus or minus on the Net pay, with a remark.
   hrMoneyColumn("adjust", "Adjustment", "adjustment", { cell: hrAdjustCell }),
   { key: "net", name: "Net pay", head: "Net<br>pay", number: true, money: true, foot: "sum", values: row => [row.net_pay], cell: row => `<b>${hrMoney(row.net_pay)}</b>` },
+  // Known once the month is submitted: what HR paid with it, and what is left of the Net pay (eee_hr_pay.js).
+  hrMoneyColumn("paid", "Salary paid", "salary_paid", { head: "Salary<br>paid", cell: row => (row.salary_paid == null ? "–" : `<b>${hrMoney(row.salary_paid)}</b>`
+    + (row.paid_later ? hrSub(`${hrMoney(row.paid_later)} paid later`) : "") + (row.paid_remark ? hrSub(row.paid_remark) : "")) }),
+  hrMoneyColumn("due", "Due amount", "salary_due", { head: "Due<br>amount" }),
   { key: "check", name: "To check", cls: "hr-check", values: row => (row.notes.length ? [...new Set(row.notes.map(hrNoteKind))] : [HR_NOTHING]), order: row => row.notes.length,
     cell: row => row.notes.map(note => `<span class="hr-note">${hrEsc(note)}</span>`).join("") + hrMissedCell(row) },
 ];
@@ -323,9 +327,9 @@ const HR_FIGURES = [
 
 function hrHas(figure, row) { return row.total != null && figure.fields.some(field => row[field]); }
 
-// What the cards say, worked out and not drawn: { earned, off, last, check }, each a list for pgCards.
+// What the cards say, worked out and not drawn: { earned, off, last, check, paid }, each a list for pgCards.
 function hrPaySteps(sheet) {
-  const t = sheet.totals, steps = { earned: [], off: [], last: [], check: [] };
+  const t = sheet.totals, steps = { earned: [], off: [], last: [], check: [], paid: [] };
   const count = (n, one = "driver") => `${fmtNum(n)} ${n === 1 ? one : one + "s"}`;
   let sum = 0;
   const result = (step, key, label, amount, note, tone = "sum") => steps[step].push({ key, label: `= ${label}`, amount, value: hrMoney(amount), note, tone });
@@ -350,6 +354,12 @@ function hrPaySteps(sheet) {
     { key: "missed", label: "Missed punch-outs", value: sheet.missed_punches_read ? fmtNum(t.missed_punches) : "–",
       note: sheet.missed_punches_read ? "" : "Not read from Truein just now", tone: t.missed_punches ? "bad" : "", has: row => row.missed_punches.length },
   ];
+  // Of a submitted month: what became of the Net pay. Paid + paid later + still due - to recover comes to it.
+  if (sheet.submission && t.salary_paid != null) {
+    steps.paid = [["paid", "Salary paid", "salary_paid", ""], ["later", "Due paid later", "paid_later", "+"], ["due", "Still due", "salary_due", "+"], ["recover", "To recover", "to_recover", "−"]]
+      .map(([key, label, field, sign]) => ({ key, label, amount: field === "to_recover" ? -t[field] : t[field], value: `${sign && `<i>${sign}</i>`}${hrMoney(t[field])}`,
+        note: count(sheet.rows.filter(row => row[field]).length), tone: key === "due" && t[field] ? "bad" : "", has: row => row[field] }));
+  }
   return steps;
 }
 
@@ -362,6 +372,7 @@ function hrFigures(sheet) {
   for (const [step, cards] of Object.entries(hrPaySteps(sheet))) {
     pgCards(`#hrStep_${step}`, cards.map(card => ({ ...card, on: _hr.figure === card.key, onClick: card.has ? hrFigurePick : null })));
   }
+  $("#hrPaidStep").hidden = !(sheet.submission && sheet.totals.salary_paid != null);
   $("#hrSteps").hidden = false;
 }
 
@@ -381,6 +392,7 @@ function hrRender() {
   $("#hrAbout").textContent = said.join(" ");
   $("#hrAbout").hidden = !said.length;
   hrSubmitBar(sheet);
+  hpRender(sheet);
   hrFigures(sheet);
   pgRender({ name: "hr", body: "#hrBody", table: "#hrRows", foot: "#hrFoot", count: "#hrCount", noun: "people",
     key: row => row.truein_id, rows: hrSearched, total: () => sheet.rows.length, rowClass: row => (row.notes.length ? "hr-flag" : ""),
@@ -408,7 +420,7 @@ async function hrDownload(button) {
   finally { button.disabled = false; }
 }
 
-// ---- submitting a month's salary: kept as it is, with the proof of payment; an admin can reopen it ----
+// ---- a submitted month: kept as it is, with the proof of payment; an admin can reopen it. Submitting is eee_hr_pay.js ----
 
 function hrStampText(iso) { return whenText(iso + "Z", { year: true }); }   // a UTC time from the server
 
@@ -419,8 +431,8 @@ function hrSubmitBar(sheet) {
   if (done) {
     bar.className = "hr-submit hr-submitted";
     bar.innerHTML = `<b>${hrMonthText(month)} salary submitted</b>
-      <span>by ${hrEsc(done.submitted_by)} on ${hrEsc(hrStampText(done.submitted_at))} · net pay ${hrMoney(done.net_pay)} · challans debited ${hrMoney(done.challan_debit)} · debits ${hrMoney(sheet.totals.debit || 0)} · salary advances ${hrMoney(sheet.totals.salary_advance || 0)} · maintenance debits ${hrMoney(sheet.totals.maintenance_debit || 0)} · credits ${hrMoney(sheet.totals.credit || 0)}</span>
-      <button type="button" class="btn secondary xs" ${onAttr("hrOpenSalaryProof", done.id)} data-el>Open payment proof</button>
+      <span>by ${hrEsc(done.submitted_by)} on ${hrEsc(hrStampText(done.submitted_at))} · net pay ${hrMoney(done.net_pay)}</span>
+      <button type="button" class="btn secondary xs" ${onAttr("hpOpenProof", `/submissions/${done.id}/proof?inline=true`)} data-el>Open payment proof</button>
       ${isAdmin() ? `<button type="button" class="btn secondary xs" ${onAttr("hrReopen", month)}>Reopen</button>` : ""}`;
     bar.hidden = false;
     return;
@@ -428,45 +440,12 @@ function hrSubmitBar(sheet) {
   if (sheet.can_submit) {
     bar.className = "hr-submit";
     bar.innerHTML = `<b>${hrMonthText(month)} is over.</b>
-      <span>Once the salary is paid, submit it with the proof of payment: it is then locked, the challans in the Challan debit column are marked debited from the drivers, and the entries in the Debit and Credit columns are marked Debited and Credited in Driver Debit Credit. Entries of drivers with no pay on this sheet become Recoverable there.</span>
+      <span>Once the salary is paid, submit it with the proof of payment.</span>
       <button type="button" class="btn xs" onclick="hrSubmitOpen()">Submit salary</button>`;
     bar.hidden = false;
     return;
   }
   bar.hidden = true;
-}
-
-function hrSubmitOpen() {
-  const sheet = _hr.sheet;
-  if (!sheet || !sheet.can_submit) return;
-  $("#hrSubmitTitle").textContent = `Submit ${hrMonthText(sheet.from.slice(0, 7))} salary`;
-  $("#hrSubmitWhat").textContent = `Net pay ${hrMoney(sheet.totals.net_pay)} for ${sheet.totals.drivers} drivers, after challans of ${hrMoney(sheet.totals.challan_debit || 0)}, debits of ${hrMoney(sheet.totals.debit || 0)}, salary advances of ${hrMoney(sheet.totals.salary_advance || 0)}, maintenance debits of ${hrMoney(sheet.totals.maintenance_debit || 0)}, uniform and kit debits of ${hrMoney(sheet.totals.uniform_debit || 0)}, credits of ${hrMoney(sheet.totals.credit || 0)}, arrears of ${hrMoney(sheet.totals.arrear || 0)}, cash pending of ${hrMoney((sheet.totals.cash_mmt || 0) + (sheet.totals.cash_uber || 0) + (sheet.totals.cash_rapido || 0))} and room charges of ${hrMoney(sheet.totals.room_charge || 0)}.`;
-  $("#hrSubmitFile").value = "";
-  $("#hrSubmitMessage").textContent = "";
-  $("#hrSubmitModal").classList.remove("hidden");
-  $("#hrSubmitFile").focus();
-}
-
-function hrSubmitClose() { $("#hrSubmitModal").classList.add("hidden"); }
-
-async function hrSubmitSave() {
-  const sheet = _hr.sheet, picked = $("#hrSubmitFile").files[0], say = text => { $("#hrSubmitMessage").textContent = text || ""; };
-  if (!sheet) return;
-  if (!picked) { say("Attach the proof of payment: a PDF or a photo."); return; }
-  const file = await dcFit(picked);
-  if (file.size > DC_MAX_BYTES) { say("The proof of payment must be 4 MB or smaller."); return; }
-  const form = new FormData();
-  form.append("month", sheet.from.slice(0, 7));
-  form.append("proof", file);
-  $("#hrSubmitSave").disabled = true;
-  try {
-    const saved = await api("/api/eee-taxi/hr/salary/submit", { method: "POST", body: form });
-    hrSubmitClose();
-    _hr.sheet = saved;
-    hrRender();
-    hrSay(`Submitted. ${saved.challans_debited} ${saved.challans_debited === 1 ? "challan is" : "challans are"} now marked debited from the drivers, ${saved.entries_settled} debit credit ${saved.entries_settled === 1 ? "entry" : "entries"} Debited or Credited, and ${saved.entries_recoverable} left Recoverable (the driver had no pay on this sheet).`, true);
-  } catch (error) { say(error.message); }
-  finally { $("#hrSubmitSave").disabled = false; }
 }
 
 async function hrReopen(month) {
@@ -479,19 +458,6 @@ async function hrReopen(month) {
     await hrLoad();
     hrSay(`Reopened. ${done.challans_given_back} ${done.challans_given_back === 1 ? "challan is" : "challans are"} and ${done.entries_given_back} debit credit ${done.entries_given_back === 1 ? "entry is" : "entries are"} no longer marked debited.`, true);
   } catch (error) { hrSay(error.message); }
-}
-
-async function hrOpenSalaryProof(id, button) {
-  const tab = window.open("", "_blank");
-  button.disabled = true;
-  try {
-    const response = await fetch(`/api/eee-taxi/hr/salary/submissions/${id}/proof?inline=true`, { headers: authHeaders() });
-    if (!response.ok) throw new Error("Could not open the proof of payment.");
-    const url = URL.createObjectURL(await response.blob());
-    if (tab) tab.location.href = url; else window.location.assign(url);
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } catch (error) { if (tab) tab.close(); hrSay(error.message); }
-  finally { button.disabled = false; }
 }
 
 // A scrollbar above the salary table, moving with the table's own, so it can be scrolled

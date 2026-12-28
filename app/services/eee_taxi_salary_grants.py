@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.models import EeeTaxiSalaryAdjustment, EeeTaxiSalaryGrant
+from app.models import EeeTaxiSalaryAdjustment, EeeTaxiSalaryDepartment, EeeTaxiSalaryGrant
 from app.services.eee_taxi_mis import id_key
 from app.utils.clock import utcnow
 
@@ -92,3 +92,24 @@ def remove_adjustment(db: Session, month: str, truein_id: str) -> bool:
     db.delete(row)
     db.flush()
     return True
+
+
+# ---- the department a driver had that month (the user, 28 Dec 2026) ----
+# Truein keeps today's department alone. HR sets the month's own on a driver it has moved since; clearing it goes back to Truein's.
+
+def departments_by_driver(db: Session, month: str) -> dict[str, dict]:
+    return {id_key(row.truein_id): {"department": row.department, "by": row.set_by} for row in db.query(EeeTaxiSalaryDepartment).filter_by(month=month)}
+
+
+def set_department(db: Session, month: str, truein_id: str, department: str, by: str) -> None:
+    """``department`` empty: as Truein has it. The caller checks the month and commits."""
+    key, department = id_key(truein_id), " ".join(department.split())[:60]
+    row = next((one for one in db.query(EeeTaxiSalaryDepartment).filter_by(month=month) if id_key(one.truein_id) == key), None)
+    if not department:
+        if row is not None:
+            db.delete(row)
+        return
+    if row is None:
+        row = EeeTaxiSalaryDepartment(month=month, truein_id=truein_id.strip())
+        db.add(row)
+    row.department, row.set_by, row.set_at = department, by, utcnow()

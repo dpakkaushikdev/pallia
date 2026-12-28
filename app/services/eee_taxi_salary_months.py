@@ -3,7 +3,8 @@
 Until HR submits a month, its salary sheet is worked out live from Truein each time. Submitting keeps the sheet
 as it stands, with the proof of payment, so attendance changed in Truein afterwards no longer moves the salary,
 takes the month's challans from the drivers (``eee_taxi_challans.mark_debited``) and settles the month's debit
-credit entries (``eee_taxi_driver_entries.mark_settled``). Only an admin can reopen a submitted month: it is
+credit entries (``eee_taxi_driver_entries.mark_settled``). A driver whose pay came out below nothing is left owing it, as
+one Recoverable entry, and what was not paid of a salary stays due (``eee_taxi_salary_payments``). Only an admin can reopen a submitted month: it is
 kept for the record as "reopened" and its challans and entries are given back.
 """
 from __future__ import annotations
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.models import EeeTaxiSalaryMonth
 from app.services.eee_taxi_challans import mark_debited, undo_debited
 from app.services.eee_taxi_driver_entries import TO_RECOVER, mark_settled, undo_settled
+from app.services.eee_taxi_salary_payments import recoverables, undo_recoverables
 from app.utils.clock import utcnow
 
 SUBMITTED, REOPENED = "submitted", "reopened"
@@ -53,20 +55,22 @@ def info(record: EeeTaxiSalaryMonth | None) -> dict | None:
 
 
 def submit(db: Session, record: EeeTaxiSalaryMonth, sheet: dict) -> tuple[int, int, int]:
-    """Keep the sheet on ``record`` (its id and proof already set), debit the month's challans and settle its
-    debit credit entries. The caller commits. Returns how many challans were debited, how many entries went on a
-    pay, and how many are left to recover."""
+    """Keep the sheet (``eee_taxi_salary_payments.settle``) on ``record`` (its id and proof already set), debit the month's
+    challans and settle its debit credit entries. The caller commits. Returns how many challans were debited, how many
+    entries went on a pay, and how many are left to recover, a pay below nothing among them."""
     record.sheet = {**sheet, "submission": None}
     record.net_pay = int(sheet["totals"].get("net_pay") or 0)
     record.challan_debit = int(sheet["totals"].get("challan_debit") or 0)
+    record.due_total = int(sheet["totals"].get("salary_due") or 0)
     db.add(record)
     db.flush()
     return (mark_debited(db, debited_challan_ids(sheet), record.id, record.submitted_by),
             mark_settled(db, settled_entry_ids(sheet), record.id, record.submitted_by),
-            mark_settled(db, recoverable_entry_ids(sheet), record.id, record.submitted_by, TO_RECOVER))
+            mark_settled(db, recoverable_entry_ids(sheet), record.id, record.submitted_by, TO_RECOVER) + recoverables(db, record, sheet))
 
 
 def reopen(db: Session, record: EeeTaxiSalaryMonth, reason: str, admin: str) -> tuple[int, int]:
     """Reopen a submitted month (the caller commits). Returns how many challans and entries were given back."""
     record.status, record.reopened_by, record.reopened_at, record.reopen_reason = REOPENED, admin, utcnow(), reason
+    undo_recoverables(db, record.id)
     return undo_debited(db, record.id, admin), undo_settled(db, record.id, admin)

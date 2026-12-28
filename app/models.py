@@ -775,6 +775,8 @@ class EeeTaxiSalaryMonth(Base):
     sheet: Mapped[dict] = mapped_column(JSON, deferred=True)
     net_pay: Mapped[int] = mapped_column(Integer, default=0)
     challan_debit: Mapped[int] = mapped_column(Integer, default=0)
+    # What is still due to the drivers of it (``eee_taxi_salary_payments``), so that another month's page can say so.
+    due_total: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     proof_name: Mapped[str | None] = mapped_column(String(240), nullable=True)
     proof_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
     proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -1103,6 +1105,41 @@ class EeeTaxiSalaryAdjustment(Base):
     remark: Mapped[str] = mapped_column(String(500))
     adjusted_by: Mapped[str] = mapped_column(String(255))
     adjusted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class EeeTaxiSalaryDepartment(Base):
+    """The department a driver had in a month whose salary is still open, set by HR when Truein has moved them since (the user,
+    28 Dec 2026). Truein keeps today's department alone, and the salary goes by it: a driver of ADHOC in November who took a cab
+    on rent in December would have no November pay. One a driver a month. ``app.services.eee_taxi_salary_grants``."""
+    __tablename__ = "eee_taxi_salary_departments"
+    __table_args__ = (UniqueConstraint("month", "truein_id", name="uq_salary_department_month_driver"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    month: Mapped[str] = mapped_column(String(7), index=True)
+    truein_id: Mapped[str] = mapped_column(String(40))
+    department: Mapped[str] = mapped_column(String(60))
+    set_by: Mapped[str] = mapped_column(String(255))
+    set_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class EeeTaxiSalaryPayment(Base):
+    """A payment of salary that was still due after its month was submitted (the user, 28 Dec 2026), with its date and proof.
+    Kept by month and driver, apart from the submitted sheet. ``app.services.eee_taxi_salary_payments``."""
+    __tablename__ = "eee_taxi_salary_payments"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    month: Mapped[str] = mapped_column(String(7), index=True)
+    truein_id: Mapped[str] = mapped_column(String(40))
+    driver_name: Mapped[str] = mapped_column(String(120), default="")
+    amount: Mapped[int] = mapped_column(Integer)
+    paid_on: Mapped[date] = mapped_column(Date)
+    remark: Mapped[str] = mapped_column(String(500), default="")
+    proof_name: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    proof_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    created_by: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiUserGroup(Base):

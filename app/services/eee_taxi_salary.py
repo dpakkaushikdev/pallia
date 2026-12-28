@@ -108,6 +108,8 @@ EXCEL_COLUMNS = [
     ("uniform_debit", "Uniform and kit debit"), ("uniform_debit_list", "Uniform and kit debits"), ("arrear", "Arrear"), ("arrear_list", "Arrears"),
     ("cash_mmt", "MMT cash pending"), ("cash_uber", "Uber cash pending"), ("cash_rapido", "Rapido cash pending"), ("credit", "Credit"), ("credit_list", "Credits"),
     ("room_charge", "Driver room charge"), ("adjustment", "Adjustment"), ("adjustment_text", "Adjustment remark"), ("net_pay", "Net pay"),
+    # Empty until the month is submitted: HR fills Salary Paid and Remarks here and gives the sheet back on submitting.
+    ("salary_paid", "Salary Paid"), ("paid_later", "Due paid later"), ("salary_due", "Due Amount"), ("paid_remark", "Remarks"),
     ("no_salary", "No salary because"), ("missed_punch_days", "Missed punch-outs"), ("to_check", "To check"),
 ]
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -400,15 +402,17 @@ def _with_debits(row: dict, debits: list[dict], entries: list[dict]) -> dict:
 
 def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, int], start: date, end: date,
          full_month: bool, running_today: bool, missed: list[dict], revenue: dict | None,
-         challans: list[dict] | None, penalties: list[dict] | tuple = (), grant: dict | None = None) -> dict:
-    """``grant``: HR's grant of the month's attendance incentive (``eee_taxi_salary_grants``), or None."""
+         challans: list[dict] | None, penalties: list[dict] | tuple = (), grant: dict | None = None, that_month: dict | None = None) -> dict:
+    """``grant``: HR's grant of the month's attendance incentive (``eee_taxi_salary_grants``), or None. ``that_month``: the
+    department HR says the driver had in it, when Truein has moved them since."""
     truein_id = str(attendance.get("emp_id") or "").strip()
-    department = str(attendance.get("department") or "").strip() or (driver.department if driver else "")
+    truein_department = str(attendance.get("department") or "").strip() or (driver.department if driver else "")
+    department = that_month["department"] if that_month else truein_department
     group, notes, hour_notes = group_of(truein_id, department), [], []
     shift = driver.shift if driver else ""
     if group != group_by_code(truein_id):
         notes.append(f"Driver code says {group_by_code(truein_id)}, department {department}: paid as {group}")
-    kind = _pay_kind(group, department, driver.department if driver else "", attendance.get("category"))
+    kind = _pay_kind(group, department, *(() if that_month else (driver.department if driver else "", attendance.get("category"))))
     earned_in_mis = (revenue or {}).get(id_key(truein_id), {})
     share_known = kind == PART_TIME and revenue is not None
     no_salary = "" if share_known else NO_SALARY.get(kind, "")
@@ -446,6 +450,7 @@ def _row(attendance: dict, driver: DriverRow | None, hours_by_shift: dict[str, i
         # The driver master's mobile, in a column of its own (the user, 18 Dec 2026).
         "mobile": (driver.mobile if driver else str(attendance.get("mobile") or "")) or "",
         "group": group, "department": department, "no_salary": no_salary, "pay_kind": kind,
+        "truein_department": truein_department, "department_set": bool(that_month),
         "mis_trips": earned_in_mis.get("trips", 0) if revenue is not None else None,
         "trip_fare": _tidy(round(earned_in_mis.get("fare", 0.0), 2)) if revenue is not None else None, "revenue_share": None, "share_percent": None,
         "gender": gender, "shift": shift, "shift_hours": hours,
@@ -517,7 +522,7 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
                  today: date, missed: dict[str, list[dict]] | None = None, revenue: dict[str, dict] | None = None,
                  challans: dict[str, list[dict]] | None = None, debits: dict[str, list[dict]] | None = None,
                  entries: dict[str, list[dict]] | None = None, grants: dict[str, dict] | None = None,
-                 adjustments: dict[str, dict] | None = None) -> dict:
+                 adjustments: dict[str, dict] | None = None, departments: dict[str, dict] | None = None) -> dict:
     """The sheet for ``start`` to ``end`` (both included, inside one month, ``end`` not after ``today``).
 
     ``missed`` is each person's missed punch-outs (``eee_taxi_punches.missed_punch_outs``); None when the
@@ -528,7 +533,8 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
     their debit month (``eee_taxi_challans.debits_by_driver``). ``entries`` is the debit credit entries dated in
     the month, by driver (``eee_taxi_driver_entries.entries_by_driver``). ``grants`` is HR's grants of the
     attendance incentive, by driver (``eee_taxi_salary_grants.grants_by_driver``). ``adjustments`` is HR's
-    adjustments of the final salary, by driver (``eee_taxi_salary_grants.adjustments_by_driver``)."""
+    adjustments of the final salary, by driver (``eee_taxi_salary_grants.adjustments_by_driver``). ``departments`` is the
+    department HR says a driver had that month, by driver (``eee_taxi_salary_grants.departments_by_driver``)."""
     if end < start:
         raise ValueError("The From date is after the To date.")
     if (start.year, start.month) != (end.year, end.month):
@@ -556,7 +562,7 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
     entries = entries or {}
     rows = [_row(attendance, by_id.get(key), hours_by_shift, start, end, full_month, running_today,
                  (missed or {}).get(key, []), revenue, None if challans is None else challans.get(key, []),
-                 _penalties(entries.get(key, [])), (grants or {}).get(key))
+                 _penalties(entries.get(key, [])), (grants or {}).get(key), (departments or {}).get(key))
             for key, attendance in by_person.items()]
     rows = _with_top_revenue(rows, full_month, revenue is not None)
     rows = [_with_debits(row, (debits or {}).get(id_key(row["truein_id"]), []), entries.get(id_key(row["truein_id"]), []))

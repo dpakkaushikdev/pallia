@@ -545,6 +545,7 @@ body:not(.m-on) :is(#cxBand, #dcBand):not(.of-one) .band-pick[data-quick="all"] 
 .pay-steps[hidden] {display:none;}
 .pay-steps > section {display:flex;flex-direction:column;} .pay-steps .pg-stats {flex:1;}
 .pay-steps > section:nth-child(-n+2) {grid-column:1 / -1;}
+#hrPaidStep {grid-column:1 / -1;} #hrPaidStep[hidden] {display:none;}
 .pay-steps h4 {margin:0 0 5px;font-size:12.5px;font-weight:650;color:var(--text);}
 .pay-steps .pg-stats {grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0;}
 .pay-steps > section:nth-child(-n+2) .pg-stats {grid-template-columns:repeat(8,minmax(0,1fr));}
@@ -932,6 +933,16 @@ body.m-on .fl-list {max-height:60vh;}
 #dcAmount[readonly] {background:var(--panel-3);color:var(--muted);}
 .hr-submit {display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;border:1px solid var(--warn-line);border-radius:10px;background:var(--panel-3);font-size:13px;}
 .hr-submit[hidden] {display:none;}
+#hrDues b {flex:1;min-width:240px;}
+.hr-due {margin:12px 0 14px;} .hr-due[hidden] {display:none;}
+.hr-due h4 {margin:0 0 6px;font-size:14px;font-weight:650;color:var(--text);}
+.hp-paid {display:block;white-space:nowrap;} .hp-paid + .hp-paid {margin-top:4px;}
+.hp-check {margin:4px 0 10px;max-height:46vh;overflow:auto;}
+.hp-check h4 {margin:12px 0 5px;font-size:12.5px;font-weight:650;color:var(--text);}
+.hp-sums {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;}
+.hp-sums span {display:flex;flex-direction:column;gap:2px;padding:9px 11px;border:1px solid var(--border);border-radius:9px;font-size:12px;font-weight:600;color:var(--muted);}
+.hp-sums b {font-size:17px;color:var(--text);} .hp-sums small {font-size:11px;font-weight:500;}
+.hp-problems {margin-top:10px;padding:10px 13px;border:1px solid var(--err);border-radius:9px;font-size:13px;color:var(--err);} .hp-problems ul {margin:5px 0 0;padding-left:18px;}
 .hr-submit span {flex:1;min-width:240px;color:var(--muted);}
 .hr-submit.hr-submitted {border-color:var(--ok);}
 .hr-submit.hr-submitted b {color:var(--ok);}
@@ -1056,6 +1067,8 @@ td.at-c[data-d]:hover {filter:brightness(.93);}
 .mis-road {position:relative;width:300px;max-width:80%;height:38px;overflow:hidden;border-bottom:2px dashed var(--border-2);}
 .mis-cab {position:absolute;left:0;bottom:0;width:56px;height:28px;}
 .mis-loading .mis-cab {animation:misDrive 1.4s linear infinite;}
+.taxi {display:flex;flex-direction:column;align-items:center;gap:12px;padding:34px 12px;font-size:14px;font-weight:600;color:var(--muted);}
+.taxi .mis-cab {animation:misDrive 1.4s linear infinite;}
 @keyframes misDrive {from {transform:translateX(-60px);} to {transform:translateX(304px);}}
 .mis-tab b, #misSums b, #misCount {transition:opacity .15s;}
 .mis-loading :is(.mis-tab b, #misSums b, #misCount, .pg-pager) {opacity:.35;}

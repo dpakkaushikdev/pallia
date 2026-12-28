@@ -227,6 +227,7 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("PUT", r"/attendance-master/(branches|shifts)", ("masters.attendance",), EDIT),
     ("GET", r"/hr/salary(/.*)?", ("hr.salary",), SEE),
     ("POST", r"/hr/salary/.+", ("hr.salary",), EDIT),
+    ("DELETE", r"/hr/salary/payments/[^/]+", ("hr.salary",), DELETE),   # a due paid, entered by mistake
     ("*", r"/hr/hiring(/.*)?", ("hr.hiring",), None),   # GET see, POST a new document, PUT change, DELETE remove
     # Maintenance: challans
     ("POST", r"/challans(/upload)?", ("maint.challan",), ADD),

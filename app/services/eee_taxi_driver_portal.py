@@ -32,6 +32,7 @@ from app.services.eee_taxi_punches import missed_punch_outs, punch_days
 from app.services.eee_taxi_rental import record_of, summary as rental_summary
 from app.services.eee_taxi_salary import EXCEL_COLUMNS as COLUMNS, _hours_worked, salary_sheet
 from app.services.eee_taxi_salary_months import SUBMITTED
+from app.services.eee_taxi_salary_payments import kept_sheet
 from app.utils.clock import utcnow
 
 MAX_ROWS = 500
@@ -41,7 +42,7 @@ INCENTIVE_STATUS = (("attendance", "incentive_status"), ("quality", "quality_sta
 # The slip shows the sheet's columns a driver should read, in the sheet's order; the notes for HR are left out.
 SLIP_SKIP = {"to_check", "missed_punch_days", "incentive_grant_text", "adjustment_text", "top_note", "mis_trips", "share_percent",
              "challan_debit_list", "debit_list", "salary_advance_list", "maintenance_debit_list", "uniform_debit_list", "arrear_list",
-             "credit_list", "debit_penalty", "debit_operation_advance"}
+             "credit_list", "debit_penalty", "debit_operation_advance", "paid_remark"}
 
 
 def driver_of(db: Session, user) -> DriverRow | None:
@@ -221,7 +222,7 @@ def salary_row(db: Session, driver: DriverRow, month: str) -> dict | None:
                                                  EeeTaxiSalaryMonth.status == SUBMITTED).first()
     if record is None:
         return None
-    row = next((r for r in (record.sheet or {}).get("rows", []) if id_key(r.get("truein_id", "")) == key), None)
+    row = next((r for r in kept_sheet(db, record).get("rows", []) if id_key(r.get("truein_id", "")) == key), None)
     return None if row is None or row.get("net_pay") is None else row
 
 

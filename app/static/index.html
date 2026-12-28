@@ -400,20 +400,32 @@
         <div class="pg-help" id="hrHelp">Salary for the days each driver was present, read from Truein. The page opens on this month so far; the dark band shows
           another month at once, or the days you type when you press <b>Get data</b>. The dates stay inside one month. Pay is by the hour: a driver is paid for the hours worked, up to the hours of the days present, and hours beyond those are overtime at ₹60 an
           hour. The incentives are decided on the whole month. A missed punch-out (an In with no Out) counts as absent: correct it in Truein, press Get data again, and the salary follows. A challan that names no driver counts against nobody. <b>HR grants</b> are already inside the attendance incentive, and why a driver is <b>to check</b> is in the sheet's last column. The cards read
-          as the sum itself: what is earned, less what comes off, plus the credits and HR's adjustment, down to Net pay. Press a card to see the drivers who have it, and the arrow beside a column heading to filter or sort as in Excel. The download always has everyone. Once the month is
-          paid, <b>Submit salary</b> locks it with the proof of payment.</div>
+          as the sum itself: what is earned, less what comes off, plus the credits and HR's adjustment, down to Net pay. Press a card to see the drivers who have it, and the arrow beside a column heading to filter or sort as in Excel. The download always has everyone.<br>Once the month is
+          paid, <b>Submit salary</b> locks it with the proof of payment. If somebody was not paid their full Net pay, download the Excel, fill <b>Salary Paid</b> and
+          <b>Remarks</b>, and choose that file on submitting: the rest stays due, and <b>Pay due</b> records it later with its own date and proof. A Net pay below zero is paid as 0 and
+          goes to Recoverable in Driver Debit Credit. Submitting also marks the month's challans, debits and credits as taken, and tells each driver their slip is ready.
+          <b>Department that month</b>, on a Daily Rental or Part Time driver, is for one whom Truein has moved since: the month is paid by the department they had then.</div>
         <div class="pg-band" id="hrBand" role="group" aria-label="The days of the salary">
           <input type="date" id="hrFrom" aria-label="Salary from this date">
           <input type="date" id="hrTo" aria-label="Salary up to this date">
           <button type="button" class="btn get-data" id="hrGet">Get data</button>
         </div>
+        <div id="hrDues" class="hr-submit" hidden></div>
         <div id="hrSubmitBar" class="hr-submit" hidden></div>
+        <section id="hrDuePane" class="hr-due" hidden>
+          <h4 id="hrDueTitle"></h4>
+          <div class="pg-body" id="hrDueBody">
+            <div class="ed-table-wrap"><table class="data-table"><thead><tr id="hrDueHead"></tr></thead><tbody id="hrDueRows"></tbody></table></div>
+            <div class="pg-list" id="hrDueList"></div>
+          </div>
+        </section>
         <p class="meta" id="hrAbout" hidden></p>
         <div class="pay-steps" id="hrSteps" hidden>
           <section><h4>What is earned</h4><div class="pg-stats" id="hrStep_earned"></div></section>
           <section><h4>What comes off</h4><div class="pg-stats" id="hrStep_off"></div></section>
           <section><h4>Added at the end</h4><div class="pg-stats" id="hrStep_last"></div></section>
           <section><h4>To check, not part of the sum</h4><div class="pg-stats" id="hrStep_check"></div></section>
+          <section id="hrPaidStep" hidden><h4>What was paid</h4><div class="pg-stats" id="hrStep_paid"></div></section>
         </div>
         <div class="pg-filters">
           <input type="search" class="pg-search" id="hrSearch" placeholder="Search name or Truein ID" oninput="hrRender()" aria-label="Search name or Truein ID" />
@@ -2155,7 +2167,10 @@
 <div id="hrSubmitModal" class="modal-backdrop hidden" onclick="if (event.target === this) hrSubmitClose()">
   <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="hrSubmitTitle">
     <h3 id="hrSubmitTitle">Submit salary</h3>
-    <p class="modal-sub" id="hrSubmitWhat"></p>
+    <fieldset><legend>What was paid</legend><div class="mis-grid">
+      <label class="wide">Your salary sheet with Salary Paid filled (Excel). Leave it out if everybody was paid in full<input type="file" id="hrSubmitSheet" accept=".xlsx" onchange="hpCheck()" /></label>
+    </div></fieldset>
+    <div id="hrSubmitCheck" class="hp-check"></div>
     <fieldset><legend>Proof of payment</legend><div class="mis-grid">
       <label class="wide">Bank transfer sheet, receipt or screenshot (PDF or photo, up to 4 MB)<input type="file" id="hrSubmitFile" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp" /></label>
     </div></fieldset>
@@ -2163,7 +2178,7 @@
     <div id="hrSubmitMessage" class="ch-error" role="alert"></div>
     <div class="modal-actions">
       <button class="btn secondary" onclick="hrSubmitClose()">Cancel</button>
-      <button class="btn" id="hrSubmitSave" onclick="hrSubmitSave()">Submit salary</button>
+      <button class="btn" id="hrSubmitSave" onclick="hrSubmitSave()" disabled>Submit salary</button>
     </div>
   </div>
 </div>
@@ -2609,6 +2624,7 @@
 <script src="/static/eee_decathlon.js?v=20261210-1"></script>
 <script src="/static/eee_hr_filter.js?v=20261210-1"></script>
 <script src="/static/eee_hr.js?v=20261209-5"></script>
+<script src="/static/eee_hr_pay.js?v=20261228-1"></script>
 <script src="/static/eee_hr_attendance.js?v=20261209-h1"></script>
 <script src="/static/eee_hiring.js?v=20261210-p1"></script>
 <script src="/static/eee_challans.js?v=20261215-1"></script>

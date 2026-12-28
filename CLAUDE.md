@@ -1666,6 +1666,32 @@ The rules below are HR's (note of 25 Nov 2026) and the user's (2 Dec 2026). The 
 - **Attendance is read live from Truein**, so Pay for hours moves when HR corrects a punch there (7 Dec 2026: 14,54,994 became 14,55,764 because Daleep Singh's November went from 23 to 24 days). Only a submitted month stays fixed.
 - **Submit salary** (the user, 4 Dec 2026): once a month is over and paid, HR submits it with the proof of payment (PDF or photo). The sheet is kept as it is in `eee_taxi_salary_months` (`app/services/eee_taxi_salary_months.py`); from then on that month's sheet is the kept one, and attendance changed in Truein afterwards does not move it. Submitting marks the month's challans debited. **Only an admin can reopen**, with a reason: the row stays as "reopened" and its challans go back to not debited.
 
+**What was paid, what is still due, and what is to be recovered (built 28 Dec 2026).** HR's November file had the app's
+sheet with **Salary Paid, Due Amount and Remarks** beside Net pay: 88 drivers paid, 9 with some of it held back, 7 whose
+net pay is below zero. The user: "so the negative amount goes to recovarable amount" and "we need a way to pay the salary
+due amount to a driver after salary submission". Code: `app/services/eee_taxi_salary_payments.py`,
+`app/static/eee_hr_pay.js` (prefix `hp`; Submit salary lives there too), tables `eee_taxi_salary_payments` and
+`eee_taxi_salary_departments` and `due_total` on the month (revision **0007**), tests `tests/test_salary_dues.py`.
+
+- **Submit salary takes HR's own Excel** (optional): the sheet's download with a **Salary Paid** column, found by the
+  Truein ID. It is checked before anything is kept (`POST /hr/salary/submit/check`): what was paid, what stays due and
+  to whom, what is to be recovered, **where the file's net pay is not the app's**. A driver of the sheet missing from the
+  file, an ID the sheet does not know, or more paid than the net pay stops it. Without a file everybody is taken as
+  paid in full. The submit sends the net pay that was checked, and a sheet that moved since is refused (409).
+- **A net pay below zero is Recoverable**: submitting writes one "Negative salary" entry a driver in Driver Debit Credit,
+  dated the month's last day, `source` "salary", Recoverable. It is taken from no later salary by itself. Reopening the
+  month takes it back.
+- **A due** is Net pay less Salary Paid. **Salary, "Salary still due"** lists them under the cards with **Pay due** (Edit, as submitting):
+  the amount, never more than what is due, **the day it was paid** and **a proof**. The driver is told in his app. A payment
+  is deleted with the Delete right and the due comes back. Any month opened says which other months still owe somebody.
+- **The kept sheet never changes**: payments stand beside it and are laid over it when it is read (`kept_sheet`), so the
+  sheet, the Excel (Salary Paid, Due paid later, Due Amount, Remarks) and the slip agree. HR's remark is not shown to the driver.
+- **Department that month** (Edit; on the row of a Daily Rental or Part Time driver of a month not submitted): the sheet
+  reads the driver's department from Truein as it is **today**, so one who moved to Daily Rental in December lost
+  November's salary. HR says what he was in that month; Truein's own word stays on the row.
+- **My readings, not confirmed:** a due needs a proof as the month does; a due is never closed without a payment; dues
+  paid while a month was submitted still count when it is reopened and submitted again; the driver hears of a due paid.
+
 **The salary slip as a PDF (built 22 Dec 2026).** The user sent `Staff Salary Slip Format(Blank).pdf`
 ("we will need it when HR will submit salary each driver will get a notification for salary and salary
 slip as well") -- the notification on submit was already built, this is the slip itself. Code:
@@ -2298,7 +2324,7 @@ Minimum before declaring done:
 
 1. `.\.venv\Scripts\python.exe -m ruff check app scripts tests` — passes.
 2. `.\.venv\Scripts\python.exe -m scripts.run_tests` — the whole suite in 4 parts at once, about a minute, green
-   (1,395 passed, 3 skipped on 26 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
+   (1,403 passed, 3 skipped on 28 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
    `-m pytest -p no:randomly -q` runs the same tests one after another. A failure here is a real
    regression, not environment noise.
 3. For anything on screen, open the page in Playwright at **1400px and 390px** against a throwaway
