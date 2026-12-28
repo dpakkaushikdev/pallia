@@ -20,13 +20,13 @@ from app.services import eee_taxi_cash_pending as cash_pending
 from app.services import eee_taxi_salary_months as salary_months
 from app.services import truein
 from app.services.eee_taxi_challans import challans_by_driver, debits_by_driver
-from app.services.eee_taxi_driver_entries import entries_by_driver
+from app.services.eee_taxi_driver_entries import entries_by_driver, recoverables_by_driver
 from app.services.eee_taxi_driver_sync import sync_drivers
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_mis_query import IST_OFFSET, fare_by_driver, ist_today
 from app.services.eee_taxi_punches import missed_punch_outs, punch_days
 from app.services.eee_taxi_salary import salary_sheet
-from app.services.eee_taxi_salary_grants import adjustments_by_driver, departments_by_driver, grants_by_driver
+from app.services.eee_taxi_salary_grants import adjustments_by_driver, departments_by_driver, grants_by_driver, holds_by_driver
 from app.services.eee_taxi_salary_payments import kept_sheet
 from app.utils.clock import utcnow
 
@@ -121,7 +121,9 @@ def work_out(db: Session, drivers: list[DriverRow], read: Attendance, today: dat
         _or_unknown(db, "Challan register", lambda: challans_by_driver(db, month)),
         _or_no_sheet(db, "The challan register could not be read, so the challans to debit are not known. Try again.", lambda: debits_by_driver(db, month)),
         _or_no_sheet(db, "The driver debits and credits could not be read, so the pay is not known. Try again.", entries),
-        grants_by_driver(db, month), adjustments_by_driver(db, month), departments_by_driver(db, month))
+        grants_by_driver(db, month), adjustments_by_driver(db, month), departments_by_driver(db, month),
+        _or_no_sheet(db, "What is to be recovered could not be read, so the pay is not known. Try again.", lambda: recoverables_by_driver(db, month)),
+        holds_by_driver(db, month))
     # A whole month that is over can be submitted: its salary is then kept as it is now.
     return {**sheet, "submission": None, "can_submit": sheet["full_month"] and read.end < today}
 

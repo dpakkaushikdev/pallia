@@ -4,7 +4,7 @@ Until HR submits a month, its salary sheet is worked out live from Truein each t
 as it stands, with the proof of payment, so attendance changed in Truein afterwards no longer moves the salary,
 takes the month's challans from the drivers (``eee_taxi_challans.mark_debited``) and settles the month's debit
 credit entries (``eee_taxi_driver_entries.mark_settled``). A driver whose pay came out below nothing is left owing it, as
-one Recoverable entry, and what was not paid of a salary stays due (``eee_taxi_salary_payments``). Only an admin can reopen a submitted month: it is
+one Recoverable entry, which comes off the next salary he has, and what was not paid of a salary stays due (``eee_taxi_salary_payments``). Only an admin can reopen a submitted month: it is
 kept for the record as "reopened" and its challans and entries are given back.
 """
 from __future__ import annotations
@@ -13,8 +13,9 @@ from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiSalaryMonth
 from app.services.eee_taxi_challans import mark_debited, undo_debited
-from app.services.eee_taxi_driver_entries import TO_RECOVER, mark_settled, undo_settled
-from app.services.eee_taxi_salary_payments import recoverables, undo_recoverables
+from app.services.eee_taxi_driver_entries import TO_RECOVER, mark_settled, recovered_since, undo_recovered, undo_settled
+from app.services.eee_taxi_salary_payments import recoverables, take_recoverables, undo_recoverables
+from app.services.eee_taxi_notifications import month_text
 from app.utils.clock import utcnow
 
 SUBMITTED, REOPENED = "submitted", "reopened"
@@ -64,13 +65,18 @@ def submit(db: Session, record: EeeTaxiSalaryMonth, sheet: dict) -> tuple[int, i
     record.due_total = int(sheet["totals"].get("salary_due") or 0)
     db.add(record)
     db.flush()
+    taken, over = take_recoverables(db, record, sheet)
     return (mark_debited(db, debited_challan_ids(sheet), record.id, record.submitted_by),
-            mark_settled(db, settled_entry_ids(sheet), record.id, record.submitted_by),
-            mark_settled(db, recoverable_entry_ids(sheet), record.id, record.submitted_by, TO_RECOVER) + recoverables(db, record, sheet))
+            mark_settled(db, settled_entry_ids(sheet), record.id, record.submitted_by) + taken,
+            mark_settled(db, recoverable_entry_ids(sheet), record.id, record.submitted_by, TO_RECOVER) + recoverables(db, record, sheet) + over)
 
 
 def reopen(db: Session, record: EeeTaxiSalaryMonth, reason: str, admin: str) -> tuple[int, int]:
-    """Reopen a submitted month (the caller commits). Returns how many challans and entries were given back."""
+    """Reopen a submitted month (the caller commits). Returns how many challans and entries were given back. Raises
+    ``ValueError`` when a later salary has taken what this one left to recover: that one is reopened first."""
+    since = recovered_since(db, record.id)
+    if since:
+        raise ValueError(f"The {month_text(since)} salary has taken what this month left to recover. Reopen {month_text(since)} first.")
     record.status, record.reopened_by, record.reopened_at, record.reopen_reason = REOPENED, admin, utcnow(), reason
     undo_recoverables(db, record.id)
-    return undo_debited(db, record.id, admin), undo_settled(db, record.id, admin)
+    return undo_debited(db, record.id, admin), undo_settled(db, record.id, admin) + undo_recovered(db, record.month, admin)

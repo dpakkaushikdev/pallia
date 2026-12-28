@@ -886,6 +886,8 @@ class EeeTaxiDriverEntry(Base):
     # How that salary dealt with it: "salary" (on the driver's pay) or "recover" (the driver had no pay on the
     # sheet, so it is still to be recovered from him).
     settled_as: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    # The later salary month ("2026-12") that took a "recover" entry from the driver's pay; None while it is still to be recovered.
+    recovered_in: Mapped[str | None] = mapped_column(String(7), nullable=True)
     # "maintenance" for a maintenance debit: it is taken from the salary of ``debit_month`` ("2026-12"), as a
     # challan is, and not from the month of its date. Empty for an entry of Driver Debit Credit.
     section: Mapped[str | None] = mapped_column(String(16), nullable=True)
@@ -1131,6 +1133,22 @@ class EeeTaxiSalaryDepartment(Base):
     department: Mapped[str] = mapped_column(String(60))
     set_by: Mapped[str] = mapped_column(String(255))
     set_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class EeeTaxiSalaryHold(Base):
+    """Rupees of a driver's Net pay that HR holds back in a month whose salary is still open (the user, 28 Dec 2026), with the
+    reason. On submitting it stays due and is paid later (``EeeTaxiSalaryPayment``). One a driver a month.
+    ``app.services.eee_taxi_salary_grants``."""
+    __tablename__ = "eee_taxi_salary_holds"
+    __table_args__ = (UniqueConstraint("month", "truein_id", name="uq_salary_hold_month_driver"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    month: Mapped[str] = mapped_column(String(7), index=True)
+    truein_id: Mapped[str] = mapped_column(String(40))
+    amount: Mapped[int] = mapped_column(Integer)
+    remark: Mapped[str] = mapped_column(String(500))
+    held_by: Mapped[str] = mapped_column(String(255))
+    held_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class EeeTaxiSalaryPayment(Base):

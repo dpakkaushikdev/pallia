@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.models import EeeTaxiSalaryAdjustment, EeeTaxiSalaryDepartment, EeeTaxiSalaryGrant
+from app.models import EeeTaxiSalaryAdjustment, EeeTaxiSalaryDepartment, EeeTaxiSalaryGrant, EeeTaxiSalaryHold
 from app.services.eee_taxi_mis import id_key
 from app.utils.clock import utcnow
 
@@ -54,6 +54,7 @@ def withdraw(db: Session, month: str, truein_id: str) -> bool:
 # changed or removed until the month is submitted; kept apart from Truein like a grant.
 
 MAX_ADJUSTMENT = 200_000
+MAX_HOLD = 1_000_000
 
 
 def adjustments_by_driver(db: Session, month: str) -> dict[str, dict]:
@@ -87,6 +88,43 @@ def adjust(db: Session, month: str, truein_id: str, amount: int, remark: str, by
 
 def remove_adjustment(db: Session, month: str, truein_id: str) -> bool:
     row = _find_adjustment(db, month, truein_id)
+    if row is None:
+        return False
+    db.delete(row)
+    db.flush()
+    return True
+
+
+# ---- rupees of the Net pay held back (the user, 28 Dec 2026) ----
+# The rest is paid with the month; what is held stays due once the month is submitted, and is paid any day after.
+
+def holds_by_driver(db: Session, month: str) -> dict[str, dict]:
+    return {id_key(row.truein_id): {"amount": row.amount, "remark": row.remark, "by": row.held_by, "at": row.held_at.isoformat(timespec="minutes")}
+            for row in db.query(EeeTaxiSalaryHold).filter_by(month=month)}
+
+
+def _find_hold(db: Session, month: str, truein_id: str) -> EeeTaxiSalaryHold | None:
+    key = id_key(truein_id)
+    return next((row for row in db.query(EeeTaxiSalaryHold).filter_by(month=month) if id_key(row.truein_id) == key), None)
+
+
+def hold(db: Session, month: str, truein_id: str, amount: int, remark: str, by: str) -> None:
+    """Hold rupees of the driver's Net pay, or change what is held (the caller checks the month and commits)."""
+    remark = " ".join(remark.split())
+    if not 0 < amount <= MAX_HOLD:
+        raise ValueError("Enter the amount to hold, in whole rupees.")
+    if len(remark) < 5:
+        raise ValueError("Write why the salary is held.")
+    row = _find_hold(db, month, truein_id)
+    if row is None:
+        row = EeeTaxiSalaryHold(month=month, truein_id=truein_id.strip())
+        db.add(row)
+    row.amount, row.remark, row.held_by, row.held_at = amount, remark[:500], by, utcnow()
+    db.flush()
+
+
+def release(db: Session, month: str, truein_id: str) -> bool:
+    row = _find_hold(db, month, truein_id)
     if row is None:
         return False
     db.delete(row)

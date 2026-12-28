@@ -205,7 +205,7 @@ def test_the_salary_keeps_every_card():
     """The sentences went and the cards did not: the user, 25 Dec 2026, "rest all should be there"."""
     hr = _read("eee_hr.js")
     figures = hr[hr.index("const HR_FIGURES = ["): hr.index("function hrHas(")]
-    assert len(re.findall(r"\{ key: \"\w+\", step: ", figures)) == 16
+    assert len(re.findall(r"\{ key: \"\w+\", step: ", figures)) == 17
     for label in ("Total", "Pay after debits", "Net pay"):
         assert f'"{label}"' in hr
     assert all(key in hr for key in ('key: "drivers"', 'key: "grants"', 'key: "check"', 'key: "missed"'))

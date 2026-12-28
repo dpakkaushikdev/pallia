@@ -399,9 +399,9 @@
           another month at once, or the days you type when you press <b>Get data</b>. The dates stay inside one month. Pay is by the hour: a driver is paid for the hours worked, up to the hours of the days present, and hours beyond those are overtime at ₹60 an
           hour. The incentives are decided on the whole month. A missed punch-out (an In with no Out) counts as absent: correct it in Truein, press Get data again, and the salary follows. A challan that names no driver counts against nobody. <b>HR grants</b> are already inside the attendance incentive, and why a driver is <b>to check</b> is in the sheet's last column. The cards read
           as the sum itself: what is earned, less what comes off, plus the credits and HR's adjustment, down to Net pay. Press a card to see the drivers who have it, and the arrow beside a column heading to filter or sort as in Excel. The download always has everyone.<br>Once the month is
-          paid, <b>Submit salary</b> locks it with the proof of payment. If somebody was not paid their full Net pay, download the Excel, fill <b>Salary Paid</b> and
-          <b>Remarks</b>, and choose that file on submitting: the rest stays due, and <b>Pay due</b> records it later with its own date and proof. A Net pay below zero is paid as 0 and
-          goes to Recoverable in Driver Debit Credit. Submitting also marks the month's challans, debits and credits as taken, and tells each driver their slip is ready.
+          paid, <b>Submit salary</b> locks it with the proof of payment. If some of a driver's pay is held back, press <b>Hold</b> on their row before that (or download the Excel, fill
+          <b>Salary Paid</b> and <b>Remarks</b>, and choose that file on submitting): the rest stays due, and <b>Pay due</b> records it any day later with its own date and proof. A Net pay below
+          zero is paid as 0 and goes to Recoverable in Driver Debit Credit. <b>Recoverable</b> comes off the first salary the driver has after, never more than that salary; what is left waits for the next one. Submitting also marks the month's challans, debits and credits as taken, and tells each driver their slip is ready.
           <b>Department that month</b>, on a Daily Rental or Part Time driver, is for one whom Truein has moved since: the month is paid by the department they had then.</div>
         <div class="pg-band" id="hrBand" role="group" aria-label="The days of the salary">
           <input type="date" id="hrFrom" aria-label="Salary from this date">
@@ -423,7 +423,7 @@
           <section><h4>What comes off</h4><div class="pg-stats" id="hrStep_off"></div></section>
           <section><h4>Added at the end</h4><div class="pg-stats" id="hrStep_last"></div></section>
           <section><h4>To check, not part of the sum</h4><div class="pg-stats" id="hrStep_check"></div></section>
-          <section id="hrPaidStep" hidden><h4>What was paid</h4><div class="pg-stats" id="hrStep_paid"></div></section>
+          <section id="hrPaidStep" hidden><h4 id="hrPaidTitle">What was paid</h4><div class="pg-stats" id="hrStep_paid"></div></section>
         </div>
         <div class="pg-filters">
           <input type="search" class="pg-search" id="hrSearch" placeholder="Search name or Truein ID" oninput="hrRender()" aria-label="Search name or Truein ID" />
@@ -2186,7 +2186,7 @@
   <div class="modal mis-form ch-modal" role="dialog" aria-modal="true" aria-labelledby="hrSubmitTitle">
     <h3 id="hrSubmitTitle">Submit salary</h3>
     <fieldset><legend>What was paid</legend><div class="mis-grid">
-      <label class="wide">Your salary sheet with Salary Paid filled (Excel). Leave it out if everybody was paid in full<input type="file" id="hrSubmitSheet" accept=".xlsx" onchange="hpCheck()" /></label>
+      <label class="wide">Your salary sheet with Salary Paid filled (Excel). Leave it out if everybody was paid in full but for what is on hold here<input type="file" id="hrSubmitSheet" accept=".xlsx" onchange="hpCheck()" /></label>
     </div></fieldset>
     <div id="hrSubmitCheck" class="hp-check"></div>
     <fieldset><legend>Proof of payment</legend><div class="mis-grid">

@@ -131,7 +131,7 @@ function hrAdjustOpen(trueinId) {
   const row = _hr.sheet && _hr.sheet.rows.find(found => found.truein_id === trueinId);
   if (!row) return;
   _hr.adjusting = row;
-  const note = row.adjustment_note, before = row.net_pay - (row.adjustment || 0);
+  const note = row.adjustment_note, before = hrAdjusted(row, 0);
   $("#hrAdjustTitle").textContent = `Adjust the salary: ${row.name}`;
   $("#hrAdjustWhat").textContent = `${hrMonthText(_hr.sheet.from.slice(0, 7))}: Net pay before the adjustment is ${hrMoney(before)}. `
     + "Enter a plus amount to pay more or a minus amount to take off. It is added to the Net pay.";
@@ -144,11 +144,17 @@ function hrAdjustOpen(trueinId) {
   $("#hrAdjustAmount").focus();
 }
 
+// The Net pay with this adjustment: what is to be recovered takes no more than the pay there is.
+function hrAdjusted(row, amount) {
+  const pay = row.net_pay + (row.recoverable || 0) - (row.adjustment || 0) + amount;
+  return pay - Math.min((row.recoverable || 0) + (row.recover_left || 0), Math.max(pay, 0));
+}
+
 function hrAdjustPreview() {
   const row = _hr.adjusting;
   if (!row) return;
-  const amount = Number($("#hrAdjustAmount").value || 0), before = row.net_pay - (row.adjustment || 0);
-  $("#hrAdjustAfter").textContent = Number.isInteger(amount) ? `Net pay after: ${hrMoney(before + amount)}` : "";
+  const amount = Number($("#hrAdjustAmount").value || 0);
+  $("#hrAdjustAfter").textContent = Number.isInteger(amount) ? `Net pay after: ${hrMoney(hrAdjusted(row, amount))}` : "";
 }
 
 function hrAdjustClose() { $("#hrAdjustModal").classList.add("hidden"); _hr.adjusting = null; }
@@ -280,9 +286,13 @@ const HR_COLUMNS = [
   hrMoneyColumn("cashmmt", "MMT cash pending", "cash_mmt", { head: "MMT cash<br>pending" }),
   hrMoneyColumn("cashuber", "Uber cash pending", "cash_uber", { head: "Uber cash<br>pending" }),
   hrMoneyColumn("cashrapido", "Rapido cash pending", "cash_rapido", { head: "Rapido cash<br>pending" }),
+  // What earlier months left to be recovered, taken from this salary as far as it goes (the user, 28 Dec 2026).
+  hrMoneyColumn("recovered", "Recoverable", "recoverable", { cell: row => hrFigure(row.recoverable, row.recoverable_list) + (row.recover_left
+    ? hrSub(`${hrMoney(row.recover_left)} ${row.total == null ? "to recover, no pay to take it from" : "still to recover after this"}`, "hr-short") : "") }),
   // HR's adjustment of the final salary (the user, 9 Dec 2026): plus or minus on the Net pay, with a remark.
   hrMoneyColumn("adjust", "Adjustment", "adjustment", { cell: hrAdjustCell }),
   { key: "net", name: "Net pay", head: "Net<br>pay", number: true, money: true, foot: "sum", values: row => [row.net_pay], cell: row => `<b>${hrMoney(row.net_pay)}</b>` },
+  hrMoneyColumn("hold", "On hold", "hold", { cell: row => hpHoldCell(row) }),
   // Known once the month is submitted: what HR paid with it, and what is left of the Net pay (eee_hr_pay.js).
   hrMoneyColumn("paid", "Salary paid", "salary_paid", { head: "Salary<br>paid", cell: row => (row.salary_paid == null ? "–" : `<b>${hrMoney(row.salary_paid)}</b>`
     + (row.paid_later ? hrSub(`${hrMoney(row.paid_later)} paid later`) : "") + (row.paid_remark ? hrSub(row.paid_remark) : "")) }),
@@ -317,6 +327,7 @@ const HR_FIGURES = [
   { key: "cash", step: "off", label: "Cash pending", fields: ["cash_mmt", "cash_uber", "cash_rapido"],
     // Handed in beyond what was collected, it is owed to the driver: a plus, as the card's own sign.
     note: t => [["MMT", t.cash_mmt], ["Uber", t.cash_uber], ["Rapido", t.cash_rapido]].map(([name, amount]) => `${name} ${amount < 0 ? "+" : ""}${hrMoney(Math.abs(amount || 0))}`).join(" · ") },
+  { key: "recovered", step: "off", label: "Recoverable", fields: ["recoverable"] },
 
   // Credit is every credit of Driver Debit Credit, the arrears among them in small type (the user, 9 Dec 2026).
   { key: "credit", step: "last", label: "Credit", fields: ["credit", "arrear"], note: t => `of which Arrear ${hrMoney(t.arrear || 0)}` },
@@ -352,6 +363,13 @@ function hrPaySteps(sheet) {
     { key: "missed", label: "Missed punch-outs", value: sheet.missed_punches_read ? fmtNum(t.missed_punches) : "–",
       note: sheet.missed_punches_read ? "" : "Not read from Truein just now", tone: t.missed_punches ? "bad" : "", has: row => row.missed_punches.length },
   ];
+  // Before the month is submitted: what there is to pay of the Net pay. A pay below nothing is paid as nothing.
+  if (sheet.can_submit && !sheet.submission) {
+    steps.paid = [["recover", "Below zero, to recover", "to_recover", "+"], ["hold", "On hold", "hold", "−"]].map(([key, label, field, sign]) => ({ key, label,
+      amount: sign === "−" ? -t[field] : t[field], value: t[field] ? `<i>${sign}</i>${hrMoney(t[field])}` : `<i>${hrMoney(0)}</i>`,
+      note: count(sheet.rows.filter(row => row.total != null && row[field]).length), has: row => row.total != null && row[field] }));
+    result("paid", "topay", "To pay now", t.to_pay, "", "lead");
+  }
   // Of a submitted month: what became of the Net pay. Paid + paid later + still due - to recover comes to it.
   if (sheet.submission && t.salary_paid != null) {
     steps.paid = [["paid", "Salary paid", "salary_paid", ""], ["later", "Due paid later", "paid_later", "+"], ["due", "Still due", "salary_due", "+"], ["recover", "To recover", "to_recover", "−"]]
@@ -370,7 +388,8 @@ function hrFigures(sheet) {
   for (const [step, cards] of Object.entries(hrPaySteps(sheet))) {
     pgCards(`#hrStep_${step}`, cards.map(card => ({ ...card, on: _hr.figure === card.key, onClick: card.has ? hrFigurePick : null })));
   }
-  $("#hrPaidStep").hidden = !(sheet.submission && sheet.totals.salary_paid != null);
+  $("#hrPaidStep").hidden = !hrPaySteps(sheet).paid.length;
+  $("#hrPaidTitle").textContent = sheet.submission ? "What was paid" : "What to pay now";
   $("#hrSteps").hidden = false;
 }
 

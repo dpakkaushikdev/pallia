@@ -365,7 +365,7 @@ def test_totals_add_up_and_a_range_across_two_months_is_refused():
     assert sheet["totals"] == {"drivers": 2, "attendance_pay": 30000, "ot_pay": 0, "revenue_share": 0, "quality": 0, "senior": 0, "top": 0,
                                "incentive": 3000, "hr_grant": 0, "hr_grant_drivers": 0, "adjustment": 0, "adjustment_drivers": 0, "total": 33000, "challan_debit": 0, "debit": 0, "credit": 0, "debit_penalty": 0, "debit_operation_advance": 0, "salary_advance": 0,
                                "maintenance_debit": 0, "uniform_debit": 0, "arrear": 0, "cash_mmt": 0, "cash_uber": 0,
-                               "cash_rapido": 0, "room_charge": 0, "net_pay": 33000, "to_check": 0,
+                               "cash_rapido": 0, "room_charge": 0, "recoverable": 0, "hold": 0, "to_pay": 33000, "to_recover": 0, "net_pay": 33000, "to_check": 0,
                                "missed_punches": 0}
     with pytest.raises(ValueError, match="one month"):
         salary_sheet([], [], SHIFTS, date(2026, 10, 25), date(2026, 11, 5), date(2026, 12, 1))

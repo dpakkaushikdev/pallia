@@ -353,7 +353,7 @@ process.stdout.write(JSON.stringify(sheets.map(sheet => sheet.rows.filter(row =>
     first = got[0][0]
     assert first["labels"][0].startswith("Pay for ") and first["labels"][1:] == [
         "Overtime", "Attendance incentive", "Quality incentive", "Senior incentive", "Top revenue incentive", "Debit", "Maintenance debit", "Uniform and kit", "Salary advance",
-        "Driver room charge", "Cash pending, MMT and Uber and Rapido"]
+        "Driver room charge", "Cash pending, MMT and Uber and Rapido", "Recoverable"]
     assert "Debit − ₹700" in first["lines"] and "Salary advance − ₹2,000" in first["lines"] and "Incentives at month end" not in first["lines"]
     assert got[0][2]["labels"] == ["Share of Trip Fare, 35%"], "a Part Time driver is paid a share and nothing else"
     running = got[1][0]

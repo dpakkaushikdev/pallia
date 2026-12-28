@@ -20,7 +20,7 @@ from app.models import EeeTaxiSalaryMonth, EeeTaxiSalaryPayment, User
 from app.services import truein
 from app.services.auth import require_admin, require_permission
 from app.services import eee_taxi_salary_payments as payments
-from app.services.eee_taxi_salary_grants import adjust, grant, remove_adjustment, set_department, withdraw
+from app.services.eee_taxi_salary_grants import adjust, grant, hold, release, remove_adjustment, set_department, withdraw
 from app.services.eee_taxi_attendance import attendance_register
 from app.services.eee_taxi_notifications import month_text, notify
 from app.services.eee_taxi_files import proof_bytes, proof_keys
@@ -230,6 +230,27 @@ def remove_salary_adjustment(body: AdjustmentIn, _: User = Depends(_hr_user), db
     return {"ok": True}
 
 
+@router.post("/salary/holds")
+def hold_salary(body: AdjustmentIn, user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
+    """Hold rupees of a driver's Net pay for the month: once it is submitted they stay due, and are paid any day after."""
+    _open_month(db, body.month)
+    try:
+        hold(db, body.month, body.truein_id, body.amount, body.remark, user.email)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/salary/holds/release")
+def release_salary(body: AdjustmentIn, _: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
+    _open_month(db, body.month)
+    if not release(db, body.month, body.truein_id):
+        raise HTTPException(404, "Nothing is on hold for this driver in this month.")
+    db.commit()
+    return {"ok": True}
+
+
 class DepartmentIn(BaseModel):
     month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
     truein_id: str = Field(min_length=1, max_length=40)
@@ -257,7 +278,10 @@ def reopen_salary(body: ReopenIn, admin: User = Depends(require_admin), db: Sess
     record = salary_months.submitted(db, body.month)
     if record is None:
         raise HTTPException(404, "This month's salary is not submitted.")
-    given_back, entries_back = salary_months.reopen(db, record, " ".join(body.reason.split()), admin.email)
+    try:
+        given_back, entries_back = salary_months.reopen(db, record, " ".join(body.reason.split()), admin.email)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
     db.commit()
     return {"month": body.month, "challans_given_back": given_back, "entries_given_back": entries_back}
 

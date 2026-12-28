@@ -81,10 +81,10 @@ def _ops(db: Session, rights: dict[str, str]) -> dict:
         # December 2026, so none of them is settled merely by predating the web app (see ``status_of``).
         signed = func.sum(case((Entry.amount_type == DEBIT, Entry.amount), else_=-Entry.amount))
         out["cash_pending"] = _safe("cash pending", lambda: int(db.query(func.coalesce(signed, 0))
-                                    .filter(Entry.section == CASH, Entry.settled_in.is_(None)).scalar() or 0))
+                                    .filter(Entry.section == CASH, Entry.settled_in.is_(None), Entry.recovered_in.is_(None)).scalar() or 0))
         out["cash_drivers"] = _safe("drivers owing cash", lambda: db.query(
             func.count(func.distinct(Entry.driver_id)))
-            .filter(Entry.section == CASH, Entry.settled_in.is_(None)).scalar() or 0)
+            .filter(Entry.section == CASH, Entry.settled_in.is_(None), Entry.recovered_in.is_(None)).scalar() or 0)
     # Each page of the module carries its own figure on its card (the user, 21 Dec 2026), so each is read
     # only for a user who may see that page and each is _safe on its own.
     if _sees(rights, "ops.debit_credit"):

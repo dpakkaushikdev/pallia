@@ -42,7 +42,7 @@ INCENTIVE_STATUS = (("attendance", "incentive_status"), ("quality", "quality_sta
 # The slip shows the sheet's columns a driver should read, in the sheet's order; the notes for HR are left out.
 SLIP_SKIP = {"to_check", "missed_punch_days", "incentive_grant_text", "adjustment_text", "top_note", "mis_trips", "share_percent",
              "challan_debit_list", "debit_list", "salary_advance_list", "maintenance_debit_list", "uniform_debit_list", "arrear_list",
-             "credit_list", "debit_penalty", "debit_operation_advance", "paid_remark"}
+             "credit_list", "debit_penalty", "debit_operation_advance", "paid_remark", "hold", "hold_text", "to_pay"}
 
 
 def driver_of(db: Session, user) -> DriverRow | None:

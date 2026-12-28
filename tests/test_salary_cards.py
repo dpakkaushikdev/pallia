@@ -37,7 +37,10 @@ def _sheet(end=date(2026, 11, 30), today=date(2026, 12, 2)):
     return salary_sheet([_attendance(1, hours="330:00"), _attendance(2), _attendance(3), _attendance(4)], drivers, [], date(2026, 11, 1), end, today,
                         missed={}, challans={}, revenue={f"EEEDVK910{n}": {"fare": 70000 + n, "trips": 40} for n in (1, 2, 3)}, entries=entries,
                         debits={"EEEDVK9102": [{"challan_no": "C1", "amount": 2000}]},
-                        adjustments={"EEEDVK9102": {"amount": -150, "remark": "phone", "by": "hr@eeetaxi.com", "at": "2026-12-01T10:00:00"}})
+                        adjustments={"EEEDVK9102": {"amount": -150, "remark": "phone", "by": "hr@eeetaxi.com", "at": "2026-12-01T10:00:00"}},
+                        recoverables={"EEEDVK9101": [{"id": 11, "amount": 640, "reason": "Negative salary", "date": "2026-10-31"}],
+                                      "EEEDVK9104": [{"id": 12, "amount": 500, "reason": "Rapido Cash Pending", "date": "2026-10-28"}]},
+                        holds={"EEEDVK9102": {"amount": 3000, "remark": "bank details awaited", "by": "hr@eeetaxi.com", "at": "2026-12-01T10:00:00"}})
 
 
 def _steps(sheet):
@@ -55,7 +58,7 @@ def test_the_cards_add_up_from_the_pay_for_hours_to_net_pay():
     assert [card["label"] for card in steps["earned"]] == ["Pay for hours", "Overtime (OT)", "Share of Trip Fare", "Attendance incentive", "Quality incentive",
                                                            "Senior incentive", "Top revenue incentive", "= Total"]
     assert [card["label"] for card in steps["off"]] == ["Debit", "Challan debit", "Maintenance debit", "Uniform and kit", "Salary advance (HR)",
-                                                        "Driver room charge", "Cash pending", "= Pay after debits"]
+                                                        "Driver room charge", "Cash pending", "Recoverable", "= Pay after debits"]
     assert [card["label"] for card in steps["last"]] == ["Credit", "Adjustment", "= Net pay"]
     run = 0
     for step in ("earned", "off", "last"):   # each row ends on what the cards so far come to
@@ -64,10 +67,20 @@ def test_the_cards_add_up_from_the_pay_for_hours_to_net_pay():
     assert steps["earned"][-1]["amount"] == totals["total"] and run == totals["net_pay"]
     by_key = {card["key"]: card for cards in steps.values() for card in cards}
     assert all(by_key[key]["amount"] for key in ("pay", "ot", "share", "incentive", "quality", "senior", "top", "debit", "challan", "maintenance",
-                                                 "uniform", "advance", "room", "cash", "credit", "adjustment"))   # none of them stood at nought
+                                                 "uniform", "advance", "room", "cash", "recovered", "credit", "adjustment"))   # none of them stood at nought
     assert by_key["cash"]["value"] == "<i>−</i>₹480" and by_key["cash"]["note"] == "MMT ₹310 · Uber ₹220 · Rapido +₹50"
     assert by_key["credit"]["value"] == "<i>+</i>₹3,622" and by_key["credit"]["note"] == "of which Arrear ₹3,222"
     assert by_key["adjustment"]["value"] == "<i>−</i>₹150"
+    assert (by_key["recovered"]["amount"], by_key["recovered"]["shown"]) == (-640, ["EEED/VK/9101"])   # not the Daily Rental driver's 500
+
+
+@needs_node
+def test_a_month_that_is_over_says_what_there_is_to_pay_now():
+    sheet = _sheet()
+    assert _steps(sheet)["paid"] == []   # part of a month, or one still running, is not paid yet
+    cards = _steps({**sheet, "can_submit": True})["paid"]
+    assert [(card["label"], card["amount"]) for card in cards[:2]] == [("Below zero, to recover", 0), ("On hold", -3000)] and cards[1]["shown"] == ["EEED/VK/9102"]
+    assert cards[2]["label"] == "= To pay now" and cards[2]["amount"] == sheet["totals"]["net_pay"] + sum(card["amount"] for card in cards[:2]) == sheet["totals"]["to_pay"]
 
 
 @needs_node

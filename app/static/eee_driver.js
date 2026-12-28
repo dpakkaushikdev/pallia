@@ -437,7 +437,7 @@ function dvMonthText(month) {
 
 // ---- debits and credits ----
 function dvState(r) {
-  if (r.status === "recoverable") return "To be recovered";
+  if (r.status === "recoverable") return r.amount_type === "Debit" ? "Comes off your next salary" : "To be paid to you";
   if (r.status === "settled") return r.amount_type === "Debit" ? "Taken from the salary" : "Paid with the salary";
   return r.amount_type === "Debit" ? "Not taken from the salary yet" : "Not paid yet";
 }

@@ -2,12 +2,12 @@
 
 Net pay is what the sheet works out; what HR pays with it can be less (a part payment) and never below nothing. HR gives it on
 submitting, in the sheet they download here with their own "Salary Paid" and "Remarks" columns filled; without that sheet
-everybody is taken as paid in full. For each driver:
+everybody is taken as paid in full, less what HR put on hold on the driver's row. For each driver:
 
 * **paid** less than the Net pay: the rest is **due**, and is paid later from the submitted month (``pay``), in one payment or
   several, each with its date and its proof. The sheet itself stays as it was submitted.
 * a Net pay **below nothing**: the driver is paid 0 and the amount becomes one Recoverable entry of Driver Debit Credit
-  (``recoverables``), since the submitted salary marks the month's own debits as taken.
+  (``recoverables``), since the submitted salary marks the month's own debits as taken. It comes off the next salary he has.
 
 ``settle`` works all of it out and changes nothing, so what HR checks before submitting is what is then kept. The later payments
 are kept by month and driver, apart from the submitted sheet, so a month reopened and submitted again does not forget them.
@@ -24,12 +24,13 @@ from datetime import date, datetime, time
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiDriverEntry, EeeTaxiSalaryMonth, EeeTaxiSalaryPayment
-from app.services.eee_taxi_driver_entries import DEBIT, NOT_FIXED, TO_RECOVER
+from app.services.eee_taxi_driver_entries import DEBIT, NOT_FIXED, TO_RECOVER, mark_recovered
 from app.services.eee_taxi_mis import id_key
 from app.services.eee_taxi_notifications import month_text
 
 ID_HEADING, PAID_HEADING, NET_HEADING, REMARK_HEADING, NAME_HEADING = "truein id", "salary paid", "net pay", "remarks", "name"
 NEGATIVE_LINE = "Negative salary"   # the reason on the Recoverable entry
+LEFT_LINE = "Left to recover"       # and on what a later salary could not take of one
 FROM_SALARY = "salary"              # its source: a reopened month takes these entries off again
 MAX_SHEET_ROWS = 5_000
 
@@ -93,7 +94,8 @@ def _paid_rows(headings: list[str], lines) -> list[dict]:
 def settle(sheet: dict, told: list[dict] | None, later: dict[str, list[dict]] | None = None) -> dict:
     """The sheet with what is paid on every row, and what HR checks before submitting it.
 
-    ``told`` is HR's sheet (``read_paid_sheet``), None when they gave none: then everybody is paid in full. ``later`` is what was
+    ``told`` is HR's sheet (``read_paid_sheet``), None when they gave none: then everybody is paid in full but for what is on
+    hold. ``later`` is what was
     paid of this month's dues already (a month submitted once before). Nothing is saved. ``problems`` stop the submission."""
     later, problems, differs = later or {}, [], []
     by_driver: dict[str, dict] = {}
@@ -113,15 +115,19 @@ def settle(sheet: dict, told: list[dict] | None, later: dict[str, list[dict]] | 
                                 "Set the department they had that month on their row, under Group.")
             rows.append({**row, "salary_paid": None, "to_recover": 0, "paid_remark": ""})
             continue
+        on_hold = row.get("hold") or 0
         if told is None:
-            paid = max(net - sum(one["amount"] for one in later.get(key, [])), 0)
+            # A due paid since is of what was held: the two are not taken off twice.
+            paid = max(net - max(on_hold, sum(one["amount"] for one in later.get(key, []))), 0)
         elif line is not None and line["net"] != net and (line["net"] or net):
             differs.append({"name": row["name"], "truein_id": row["truein_id"], "theirs": line["net"], "net": net})
         if paid < 0:
             problems.append(f"{row['name']}: Salary Paid cannot be below 0.")
         elif paid > max(net, 0):
             problems.append(f"{row['name']} was paid {paid:,}, more than the Net pay of {net:,}. Correct the sheet, or adjust the salary on their row.")
-        rows.append({**row, "salary_paid": paid, "to_recover": max(-net, 0), "paid_remark": (line or {}).get("remark", "")})
+        elif paid > max(net, 0) - on_hold:
+            problems.append(f"{row['name']}: {on_hold:,} is on hold here, but the sheet pays {paid:,} of {net:,}. Change the hold on their row, or the sheet.")
+        rows.append({**row, "salary_paid": paid, "to_recover": max(-net, 0), "paid_remark": (line or {}).get("remark", "") or ((row.get("hold_note") or {}).get("remark", "") if on_hold else "")})
     problems += [f"{line['name'] or line['truein_id']} was paid {line['paid']:,}, but is not on this month's sheet." for line in by_driver.values() if line["paid"]]
     done = with_payments({**sheet, "rows": rows}, later)
     return {"sheet": done, "problems": problems, "differs": differs, "from_sheet": told is not None,
@@ -161,8 +167,23 @@ def recoverables(db: Session, record: EeeTaxiSalaryMonth, sheet: dict) -> int:
         db.add(EeeTaxiDriverEntry(
             id=uuid.uuid4().hex, entry_at=last, driver_id=row["truein_id"], driver_name=row["name"][:120], amount_type=DEBIT, sub_type=NOT_FIXED,
             reason=NEGATIVE_LINE, amount=row["to_recover"], settled_in=record.id, settled_as=TO_RECOVER, source=FROM_SALARY, created_by=record.submitted_by,
-            remarks=f"{month_text(record.month)} salary: {row['total']:,} earned, {row['to_recover'] + row['total']:,} to take off. Nothing was paid and this is left to recover."))
+            remarks=f"{month_text(record.month)} salary: {row['total']:,} earned, {row['to_recover'] + row['total']:,} to take off. Nothing was paid, and this comes off the next salary."))
     return len(owing)
+
+
+def take_recoverables(db: Session, record: EeeTaxiSalaryMonth, sheet: dict) -> tuple[int, int]:
+    """What earlier months left to recover and this salary took is Debited; what a pay could not cover is one entry more, for
+    the salary after. The caller commits. Returns how many entries were taken, and how many are left over."""
+    year, month = map(int, record.month.split("-"))
+    last = datetime.combine(date(year, month, calendar.monthrange(year, month)[1]), time.min)
+    taken = [row for row in sheet["rows"] if row.get("recoverable")]
+    over = [row for row in taken if row["recover_left"]]
+    for row in over:
+        db.add(EeeTaxiDriverEntry(
+            id=uuid.uuid4().hex, entry_at=last, driver_id=row["truein_id"], driver_name=row["name"][:120], amount_type=DEBIT, sub_type=NOT_FIXED,
+            reason=LEFT_LINE, amount=row["recover_left"], settled_in=record.id, settled_as=TO_RECOVER, source=FROM_SALARY, created_by=record.submitted_by,
+            remarks=f"{row['recoverable'] + row['recover_left']:,} was to be recovered: {row['recoverable']:,} came off the {month_text(record.month)} salary, and this is the rest."))
+    return mark_recovered(db, [entry_id for row in taken for entry_id in row["recoverable_ids"]], record.month, record.submitted_by), len(over)
 
 
 def undo_recoverables(db: Session, submission_id: str) -> int:
@@ -231,7 +252,7 @@ def paid_note(row: dict) -> str:
     """What the driver is told with the slip."""
     net = int(row["net_pay"] or 0)
     if row.get("to_recover"):
-        return f"Nothing was paid: Rs {row['to_recover']:,} is to be recovered"
+        return f"Nothing was paid: Rs {row['to_recover']:,} is to come off the next salary"
     if row.get("salary_due"):
         return f"Net pay Rs {net:,}. Rs {row['salary_due']:,} of it is still due"
     return f"Net pay Rs {net:,}"

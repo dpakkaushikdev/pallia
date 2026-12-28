@@ -47,7 +47,7 @@ DEDUCTIONS = (("CHALLAN DEBIT", "challan_debit"), ("DEBIT", "debit"),
               ("SALARY ADVANCE", "salary_advance"), ("MAINTENANCE DEBIT", "maintenance_debit"),
               ("UNIFORM AND KIT DEBIT", "uniform_debit"), ("DRIVER ROOM CHARGE", "room_charge"),
               ("MMT CASH PENDING", "cash_mmt"), ("UBER CASH PENDING", "cash_uber"),
-              ("RAPIDO CASH PENDING", "cash_rapido"))
+              ("RAPIDO CASH PENDING", "cash_rapido"), ("RECOVERED, EARLIER MONTHS", "recoverable"))
 # Kept blank on a driver's slip: the company holds none of these for him (the user, 22 Dec 2026, chose to
 # keep the rows so the layout matches the staff slip HR already uses).
 BLANK = ("Pymt. Mode", "PF. Code", "ESI Code", "UAN")

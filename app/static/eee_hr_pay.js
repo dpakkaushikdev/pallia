@@ -91,6 +91,45 @@ async function hpOpenProof(path, button) {
   finally { button.disabled = false; }
 }
 
+// ── Holding back some of a salary ───────────────────────────────────────────
+// The rest is paid with the month. What is held is due once the month is submitted, and paid any day after.
+
+function hpHoldCell(row) {
+  const shown = row.hold ? `<b>${hrMoney(row.hold)}</b>${hrSub(row.hold_text, "hr-nosalary")}` : "–";
+  if (!hrGrantOpenMonth() || !(row.net_pay > 0) || !eeeCan("hr.salary", "e")) return shown;
+  return `${shown} <button type="button" class="btn secondary xs" ${onAttr("hpHold", row.truein_id)} aria-label="${row.hold ? "Change what is held of" : "Hold salary of"} ${hrEsc(row.name)}">${row.hold ? "Change" : "Hold"}</button>${row.hold
+    ? ` <button type="button" class="btn secondary xs" ${onAttr("hpRelease", row.truein_id)} aria-label="Release the hold of ${hrEsc(row.name)}">Release</button>` : ""}`;
+}
+
+function hpHoldSend(path, row, amount, remark) {
+  return api(`${HP_API}/holds${path}`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ month: hpMonth(), truein_id: row.truein_id, amount, remark }) });
+}
+
+function hpHold(trueinId) {
+  const row = _hr.sheet.rows.find(one => one.truein_id === trueinId);
+  rcModal({ title: `Hold salary of ${row.name}`, sub: `${hrMonthText(hpMonth())}: Net pay is ${hrMoney(row.net_pay)}. What is held stays due and can be paid any day after the month is submitted.`, okText: "Hold",
+    fields: [{ id: "amount", label: "Amount to hold", type: "number", value: row.hold || "" }, { id: "remark", label: "Why it is held", type: "text", value: row.hold_note ? row.hold_note.remark : "" }],
+    onOk: async values => {
+      const amount = Number(values.amount), remark = values.remark.trim();
+      if (!Number.isInteger(amount) || amount < 1 || amount > row.net_pay) throw new Error(`Enter whole rupees, up to ${hrMoney(row.net_pay)}.`);
+      if (remark.length < 5) throw new Error("Write why the salary is held.");
+      await hpHoldSend("", row, amount, remark);
+      await hrLoad();
+      hrSay(`${hrMoney(amount)} of ${row.name} is on hold. ${hrMoney(row.net_pay - amount)} is to pay now.`, true);
+    } });
+}
+
+async function hpRelease(trueinId) {
+  const row = _hr.sheet.rows.find(one => one.truein_id === trueinId);
+  if (!(await ask(`Release the ${hrMoney(row.hold)} held of ${row.name}? The full Net pay is then to pay.`, { title: "Release the hold", okText: "Release" }))) return;
+  try {
+    await hpHoldSend("/release", row, 0, "");
+    await hrLoad();
+    hrSay(`Nothing of ${row.name} is on hold now.`, true);
+  } catch (error) { hrSay(error.message); }
+}
+
 // ── The department a driver had that month ──────────────────────────────────
 // Truein keeps today's alone: a driver on rent since December was still paid for November.
 
@@ -158,11 +197,11 @@ function hpCheckHtml(found) {
   const t = found.totals, who = { name: "Driver", cell: row => `<b>${hrEsc(row.name)}</b>${hrSub(row.truein_id)}` };
   const money = (name, field) => ({ name, number: true, cell: row => (row[field] == null ? "Blank" : hrMoney(row[field])) });
   const list = (title, rows, columns) => (rows.length ? `<h4>${title}</h4><div class="ed-table-wrap">${pgMini({ columns: [who, ...columns], rows })}</div>` : "");
-  return `<div class="hp-sums"><span>Net pay <b>${hrMoney(t.net_pay)}</b></span><span>Salary paid <b>${hrMoney(t.salary_paid + t.paid_later)}</b><small>${hpCount(t.paid_drivers)}${found.from_sheet ? "" : ", in full"}</small></span>
+  return `<div class="hp-sums"><span>Net pay <b>${hrMoney(t.net_pay)}</b></span><span>Salary paid <b>${hrMoney(t.salary_paid + t.paid_later)}</b><small>${hpCount(t.paid_drivers)}${found.from_sheet ? "" : found.due.length ? ", less the holds" : ", in full"}</small></span>
       <span>Still due <b>${hrMoney(t.salary_due)}</b><small>${hpCount(found.due.length)}</small></span><span>To recover <b>${hrMoney(t.to_recover)}</b><small>${hpCount(found.recover.length)}</small></span></div>
     ${found.problems.length ? `<div class="hp-problems"><b>To put right first</b><ul>${found.problems.map(one => `<li>${hrEsc(one)}</li>`).join("")}</ul></div>` : ""}
     ${list("Stays due, to be paid later", found.due, [money("Net pay", "net_pay"), money("Paid", "salary_paid"), money("Due", "amount"), { name: "Remarks", cell: row => hrEsc(row.remark) || "–" }])}
-    ${list("Below zero: goes to Recoverable", found.recover, [money("Net pay", "net_pay"), money("To recover", "amount")])}
+    ${list("Below zero: comes off the next salary", found.recover, [money("Net pay", "net_pay"), money("To recover", "amount")])}
     ${list("Net pay differs from your sheet: the app's is kept", found.differs, [money("Your sheet", "theirs"), money("App", "net")])}`;
 }
 

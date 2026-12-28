@@ -161,7 +161,7 @@ def sync(db: Session, month: str) -> dict:
         values = _values(month, key, owed.get(key, 0), handed.get(key, 0), drivers, codes)
         source_id = _source_id(month, key)
         row = kept.get(source_id)
-        if row is not None and row.settled_in:
+        if row is not None and (row.settled_in or row.recovered_in):
             wanted.add(source_id)   # a submitted salary dealt with it
             continue
         if not values["amount"]:
@@ -177,7 +177,7 @@ def sync(db: Session, month: str) -> dict:
             row.updated_at = utcnow()
             done["updated"] += 1
     for source_id, row in kept.items():
-        if source_id not in wanted and not row.settled_in:
+        if source_id not in wanted and not (row.settled_in or row.recovered_in):
             db.delete(row)   # nothing is pending any more
             done["removed"] += 1
     try:
@@ -208,11 +208,11 @@ def standing(db: Session, truein_id: str, rental: bool = False) -> dict[str, int
     worked_out = tuple(_source_id(month, ("", ""))[:-2] for month in months)
     platforms = {name: platform for platform, name in CASH_LINES.items()}
     found = {**{platform: 0 for platform in LABEL}, "other": 0}   # other: a line added to the cash pending master
-    kept = db.query(Entry.reason, Entry.amount_type, Entry.amount, Entry.section, Entry.entry_at, Entry.debit_month, Entry.settled_in,
+    kept = db.query(Entry.reason, Entry.amount_type, Entry.amount, Entry.section, Entry.entry_at, Entry.debit_month, Entry.settled_in, Entry.recovered_in,
                     Entry.settled_as, Entry.source, Entry.source_id).filter(Entry.section == CASH, of_driver(Entry.driver_id, truein_id)).all()
-    settled = {row.source_id for row in kept if row.settled_in}
+    settled = {row.source_id for row in kept if row.settled_in or row.recovered_in}
     for row in kept:
-        if row.source == SOURCE and not row.settled_in and (row.source_id or "").startswith(worked_out):
+        if row.source == SOURCE and not (row.settled_in or row.recovered_in) and (row.source_id or "").startswith(worked_out):
             continue
         if status_of(row) != SETTLED:
             found[platforms.get(row.reason, "other")] += row.amount if row.amount_type == DEBIT else -row.amount

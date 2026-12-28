@@ -12,7 +12,7 @@ from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -328,7 +328,7 @@ def row_response(row: EeeTaxiDriverEntry, drivers: dict[str, DriverRow]) -> dict
         # The version of the small picture a list shows ("" for a PDF or no photo): see ``thumb_version``.
         "thumb": thumb_version(row) if row.proof_name else "",
         "status": status_of(row), "section": row.section or "", "debit_month": row.debit_month or "",
-        "salary_month": month_of(row),
+        "salary_month": row.recovered_in or month_of(row),
         "issues": [] if in_master else ["Driver not in the driver master"],
         "updated_at": row.updated_at.isoformat(timespec="seconds") if row.updated_at else "", "updated_by": row.updated_by or row.created_by,
     }
@@ -444,7 +444,10 @@ def status_of(row: EeeTaxiDriverEntry) -> str:
     """Where an entry stands with the salary. SETTLED: Debited or Credited, by a submitted salary or because its
     month was paid before the web app. RECOVERABLE: still to be recovered from the driver, because its month's
     salary is submitted and he had no pay on it (no salary from us, or not on the sheet), or because it was marked
-    so by hand for a driver who has left (``settled_as`` with no ``settled_in``). OPEN: not yet either."""
+    so by hand for a driver who has left (``settled_as`` with no ``settled_in``). It is SETTLED once a later salary has
+    taken it (``recovered_in``). OPEN: not yet either."""
+    if row.recovered_in:
+        return SETTLED
     if row.settled_as == TO_RECOVER:
         return RECOVERABLE
     month = month_of(row)
@@ -477,6 +480,8 @@ def kind_of(amount_type: str, reason: str, section: str | None) -> str:
 
 def why_closed(row: EeeTaxiDriverEntry) -> str:
     """Why an entry that is not OPEN can no longer be changed or removed, for the message to the user."""
+    if row.recovered_in:
+        return f"This entry came off the salary of {_month_text(row.recovered_in)}, which is closed"
     if row.settled_as == TO_RECOVER and not row.settled_in:
         return "This entry is marked Recoverable, to be recovered from a driver who has left"
     return f"This entry is in the salary of {_month_text(month_of(row))}, which is closed"
@@ -524,6 +529,42 @@ def undo_settled(db: Session, submission_id: str, editor: str) -> int:
     for row in rows:
         row.settled_in, row.settled_as, row.updated_by, row.updated_at = None, None, editor, now
     return len(rows)
+
+
+# ---- what is still to be recovered comes off the next salary the driver has (the user, 28 Dec 2026) ----
+
+def recoverables_by_driver(db: Session, month: str) -> dict[str, list[dict]]:
+    """What is still to be recovered from each driver (``id_key``) and belongs to ``month`` or an earlier one: a credit
+    ("Payable") is minus. An entry of a later month waits for it."""
+    found: dict[str, list[dict]] = defaultdict(list)
+    for row in (db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.settled_as == TO_RECOVER, EeeTaxiDriverEntry.recovered_in.is_(None))
+                .order_by(EeeTaxiDriverEntry.entry_at)):
+        when = max(month_of(row), row.entry_at.strftime("%Y-%m"))
+        if id_key(row.driver_id or "") and when <= month:
+            found[id_key(row.driver_id)].append({"id": row.id, "amount": row.amount if row.amount_type == DEBIT else -row.amount,
+                                                 "reason": row.reason, "date": row.entry_at.date().isoformat()})
+    return dict(found)
+
+
+def mark_recovered(db: Session, entry_ids: list[str], month: str, editor: str) -> int:
+    """The Recoverable entries the submitted salary of ``month`` took from the drivers' pay."""
+    rows = db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.id.in_(entry_ids)).all() if entry_ids else []
+    for row in rows:
+        row.recovered_in, row.updated_by, row.updated_at = month, editor, utcnow()
+    return len(rows)
+
+
+def undo_recovered(db: Session, month: str, editor: str) -> int:
+    """A reopened salary gives them back: to be recovered again."""
+    rows = db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.recovered_in == month).all()
+    for row in rows:
+        row.recovered_in, row.updated_by, row.updated_at = None, editor, utcnow()
+    return len(rows)
+
+
+def recovered_since(db: Session, submission_id: str) -> str | None:
+    """The later month whose salary has taken what this submission left to recover, if one has."""
+    return db.query(func.max(EeeTaxiDriverEntry.recovered_in)).filter(EeeTaxiDriverEntry.settled_in == submission_id).scalar()
 
 
 # ---- the rows AppSheet already has ----

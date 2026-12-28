@@ -54,7 +54,7 @@ function dcFoot(rows) {
 }
 
 // The words of each page. "" is Driver Debit Credit; the others have entries of their own, each with a debit month.
-const DC_TAIL = " A new debit needs its evidence: a photo or a PDF. It is taken from the salary of its debit month, as a challan is, and is marked Debited when HR submits that salary; with no debit month it is taken from no salary yet. If the driver has no pay on that salary, or has left, it is Recoverable.";
+const DC_TAIL = " A new debit needs its evidence: a photo or a PDF. It is taken from the salary of its debit month, as a challan is, and is marked Debited when HR submits that salary; with no debit month it is taken from no salary yet. If the driver has no pay on that salary, or has left, it is Recoverable and comes off the next salary they have.";
 const DC_PAGES = {
   "": { title: "Driver Debit Credit", add: "Add debit or credit", master: "Debit credit master", loading: "Getting the debits and credits…",
     none: "No debits or credits yet. Press Add debit or credit.", fresh: "New debit or credit" },
@@ -202,7 +202,7 @@ function dcFillLists() {
   $("#dcBranch").innerHTML = _dc.lookups.branches.map(branch => `<option>${hrEsc(branch)}</option>`).join("");
   $("#dcAbout").textContent = dcOwn() ? dcWords().about
     : "Penalties, salary advances and credits against a driver. The driver comes from the driver master and "
-    + "what it is for from the debit credit master. A new entry needs its evidence: a photo or a PDF. An entry comes off or goes on the salary of the month it is dated in, and is marked Debited or Credited when HR submits that salary. If the driver has no pay on that salary (Daily Rental, left, not on the sheet) it becomes Recoverable.";
+    + "what it is for from the debit credit master. A new entry needs its evidence: a photo or a PDF. An entry comes off or goes on the salary of the month it is dated in, and is marked Debited or Credited when HR submits that salary. If the driver has no pay on that salary (Daily Rental, left, not on the sheet) it becomes Recoverable, and comes off the next salary they have.";
 }
 
 // The rows the search box lets through, before the column filters. The dates were the server's: the list holds
@@ -243,7 +243,7 @@ function dcSalaryCell(row) {
       : '<span class="hr-sub hr-nosalary">No debit month yet</span>');
   }
   if (row.status === "settled") return `<span class="ch-yes">${dcSalaryText(row)}</span><span class="hr-sub">${hrEsc(month)}</span>`;
-  if (row.status === "recoverable") return `<span class="dc-recover">${dcSalaryText(row)}</span><span class="hr-sub">Not on the ${hrEsc(month)}</span>`;
+  if (row.status === "recoverable") return `<span class="dc-recover">${dcSalaryText(row)}</span><span class="hr-sub">${row.amount_type === "Credit" ? `Not on the ${hrEsc(month)}` : "Comes off the next salary"}</span>`;
   return `<span class="ch-no">${dcSalaryText(row)}</span>`;
 }
 
