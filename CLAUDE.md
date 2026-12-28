@@ -1745,8 +1745,11 @@ due amount to a driver after salary submission". Code: `app/services/eee_taxi_sa
   `recover_left` waits): on submitting, what was taken is Debited (`recovered_in`, the month that took it) and the rest is one new
   entry, "Left to recover". A driver with no pay from us keeps it, and the cell says so. A month whose Recoverable a later month
   took is not reopened before that one (409).
-- **Hold** (the user, the same day: "make a way to hold a some salary for the driver so that remaining amount goes in due"): on the
-  row of a month that is over and not submitted, an amount and why (`eee_taxi_salary_holds`, Edit; **Release** gives it back).
+- **Hold** (the user, the same day: "make a way to hold a some salary for the driver so that remaining amount goes in due"): **Hold salary** beside
+  Submit salary (`hpHold`: the driver picked, Net pay, Hold and To pay now as it is typed) or Hold on the row, of a month that is over
+  and not submitted, an amount and why (`eee_taxi_salary_holds`, Edit; **Release** gives it back); column and card **Hold amount**.
+  **The Excel is optional and stands last in the submit dialog**: he asked "do i really need to submit excel ?", and with the holds
+  entered the month settles without it. November's eight holds were put in on live from HR's sheet at his word.
   The cards **What to pay now** read Net pay + below zero - on hold = To pay now. With no HR sheet the month is submitted as paid
   in full less the holds; with one, a sheet that pays what is on hold is stopped. Held is not Net pay changed: it is a due.
 - **A due** is Net pay less Salary Paid. **Salary, "Salary still due"** lists them under the cards with **Pay due** (Edit, as submitting):

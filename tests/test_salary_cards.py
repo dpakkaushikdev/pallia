@@ -79,7 +79,7 @@ def test_a_month_that_is_over_says_what_there_is_to_pay_now():
     sheet = _sheet()
     assert _steps(sheet)["paid"] == []   # part of a month, or one still running, is not paid yet
     cards = _steps({**sheet, "can_submit": True})["paid"]
-    assert [(card["label"], card["amount"]) for card in cards[:2]] == [("Below zero, to recover", 0), ("On hold", -3000)] and cards[1]["shown"] == ["EEED/VK/9102"]
+    assert [(card["label"], card["amount"]) for card in cards[:2]] == [("Below zero, to recover", 0), ("Hold amount", -3000)] and cards[1]["shown"] == ["EEED/VK/9102"]
     assert cards[2]["label"] == "= To pay now" and cards[2]["amount"] == sheet["totals"]["net_pay"] + sum(card["amount"] for card in cards[:2]) == sheet["totals"]["to_pay"]
 
 

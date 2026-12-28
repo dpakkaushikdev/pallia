@@ -108,7 +108,7 @@ EXCEL_COLUMNS = [
     ("uniform_debit", "Uniform and kit debit"), ("uniform_debit_list", "Uniform and kit debits"), ("arrear", "Arrear"), ("arrear_list", "Arrears"),
     ("cash_mmt", "MMT cash pending"), ("cash_uber", "Uber cash pending"), ("cash_rapido", "Rapido cash pending"), ("credit", "Credit"), ("credit_list", "Credits"),
     ("room_charge", "Driver room charge"), ("recoverable", "Recoverable"), ("recoverable_list", "Recoverables"), ("adjustment", "Adjustment"), ("adjustment_text", "Adjustment remark"),
-    ("net_pay", "Net pay"), ("hold", "On hold"), ("hold_text", "Reason for the hold"), ("to_pay", "To pay now"),
+    ("net_pay", "Net pay"), ("hold", "Hold amount"), ("hold_text", "Reason for the hold"), ("to_pay", "To pay now"),
     # Empty until the month is submitted: HR fills Salary Paid and Remarks here and gives the sheet back on submitting.
     ("salary_paid", "Salary Paid"), ("paid_later", "Due paid later"), ("salary_due", "Due Amount"), ("paid_remark", "Remarks"),
     ("no_salary", "No salary because"), ("missed_punch_days", "Missed punch-outs"), ("to_check", "To check"),
@@ -675,7 +675,7 @@ def salary_workbook(sheet: dict) -> bytes:
                  "advances, credits). Net pay = Total - what comes off + Credit + Adjustment.",
                  "Recoverable: what earlier months left to be recovered from the driver (a pay below zero, cash not handed in), taken "
                  "from the first salary he has after and never more than that salary.",
-                 "On hold: what HR holds back of the Net pay. It stays due once the month is submitted and is paid later.",
+                 "Hold amount: what HR holds back of the Net pay. It stays due once the month is submitted and is paid later.",
                  "A debit under a line of the debit credit master marked 'Quality incentive: Yes' costs the month's quality "
                  "incentive. A wrong entry is deleted by an admin."):
         about.append([line])

@@ -292,7 +292,7 @@ const HR_COLUMNS = [
   // HR's adjustment of the final salary (the user, 9 Dec 2026): plus or minus on the Net pay, with a remark.
   hrMoneyColumn("adjust", "Adjustment", "adjustment", { cell: hrAdjustCell }),
   { key: "net", name: "Net pay", head: "Net<br>pay", number: true, money: true, foot: "sum", values: row => [row.net_pay], cell: row => `<b>${hrMoney(row.net_pay)}</b>` },
-  hrMoneyColumn("hold", "On hold", "hold", { cell: row => hpHoldCell(row) }),
+  hrMoneyColumn("hold", "Hold amount", "hold", { cell: row => hpHoldCell(row) }),
   // Known once the month is submitted: what HR paid with it, and what is left of the Net pay (eee_hr_pay.js).
   hrMoneyColumn("paid", "Salary paid", "salary_paid", { head: "Salary<br>paid", cell: row => (row.salary_paid == null ? "–" : `<b>${hrMoney(row.salary_paid)}</b>`
     + (row.paid_later ? hrSub(`${hrMoney(row.paid_later)} paid later`) : "") + (row.paid_remark ? hrSub(row.paid_remark) : "")) }),
@@ -365,7 +365,7 @@ function hrPaySteps(sheet) {
   ];
   // Before the month is submitted: what there is to pay of the Net pay. A pay below nothing is paid as nothing.
   if (sheet.can_submit && !sheet.submission) {
-    steps.paid = [["recover", "Below zero, to recover", "to_recover", "+"], ["hold", "On hold", "hold", "−"]].map(([key, label, field, sign]) => ({ key, label,
+    steps.paid = [["recover", "Below zero, to recover", "to_recover", "+"], ["hold", "Hold amount", "hold", "−"]].map(([key, label, field, sign]) => ({ key, label,
       amount: sign === "−" ? -t[field] : t[field], value: t[field] ? `<i>${sign}</i>${hrMoney(t[field])}` : `<i>${hrMoney(0)}</i>`,
       note: count(sheet.rows.filter(row => row.total != null && row[field]).length), has: row => row.total != null && row[field] }));
     result("paid", "topay", "To pay now", t.to_pay, "", "lead");
@@ -458,6 +458,7 @@ function hrSubmitBar(sheet) {
     bar.className = "hr-submit";
     bar.innerHTML = `<b>${hrMonthText(month)} is over.</b>
       <span>Once the salary is paid, submit it with the proof of payment.</span>
+      ${eeeCan("hr.salary", "e") ? '<button type="button" class="btn secondary xs" onclick="hpHold()">Hold salary</button>' : ""}
       <button type="button" class="btn xs" onclick="hrSubmitOpen()">Submit salary</button>`;
     bar.hidden = false;
     return;

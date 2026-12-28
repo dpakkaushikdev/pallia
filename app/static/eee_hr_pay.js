@@ -106,18 +106,41 @@ function hpHoldSend(path, row, amount, remark) {
     body: JSON.stringify({ month: hpMonth(), truein_id: row.truein_id, amount, remark }) });
 }
 
+// From a driver's row, or from Hold salary beside Submit salary, where the driver is picked first.
 function hpHold(trueinId) {
-  const row = _hr.sheet.rows.find(one => one.truein_id === trueinId);
-  rcModal({ title: `Hold salary of ${row.name}`, sub: `${hrMonthText(hpMonth())}: Net pay is ${hrMoney(row.net_pay)}. What is held stays due and can be paid any day after the month is submitted.`, okText: "Hold",
-    fields: [{ id: "amount", label: "Amount to hold", type: "number", value: row.hold || "" }, { id: "remark", label: "Why it is held", type: "text", value: row.hold_note ? row.hold_note.remark : "" }],
+  const payable = _hr.sheet.rows.filter(one => one.net_pay > 0), known = payable.find(one => one.truein_id === trueinId);
+  const chosen = () => known || payable.find(one => one.truein_id === (driverPicked($("#hpHoldDriver")) || {}).id);
+  rcModal({ title: known ? `Hold salary of ${known.name}` : "Hold salary", okText: "Hold",
+    sub: `${hrMonthText(hpMonth())}. What is held stays due and can be paid any day after the month is submitted.`,
+    bodyHtml: `${known ? "" : `<div class="hp-who"><label class="field" for="hpHoldDriver">Driver</label>${driverPickMarkup('<input type="text" id="hpHoldDriver" placeholder="Type a name" autocomplete="off" />', "hpHoldDriverList")}</div>`}
+      <div class="hp-sums" id="hpHoldSums"></div>`,
+    fields: [{ id: "amount", label: "Amount to hold", type: "number", value: known && known.hold || "" }, { id: "remark", label: "Why it is held", type: "text", value: known && known.hold_note ? known.hold_note.remark : "" }],
     onOk: async values => {
-      const amount = Number(values.amount), remark = values.remark.trim();
+      const row = chosen(), amount = Number(values.amount), remark = values.remark.trim();
+      if (!row) throw new Error("Pick the driver from the list.");
       if (!Number.isInteger(amount) || amount < 1 || amount > row.net_pay) throw new Error(`Enter whole rupees, up to ${hrMoney(row.net_pay)}.`);
       if (remark.length < 5) throw new Error("Write why the salary is held.");
       await hpHoldSend("", row, amount, remark);
       await hrLoad();
       hrSay(`${hrMoney(amount)} of ${row.name} is on hold. ${hrMoney(row.net_pay - amount)} is to pay now.`, true);
     } });
+  const form = $("#hpHoldSums").closest(".modal"), amount = form.querySelector("[data-f=amount]");
+  const sums = () => {
+    const row = chosen(), held = Math.min(Math.max(Number(amount.value) || 0, 0), row ? row.net_pay : 0);
+    $("#hpHoldSums").innerHTML = row ? [["Net pay", row.net_pay], ["Hold", held], ["To pay now", row.net_pay - held]].map(([label, value]) => `<span>${label} <b>${hrMoney(value)}</b></span>`).join("") : "";
+  };
+  amount.addEventListener("input", sums);
+  sums();
+  if (known) return;
+  const box = $("#hpHoldDriver");
+  driverPick(box, { drivers: () => payable.map(row => ({ id: row.truein_id, name: row.name, mobile: row.mobile, net: row.net_pay })),
+    label: driver => `${driver.name} (${driver.id})`, show: driver => ({ ...driverPickShow(driver), tag: hrMoney(driver.net) }) });
+  box.addEventListener("change", () => {   // one already held opens on what is held
+    const row = chosen();
+    form.querySelector("[data-err]").textContent = "";
+    if (row && row.hold) { amount.value = row.hold; form.querySelector("[data-f=remark]").value = row.hold_note.remark; }
+    sums();
+  });
 }
 
 async function hpRelease(trueinId) {
@@ -161,7 +184,7 @@ function hrSubmitOpen() {
   $("#hrSubmitFile").value = $("#hrSubmitSheet").value = "";
   $("#hrSubmitMessage").textContent = "";
   $("#hrSubmitModal").classList.remove("hidden");
-  $("#hrSubmitSheet").focus();
+  $("#hrSubmitFile").focus();
   hpCheck();
 }
 
