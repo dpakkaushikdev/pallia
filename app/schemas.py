@@ -44,6 +44,7 @@ class UserOut(BaseModel):
     email: EmailStr
     full_name: str | None = None
     role: str
+    is_super: bool = False           # the one admin who changes the cash in hand (28 Dec 2026)
     business: str = "pallia"
     permissions: list[str] = Field(default_factory=list)
     rights: dict[str, str] = Field(default_factory=dict)   # EEE-Taxi page -> actions, worked out (eee_rights.rights_of)

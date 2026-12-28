@@ -57,6 +57,8 @@ class User(Base):
     # Admins bypass this check entirely — any non-null list applies to regular users.
     permissions: Mapped[list | None] = mapped_column(JSON, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # The super admin (the user, 28 Dec 2026): the one admin who changes the cash in hand (``eee_taxi_approvals``).
+    is_super: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, server_default=sql_false())
     last_login: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # A driver's own login (the user, 15 Dec 2026): the Truein ID of the driver this account is, and his password
     # as the admin set it or he changed it, readable by an admin (the user: "admin can always see a driver
@@ -633,6 +635,23 @@ class EeeTaxiKhataEntry(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class EeeTaxiCashRequest(Base):
+    """Money asked for the cash in hand and sent from the account (``app.services.eee_taxi_cash_requests``; the user,
+    28 Dec 2026). Once paid, ``khata_id`` is its "in" line, which carries the day and the proof."""
+    __tablename__ = "eee_taxi_cash_requests"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    amount: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(10), default="pending", index=True)
+    asked_by: Mapped[str] = mapped_column(String(255))
+    asked_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    decided_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    decision_note: Mapped[str] = mapped_column(String(300), default="")
+    khata_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
 class EeeTaxiNotification(Base):
@@ -1273,6 +1292,11 @@ class EeeTaxiBranchExpense(Base):
     paid_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     paid_ref: Mapped[str] = mapped_column(String(80), default="", server_default="")
     paid_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # The proof of an Account Pay, beside the bill (proof_*): eee_taxi_expenses.Payment reads and writes it.
+    pay_proof_name: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    pay_proof_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    pay_proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    pay_proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     source: Mapped[str] = mapped_column(String(16), default="manual")
     source_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)

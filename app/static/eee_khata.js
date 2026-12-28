@@ -1,7 +1,8 @@
 // EEE-Taxi -> Accounts -> Khata book: the cash in hand (app/services/eee_taxi_khata.py; the user, 15 Dec 2026).
-// An opening balance set by an admin, then every rupee in and out with a running balance. A security deposit
-// saved on the Driver master comes in by itself and its refund goes out; those lines are locked here.
-// Uses $, $$, api, authHeaders, isAdmin, eeeCan, hrEsc, hrMoney, dcToday, dcDayText, dcShrink, DC_MAX_BYTES,
+// An opening balance and lines by hand of the super admin, then every rupee in and out with a running balance. A
+// security deposit saved on the Driver master comes in by itself and its refund goes out; money is asked for here and
+// the accounts manager sends it with the proof (28 Dec 2026). Those lines are locked.
+// Uses $, $$, api, authHeaders, isSuper, eeeCan, bxApproves, bxMine, bxPayDialog, hrEsc, hrMoney, dcToday, dcDayText, dcShrink, DC_MAX_BYTES,
 // driverPick, driverPicked, driverPickSync (eee_driver_pick.js).
 const KH_API = "/api/eee-taxi/khata";
 const _kh = { body: null, started: false, editing: null, kind: "in", file: null, filters: {}, sort: null };
@@ -69,14 +70,12 @@ function khFillLists() {
   branch.value = body.lookups.branches.includes(chosen) ? chosen : "";
   $("#khBranchIn").innerHTML = '<option value="">Not for a branch</option>' + body.lookups.branches.map(b => `<option>${hrEsc(b)}</option>`).join("");
   driverPick($("#khDriver"), { drivers: () => _kh.body.lookups.drivers, label: dcDriverText });
-  $("#khOpeningBtn").classList.toggle("hidden", !isAdmin());
-  // Nothing can be entered before the opening balance (the service refuses it), so until the khata is
-  // started the page's one button is what starts it rather than nothing at all.
-  const started = !!body.opening, button = $("#khAddBtn");
-  const canAdd = eeeCan("accounts.khata", "a") && started;
-  button.textContent = started ? "+ Add line" : "Set opening balance";
-  button.onclick = () => (started ? khOpen("") : khOpeningOpen());
-  button.classList.toggle("hidden", started ? !canAdd : !isAdmin());
+  // Nothing can come or go before the opening balance, so until then its button stands in the place of asking for money.
+  const started = !!body.opening;
+  $("#khOpeningBtn").classList.toggle("hidden", !isSuper() || !started);
+  $("#khAddBtn").classList.toggle("hidden", !isSuper() || !started);
+  $("#khStartBtn").classList.toggle("hidden", !isSuper() || started);
+  $("#khAskBtn").classList.toggle("hidden", !eeeCan("accounts.khata", "a") || !started);
 }
 
 function khMonthText(month) { return monthText(month); }
@@ -92,14 +91,15 @@ function khRender() {
   const body = _kh.body;
   if (!body) return;
   const edit = row => (row.locked ? "" : pgAct("Edit", onAttr("khOpen", row.kind, row.id)));
+  khAsksRender();
   pgRender({ name: "kh", body: "#khBody", table: "#khRows", list: "#khList", count: "#khCount", foot: "#khFoot", noun: "lines",
     rows: khShown, total: () => body.rows.length, key: row => row.id, size: 100, scope: `${_kh.asked.month}|${_kh.asked.branch}|${$("#khKind").value}`,
-    empty: body.opening ? "No line matches." : "Set the opening balance to start the khata.",
-    acts: eeeCan("accounts.khata", "e") ? edit : null,
+    empty: body.opening ? "No line matches." : "The super admin sets the opening balance to start the khata.",
+    acts: isSuper() ? edit : null,
     // A phone reads the book as cards: the day and what for, the amount, and the running balance under it.
     side: row => `<span class="${row.kind === "in" ? "dc-credit" : "dc-debit"}">${row.kind === "in" ? "+" : "−"}${hrMoney(row.amount)}</span>`,
     note: row => `Balance ${hrMoney(row.balance)}`,
-    cardActs: row => (row.has_proof ? khBill(row) : "") + (eeeCan("accounts.khata", "e") ? edit(row) : "") });
+    cardActs: row => (row.has_proof ? khBill(row) : "") + (isSuper() ? edit(row) : "") });
   const t = body.totals, top = t.by_category.slice(0, 3).map(([name, amount]) => `${name} ${hrMoney(amount)}`).join(" · ");
   pgCards("#khCards", [
     { key: "balance", tone: "lead", label: "Cash in hand now", value: hrMoney(body.balance),
@@ -110,7 +110,7 @@ function khRender() {
   ]);
   $("#khSub").textContent = body.opening
     ? `${hrMoney(body.balance)} in hand · ${t.entries} line${t.entries === 1 ? "" : "s"} in ${khMonthText(body.month)}`
-    : "No opening balance yet: set it from the ... menu to start the khata";
+    : "No opening balance yet";
 }
 
 // ---- a line ----
@@ -136,7 +136,7 @@ function khOpen(kind, id) {
   $("#khRemarks").value = row ? row.remarks : "";
   ["#khCamera", "#khUpload"].forEach(id => { $(id).value = ""; });
   $("#khFileText").textContent = row && row.has_proof ? `Attached: ${row.proof_name}. Choose another to replace it.` : "Nothing chosen yet.";
-  $("#khDelete").classList.toggle("hidden", !row || !eeeCan("accounts.khata", "d"));
+  $("#khDelete").classList.toggle("hidden", !row);
   $("#khFormMessage").textContent = "";
   $("#khModal").classList.remove("hidden");
   $("#khAmount").focus();
@@ -216,7 +216,70 @@ async function khRemove() {
   } catch (error) { $("#khFormMessage").textContent = error.message; }
 }
 
-// ---- the opening balance (an admin) ----
+// ---- money asked for the cash in hand, and sent from the account ----
+const KH_ASK_STATUS = { pending: ["pending", "Waiting"], paid: ["paid", "Sent"], rejected: ["rejected", "Rejected"] };
+const KH_ASK_COLUMNS = [
+  { key: "at", name: "Asked", card: "meta", cell: r => esc(whenText(r.asked_at)) },
+  { key: "by", name: "By", card: "meta", cell: r => esc(r.asked_by) },
+  { key: "amount", name: "Amount", number: true, card: "side", cell: r => `<b>${hrMoney(r.amount)}</b>`, cardCell: r => hrMoney(r.amount) },
+  { key: "reason", name: "For", card: "main", cell: r => esc(r.reason) },
+  { key: "status", name: "Status", card: "note", cell: r => `<span class="bx-pill ${KH_ASK_STATUS[r.status][0]}">${KH_ASK_STATUS[r.status][1]}</span>`
+    + (r.decided_by ? `<span class="bx-note">by ${esc(r.decided_by)}${r.decision_note ? ": " + esc(r.decision_note) : ""}</span>` : "") },
+];
+function khAsksRender() {
+  const rows = _kh.body.requests || [];
+  $("#khAsks").hidden = !rows.length;
+  pgRender({ columns: KH_ASK_COLUMNS, head: "#khAskHead", body: "#khAskBody", table: "#khAskRows", list: "#khAskList", rows: () => rows, key: r => r.id, empty: "Nothing asked for.", acts: khAskActs });
+}
+function khAskActs(r) {
+  const waits = r.status === "pending", mine = r.asked_by.toLowerCase() === currentUser.email.toLowerCase();
+  return [waits && bxApproves() && !mine && pgAct("Approve and pay", onAttr("khAskPay", r.id), "go", r.reason), waits && bxApproves() && !mine && pgAct("Reject", onAttr("khAskReject", r.id), "", r.reason),
+    (isSuper() || (mine && r.status !== "paid")) && pgAct("Delete", onAttr("khAskDelete", r.id), "del", r.reason)].filter(Boolean).join(" ");
+}
+function khAskFind(id) { return _kh.body.requests.find(r => r.id === id); }
+function khAsk() {
+  rcModal({ title: "Ask for money", sub: `Cash in hand is ${hrMoney(_kh.body.balance)}. The accounts manager is told, and sends it.`, okText: "Ask",
+    fields: [{ id: "amount", label: "Amount (Rs)", type: "number" }, { id: "reason", label: "What it is needed for", type: "text" }],
+    onOk: async ({ amount, reason }) => {
+      if (!Number.isInteger(Number(amount)) || Number(amount) < 1) throw new Error("The amount is a whole number of rupees, 1 or more.");
+      if (reason.trim().length < 3) throw new Error("Say what it is needed for.");
+      const asked = await api(`${KH_API}/requests`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amount: Number(amount), reason: reason.trim() }) });
+      await khLoad();
+      khSay(asked.told ? "Asked. The accounts manager has been told." : "Asked. Nobody can approve it yet: give someone Approve and pay on User Rights.", true);
+    } });
+}
+function khAskPay(id) {
+  const r = khAskFind(id);
+  bxPayDialog({ title: `Approve and pay ${hrMoney(r.amount)}`, okText: "Approve and pay",
+    sub: `${r.asked_by}: ${r.reason}. Send it from the account first, then attach the proof. Cash in hand goes from ${hrMoney(_kh.body.balance)} to ${hrMoney(_kh.body.balance + r.amount)}.`,
+    send: async ({ paid_on, paid_ref, file }) => {
+      const form = new FormData();
+      Object.entries({ paid_on, paid_ref }).forEach(([key, value]) => form.append(key, value));
+      form.append("proof", file, file.name);
+      await api(`${KH_API}/requests/${encodeURIComponent(id)}/pay`, { method: "POST", body: form });
+      await khLoad();
+      khSay(`${hrMoney(r.amount)} is in the cash in hand.`, true);
+    } });
+}
+function khAskReject(id) {
+  const r = khAskFind(id);
+  rcModal({ title: `Reject ${hrMoney(r.amount)}?`, sub: `${r.asked_by}: ${r.reason}`, okText: "Reject", fields: [{ id: "note", label: "Reason", type: "text" }],
+    onOk: async ({ note }) => {
+      if (!note.trim()) throw new Error("Say why it is rejected.");
+      const form = new FormData();
+      form.append("note", note.trim());
+      await api(`${KH_API}/requests/${encodeURIComponent(id)}/reject`, { method: "POST", body: form });
+      await khLoad();
+      khSay("Rejected.", true);
+    } });
+}
+function khAskDelete(id) {
+  const r = khAskFind(id);
+  rcModal({ title: `Delete the request of ${hrMoney(r.amount)}?`, sub: r.status === "paid" ? "Its line in the khata goes with it, and the cash in hand comes down." : "", okText: "Delete", danger: true,
+    onOk: async () => { await api(`${KH_API}/requests/${encodeURIComponent(id)}`, { method: "DELETE" }); await khLoad(); khSay("Deleted.", true); } });
+}
+
+// ---- the opening balance (the super admin) ----
 
 function khOpeningOpen() {
   const opening = _kh.body && _kh.body.opening;

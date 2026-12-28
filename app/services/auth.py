@@ -127,6 +127,12 @@ def require_admin(current_user: User = Depends(get_current_active_user)) -> User
     return current_user
 
 
+def require_super(current_user: User = Depends(require_admin)) -> User:
+    if not current_user.is_super:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the super admin can change this.")
+    return current_user
+
+
 # The three modules that are not EEE-Taxi (app/api/auth.py keeps the same list).
 PALLIA_MODULES = {"billing", "accounts", "api"}
 

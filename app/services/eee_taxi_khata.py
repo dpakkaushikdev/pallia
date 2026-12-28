@@ -2,7 +2,7 @@
 the expenses ... deposits taken for a cab go in the khata balance, initially it will have an opening balance, any
 cash expense will be deducted from the wallet, and we can have the daily expense logs").
 
-One cash wallet, as a single-entry cash book: an **opening balance** set once by an admin, then entries **in**
+One cash wallet, as a single-entry cash book: an **opening balance** set by the super admin, then entries **in**
 (a security deposit received, cash in, rent received, other income) and **out** (a deposit refunded, fuel,
 parking and toll, maintenance, office expenses, a salary advance paid in cash, other expenses). Balance = opening
 + in - out, with a running balance on every line. A security deposit saved on the Driver master posts its "in"
@@ -28,13 +28,13 @@ from app.services.eee_taxi_mis_query import ist_today
 from app.utils.clock import utcnow
 
 IN, OUT = "in", "out"
-OPENING, DEPOSIT, REFUND, EXPENSE = "opening", "deposit", "refund", "expense"   # ref_type of the entries the app posts itself
+OPENING, DEPOSIT, REFUND, EXPENSE, REQUEST = "opening", "deposit", "refund", "expense", "request"   # ref_type of the entries the app posts itself
 MAX_AMOUNT = 10_000_000
 CATEGORIES = {
     IN: ("Security deposit", "Cash in", "Rent received", "Recovery from a driver", "Other income"),
     OUT: ("Deposit refund", "Fuel", "Parking and toll", "Maintenance and repair", "Office expense", "Salary advance paid", "Other expense"),
 }
-OPENING_CATEGORY = "Opening balance"
+OPENING_CATEGORY, REQUEST_CATEGORY = "Opening balance", "Money from the account"
 
 
 class KhataIn(BaseModel):
@@ -93,7 +93,7 @@ def opening_entry(db: Session) -> Entry | None:
 
 
 def set_opening(db: Session, data: OpeningIn, editor: str) -> Entry:
-    """The cash in hand on the day the khata starts; set once, corrected by an admin. Nothing can be dated before it."""
+    """The cash in hand on the day the khata starts; set once, corrected by the super admin. Nothing can be dated before it."""
     if data.on > ist_today():
         raise ValueError("The date cannot be in the future.")
     first = db.query(Entry).filter(Entry.ref_type != OPENING).order_by(Entry.entry_date).first()
@@ -137,7 +137,7 @@ def update(db: Session, entry: Entry, data: KhataIn, drivers: dict[str, DriverRo
 def remove(db: Session, entry: Entry) -> list[str]:
     """Returns the storage keys of its proof, to delete once the change is committed."""
     if entry.ref_type:
-        raise ValueError("This line was posted by the app: it goes with the deposit, refund or expense it came from.")
+        raise ValueError("This line was posted by the app: it goes with the deposit, refund, expense or request it came from.")
     keys = [entry.proof_key] if entry.proof_key else []
     db.delete(entry)
     db.flush()
@@ -231,5 +231,20 @@ def post_expense(db: Session, expense, editor: str) -> Entry:
     entry.entry_date, entry.category, entry.amount, entry.branch = expense.expense_date, expense.expense_type, expense.amount, expense.branch
     entry.remarks = f"Expense by {expense.entered_by}" + (f": {expense.remarks}" if expense.remarks else "")
     entry.updated_by, entry.updated_at = editor, utcnow()
+    db.flush()
+    return entry
+
+
+def post_money_in(db: Session, asked, on: date, reference: str, editor: str) -> Entry:
+    """The money asked for and sent from the account (``eee_taxi_cash_requests``): one locked "in" line."""
+    opening = opening_entry(db)
+    if on > ist_today():
+        raise ValueError("The day it was paid cannot be in the future.")
+    if opening is None or on < opening.entry_date:
+        raise ValueError(f"The khata starts on {opening.entry_date:%d %b %Y}: the payment cannot be dated before it." if opening
+                         else "The khata has no opening balance yet.")
+    entry = Entry(kind=IN, category=REQUEST_CATEGORY, amount=asked.amount, entry_date=on, ref_type=REQUEST, ref_id=asked.id,
+                  remarks=(f"Asked for by {asked.asked_by}: {asked.reason}" + (f". Ref {reference}" if reference else ""))[:300], created_by=editor)
+    db.add(entry)
     db.flush()
     return entry

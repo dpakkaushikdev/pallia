@@ -93,10 +93,10 @@ def _png() -> bytes:
     return out.getvalue()
 
 
-def test_the_api_keeps_lines_with_their_bills_and_the_opening_is_an_admins(db):
+def test_the_api_keeps_lines_with_their_bills_and_they_are_the_super_admins(db):
     with TestClient(app) as client:
         if db.query(User).filter(User.email == "khata@test.com").first() is None:
-            db.add(User(email="khata@test.com", hashed_password=get_password_hash("Password123"), role=UserRole.ADMIN, is_active=True))
+            db.add(User(email="khata@test.com", hashed_password=get_password_hash("Password123"), role=UserRole.ADMIN, is_active=True, is_super=True))
             db.commit()
         token = client.post("/api/auth/login", json={"email": "khata@test.com", "password": "Password123"}).json()["access_token"]
         headers = {"Authorization": f"Bearer {token}"}

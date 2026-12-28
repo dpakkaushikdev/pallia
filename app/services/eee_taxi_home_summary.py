@@ -28,6 +28,7 @@ from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiBranchExpense as Expense
+from app.models import EeeTaxiCashRequest as CashRequest
 from app.models import EeeTaxiChallan as Challan
 from app.models import EeeTaxiDriverEntry as Entry
 from app.models import (EeeTaxiAssetDoc, EeeTaxiAssetItem, EeeTaxiAssetLine, EeeTaxiCashCollection,
@@ -491,6 +492,7 @@ def _accounts(db: Session, rights: dict[str, str]) -> dict:
     if _sees(rights, "accounts.khata"):
         # The cash in hand: opening + in - out over the whole book, the balance the Khata page shows.
         out["balance"] = _safe("khata balance", lambda: khata.balance(db))
+        out["asked"] = _safe("money asked for", lambda: db.query(func.count(CashRequest.id)).filter(CashRequest.status == "pending").scalar() or 0)
     if _sees(rights, "accounts.expenses"):
         out["to_clear"] = _safe("expenses to approve", lambda: db.query(func.count(Expense.id))
                                 .filter(Expense.status == expenses.PENDING).scalar() or 0)

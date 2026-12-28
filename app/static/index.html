@@ -787,7 +787,7 @@
             </div>
           </div>
         </div>
-        <div class="pg-help" id="bxHelp">An expense is entered with its bill and waits as <b>Pending</b>; the accounts manager (whoever has Edit on the Khata book) is told at once and approves or rejects it, and whoever entered it is told back. Nobody approves their own. <b>Cash</b>, once approved, goes out of the cash in hand on the expense's date; one dated before the khata began leaves it as it is, because the cash counted that day had already gone down. <b>Account Pay</b>, once approved, stands under <b>To pay</b> until it is paid from the account and marked paid with the day and the reference; it never touches the cash in hand. A pending expense can be changed or deleted, an approved one stays. The sub-categories under Operational Expense and Branch Expense are the <b>Expense master</b>'s, from the menu.</div>
+        <div class="pg-help" id="bxHelp">An expense is entered with its bill and waits as <b>Pending</b>; the accounts manager is told at once and approves or rejects it, and whoever entered it is told back. <b>Cash</b>, once approved, goes out of the cash in hand on the expense's date; one dated before the khata began leaves it as it is, because the cash counted that day had already gone down. <b>Account Pay</b>, once approved, stands under <b>To pay</b> until it is paid from the account and marked paid with the proof of the payment; it never touches the cash in hand. While it waits, whoever entered an expense can correct it; only the super admin deletes one. The sub-categories are the <b>Expense master</b>'s, from the menu.</div>
         <div class="pg-band" id="bxBand" role="group" aria-label="The month of the expenses">
           <select id="bxMonth" aria-label="Month of the expenses"></select>
           <button type="button" class="btn get-data" id="bxGet">Get data</button>
@@ -935,29 +935,34 @@
         <div class="pg-head">
           <div class="pg-title"><h1>Khata book</h1><span class="pg-sub" id="khSub">The cash in hand</span></div>
           <div class="pg-acts">
-            <button type="button" class="btn" id="khAddBtn">+ Add line</button>
+            <button type="button" class="btn" id="khAskBtn" onclick="khAsk()">Ask for money</button>
+            <button type="button" class="btn" id="khStartBtn" onclick="khOpeningOpen()">Set opening balance</button>
             <button type="button" class="pg-ic" onclick="pgHelp('khHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
             <div class="pg-menu" id="khMenu">
               <button type="button" class="pg-ic" onclick="pgMenu('khMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
               <div class="pg-menu-list" role="menu">
                 <button type="button" role="menuitem" onclick="pgMenu('khMenu'); khLoad()">Refresh</button>
                 <button type="button" role="menuitem" onclick="pgMenu('khMenu'); hrColumnsOpen('kh')">Columns&hellip;</button>
+                <button type="button" role="menuitem" class="hidden" id="khAddBtn" onclick="pgMenu('khMenu'); khOpen('')">Add line by hand&hellip;</button>
                 <button type="button" role="menuitem" class="hidden" id="khOpeningBtn" onclick="pgMenu('khMenu'); khOpeningOpen()">Opening balance…</button>
               </div>
             </div>
           </div>
         </div>
-        <div class="pg-help" id="khHelp">The cash in hand: the opening balance, then every rupee in and out, day by
-          day, with a running balance down the page. <b>Add line</b> takes money in (a security deposit, rent, a
-          recovery) or money out (fuel, parking, a repair, an office expense) — you pick which inside the form. A
-          security deposit saved on the Driver master comes in here by itself, and its refund goes out; those lines
-          are the app's and cannot be edited here. A cash expense approved in the Expense Book posts its own line too.</div>
+        <div class="pg-help" id="khHelp">The cash in hand: the opening balance, then every rupee in and out with a running balance. <b>Money in:</b> press <b>Ask for money</b> with the amount and the reason; the accounts manager is told, sends it from the account and approves it with the proof of the payment, and it is in the balance from that moment. A security deposit saved on the Driver master comes in by itself. <b>Money out:</b> a cash expense approved in the Expense Book, and a deposit's refund. Those lines are the app's. The opening balance and a line by hand are the super admin's alone.</div>
         <div class="pg-band" id="khBand" role="group" aria-label="The khata lines to show">
           <select id="khMonth" aria-label="Month of the khata"><option value="">All months</option></select>
           <label class="pg-pick">Branch<select id="khBranch"><option value="">All branches</option></select></label>
           <button type="button" class="btn get-data" id="khGet">Get data</button>
         </div>
         <div class="pg-stats" id="khCards" role="status" aria-label="Khata totals"></div>
+        <section class="kh-asks" id="khAsks" hidden>
+          <h3>Money asked for</h3>
+          <div class="pg-body" id="khAskBody">
+            <table class="data-table"><thead><tr id="khAskHead"></tr></thead><tbody id="khAskRows"></tbody></table>
+            <div class="pg-list" id="khAskList"></div>
+          </div>
+        </section>
         <div class="pg-filters">
           <label class="pg-pick">Show<select id="khKind" onchange="khRender()"><option value="">In and out</option><option value="in">Cash in</option><option value="out">Cash out</option></select></label>
           <input type="search" class="pg-search" id="khSearch" placeholder="Search category, driver, cab or remarks" oninput="khRender()" aria-label="Search the khata" />
@@ -1928,7 +1933,7 @@
             <button type="button" class="pg-ic" onclick="pgHelp('emHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
           </div>
         </div>
-        <div class="pg-help" id="emHelp">What an expense can be for, offered on the <b>Expense Book</b>'s form. Every sub-category stands under <b>Operational Expense</b> or <b>Branch Expense</b>. A new spelling or heading is carried to the expenses already under it. One that has been used cannot be deleted: switch it off, and it is no longer offered.</div>
+        <div class="pg-help" id="emHelp">What an expense can be for, offered on the <b>Expense Book</b>'s form. Every sub-category stands under <b>Operational Expense</b> or <b>Branch Expense</b>. A new spelling or heading is carried to the expenses already under it. One that has been used cannot be deleted: switch it off, and it is no longer offered. Changing one is the super admin's.</div>
         <div class="pg-filters">
           <div class="pg-chips" id="emChips"></div>
           <input type="search" class="pg-search" id="emSearch" placeholder="Search a sub-category" oninput="emRender()" aria-label="Search" />
@@ -2914,6 +2919,8 @@ const TAB_DEFS = [
 ];
 
 function isAdmin() { return currentUser && currentUser.role === "admin"; }
+// The one admin who changes the cash in hand and what is kept of the accounts (app/services/eee_taxi_approvals.py).
+function isSuper() { return !!isAdmin() && currentUser.is_super === true; }
 
 function canAccess(tab) {
   if (!currentUser) return false;

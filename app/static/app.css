@@ -1092,6 +1092,8 @@ td.at-c[data-d]:hover {filter:brightness(.93);}
 .bx-pill:is(.approved, .paid) {background:var(--ok-bg);color:var(--ok);}
 .bx-pill.topay {background:var(--accent-soft);color:var(--accent);}
 .bx-for {min-width:0;}
+.um-one {display:flex;gap:8px;align-items:center;font-size:12.5px;font-weight:400;color:var(--muted);}
+.kh-asks {margin-bottom:16px;} .kh-asks h3 {margin:0 0 8px;font-size:15px;}
 @media (min-width:761px) {#bxForm .mis-grid {grid-template-columns:1fr 1fr;}}
 .bx-new {margin-top:6px;padding:0;border:0;background:none;color:var(--accent);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;}
 .bx-pill.rejected {background:var(--err-bg);color:var(--err);}

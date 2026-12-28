@@ -71,6 +71,12 @@ def _eee_permissions(db: Session, rights: dict[str, str] | None, group_id: str |
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
 
 
+def _not_the_super_admins(user: User, by: User) -> None:
+    """The super admin's own account is his alone to change: whoever could set its password would be him."""
+    if user.is_super and user.id != by.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the super admin can change this account.")
+
+
 def _one_kind_of_login(db: Session, user: User | None, group_id: str | None, rights: dict | None) -> None:
     """One person, one kind of login (the user, 24 Dec 2026, after a driver's login given the Dispatcher type looped the
     home and took the app down): a driver's login (``driver_id`` set) is of the Driver type alone with no page rights,
@@ -138,6 +144,7 @@ def register_user(
         hashed_password=get_password_hash(_checked_password(body.password)),
         role=UserRole(role),
         permissions=permissions,
+        is_super=existing_users == 0,
     )
     db.add(user)
     db.commit()
@@ -218,6 +225,7 @@ def update_user(
     user = db.get(User, user_id)
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+    _not_the_super_admins(user, current_user)
     if body.full_name is not None:
         user.full_name = body.full_name
     if body.is_active is not None:
@@ -304,5 +312,6 @@ def delete_user(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
     if user.id == current_user.id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot delete your own account.")
+    _not_the_super_admins(user, current_user)
     db.delete(user)
     db.commit()

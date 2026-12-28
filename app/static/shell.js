@@ -579,6 +579,7 @@ function homeDash(groups) {
     has(ops.cash_pending) && ops.cash_pending > 0 && { tone: "amber", n: ops.cash_drivers || "", t: "Cash pending", s: `${shellMoney(ops.cash_pending)} not handed in`, page: "ops.cash_pending" },
     has(mis.open_before_today) && mis.open_before_today > 0 && { tone: "blue", n: mis.open_before_today, t: "Trips still open", s: "Yesterday and before", page: "mis.trips" },
     has(billing.waiting) && billing.waiting > 0 && { tone: "blue", n: billing.waiting, t: "Invoices to make", s: "Billing", page: "billing.invoices" },
+    has(accounts.asked) && accounts.asked > 0 && { tone: "green", n: accounts.asked, t: "Money asked for the cash in hand", s: "Khata book", page: "accounts.khata" },
     has(accounts.to_clear) && accounts.to_clear > 0 && { tone: "green", n: accounts.to_clear, t: "Expenses to approve", s: "Expense Book", page: "accounts.expenses" },
     has(accounts.to_pay) && accounts.to_pay > 0 && { tone: "green", n: accounts.to_pay, t: "Expenses to pay from the account", s: "Expense Book", page: "accounts.expenses" },
   ].filter(one => one && shellPage(one.page) && shellPage(one.page).can());

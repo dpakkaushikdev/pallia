@@ -1,5 +1,5 @@
 """The Expense Book (EEE-Taxi -> Accounts; ``app.services.eee_taxi_expenses``). Entering one is Add on the page;
-approving, rejecting and marking one paid from the account are Edit on the Khata book (app/services/eee_rights.py)."""
+approving, rejecting and marking one paid are the accounts manager's, deleting the super admin's (``eee_taxi_approvals``)."""
 import json
 from urllib.parse import quote
 
@@ -8,12 +8,12 @@ from fastapi.responses import Response
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from app.api.uploads import read_upload
+from app.api.uploads import need_upload, read_upload
 from app.database import get_db
 from app.models import EeeTaxiBranchExpense, User
 from app.services import eee_rights, file_store
 from app.services import eee_taxi_expenses as expenses
-from app.services.auth import require_permission
+from app.services.auth import require_permission, require_super
 from app.services.eee_taxi_files import proof_bytes
 from app.services.eee_user_groups import rights_for
 
@@ -29,17 +29,24 @@ def _expense(db: Session, expense_id: str, to_change: bool = False) -> EeeTaxiBr
     return expense
 
 
-def _parse(data: str) -> expenses.ExpenseIn:
+def _refused(db: Session, exc: Exception) -> HTTPException:
+    db.rollback()
+    return HTTPException(403 if isinstance(exc, PermissionError) else 400, str(exc))
+
+
+def _parse(data: str, model=expenses.ExpenseIn):
     try:
-        return expenses.ExpenseIn.model_validate(json.loads(data))
+        return model.model_validate(json.loads(data))
     except (ValueError, ValidationError) as exc:
         raise HTTPException(422, "The expense could not be read: " + str(exc).splitlines()[0]) from exc
 
 
 def _bill(expense: EeeTaxiBranchExpense, bill: UploadFile | None) -> list[str]:
-    """Keeps the bill (a photo or PDF) on the expense; returns the storage keys it replaced."""
+    """Keeps the bill (a photo or PDF) on the expense, which needs one; returns the storage keys it replaced."""
     kept = read_upload(bill, "The bill", "bill")
     if kept is None:
+        if not expense.proof_name:
+            raise ValueError("Attach the bill: a photo or a PDF.")
         return []
     stale = kept.store(expense, "expenses")
     expense.appsheet_bill = False
@@ -50,7 +57,7 @@ def _bill(expense: EeeTaxiBranchExpense, bill: UploadFile | None) -> list[str]:
 def read(month: str = "", user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     if month and not (len(month) == 7 and month[4] == "-" and month[:4].isdigit() and month[5:].isdigit() and 1 <= int(month[5:]) <= 12):
         raise HTTPException(400, "Give the month as YYYY-MM.")
-    return expenses.page(db, month or None, eee_rights.allowed(rights_for(db, user), expenses.CLEARS, eee_rights.SEE))
+    return expenses.page(db, month or None, eee_rights.allowed(rights_for(db, user), expenses.SEES_CASH, eee_rights.SEE))
 
 
 @router.post("", status_code=201)
@@ -60,9 +67,8 @@ def add(data: str = Form(...), bill: UploadFile | None = File(None), user: User 
         expense = expenses.add(db, body, user.email)
         _bill(expense, bill)
         told = expenses.announce(db, expense)
-    except ValueError as exc:
-        db.rollback()
-        raise HTTPException(400, str(exc)) from exc
+    except (ValueError, PermissionError) as exc:
+        raise _refused(db, exc) from exc
     db.commit()
     return {**expenses.response(expense), "told": told}
 
@@ -73,24 +79,18 @@ def update(expense_id: str, data: str = Form(...), bill: UploadFile | None = Fil
     expense = _expense(db, expense_id, to_change=True)
     body = _parse(data)
     try:
-        expenses.update(db, expense, body, user.email)
+        expenses.update(db, expense, body, user)
         stale = _bill(expense, bill)
-    except ValueError as exc:
-        db.rollback()
-        raise HTTPException(400, str(exc)) from exc
+    except (ValueError, PermissionError) as exc:
+        raise _refused(db, exc) from exc
     db.commit()
     file_store.delete(stale)
     return expenses.response(expense)
 
 
 @router.delete("/{expense_id}", status_code=204)
-def remove(expense_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
-    expense = _expense(db, expense_id, to_change=True)
-    try:
-        stale = expenses.remove(db, expense)
-    except ValueError as exc:
-        db.rollback()
-        raise HTTPException(400, str(exc)) from exc
+def remove(expense_id: str, _: User = Depends(require_super), db: Session = Depends(get_db, scope="function")):
+    stale = expenses.remove(db, _expense(db, expense_id, to_change=True))
     db.commit()
     file_store.delete(stale)
     return Response(status_code=204)
@@ -101,9 +101,8 @@ def approve(expense_id: str, body: expenses.DecisionIn | None = None, user: User
     expense = _expense(db, expense_id, to_change=True)
     try:
         expenses.approve(db, expense, user)
-    except ValueError as exc:
-        db.rollback()
-        raise HTTPException(400, str(exc)) from exc
+    except (ValueError, PermissionError) as exc:
+        raise _refused(db, exc) from exc
     db.commit()
     return expenses.response(expense)
 
@@ -113,22 +112,28 @@ def reject(expense_id: str, body: expenses.DecisionIn, user: User = Depends(_eee
     expense = _expense(db, expense_id, to_change=True)
     try:
         expenses.reject(db, expense, user, body.note)
-    except ValueError as exc:
-        db.rollback()
-        raise HTTPException(400, str(exc)) from exc
+    except (ValueError, PermissionError) as exc:
+        raise _refused(db, exc) from exc
     db.commit()
     return expenses.response(expense)
 
 
 @router.post("/{expense_id}/paid")
-def paid(expense_id: str, body: expenses.PaidIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+def paid(expense_id: str, data: str = Form(...), proof: UploadFile | None = File(None), user: User = Depends(_eee_user),
+         db: Session = Depends(get_db, scope="function")):
+    """Paid from the account: the day, a reference, and the proof of the payment (kept when it is only corrected)."""
     expense = _expense(db, expense_id, to_change=True)
+    body = _parse(data, expenses.PaidIn)
     try:
         expenses.mark_paid(db, expense, body, user)
-    except ValueError as exc:
-        db.rollback()
-        raise HTTPException(400, str(exc)) from exc
+    except (ValueError, PermissionError) as exc:
+        raise _refused(db, exc) from exc
+    if expense.pay_proof_name and proof is None:
+        stale = []
+    else:
+        stale = need_upload(proof, "Attach the proof of the payment: a photo or a PDF.", what="The proof", fallback="payment").store(expenses.Payment(expense), "expenses")
     db.commit()
+    file_store.delete(stale)
     return expenses.response(expense)
 
 
@@ -137,7 +142,19 @@ def bill(expense_id: str, inline: bool = False, _: User = Depends(_eee_user), db
     expense = _expense(db, expense_id)
     if not expense.proof_name:
         raise HTTPException(404, "This expense has no bill here." + (" It is in AppSheet." if expense.appsheet_bill else ""))
+    return _file(expense, inline)
+
+
+@router.get("/{expense_id}/payment")
+def payment(expense_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    expense = _expense(db, expense_id)
+    if not expense.pay_proof_name:
+        raise HTTPException(404, "There is no proof of payment on this expense.")
+    return _file(expenses.Payment(expense), inline)
+
+
+def _file(row, inline: bool) -> Response:
     disposition = "inline" if inline else "attachment"
-    return Response(proof_bytes(expense), media_type=expense.proof_type or "application/octet-stream", headers={
-        "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(expense.proof_name, safe='')}",
+    return Response(proof_bytes(row), media_type=row.proof_type or "application/octet-stream", headers={
+        "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(row.proof_name, safe='')}",
         "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})

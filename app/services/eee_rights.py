@@ -46,7 +46,9 @@ PAGES = (
     ("masters.attendance", "Masters", "Attendance master"),   # branches with their locations, and the shifts (20 Dec 2026)
     ("masters.expenses", "Masters", "Expense master"),   # what an expense can be for, under two headings (28 Dec 2026)
     ("accounts.khata", "Accounts", "Khata book"),   # the cash in hand (the user, 15 Dec 2026)
-    ("accounts.expenses", "Accounts", "Expense Book"),   # what a branch spends, approved by the accounts side (18 and 28 Dec 2026)
+    ("accounts.expenses", "Accounts", "Expense Book"),   # what a branch spends (18 and 28 Dec 2026)
+    # One tick, kept as Edit, and no page: whoever has it is the accounts manager (eee_taxi_approvals, 28 Dec 2026).
+    ("accounts.approve", "Accounts", "Approve and pay"),
 )
 PAGE_KEYS = tuple(key for key, _, _ in PAGES)
 # A page that no longer has a tick. Reports (the Business dashboard, Driver Revenue, the Day report) are open to every
@@ -122,7 +124,7 @@ def rights_of(user, group_rights: dict[str, str] | None = None) -> dict[str, str
     eee, hr = "eee_taxi" in perms, "eee_hr" in perms
     found = {}
     for key in PAGE_KEYS:
-        on = hr if key in HR_PAGES else eee
+        on = hr if key in HR_PAGES else eee and key != "accounts.approve"
         found[key] = "" if not on else "sae" if key in LEGACY_NO_DELETE or key in HR_PAGES else "saed"
     return found
 
@@ -261,10 +263,12 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("GET", r"/spares(/.*)?", ("maint.spares",), SEE),
     ("POST", r"/spares/(bills|issues)", ("maint.spares",), ADD),
     ("DELETE", r"/spares/docs/[^/]+", ("maint.spares",), DELETE),
-    # Accounts: the Expense Book (18 Dec 2026). Approving, rejecting and paying one from the account are the accounts
-    # side's: Edit on the Khata book. What an expense can be for is the Expense master's own page.
+    # Accounts: the Expense Book (18 Dec 2026). Approving, rejecting and paying are the accounts manager's, who is not any
+    # admin (eee_taxi_approvals checks it again). What an expense can be for is the Expense master's own page. What is
+    # already kept is changed by the super admin alone: the endpoints ask for that.
     ("GET", r"/expenses(/.*)?", ("accounts.expenses", "accounts.khata"), SEE),
-    ("POST", rf"/expenses/{_ID}/(approve|reject|paid)", ("accounts.khata",), EDIT),
+    ("POST", rf"/expenses/{_ID}/(approve|reject|paid)", ("accounts.approve",), EDIT),
+    ("PUT", rf"/expenses/{_ID}", ("accounts.expenses",), ADD),       # whoever entered it, while it waits
     ("*", r"/expense-master(/.*)?", ("masters.expenses",), None),
     ("*", r"/expenses(/.*)?", ("accounts.expenses",), None),
     # The home screen's figures (UI-6): no page of its own, because what it answers is decided page by
@@ -275,7 +279,11 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("GET", r"/about/cab(/month)?", ("masters.vehicles", "maint.master"), SEE),
     # An office user's own notifications: the endpoint reads the account's own and nothing else.
     ("*", r"/notifications(/.*)?", OPEN, None),
-    # Accounts: the khata book (the opening balance is admin only in the endpoint as well)
+    # Accounts: the khata book. Its lines and the opening balance are the super admin's in the endpoints; money is asked
+    # for (and withdrawn) with Add, and sent by the accounts manager.
+    ("POST", r"/khata/requests", ("accounts.khata",), ADD),
+    ("DELETE", rf"/khata/requests/{_ID}", ("accounts.khata",), ADD),
+    ("POST", rf"/khata/requests/{_ID}/(pay|reject)", ("accounts.approve",), EDIT),
     ("*", r"/khata(/.*)?", ("accounts.khata",), None),
     # Operations: the Fleet page. Everything on it reads the trackers (a refresh or a sync writes only what
     # Intellicar says), so See is enough for all of it.

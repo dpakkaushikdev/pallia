@@ -31,11 +31,12 @@ function emRender() {
     ...(all.length > on.length ? [{ key: "off", label: "Switched off", count: all.length - on.length }] : [])], _em.chip, emChip);
   pgRender({ columns: EM_COLUMNS, head: "#emHead", body: "#emBody", table: "#emRows", list: "#emList", count: "#emCount", noun: "sub-categories",
     rows: () => shown, total: () => all.length, key: h => h.id, empty: "No sub-category matches.", rowClass: h => (h.active ? "" : "meta"),
-    acts: emCan("e") || emCan("d") ? emActs : null });
+    acts: isSuper() ? emActs : null });
 }
+// Changing what is kept is the super admin's; adding one is the Add tick.
 function emActs(h) {
-  return [emCan("e") && pgAct("Edit", onAttr("emForm", h.id), "", h.name), emCan("e") && pgAct(h.active ? "Switch off" : "Switch on", onAttr("emSwitch", h.id), "", h.name),
-    emCan("d") && !h.used && pgAct("Delete", onAttr("emDelete", h.id), "del", h.name)].filter(Boolean).join(" ");
+  return [pgAct("Edit", onAttr("emForm", h.id), "", h.name), pgAct(h.active ? "Switch off" : "Switch on", onAttr("emSwitch", h.id), "", h.name),
+    !h.used && pgAct("Delete", onAttr("emDelete", h.id), "del", h.name)].filter(Boolean).join(" ");
 }
 function emSend(method, id, body) {
   return api(id ? `${EM_API}/${encodeURIComponent(id)}` : EM_API, { method, ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) });

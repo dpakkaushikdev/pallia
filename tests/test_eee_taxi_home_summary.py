@@ -138,7 +138,7 @@ def test_a_user_sees_only_the_modules_they_may_see(client):
     headers = _user(client, "khata@home.test.com", {"accounts.khata": "s"})
     body = client.get(API, headers=headers).json()
     assert set(body) == {"month", "today", "accounts"}
-    assert body["accounts"] == {"balance": 48000}        # 50,000 opening less 2,000 fuel
+    assert body["accounts"] == {"balance": 48000, "asked": 0}        # 50,000 opening less 2,000 fuel
     assert body["month"] == ist_today().isoformat()[:7]
 
 
@@ -148,9 +148,9 @@ def test_each_figure_needs_its_own_page_not_the_module(client):
     _fill()
     both = client.get(API, headers=_user(client, "acc@home.test.com",
                                          {"accounts.khata": "s", "accounts.expenses": "s"})).json()
-    assert both["accounts"] == {"balance": 48000, "to_clear": 0, "to_pay": 0}
+    assert both["accounts"] == {"balance": 48000, "asked": 0, "to_clear": 0, "to_pay": 0}
     one = client.get(API, headers=_user(client, "khata2@home.test.com", {"accounts.khata": "s"})).json()
-    assert one["accounts"] == {"balance": 48000}
+    assert one["accounts"] == {"balance": 48000, "asked": 0}
 
 
 def test_an_admin_gets_every_block(client):
@@ -170,7 +170,7 @@ def test_an_admin_gets_every_block(client):
     # the tests, so "present" is absent and the two active drivers are both short of their documents)
     assert body["hr"] == {"month": "2026-11", "net_pay": 1455764, "active": 2, "docs_short": 2}
     assert body["masters"] == {"cabs": 3, "drivers": 2}
-    assert body["accounts"] == {"balance": 48000, "to_clear": 0, "to_pay": 0}
+    assert body["accounts"] == {"balance": 48000, "asked": 0, "to_clear": 0, "to_pay": 0}
     assert "trips" in body["mis"] and "fare" in body["mis"]
     assert "waiting" in body["ebilling"]
 
@@ -343,7 +343,7 @@ def test_a_block_that_cannot_be_read_costs_its_own_card_and_not_the_home(client,
         monkeypatch.setattr(home.VEHICLES, "count", lambda db: 1 / 0)
         body = home.summary(db, {key: "s" for key in ("masters.vehicles", "accounts.khata")})
     assert "masters" not in body                                # the figure is left out ...
-    assert body["accounts"] == {"balance": 48000}               # ... and everything else is still there
+    assert body["accounts"] == {"balance": 48000, "asked": 0}               # ... and everything else is still there
 
 
 def test_the_master_counts_are_counted_in_the_database(client):

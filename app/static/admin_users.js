@@ -8,7 +8,7 @@ function umAt(iso) { return iso ? new Date(/(Z|[+-]\d\d:\d\d)$/.test(iso) ? iso 
 function umDay(iso) { return iso ? istDate(umAt(iso)) : ""; }
 function umDayText(iso) { return dmyText(iso); }
 function umBusinessText(u) { return u.role === "admin" || u.business === "both" ? "Both" : u.business === "eee_taxi" ? "EEE-Taxi" : "Signing & API"; }
-function umTypeText(u) { return u.role === "admin" ? "Admin" : u.business === "eee_taxi" ? (u.group_name || "No type") : "Module user"; }
+function umTypeText(u) { return u.role === "admin" ? (u.is_super ? "Super admin" : "Admin") : u.business === "eee_taxi" ? (u.group_name || "No type") : "Module user"; }
 // One array drives the heading, the filter popup, the row and the phone card (pg.js).
 const UM_COLUMNS = [
   { key: "user", name: "User", card: "main", values: u => [u.full_name || u.email.split("@")[0]],
@@ -19,7 +19,7 @@ const UM_COLUMNS = [
     cardCell: u => rcEsc(u.email) },
   { key: "business", name: "Business", values: u => [umBusinessText(u)], cell: u => rcEsc(umBusinessText(u)) },
   { key: "type", name: "User type", head: "User<br>type", card: "side", values: u => [umTypeText(u)],
-    cell: u => (u.role === "admin" ? '<span class="badge admin">Admin</span>'
+    cell: u => (u.role === "admin" ? `<span class="badge admin">${umTypeText(u)}</span>`
       : `<span class="badge perm plain">${rcEsc(umTypeText(u))}</span>`),
     cardCell: u => rcEsc(umTypeText(u)) },
   { key: "status", name: "Status", card: "note", values: u => [u.is_active ? "Active" : "Switched off"],
@@ -166,7 +166,9 @@ const EEE_PAGES = [
   ["masters.cost_centres", "Masters", "Cost centres"], ["masters.vehicles", "Masters", "Vehicle master"],
   ["masters.drivers", "Masters", "Driver master"], ["masters.attendance", "Masters", "Attendance master"], ["masters.expenses", "Masters", "Expense master"],
   ["accounts.khata", "Accounts", "Khata book"], ["accounts.expenses", "Accounts", "Expense Book"],
+  ["accounts.approve", "Accounts", "Approve and pay"],   // one tick and no page: whoever has it is the accounts manager
 ];
+const EEE_ONE_TICK = { "accounts.approve": "the accounts manager: approves expenses, pays, sends the money asked for" };
 const EEE_ACTIONS = [["s", "See"], ["a", "Add"], ["e", "Edit"], ["d", "Delete"]];
 let _umRights = {};   // the ticks of the user in the pop-up: what they have beyond their type when they have one
 let _umGroups = [];   // the user types (GET /api/auth/groups)
@@ -201,6 +203,10 @@ function rightsGrid(id) {
   const rows = EEE_PAGES.map(([key, grp, label]) => {
     const head = grp !== group ? `<tr class="um-grp"><th colspan="5">${rcEsc(grp)}</th></tr>` : "";
     group = grp;
+    if (EEE_ONE_TICK[key]) {
+      const typed = (locked[key] || "").includes("e");
+      return `${head}<tr><td>${rcEsc(label)}</td><td colspan="4"><label class="um-one"><input type="checkbox" data-page="${key}" data-act="e" data-one ${typed ? 'checked disabled title="From the user type"' : (have[key] || "").includes("e") ? "checked" : ""} ${onAttr("rightsTick", id)} data-on="change" data-el> ${rcEsc(EEE_ONE_TICK[key])}</label></td></tr>`;
+    }
     return `${head}<tr><td>${rcEsc(label)}</td>${EEE_ACTIONS.map(([act, word]) => {
       const fromType = (locked[key] || "").includes(act);
       const state = fromType ? 'checked disabled title="From the user type"' : (have[key] || "").includes(act) ? "checked" : "";
@@ -224,6 +230,7 @@ function rightsRead(id) {
 }
 
 function rightsTick(id, box) {
+  if (box.dataset.one !== undefined) { RIGHTS_GRIDS[id].set(rightsRead(id)); return; }
   const row = [...$$(`#${id} input[data-page="${box.dataset.page}"]`)];
   if (box.checked && box.dataset.act !== "s") row.find(b => b.dataset.act === "s").checked = true;
   if (!box.checked && box.dataset.act === "s") row.forEach(b => { if (!b.disabled) b.checked = false; });
@@ -231,12 +238,14 @@ function rightsTick(id, box) {
 }
 
 function rightsAll(id, acts) {
-  RIGHTS_GRIDS[id].set(Object.fromEntries(EEE_PAGES.map(([key]) => [key, acts])));
+  // A quick set is of the pages: who approves money is ticked by itself.
+  const kept = rightsRead(id);
+  RIGHTS_GRIDS[id].set(Object.fromEntries(EEE_PAGES.map(([key]) => [key, EEE_ONE_TICK[key] ? kept[key] || "" : acts])));
   rightsGrid(id);
 }
 
 function rightsColumn(id, act) {
-  const boxes = [...$$(`#${id} input[data-act="${act}"]:not(:disabled)`)];
+  const boxes = [...$$(`#${id} input[data-act="${act}"]:not(:disabled):not([data-one])`)];
   const on = !boxes.every(b => b.checked);
   boxes.forEach(b => { b.checked = on; rightsTick(id, b); });
 }
@@ -316,7 +325,7 @@ function urMore(u) {
 const UR_COLUMNS = [
   { key: "user", name: "User", card: "main", cell: u => `<b>${rcEsc(u.full_name || u.email.split("@")[0])}</b><span class="hr-sub">${rcEsc(u.email)}${u.is_active ? "" : " (switched off)"}</span>` },
   { key: "type", name: "User type", card: "side", cardCell: u => rcEsc(umTypeText(u)),
-    cell: u => (u.role === "admin" ? '<span class="badge admin">Admin</span>' : u.group_name ? `<span class="badge perm plain">${rcEsc(u.group_name)}</span>`
+    cell: u => (u.role === "admin" ? `<span class="badge admin">${umTypeText(u)}</span>` : u.group_name ? `<span class="badge perm plain">${rcEsc(u.group_name)}</span>`
       : `<span class="badge plain">No type</span> <span class="meta">${utRightsText(u.rights || {})}</span>`) },
   { key: "more", name: "More than the type", card: "line", cell: u => urMore(u) || '<span class="meta">–</span>', cardCell: urMore },
 ];

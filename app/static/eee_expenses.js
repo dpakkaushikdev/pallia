@@ -1,6 +1,6 @@
 // Accounts: the Expense Book (the user, 18 and 28 Dec 2026). What was spent is entered with its bill, under a
 // sub-category of the Expense master, and is paid in Cash or from the account; it waits as Pending, the accounts manager
-// (Edit on the Khata book) is told and approves or rejects it. Approved cash goes out of the khata; an approved Account
+// ("Approve and pay" on User Rights) is told and approves or rejects it. Approved cash goes out of the khata; an approved Account
 // Pay stands under To pay until it is marked paid. On the page standard (pg-*). Also the office user's bell on the home
 // (bxBell). Uses $, $$, api, authHeaders, rcModal, eeeCan, hrMoney, dcDayText, shellSvg, shellOpen, emForm.
 const BX_API = "/api/eee-taxi/expenses";
@@ -25,7 +25,8 @@ const BX_COLUMNS = [
 
 function bxEsc(text) { return esc(text); }
 function bxSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
-function bxClears() { return eeeCan("accounts.khata", "e"); }
+// The accounts manager, or the super admin; not any admin (app/services/eee_taxi_approvals.py).
+function bxApproves() { return isSuper() || (!isAdmin() && eeeCan("accounts.approve", "e")); }
 function bxMine(e) { return !!currentUser && e.entered_by.toLowerCase() === currentUser.email.toLowerCase(); }
 function bxFind(id) { return _bx.page.expenses.find(e => e.id === id); }
 function bxHeading(e) { return (_bx.page && _bx.page.lookups.headings[e.heading]) || "No heading yet"; }
@@ -76,26 +77,27 @@ function bxShown() {
 function bxPill(e) { const state = bxState(e); return `<span class="bx-pill ${state}">${BX_STATUS[state]}</span>`; }
 function bxPay(e) { return bxEsc(bxMode(e)) + (e.pay_to ? `<span class="bx-note">to ${bxEsc(e.pay_to)}</span>` : ""); }
 function bxBill(e) {
-  if (e.has_bill) return `<button type="button" class="ch-quick" ${onAttr("bxBillOpen", e.id)}>Open</button>`;
+  if (e.has_bill) return `<button type="button" class="ch-quick" ${onAttr("bxBillOpen", e.id, "bill")}>Open</button>`;
   return e.appsheet_bill ? '<span class="meta">In AppSheet</span>' : '<span class="meta">No bill</span>';
 }
 function bxDecision(e) {
   if (e.status === "pending") return "";
   const from = _bx.page.khata_from, line = text => `<span class="bx-note">${bxEsc(text)}</span>`;
   return line(`${e.status === "approved" ? "Approved" : "Rejected"} by ${e.decided_by || "AppSheet"}${e.decision_note ? ": " + e.decision_note : ""}`)
-    + (e.paid_on ? line(`Paid ${dcDayText(e.paid_on)}, ref ${e.paid_ref}`) : "")
+    + (e.paid_on ? line(`Paid ${dcDayText(e.paid_on)}${e.paid_ref ? `, ref ${e.paid_ref}` : ""}`) : "")
+    + (e.pay_proof ? `<button type="button" class="ch-quick" ${onAttr("bxBillOpen", e.id, "payment")}>Payment proof</button>` : "")
     + (e.status === "approved" && e.pay_mode === "cash" && !e.khata_id && from && e.expense_date < from ? line("Spent before the khata began") : "");
 }
 function bxActs(e) {
   const acts = [], state = bxState(e);
-  if (state === "pending" && bxClears() && !bxMine(e)) {
+  if (state === "pending" && bxApproves() && !bxMine(e)) {
     acts.push(pgAct("Approve", onAttr("bxApprove", e.id), "go"));
     acts.push(pgAct("Reject", onAttr("bxReject", e.id)));
   }
-  if (state === "topay" && bxClears()) acts.push(pgAct("Mark paid", onAttr("bxPaid", e.id), "go"));
-  if (state === "paid" && bxClears()) acts.push(pgAct("Correct payment", onAttr("bxPaid", e.id)));
-  if (state === "pending" && (eeeCan("accounts.expenses", "e") || bxMine(e))) acts.push(pgAct("Edit", onAttr("bxOpen", e.id)));
-  if (e.status !== "approved" && eeeCan("accounts.expenses", "d")) acts.push(pgAct("Delete", onAttr("bxRemove", e.id), "del"));
+  if (state === "topay" && bxApproves()) acts.push(pgAct("Mark paid", onAttr("bxPaid", e.id), "go"));
+  if (state === "paid" && bxApproves()) acts.push(pgAct("Correct payment", onAttr("bxPaid", e.id)));
+  if (state === "pending" && (isSuper() || bxMine(e))) acts.push(pgAct("Edit", onAttr("bxOpen", e.id)));
+  if (isSuper()) acts.push(pgAct("Delete", onAttr("bxRemove", e.id), "del"));
   return acts.join(" ");
 }
 function bxCount(n) { return `${pgNum(n)} expense${n === 1 ? "" : "s"}`; }
@@ -152,7 +154,7 @@ function bxOpen(id) {
         <label class="field">Bill date<input type="date" data-bx="bill_date" value="${bxEsc(row && row.bill_date ? row.bill_date : iso)}" max="${iso}"></label>
         <label class="field">Bill type<select data-bx="bill_type"><option value="">–</option>${options(look.bill_types, row ? row.bill_type : "NON-GST")}</select></label>
         <label class="field">Maintenance type<input type="text" data-bx="maintenance_type" maxlength="60" value="${bxEsc(row ? row.maintenance_type : "")}" placeholder="only for a workshop expense"></label>
-        <label class="field">Bill (photo or PDF)<input type="file" accept="image/*,application/pdf" onchange="bxPick(this)"><span class="meta" id="bxFileText">${row && row.has_bill ? `Attached: ${bxEsc(row.bill_name)}. Choose another to replace it.` : "Nothing chosen yet."}</span></label>
+        <label class="field">Bill (photo or PDF) *<input type="file" accept="image/*,application/pdf" onchange="bxPick(this)"><span class="meta" id="bxFileText">${row && row.has_bill ? `Attached: ${bxEsc(row.bill_name)}. Choose another to replace it.` : ""}</span></label>
       </div>
       <label class="field" style="margin-top:10px">Remarks<input type="text" data-bx="remarks" maxlength="300" value="${bxEsc(row ? row.remarks : "")}"></label></div>`,
     onOk: async () => {
@@ -163,12 +165,13 @@ function bxOpen(id) {
       if (!body.expense_type) throw new Error("Choose what the expense was for.");
       if (!body.pay_mode) throw new Error("Choose how it is paid: Cash or Account Pay.");
       if (body.pay_mode === "account" && !body.pay_to) throw new Error("Type who is to be paid, with their account or UPI.");
+      if (!_bx.file && !(row && row.has_bill)) throw new Error("Attach the bill: a photo or a PDF.");
       const form = new FormData();
       form.append("data", JSON.stringify(body));
       if (_bx.file) form.append("bill", _bx.file, _bx.file.name);
       const saved = await api(row ? `${BX_API}/${encodeURIComponent(row.id)}` : BX_API, { method: row ? "PUT" : "POST", body: form });
       await bxLoad();
-      bxSay(row ? "Expense saved." : saved.told ? "Expense added. The accounts manager has been told." : "Expense added. Nobody can approve it yet: give someone Edit on the Khata book.", true);
+      bxSay(row ? "Expense saved." : saved.told ? "Expense added. The accounts manager has been told." : "Expense added. Nobody can approve it yet: give someone Approve and pay on User Rights.", true);
     },
   });
   bxPayPick();
@@ -185,7 +188,9 @@ async function bxPick(input) {
   const file = input.files && input.files[0];
   if (!file) return;
   _bx.file = file.type.startsWith("image/") && typeof dcShrink === "function" ? await dcShrink(file) : file;
-  $("#bxFileText").textContent = `Chosen: ${file.name}`;
+  const note = $("#bxFileText"), dialog = input.closest(".modal");
+  if (note) note.textContent = "";                                  // the box itself shows the file's name
+  if (dialog && dialog.querySelector("[data-err]")) dialog.querySelector("[data-err]").textContent = "";
 }
 async function bxSend(id, what, body) {
   await api(`${BX_API}/${encodeURIComponent(id)}/${what}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -201,7 +206,7 @@ function bxEffect(e) {
 }
 function bxApprove(id) {
   const e = bxFind(id);
-  if (!e.heading) { bxSay(`"${e.expense_type}" is not on the Expense master. Press Edit and pick the sub-category, then approve it.`); return; }
+  if (!e.heading) { bxSay(`"${e.expense_type}" is not on the Expense master. ${bxMine(e) || isSuper() ? "Press Edit and pick" : `${e.entered_by} has to press Edit and pick`} the sub-category, then it can be approved.`); return; }
   rcModal({ title: `Approve ${hrMoney(e.amount)} ${e.expense_type}?`, sub: `${bxMode(e)}, ${e.branch}, ${dcDayText(e.expense_date)}, entered by ${e.entered_by}. ${bxEffect(e)}`, okText: "Approve",
     onOk: async () => { await bxSend(id, "approve", {}); bxSay(e.pay_mode === "account" ? "Approved. It is under To pay." : "Approved.", true); } });
 }
@@ -211,25 +216,45 @@ function bxReject(id) {
     fields: [{ id: "note", label: "Reason", type: "text" }],
     onOk: async ({ note }) => { if (!note.trim()) throw new Error("Say why it is rejected."); await bxSend(id, "reject", { note }); bxSay("Rejected.", true); } });
 }
+// A payment from the account: the day, a reference and its proof. Used by an Account Pay and by the money the khata asks
+// for (eee_khata.js). kept: the proof already there, which stays when no other is chosen.
+function bxPayDialog({ title, sub, okText, paid_on = "", paid_ref = "", kept = "", send }) {
+  _bx.file = null;
+  rcModal({ title, sub, okText,
+    bodyHtml: `<label class="field" for="bxPaidOn" style="margin-top:10px">Paid on *</label><input type="date" id="bxPaidOn" value="${bxEsc(paid_on)}" max="${istToday()}">
+      <label class="field" for="bxPaidRef" style="margin-top:10px">Reference (UTR, UPI or cheque number)</label><input type="text" id="bxPaidRef" maxlength="80" value="${bxEsc(paid_ref)}" autocomplete="off">
+      <label class="field" for="bxPaidProof" style="margin-top:10px">Proof of the payment (photo or PDF) *</label><input type="file" id="bxPaidProof" accept="image/*,application/pdf" onchange="bxPick(this)">
+      <span class="meta" id="bxFileText">${kept ? `Attached: ${bxEsc(kept)}. Choose another to replace it.` : ""}</span>`,
+    onOk: async () => {
+      const day = $("#bxPaidOn").value;
+      if (!day) throw new Error("Choose the day it was paid.");
+      if (!_bx.file && !kept) throw new Error("Attach the proof of the payment: a photo or a PDF.");
+      await send({ paid_on: day, paid_ref: $("#bxPaidRef").value.trim(), file: _bx.file });
+    } });
+}
 function bxPaid(id) {
   const e = bxFind(id);
-  rcModal({ title: `${e.paid_on ? "Correct the payment of" : "Mark paid:"} ${hrMoney(e.amount)} ${e.expense_type}`, sub: `From the account to ${e.pay_to}.`, okText: e.paid_on ? "Save" : "Mark paid",
-    fields: [{ id: "paid_on", label: "Paid on", type: "date", value: e.paid_on || "" }, { id: "paid_ref", label: "Reference (UTR, UPI or cheque number)", type: "text", value: e.paid_ref }],
-    onOk: async ({ paid_on, paid_ref }) => {
-      if (!paid_on) throw new Error("Choose the day it was paid.");
-      await bxSend(id, "paid", { paid_on, paid_ref });
+  bxPayDialog({ title: `${e.paid_on ? "Correct the payment of" : "Mark paid:"} ${hrMoney(e.amount)} ${e.expense_type}`, sub: `From the account to ${e.pay_to}.`,
+    okText: e.paid_on ? "Save" : "Mark paid", paid_on: e.paid_on || "", paid_ref: e.paid_ref, kept: e.pay_proof || "",
+    send: async ({ paid_on, paid_ref, file }) => {
+      const form = new FormData();
+      form.append("data", JSON.stringify({ paid_on, paid_ref }));
+      if (file) form.append("proof", file, file.name);
+      await api(`${BX_API}/${encodeURIComponent(id)}/paid`, { method: "POST", body: form });
+      await bxLoad();
       bxSay(e.paid_on ? "Payment corrected." : "Marked paid.", true);
     } });
 }
 function bxRemove(id) {
   const e = bxFind(id);
-  rcModal({ title: `Delete ${hrMoney(e.amount)} ${e.expense_type}?`, sub: "It goes with its bill.", okText: "Delete", danger: true,
+  rcModal({ title: `Delete ${hrMoney(e.amount)} ${e.expense_type}?`, okText: "Delete", danger: true,
+    sub: e.khata_id ? "It goes with its bill and its line in the khata, and the cash in hand goes back up." : "It goes with its bill.",
     onOk: async () => { await api(`${BX_API}/${encodeURIComponent(id)}`, { method: "DELETE" }); await bxLoad(); bxSay("Deleted.", true); } });
 }
-async function bxBillOpen(id) {
+async function bxBillOpen(id, which) {
   try {
-    const response = await waitFetch("Opening the file…", `${BX_API}/${encodeURIComponent(id)}/bill?inline=true`, { headers: authHeaders() });
-    if (!response.ok) throw new Error("The bill could not be opened.");
+    const response = await waitFetch("Opening the file…", `${BX_API}/${encodeURIComponent(id)}/${which}?inline=true`, { headers: authHeaders() });
+    if (!response.ok) throw new Error("The file could not be opened.");
     window.open(URL.createObjectURL(await response.blob()), "_blank");
   } catch (error) { bxSay(error.message); }
 }
@@ -246,9 +271,10 @@ async function bxBell() {
   bell.onclick = () => bxNotesOpen(mine);
 }
 // A note in the bell's list: close the list (the last pop-up on the body) and open the page it points at.
+const BX_NOTE_PAGES = { health: "health", money_request: "accounts.khata", money_decision: "accounts.khata", maint_request: "maint.jobs", maint_decision: "maint.jobs" };
 function bxNoteGo(page) { document.body.lastElementChild.remove(); shellOpen(page); }
 function bxNotesOpen(mine) {
   rcModal({ title: "Notifications", sub: mine.notes.length ? `${mine.unseen} new` : "Nothing yet.", okText: "Close",
-    bodyHtml: `<div class="bx-notes" style="margin-top:8px">${mine.notes.map(n => `<div class="bx-item${n.seen ? "" : " unseen"}" ${onAttr("bxNoteGo", n.kind === "health" ? "health" : "accounts.expenses")}><b>${bxEsc(n.title)}</b><span class="bx-note">${bxEsc(n.text)}</span><span class="bx-note">${bxEsc(whenText(n.at))}</span></div>`).join("")}</div>`,
+    bodyHtml: `<div class="bx-notes" style="margin-top:8px">${mine.notes.map(n => `<div class="bx-item${n.seen ? "" : " unseen"}" ${onAttr("bxNoteGo", BX_NOTE_PAGES[n.kind] || "accounts.expenses")}><b>${bxEsc(n.title)}</b><span class="bx-note">${bxEsc(n.text)}</span><span class="bx-note">${bxEsc(whenText(n.at))}</span></div>`).join("")}</div>`,
     onOk: async () => { if (mine.unseen) { await api(`${BX_NOTES}/seen`, { method: "POST" }); bxBell(); } } });
 }

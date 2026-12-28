@@ -1,5 +1,5 @@
 """The Expense master (EEE-Taxi -> Masters; ``app.services.eee_taxi_expense_master``): the sub-categories an expense can
-be for. See, Add, Edit and Delete on the page, by the method (app/services/eee_rights.py)."""
+be for. Adding one is the Add tick; changing or deleting one is the super admin's (the user, 28 Dec 2026)."""
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import EeeTaxiExpenseHead, User
 from app.services import eee_taxi_expense_master as master
-from app.services.auth import require_permission
+from app.services.auth import require_permission, require_super
 
 router = APIRouter(prefix="/api/eee-taxi/expense-master", tags=["eee-taxi"])
 _eee_user = require_permission("eee_taxi")
@@ -44,12 +44,12 @@ def add(data: master.HeadIn, user: User = Depends(_eee_user), db: Session = Depe
 
 
 @router.put("/{head_id}")
-def change(head_id: str, data: master.HeadIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+def change(head_id: str, data: master.HeadIn, user: User = Depends(require_super), db: Session = Depends(get_db, scope="function")):
     head = _head(db, head_id)
     return _kept(db, lambda: master.change(db, head, data, user.email))
 
 
 @router.delete("/{head_id}")
-def remove(head_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+def remove(head_id: str, _: User = Depends(require_super), db: Session = Depends(get_db, scope="function")):
     head = _head(db, head_id)
     return _kept(db, lambda: master.remove(db, head))
