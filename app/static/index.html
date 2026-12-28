@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="/static/eee_about.css?v=20261225-1" />
 </head>
 <body>
+<div id="bootTaxi"><div class="taxi" role="status"><div class="taxi-road"><svg class="taxi-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span>Getting ready…</span></div></div>
 
 <!-- ═══════════════════════════════ LOGIN PAGE ═══════════════════════════════ -->
 <div id="loginPage">
@@ -369,7 +370,6 @@
       <div class="ed-list-toolbar"><div class="meta" id="misCount"></div><div class="ed-bulk-tools"><span class="meta" id="misSelected"></span><div id="misPagerTop"></div><button type="button" class="btn secondary sm" id="misSummaryBtn" onclick="misToggleSummary()" title="Add these trips up by client, date, dispatcher, driver, cab or zone">Summary</button><button class="btn secondary sm" id="misEdit" onclick="misEditSelected()" disabled title="Edit the one trip selected">Edit</button><button class="btn danger sm" id="misDelete" onclick="misDeleteSelected()" disabled>Delete</button><button type="button" class="mis-bin-btn" id="misBinBtn" onclick="misBinToggle()" aria-label="Recycle bin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg><b id="misBinCountBadge" hidden>0</b></button></div></div>
       <div class="pg-body pg-sheet" id="misTableBox">
         <div class="ed-table-wrap"><table class="data-table"><thead><tr id="misHead"></tr></thead><tbody id="misRows"></tbody></table></div>
-        <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="misLoaderText" role="status"></span></div>
       </div>
       <div id="misPagerBottom"></div>
      </div>
@@ -441,7 +441,6 @@
               <tfoot id="hrFoot"></tfoot>
             </table>
           </div>
-          <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="hrLoaderText" role="status"></span></div>
         </div>
       </div>
       <div class="hr-filter" id="hrFilter" role="dialog" hidden></div>
@@ -504,7 +503,6 @@
               <tbody id="atRows" onclick="atPick(event)"><tr><td class="hr-empty">Reading attendance from Truein.</td></tr></tbody>
             </table>
           </div>
-          <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="atLoaderText" role="status"></span></div>
         </div>
       </div>
     </div>
@@ -554,7 +552,6 @@
             </table>
           </div>
           <div class="pg-list" id="chList"></div>
-          <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="chLoaderText" role="status"></span></div>
         </div>
       </div>
     </div>
@@ -974,7 +971,6 @@
             <tfoot id="khFoot"></tfoot>
           </table>
           <div class="pg-list" id="khList"></div>
-          <div class="mis-loader"><span id="khLoaderText" role="status">Getting the khata.</span></div>
         </div>
       </div>
     </div>
@@ -1334,7 +1330,6 @@
               <tfoot id="dcFoot"></tfoot>
             </table>
           </div>
-          <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="dcLoaderText" role="status"></span></div>
         </div>
       </div>
       <div id="cxPane" class="pg hidden">
@@ -1377,7 +1372,6 @@
               <tfoot id="cxFoot"></tfoot>
             </table>
           </div>
-          <div class="mis-loader"><div class="mis-road"><svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg></div><span id="cxLoaderText" role="status"></span></div>
         </div>
       </div>
     </div>
@@ -2700,7 +2694,10 @@ async function api(path, opts = {}) {
     opts.headers.Authorization = `Bearer ${authToken}`;
   }
   apiBrake(path);
-  const res = await fetch(path, opts);
+  const done = appWaitFor(opts);   // the taxi, until the answer is here (util.js)
+  try { return await apiAnswer(path, await fetch(path, opts)); } finally { done(); }
+}
+async function apiAnswer(path, res) {
   // A 401 from the login call itself is a wrong password, not an expired session.
   if (res.status === 401 && path !== "/api/auth/login") { logout(); throw new Error("Session expired. Please sign in again."); }
   if (res.status === 204) return null;
@@ -2743,6 +2740,7 @@ function doLogin() {
   const password = $("#loginPassword").value;
   if (!email || !password) { $("#loginError").textContent = "Enter email and password."; return; }
   $("#loginError").textContent = "";
+  $("#bootTaxi").hidden = false;
   api("/api/auth/login", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
@@ -2754,7 +2752,7 @@ function doLogin() {
     loginShowPassword(false);
     loadCurrentUser();
   })
-  .catch(err => { $("#loginError").textContent = err.message; });
+  .catch(err => { $("#bootTaxi").hidden = true; $("#loginError").textContent = err.message; });
 }
 
 function logout() {
@@ -2775,7 +2773,7 @@ function logout() {
 async function loadCurrentUser() {
   if (!authToken) { showLoginPage(); return; }
   try {
-    currentUser = await api("/api/auth/me");
+    currentUser = await api("/api/auth/me", { wait: false });   // the taxi of the opening page stands until showApp
     showApp();
   } catch {
     authToken = "";
@@ -2785,11 +2783,13 @@ async function loadCurrentUser() {
 }
 
 function showLoginPage() {
+  $("#bootTaxi").hidden = true;
   $("#loginPage").style.display = "";
   $("#appShell").classList.remove("visible");
 }
 
 function showApp() {
+  $("#bootTaxi").hidden = true;
   $("#loginPage").style.display = "none";
   $("#appShell").classList.add("visible");
   shellStart();     // the rail and the home screen of tiles
@@ -3049,7 +3049,7 @@ async function refreshUsers() {
     _um.users = await api("/api/auth/users");
     umRender();
     // The driver master's side of the Drivers card: who has no login yet. Read after the list, so the list never waits for it.
-    try { _um.plan = await api("/api/eee-taxi/drivers/logins/plan"); umRender(); } catch (e) { _um.plan = null; }
+    try { _um.plan = await api("/api/eee-taxi/drivers/logins/plan", { wait: false }); umRender(); } catch (e) { _um.plan = null; }
   } catch(e) { console.error("users", e); usersSay("Could not load the users: " + e.message, () => refreshUsers()); }
 }
 
@@ -3098,6 +3098,7 @@ fetch("/api/auth/needs-setup").then(r => r.json()).then(d => {
   if (d.needs_setup) {
     $("#loginBox").style.display = "none";
     $("#setupBox").style.display = "";
+    $("#bootTaxi").hidden = true;
   } else {
     loadCurrentUser();
   }
@@ -3112,7 +3113,7 @@ function authHeaders() {
 // Downloads go through fetch so the login token is sent; a plain link can't carry it.
 async function downloadWithAuth(url, fallbackName) {
   try {
-    const res = await fetch(url, { headers: authHeaders() });
+    const res = await waitFetch("Getting the file…", url, { headers: authHeaders() });
     if (res.status === 401) { logout(); return; }
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));

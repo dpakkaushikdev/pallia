@@ -15,13 +15,11 @@ function hlWhen(iso) { return iso ? whenText(iso, { seconds: true }) : "–"; }
 function hlMs(ms) { return ms == null ? "–" : ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`; }
 
 async function hlLoad() {
-  $("#hlPane").classList.add("mis-loading");
   try {
     _hl.data = await api(HL_API);
     hlRender();
     hlSay("");
   } catch (error) { hlSay("Could not read the app's health: " + error.message, () => hlLoad()); }
-  finally { $("#hlPane").classList.remove("mis-loading"); }
 }
 
 function hlRender() {

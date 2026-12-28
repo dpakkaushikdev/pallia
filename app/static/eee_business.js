@@ -920,7 +920,7 @@ async function bzExport(button) {
     const filters = [..._bz.picks].map(([dim, keys]) => [BZ_DIM_WORDS[dim], dim === "date" ? bzDaysText([...keys]) : [...keys].slice(0, 12).map(key => bzKeyText(dim, key)).join(", ") + (keys.size > 12 ? ` and ${keys.size - 12} more` : "")]);
     const about = [["Period", bzSpanText(v.range.from, v.range.to)], ["Measured against", v.compare ? bzSpanText(v.range.wasFrom, v.range.wasTo) : "nothing"], ...(filters.length ? filters : [["Filters", "none"]]),
       ["Revenue", "Trip Fare of corporate trips and of drivers' days on Uber and Rapido, with the fixed monthly contract spread over its days. It is not profit. Runs to the workshop (Maintenance) are in the drivers' revenue alone."], ["Made", whenText(new Date().toISOString(), { year: true })]];
-    const resp = await fetch(`${BZ_API}/export`, { method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" },
+    const resp = await waitFetch("Making the Excel…", `${BZ_API}/export`, { method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ title: "Business dashboard", period: bzMonthsText(v.range.months), about: about.map(([label, value]) => [label, String(value).slice(0, 400)]), sheets: bzSheets(v) }) });
     if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || resp.statusText);
     const link = document.createElement("a");

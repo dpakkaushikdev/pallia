@@ -100,7 +100,7 @@ async function abAsk(kind, key, path) {
   if (one.parts.has(key)) return;
   const part = {};
   one.parts.set(key, part);
-  try { part.data = await api(path); }
+  try { part.data = await api(path, key.startsWith("pay:") ? { wait: false } : {}); }   // Truein is slow, and the rest of the page is read meanwhile
   catch (error) { part.error = error.message || "no answer"; }
   if (_ab[kind] !== one || one.parts.get(key) !== part) return;   // somebody else was picked, or it was asked for again, meanwhile
   abLanded(kind, key, part);

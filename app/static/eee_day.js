@@ -76,7 +76,6 @@ function dyNum(value, digits = 0) { return fmtNum(value || 0, { places: digits, 
 async function dyLoad() {
   const day = $("#dyDate").value;
   const turn = pgBandStart("#dyBand");
-  $("#dyPane").classList.add("mis-loading");
   try {
     const report = await api(`${DY_API}?date=${day}`);
     if (!pgBandLast("#dyBand", turn)) return;   // asked again meanwhile
@@ -86,7 +85,7 @@ async function dyLoad() {
     dyRender();
     dySay(_dy.report.attendance.available ? "" : `Drivers present and Truein hours are not shown: ${_dy.report.attendance.reason}`);
   } catch (error) { dySay("Could not load the day report: " + error.message, () => dyLoad()); }
-  finally { if (pgBandEnd("#dyBand", turn)) $("#dyPane").classList.remove("mis-loading"); }
+  finally { pgBandEnd("#dyBand", turn); }
 }
 
 // ---- the filters: client, team and shift chips, each a set; the search is on the driver table ----
@@ -272,7 +271,7 @@ async function dyDownload(button) {
   const day = _dy.report.date;   // the day on the page, never one only typed
   button.disabled = true;
   try {
-    const resp = await fetch(`${DY_API}/export?date=${day}`, { headers: { Authorization: `Bearer ${authToken}` } });
+    const resp = await waitFetch("Making the Excel…", `${DY_API}/export?date=${day}`, { headers: { Authorization: `Bearer ${authToken}` } });
     if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || resp.statusText);
     const url = URL.createObjectURL(await resp.blob());
     const link = document.createElement("a");

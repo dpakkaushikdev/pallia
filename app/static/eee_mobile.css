@@ -326,3 +326,4 @@ body.m-on :is(#cxBand, #dcBand) .band-in { display: flex; flex-wrap: wrap; gap: 
 body.m-on :is(#cxBand, #dcBand) .band-quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 body.m-on :is(#cxBand, #dcBand) .band-pick { flex: none; height: 38px; padding: 0 14px; }
 body.m-on :is(#cxBand, #dcBand):not(.open) :is(.band-dates, .get-data) { display: none; }
+body.m-on #appWait { inset: var(--m-bar) 0 0 var(--m-rail); }

@@ -46,7 +46,6 @@ function khInit() {
 }
 
 async function khLoad() {
-  $("#khPane").classList.add("mis-loading");
   const month = $("#khMonth").value, branch = $("#khBranch").value, turn = pgBandStart("#khBand");
   try {
     const body = await api(`${KH_API}?month=${encodeURIComponent(month)}&branch=${encodeURIComponent(branch)}`);
@@ -56,7 +55,7 @@ async function khLoad() {
     khRender();
     khSay("");
   } catch (error) { khSay("Could not load the khata book: " + error.message, false, () => khLoad()); }
-  finally { if (pgBandEnd("#khBand", turn)) $("#khPane").classList.remove("mis-loading"); }
+  finally { pgBandEnd("#khBand", turn); }
 }
 
 function khFillLists() {
@@ -248,7 +247,7 @@ async function khProof(id, button) {
   const tab = window.open("", "_blank");
   button.disabled = true;
   try {
-    const response = await fetch(`${KH_API}/${id}/proof?inline=true`, { headers: authHeaders() });
+    const response = await waitFetch("Opening the file…", `${KH_API}/${id}/proof?inline=true`, { headers: authHeaders() });
     if (!response.ok) throw new Error("Could not open the bill. Refresh and try again.");
     const url = URL.createObjectURL(await response.blob());
     if (tab) tab.location.href = url; else window.location.assign(url);

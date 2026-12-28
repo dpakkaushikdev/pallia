@@ -83,7 +83,6 @@ function mjInit() {
 }
 async function mjLoad() {
   const turn = pgBandStart("#mjBand");
-  $("#mjPane").classList.add("mis-loading");
   try {
     const query = pgBandAsk("#mjBand", new URLSearchParams({ date_from: $("#mjFrom").value, date_to: $("#mjTo").value }));
     const page = await api(`${MJ_API}?${query}`);
@@ -96,7 +95,7 @@ async function mjLoad() {
     mjRender();
     mjSay("");
   } catch (error) { mjSay("Could not load the job cards: " + error.message, false, () => mjLoad()); }
-  finally { if (pgBandEnd("#mjBand", turn)) $("#mjPane").classList.remove("mis-loading"); }
+  finally { pgBandEnd("#mjBand", turn); }
 }
 async function mjLookups() {
   if (!_mj.lookups) _mj.lookups = await api(`${MJ_API}/lookups`);

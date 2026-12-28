@@ -236,7 +236,7 @@ async function misLoad() {
     params.set("view", _mis.view);
     params.set("page", _mis.page);
     params.set("page_size", _mis.pageSize);
-    const data = await api("/api/eee-taxi/mis?" + params);
+    const data = await api("/api/eee-taxi/mis?" + params, { wait: "Getting the trips…" });
     if (request !== _mis.loadSeq) return;
     const pages = Math.max(1, Math.ceil(data.total / _mis.pageSize));
     // The last trip of the last page was deleted or closed: show the page that is left.
@@ -254,11 +254,8 @@ async function misLoad() {
   } catch (error) { misMessage("Could not load the trips: " + error.message, false, () => misLoad()); }
   finally { if (request === _mis.loadSeq) misBusy(false); }
 }
-// Shows the driving cab over the table and fades the old numbers until the new ones are in.
 function misBusy(on) {
-  $("#pane-eee-mis").classList.toggle("mis-loading", on);
   $("#misTableBox").setAttribute("aria-busy", on ? "true" : "false");
-  $("#misLoaderText").textContent = on ? "Getting trips…" : "";
   if (on) pgBandStart("#misAsk"); else pgBandEnd("#misAsk");
 }
 // The latest open duty of the dates, client and search chosen, wherever in the pages it is.
@@ -696,7 +693,7 @@ async function misExport() {
   _mis.exporting = true;
   appSay("Making the Excel file…", { stay: true });
   try {
-    const resp = await fetch("/api/eee-taxi/mis/export?" + params, { headers: { Authorization: `Bearer ${authToken}` } });
+    const resp = await waitFetch("Making the Excel…", "/api/eee-taxi/mis/export?" + params, { headers: { Authorization: `Bearer ${authToken}` } });
     if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || resp.statusText);
     const url = URL.createObjectURL(await resp.blob());
     const link = document.createElement("a");

@@ -70,14 +70,9 @@ async function atLoad(quiet) {   // quiet: a refresh by itself, which must not b
   $("#apAddBtn").hidden = !eeeCan("hr.attendance", "a");
   _at.loading = true;
   _at.triedAt = Date.now();
-  if (!quiet) {
-    atSay("");
-    $("#hrAttendance").classList.add("mis-loading");
-    $("#atLoaderText").textContent = "Getting attendance from Truein…";
-  }
-  if (!quiet) pgBandStart("#atBand");
+  if (!quiet) { atSay(""); pgBandStart("#atBand"); }
   try {
-    const sheet = await api(`/api/eee-taxi/hr/attendance?month=${month}`);
+    const sheet = await api(`/api/eee-taxi/hr/attendance?month=${month}`, { wait: quiet ? false : "Getting attendance from Truein…" });
     if (request !== _at.loadSeq) return;
     const fresh = _at.month !== sheet.month;
     Object.assign(_at, { sheet, month: sheet.month, readAt: Date.now() });
@@ -95,7 +90,6 @@ async function atLoad(quiet) {   // quiet: a refresh by itself, which must not b
   } finally {
     if (request === _at.loadSeq) {
       _at.loading = false;
-      $("#hrAttendance").classList.remove("mis-loading");
       pgBandEnd("#atBand");
     }
   }
@@ -226,7 +220,7 @@ function apDiffers(truein, app) {
 }
 async function apLoad(month) {
   _ap.month = month;
-  try { _ap.body = await api(`/api/eee-taxi/hr/app-punches?month=${month}`); }
+  try { _ap.body = await api(`/api/eee-taxi/hr/app-punches?month=${month}`, { wait: false }); }
   catch (error) { atSay("Could not load the app punches: " + error.message, () => apLoad(month)); return; }
   apRender();
 }
@@ -302,7 +296,7 @@ async function apThumb(img) {
 async function apOpen(id) {
   const tab = window.open("", "_blank");
   try {
-    const response = await fetch(`/api/eee-taxi/hr/app-punches/${id}/selfie`, { headers: authHeaders() });
+    const response = await waitFetch("Opening the file…", `/api/eee-taxi/hr/app-punches/${id}/selfie`, { headers: authHeaders() });
     if (!response.ok) throw new Error("Could not open the selfie.");
     const url = URL.createObjectURL(await response.blob());
     if (tab) tab.location.href = url; else window.location.assign(url);

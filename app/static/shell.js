@@ -122,7 +122,7 @@ function shellTone(group) {
 }
 function shellEsc(value) { return esc(value); }
 
-const _shell = { home: false, mod: "", sum: null, asking: null, period: "month", periods: {} };
+const _shell = { home: false, mod: "", sum: null, sumError: "", asking: null, period: "month", periods: {} };
 // home: the home screen is up (a page is not) — eee_mobile.js reads it, so its meaning must not change.
 // mod: the module whose page is up, "" for the dashboard itself.
 // sum: the figures of GET /api/eee-taxi/home/summary (UI-6), fetched once a sign-in; asking: that promise.
@@ -326,17 +326,20 @@ function shellNum(n) { return fmtNum(Number(n) || 0); }
 
 function shellMonthName(month) { return monthText(month, true); }
 
-// One read a sign-in, cached in _shell.sum. It never blocks the home: the cards draw at once and fill in
-// when it lands. A driver never calls it (his own figures come from dvDashboard), nor does a Pallia-only
+// One read a sign-in, cached in _shell.sum. Until it lands the home is a taxi over the list of pages (homeDash),
+// so a page can be opened at once. A driver never calls it (his own figures come from dvDashboard), nor does a Pallia-only
 // user, whose modules have no figures and who would be refused anyway.
 function shellSummary() {
   if (_shell.sum || _shell.asking) return _shell.asking || Promise.resolve(_shell.sum);
   if (typeof isDriverUser === "function" && isDriverUser()) return Promise.resolve(null);
   if (!shellGroups().some(group => group.stat)) return Promise.resolve(null);
-  _shell.asking = api("/api/eee-taxi/home/summary")
-    .then(data => { _shell.sum = data || {}; shellKeepPeriod(_shell.sum.period); return _shell.sum; })
-    .catch(e => { console.warn("home summary", e); _shell.sum = {}; return _shell.sum; })     // a figure nobody can read is no reason to break the home
-    .finally(() => { _shell.asking = null; });
+  // The home shows its own taxi, over the pages that can be opened meanwhile. An answer that lands after somebody else
+  // has signed in here is dropped: the figures are by right.
+  const user = currentUser, mine = () => currentUser === user;
+  const asking = _shell.asking = api("/api/eee-taxi/home/summary", { wait: false })
+    .then(data => { if (!mine()) return null; _shell.sum = data || {}; shellKeepPeriod(_shell.sum.period); return _shell.sum; })
+    .catch(e => { console.warn("home summary", e); if (!mine()) return null; _shell.sumError = e.message; _shell.sum = {}; return _shell.sum; })
+    .finally(() => { if (_shell.asking === asking) _shell.asking = null; });
   return _shell.asking;
 }
 
@@ -356,19 +359,25 @@ function shellKeepPeriod(block) {
 function shellPeriod(name) {
   if (_shell.periods[name]) return Promise.resolve(_shell.periods[name]);
   return api(`/api/eee-taxi/home/period?period=${encodeURIComponent(name)}`)
-    .then(data => { shellKeepPeriod(data); return _shell.periods[name] || {}; })
-    .catch(e => { console.warn("home period", e); return {}; });        // one chip that cannot be read is no reason to break the home
+    .then(data => { shellKeepPeriod(data); return _shell.periods[name] || {}; });
 }
 
-// The chip lights at once and the cards say they are fetching; the home is drawn again when they land,
-// and only if the user is still on this chip. Nothing here re-asks for a block it already holds.
+// The chip lights at once and the figures of the one before stay under the taxi until its own are in; a chip that cannot
+// be read goes back to the one before. Nothing here re-asks for a block it already holds.
 function homePeriodPick(name) {
-  if (!HOME_PERIODS.some(one => one.id === name) || _shell.period === name) return;
+  const before = _shell.period;
+  if (!HOME_PERIODS.some(one => one.id === name) || before === name) return;
   _shell.period = name;
-  const held = !!_shell.periods[name];
-  homeRender();
-  if (!held) shellPeriod(name).then(() => { if (_shell.home && _shell.period === name) homeRender(); });
+  if (_shell.periods[name]) { homeRender(); return; }
+  $$("#homePane .dash-period .mis-chip").forEach(chip => chip.classList.toggle("on", chip.dataset.key === name));
+  shellPeriod(name).then(() => { if (_shell.home && _shell.period === name) homeRender(); }).catch(e => {
+    if (_shell.period !== name) return;
+    _shell.period = before;
+    if (_shell.home) homeRender();
+    appSay(`Could not load the figures: ${e.message}`, { tone: "err", action: { label: "Retry", fn: () => homePeriodPick(name) } });
+  });
 }
+function homeAgain() { _shell.sum = null; _shell.sumError = ""; homeRender(); }
 
 // Opens a page from a tile or the rail. On a phone the phone's Back button then comes back home.
 function shellOpen(id) {
@@ -421,6 +430,7 @@ function shellBuild() {
 function shellSignedOut() {
   $("#railMenu").hidden = true;
   _shell.home = false;
+  Object.assign(_shell, { sum: null, sumError: "", asking: null, periods: {} });   // the next one to sign in here reads their own
   $("#homePane").hidden = true;
 }
 
@@ -438,6 +448,7 @@ function homeOpen(mod = "") {
   const group = mod ? shellGroups().find(one => one.id === mod) : null;
   if (mod && !group) return homeOpen();
   if (group && group.pages.length === 1) { shellOpen(group.pages[0].id); return; }
+  appWaitClear();
   _shell.home = true;
   _shell.mod = group ? group.id : "";
   $$(".tab-pane").forEach(pane => pane.classList.remove("active"));
@@ -452,6 +463,7 @@ function homeOpen(mod = "") {
 
 // switchTab starts here: a page is opening, so the home screen goes.
 function homeLeave() {
+  appWaitClear();   // what the page left behind still reads is nobody's wait
   _shell.home = false;
   _shell.mod = "";
   const home = $("#homePane");
@@ -478,7 +490,7 @@ function homeRender() {
   const open = _shell.mod ? groups.find(one => one.id === _shell.mod) : null;
   if (_shell.mod && !open) _shell.mod = "";
   // A driver's home is his own dashboard (today's duty, this month's attendance, his money, his location).
-  const dash = driver ? '<div id="dvDash" class="dv-dash"><div class="dv-empty">Getting your day…</div></div>' : "";
+  const dash = driver ? `<div id="dvDash" class="dv-dash">${appTaxi("Getting your day…")}</div>` : "";
   // The Control room is for a user with figures to show. A driver has his own, and a Pallia-only user has
   // none at all, so both keep the plain hub of cards.
   const control = !driver && groups.some(group => group.stat);
@@ -527,7 +539,12 @@ function homeDash(groups) {
   const mis = sum.mis || {}, ops = sum.ops || {}, maint = sum.maint || {}, hr = sum.hr || {},
         masters = sum.masters || {}, accounts = sum.accounts || {}, billing = sum.ebilling || {};
   const has = value => value !== undefined && value !== null;
-  const waiting = !_shell.sum;
+  const pages = `<h4 class="dash-label">All pages</h4>
+    <div class="dash-chips">${groups.flatMap(group => group.pages.map(page =>
+      `<a class="dash-chip" style="${shellTone(group)}" href="#${page.address}" data-page="${page.id}"><i>${shellSvg(page.icon)}</i>${shellEsc(page.label)}</a>`)).join("")}</div>`;
+  // Never an empty dashboard: a taxi until the figures are here, and the reason when they cannot be read.
+  if (!_shell.sum) return `<div class="dash">${appTaxi("Getting the dashboard…")}${pages}</div>`;
+  if (_shell.sumError) return `<div class="dash"><div class="home-empty">The dashboard could not be read: ${shellEsc(_shell.sumError)}<br><button type="button" class="btn" style="margin-top:12px" onclick="homeAgain()">Try again</button></div>${pages}</div>`;
   const can = id => { const page = shellPage(id); return !!(page && page.can()); };
   const per = _shell.periods[_shell.period] || null;
 
@@ -566,7 +583,7 @@ function homeDash(groups) {
     ? attention.map(one => `<a class="dash-row ${one.tone}" href="#${shellPage(one.page).address}" data-page="${one.page}">
         <i></i><span class="t">${shellEsc(one.t)}<small>${shellEsc(one.s)}</small></span>
         <b>${shellEsc(String(one.n))}</b><em>${shellSvg("chevron")}</em></a>`).join("")
-    : `<p class="dash-none">${waiting ? "Looking…" : "Nothing is waiting. Everything on your pages is clear."}</p>`;
+    : `<p class="dash-none">Nothing is waiting. Everything on your pages is clear.</p>`;
 
   const span = per ? (per.from === per.to ? shellDay(per.from) : `${shellDay(per.from)} to ${shellDay(per.to)}`) : "";
   // The three who take the incentive lead the page, with the chips beside them: the chips drive the
@@ -581,7 +598,7 @@ function homeDash(groups) {
     ${homeToday(sum)}
     ${period}
     <div class="dash-main">
-      ${homeRevenue(per)}
+      ${can("mis.trips") ? homeRevenue(per) : ""}
       <section class="card dash-card dash-attention">
         <h3>Needs someone</h3>
         <p class="dash-sub">As things stand now</p>
@@ -590,12 +607,10 @@ function homeDash(groups) {
     </div>
     ${can("mis.trips") ? `<h4 class="dash-label">The business${span ? ` · ${shellEsc(span)}` : ""}</h4>
       <div class="dash-kpis">${kpis.length ? kpis.map(homeKpi).join("")
-        : `<div class="dash-kpi"><b>…</b><span>Getting the figures</span></div>`}</div>
+        : `<div class="dash-kpi"><b>–</b><span>The figures could not be read</span></div>`}</div>
       <div class="dash-three">${homeMix(per)}${homeHours(per)}${homeHourly(per)}</div>
       <div class="dash-pair">${homeClients(per)}${homeFleetCash(per, sum)}</div>` : ""}
-    <h4 class="dash-label">All pages</h4>
-    <div class="dash-chips">${groups.flatMap(group => group.pages.map(page =>
-      `<a class="dash-chip" style="${shellTone(group)}" href="#${page.address}" data-page="${page.id}"><i>${shellSvg(page.icon)}</i>${shellEsc(page.label)}</a>`)).join("")}</div>
+    ${pages}
   </div>`;
 }
 
@@ -649,7 +664,7 @@ function homeToday(sum) {
 // ---- the revenue panel: the figure, where the month is heading, and the trend with the stretch before ----
 function homeRevenue(per) {
   if (!per) return `<section class="card dash-card"><h3>Revenue</h3>
-    <p class="dash-sub">Getting the figures…</p></section>`;
+    <p class="dash-sub">The figures could not be read.</p></section>`;
   const days = per.days || [], before = per.before_days || [];
   // A duty is closed the next day, so on the Today chip the revenue is a fraction of what the day earned
   // and a percentage against yesterday would read as a collapse. The panel says why instead.
@@ -730,7 +745,7 @@ function homeMix(per) {
   const clients = (per && per.clients) || [];
   return `<section class="card dash-card">
     <h3>What the money was made of</h3>
-    <p class="dash-sub">${per ? shellEsc(per.label) : "Getting the figures…"}</p>
+    <p class="dash-sub">${per ? shellEsc(per.label) : "The figures could not be read."}</p>
     ${split.length ? `<div class="dash-splitbar">${split.map((one, n) =>
         `<i class="s${n}" style="width:${(one[1] / whole) * 100}%"></i>`).join("")}</div>
       <div class="dash-splitkeys down">${split.map((one, n) =>
@@ -745,7 +760,7 @@ function homeHours(per) {
   const hours = (per && per.hours) || [];
   const total = hours.reduce((sum, one) => sum + one, 0);
   if (!total) return `<section class="card dash-card"><h3>When the day is busy</h3>
-    <p class="dash-sub">${per ? "No duty in this period carries a pick-up time." : "Getting the figures…"}</p></section>`;
+    <p class="dash-sub">${per ? "No duty in this period carries a pick-up time." : "The figures could not be read."}</p></section>`;
   const top = Math.max(...hours);
   const peak = hours.indexOf(top);
   // The busiest hours and what share of the duties start in them: the figure a dispatcher uses. An hour
@@ -784,7 +799,7 @@ function homeRankRow(n, who, name, meta, money, share, open) {
 // the MIS on that client, as a rate card's figures do.
 function homeClients(per) {
   if (!per) return `<section class="card dash-card dash-rankcard"><h3>Top clients</h3>
-    <p class="dash-sub">Getting the figures…</p></section>`;
+    <p class="dash-sub">The figures could not be read.</p></section>`;
   const rows = per.clients || [];
   const drill = typeof mstToMis === "function" && (shellPage("mis.trips") || {}).can && shellPage("mis.trips").can();
   const lead = Math.max(...rows.map(one => one.fare), 1);
@@ -820,7 +835,7 @@ function homePodium(per) {
     ? `<a class="pod-all" href="#${revenue.address}" data-page="mis.revenue">All drivers ›</a>` : "";
   if (!rows.length) {
     return `<div class="pod-empty">${per ? "Nobody has earned anything in this period yet."
-      : "Getting the drivers…"}</div>`;
+      : "The drivers could not be read."}</div>`;
   }
   const best = rows.slice(0, 3).map((one, n) => `<div class="pod ${HOME_PLACES[n]}">
       <div class="pod-ring">${typeof driverFace === "function" ? driverFace(one.name, one.photo, "podium") : ""}
@@ -851,7 +866,7 @@ function homeEph(one) {
 function homeHourly(per) {
   const band = (per && per.hourly) || null;
   if (!band) return `<section class="card dash-card"><h3>Earnings an hour</h3>
-    <p class="dash-sub">Getting the figures…</p></section>`;
+    <p class="dash-sub">The figures could not be read.</p></section>`;
   const revenue = shellPage("mis.revenue");
   const link = revenue && revenue.can()
     ? ` <a href="#${revenue.address}" data-page="mis.revenue">Driver Revenue ›</a>` : "";

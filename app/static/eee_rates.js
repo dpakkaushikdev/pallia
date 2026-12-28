@@ -517,7 +517,7 @@ async function mstDownload(master, button, message, only = "") {
   button.disabled = true;
   try {
     const where = `/api/eee-taxi/${master}/export${only ? `?only=${encodeURIComponent(only)}` : ""}`;
-    const resp = await fetch(where, { headers: { Authorization: `Bearer ${authToken}` } });
+    const resp = await waitFetch("Making the Excel…", where, { headers: { Authorization: `Bearer ${authToken}` } });
     if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || resp.statusText);
     const url = URL.createObjectURL(await resp.blob());
     const link = document.createElement("a");

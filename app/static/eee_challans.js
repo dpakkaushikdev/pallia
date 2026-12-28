@@ -65,14 +65,12 @@ function chSay(text, retry = null) { appSay(text, { tone: retry ? "err" : "info"
 // The challans whose offence date is in the From and To boxes (a challan with no date rides along: it is one to fix).
 async function chLoad() {
   ["#chUploadBtn", "#chAddBtn"].forEach(id => { $(id).hidden = !eeeCan("maint.challan", "a"); });   // adding is by right, as on every list
-  $("#chPane").classList.add("mis-loading");
-  $("#chLoaderText").textContent = "Getting the challans…";
   const from = $("#chFrom").value, to = $("#chTo").value, params = new URLSearchParams(), turn = pgBandStart("#chBand");
   if (from) params.set("date_from", from);
   if (to) params.set("date_to", to);
   pgBandAsk("#chBand", params);
   try {
-    const body = await api(`${CH_API}?${params}`);
+    const body = await api(`${CH_API}?${params}`, { wait: "Getting the challans…" });
     if (!pgBandLast("#chBand", turn)) return;   // asked again meanwhile: that read fills the list
     _ch.rows = body.rows;
     _ch.lookups = body.lookups;
@@ -82,7 +80,7 @@ async function chLoad() {
     chRender();
     chSay("");
   } catch (error) { chSay("Could not load the challans: " + error.message, () => chLoad()); }
-  finally { if (pgBandEnd("#chBand", turn)) $("#chPane").classList.remove("mis-loading"); }
+  finally { pgBandEnd("#chBand", turn); }
 }
 
 function chDriverText(id, name) { return id ? `${name} (${id})` : name || ""; }
@@ -318,7 +316,7 @@ async function chProof(id, button) {
   const tab = window.open("", "_blank");
   button.disabled = true;
   try {
-    const response = await fetch(`${CH_API}/${id}/proof?inline=true`, { headers: authHeaders() });
+    const response = await waitFetch("Opening the file…", `${CH_API}/${id}/proof?inline=true`, { headers: authHeaders() });
     if (!response.ok) throw new Error("Could not open the proof of payment. Refresh and try again.");
     const url = URL.createObjectURL(await response.blob());
     if (tab) tab.location.href = url; else window.location.assign(url);

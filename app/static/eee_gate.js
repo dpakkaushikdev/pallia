@@ -47,13 +47,11 @@ function gtInit() {
   gtLoad();
 }
 async function gtLoad() {
-  $("#ioPane").classList.add("mis-loading");
   try {
     _gt.page = await api(GT_API);
     gtRender();
     gtSay("");
   } catch (error) { gtSay("Could not load the gate register: " + error.message, false, () => gtLoad()); }
-  finally { $("#ioPane").classList.remove("mis-loading"); }
 }
 function gtChip(chip) { _gt.chip = chip; gtRender(); }
 function gtShown() {

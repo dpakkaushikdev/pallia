@@ -440,7 +440,7 @@ async function akBillCopy(button) {
   const tab = window.open("", "_blank");
   button.disabled = true;
   try {
-    const response = await fetch(`${AK_API}/docs/${button.dataset.id}/bill?inline=true`, { headers: authHeaders() });
+    const response = await waitFetch("Opening the file…", `${AK_API}/docs/${button.dataset.id}/bill?inline=true`, { headers: authHeaders() });
     if (!response.ok) throw new Error("Could not open the bill. Refresh and try again.");
     const url = URL.createObjectURL(await response.blob());
     if (tab) tab.location.href = url; else window.location.assign(url);

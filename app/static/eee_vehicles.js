@@ -289,7 +289,7 @@ function vmTopCabs(rows) {
   const revBox = $("#vmTopRev"), kmBox = $("#vmTopKm");
   if (!rev) {
     $("#vmTopRevSub").textContent = "";
-    revBox.innerHTML = `<p class="dash-none">${_vm.ov ? "Needs See on MIS Trips." : "Getting the figures…"}</p>`;
+    revBox.innerHTML = `<p class="dash-none">${_vm.ov ? "Needs See on MIS Trips." : "The figures could not be read."}</p>`;
   } else {
     const list = Object.entries(rev).filter(([p, one]) => known.has(p) && one.fare > 0).sort((a, b) => b[1].fare - a[1].fare);
     const lead = list.length ? list[0][1].fare : 1;
@@ -301,7 +301,7 @@ function vmTopCabs(rows) {
   const ran = Object.entries(km).filter(([p, one]) => known.has(p) && one.km > 0).sort((a, b) => b[1].km - a[1].km);
   const top = ran.length ? ran[0][1].km : 1;
   $("#vmTopKmSub").textContent = ran.length ? `${ran.length} cabs ran` : "";
-  kmBox.innerHTML = !_vm.ov ? '<p class="dash-none">Getting the figures…</p>'
+  kmBox.innerHTML = !_vm.ov ? '<p class="dash-none">The figures could not be read.</p>'
     : ran.length ? ran.slice(0, VM_TOP).map(([p, one], i) => vmRankRow(i, p,
       `${make(p)} · ${one.days} days${rev && rev[p] ? ` · ${hrMoney(rev[p].fare)}` : ""}`, `${vmNum(one.km)} km`, one.km / top)).join("")
     : '<p class="dash-none">No km from the trackers this month yet.</p>';
@@ -360,7 +360,7 @@ function vmChargeNow(rows, f) {
 // How much of the fleet worked the month, and the km by make (the two EVs against each other).
 function vmUse(rows) {
   const box = $("#vmUse");
-  if (!_vm.ov) { box.innerHTML = '<p class="dash-none">Getting the figures…</p>'; return; }
+  if (!_vm.ov) { box.innerHTML = '<p class="dash-none">The figures could not be read.</p>'; return; }
   const km = vmOv().km || {}, n = rows.length;
   const ran = rows.filter(r => !vmIdle(r)).length, share = n ? Math.round((ran / n) * 100) : 0;
   const total = rows.reduce((sum, r) => sum + ((km[r.vehicle_no] || {}).km || 0), 0);

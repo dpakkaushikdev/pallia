@@ -34,9 +34,7 @@ function hrClearFilters() {
 function hrSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 
 function hrBusy(on) {
-  $("#hrSalary").classList.toggle("mis-loading", on);
   $("#hrBody").setAttribute("aria-busy", on ? "true" : "false");
-  $("#hrLoaderText").textContent = on ? "Getting attendance from Truein…" : "";
   if (on) pgBandStart("#hrBand"); else pgBandEnd("#hrBand");
 }
 
@@ -57,7 +55,7 @@ async function hrLoad() {
   const request = ++_hr.loadSeq;
   hrBusy(true);
   try {
-    const sheet = await api(`/api/eee-taxi/hr/salary?from=${from}&to=${to}`);
+    const sheet = await api(`/api/eee-taxi/hr/salary?from=${from}&to=${to}`, { wait: "Getting attendance from Truein…" });
     if (request !== _hr.loadSeq) return;
     // Filters ticked on one set of dates would hide people on another, so new dates start with everyone.
     // The same dates fetched again (after a punch is corrected in Truein) keep them.
@@ -406,7 +404,7 @@ async function hrDownload(button) {
   button.disabled = true;
   hrSay("");
   try {
-    const resp = await fetch(`/api/eee-taxi/hr/salary/export?from=${_hr.from}&to=${_hr.to}`, { headers: { Authorization: `Bearer ${authToken}` } });
+    const resp = await waitFetch("Making the Excel…", `/api/eee-taxi/hr/salary/export?from=${_hr.from}&to=${_hr.to}`, { headers: { Authorization: `Bearer ${authToken}` } });
     if (!resp.ok) {
       const body = await resp.json().catch(() => ({}));
       throw new Error(body.detail || "The Excel could not be made.");

@@ -113,7 +113,7 @@ async function txExport() {
   const btn = $("#txDownload");
   btn.disabled = true;
   try {
-    const res = await fetch("/api/eee-taxi/tally/export", {
+    const res = await waitFetch("Making the Tally file…", "/api/eee-taxi/tally/export", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${authToken}` },
       body: JSON.stringify({ invoice_ids: sel.map(i => i.id) }),

@@ -371,10 +371,6 @@ function pgTotals(view, rows) {
 
 // ── Waiting ──────────────────────────────────────────────────────────────────
 
-// The taxi that drives while something is read, with what it is reading. Every wait of the app is this one.
-const PG_CAB = '<svg class="mis-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg>';
-function pgTaxi(text = "Getting the data…") { return `<div class="taxi" role="status"><div class="mis-road">${PG_CAB}</div><span>${pgEsc(text)}</span></div>`; }
-
 // ── A small table to read ────────────────────────────────────────────────────
 
 // The HTML of a table a page only shows: no filters, no actions, no phone cards. The same columns as pgRender's.

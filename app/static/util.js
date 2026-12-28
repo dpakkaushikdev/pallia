@@ -236,3 +236,44 @@ function whenText(iso, { year = false, seconds = false } = {}) {
   const day = year ? `${d} ${MONTHS_SHORT[mo - 1]} ${y}` : `${d} ${MONTHS_SHORT[mo - 1]}`;
   return `${day}, ${two(h)}:${two(mi)}${seconds ? `:${two(s)}` : ""}`;
 }
+
+// ---- the one wait: a taxi on the road until the answer is here (28 Dec 2026) ----
+// The user: "better show a taxi animation until we get the dashboard ready ... at all places where ever there is a delay".
+// Every read of the app goes through api() (index.html), which calls appWaitFor, so no page draws or clears a loader of its
+// own. It stands over the page after a quarter of a second, never blocks a click, and stays away while a pop-up is open.
+// api(path, { wait: "Getting attendance from Truein…" }) gives it words; { wait: false } is a read nobody is waiting for.
+const APP_CAB = '<svg class="taxi-cab" viewBox="0 0 56 28" aria-hidden="true"><rect x="23" y="0.5" width="10" height="4" rx="1.2" fill="#1f2937"/><path d="M3 20.5v-5.2c0-1.4.9-2.3 2.3-2.6l7.4-1.5 5.2-6c.8-.9 1.8-1.4 3-1.4h13.6c1.3 0 2.4.5 3.2 1.5l4.9 6.1 7.6 1.7c1.7.4 2.8 1.6 2.8 3.3v4.1c0 1-.6 1.5-1.5 1.5h-47c-.9 0-1.5-.6-1.5-1.5z" fill="#f5b301"/><path d="M19.6 6.3h7.2v5.2H15.2z M29.6 6.3h5.3l4.2 5.2h-9.5z" fill="#fff" opacity=".92"/><rect x="3" y="15.6" width="50" height="2.2" fill="#1f2937" opacity=".85"/><circle cx="15" cy="22" r="4.6" fill="#1f2937"/><circle cx="15" cy="22" r="1.7" fill="#e5e7eb"/><circle cx="42" cy="22" r="4.6" fill="#1f2937"/><circle cx="42" cy="22" r="1.7" fill="#e5e7eb"/></svg>';
+const WAIT_SHOW_MS = 250, WAIT_LEAST_MS = 450, WAIT_GAP_MS = 120;   // before it comes; how long it stays at least; between two reads in a row
+const _wait = { open: new Set(), want: false, timer: null, since: 0 };
+function appTaxi(text = "Getting the data…") { return `<div class="taxi" role="status"><div class="taxi-road">${APP_CAB}</div><span>${esc(text)}</span></div>`; }
+// Starts a wait and gives back the function that ends it.
+function appWait(text = "Getting the data…") {
+  const one = { text };
+  _wait.open.add(one);
+  appWaitTurn();
+  return () => { if (_wait.open.delete(one)) appWaitTurn(); };
+}
+function appWaitFor(opts) {
+  const reads = (opts.method || "GET").toUpperCase() === "GET";
+  return opts.wait === false || (!reads && !opts.wait) ? () => {} : appWait(opts.wait || undefined);
+}
+function appWaitClear() { _wait.open.clear(); appWaitTurn(); }   // another page is opening: what the last one still reads is nobody's wait
+function appWaitTurn() {
+  const want = _wait.open.size > 0;
+  if (want === _wait.want) return;
+  _wait.want = want;
+  clearTimeout(_wait.timer);
+  _wait.timer = setTimeout(appWaitDraw, want ? WAIT_SHOW_MS : Math.max(WAIT_GAP_MS, WAIT_LEAST_MS - (Date.now() - _wait.since)));
+}
+function appWaitDraw() {
+  let box = document.getElementById("appWait");
+  const popup = [...document.querySelectorAll(".modal-backdrop")].some(one => one.getClientRects().length);
+  if (!_wait.want || popup) { if (box) box.remove(); return; }
+  if (!box) { box = document.createElement("div"); box.id = "appWait"; document.body.appendChild(box); _wait.since = Date.now(); }
+  box.innerHTML = appTaxi([..._wait.open].pop().text);
+}
+// A file or an Excel is fetched and not read through api(): the same taxi until the server has made it.
+function waitFetch(text, url, opts) {
+  const done = appWait(text);
+  return fetch(url, opts).finally(done);
+}

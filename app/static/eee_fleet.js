@@ -62,7 +62,6 @@ function flInit() {
 }
 
 async function flLoad(who = null) {
-  $("#flPane").classList.add("mis-loading");
   try {
     await api(`${FL_API}/sync`).catch(error => console.warn("The fleet's day sync did not run", error));   // today's running, when due: one call, so the first picture has the kilometres
     const body = await api(`${FL_API}/refresh`);
@@ -72,12 +71,11 @@ async function flLoad(who = null) {
     if (who) flGoTo();
     flSay(body.configured ? "" : "Intellicar is not set up on this server: the username and password are missing.");
   } catch (error) { flSay("Could not load the fleet: " + error.message, false, () => flLoad(who)); }
-  finally { $("#flPane").classList.remove("mis-loading"); }
 }
 
 async function flRefresh() {
   try {
-    const body = await api(`${FL_API}/refresh`);
+    const body = await api(`${FL_API}/refresh`, { wait: false });
     _fl.body = body;
     flRender();
   } catch (error) { console.warn("The fleet could not be refreshed; the last picture stays and the next tick tries again", error); }

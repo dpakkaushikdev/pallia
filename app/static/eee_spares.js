@@ -54,13 +54,11 @@ function spInit() {
   spLoad();
 }
 async function spLoad() {
-  $("#spPane").classList.add("mis-loading");
   try {
     _sp.page = await api(SP_API);
     spRender();
     spSay("");
   } catch (error) { spSay("Could not load the spares: " + error.message, false, () => spLoad()); }
-  finally { $("#spPane").classList.remove("mis-loading"); }
 }
 function spChip(chip) { _sp.chip = chip; pgTab("sp", "stock"); spRender(); }
 function spItems() {
@@ -286,7 +284,7 @@ function spRemove(id) {
 }
 async function spBillOpen(id) {
   try {
-    const response = await fetch(`${SP_API}/docs/${encodeURIComponent(id)}/bill?inline=true`, { headers: authHeaders() });
+    const response = await waitFetch("Opening the file…", `${SP_API}/docs/${encodeURIComponent(id)}/bill?inline=true`, { headers: authHeaders() });
     if (!response.ok) throw new Error("The bill could not be opened.");
     window.open(URL.createObjectURL(await response.blob()), "_blank");
   } catch (error) { spSay(error.message); }

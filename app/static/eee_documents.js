@@ -290,7 +290,7 @@ async function edFile(fileId, preview, entryIdOverride = null) {
   const file = source?.files.find(file => file.id === fileId);
   if (!entryId || !file) return;
   try {
-    const response = await fetch(`${edBase}/${entryId}/files/${fileId}?inline=${preview}`, {headers: authHeaders()});
+    const response = await waitFetch("Opening the file…", `${edBase}/${entryId}/files/${fileId}?inline=${preview}`, {headers: authHeaders()});
     if (!response.ok) throw new Error("Could not read document. Refresh the entry and try again.");
     const url = URL.createObjectURL(await response.blob());
     if (!preview) {

@@ -52,7 +52,7 @@ function mpLoad(client) {
   if (!mpHas(client)) return Promise.resolve();
   // While it is being read the promise stands in its place, so three boxes ask once and all three wait.
   if (!_mis.memory[client]) {
-    _mis.memory[client] = api("/api/eee-taxi/mis/places?company=" + encodeURIComponent(client)).then(got => { _mis.memory[client] = got; })
+    _mis.memory[client] = api("/api/eee-taxi/mis/places?company=" + encodeURIComponent(client), { wait: false }).then(got => { _mis.memory[client] = got; })
       .catch(error => { delete _mis.memory[client]; console.warn("The client's places could not be read; they can be typed:", error); });
   }
   return Promise.resolve(_mis.memory[client]);

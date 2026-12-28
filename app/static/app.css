@@ -497,7 +497,6 @@ body:not(.m-on) :is(#cxBand, #dcBand):not(.of-one) .band-pick[data-quick="all"] 
 /* A list inside its card, one set of rules (Q-11): every pane had its own copy until 24 Dec 2026, and the headings had
    drifted 4px off their figures. A long table scrolls inside its card, under a heading that stays. */
 .pg-body > .ed-table-wrap {max-height:calc(100vh - 150px);overflow:auto;}
-.pg-body:has(> .mis-loader) {min-height:220px;}
 .pg-body .data-table :is(th, td) {padding-left:10px;padding-right:10px;}
 .pg-body .data-table td {vertical-align:top;font-size:13px;}
 .pg-body td b {font-weight:600;}
@@ -1061,17 +1060,17 @@ td.at-c[data-d]:hover {filter:brightness(.93);}
 #hrAttendance .at-grid thead .at-t {padding:6px 7px;text-align:right;line-height:1.25;}
 #hrAttendance .at-grid .at-tfix {color:var(--err);font-weight:700;}
 #hrAttendance .at-grid .at-tcheck {color:var(--warn);font-weight:600;}
-.mis-loader {position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:96px;border-radius:10px;background:rgba(255,255,255,.82);font-size:14px;font-weight:600;color:var(--muted);opacity:0;visibility:hidden;transition:opacity .16s,visibility 0s .16s;}
-/* A reply that comes at once never shows the loader: it waits a moment before fading in. */
-.mis-loading .mis-loader {opacity:1;visibility:visible;transition:opacity .16s .15s,visibility 0s .15s;}
-.mis-road {position:relative;width:300px;max-width:80%;height:38px;overflow:hidden;border-bottom:2px dashed var(--border-2);}
-.mis-cab {position:absolute;left:0;bottom:0;width:56px;height:28px;}
-.mis-loading .mis-cab {animation:misDrive 1.4s linear infinite;}
+/* The one wait (appWait in util.js): a taxi on its road, over the page while something is read, in the middle of the
+   screen, never in the way of a click. The same drawing stands in a card (appTaxi) and on the opening screen. */
 .taxi {display:flex;flex-direction:column;align-items:center;gap:12px;padding:34px 12px;font-size:14px;font-weight:600;color:var(--muted);}
-.taxi .mis-cab {animation:misDrive 1.4s linear infinite;}
-@keyframes misDrive {from {transform:translateX(-60px);} to {transform:translateX(304px);}}
-.mis-tab b, #misSums b, #misCount {transition:opacity .15s;}
-.mis-loading :is(.mis-tab b, #misSums b, #misCount, .pg-pager) {opacity:.35;}
+.taxi-road {position:relative;width:300px;max-width:80%;height:38px;overflow:hidden;border-bottom:2px dashed var(--border-2);}
+.taxi-cab {position:absolute;left:0;bottom:0;width:56px;height:28px;animation:taxiDrive 1.4s linear infinite;}
+@keyframes taxiDrive {from {transform:translateX(-60px);} to {transform:translateX(304px);}}
+#appWait {position:fixed;inset:60px 0 0 var(--sidebar-w);z-index:45;display:flex;align-items:flex-start;justify-content:center;padding:20vh 16px 0;background:rgba(243,245,248,.66);pointer-events:none;animation:fadeIn .16s ease-out both;}
+#appWait .taxi {width:min(380px,100%);padding:26px 18px 22px;border:1px solid var(--border);border-radius:16px;background:var(--panel);box-shadow:0 14px 40px rgba(15,31,56,.16);}
+#bootTaxi {position:fixed;inset:0;z-index:500;display:grid;place-items:center;background:var(--bg);}
+#bootTaxi[hidden] {display:none;}
+#bootTaxi .taxi {width:min(380px,100%);}
 .mis-time {font-variant-numeric:tabular-nums;font-weight:600;}
 .pg-body td.mis-sr {color:var(--muted);font-weight:600;min-width:34px;}
 .mis-miss {font-size:11.5px;color:var(--warn);margin-top:3px;}

@@ -82,7 +82,7 @@ async function hpOpenProof(path, button) {
   const tab = window.open("", "_blank");
   button.disabled = true;
   try {
-    const response = await fetch(HP_API + path, { headers: authHeaders() });
+    const response = await waitFetch("Opening the file…", HP_API + path, { headers: authHeaders() });
     if (!response.ok) throw new Error("Could not open the proof of payment.");
     const url = URL.createObjectURL(await response.blob());
     if (tab) tab.location.href = url; else window.location.assign(url);
@@ -140,7 +140,7 @@ async function hpCheck() {
   _hp.check = null;
   $("#hrSubmitSave").disabled = true;
   $("#hrSubmitMessage").textContent = "";
-  $("#hrSubmitCheck").innerHTML = pgTaxi("Checking the salary…");
+  $("#hrSubmitCheck").innerHTML = appTaxi("Checking the salary…");
   try {
     const found = await api(`${HP_API}/submit/check`, { method: "POST", body: hpForm() });
     if (turn !== _hp.asked) return;

@@ -135,8 +135,6 @@ function dcToday() { return istToday(); }   // India's day (the PC's own until 2
 
 // The entries dated in the From and To boxes, and apart from them what is still open or Recoverable outside those dates.
 async function dcLoad() {
-  $("#dcPane").classList.add("mis-loading");
-  $("#dcLoaderText").textContent = dcWords().loading;
   const section = _dc.section, from = $("#dcFrom").value, to = $("#dcTo").value, turn = pgBandStart("#dcBand");
   const params = new URLSearchParams();
   if (section) params.set("section", section);
@@ -144,7 +142,7 @@ async function dcLoad() {
   if (to) params.set("date_to", to);
   pgBandAsk("#dcBand", params);
   try {
-    const body = await api(`${DC_API}?${params}`);
+    const body = await api(`${DC_API}?${params}`, { wait: dcWords().loading });
     if (!pgBandLast("#dcBand", turn)) return;   // the other page was opened, or it was asked again, meanwhile: that read fills the list
     _dc.rows = body.rows;
     _dc.openRows = body.open_rows || [];
@@ -155,7 +153,7 @@ async function dcLoad() {
     dcRender();
     dcSay("");
   } catch (error) { dcSay("Could not load the entries: " + error.message, false, () => dcLoad()); }
-  finally { if (pgBandEnd("#dcBand", turn)) $("#dcPane").classList.remove("mis-loading"); }
+  finally { pgBandEnd("#dcBand", turn); }
 }
 
 // Download Excel (the user, 24 Dec 2026: "download the Drivers Debit Report filter based"): the rows the page
@@ -181,7 +179,7 @@ async function dcExport() {
   const button = $("#dcExport");
   if (button) button.disabled = true;
   try {
-    const resp = await fetch(dcApi("/export"), { method: "POST", headers: { Authorization: `Bearer ${authToken}`, "Content-Type": "application/json" },
+    const resp = await waitFetch("Making the Excel…", dcApi("/export"), { method: "POST", headers: { Authorization: `Bearer ${authToken}`, "Content-Type": "application/json" },
       body: JSON.stringify({ ids: rows.map(row => row.id), period: dcPeriodText(), filters: dcFilterWords() }) });
     if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || resp.statusText);
     const url = URL.createObjectURL(await resp.blob());
@@ -527,7 +525,7 @@ async function dcEvidence(id, button) {
   const tab = window.open("", "_blank");
   button.disabled = true;
   try {
-    const response = await fetch(`${DC_API}/${id}/evidence?inline=true`, { headers: authHeaders() });
+    const response = await waitFetch("Opening the file…", `${DC_API}/${id}/evidence?inline=true`, { headers: authHeaders() });
     if (!response.ok) throw new Error("Could not open the evidence. Refresh and try again.");
     const url = URL.createObjectURL(await response.blob());
     if (tab) tab.location.href = url; else window.location.assign(url);

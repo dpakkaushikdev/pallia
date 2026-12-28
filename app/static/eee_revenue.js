@@ -6,14 +6,6 @@ const UE_API = "/api/eee-taxi/revenue";
 const _dr = { report: null, started: false, sheet: [],   // sheet: the rows of the Data tab as chosen, a day or a driver a row
               clients: new Set(), models: new Set(), teams: new Set() };
 
-function ueLoader(pane) {   // the same waiting cab as the other pages, copied without its ids
-  const box = $(`${pane} .mis-tablebox`) || $(`${pane} .pg-body`), source = $("#chPane .mis-loader");
-  if (!box || !source) return;
-  const loader = source.cloneNode(true);
-  loader.querySelectorAll("[id]").forEach(node => { node.removeAttribute("id"); node.textContent = "Getting the data…"; });
-  box.appendChild(loader);
-}
-
 function ueNum(value, digits = 2) { return fmtNum(value || 0, { places: digits }); }
 function ueMonthText(month) { return monthText(month, true); }
 
@@ -41,7 +33,6 @@ function drInit() {
            views: { overview: "#drOverview", data: "#drData" },
            labels: { overview: "Overview", data: "Data" } });
   if (who) pgTab("dr", "data");
-  ueLoader("#drPane");
   drLoad();
 }
 
@@ -59,7 +50,6 @@ function drQuery() {
 async function drLoad() {
   const from = $("#drFrom").value, to = $("#drTo").value;
   const turn = pgBandStart("#drBand");
-  $("#drPane").classList.add("mis-loading");
   try {
     const report = await api(`${UE_API}/report?date_from=${from}&date_to=${to}`);
     if (!pgBandLast("#drBand", turn)) return;   // asked again meanwhile
@@ -70,7 +60,7 @@ async function drLoad() {
     drRender();
     drSay("");
   } catch (error) { drSay("Could not load the driver revenue: " + error.message, () => drLoad()); }
-  finally { if (pgBandEnd("#drBand", turn)) $("#drPane").classList.remove("mis-loading"); }
+  finally { pgBandEnd("#drBand", turn); }
 }
 
 // ---- the chips: client, cab model and team, each a set, all worked out in the browser ----
@@ -356,7 +346,7 @@ async function drDownload(button) {
   button.disabled = true;
   drSay("");
   try {
-    const resp = await fetch(`${UE_API}/report/export?${drQuery()}`, { headers: { Authorization: `Bearer ${authToken}` } });
+    const resp = await waitFetch("Making the Excel…", `${UE_API}/report/export?${drQuery()}`, { headers: { Authorization: `Bearer ${authToken}` } });
     if (!resp.ok) {
       const body = await resp.json().catch(() => ({}));
       throw new Error(body.detail || "The Excel could not be made.");

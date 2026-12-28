@@ -448,7 +448,7 @@ async function dmRentalProof(driverId, button) {
   const tab = window.open("", "_blank");
   button.disabled = true;
   try {
-    const response = await fetch(`${DM_API}/${encodeURIComponent(driverId)}/rental/proof?inline=true`, { headers: authHeaders() });
+    const response = await waitFetch("Opening the file…", `${DM_API}/${encodeURIComponent(driverId)}/rental/proof?inline=true`, { headers: authHeaders() });
     if (!response.ok) throw new Error("Could not open the proof. Refresh and try again.");
     const url = URL.createObjectURL(await response.blob());
     if (tab) tab.location.href = url; else window.location.assign(url);

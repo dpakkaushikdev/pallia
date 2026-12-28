@@ -224,6 +224,27 @@ The user (16 Dec 2026, on the Uniform & Kit screenshots): "it looks like things 
 - **The phone's generic table rule** (`eee_mobile.css`, the long `:not(:is(...))` list) must leave `.pg-body` alone, or the table shows beside the cards.
 - Checked with the review script of the scratchpad (Playwright at 390px and 1400px against a throwaway database) for every tab; `tests/test_static_page_ids.py` covers the ids.
 
+## The taxi: one wait for the whole app (28 Dec 2026)
+
+The user: "when we open home page till the time map not loads we get a empty dashbaord better show a taxi animation until we
+get the dashboard ready same goes at all places where ever tehre is a delay. be it a dashbaord , report or applying a filter".
+Some pages had a taxi over their table, copied seven times; most had nothing, and on Driver Revenue it sat in a tab not on show.
+
+- **`appWait` in `util.js` draws it and `api()` drives it**: every GET shows the taxi over the page after a quarter of a
+  second until the answer is in. **A page writes no loader of its own.** `api(path, { wait: "Getting the trips…" })` gives it
+  words; **`{ wait: false }` is for a read nobody waits for** (a poll, the bell, a card that says itself that it is
+  reading). A POST shows it only when given words.
+- It never blocks a click, stays through reads in a row, is not drawn while a pop-up is open, and **goes when another
+  page is opened** (`appWaitClear` in `homeLeave` and `homeOpen`), though the read it was for may still be running.
+- **A file or an Excel goes through `waitFetch(words, url, options)`**, not `fetch`. In a card, `appTaxi(words)` is the drawing.
+- **The home is a taxi over the list of its pages** until its figures land, so a page can be opened meanwhile; when they
+  cannot be read it says why, with Try again. A period chip keeps the old figures under the taxi and goes back to the
+  chip before when it fails. The app opens on `#bootTaxi`, where the sign-in page used to flash.
+- **Two faults found on the way and fixed:** the home's figures outlived a sign-out, so the next person to sign in on the
+  same open tab was shown the last one's; and a user without See on MIS Trips read "Getting the figures" for ever.
+- Tests: `tests/test_the_one_wait.py`. **My readings, not confirmed:** a quarter of a second; saving shows no taxi (the
+  button of the form says it).
+
 ## Q-1 to Q-18: the quality upgrade of 24 Dec 2026, the running checklist
 
 The user, 24 Dec 2026, after a critic's review of the app (backend 7.5, code 6, UI 7, user friendliness 6.5): "can u
@@ -2324,7 +2345,7 @@ Minimum before declaring done:
 
 1. `.\.venv\Scripts\python.exe -m ruff check app scripts tests` — passes.
 2. `.\.venv\Scripts\python.exe -m scripts.run_tests` — the whole suite in 4 parts at once, about a minute, green
-   (1,403 passed, 3 skipped on 28 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
+   (1,407 passed, 3 skipped on 28 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`).
    `-m pytest -p no:randomly -q` runs the same tests one after another. A failure here is a real
    regression, not environment noise.
 3. For anything on screen, open the page in Playwright at **1400px and 390px** against a throwaway

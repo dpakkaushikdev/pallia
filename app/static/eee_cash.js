@@ -67,7 +67,7 @@ async function cxExport() {
   const button = $("#cxExport");
   button.disabled = true;
   try {
-    const resp = await fetch(`${CX_API}/export?${params}`, { headers: { Authorization: `Bearer ${authToken}` } });
+    const resp = await waitFetch("Making the Excel…", `${CX_API}/export?${params}`, { headers: { Authorization: `Bearer ${authToken}` } });
     if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || resp.statusText);
     const url = URL.createObjectURL(await resp.blob());
     const link = document.createElement("a");
@@ -87,14 +87,12 @@ function cxPeriodText() { return pgPeriodName(_cx.asked).name; }
 
 // The days chosen, at a time: the list is not sent whole, so the page stays quick and little is read.
 async function cxLoad() {
-  $("#cxPane").classList.add("mis-loading");
-  $("#cxLoaderText").textContent = "Getting the cash collections…";
   const from = $("#cxFrom").value, to = $("#cxTo").value, params = new URLSearchParams(), turn = pgBandStart("#cxBand");
   if (from) params.set("date_from", from);
   if (to) params.set("date_to", to);
   pgBandAsk("#cxBand", params);
   try {
-    const body = await api(`${CX_API}?${params}`);
+    const body = await api(`${CX_API}?${params}`, { wait: "Getting the cash collections…" });
     if (!pgBandLast("#cxBand", turn)) return;   // asked again meanwhile: that read fills the list
     _cx.rows = body.rows;
     _cx.lookups = body.lookups;
@@ -103,7 +101,7 @@ async function cxLoad() {
     cxRender();
     cxSay("");
   } catch (error) { cxSay("Could not load the cash collections: " + error.message, false, () => cxLoad()); }
-  finally { if (pgBandEnd("#cxBand", turn)) $("#cxPane").classList.remove("mis-loading"); }
+  finally { pgBandEnd("#cxBand", turn); }
 }
 
 function cxSearched() {
@@ -179,7 +177,7 @@ async function cxPhoto(button) {
   const tab = window.open("", "_blank");
   button.disabled = true;
   try {
-    const response = await fetch(`${CX_API}/${button.dataset.row}/files/${button.dataset.file}?inline=true`, { headers: authHeaders() });
+    const response = await waitFetch("Opening the file…", `${CX_API}/${button.dataset.row}/files/${button.dataset.file}?inline=true`, { headers: authHeaders() });
     if (!response.ok) throw new Error("Could not open the photo. Refresh and try again.");
     const url = URL.createObjectURL(await response.blob());
     if (tab) tab.location.href = url; else window.location.assign(url);

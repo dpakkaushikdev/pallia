@@ -210,7 +210,7 @@ def test_a_period_chip_is_asked_for_once_and_then_kept():
     assert "periods: {}" in code                                     # the cache
     assert "if (_shell.periods[name]) return Promise.resolve" in code  # held: no second request
     assert "shellKeepPeriod(_shell.sum.period)" in code              # the opening chip rides with /summary
-    assert "if (!held) shellPeriod(name)" in code                    # and only a new chip is asked for
+    assert "if (_shell.periods[name]) { homeRender(); return; }" in code   # and only a new chip is asked for
 
 
 def test_the_home_chips_wear_the_apps_one_chip():
@@ -254,9 +254,10 @@ def test_the_top_drivers_lead_the_page_with_a_big_face_in_a_ring():
     assert 'facesWatch($("#homePane"))' in code
     # The podium is drawn before the period figures, which are drawn before "Right now".
     # The order of the page is the order of the template it returns, not of the consts above it.
-    page = code[code.index('return `<div class="dash">'):code.index('// "8% more than')]
+    page = code[code.index("const period = can("):code.index('// "8% more than')]
+    page = page[page.index('return `<div class="dash">'):]
     assert page.index("homeToday(sum)") < page.index("${period}") < page.index("homeRevenue(per)")
-    period = code[code.index("const period = can("):code.index('return `<div class="dash">')]
+    period = code[code.index("const period = can("):code.index('return `<div class="dash">', code.index("const period = can("))]
     assert "homePodium(per)" in period      # and the podium is the first thing under the chips
     css = _read("shell.css")
     assert ".pod-ring .drv-face { width: 100%; height: 100%;" in css

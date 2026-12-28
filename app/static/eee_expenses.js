@@ -40,7 +40,6 @@ function bxInit() {
 // The branch box and the search narrow the month already loaded, in the browser, so they apply at once.
 async function bxLoad() {
   const turn = pgBandStart("#bxBand");
-  $("#bxPane").classList.add("mis-loading");
   try {
     const page = await api(`${BX_API}?month=${encodeURIComponent($("#bxMonth").value)}`);
     if (!pgBandLast("#bxBand", turn)) return;
@@ -51,7 +50,7 @@ async function bxLoad() {
     bxRender();
     bxSay("");
   } catch (error) { bxSay("Could not load the expenses: " + error.message, false, () => bxLoad()); }
-  finally { if (pgBandEnd("#bxBand", turn)) $("#bxPane").classList.remove("mis-loading"); }
+  finally { pgBandEnd("#bxBand", turn); }
 }
 function bxChip(chip) { _bx.chip = chip; bxRender(); }
 function bxShown() {
@@ -159,7 +158,7 @@ function bxRemove(id) {
 }
 async function bxBillOpen(id) {
   try {
-    const response = await fetch(`${BX_API}/${encodeURIComponent(id)}/bill?inline=true`, { headers: authHeaders() });
+    const response = await waitFetch("Opening the file…", `${BX_API}/${encodeURIComponent(id)}/bill?inline=true`, { headers: authHeaders() });
     if (!response.ok) throw new Error("The bill could not be opened.");
     window.open(URL.createObjectURL(await response.blob()), "_blank");
   } catch (error) { bxSay(error.message); }
@@ -181,7 +180,7 @@ async function bxBell() {
   const acts = document.querySelector("#homePane .home-acts");
   if (!acts || !currentUser || !(canAccessEee() || canAccessHr())) return;
   let mine;
-  try { mine = await api(BX_NOTES); } catch (error) { console.warn("The expense notifications could not be read", error); return; }
+  try { mine = await api(BX_NOTES, { wait: false }); } catch (error) { console.warn("The expense notifications could not be read", error); return; }
   let bell = acts.querySelector(".bx-bell");
   if (!bell) { bell = document.createElement("button"); bell.type = "button"; bell.className = "home-act bx-bell"; bell.title = "Notifications"; acts.prepend(bell); }
   bell.innerHTML = `${shellSvg("bell")}${mine.unseen ? `<b class="bx-bell-n">${mine.unseen > 99 ? "99+" : mine.unseen}</b>` : ""}`;

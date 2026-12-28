@@ -34,7 +34,7 @@ async function historyDownloadSelected() {
   if (!ids.length || _historyBusy) return;
   _historyBusy = true; historySelectionUpdate();
   try {
-    const response = await fetch("/api/eee-taxi/tally/history/download", {method:"POST", headers:{Authorization:`Bearer ${authToken}`, "Content-Type":"application/json"}, body:JSON.stringify({invoice_ids:ids})});
+    const response = await waitFetch("Getting the invoices…", "/api/eee-taxi/tally/history/download", {method:"POST", headers:{Authorization:`Bearer ${authToken}`, "Content-Type":"application/json"}, body:JSON.stringify({invoice_ids:ids})});
     if (!response.ok) { const error = await response.json(); throw new Error(error.detail || "Download failed"); }
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement("a"); link.href = url; link.download = "selected_invoices.zip"; link.click();

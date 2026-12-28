@@ -20,7 +20,7 @@ function dvInit() {
   const pane = $("#dvPane");
   pane.innerHTML = `<div class="dv-nav">${Object.entries(DV_VIEWS).map(([key, label]) =>
     `<button type="button" class="mis-chip${key === _dv.view ? " on" : ""}" ${onAttr("dvGo", key)}>${hrEsc(label)}</button>`).join("")}</div>
-    <div id="dvBody"><p class="meta">Getting your details…</p></div>`;
+    <div id="dvBody"></div>`;
   ({ home: dvHome, cash: dvCash, entries: dvEntries, salary: dvSalary, kit: dvKit, pending: dvPending, issues: dvIssues })[_dv.view]();
 }
 function dvGo(view) { _dv.view = view; _dv.slip = ""; dvInit(); }
@@ -37,7 +37,7 @@ async function dvDashboard() {
   const box = $("#dvDash");
   if (!box) return;
   let home;
-  try { home = await api(`${DV_API}/home`); } catch (error) { box.innerHTML = `<div class="dv-empty">${hrEsc(error.message)}</div>`; return; }
+  try { home = await api(`${DV_API}/home`, { wait: false }); } catch (error) { box.innerHTML = `<div class="dv-empty">${hrEsc(error.message)}</div>`; return; }
   Object.assign(_dv, { home, attend: null, detail: "", monthIx: 0, cache: {}, unseen: home.unseen, location: home.location });
   const d = home.driver;
   const who = $("#homeWho");
@@ -220,7 +220,7 @@ async function dvShow(key) {
   if (!panel) return;
   if (!_dv.detail) { panel.hidden = true; panel.innerHTML = ""; return; }
   panel.hidden = false;
-  panel.innerHTML = '<div class="meta">Getting the details…</div>';
+  panel.innerHTML = appTaxi("Getting the details…");
   const html = await ({ today: dvAttendancePanel, month: dvAttendancePanel, hours: dvAttendancePanel, pending: dvPendingPanel, entries: dvEntriesPanel,
     salary: dvSalaryPanel, kit: dvKitPanel, location: dvLocationPanel, deposit: dvDepositPanel, trips: dvTripsPanel,
     revenue: dvRevenuePanel, incentives: dvIncentivesPanel, licence: dvLicencePanel })[key]();
@@ -230,14 +230,14 @@ function dvPanel(title, body, page, pageLabel) {
   return `<div class="dv-top"><div class="dv-kicker">${title}</div><div class="dv-acts" style="margin:0">${page ? `<button type="button" class="ch-quick" ${onAttr("shellOpen", page)}>${hrEsc(pageLabel || "Open the page")}</button>` : ""}<button type="button" class="ch-quick" ${onAttr("dvShow", _dv.detail)} aria-label="Close">×</button></div></div>${body}`;
 }
 async function dvGet(path) {
-  if (!_dv.cache[path]) _dv.cache[path] = await api(`${DV_API}${path}`);
+  if (!_dv.cache[path]) _dv.cache[path] = await api(`${DV_API}${path}`, { wait: false });
   return _dv.cache[path];
 }
 
 // ---- attendance: the month's figures and the calendar, This month or Last month ----
 async function dvAttendance() {
   let body;
-  try { body = await api(`${DV_API}/attendance`); } catch (error) { body = { available: false, reason: error.message, months: [] }; }
+  try { body = await api(`${DV_API}/attendance`, { wait: false }); } catch (error) { body = { available: false, reason: error.message, months: [] }; }
   _dv.attend = body;
   dvGrid();
   const panel = $("#dvDetail");
