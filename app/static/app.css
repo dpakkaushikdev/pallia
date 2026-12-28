@@ -308,17 +308,15 @@ table.data-table tbody tr:hover { background: #f9fafb; }
 .um-rights th, .um-rights td { padding: 4px 8px; border-bottom: 1px solid var(--border); text-align: center; }
 .um-rights th:first-child, .um-rights td:first-child { text-align: left; }
 .um-rights thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
-.um-rights tr.um-grp th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding-top: 10px; }
+.um-rights tr.um-grp th { text-align: left; font-size: 12.5px; font-weight: 700; color: var(--text); }
+.um-rights tr.um-grp > * { background: var(--soft, #f1f5f9); }
+.um-rights tbody tr:not(.um-grp) td:first-child { padding-left: 20px; }
 .um-rights input { width: auto; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .um-rights input:disabled { opacity: .5; cursor: not-allowed; }
 .um-rights .linkish { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--accent); cursor: pointer; }
 .um-rights-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
-.perm-check { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--input-border); border-radius: var(--radius-sm); padding: 8px 12px; cursor: pointer; transition: border-color .12s; }
-.perm-check:hover { border-color: var(--accent); }
-.perm-check input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .um-show { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--muted); cursor: pointer; }
 .um-show input { width: auto; margin: 0; accent-color: var(--accent); cursor: pointer; }
-.perm-check span { font-size: 13px; font-weight: 500; text-transform: capitalize; }
 .user-perms { display: flex; flex-wrap: wrap; gap: 4px; }
 
 /* ── Motion: one quiet fade, nothing bouncy ── */

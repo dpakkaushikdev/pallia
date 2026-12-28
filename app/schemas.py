@@ -15,10 +15,9 @@ class UserCreateIn(BaseModel):
     password: str
     role: str = "user"
     full_name: str | None = None
-    permissions: list[str] = Field(default_factory=list)
-    business: Literal["pallia", "eee_taxi", "both"] = "pallia"
-    rights: dict[str, str] | None = None   # EEE-Taxi: page -> "saed" (app/services/eee_rights.py)
-    group_id: str | None = None            # EEE-Taxi user type; with one, rights are the ticks beyond it
+    permissions: list[str] = Field(default_factory=list)   # the ticks by module of a page from before rights by page
+    rights: dict[str, str] | None = None   # page -> "saed" (app/services/eee_rights.py)
+    group_id: str | None = None            # the user type; with one, rights are the ticks beyond it
 
 
 class UserLoginIn(BaseModel):
@@ -31,7 +30,6 @@ class UserUpdateIn(BaseModel):
     is_active: bool | None = None
     permissions: list[str] | None = None
     password: str | None = None
-    business: Literal["pallia", "eee_taxi", "both"] | None = None
     rights: dict[str, str] | None = None
     group_id: str | None = None   # "" takes the user out of their type
     role: Literal["admin", "user"] | None = None   # Admin is offered as a user type on the Users page
@@ -45,10 +43,9 @@ class UserOut(BaseModel):
     full_name: str | None = None
     role: str
     is_super: bool = False           # the one admin who changes the cash in hand (28 Dec 2026)
-    business: str = "pallia"
     permissions: list[str] = Field(default_factory=list)
-    rights: dict[str, str] = Field(default_factory=dict)   # EEE-Taxi page -> actions, worked out (eee_rights.rights_of)
-    group_id: str | None = None      # the user's EEE-Taxi type
+    rights: dict[str, str] = Field(default_factory=dict)   # page -> actions, worked out (eee_rights.rights_of)
+    group_id: str | None = None      # the user's type
     group_name: str | None = None
     extra: dict[str, str] = Field(default_factory=dict)   # the user's own ticks (beyond the type when they have one)
     driver_id: str | None = None     # a driver's own login: the Truein ID of the driver this account is

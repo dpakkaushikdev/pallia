@@ -91,7 +91,7 @@
     <div class="tab-pane active" id="pane-billing">
       <div class="page-hd"><div><h1>Invoice Signing</h1><div class="meta">Signed on this PC: the PDFs and the PIN never reach the server.</div></div></div>
       <div class="card" style="padding:18px 20px;">
-        <div class="card-title">Sign Pallia invoices from ZIP</div>
+        <div class="card-title">Sign invoices from ZIP</div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
           <input type="file" id="palliaInvoiceZip" aria-label="The ZIP of invoice PDFs to sign" accept=".zip,application/zip" onchange="resetZipInvoiceReview()" />
           <button class="btn" id="btnSignInvoiceZip" onclick="inspectInvoiceZip()">Review ZIP</button>
@@ -103,7 +103,7 @@
 
     <!-- ───── ACCOUNTS TAB ───── -->
     <div class="tab-pane" id="pane-accounts">
-      <div class="page-hd"><div><h1>Accounts Signing</h1><div class="meta">Sign Pallia account PDFs with the USB DSC token, on this PC.</div></div></div>
+      <div class="page-hd"><div><h1>Accounts Signing</h1><div class="meta">Sign account PDFs with the USB DSC token, on this PC.</div></div></div>
       <div class="card" style="padding:18px 20px;">
         <div class="card-title">Sign Accounts PDFs with DSC</div>
         <p style="color:#64748b;margin:0 0 12px;">Only 1-page PDFs can be signed. One that cannot be signed stays unchanged in the ZIP, with its reason listed here.</p>
@@ -121,7 +121,7 @@
     <!-- ───── EEE-TAXI: BILLING TAB ───── -->
 
     <div class="tab-pane" id="pane-pallia-verification">
-      <div class="page-hd"><div><h1>Pallia — Vehicle Verification</h1><div class="meta">Each lookup may incur a Surepass charge.</div></div></div>
+      <div class="page-hd"><div><h1>Verification API</h1><div class="meta">Each lookup may incur a Surepass charge.</div></div></div>
       <div class="card" style="padding:20px;margin-bottom:16px;">
         <div class="card-title">Surepass wallet balance</div>
         <div id="pWalletBalance" style="font-size:30px;font-weight:700;margin:10px 0;">Loading balance...</div>
@@ -195,9 +195,9 @@
         <div class="card"><div class="card-title">Corporate GSTIN results</div><div id="pGstinResult" class="meta" role="status">No GSTIN lookup has been run in this session.</div><pre id="pGstinCsvPreview" hidden style="max-height:360px;overflow:auto;white-space:pre-wrap;margin-top:12px;"></pre></div>
       </div>
       <div class="card" id="pVerifyRcPanel">
-        <div class="sec-hd"><div><div class="card-title">Select vehicles to verify</div><div id="pVerifyStatus" class="meta" role="status">Loading Pallia Vehicle Master...</div></div><button class="btn" id="pVerifyRun" onclick="pVerifyRun()" disabled>Verify selected</button></div>
+        <div class="sec-hd"><div><div class="card-title">Select vehicles to verify</div><div id="pVerifyStatus" class="meta" role="status">Loading the vehicles…</div></div><button class="btn" id="pVerifyRun" onclick="pVerifyRun()" disabled>Verify selected</button></div>
         <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:12px 0;">
-          <input type="search" id="pVerifySearch" placeholder="Search registration" oninput="pVerifyRender()" aria-label="Search Pallia vehicles" style="max-width:320px;">
+          <input type="search" id="pVerifySearch" placeholder="Search registration" oninput="pVerifyRender()" aria-label="Search vehicles" style="max-width:320px;">
           <span class="meta" id="pVerifySelected">0 selected</span>
         </div>
         <div class="card" style="padding:12px;margin-bottom:12px;"><div class="card-title">Selected vehicles</div><div id="pVerifySelectedList" class="vehicle-tag-list" style="margin-top:8px;"><span class="meta">No vehicles selected.</span></div></div>
@@ -207,25 +207,23 @@
     </div>
 
     <div class="tab-pane" id="pane-pallia-master">
-      <div class="page-hd"><div><h1>Pallia — Vehicle Master</h1><div class="meta">Separate from the EEE-Taxi vehicle master.</div></div></div>
+      <div class="page-hd"><div><h1>Verification Master</h1><div class="meta">Separate from the Vehicle master of our cabs.</div></div></div>
       <div class="card">
-        <div class="sec-hd"><div class="card-title">Pallia fleet vehicles</div><div style="display:flex;gap:8px;align-items:center;"><span id="pMasterCount" class="meta"></span><label class="btn secondary sm" for="pMasterCsv">Import CSV (replace master)</label><input type="file" id="pMasterCsv" accept=".csv,text/csv" class="hidden" onchange="pMasterImportCsv(this)"></div></div>
+        <div class="sec-hd"><div class="card-title">Vehicles</div><div style="display:flex;gap:8px;align-items:center;"><span id="pMasterCount" class="meta"></span><label class="btn secondary sm" id="pMasterCsvBtn" for="pMasterCsv">Import CSV (replace master)</label><input type="file" id="pMasterCsv" accept=".csv,text/csv" class="hidden" onchange="pMasterImportCsv(this)"></div></div>
         <p class="meta">CSV columns: exc, Registration No, registration_date, Make, Model.</p>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end;margin:12px 0;">
+        <div id="pMasterForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end;margin:12px 0;">
           <label class="field">Registration No<input type="text" id="pMasterInput" maxlength="20" placeholder="e.g. DL08AB1234"></label><label class="field">Registration date<input type="date" id="pMasterDate"></label><label class="field">Make<input type="text" id="pMasterMake" maxlength="128"></label><label class="field">Model<input type="text" id="pMasterModel" maxlength="128"></label><button class="btn sm" onclick="pMasterAdd()">Add vehicle</button>
         </div>
-        <div id="pMasterStatus" class="meta" role="status" style="margin:8px 0 12px;">Loading Pallia Vehicle Master...</div>
+        <div id="pMasterStatus" class="meta" role="status" style="margin:8px 0 12px;">Loading the vehicles…</div>
         <div style="overflow:auto;max-height:560px;"><table class="data-table"><thead><tr><th>Exc</th><th>Registration No</th><th>Registration date</th><th>Make</th><th>Model</th><th>Action</th></tr></thead><tbody id="pMasterVehicles"></tbody></table></div>
-        <div style="margin-top:16px;display:flex;gap:8px;align-items:end;flex-wrap:wrap;"><label class="field">Masters edit password<input type="password" id="pMasterVehiclePassword" maxlength="128" placeholder="Required to save changes" autocomplete="current-password"></label><button class="btn" id="pMasterSave" onclick="pMasterSave()" disabled>Save Pallia Vehicle Master</button><button class="btn secondary" onclick="pMasterLoad()">Discard changes</button></div>
+        <div id="pMasterSaveRow" style="margin-top:16px;display:flex;gap:8px;align-items:end;flex-wrap:wrap;"><button class="btn" id="pMasterSave" onclick="pMasterSave()" disabled>Save vehicles</button><button class="btn secondary" onclick="pMasterLoad()">Discard changes</button></div>
       </div>
       <div class="card" style="padding:20px;margin-top:16px;">
         <div class="card-title">API rates per hit</div>
-        <p class="meta">Saving a rate asks for the Masters edit password.</p>
         <table class="data-table"><thead><tr><th>API</th><th>Rate per hit (&#8377;)</th></tr></thead><tbody id="pMasterApiRates"></tbody></table>
         <div id="pMasterRatesStatus" class="meta" role="status" style="margin:10px 0;"></div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <input type="password" id="pMasterRatesPassword" maxlength="128" placeholder="Masters edit password" autocomplete="current-password" aria-label="Masters edit password">
-          <button class="btn secondary" id="pMasterRatesUnlockBtn" onclick="pMasterRatesUnlock()">Unlock rates</button>
+          <button class="btn secondary" id="pMasterRatesEditBtn" onclick="pMasterRatesEdit()">Edit rates</button>
           <button class="btn" id="pMasterRatesSaveBtn" onclick="pMasterRatesSave()" hidden>Save rates</button>
           <button class="btn secondary" id="pMasterRatesCancelBtn" onclick="pMasterRatesCancel()" hidden>Cancel</button>
         </div>
@@ -2026,7 +2024,7 @@
     <!-- ───── ADMIN / USERS TAB ───── -->
     <div class="tab-pane" id="pane-admin">
       <div class="pg-head">
-        <div class="pg-title"><h1>Users</h1><span class="pg-sub" id="umSub">Every account of both businesses</span></div>
+        <div class="pg-title"><h1>Users</h1><span class="pg-sub" id="umSub"></span></div>
         <div class="pg-acts">
           <button class="btn" onclick="openCreateUserModal()">+ Add User</button>
           <button type="button" class="pg-ic" onclick="pgHelp('umHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
@@ -2041,7 +2039,7 @@
           </div>
         </div>
       </div>
-      <div class="pg-help" id="umHelp">Every account that can sign in, of both businesses. <b>User Rights</b> keeps the
+      <div class="pg-help" id="umHelp">Every account that can sign in. <b>User Rights</b> keeps the
         user types and what each may see, add, edit and delete; <b>Driver logins…</b> makes a login for every Active
         driver who has none, by the password rule. A card lists those users, and the arrow beside a column heading
         filters or sorts it as in Excel. A driver's row shows his Truein ID and his password; Edit changes it.</div>
@@ -2088,7 +2086,7 @@
           <button type="button" class="pg-ic" onclick="pgHelp('urHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
         </div>
       </div>
-      <div class="pg-help" id="urHelp">Every EEE-Taxi user is of one type and has its rights: change a type and every user of it changes at once.
+      <div class="pg-help" id="urHelp">A user of a type has its rights: change the type and every user of it changes at once. A user of no type has their own ticks.
         <b>Edit</b> beside a user gives that one user more than the type. Add a user on the Users page and choose the type there.</div>
       <h2 class="pg-h2">User types</h2>
       <div class="pg-body" id="utBody"><div class="ed-table-wrap"><table class="data-table"><thead><tr id="utHead"></tr></thead><tbody id="utRows"></tbody></table></div>
@@ -2540,20 +2538,10 @@
 
 <!-- Create / Edit User Modal -->
 <div id="userModal" class="modal-backdrop hidden">
-  <div class="modal" style="max-width:480px;">
+  <div class="modal" style="max-width:560px;">
     <h3 id="userModalTitle">Add User</h3>
-    <p class="modal-sub" id="userModalSub">Create a new user account and assign module access.</p>
+    <p class="modal-sub" id="userModalSub"></p>
     <input type="hidden" id="userModalId" value="" />
-
-    <div style="margin-bottom:14px;">
-      <label class="field" for="umBusiness">Business</label>
-      <select id="umBusiness" onchange="onUserBusinessChange()">
-        <option value="">Choose business first</option>
-        <option value="pallia">Signing &amp; API</option>
-        <option value="eee_taxi">EEE-Taxi</option>
-        <option id="umBusinessBoth" value="both">Both</option>
-      </select>
-    </div>
 
     <div class="grid-2" style="gap:12px;margin-bottom:14px;">
       <div>
@@ -2575,20 +2563,13 @@
         <!-- A driver's password, in full and readable whatever the box's width (the admin can always see it: the user, 15 Dec 2026). -->
         <div id="umPwdLine" style="display:none;margin-top:4px;font-size:12px;font-family:ui-monospace,Consolas,monospace;word-break:break-all;"></div>
       </div>
-      <div id="umRoleBox">
-        <label class="field" for="umRole">Role</label>
-        <select id="umRole" onchange="onUserRoleChange()">
-          <option value="user">User</option>
-          <option value="admin">Admin</option>
-        </select>
+      <div>
+        <label class="field" for="umGroup">User type</label>
+        <select id="umGroup" onchange="umGroupChange()"></select>
+        <div class="meta" id="umGroupNote" style="margin-top:4px;"></div>
       </div>
     </div>
 
-    <div id="umTypeRow" class="hidden" style="margin-bottom:14px;">
-      <label class="field" for="umGroup">User type</label>
-      <select id="umGroup" onchange="umGroupChange()"></select>
-      <div class="meta" id="umGroupNote" style="margin-top:4px;"></div>
-    </div>
     <!-- A driver's own login (the Driver type): which driver of the master the account is; his e-mail is filled from the master. -->
     <div id="umDriverRow" class="hidden" style="margin-bottom:14px;">
       <label class="field" for="umDriver">Driver (from the driver master)</label>
@@ -2596,8 +2577,8 @@
       <div class="meta" style="margin-top:4px;">The driver signs in with this e-mail and password and sees his own pages only: notifications, his cash collections, debits and credits, salary slips, kit and cash pending. The password stays readable here.</div>
     </div>
 
-    <label class="field" style="margin-bottom:8px;" id="umPermLabel">Module Permissions</label>
-    <div class="perm-grid" id="umPermGrid" role="group" aria-labelledby="umPermLabel">
+    <label class="field" style="margin-bottom:8px;" id="umPermLabel">What this user may do</label>
+    <div class="perm-grid um-rights-on" id="umPermGrid" role="group" aria-labelledby="umPermLabel">
       <!-- injected by JS -->
     </div>
 
@@ -2689,12 +2670,6 @@ if ("serviceWorker" in navigator) window.addEventListener("load", () => navigato
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 const today = () => istToday();   // India's day (UTC until 24 Dec 2026: a day behind before 05:30)
-const ALL_MODULES = ["billing", "accounts", "api", "eee_taxi", "eee_hr"];
-// The three modules that are not EEE-Taxi, each granted on its own (the user, 19 Dec 2026: "all are
-// just modules"). "api" was called "others" until that day, after the empty Others tab it came from.
-const USER_PALLIA_MODULES = ["billing", "accounts", "api"];
-const EEE_MODULES = ["eee_taxi", "eee_hr"];
-const MODULE_LABELS = { billing: "Invoice Signing", accounts: "Accounts Signing", api: "API", eee_taxi: "EEE-Taxi", eee_hr: "HR / Salary" };
 
 let authToken = localStorage.getItem("authToken") || "";
 let currentUser = null;
@@ -2906,31 +2881,22 @@ function navStay() { history.pushState({ page: _navAddress }, "", `#${_navAddres
 // ── Sidebar ──────────────────────────────────────────────────────────────────
 // The icons of the app are SHELL_ICON in shell.js, one list for the home tiles, the rail and the flyout.
 // The hidden sidebar below draws none of its own: it is a page registry until UI-5 takes it out.
-const PALLIA_MODULES = ["billing", "accounts", "api"];
 const TAB_DEFS = [
-  { id: "billing",       label: "Invoice Signing", module: "billing" },
-  { id: "pallia-verification", label: "Verification API", module: "api" },
-  { id: "pallia-master", label: "Verification Master", module: "api" },
-  { id: "accounts",      label: "Accounts Signing", module: "accounts" },
-  { id: "api-dashboard", label: "API Dashboard", module: "__admin__" },
-  { id: "user-rights",   label: "User Rights",   module: "__admin__" },
-  { id: "admin",         label: "Users",         module: "__admin__" },
-  { id: "admin-health",  label: "Health",        module: "__admin__" },
+  { id: "billing",       label: "Invoice Signing" },
+  { id: "pallia-verification", label: "Verification API" },
+  { id: "pallia-master", label: "Verification Master" },
+  { id: "accounts",      label: "Accounts Signing" },
+  { id: "api-dashboard", label: "API Dashboard" },
+  { id: "user-rights",   label: "User Rights" },
+  { id: "admin",         label: "Users" },
+  { id: "admin-health",  label: "Health" },
 ];
 
 function isAdmin() { return currentUser && currentUser.role === "admin"; }
 // The one admin who changes the cash in hand and what is kept of the accounts (app/services/eee_taxi_approvals.py).
 function isSuper() { return !!isAdmin() && currentUser.is_super === true; }
 
-function canAccess(tab) {
-  if (!currentUser) return false;
-  if (isAdmin()) return true;
-  if (tab.module === "__admin__") return false;
-  if (tab.module === null) return true;   // dashboard visible to all
-  return (currentUser.permissions || []).includes(tab.module);
-}
-
-// Rights by page on EEE-Taxi (app/services/eee_rights.py); the server checks them on every request.
+// Rights by page (app/services/eee_rights.py); the server checks them on every request.
 function eeeCan(page, act = "s") { return !!currentUser && (isAdmin() || ((currentUser.rights || {})[page] || "").includes(act)); }
 // A driver's own login (eee_driver.js): the account is a driver of the master and opens his own pages only.
 function isDriverUser() { return !!(currentUser && currentUser.driver_id); }
@@ -2962,7 +2928,7 @@ const MST_HEAD = {
 
 function canAccessEee() {
   if (!currentUser) return false;
-  return isAdmin() || EEE_PAGES.some(([key]) => !key.startsWith("hr.") && eeeCan(key));
+  return isAdmin() || EEE_PAGES.some(([key]) => !/^(hr|sign|api)\./.test(key) && eeeCan(key));   // Signing or API alone is not the office at large
 }
 
 // The HR (salary) page has its own tick on the Users page: salaries are not for every EEE-Taxi user.
@@ -3029,6 +2995,7 @@ function switchTab(tabId, maintPage = null) {
   else if (def) $("#contentTitle").textContent = def.label;
   else if (eeeDef) $("#contentTitle").textContent = eeeDef.label;
 
+  if (tabId === "billing" || tabId === "accounts") signRights();
   if (tabId === "api-dashboard") initApiDashboard();
   if (tabId === "pallia-verification") pVerifyLoad();
   if (tabId === "pallia-master") pMasterLoad();

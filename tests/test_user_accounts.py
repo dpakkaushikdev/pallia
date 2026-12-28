@@ -9,7 +9,7 @@ from app.services.auth import get_password_hash
 
 ADMIN = "accounts-admin@test.com"
 NEW_USER = {"email": "new.user@test.com", "full_name": "New User", "password": "Welcome@123", "role": "user",
-            "business": "eee_taxi", "permissions": ["eee_taxi"]}
+            "permissions": ["eee_taxi"]}
 
 
 def _remove_users():
@@ -50,7 +50,7 @@ def test_a_user_the_admin_adds_can_sign_in(client, admin):
 
 def test_editing_a_user_keeps_the_password_unless_a_new_one_is_given(client, admin):
     user_id = client.post("/api/auth/register", json=NEW_USER, headers=admin).json()["id"]
-    edit = {"full_name": "Renamed", "permissions": ["eee_taxi"], "business": "eee_taxi"}
+    edit = {"full_name": "Renamed", "permissions": ["eee_taxi"]}
 
     kept = client.patch(f"/api/auth/users/{user_id}", json=edit, headers=admin)
     assert kept.status_code == 200, kept.text

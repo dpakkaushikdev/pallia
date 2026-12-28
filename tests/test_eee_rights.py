@@ -1,5 +1,7 @@
 """Rights by page for EEE-Taxi users (the user, 9 Dec 2026)."""
 import importlib
+import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -52,6 +54,24 @@ def test_rights_are_saved_and_read_back():
         r.to_permissions({"mis.trips": ""})
     with pytest.raises(ValueError):
         r.to_permissions({"nope": "s"})
+
+
+def test_the_office_mark_is_for_everyone_but_signing_and_api_alone():
+    """``eee_taxi`` opens the Reports and the lists of the forms; one type changed to the taxi's pages brings it to its users."""
+    assert r.to_permissions({"api.verify": "s", "sign.invoices": "sa"})[0].startswith("r:")
+    assert r.to_permissions({"api.verify": "s", "accounts.khata": "s"})[0] == "eee_taxi"
+    assert r.to_permissions({}, "t1", {"api.verify": "s"}) == ["g:t1"]
+    assert r.to_permissions({}, "t1", {"api.verify": "s", "mis.trips": "s"}) == ["eee_taxi", "g:t1"]
+    assert r.to_permissions({}, "driver", {}) == ["eee_taxi", "g:driver"]
+
+
+def test_the_page_has_the_same_modules_and_pages_and_no_business():
+    page = Path("app/static/index.html").read_text(encoding="utf-8")
+    script = Path("app/static/admin_users.js").read_text(encoding="utf-8")
+    listed = re.findall(r'\["([a-z_]+\.[a-z_]+)", "([^"]+)", "([^"]+)"', script[script.index("const EEE_PAGES"): script.index("];", script.index("const EEE_PAGES"))])
+    assert [(key, group, name) for key, group, name in listed] == list(r.PAGES)
+    for gone in ("umBusiness", "Choose business first", "PALLIA_MODULES", "USER_PALLIA_MODULES", 'id="umRole"'):
+        assert gone not in page + script, gone
 
 
 def test_requests_map_to_page_and_action():
@@ -109,7 +129,7 @@ def admin(client):
 
 def _make(client, admin, email, rights):
     resp = client.post("/api/auth/register", headers=admin, json={
-        "email": email, "password": "Password123", "role": "user", "business": "eee_taxi", "rights": rights})
+        "email": email, "password": "Password123", "role": "user", "rights": rights})
     assert resp.status_code in (201, 409), resp.text
     return _login(client, email)
 
@@ -134,9 +154,9 @@ def test_page_without_see_is_closed(client, admin):
 def test_admin_sets_rights_and_user_changes_password(client, admin):
     user = _make(client, admin, "rights-change@test.com", {"mis.trips": "s"})
     uid = client.get("/api/auth/me", headers=user).json()["id"]
-    resp = client.patch(f"/api/auth/users/{uid}", headers=admin, json={"business": "eee_taxi", "rights": {"maint.challan": "sa"}})
+    resp = client.patch(f"/api/auth/users/{uid}", headers=admin, json={"rights": {"maint.challan": "sa"}})
     assert resp.status_code == 200 and resp.json()["rights"]["maint.challan"] == "sa" and resp.json()["rights"]["mis.trips"] == ""
-    assert client.patch(f"/api/auth/users/{uid}", headers=admin, json={"business": "eee_taxi", "rights": {}}).status_code == 400
+    assert client.patch(f"/api/auth/users/{uid}", headers=admin, json={"rights": {}}).status_code == 400
     bad = client.post("/api/auth/me/password", headers=user, json={"current_password": "wrong", "new_password": "NewPass123"})
     assert bad.status_code == 400
     ok = client.post("/api/auth/me/password", headers=user, json={"current_password": "Password123", "new_password": "NewPass123"})
@@ -168,11 +188,11 @@ def test_types_master_starts_with_the_users_types(client, admin):
 def test_user_of_a_type_and_one_given_more(client, admin):
     dispatcher = _group(client, admin, "Dispatcher")
     made = client.post("/api/auth/register", headers=admin, json={
-        "email": "type-plain@test.com", "password": "Password123", "business": "eee_taxi", "group_id": dispatcher["id"]})
+        "email": "type-plain@test.com", "password": "Password123", "group_id": dispatcher["id"]})
     assert made.status_code == 201, made.text
     assert made.json()["group_name"] == "Dispatcher" and made.json()["extra"] == {}
     more = client.post("/api/auth/register", headers=admin, json={
-        "email": "type-more@test.com", "password": "Password123", "business": "eee_taxi",
+        "email": "type-more@test.com", "password": "Password123",
         "group_id": dispatcher["id"], "rights": {"maint.challan": "sa"}}).json()
     assert more["extra"] == {"maint.challan": "sa"} and more["rights"]["mis.trips"] == "sae"
     plain, extra = _login(client, "type-plain@test.com"), _login(client, "type-more@test.com")
@@ -186,7 +206,7 @@ def test_changing_a_type_changes_its_users(client, admin):
     gid = made.json()["id"]
     assert client.post("/api/auth/groups", headers=admin, json={"name": "night desk"}).status_code == 400   # the name is taken
     client.post("/api/auth/register", headers=admin, json={
-        "email": "type-night@test.com", "password": "Password123", "business": "eee_taxi", "group_id": gid})
+        "email": "type-night@test.com", "password": "Password123", "group_id": gid})
     user = _login(client, "type-night@test.com")
     assert client.get("/api/eee-taxi/hr/attendance?date_from=2026-11-01&date_to=2026-11-02", headers=user).status_code == 403
     changed = client.put(f"/api/auth/groups/{gid}", headers=admin, json={"name": "Night desk", "rights": {"mis.trips": "s", "hr.attendance": "s"}})
@@ -195,7 +215,7 @@ def test_changing_a_type_changes_its_users(client, admin):
     assert client.get("/api/eee-taxi/hr/attendance?date_from=2026-11-01&date_to=2026-11-02", headers=user).status_code != 403
     assert client.delete(f"/api/auth/groups/{gid}", headers=admin).status_code == 400       # a user is of this type
     uid = client.get("/api/auth/me", headers=user).json()["id"]
-    moved = client.patch(f"/api/auth/users/{uid}", headers=admin, json={"business": "eee_taxi", "group_id": _group(client, admin, "Guard")["id"]})
+    moved = client.patch(f"/api/auth/users/{uid}", headers=admin, json={"group_id": _group(client, admin, "Guard")["id"]})
     assert moved.json()["group_name"] == "Guard" and moved.json()["rights"]["mis.trips"] == ""
     assert client.delete(f"/api/auth/groups/{gid}", headers=admin).status_code == 204
     assert client.get("/api/auth/groups", headers=user).status_code == 403                 # the master is the admin's
@@ -203,13 +223,13 @@ def test_changing_a_type_changes_its_users(client, admin):
 
 def test_admin_is_given_and_taken_like_a_type(client, admin):
     made = client.post("/api/auth/register", headers=admin, json={
-        "email": "type-promote@test.com", "password": "Password123", "business": "eee_taxi",
+        "email": "type-promote@test.com", "password": "Password123",
         "group_id": _group(client, admin, "Guard")["id"]}).json()
-    up = client.patch(f"/api/auth/users/{made['id']}", headers=admin, json={"role": "admin", "business": "both"})
+    up = client.patch(f"/api/auth/users/{made['id']}", headers=admin, json={"role": "admin"})
     assert up.status_code == 200 and up.json()["role"] == "admin" and up.json()["rights"]["hr.salary"] == "saed"
     down = client.patch(f"/api/auth/users/{made['id']}", headers=admin, json={
-        "role": "user", "business": "eee_taxi", "group_id": _group(client, admin, "Guard")["id"], "rights": {}})
+        "role": "user", "group_id": _group(client, admin, "Guard")["id"], "rights": {}})
     assert down.json()["role"] == "user" and down.json()["group_name"] == "Guard" and down.json()["rights"]["hr.salary"] == ""
     me = client.get("/api/auth/me", headers=admin).json()
-    own = client.patch(f"/api/auth/users/{me['id']}", headers=admin, json={"role": "user", "business": "eee_taxi"})
+    own = client.patch(f"/api/auth/users/{me['id']}", headers=admin, json={"role": "user"})
     assert own.status_code == 400 and "your own account" in own.json()["detail"]

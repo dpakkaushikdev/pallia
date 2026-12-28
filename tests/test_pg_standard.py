@@ -363,7 +363,7 @@ def test_the_hidden_sidebar_and_its_machinery_are_gone():
                  "hrPagesOpen", "opsPagesOpen", "maintPagesOpen",
                  "function eeeTabOpen(", "EEE_TAB_PAGES", "function visibleTabs(", "eeeSubs"):
         assert gone not in page, gone
-    for kept in ("const TAB_DEFS", "function canAccess(", "function eeeCan(", "function canAccessEee(",
+    for kept in ("const TAB_DEFS", "function eeeCan(", "function canAccessEee(",
                  "function canAccessHr(", "const OPS_PAGES", "const OPS_SECTIONS", "const MAINT_PAGES",
                  "const MAINT_TABS", "function maintOpen(", "const EEE_SUB_DEFS", "const EEE_PAGES",
                  "const OPS_RIGHT", "const MST_RIGHT"):

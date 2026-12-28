@@ -1,4 +1,4 @@
-"""User types of EEE-Taxi (the user, 9 Dec 2026): Dispatcher, HR, Director, Driver, ...
+"""User types (the user, 9 Dec 2026): Dispatcher, HR, Director, Driver, ...
 
 A type carries rights by page (app/services/eee_rights.py). A user belongs to one type and has its rights;
 ticks on the user add to them, for the one dispatcher who also enters debits. The types are a master an admin
@@ -15,8 +15,9 @@ from app.models import EeeTaxiUserGroup, User
 from app.services import eee_rights as r
 from app.utils.clock import utcnow
 
-_ALL_BUT_HR = [key for key in r.PAGE_KEYS if key not in r.HR_PAGES]
-# What the old EEE-Taxi tick gave: everything but HR, removing only where it was not admin only.
+_ALL_BUT_HR = [key for key in r.PAGE_KEYS if key not in (*r.HR_PAGES, *r.ALONE, "accounts.approve")]
+# What the old EEE-Taxi tick gave: everything but HR, removing only where it was not admin only. Signing, API and who
+# approves money are ticked by themselves.
 _STAFF = {key: "sae" if key in r.LEGACY_NO_DELETE else "saed" for key in _ALL_BUT_HR}
 # The types the master starts with (the user's choices of 9 Dec 2026); an admin changes them from there.
 SEED = (

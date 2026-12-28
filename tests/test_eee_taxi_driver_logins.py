@@ -108,19 +108,19 @@ def test_one_person_has_one_kind_of_login(db):
         dispatcher, driver = groups["Dispatcher"]["id"], groups["Driver"]["id"]
 
         # The driver's login cannot be made a dispatcher, nor given a page tick beyond his type.
-        refused = client.patch(f"/api/auth/users/{aman['id']}", headers=admin, json={"business": "eee_taxi", "group_id": dispatcher})
+        refused = client.patch(f"/api/auth/users/{aman['id']}", headers=admin, json={"group_id": dispatcher})
         assert refused.status_code == 400 and "driver's login" in refused.json()["detail"]
-        refused = client.patch(f"/api/auth/users/{aman['id']}", headers=admin, json={"business": "eee_taxi", "group_id": driver, "rights": {"mis.trips": "s"}})
+        refused = client.patch(f"/api/auth/users/{aman['id']}", headers=admin, json={"group_id": driver, "rights": {"mis.trips": "s"}})
         assert refused.status_code == 400
         # Its own type again, with nothing beyond it, is fine (the Edit form always sends the type back).
-        assert client.patch(f"/api/auth/users/{aman['id']}", headers=admin, json={"business": "eee_taxi", "group_id": driver, "rights": {}}).status_code == 200
+        assert client.patch(f"/api/auth/users/{aman['id']}", headers=admin, json={"group_id": driver, "rights": {}}).status_code == 200
         # An office account cannot be given the Driver type, on making it or afterwards.
         made = client.post("/api/auth/register", headers=admin, json={
-            "email": "office-not-driver@test.com", "password": "Password123", "business": "eee_taxi", "group_id": driver})
+            "email": "office-not-driver@test.com", "password": "Password123", "group_id": driver})
         assert made.status_code == 400 and "Driver type is only for a driver's own login" in made.json()["detail"]
         office = client.post("/api/auth/register", headers=admin, json={
-            "email": "office-not-driver@test.com", "password": "Password123", "business": "eee_taxi", "group_id": dispatcher}).json()
-        assert client.patch(f"/api/auth/users/{office['id']}", headers=admin, json={"business": "eee_taxi", "group_id": driver}).status_code == 400
+            "email": "office-not-driver@test.com", "password": "Password123", "group_id": dispatcher}).json()
+        assert client.patch(f"/api/auth/users/{office['id']}", headers=admin, json={"group_id": driver}).status_code == 400
         with SessionLocal() as session:
             session.query(User).filter(User.email == "office-not-driver@test.com").delete()
             session.commit()

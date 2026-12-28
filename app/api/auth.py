@@ -27,12 +27,7 @@ from app.services.auth import (
 from app.utils.clock import utcnow
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
-# The three modules that are not EEE-Taxi, each granted on its own (the user, 19 Dec 2026: "all are
-# just modules"). "api" was "others" until that day, after the empty Others tab it was named for;
-# "tracking" and "api_dashboard" went with the pages they stood for. Keep this list and
-# USER_PALLIA_MODULES in app/static/index.html the same.
-PALLIA_MODULES = {"billing", "accounts", "api"}
-EEE_MODULES = {"eee_taxi", "eee_hr"}
+NO_PAGE = "Choose a user type, or tick See on at least one page."
 
 
 def _checked_password(password: str) -> str:
@@ -45,12 +40,10 @@ def _checked_password(password: str) -> str:
 
 
 def _out(user: User, db: Session, groups: dict[str, EeeTaxiUserGroup] | None = None) -> UserOut:
-    """The user with their EEE-Taxi type and rights by page worked out, for the sidebar and the Users page."""
+    """The user with their type and rights by page worked out, for the shell and the Users page."""
     out = UserOut.model_validate(user)
     if user.role == UserRole.ADMIN:
         return out.model_copy(update={"rights": eee_rights.rights_of(user)})
-    if user.business != "eee_taxi":
-        return out
     group_id = eee_rights.group_id_of(user.permissions)
     group = (groups.get(group_id) if groups is not None else db.get(EeeTaxiUserGroup, group_id)) if group_id else None
     return out.model_copy(update={
@@ -60,8 +53,8 @@ def _out(user: User, db: Session, groups: dict[str, EeeTaxiUserGroup] | None = N
     })
 
 
-def _eee_permissions(db: Session, rights: dict[str, str] | None, group_id: str | None) -> list[str]:
-    """The stored list of an EEE-Taxi user: a type with the ticks beyond it, or the ticks alone."""
+def _permissions(db: Session, rights: dict[str, str] | None, group_id: str | None) -> list[str]:
+    """The stored list of a user: a type with the ticks beyond it, or the ticks alone."""
     group = db.get(EeeTaxiUserGroup, group_id) if group_id else None
     if group_id and group is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This user type is no longer there. Choose another.")
@@ -90,7 +83,7 @@ def _one_kind_of_login(db: Session, user: User | None, group_id: str | None, rig
                                        "For office work give the person an account of his own, with another e-mail (+ Add User).")
     elif is_driver_type:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
-                            detail="The Driver type is only for a driver's own login. Make one with + Add User, EEE-Taxi, Driver, "
+                            detail="The Driver type is only for a driver's own login. Make one with + Add User, type Driver, "
                                    "picking the driver from the master.")
 
 
@@ -113,23 +106,17 @@ def register_user(
         # First user is always admin with all permissions
         role = UserRole.ADMIN.value
         permissions = ALL_MODULES[:]
-        business = "both"
     elif current_user is None or current_user.role != UserRole.ADMIN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only admins can register new users.")
     elif role == UserRole.ADMIN.value:
         permissions = ALL_MODULES[:]
-        business = "both"
     else:
-        business = body.business
-        allowed = PALLIA_MODULES if business == "pallia" else EEE_MODULES if business == "eee_taxi" else set()
-        if not allowed:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Choose Pallia or EEE-Taxi for a user account.")
-        permissions = [m for m in body.permissions if m in allowed]
-        if business == "eee_taxi" and (body.rights is not None or body.group_id):
+        permissions = [m for m in ALL_MODULES if m in body.permissions]
+        if body.rights is not None or body.group_id:
             _one_kind_of_login(db, None, body.group_id, body.rights)
-            permissions = _eee_permissions(db, body.rights, body.group_id)
+            permissions = _permissions(db, body.rights, body.group_id)
         if not permissions:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Select at least one module for this business.")
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=NO_PAGE)
 
     if role not in {UserRole.ADMIN.value, UserRole.USER.value}:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid user role.")
@@ -238,22 +225,16 @@ def update_user(
     if user.role == UserRole.ADMIN:
         user.permissions = ALL_MODULES[:]
     else:
-        business = body.business or user.business
-        allowed = PALLIA_MODULES if business == "pallia" else EEE_MODULES if business == "eee_taxi" else set()
-        if not allowed:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Choose Pallia or EEE-Taxi for a user account.")
-        if business == "eee_taxi" and (body.rights is not None or body.group_id is not None):
+        if body.rights is not None or body.group_id is not None:
             # A type not sent keeps the user's own; their ticks not sent keep what they had beyond it.
             group_id = eee_rights.group_id_of(user.permissions) if body.group_id is None else body.group_id
             rights = body.rights if body.rights is not None else eee_rights.own_ticks(user.permissions)
             _one_kind_of_login(db, user, group_id, rights)
-            user.permissions = _eee_permissions(db, rights, group_id)
+            user.permissions = _permissions(db, rights, group_id)
         elif body.permissions is not None:
-            user.permissions = [m for m in body.permissions if m in allowed]
-        elif body.business is not None and body.business != user.business:
-            user.permissions = [m for m in (user.permissions or []) if m in allowed]
+            user.permissions = [m for m in ALL_MODULES if m in body.permissions]
         if not user.permissions:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Select at least one module for the chosen business.")
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=NO_PAGE)
     if body.password:
         user.hashed_password = get_password_hash(_checked_password(body.password))
         if user.driver_id:
@@ -264,7 +245,7 @@ def update_user(
     return _out(user, db)
 
 
-# ── User types of EEE-Taxi: a master an admin keeps (app/services/eee_user_groups.py) ──
+# ── User types: a master an admin keeps (app/services/eee_user_groups.py) ──
 @router.get("/groups")
 def list_groups(_: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")) -> list[dict]:
     return eee_user_groups.page(db)

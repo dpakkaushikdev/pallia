@@ -110,8 +110,7 @@ function mAddRight() {
 function mSync() {
   if (!_m.on) return;
   _m.kind = mKindNow();
-  const business = canAccessEee() || canAccessHr() || isDriverUser() ? "EEE-Taxi" : "Pallia Trans";
-  $("#mTitle").textContent = _m.home ? business : ($("#contentTitle").textContent.split(" — ").pop() || business);
+  $("#mTitle").textContent = _m.home ? "EEE-Taxi" : ($("#contentTitle").textContent.split(" — ").pop() || "EEE-Taxi");
   document.body.classList.toggle("m-home", _m.home);
   document.body.classList.toggle("m-listpage", !!_m.kind);
   document.body.classList.toggle("m-canadd", !!_m.kind && mAddRight());

@@ -7,8 +7,7 @@ const _um = { users: [], plan: null, filters: {}, sort: null, show: "all", start
 function umAt(iso) { return iso ? new Date(/(Z|[+-]\d\d:\d\d)$/.test(iso) ? iso : iso + "Z") : null; }   // the server's times are UTC
 function umDay(iso) { return iso ? istDate(umAt(iso)) : ""; }
 function umDayText(iso) { return dmyText(iso); }
-function umBusinessText(u) { return u.role === "admin" || u.business === "both" ? "Both" : u.business === "eee_taxi" ? "EEE-Taxi" : "Signing & API"; }
-function umTypeText(u) { return u.role === "admin" ? (u.is_super ? "Super admin" : "Admin") : u.business === "eee_taxi" ? (u.group_name || "No type") : "Module user"; }
+function umTypeText(u) { return u.role === "admin" ? (u.is_super ? "Super admin" : "Admin") : u.group_name || "No type"; }
 // One array drives the heading, the filter popup, the row and the phone card (pg.js).
 const UM_COLUMNS = [
   { key: "user", name: "User", card: "main", values: u => [u.full_name || u.email.split("@")[0]],
@@ -17,7 +16,6 @@ const UM_COLUMNS = [
     cardCell: u => rcEsc(u.full_name || u.email.split("@")[0]) },
   { key: "email", name: "E-mail", card: "meta", values: u => [u.email], cell: u => `<span class="meta">${rcEsc(u.email)}</span>`,
     cardCell: u => rcEsc(u.email) },
-  { key: "business", name: "Business", values: u => [umBusinessText(u)], cell: u => rcEsc(umBusinessText(u)) },
   { key: "type", name: "User type", head: "User<br>type", card: "side", values: u => [umTypeText(u)],
     cell: u => (u.role === "admin" ? `<span class="badge admin">${umTypeText(u)}</span>`
       : `<span class="badge perm plain">${rcEsc(umTypeText(u))}</span>`),
@@ -35,14 +33,12 @@ const UM_COLUMNS = [
 
 function umRightsCell(u) {
   if (u.role === "admin") return '<span class="badge admin">All (Admin)</span>';
-  if (u.business === "eee_taxi") return umRightsSummary(u);
-  return (u.permissions || []).map(p => `<span class="badge perm">${rcEsc(p)}</span>`).join(" ") || '<span class="meta">None</span>';
+  return umRightsSummary(u);
 }
 // The cards: each is a filter of one click (click it again for everyone).
 const UM_SHOWS = {
   all: () => true, off: u => !u.is_active, admins: u => u.role === "admin",
-  eee: u => u.role !== "admin" && u.business === "eee_taxi" && !u.driver_id,
-  pallia: u => u.role !== "admin" && u.business !== "eee_taxi",
+  staff: u => u.role !== "admin" && !u.driver_id,
   drivers: u => !!u.driver_id, never: u => !u.last_login,
 };
 function umStart() {
@@ -63,13 +59,12 @@ function umShown() {   // the rows before the column filters: the card picked an
 function umRender() {
   const all = _um.users, n = key => all.filter(UM_SHOWS[key]).length, plan = _um.plan;
   const week = Date.now() - 7 * 86400000, recent = all.filter(u => u.last_login && umAt(u.last_login) >= week).length;
-  const types = new Set(all.filter(UM_SHOWS.eee).map(umTypeText)).size;
+  const types = new Set(all.filter(u => UM_SHOWS.staff(u) && u.group_name).map(umTypeText)).size;
   const without = plan ? plan.make.length + plan.skipped.length : null;
   const cards = [
     ["all", "lead", "Users", all.length, `${n("off")} switched off`, ""],
     ["admins", "rate", "Admins", n("admins"), "", ""],
-    ["eee", "fare", "EEE-Taxi staff", n("eee"), `${types} user type${types === 1 ? "" : "s"}`, ""],
-    ["pallia", "km", "Pallia Trans", n("pallia"), "", ""],
+    ["staff", "fare", "Office staff", n("staff"), `${types} user type${types === 1 ? "" : "s"}`, ""],
     ["drivers", "uber", "Drivers with login", n("drivers"), without == null ? "" : without ? `${without} active driver${without === 1 ? "" : "s"} without one` : "Every active driver has one", ""],
     ["never", "avg", "Never signed in", n("never"), `${recent} signed in this week`, ""],
   ];
@@ -131,26 +126,8 @@ async function umLoginsMake() {
   } catch (e) { $("#umLoginsError").textContent = e.message; $("#umLoginsMake").disabled = false; }
 }
 
-function buildPermGrid(containerId, selected, business, disabled = false) {
-  const container = $("#" + containerId);
-  $("#umTypeRow").classList.toggle("hidden", business !== "eee_taxi" || disabled);
-  $("#umRoleBox").style.visibility = business === "eee_taxi" && !disabled ? "hidden" : "";   // EEE-Taxi: Admin is one of the user types
-  if (business === "eee_taxi" && !disabled) umGroupOptions();
-  if (!business) {
-    container.innerHTML = `<div class="meta" style="grid-column:1/-1;padding:8px 0;">Choose a business to see its available permissions.</div>`;
-    return;
-  }
-  container.classList.toggle("um-rights-on", business === "eee_taxi" && !disabled);
-  if (business === "eee_taxi" && !disabled) { umGroupChange(); return; }
-  const modules = business === "eee_taxi" ? EEE_MODULES : business === "pallia" ? USER_PALLIA_MODULES : ALL_MODULES;
-  container.innerHTML = modules.map(m => `
-    <label class="perm-check">
-      <input type="checkbox" name="perm_${m}" value="${m}" ${selected.includes(m) ? "checked" : ""} ${disabled ? "disabled" : ""} />
-      <span>${MODULE_LABELS[m] || m}</span>
-    </label>`).join("");
-}
-
-// ── EEE-Taxi rights by page (app/services/eee_rights.py: keep the two lists the same) ─────
+// ── Rights by page (app/services/eee_rights.py: keep the two lists the same) ─────
+// One list for every module, Signing and API among them (the user, 28 Dec 2026: "all module are same no need of bifurcation").
 const EEE_PAGES = [
   ["mis.trips", "Operations", "Trip MIS"],   // the Reports have no tick: every office account reads them
   ["ops.debit_credit", "Operations", "Driver Debit Credit"], ["ops.uniform_kit", "Operations", "Uniform & Kit"],
@@ -167,6 +144,8 @@ const EEE_PAGES = [
   ["masters.drivers", "Masters", "Driver master"], ["masters.attendance", "Masters", "Attendance master"], ["masters.expenses", "Masters", "Expense master"],
   ["accounts.khata", "Accounts", "Khata book"], ["accounts.expenses", "Accounts", "Expense Book"],
   ["accounts.approve", "Accounts", "Approve and pay"],   // one tick and no page: whoever has it is the accounts manager
+  ["sign.invoices", "Signing", "Invoice Signing"], ["sign.accounts", "Signing", "Accounts Signing"],
+  ["api.verify", "API", "Verification API"], ["api.master", "API", "Verification Master"], ["api.dashboard", "API", "API Dashboard"],
 ];
 const EEE_ONE_TICK = { "accounts.approve": "the accounts manager: approves expenses, pays, sends the money asked for" };
 const EEE_ACTIONS = [["s", "See"], ["a", "Add"], ["e", "Edit"], ["d", "Delete"]];
@@ -201,7 +180,9 @@ function rightsGrid(id) {
   const typed = Object.values(locked).some(Boolean) || (id === "umPermGrid" && $("#umGroup").value);
   let group = "";
   const rows = EEE_PAGES.map(([key, grp, label]) => {
-    const head = grp !== group ? `<tr class="um-grp"><th colspan="5">${rcEsc(grp)}</th></tr>` : "";
+    // The module's own line: a tick there is that tick on every page of it.
+    const head = grp !== group ? `<tr class="um-grp"><th scope="row">${rcEsc(grp)}</th>${EEE_ACTIONS.map(([act, word]) =>
+      `<td><input type="checkbox" data-mod="${rcEsc(grp)}" data-mact="${act}" aria-label="${rcEsc(`All of ${grp}: ${word}`)}" ${onAttr("rightsModule", id)} data-on="change" data-el></td>`).join("")}</tr>` : "";
     group = grp;
     if (EEE_ONE_TICK[key]) {
       const typed = (locked[key] || "").includes("e");
@@ -210,7 +191,7 @@ function rightsGrid(id) {
     return `${head}<tr><td>${rcEsc(label)}</td>${EEE_ACTIONS.map(([act, word]) => {
       const fromType = (locked[key] || "").includes(act);
       const state = fromType ? 'checked disabled title="From the user type"' : (have[key] || "").includes(act) ? "checked" : "";
-      return `<td><input type="checkbox" data-page="${key}" data-act="${act}" aria-label="${rcEsc(`${label}: ${word}`)}" ${state} ${onAttr("rightsTick", id)} data-on="change" data-el></td>`;
+      return `<td><input type="checkbox" data-page="${key}" data-of="${rcEsc(grp)}" data-act="${act}" aria-label="${rcEsc(`${label}: ${word}`)}" ${state} ${onAttr("rightsTick", id)} data-on="change" data-el></td>`;
     }).join("")}</tr>`;
   }).join("");
   const quick = [["s", "See all"], ["sae", "See, add, edit all"], ["saed", "Everything"], ["", "Clear"]].map(([acts, word]) =>
@@ -220,6 +201,21 @@ function rightsGrid(id) {
       `<th><button type="button" class="linkish" ${onAttr("rightsColumn", id, act)} title="Tick or untick the whole column">${word}</button></th>`).join("")}</tr></thead>
     <tbody>${rows}</tbody></table>
     <p class="meta">${typed ? "Grey ticks come from the user type and are changed there, for everyone of that type. Tick more here to give this one user extra rights. " : ""}Add, Edit or Delete ticks See too: a page that cannot be seen cannot be changed.</p>`;
+  rightsModules(id);
+}
+
+// The module lines follow their pages: ticked when every page is, a dash when some are.
+function rightsModules(id) {
+  $$(`#${id} input[data-mod]`).forEach(box => {
+    const pages = [...$$(`#${id} input[data-of="${box.dataset.mod}"][data-act="${box.dataset.mact}"]`)], on = pages.filter(b => b.checked).length;
+    box.checked = on === pages.length;
+    box.indeterminate = on > 0 && on < pages.length;
+    box.disabled = pages.every(b => b.disabled);
+  });
+}
+function rightsModule(id, box) {
+  const on = box.checked;   // read before the pages' own ticks move this box
+  [...$$(`#${id} input[data-of="${box.dataset.mod}"][data-act="${box.dataset.mact}"]:not(:disabled)`)].forEach(b => { b.checked = on; rightsTick(id, b); });
 }
 
 // The ticks that can be changed here (the locked ones belong to the user type).
@@ -235,6 +231,7 @@ function rightsTick(id, box) {
   if (box.checked && box.dataset.act !== "s") row.find(b => b.dataset.act === "s").checked = true;
   if (!box.checked && box.dataset.act === "s") row.forEach(b => { if (!b.disabled) b.checked = false; });
   RIGHTS_GRIDS[id].set(rightsRead(id));
+  rightsModules(id);
 }
 
 function rightsAll(id, acts) {
@@ -253,8 +250,8 @@ function rightsColumn(id, act) {
 // The user's type: its rights show as locked ticks, and the user's own ticks stay on top of them.
 const UM_ADMIN_TYPE = "__admin__";   // Admin is offered with the user types; it is the user's role underneath
 function umGroupOptions() {
-  const select = $("#umGroup"), was = select.value, adding = !$("#userModalId").value;
-  select.innerHTML = `<option value="">${adding ? "Choose a user type" : "No type: only the ticks below"}</option>` +
+  const select = $("#umGroup"), was = select.value;
+  select.innerHTML = `<option value="">No type: only the ticks below</option>` +
     `<option value="${UM_ADMIN_TYPE}">Admin</option>` +
     _umGroups.map(g => `<option value="${rcEsc(g.id)}">${rcEsc(g.name)}</option>`).join("");
   select.value = was === UM_ADMIN_TYPE || _umGroups.some(g => g.id === was) ? was : "";
@@ -262,14 +259,13 @@ function umGroupOptions() {
 function umGroupChange() {
   const value = $("#umGroup").value, group = _umGroups.find(g => g.id === value), adding = !$("#userModalId").value;
   const grid = $("#umPermGrid"), note = text => { grid.innerHTML = `<p class="meta" style="margin:0;">${text}</p>`; };
-  $("#umGroupNote").textContent = value === UM_ADMIN_TYPE ? "Every right on every page, with the Users and User Rights screens (Pallia's pages too)."
-    : group ? (group.note || "") : adding ? "" : "This user has only the pages ticked below.";
-  const driver = adding && umIsDriverType();
-  $("#umDriverRow").classList.toggle("hidden", !driver);
-  if (driver) { umDriverList(); return note("A driver's login has no page rights: he sees his own pages only. Pick the driver above."); }
+  $("#umGroupNote").textContent = value === UM_ADMIN_TYPE ? "Every right on every page, with the Users and User Rights screens."
+    : group ? (group.note || "") : "This user has only the pages ticked below.";
+  const driver = umIsDriverType();
+  $("#umDriverRow").classList.toggle("hidden", !(driver && adding));
+  if (driver && adding) umDriverList();
+  if (driver) return note(`A driver's login has no page rights: he sees his own pages only.${adding ? " Pick the driver above." : ""}`);
   if (value === UM_ADMIN_TYPE) return note("An admin needs no ticks.");
-  if (adding) return note(group ? `This user gets the rights of the type ${rcEsc(group.name)}: ${utRightsText(group.rights)}. To give this one user more, save, then press Edit on their row.`
-    : "Choose the user type: the user gets its rights.");
   rightsGrid("umPermGrid");
 }
 // A driver's own login from the Users page (the user, 15 Dec 2026: "why from the Driver master?"): the Driver type
@@ -333,7 +329,7 @@ async function urLoad() {
   try {
     const [groups, users] = await Promise.all([api("/api/auth/groups"), api("/api/auth/users")]);
     _umGroups = groups;
-    _urUsers = users.filter(u => u.role === "admin" || u.business === "eee_taxi");
+    _urUsers = users;
   } catch (e) { urSay("Could not load the users and their rights: " + e.message, () => urLoad()); return; }
   const admins = _urUsers.filter(u => u.role === "admin").length;
   // Admin is a role and not a type kept here: it stands first and cannot be changed.
@@ -368,7 +364,7 @@ function urDraw() {
   pgRender({ body: "#urBody", head: "#urHead", table: "#urUsers", list: "#urList", count: "#urCount", noun: "users", columns: UR_COLUMNS, size: 50, scope: `${_urPick}|${search}`,
     key: u => u.id, total: () => _urUsers.length, rowClass: u => (u.is_active ? "" : "um-off"),
     rows: () => _urUsers.filter(u => (search ? `${u.full_name || ""} ${u.email}`.toLowerCase().includes(search) : _urPick === "all" || urTypeOf(u) === _urPick)),
-    empty: _urUsers.length ? "Nobody here. Try another user type, or search a name." : "No EEE-Taxi user yet. Add one on the Users page.",
+    empty: _urUsers.length ? "Nobody here. Try another user type, or search a name." : "No user yet. Add one on the Users page.",
     acts: u => pgAct("Edit", onAttr("urEditUser", u.id), "", `the rights of ${u.full_name || u.email}`) });
 }
 function urEditUser(id) {
@@ -436,24 +432,6 @@ async function pwSave() {
   finally { $("#pwSave").disabled = false; }
 }
 
-function onUserBusinessChange() {
-  const selected = getSelectedPerms("umPermGrid");
-  buildPermGrid("umPermGrid", selected, $("#umBusiness").value, $("#umRole").value === "admin");
-}
-
-function onUserRoleChange() {
-  const admin = $("#umRole").value === "admin";
-  $("#umBusinessBoth").hidden = !admin;
-  if (admin) $("#umBusiness").value = "both";
-  else if ($("#umBusiness").value === "both") $("#umBusiness").value = "";
-  $("#umBusiness").disabled = admin;
-  buildPermGrid("umPermGrid", admin ? ALL_MODULES : getSelectedPerms("umPermGrid"), $("#umBusiness").value, admin);
-}
-
-function getSelectedPerms(containerId) {
-  return [...$$(`#${containerId} input[type="checkbox"]:checked`)].map(el => el.value);
-}
-
 // What the last save did, above the user list: a pop-up that just closes leaves the admin guessing.
 function usersSay(text, retry = null) { appSay(text, { tone: retry ? "err" : "info", action: retry ? { label: "Retry", fn: retry } : null }); }
 
@@ -468,7 +446,7 @@ function openCreateUserModal() {
   umShowPassword(true);
   $("#userModalId").value = "";
   $("#userModalTitle").textContent = "Add User";
-  $("#userModalSub").textContent = "Create a new user account and assign module access.";
+  $("#userModalSub").textContent = "Pick a user type, or tick what this user may see, add, edit and delete.";
   $("#umEmail").value = ""; $("#umEmail").disabled = false;
   $("#umFullName").value = "";
   _umSavedPassword = "";
@@ -477,14 +455,11 @@ function openCreateUserModal() {
   $("#umPwdHint").style.display = "none";
   $("#umPwdHint").textContent = "(leave blank to keep)";
   $("#umPwdLine").textContent = ""; $("#umPwdLine").style.display = "none";
-  $("#umRole").value = "user";
-  $("#umBusiness").value = ""; $("#umBusiness").disabled = false; $("#umBusinessBoth").hidden = true;
   _umRights = {};
   umGroupOptions();
   $("#umGroup").value = "";
-  $("#umDriverRow").classList.add("hidden");
   $("#umDriver").value = "";
-  buildPermGrid("umPermGrid", [], "");
+  umGroupChange();
   $("#userModalError").textContent = "";
   $("#userModal").classList.remove("hidden");
 }
@@ -493,7 +468,7 @@ function openEditUserModal(u) {
   umShowPassword(true);
   $("#userModalId").value = u.id;
   $("#userModalTitle").textContent = "Edit User";
-  $("#userModalSub").textContent = "Update permissions, name, or password.";
+  $("#userModalSub").textContent = "The type, the ticks, the name or the password.";
   $("#umEmail").value = u.email; $("#umEmail").disabled = true;
   $("#umFullName").value = u.full_name || "";
   // The saved password is stored scrambled and cannot be shown: the box is empty, and says so (it used to show dots).
@@ -506,18 +481,12 @@ function openEditUserModal(u) {
   $("#umPwdHint").style.display = "";
   $("#umPwdLine").textContent = u.driver_id && u.driver_password ? `Driver's password: ${u.driver_password}` : "";
   $("#umPwdLine").style.display = u.driver_id && u.driver_password ? "" : "none";
-  $("#umDriverRow").classList.add("hidden");
-  $("#umRole").value = u.role;
-  const business = u.role === "admin" ? "both" : (u.business || ((u.permissions || []).includes("eee_taxi") ? "eee_taxi" : "pallia"));
-  $("#umBusiness").value = business;
-  $("#umBusiness").disabled = u.role === "admin";
-  $("#umBusinessBoth").hidden = u.role !== "admin";
   // Of a type: the ticks beyond it. Of none: all the user's rights (the old ticks too, turned into ticks by page).
   // An admin has no ticks of their own: made a user of a type, they start with the type's alone.
   _umRights = u.role === "admin" ? {} : { ...((u.group_id ? u.extra : u.rights) || {}) };
   umGroupOptions();
-  $("#umGroup").value = u.group_id || "";
-  buildPermGrid("umPermGrid", u.permissions || [], business, u.role === "admin");
+  $("#umGroup").value = u.role === "admin" ? UM_ADMIN_TYPE : u.group_id || "";
+  umGroupChange();
   $("#userModalError").textContent = "";
   $("#userModal").classList.remove("hidden");
 }
@@ -531,10 +500,8 @@ async function saveUserModal() {
   const fullName = $("#umFullName").value.trim();
   // A driver's password opens shown in the box: left as it is, nothing is sent and it is kept.
   const password = isEdit && $("#umPassword").value === _umSavedPassword ? "" : $("#umPassword").value;
-  const adminType = $("#umBusiness").value === "eee_taxi" && $("#umGroup").value === UM_ADMIN_TYPE;
-  const role = adminType ? "admin" : $("#umRole").value;
-  const business = role === "admin" ? "both" : $("#umBusiness").value;
-  if (!isEdit && business === "eee_taxi" && umIsDriverType()) {   // a driver's login: through the Driver master's route
+  const groupId = $("#umGroup").value, admin = groupId === UM_ADMIN_TYPE;
+  if (!isEdit && umIsDriverType()) {   // a driver's login: through the Driver master's route
     const picked = driverPicked($("#umDriver"));
     $("#userModalError").textContent = "";
     if (!picked) { $("#userModalError").textContent = "Pick the driver from the list."; return; }
@@ -549,23 +516,20 @@ async function saveUserModal() {
     } catch (e) { $("#userModalError").textContent = e.message; }
     return;
   }
-  const eeeRights = business === "eee_taxi" && role !== "admin" ? rightsRead("umPermGrid") : null;
-  const groupId = eeeRights ? $("#umGroup").value : "";
-  if (eeeRights && !isEdit && !groupId) { $("#userModalError").textContent = "Choose the user type."; return; }
-  const permissions = eeeRights ? (groupId || Object.keys(eeeRights).length ? ["eee_taxi"] : []) : getSelectedPerms("umPermGrid");
+  const rights = admin ? {} : rightsRead("umPermGrid");
   $("#userModalError").textContent = "";
-  if (!business) { $("#userModalError").textContent = "Choose Pallia Trans or EEE-Taxi first."; return; }
-  if (role !== "admin" && !permissions.length) { $("#userModalError").textContent = eeeRights ? "Choose a user type, or tick See on at least one page." : "Select at least one permission for this business."; return; }
+  if (!admin && !groupId && !Object.keys(rights).length) { $("#userModalError").textContent = "Choose a user type, or tick See on at least one page."; return; }
+  const body = { full_name: fullName || null, ...(admin ? { role: "admin" } : { role: "user", rights, group_id: groupId }) };
+  const send = (path, method) => api(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   try {
     if (isEdit) {
-      const body = { full_name: fullName || null, permissions, business, role };
-      if (eeeRights) { body.rights = eeeRights; body.group_id = groupId; }
       if (password) body.password = password;
-      await api(`/api/auth/users/${id}`, { method: "PATCH", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body) });
+      await send(`/api/auth/users/${id}`, "PATCH");
     } else {
       if (!email) { $("#userModalError").textContent = "Email is required."; return; }
       if (!password) { $("#userModalError").textContent = "Password is required."; return; }
-      await api("/api/auth/register", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ email, full_name: fullName || null, password, role, permissions, business, ...(eeeRights ? { rights: eeeRights, group_id: groupId || null } : {}) }) });
+      Object.assign(body, { email, password });
+      await send("/api/auth/register", "POST");
     }
     closeUserModal();
     // The password is repeated exactly as it was sent, so the admin can read it or copy it for the user.

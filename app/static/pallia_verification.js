@@ -17,7 +17,6 @@ const PALLIA_API_RATE_ROWS = [
 ];
 let pMasterApiRates = {};
 let pMasterRatesEditing = false;
-let pMasterRatesHasPassword = false;
 const PALLIA_API_DESCRIPTIONS = {
   "rc-v2": "Checks a vehicle registration and returns the details available from the RC Verification API. Each lookup may incur a Surepass charge.",
   "aadhaar-pan-link": "Checks whether an Aadhaar number is linked with a PAN. Its input form and verification flow will be added later.",
@@ -43,7 +42,7 @@ function pVerifyApiChange() {
   if (description) {
     const rateKey = ({"rc-v2":"rc_verification", "bank-verification":"bank_verification", "company-details":"company_details", "corporate-gstin":"corporate_gstin"})[api];
     const rate = rateKey ? pMasterApiRates[rateKey] : null;
-    const billing = rateKey ? (rate == null ? "Per-hit rate is not set in Pallia Master, so this API will not reduce the app wallet." : `App wallet deduction: ₹${Number(rate).toFixed(2)} per hit.`) : "";
+    const billing = rateKey ? (rate == null ? "Per-hit rate is not set in the Verification Master, so this API will not reduce the app wallet." : `App wallet deduction: ₹${Number(rate).toFixed(2)} per hit.`) : "";
     description.textContent = [PALLIA_API_DESCRIPTIONS[api] || "Description not available.", billing].filter(Boolean).join(" ");
   }
   if (rcPanel) rcPanel.hidden = !isRc;
@@ -60,6 +59,11 @@ function pVerifyApiChange() {
     const button = document.getElementById(id);
     if (button) button.disabled = pStructuredBusy || !pMasterSurepassConfigured;
   }
+  // A lookup costs money: it is Add on the page (the server refuses it as well).
+  for (const id of ["pVerifyRun", "pBankManualSubmit", "pBankCsvSubmit", "pCompanyManualSubmit", "pCompanyCsvSubmit", "pGstinManualSubmit", "pGstinCsvSubmit"]) {
+    const button = document.getElementById(id);
+    if (button) button.hidden = !eeeCan("api.verify", "a");
+  }
 }
 
 function pNormalizeVehicle(value) { return String(value || "").replace(/[\s-]+/g, "").toUpperCase(); }
@@ -75,11 +79,7 @@ function pEscape(value) { return esc(value); }
 function pMasterDirty() { return JSON.stringify(pMasterVehicles) !== JSON.stringify(pMasterSavedVehicles); }
 async function pMasterLoad() {
   pMasterRatesEditing = false;
-  const vehiclePassword = document.getElementById("pMasterVehiclePassword");
-  if (vehiclePassword) vehiclePassword.value = "";
-  const passwordInput = document.getElementById("pMasterRatesPassword");
-  if (passwordInput) passwordInput.value = "";
-  const status = document.getElementById("pMasterStatus"); status.textContent = "Loading Pallia Vehicle Master...";
+  const status = document.getElementById("pMasterStatus"); status.textContent = "Loading the vehicles…";
   try {
     const data = await api(PALLIA_VEHICLE_MASTER_URL);
     pMasterVehicles = (data.vehicles || []).map(pVehicleRecord);
@@ -89,8 +89,8 @@ async function pMasterLoad() {
     pMasterRender(); pVerifyRender();
     await pMasterRatesLoad();
   } catch (error) {
-    status.textContent = `Could not load Pallia Vehicle Master: ${error.message}`;
-    appSay("Could not load the Pallia vehicle master: " + error.message, { tone: "err", action: { label: "Retry", fn: () => pMasterLoad() } });
+    status.textContent = `Could not load the vehicles: ${error.message}`;
+    appSay("Could not load the vehicles: " + error.message, { tone: "err", action: { label: "Retry", fn: () => pMasterLoad() } });
   }
 }
 async function pMasterRatesLoad() {
@@ -98,9 +98,7 @@ async function pMasterRatesLoad() {
   try {
     const data = await api("/api/pallia/api-rates");
     pMasterApiRates = data.rates || {};
-    pMasterRatesHasPassword = !!data.has_edit_password;
     status.textContent = data.updated_by ? `Last updated by ${data.updated_by}${data.updated_at ? ` on ${new Date(data.updated_at).toLocaleString()}` : ""}.` : "Rates have not been edited yet; the current RC rate is ₹4 per hit.";
-    if (!pMasterRatesHasPassword) status.textContent += " Set the shared Masters edit password first (EEE-Taxi > Masters).";
     pMasterRatesRender();
   } catch (error) {
     status.textContent = `Could not load API rates: ${error.message}`;
@@ -114,33 +112,19 @@ function pMasterRatesRender() {
     const value = pMasterApiRates[key];
     return `<tr><td>${label}</td><td><input type="number" min="0" step="0.01" data-p-api-rate="${key}" aria-label="Rate for ${label}" value="${value == null ? "" : pEscape(value)}" placeholder="Not set" ${pMasterRatesEditing ? "" : "disabled"} style="max-width:180px;"></td></tr>`;
   }).join("");
-  const unlock = document.getElementById("pMasterRatesUnlockBtn");
+  const edit = document.getElementById("pMasterRatesEditBtn");
   const save = document.getElementById("pMasterRatesSaveBtn");
   const cancel = document.getElementById("pMasterRatesCancelBtn");
-  const password = document.getElementById("pMasterRatesPassword");
-  if (unlock) unlock.hidden = pMasterRatesEditing;
+  if (edit) edit.hidden = pMasterRatesEditing || !eeeCan("api.master", "e");
   if (save) save.hidden = !pMasterRatesEditing;
   if (cancel) cancel.hidden = !pMasterRatesEditing;
-  if (password) password.disabled = pMasterRatesEditing;
 }
-async function pMasterRatesUnlock() {
-  const password = document.getElementById("pMasterRatesPassword").value;
-  const status = document.getElementById("pMasterRatesStatus");
-  if (!password) { status.textContent = "Enter the shared Masters edit password to unlock rates."; return; }
-  try {
-    await api("/api/pallia/api-rates/unlock", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({password})});
-    pMasterRatesEditing = true;
-    status.textContent = "Rates unlocked. The password will be checked again when you save.";
-    pMasterRatesRender();
-  } catch (error) { status.textContent = `Could not unlock API rates: ${error.message}`; }
-}
+function pMasterRatesEdit() { pMasterRatesEditing = true; pMasterRatesRender(); }
 function pMasterRatesCancel() {
   pMasterRatesEditing = false;
-  document.getElementById("pMasterRatesPassword").value = "";
   pMasterRatesLoad();
 }
 async function pMasterRatesSave() {
-  const password = document.getElementById("pMasterRatesPassword").value;
   const status = document.getElementById("pMasterRatesStatus");
   const rates = {};
   for (const input of document.querySelectorAll("[data-p-api-rate]")) {
@@ -149,10 +133,9 @@ async function pMasterRatesSave() {
     rates[input.dataset.pApiRate] = raw ? Number(raw) : null;
   }
   try {
-    const data = await api("/api/pallia/api-rates", {method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify({edit_password:password, rates})});
+    const data = await api("/api/pallia/api-rates", {method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify({rates})});
     pMasterApiRates = data.rates || rates;
     pMasterRatesEditing = false;
-    document.getElementById("pMasterRatesPassword").value = "";
     status.textContent = `API rates saved${data.updated_by ? ` by ${data.updated_by}` : ""}.`;
     pMasterRatesRender();
   } catch (error) { status.textContent = `Could not save API rates: ${error.message}`; }
@@ -160,9 +143,14 @@ async function pMasterRatesSave() {
 function pMasterRender() {
   const root = document.getElementById("pMasterVehicles");
   if (!root) return;
-  root.innerHTML = pMasterVehicles.map((item, index) => `<tr><td>${pEscape(item.exc || "—")}</td><td>${pEscape(item.registration_no)}</td><td>${pEscape(item.registration_date || "—")}</td><td>${pEscape(item.make || "—")}</td><td>${pEscape(item.model || "—")}</td><td><button type="button" class="btn danger xs" ${onAttr("pMasterRemove", index)}>Delete</button></td></tr>`).join("") || '<tr><td colspan="6" class="meta">No vehicles in the Pallia master yet.</td></tr>';
+  root.innerHTML = pMasterVehicles.map((item, index) => `<tr><td>${pEscape(item.exc || "—")}</td><td>${pEscape(item.registration_no)}</td><td>${pEscape(item.registration_date || "—")}</td><td>${pEscape(item.make || "—")}</td><td>${pEscape(item.model || "—")}</td><td>${eeeCan("api.master", "d") ? pgAct("Delete", onAttr("pMasterRemove", index), "del", item.registration_no) : ""}</td></tr>`).join("") || '<tr><td colspan="6" class="meta">No vehicles yet.</td></tr>';
   const count = document.getElementById("pMasterCount"); if (count) count.textContent = `${pMasterVehicles.length} vehicles`;
   const save = document.getElementById("pMasterSave"); if (save) save.disabled = !pMasterDirty();
+  // Add and Edit share the boxes over the list (a number already in it is changed); a CSV replaces the list, so it needs all three.
+  const may = act => eeeCan("api.master", act), show = (id, on) => { document.getElementById(id).hidden = !on; };
+  show("pMasterForm", may("a") || may("e"));
+  show("pMasterCsvBtn", may("a") && may("e") && may("d"));
+  show("pMasterSaveRow", may("a") || may("e") || may("d"));
 }
 function pMasterAddRecord(record) {
   const no = pVehicleNo(record);
@@ -178,6 +166,7 @@ function pMasterAdd() {
       registration_date:document.getElementById("pMasterDate").value,
       make:document.getElementById("pMasterMake").value, model:document.getElementById("pMasterModel").value};
     const existed = pMasterVehicles.some(item => item.registration_no === pVehicleNo(record));
+    if (!eeeCan("api.master", existed ? "e" : "a")) throw new Error(existed ? `${pVehicleNo(record)} is in the list already, and you may not edit it.` : "You may not add a vehicle.");
     pMasterAddRecord(record);
     ["pMasterInput", "pMasterDate", "pMasterMake", "pMasterModel"].forEach(id => document.getElementById(id).value = "");
     status.textContent = existed ? `${pVehicleNo(record)} updated. Save the master to share this change.` : "Vehicle added. Save the master to share this change.";
@@ -216,39 +205,35 @@ async function pMasterImportCsv(input) {
     for(const row of rows){const rec=pVehicleRecord(row);if(!/^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}$/.test(rec.registration_no))throw new Error(`Invalid vehicle registration: ${row.registration_no}`);if(!seen.has(rec.registration_no)){seen.add(rec.registration_no);next.push(rec);}}
     if(!next.length) throw new Error("No vehicle rows were found in the CSV.");
     pMasterVehicles=next;
-    document.getElementById("pMasterStatus").textContent=`Imported ${next.length} vehicles from CSV. Save to replace the shared Pallia master.`;
+    document.getElementById("pMasterStatus").textContent=`Imported ${next.length} vehicles from CSV. Save to replace the list.`;
     pMasterRender();pVerifyRender();
   } catch(error){document.getElementById("pMasterStatus").textContent=`Could not import CSV: ${error.message}`;}
   finally{input.value="";}
 }
 async function pMasterSave() {
   const button=document.getElementById("pMasterSave");
-  const passwordInput=document.getElementById("pMasterVehiclePassword");
-  const editPassword=passwordInput?.value||"";
   const status=document.getElementById("pMasterStatus");
-  if(!editPassword.trim()){status.textContent="Enter the Masters edit password to save vehicle changes.";passwordInput?.focus();return;}
   button.disabled=true;
   try {
-    const data=await api(PALLIA_VEHICLE_MASTER_URL,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({vehicles:pMasterVehicles,edit_password:editPassword})});
+    const data=await api(PALLIA_VEHICLE_MASTER_URL,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({vehicles:pMasterVehicles})});
     pMasterVehicles=(data.vehicles||[]).map(pVehicleRecord);pMasterSavedVehicles=structuredClone(pMasterVehicles);
-    status.textContent=`Saved ${pMasterVehicles.length} vehicles to the shared Pallia master.`;
+    status.textContent=`Saved ${pMasterVehicles.length} vehicles.`;
     pMasterRender();pVerifyRender();
   } catch(error){status.textContent=`Could not save vehicle master: ${error.message}`;button.disabled=!pMasterDirty();}
-  finally{if(passwordInput)passwordInput.value="";}
 }
 async function pVerifyLoad() {
   pVerifyApiChange();
-  const status=document.getElementById("pVerifyStatus"); status.textContent="Loading Pallia Vehicle Master...";
+  const status=document.getElementById("pVerifyStatus"); status.textContent="Loading the vehicles…";
   try {
     const data=await api(PALLIA_VEHICLE_MASTER_URL);pMasterVehicles=(data.vehicles||[]).map(pVehicleRecord);
     pMasterSavedVehicles=structuredClone(pMasterVehicles);pMasterSurepassConfigured=!!data.surepass_configured;
     pVerifySelected=new Set([...pVerifySelected].filter(no=>pMasterVehicles.some(v=>v.registration_no===no)));
-    status.textContent=pMasterSurepassConfigured?`${pMasterVehicles.length} Pallia vehicles available.`:"Surepass token is not configured on the server. Add AUTH_TOKEN_SUREPASS to the server environment.";
+    status.textContent=pMasterSurepassConfigured?`${pMasterVehicles.length} vehicles available.`:"Surepass token is not configured on the server. Add AUTH_TOKEN_SUREPASS to the server environment.";
     pVerifyRender();
     await pWalletLoad();
   } catch(error){
-    status.textContent=`Could not load Pallia Vehicle Master: ${error.message}`;
-    appSay("Could not load the Pallia vehicle master: " + error.message, { tone: "err", action: { label: "Retry", fn: () => pVerifyLoad() } });
+    status.textContent=`Could not load the vehicles: ${error.message}`;
+    appSay("Could not load the vehicles: " + error.message, { tone: "err", action: { label: "Retry", fn: () => pVerifyLoad() } });
   }
 }
 async function pWalletLoad() {

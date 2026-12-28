@@ -20,16 +20,19 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db
 from app.models import ExternalApiEvent, PalliaVehicleMaster, User
-from app.api.eee_taxi_rates import check_edit_password
-from app.services.auth import require_permission
-from app.services.eee_taxi_rates import get_edit_password_hash
+from app.services.auth import require_right
+from app.services.eee_rights import ADD, DELETE, EDIT, SEE, allowed, refusal
+from app.services.eee_user_groups import rights_for
 from app.utils.clock import utcnow
 
 router = APIRouter(prefix="/api/pallia", tags=["pallia-verification"])
-# The vehicle list and the API rates are the verification API's own masters, so they need the same
-# module: before 19 Dec 2026 any user of any Pallia module could edit both.
-pallia_user = require_permission("api")
-verification_user = require_permission("api")
+# Rights by page like every other page (the user, 28 Dec 2026: "user right decide user can see, add, edit & delete"), and no
+# password on top since then. A lookup is Add on the Verification API: each one costs money.
+MASTER = ("api.master",)
+pallia_user = require_right(("api.verify", "api.master"), SEE)
+master_user = require_right(MASTER, SEE)
+rates_user = require_right(MASTER, EDIT)
+verification_user = require_right(("api.verify",), ADD)
 SUREPASS_RC_URL = "https://kyc-api.surepass.app/api/v1/rc/rc-v2"
 SUREPASS_BANK_URL = "https://kyc-api.surepass.app/api/v1/bank-verification"
 SUREPASS_COMPANY_URL = "https://kyc-api.surepass.app/api/v1/corporate/company-details"
@@ -51,7 +54,7 @@ def normalize_vehicle(value: str) -> str:
 
 class VehicleMasterIn(BaseModel):
     vehicles: list[Any] = Field(max_length=3000)
-    edit_password: str = Field(default="", max_length=128)
+    edit_password: str = Field(default="", max_length=128)   # accepted and ignored: a page open since before 28 Dec 2026 sends it
 
     @field_validator("vehicles")
     @classmethod
@@ -157,12 +160,8 @@ class PalliaApiRatesIn(BaseModel):
 
 
 class PalliaApiRatesUpdateIn(BaseModel):
-    edit_password: str = Field(min_length=1, max_length=128)
+    edit_password: str = Field(default="", max_length=128)   # accepted and ignored, as above
     rates: PalliaApiRatesIn
-
-
-class PalliaRatesUnlockIn(BaseModel):
-    password: str = Field(min_length=1, max_length=128)
 
 
 def _master(db: Session):
@@ -190,8 +189,14 @@ def read_vehicle_master(_: User = Depends(pallia_user), db: Session = Depends(ge
 
 
 @router.put("/vehicle-master")
-def save_vehicle_master(body: VehicleMasterIn, user: User = Depends(pallia_user), db: Session = Depends(get_db, scope="function")):
-    check_edit_password(db, body.edit_password, user)
+def save_vehicle_master(body: VehicleMasterIn, user: User = Depends(master_user), db: Session = Depends(get_db, scope="function")):
+    """The whole list: a vehicle more needs Add, one changed Edit, one left out Delete."""
+    before, after = ({row["registration_no"]: row for row in rows} for rows in (_master(db), body.vehicles))
+    rights = rights_for(db, user)
+    for act, moved in ((ADD, after.keys() - before.keys()), (DELETE, before.keys() - after.keys()),
+                       (EDIT, {no for no in after.keys() & before.keys() if after[no] != before[no]})):
+        if moved and not allowed(rights, MASTER, act):
+            raise HTTPException(403, refusal(MASTER, act))
     stored = db.get(PalliaVehicleMaster, 1)
     if stored is None:
         stored = PalliaVehicleMaster(id=1)
@@ -210,7 +215,6 @@ def _api_rates_response(db: Session) -> dict:
         "rates": rates,
         "updated_by": stored.api_rates_updated_by if stored else None,
         "updated_at": stored.api_rates_updated_at.isoformat() + "Z" if stored and stored.api_rates_updated_at else None,
-        "has_edit_password": bool(get_edit_password_hash(db)),
     }
 
 
@@ -282,15 +286,8 @@ def read_pallia_api_rates(_: User = Depends(pallia_user), db: Session = Depends(
     return _api_rates_response(db)
 
 
-@router.post("/api-rates/unlock")
-def unlock_pallia_api_rates(body: PalliaRatesUnlockIn, user: User = Depends(pallia_user), db: Session = Depends(get_db, scope="function")):
-    check_edit_password(db, body.password, user)
-    return {"ok": True}
-
-
 @router.put("/api-rates")
-def save_pallia_api_rates(body: PalliaApiRatesUpdateIn, user: User = Depends(pallia_user), db: Session = Depends(get_db, scope="function")):
-    check_edit_password(db, body.edit_password, user)
+def save_pallia_api_rates(body: PalliaApiRatesUpdateIn, user: User = Depends(rates_user), db: Session = Depends(get_db, scope="function")):
     stored = db.get(PalliaVehicleMaster, 1)
     if stored is None:
         stored = PalliaVehicleMaster(id=1, vehicles=[])

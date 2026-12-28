@@ -369,7 +369,7 @@ def test_correcting_a_pickup_time_onto_another_trips_time_is_refused_then_allowe
 def _signed_in(client, admin, email, rights):
     """An EEE-Taxi user with the given rights by page, signed in."""
     client.post("/api/auth/register", headers=admin, json={
-        "email": email, "password": "Password123", "role": "user", "business": "eee_taxi", "rights": rights})
+        "email": email, "password": "Password123", "role": "user", "rights": rights})
     login = client.post("/api/auth/login", json={"email": email, "password": "Password123"})
     assert login.status_code == 200, login.text
     return {"Authorization": "Bearer " + login.json()["access_token"]}

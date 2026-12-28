@@ -7,7 +7,8 @@ from fastapi.testclient import TestClient
 from app.config import settings
 from app.database import SessionLocal
 from app.main import app
-from app.models import EeeTaxiRateCard, ExternalApiEvent, PalliaVehicleMaster, User, UserRole
+from app.models import ExternalApiEvent, PalliaVehicleMaster, User, UserRole
+from app.services import eee_rights
 from app.services.auth import create_access_token, get_password_hash
 
 
@@ -24,13 +25,6 @@ def test_pallia_vehicle_master_keeps_csv_details_and_legacy_strings(monkeypatch)
     with TestClient(app) as client:
         with SessionLocal() as db:
             db.query(PalliaVehicleMaster).delete()
-            original_edit_row = db.get(EeeTaxiRateCard, 1)
-            original_edit_row_present = original_edit_row is not None
-            original_password_hash = original_edit_row.edit_password_hash if original_edit_row else None
-            if original_edit_row is None:
-                original_edit_row = EeeTaxiRateCard(id=1, rates={}, edit_password_hash=None)
-                db.add(original_edit_row)
-            original_edit_row.edit_password_hash = get_password_hash("MasterEdit123")
             user, headers = _user_headers(db, role=UserRole.USER, permissions=["api"])
             # Since 19 Dec 2026 the vehicle list is the verification API's own master, so it takes the same
             # module as the verification itself: a user of another Pallia module is refused all three.
@@ -44,7 +38,7 @@ def test_pallia_vehicle_master_keeps_csv_details_and_legacy_strings(monkeypatch)
             assert client.put("/api/pallia/vehicle-master", headers=billing_headers,
                               json={"vehicles": ["DL10CY2147"]}).status_code == 403
             response = client.put("/api/pallia/vehicle-master", headers=headers, json={
-                "edit_password": "MasterEdit123",
+                "edit_password": "an older page still sends one",
                 "vehicles": [
                     {"exc": "1", "Registration No": "HR55BD8390", "registration_date": "3/30/2021", "Make": "TATA MOTORS LTD", "Model": "TATA SIGNA 4018.S BSVI"},
                     "DL10CY2147",
@@ -62,12 +56,6 @@ def test_pallia_vehicle_master_keeps_csv_details_and_legacy_strings(monkeypatch)
             with SessionLocal() as db:
                 db.query(PalliaVehicleMaster).delete()
                 db.query(User).filter(User.email.like("pallia-test-%@example.com")).delete(synchronize_session=False)
-                rate_card = db.get(EeeTaxiRateCard, 1)
-                if rate_card:
-                    if original_edit_row_present:
-                        rate_card.edit_password_hash = original_password_hash
-                    else:
-                        db.delete(rate_card)
                 db.commit()
 
 
@@ -350,87 +338,85 @@ def test_external_api_dashboard_daily_date_expression_compiles_for_postgres():
     assert "strftime" not in compiled
 
 
-def test_user_business_scope_filters_permissions_on_create_and_edit():
+def _own(db, rights):
+    return _user_headers(db, role=UserRole.USER, permissions=eee_rights.to_permissions(rights))
+
+
+def test_one_login_holds_any_modules_together_and_there_is_no_business_to_choose():
+    """The user, 28 Dec 2026: "accounts manager can have access of accounts module as well as API module"."""
     with TestClient(app) as client:
         with SessionLocal() as db:
             admin, admin_headers = _user_headers(db)
             db.commit()
-        created = client.post("/api/auth/register", headers=admin_headers, json={
-            "email": f"scope-test-{uuid.uuid4().hex}@example.com",
-            "password": "Password123",
-            "role": "user",
-            "business": "eee_taxi",
-            "permissions": ["billing", "others", "eee_taxi"],
-        })
-        assert created.status_code == 201, created.text
-        user = created.json()
-        assert user["business"] == "eee_taxi"
-        assert user["permissions"] == ["eee_taxi"]
-
-        rejected = client.patch(f"/api/auth/users/{user['id']}", headers=admin_headers, json={
-            "business": "pallia", "permissions": ["eee_taxi"],
-        })
-        assert rejected.status_code == 400
-        changed = client.patch(f"/api/auth/users/{user['id']}", headers=admin_headers, json={
-            "business": "pallia", "permissions": ["billing", "eee_taxi"],
-        })
-        assert changed.status_code == 200, changed.text
-        assert changed.json()["business"] == "pallia"
-        assert changed.json()["permissions"] == ["billing"]
+        email = f"pallia-test-{uuid.uuid4().hex}@example.com"
+        made = client.post("/api/auth/register", headers=admin_headers, json={
+            "email": email, "password": "Password123", "role": "user",
+            "rights": {"accounts.khata": "s", "accounts.approve": "e", "api.verify": "sa", "api.dashboard": "s"}})
+        assert made.status_code == 201, made.text
+        user = made.json()
+        assert "business" not in user and user["rights"]["api.verify"] == "sa" and user["rights"]["accounts.khata"] == "s"
         with SessionLocal() as db:
-            db.query(User).filter(User.id == user["id"]).delete()
-            db.query(User).filter(User.id == admin.id).delete()
+            headers = {"Authorization": f"Bearer {create_access_token({'sub': email})}"}
+            assert client.get("/api/eee-taxi/khata", headers=headers).status_code == 200
+            assert client.get("/api/pallia/vehicle-master", headers=headers).status_code == 200
+            assert client.get("/api/dashboard/external-apis", headers=headers).status_code == 200
+            assert client.get("/api/eee-taxi/challans", headers=headers).status_code == 403
+            # A page sent before that day still names a business: it is not read.
+            old = client.patch(f"/api/auth/users/{user['id']}", headers=admin_headers, json={
+                "business": "pallia", "rights": {"sign.invoices": "sa", "mis.trips": "s"}})
+            assert old.status_code == 200 and old.json()["rights"]["mis.trips"] == "s" and old.json()["rights"]["sign.invoices"] == "sa"
+            assert client.patch(f"/api/auth/users/{user['id']}", headers=admin_headers, json={"rights": {}}).status_code == 400
+            db.query(User).filter(User.id.in_([user["id"], admin.id])).delete(synchronize_session=False)
             db.commit()
 
 
-def test_pallia_api_rates_require_shared_master_password_and_persist():
+def test_an_account_with_signing_or_api_alone_reads_nothing_of_the_taxi():
     with TestClient(app) as client:
         with SessionLocal() as db:
-            original_master = db.get(PalliaVehicleMaster, 1)
-            original_rates = dict(original_master.api_rates) if original_master and original_master.api_rates else None
-            original_rates_updated_by = original_master.api_rates_updated_by if original_master else None
-            original_rates_updated_at = original_master.api_rates_updated_at if original_master else None
-            original_master_present = original_master is not None
-            original_edit_row = db.get(EeeTaxiRateCard, 1)
-            original_edit_row_present = original_edit_row is not None
-            original_password_hash = original_edit_row.edit_password_hash if original_edit_row else None
-            if original_edit_row is None:
-                original_edit_row = EeeTaxiRateCard(id=1, rates={}, edit_password_hash=None)
-                db.add(original_edit_row)
-            original_edit_row.edit_password_hash = get_password_hash("MasterEdit123")
-            user, headers = _user_headers(db)
+            _, new = _own(db, {"api.verify": "s"})
+            _, old = _user_headers(db, role=UserRole.USER, permissions=["accounts"])
+        for headers in (new, old):
+            assert client.get("/api/eee-taxi/drivers", headers=headers).status_code == 403
+            assert client.get("/api/eee-taxi/reports/business?months=2026-12", headers=headers).status_code == 403
+        # what the old tick gave is what it still gives
+        mine = client.get("/api/auth/me", headers=old).json()["rights"]
+        assert {key for key, acts in mine.items() if acts} == {"sign.accounts"}
+        # seeing the verification is not making a lookup: each one costs money
+        assert client.get("/api/pallia/vehicle-master", headers=new).status_code == 200
+        refused = client.post("/api/pallia/vehicle-verification", headers=new, json={"vehicles": ["NL01AA1234"]})
+        assert refused.status_code == 403 and "Verification API" in refused.json()["detail"]
+        assert client.get("/api/dashboard/external-apis", headers=new).status_code == 403
+        with SessionLocal() as db:
+            db.query(User).filter(User.email.like("pallia-test-%@example.com")).delete(synchronize_session=False)
             db.commit()
 
+
+def test_the_verification_master_goes_by_add_edit_and_delete_and_asks_no_password():
+    row = lambda no, make="TATA": {"exc": "", "registration_no": no, "registration_date": "", "make": make, "model": ""}  # noqa: E731
+    with TestClient(app) as client:
+        with SessionLocal() as db:
+            kept = db.get(PalliaVehicleMaster, 1)
+            before = (list(kept.vehicles or []), dict(kept.api_rates or {}) or None) if kept else None
+            db.query(PalliaVehicleMaster).delete()
+            db.commit()
+            who = {act: _own(db, {"api.master": act})[1] for act in ("s", "a", "e", "d")}
+        put = lambda act, *rows: client.put("/api/pallia/vehicle-master", headers=who[act], json={"vehicles": list(rows)}).status_code  # noqa: E731
+        one, two = "HR55BD8390", "DL10CY2147"
         try:
-            initial = client.get("/api/pallia/api-rates", headers=headers)
-            assert initial.status_code == 200
-            assert initial.json()["rates"]["rc_verification"] == 4
-            assert initial.json()["rates"]["aadhaar_pan_link"] is None
-            assert client.post("/api/pallia/api-rates/unlock", headers=headers, json={"password": "wrong"}).status_code == 403
-            assert client.post("/api/pallia/api-rates/unlock", headers=headers, json={"password": "MasterEdit123"}).status_code == 200
+            assert put("s", row(one)) == 403 and put("e", row(one)) == 403 and put("a", row(one), row(two)) == 200
+            assert put("a", row(one, "BYD"), row(two)) == 403 and put("e", row(one, "BYD"), row(two)) == 200
+            assert put("e", row(one, "BYD")) == 403 and put("d", row(one, "BYD")) == 200
+            assert put("s", row(one, "BYD")) == 200          # nothing moved, nothing to refuse
             values = {"rc_verification": 4.5, "aadhaar_pan_link": None, "bank_verification": 12,
                       "company_details": None, "corporate_cin": 8, "corporate_gstin": 6}
-            assert client.put("/api/pallia/api-rates", headers=headers,
-                              json={"edit_password": "wrong", "rates": values}).status_code == 403
-            saved = client.put("/api/pallia/api-rates", headers=headers,
-                               json={"edit_password": "MasterEdit123", "rates": values})
-            assert saved.status_code == 200, saved.text
-            assert saved.json()["rates"] == values
-            assert client.get("/api/pallia/api-rates", headers=headers).json()["rates"] == values
+            assert client.put("/api/pallia/api-rates", headers=who["a"], json={"rates": values}).status_code == 403
+            saved = client.put("/api/pallia/api-rates", headers=who["e"], json={"rates": values})
+            assert saved.status_code == 200 and saved.json()["rates"] == values, saved.text
+            assert client.get("/api/pallia/api-rates", headers=who["s"]).json()["rates"] == values
         finally:
             with SessionLocal() as db:
-                row = db.get(PalliaVehicleMaster, 1)
-                if original_master_present:
-                    row.api_rates = original_rates
-                    row.api_rates_updated_by = original_rates_updated_by
-                    row.api_rates_updated_at = original_rates_updated_at
-                elif row is not None:
-                    db.delete(row)
-                rate_card = db.get(EeeTaxiRateCard, 1)
-                if rate_card:
-                    if not original_edit_row_present:
-                        db.delete(rate_card)
-                    else:
-                        rate_card.edit_password_hash = original_password_hash
-                db.query(User).filter(User.id == user.id).delete()
+                db.query(PalliaVehicleMaster).delete()
+                if before is not None:
+                    db.add(PalliaVehicleMaster(id=1, vehicles=before[0], api_rates=before[1]))
+                db.query(User).filter(User.email.like("pallia-test-%@example.com")).delete(synchronize_session=False)
                 db.commit()

@@ -1,9 +1,13 @@
-"""Who may see, add, edit or delete on each EEE-Taxi page (the user, 9 Dec 2026).
+"""Who may see, add, edit or delete on each page of the app (the user, 9 Dec 2026).
+
+One list for every module since 28 Dec 2026 (the user: "all module are same no need of bifurcation ... there is only
+one business"): Signing and API stand in it beside the rest, and one account may hold any of them together.
 
 A user's rights are kept in their ``permissions`` list, one entry a page: ``"r:ops.debit_credit=sae"``
 (s see, a add, e edit, d delete). A user of a type (``"g:<type id>"``, app/services/eee_user_groups.py) has the
 type's rights, and their own entries add to them. A user with neither has the rights of the two old ticks:
-``eee_taxi`` gives every page but HR, ``eee_hr`` gives HR, and removing stays admin only where it was.
+``eee_taxi`` gives every page but HR, ``eee_hr`` gives HR, and removing stays admin only where it was; ``billing``,
+``accounts`` and ``api`` are the ticks Signing and API had before that day (``OLD_TICKS``).
 Admins have every right. Every EEE-Taxi request is checked here (``required``), not only the buttons.
 """
 from __future__ import annotations
@@ -49,6 +53,13 @@ PAGES = (
     ("accounts.expenses", "Accounts", "Expense Book"),   # what a branch spends (18 and 28 Dec 2026)
     # One tick, kept as Edit, and no page: whoever has it is the accounts manager (eee_taxi_approvals, 28 Dec 2026).
     ("accounts.approve", "Accounts", "Approve and pay"),
+    # Signing runs in the browser against the PC's own helper: See opens the page, Add signs.
+    ("sign.invoices", "Signing", "Invoice Signing"),
+    ("sign.accounts", "Signing", "Accounts Signing"),
+    # The vehicle verification: See opens it, Add makes a lookup (it costs money); its own vehicle list and rates; what it used.
+    ("api.verify", "API", "Verification API"),
+    ("api.master", "API", "Verification Master"),
+    ("api.dashboard", "API", "API Dashboard"),
 )
 PAGE_KEYS = tuple(key for key, _, _ in PAGES)
 # A page that no longer has a tick. Reports (the Business dashboard, Driver Revenue, the Day report) are open to every
@@ -57,6 +68,10 @@ PAGE_KEYS = tuple(key for key, _, _ in PAGES)
 RETIRED = frozenset({"mis.revenue"})
 PAGE_NAMES = {key: f"{group}, {page}" for key, group, page in PAGES}
 HR_PAGES = ("hr.salary", "hr.attendance", "hr.hiring")
+# What an account had before Signing and API stood in this list, and what it is worth now. The API Dashboard was admin only.
+OLD_TICKS = {"sign.invoices": "billing", "sign.accounts": "accounts", "api.verify": "api", "api.master": "api"}
+# Whoever has these pages and no other sees them alone: not the Reports, nor the lists the taxi's own forms read.
+ALONE = ("sign.invoices", "sign.accounts", "api.verify", "api.master", "api.dashboard")
 # Removing was admin only on these before rights by page: a user on the old ticks still cannot.
 LEGACY_NO_DELETE = frozenset({"ops.debit_credit", "ops.uniform_kit", "ops.cash_collection",
                               "ops.cash_pending", "maint.debit", "billing.history"})
@@ -124,25 +139,35 @@ def rights_of(user, group_rights: dict[str, str] | None = None) -> dict[str, str
     eee, hr = "eee_taxi" in perms, "eee_hr" in perms
     found = {}
     for key in PAGE_KEYS:
-        on = hr if key in HR_PAGES else eee and key != "accounts.approve"
+        if key in OLD_TICKS or key in ALONE or key == "accounts.approve":
+            found[key] = "saed" if OLD_TICKS.get(key) in perms else ""
+            continue
+        on = hr if key in HR_PAGES else eee
         found[key] = "" if not on else "sae" if key in LEGACY_NO_DELETE or key in HR_PAGES else "saed"
     return found
 
 
+def _taxi_mark(pages: Iterable[str]) -> list[str]:
+    """``eee_taxi`` marks an account of the office at large (the Reports, the lists of the forms, a driver's own pages):
+    everyone but whoever has only Signing or API."""
+    pages = set(pages)
+    return [] if pages and pages <= set(ALONE) else ["eee_taxi"]
+
+
 def to_permissions(rights: dict[str, str], group_id: str | None = None,
                    group_rights: dict[str, str] | None = None) -> list[str]:
-    """The permissions list kept for an EEE-Taxi user. With a type, ``rights`` are the user's ticks and only
+    """The permissions list kept for a user. With a type, ``rights`` are the user's ticks and only
     what goes beyond the type is kept (a type alone is enough); with none, they are all the user's rights."""
     kept = clean_rights(rights)
     if group_id:
         base = clean_rights(group_rights)
         extra = {key: "".join(act for act in kept[key] if act not in base[key]) for key in PAGE_KEYS}
         hr = any(base[key] or extra[key] for key in HR_PAGES)
-        perms = ["eee_taxi", *(["eee_hr"] if hr else []), f"{GROUP_PREFIX}{group_id}"]
+        perms = [*_taxi_mark(key for key in PAGE_KEYS if base[key] or extra[key]), *(["eee_hr"] if hr else []), f"{GROUP_PREFIX}{group_id}"]
         return perms + [f"{PREFIX}{key}={extra[key]}" for key in PAGE_KEYS if extra[key]]
     if not any(kept.values()):
         raise ValueError("Choose a user type, or tick See on at least one page.")
-    perms = ["eee_taxi"]
+    perms = _taxi_mark(key for key in PAGE_KEYS if kept[key])
     if any(kept[key] for key in HR_PAGES):
         perms.append("eee_hr")
     return perms + [f"{PREFIX}{key}={kept[key]}" for key in PAGE_KEYS]

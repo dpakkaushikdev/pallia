@@ -14,7 +14,8 @@ from app.schemas import (
     ExternalApiStatOut,
     ExternalApiSummaryOut,
 )
-from app.services.auth import require_admin
+from app.services.auth import require_right
+from app.services.eee_rights import SEE
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
@@ -24,7 +25,7 @@ def external_api_summary(
     date_from: Optional[date] = Query(None),
     date_to: Optional[date] = Query(None),
     db: Session = Depends(get_db, scope="function"),
-    _: User = Depends(require_admin),
+    _: User = Depends(require_right(("api.dashboard",), SEE)),
 ) -> ExternalApiSummaryOut:
     if date_to is None:
         date_to = date.today()

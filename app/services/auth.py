@@ -133,31 +133,32 @@ def require_super(current_user: User = Depends(require_admin)) -> User:
     return current_user
 
 
-# The three modules that are not EEE-Taxi (app/api/auth.py keeps the same list).
-PALLIA_MODULES = {"billing", "accounts", "api"}
-
-
 def require_permission(module: str):
-    """Dependency factory: allow admins through unconditionally; check permissions list for regular users."""
+    """Dependency factory: admins pass; anyone else needs the mark (``eee_taxi`` or ``eee_hr``, app/services/eee_rights.py).
+    What they may do on the page is ``check_eee_right``'s."""
     def _check(current_user: User = Depends(get_current_active_user)) -> User:
         if current_user.role == UserRole.ADMIN:
             return current_user
-        if module == "eee_taxi" and current_user.business != "eee_taxi":
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account belongs to Pallia, not EEE-Taxi.")
-        if module in PALLIA_MODULES and current_user.business == "eee_taxi":
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account has no module of that kind.")
         perms = current_user.permissions or []
         if module == "eee_hr" and "eee_taxi" in perms and eee_rights.has_own_rights(perms):
             return current_user   # rights by page: check_eee_right decides, page by page (a type can gain HR later)
         if module not in perms:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"You do not have access to the '{module}' module.",
+                detail="You do not have the right to this page. Ask an admin to tick it on the Users page.",
             )
         return current_user
     return _check
 
 
+def require_right(pages: tuple[str, ...], act: str):
+    """The same right by page for a route outside /api/eee-taxi (the verification API): any one of the pages will do."""
+    def _check(current_user: User = Depends(get_current_active_user), db: Session = Depends(get_db, scope="function")) -> User:
+        from app.services import eee_user_groups
+        if not eee_rights.allowed(eee_user_groups.rights_for(db, current_user), pages, act):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=eee_rights.refusal(pages, act))
+        return current_user
+    return _check
 
 
 def check_eee_right(request: Request, current_user: User = Depends(get_current_active_user),

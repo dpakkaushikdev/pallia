@@ -6,7 +6,7 @@
 // it) on a computer and a phone alike; the rail down the left of a computer screen (an icon a group, a flyout
 // with the group's pages); and which page is marked as open. The phone's bar, cards and + button are in
 // eee_mobile.js. The sidebar this replaced was deleted on 19 Dec 2026 (UI-5): nothing reads it any more.
-// Uses $, $$, currentUser, isAdmin, canAccess, TAB_DEFS, eeeCan, OPS_RIGHT, MST_RIGHT, switchTab,
+// Uses $, $$, currentUser, isAdmin, eeeCan, OPS_RIGHT, MST_RIGHT, switchTab,
 // maintOpen, mstShow, pageAddress, getInitials, pwOpen, logout, _opsPage, _maintPage from index.html, _hr from
 // eee_hr.js, and _m from eee_mobile.js.
 
@@ -132,9 +132,9 @@ const _shell = { home: false, mod: "", sum: null, sumError: "", asking: null, pe
 // ---- the pages ----
 // Each page: can (the user may see it), open, tab (its pane), address (its #address), and for the panes several
 // pages share, active (is it this page that the pane shows).
-const shellPallia = id => ({ can: () => canAccess(TAB_DEFS.find(tab => tab.id === id)), open: () => switchTab(id), tab: id, address: id });
+const shellAdmin = id => ({ can: () => isAdmin(), open: () => switchTab(id), tab: id, address: id });   // Users, User Rights, Health: the admins' alone
 const shellEee = (right, tab) => ({ can: () => eeeCan(right), open: () => switchTab(tab), tab, address: tab });
-// Reports are open to every EEE-Taxi office account (the user, 24 Dec 2026: "Dashboard and Reports should be for all"),
+// Reports are open to every office account but one that has Signing or API alone (the user, 24 Dec 2026: "Dashboard and Reports should be for all"),
 // as the server's rules have them (eee_rights.py); a driver's own login has none of it. everyone: the page is given to
 // all, so it does not count when a user of one page lands on that page (shellLanding).
 const shellReport = tab => ({ can: () => !!currentUser && !isDriverUser() && (isAdmin() || (currentUser.permissions || []).includes("eee_taxi")),
@@ -269,23 +269,23 @@ const SHELL_GROUPS = [
   ] },
   { id: "admin", label: "Admin", title: "Administration", icon: "shield", tone: "#0369a1", soft: "#f0f9ff",
     blurb: "The accounts and what each may see", pages: [
-    { id: "user-rights", label: "User Rights", icon: "lock", ...shellPallia("user-rights") },
-    { id: "admin", label: "Users", icon: "users", ...shellPallia("admin") },
-    { id: "health", label: "Health", icon: "pulse", ...shellPallia("admin-health") },
+    { id: "user-rights", label: "User Rights", icon: "lock", ...shellAdmin("user-rights") },
+    { id: "admin", label: "Users", icon: "users", ...shellAdmin("admin") },
+    { id: "health", label: "Health", icon: "pulse", ...shellAdmin("admin-health") },
   ] },
   { id: "sign-invoices", label: "Invoices", title: "Invoice Signing", icon: "sign", tone: "#4f46e5", soft: "#eef2ff",
     blurb: "Sign a ZIP of invoices with the DSC token", pages: [
-    { id: "billing", label: "Invoice Signing", icon: "sign", ...shellPallia("billing") },
+    { id: "billing", label: "Invoice Signing", icon: "sign", ...shellEee("sign.invoices", "billing") },
   ] },
   { id: "sign-accounts", label: "Accounts", title: "Accounts Signing", icon: "rupee", tone: "#0f766e", soft: "#f0fdfa",
     blurb: "Sign account PDFs with the DSC token", pages: [
-    { id: "accounts", label: "Accounts Signing", icon: "rupee", ...shellPallia("accounts") },
+    { id: "accounts", label: "Accounts Signing", icon: "rupee", ...shellEee("sign.accounts", "accounts") },
   ] },
   { id: "api", label: "API", title: "API", icon: "plug", tone: "#0369a1", soft: "#f0f9ff",
     blurb: "Vehicle verification and what it has cost", pages: [
-    { id: "pallia-verification", label: "Verification API", icon: "verify", ...shellPallia("pallia-verification") },
-    { id: "pallia-master", label: "Verification Master", icon: "list", ...shellPallia("pallia-master") },
-    { id: "api-dashboard", label: "API Dashboard", icon: "server", ...shellPallia("api-dashboard") },
+    { id: "pallia-verification", label: "Verification API", icon: "verify", ...shellEee("api.verify", "pallia-verification") },
+    { id: "pallia-master", label: "Verification Master", icon: "list", ...shellEee("api.master", "pallia-master") },
+    { id: "api-dashboard", label: "API Dashboard", icon: "server", ...shellEee("api.dashboard", "api-dashboard") },
   ] },
 ];
 

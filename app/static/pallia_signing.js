@@ -10,6 +10,12 @@ const SIGN_HELPER_URL = "http://127.0.0.1:7777";
 // stayed behind, so from that day **every EEE-Taxi invoice signed with the DSC failed** with
 // "_arrayBufferToBase64 is not defined", and the numbers of the failed batch were spent.
 // tests/test_static_page_ids.py::test_every_helper_the_page_calls_is_defined is the guard.
+// Signing is Add on its page: with See alone the page opens and nothing can be signed. The PDFs never reach the server.
+function signRights() {
+  $("#btnSignInvoiceZip").hidden = !eeeCan("sign.invoices", "a");
+  $("#btnReviewAccountsPdfs").hidden = !eeeCan("sign.accounts", "a");
+}
+
 function _arrayBufferToBase64(buffer) {
   let binary = "";
   const bytes = new Uint8Array(buffer);

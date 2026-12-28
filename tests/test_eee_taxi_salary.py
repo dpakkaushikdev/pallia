@@ -443,7 +443,7 @@ def test_an_hr_only_user_belongs_to_eee_taxi_and_reads_the_sheet(client):
     me = client.get("/api/auth/me", headers=headers).json()
     reply = client.get(HR, params={"from": "2026-11-01", "to": "2026-11-10"}, headers=headers)
 
-    assert me["business"] == "eee_taxi"
+    assert me["rights"]["hr.salary"] == "sae"
     assert reply.status_code == 200, reply.text
     body = reply.json()
     assert body["from"] == "2026-11-01" and body["to"] == "2026-11-10" and body["full_month"] is False
