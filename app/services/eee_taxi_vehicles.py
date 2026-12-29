@@ -25,6 +25,8 @@ CSV_FIELDS = {
     # AppSheet's vehicle master kept these too (the user, 18 Dec 2026): the papers' validity and the cab's attachment.
     "fitness_expiry": "Fitness Exp", "insurance_expiry": "Insurance Exp", "tax_expiry": "Tax Expiry",
     "dispatcher": "Dispatcher", "customer": "Customer",
+    # The insurer and the policy of the cab (the user, 29 Dec 2026, from the FITNESS & INSURANCE REPORT).
+    "insurance_provider": "Insurance Provider", "insurance_policy": "Policy Number",
 }
 DEFAULT_CSV = Path(__file__).resolve().parents[1] / "templates" / "vehicle_master.csv"
 AVAILABILITY = ("Available", "Not Available")
@@ -67,6 +69,8 @@ class VehicleRow(BaseModel):
     tax_expiry: str = Field(default="", max_length=40)
     dispatcher: str = Field(default="", max_length=40)     # AppSheet's dispatcher group of the cab (A or B)
     customer: str = Field(default="", max_length=60)       # the client the cab is attached to (AD-HOC, TATA-PLAY)
+    insurance_provider: str = Field(default="", max_length=120)   # who insures the cab
+    insurance_policy: str = Field(default="", max_length=60)      # the policy number
 
     @field_validator(*DATE_FIELDS)
     @classmethod

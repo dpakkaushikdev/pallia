@@ -9,9 +9,10 @@ const VM_FIELDS = {
   vehicle_no: "Vehicle registration", make: "Make", availability: "Availability", customer: "Customer (attached to)", dispatcher: "Dispatcher group",
   registration_date: "Registration date (DD/MM/YYYY)", chassis_no: "Chassis number", engine_no: "Engine number",
   insurance_expiry: "Insurance expiry (DD/MM/YYYY)", fitness_expiry: "Fitness expiry (DD/MM/YYYY)", tax_expiry: "Road tax expiry (DD/MM/YYYY)", pollution_expiry: "Pollution expiry (DD/MM/YYYY)",
+  insurance_provider: "Insurance provider", insurance_policy: "Policy number",
 };
 const VM_SECTIONS = [["Vehicle", ["vehicle_no", "make", "customer", "dispatcher"]], ["Registration", ["registration_date", "chassis_no", "engine_no"]],
-  ["Documents' validity", ["insurance_expiry", "fitness_expiry", "tax_expiry", "pollution_expiry"]]];
+  ["Documents' validity", ["insurance_expiry", "fitness_expiry", "tax_expiry", "pollution_expiry"]], ["Insurance", ["insurance_provider", "insurance_policy"]]];
 // IN/OUT is the guard's gate alone and is never typed (the user, 22 Dec 2026: "if there is no entry in guard table
 // the vehicle is IN, if there is a single OUT entry the status shows as OUT"), so the form has no box for it.
 // Dispatcher is picked from the list kept on the master (vmDispatchersOpen).
@@ -498,7 +499,8 @@ function vmDetails(plate) {
   ].join("") : "";
   const vehicle = [fact("IN/OUT", vmInOutCell(row)), fact("Customer", vmEsc(row.customer)), fact("Dispatcher group", vmEsc(row.dispatcher)),
     fact("Registration date", vmEsc(row.registration_date)), fact("Chassis number", vmEsc(row.chassis_no)), fact("Engine number", vmEsc(row.engine_no))].join("");
-  const papers = VM_PAPERS.map(([key, name]) => { const e = vmExpiry(row[key]); return fact(name, `${vmPill(e)} ${vmEsc(row[key] || "")}`); }).join("");
+  const papers = VM_PAPERS.map(([key, name]) => { const e = vmExpiry(row[key]); return fact(name, `${vmPill(e)} ${vmEsc(row[key] || "")}`); }).join("")
+    + fact("Insurance provider", vmEsc(row.insurance_provider || "")) + fact("Policy number", vmEsc(row.insurance_policy || ""));
   const wrap = document.createElement("div");
   wrap.className = "modal-backdrop";
   wrap.innerHTML = `<div class="modal mis-form dm-details" role="dialog" aria-modal="true" aria-labelledby="vmDetailsTitle">

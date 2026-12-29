@@ -393,6 +393,8 @@ class EeeTaxiVehicle(Base):
     tax_expiry: Mapped[str] = mapped_column(String(40), default="")
     dispatcher: Mapped[str] = mapped_column(String(40), default="")
     customer: Mapped[str] = mapped_column(String(60), default="")
+    insurance_provider: Mapped[str] = mapped_column(String(120), default="")
+    insurance_policy: Mapped[str] = mapped_column(String(60), default="")
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
