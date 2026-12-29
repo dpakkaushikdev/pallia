@@ -215,19 +215,53 @@ def distance_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return 2 * radius * math.asin(math.sqrt(a))
 
 
-def nearest_spot(db: Session, lat: float | None, lng: float | None) -> tuple[Branch, Spot, float] | None:
-    """The closest spot of an active branch to a position, with the distance; None with no position or no spots."""
+# ---- the geofence: one rule for a driver's punch and a cab's position ----
+# The user, 29 Dec 2026: "Use same geofencin for vehicle that you will use for driver attendance". So the
+# spots of the Attendance master, the nearest of them and the test of being inside it are written once, here,
+# and the fleet (a cab's Location, "At the hub") calls these and nothing of its own.
+
+def active_spots(db: Session) -> list[tuple[Branch, Spot]]:
+    """Every spot of an active branch, read once so a whole fleet can be tested against them."""
+    return [(branch, spot) for branch in branches(db) if branch.active for spot in branch.spots]
+
+
+def nearest_of(spots: list[tuple[Branch, Spot]], lat: float | None, lng: float | None) -> tuple[Branch, Spot, float] | None:
+    """The closest of the spots to a position, with the distance; None with no position or no spots."""
     if lat is None or lng is None:
         return None
     best = None
-    for branch in branches(db):
-        if not branch.active:
-            continue
-        for spot in branch.spots:
-            found = distance_m(lat, lng, spot.lat, spot.lng)
-            if best is None or found < best[2]:
-                best = (branch, spot, found)
+    for branch, spot in spots:
+        found = distance_m(lat, lng, spot.lat, spot.lng)
+        if best is None or found < best[2]:
+            best = (branch, spot, found)
     return best
+
+
+def nearest_spot(db: Session, lat: float | None, lng: float | None) -> tuple[Branch, Spot, float] | None:
+    """The closest spot of an active branch to a position, with the distance; None with no position or no spots."""
+    return nearest_of(active_spots(db), lat, lng)
+
+
+def inside(spot: Spot, found: float, accuracy: float | None = None) -> bool:
+    """Within the spot's radius, forgiving a phone's own stated accuracy up to ``ACCURACY_ALLOWANCE``. A tracker
+    states none, so a cab is inside when it is within the radius itself."""
+    return found <= spot.radius_m + min(accuracy or 0, ACCURACY_ALLOWANCE)
+
+
+def spot_name(branch: Branch, spot: Spot) -> str:
+    """How a spot reads on screen: "Vasant Kunj Hub"; the branch alone when the spot has no name of its own."""
+    label = (spot.label or "").strip()
+    if not label or label.lower() in ("main", branch.name.strip().lower()):
+        return branch.name
+    return f"{branch.name} {label}"
+
+
+def fence_at(spots: list[tuple[Branch, Spot]], lat: float | None, lng: float | None,
+             accuracy: float | None = None) -> tuple[Branch, Spot, float] | None:
+    """The spot whose geofence the position is inside, by the punch's own rule (the nearest spot, then its
+    radius); None outside every one."""
+    near = nearest_of(spots, lat, lng)
+    return near if near is not None and inside(near[1], near[2], accuracy) else None
 
 
 def any_spots(db: Session) -> bool:
@@ -281,7 +315,7 @@ def punch(db: Session, driver: DriverRow, kind: str, lat: float | None, lng: flo
     if near is not None:
         branch, spot, found = near
         row.branch_id, row.branch_name, row.spot_label, row.distance_m = branch.id, branch.name, spot.label, int(round(found))
-        row.within = found <= spot.radius_m + min(accuracy or 0, ACCURACY_ALLOWANCE)
+        row.within = inside(spot, found, accuracy)
         row.note = "" if row.within else f"{row.distance_m:,} m from {branch.name} ({spot.label}): outside the geofence."
     elif lat is None or lng is None:
         row.within, row.note = False, "No position came with the punch."

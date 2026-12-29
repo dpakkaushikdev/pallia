@@ -118,3 +118,30 @@ def test_the_endpoint_needs_see_on_the_vehicle_master_and_filters_by_the_rest(se
         # The master's own full read carries the gate's OUT list, which is what the IN/OUT column reads.
         assert set(client.get(f"{API}?full=1", headers=seer).json()["out"]) == {TWO}
         assert "out" not in client.get(API, headers=seer).json()   # the forms' light read stays light
+
+
+def test_a_cab_inside_a_branch_spot_reads_its_name_by_the_punchs_own_geofence(seeded, monkeypatch):
+    """The user, 29 Dec 2026: "Use same geofencin for vehicle that you will use for driver attendance". ONE stands
+    111 m from the Hub, inside its 600 m: its Location is the spot's name, never OpenStreetMap's, and the punch's
+    rule decides it. TWO is 13 km away and keeps whatever words it had."""
+    from app.services import eee_taxi_app_attendance as att
+    from app.services import eee_taxi_fleet as fleet
+    monkeypatch.setattr(fleet, "_geocode", lambda lat, lng: pytest.fail("a cab at a spot is never looked up"))
+    with SessionLocal() as db:
+        spots = att.active_spots(db)
+        one = db.get(EeeTaxiVehicleState, ONE)
+        two = db.get(EeeTaxiVehicleState, TWO)
+        near = att.nearest_of(spots, one.lat, one.lng)
+        assert att.inside(near[1], near[2]) and att.fence_at(spots, one.lat, one.lng) is not None
+        assert fleet.fence_place(spots, one) == "Vasant Kunj Hub" and fleet.fence_place(spots, two) is None
+        assert fleet.place_of(db, one) == "Vasant Kunj Hub"
+        cabs = {cab["vehicle_no"]: cab for cab in fleet.page(db)["cabs"]}
+        assert cabs[ONE]["place"] == "Vasant Kunj Hub" and cabs[ONE]["at_spot"] == "Vasant Kunj Hub"
+        assert cabs[TWO]["at_spot"] is None
+        # a phone's stated accuracy is forgiven for a punch, and a tracker states none
+        spot = near[1]
+        assert att.inside(spot, spot.radius_m + 50, accuracy=60) and not att.inside(spot, spot.radius_m + 50)
+        # a switched-off branch fences nothing, for a cab as for a punch
+        db.query(EeeTaxiBranch).update({"active": False})
+        db.commit()
+        assert fleet.fence_place(att.active_spots(db), one) is None

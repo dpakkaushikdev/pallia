@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models import EeeTaxiMisTrip, EeeTaxiVehicleDay, EeeTaxiVehiclePoint, EeeTaxiVehicleState
-from app.services import intellicar
+from app.services import eee_taxi_app_attendance as attendance, intellicar
 from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.services.eee_taxi_mis_query import IST_OFFSET
 from app.services.eee_taxi_vehicles import VehicleRow, get_vehicle_rows
@@ -465,10 +465,20 @@ def place_known(row: EeeTaxiVehicleState | None) -> str | None:
     return row.place if haversine_m(row.lat, row.lng, row.place_lat, row.place_lng) <= PLACE_WITHIN_M else None
 
 
+def fence_place(spots: list, row: EeeTaxiVehicleState | None) -> str | None:
+    """The branch spot the cab stands in ("Vasant Kunj Hub"), by the same geofence as a driver's punch
+    (``eee_taxi_app_attendance.fence_at``); None outside every spot. It goes before OpenStreetMap's words."""
+    if row is None or row.lat is None or row.lng is None or not spots:
+        return None
+    found = attendance.fence_at(spots, row.lat, row.lng)
+    return attendance.spot_name(found[0], found[1]) if found else None
+
+
 def place_of(db: Session, row: EeeTaxiVehicleState) -> str:
-    """The place of the cab's position in words, from the row when it has one for that spot, else looked up once
-    and kept. Empty when there is no position or the lookup fails (nothing is kept then, so it is tried again)."""
-    known = place_known(row)
+    """The place of the cab's position in words: the branch spot it stands in, else the row's kept words for
+    that spot, else looked up once and kept. Empty when there is no position or the lookup fails (nothing is
+    kept then, so it is tried again)."""
+    known = fence_place(attendance.active_spots(db), row) or place_known(row)
     if known:
         return known
     if row.lat is None or row.lng is None:
@@ -498,7 +508,9 @@ def name_places(db: Session, most: int = PLACES_A_RUN, now: datetime | None = No
     so the fleet is named within the hour and a cab newly parked within minutes."""
     now = now or utcnow()
     rows = db.query(EeeTaxiVehicleState).filter(EeeTaxiVehicleState.lat.isnot(None), EeeTaxiVehicleState.lng.isnot(None)).all()
-    waiting = [row for row in rows if place_known(row) is None and status_of(row, now) in ("parked", "no_signal")]
+    spots = attendance.active_spots(db)   # a cab inside a branch spot reads its name and needs no lookup
+    waiting = [row for row in rows if place_known(row) is None and fence_place(spots, row) is None
+               and status_of(row, now) in ("parked", "no_signal")]
     waiting.sort(key=lambda row: (status_of(row, now) != "parked", -(row.seen_at or datetime.min).timestamp()))
     db.commit()   # the reads are done: the seconds of lookups below hold no backend
     named = failed = 0
@@ -539,6 +551,7 @@ def page(db: Session, now: datetime | None = None) -> dict:
     states = {row.vehicle_no: row for row in db.query(EeeTaxiVehicleState).filter(EeeTaxiVehicleState.vehicle_no.in_(list(cabs) or [""]))}
     ran = {row.vehicle_no: row.distance_km for row in db.query(EeeTaxiVehicleDay).filter(EeeTaxiVehicleDay.day == today)}
     drivers = drivers_today(db, today)
+    spots = attendance.active_spots(db)
     out = []
     totals = {"cabs": len(cabs), "moving": 0, "idling": 0, "parked": 0, "no_signal": 0, "km_today": 0.0, "ev": 0, "charging": 0, "low_charge": 0}
     newest: datetime | None = None
@@ -567,7 +580,7 @@ def page(db: Session, now: datetime | None = None) -> dict:
             "odometer": row.odometer if row else None, "battery_temp": row.battery_temp if row else None,
             "can_at": row.can_at.isoformat(timespec="seconds") + "Z" if row and row.can_at else None,
             "veh_battery": row.veh_battery if row else None, "source": row.source if row else None,
-            "place": place_known(row),
+            "place": fence_place(spots, row) or place_known(row), "at_spot": fence_place(spots, row),
             "km_today": round(km, 1) if km is not None else None, "driver": drivers.get(cab),
         })
     totals["km_today"] = round(totals["km_today"], 1)

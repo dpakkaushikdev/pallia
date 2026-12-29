@@ -26,15 +26,13 @@ from datetime import date
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.models import EeeTaxiBranch as Branch
-from app.models import EeeTaxiBranchSpot as Spot
 from app.models import EeeTaxiChallan as Challan
 from app.models import EeeTaxiGateEntry as Gate
 from app.models import EeeTaxiJobCard as Job
 from app.models import EeeTaxiMisTrip as Trip
 from app.models import EeeTaxiVehicleDay as Day
 from app.models import EeeTaxiVehicleState as State
-from app.services.eee_taxi_app_attendance import distance_m
+from app.services.eee_taxi_app_attendance import active_spots, fence_at
 from app.services.eee_taxi_driver_entries import now_ist
 from app.services.eee_taxi_home_summary import _safe, _sees
 from app.services.eee_taxi_mis_query import _amount, is_income, ist_today
@@ -91,13 +89,12 @@ def _jobs(db: Session) -> dict[str, dict]:
 
 def _hub(db: Session) -> dict:
     """Which cabs are standing inside a branch's geofence, by the tracker's last position."""
-    spots = [(spot.lat, spot.lng, spot.radius_m) for spot in
-             db.query(Spot).join(Branch, Branch.id == Spot.branch_id).filter(Branch.active.is_(True)).all()]
+    spots = active_spots(db)   # the Attendance master's geofence, the same rule as a driver's punch
     if not spots:
         return {"spots": 0, "at_hub": []}
     at_hub = []
     for plate, lat, lng in db.query(State.vehicle_no, State.lat, State.lng).filter(State.lat.isnot(None), State.lng.isnot(None)):
-        if any(distance_m(lat, lng, s_lat, s_lng) <= radius for s_lat, s_lng, radius in spots):
+        if fence_at(spots, lat, lng) is not None:
             at_hub.append(plate)
     return {"spots": len(spots), "at_hub": sorted(at_hub)}
 
