@@ -27,6 +27,8 @@ from app.services.eee_taxi_vehicles import get_vehicle_rows
 from app.utils.clock import utcnow
 
 MAX_DEPOSIT = 1_000_000
+DAILY_RENT = 1500                      # the rent a day a rental driver pays in Cash Collection (the user, 29 Dec 2026)
+MODES = ("Cash", "Online")             # how the security deposit was paid
 ASSIGNED, CHANGED, RELEASED, DEACTIVATED = "Assigned", "Changed cab", "Released by hand", "Driver deactivated in Truein"
 
 
@@ -41,6 +43,9 @@ class RentalIn(BaseModel):
     refund_amount: int = Field(default=0, ge=0, le=MAX_DEPOSIT)
     refunded_on: date | None = None
     refund_note: str = Field(default="", max_length=200)
+    # Left out (the Driver master's own form), each keeps what is saved.
+    deposit_mode: str | None = Field(default=None, max_length=10)
+    daily_rent: int | None = Field(default=None, ge=0, le=100_000)
 
     @field_validator("vehicle_no")
     @classmethod
@@ -76,12 +81,14 @@ def summary(record: Rental | None) -> dict:
     if record is None:
         return {"deposit_amount": 0, "deposit_paid_on": None, "deposit_note": "", "has_proof": False, "proof_name": None,
                 "vehicle_no": None, "assigned_on": None, "refund_amount": 0, "refunded_on": None, "refund_note": "", "held": 0,
-                "updated_by": None, "updated_at": None}
+                "deposit_mode": "", "deposit_by": "", "daily_rent": DAILY_RENT, "updated_by": None, "updated_at": None}
     return {"deposit_amount": record.deposit_amount, "deposit_paid_on": record.deposit_paid_on.isoformat() if record.deposit_paid_on else None,
             "deposit_note": record.deposit_note, "has_proof": bool(record.proof_name), "proof_name": record.proof_name,
             "vehicle_no": record.vehicle_no, "assigned_on": record.assigned_on.isoformat() if record.assigned_on else None,
             "refund_amount": record.refund_amount or 0, "refunded_on": record.refunded_on.isoformat() if record.refunded_on else None,
             "refund_note": record.refund_note or "", "held": (record.deposit_amount or 0) - (record.refund_amount or 0),
+            "deposit_mode": record.deposit_mode or "", "deposit_by": record.deposit_by or "",
+            "daily_rent": DAILY_RENT if record.daily_rent is None else record.daily_rent,
             "updated_by": record.updated_by or record.created_by, "updated_at": record.updated_at.isoformat() + "Z" if record.updated_at else None}
 
 
@@ -109,7 +116,7 @@ def _close(db: Session, record: Rental, on: date, reason: str, editor: str) -> N
         spell.closed_by = editor
 
 
-def save(db: Session, driver: DriverRow, data: RentalIn, editor: str) -> Rental:
+def save(db: Session, driver: DriverRow, data: RentalIn, editor: str, by_name: str = "") -> Rental:
     """Keep a rental driver's deposit and cab. The cab must be in the vehicle master and with nobody else; a
     Deactive driver gets no cab; an empty cab releases the one he has. Every change of cab is kept as a spell."""
     if not is_rental(driver):
@@ -119,6 +126,8 @@ def save(db: Session, driver: DriverRow, data: RentalIn, editor: str) -> Rental:
         raise ValueError(f"{driver.name} has no Truein ID.")
     if data.deposit_amount and data.deposit_paid_on is None:
         raise ValueError("Enter the day the security deposit was paid.")
+    if data.deposit_mode and data.deposit_mode not in MODES:
+        raise ValueError("The deposit was paid in cash or online.")
     if data.deposit_paid_on and data.deposit_paid_on > ist_today():
         raise ValueError("The deposit's date cannot be in the future.")
     if data.refund_amount and data.refunded_on is None:
@@ -138,10 +147,17 @@ def save(db: Session, driver: DriverRow, data: RentalIn, editor: str) -> Rental:
         if other is not None and other.driver_key != key:
             raise ValueError(f"{vehicle} is with {other.driver_name} ({other.driver_id}) since {other.assigned_on:%d %b %Y}. Release it there first.")
     record = record_of(db, key)
+    mode = (record.deposit_mode or "" if record else "") if data.deposit_mode is None else data.deposit_mode
+    rent = ((record.daily_rent if record and record.daily_rent is not None else DAILY_RENT) if data.daily_rent is None else data.daily_rent)
     if record is None:
         record = Rental(driver_key=key, driver_id=driver.truein_id, driver_name=driver.name, created_by=editor)
         db.add(record)
     record.driver_id, record.driver_name = driver.truein_id, driver.name
+    # Who entered the deposit is whoever saves it when its amount, day or mode changes; never typed.
+    if (record.deposit_amount or 0, record.deposit_paid_on, record.deposit_mode or "") != (data.deposit_amount, data.deposit_paid_on, mode) \
+            or (data.deposit_amount and not record.deposit_by):
+        record.deposit_by = (by_name or editor)[:120] if data.deposit_amount else ""
+    record.deposit_mode, record.daily_rent = mode, rent
     record.deposit_amount, record.deposit_paid_on, record.deposit_note = data.deposit_amount, data.deposit_paid_on, data.deposit_note
     record.refund_amount, record.refunded_on, record.refund_note = data.refund_amount, data.refunded_on, data.refund_note
     today = ist_today()
@@ -182,3 +198,72 @@ def release_deactivated(db: Session, drivers: list[DriverRow], editor: str = "Tr
         released += 1
     db.flush()
     return released
+
+
+# ---- Operations -> Rental: the page and its report (the user, 29 Dec 2026) ----
+
+def _days_held(spells: list[Assignment], start: date, end: date) -> list[tuple[str, date, date]]:
+    """Each cab and the days of the period it was with the driver (a spell's last day counts)."""
+    out = []
+    for spell in spells:
+        first, last = max(spell.from_date, start), min(spell.to_date or end, end)
+        if first <= last:
+            out.append((spell.vehicle_no, first, last))
+    return out
+
+
+def report(db: Session, drivers: list[DriverRow], start: date, end: date) -> list[dict]:
+    """A line a rental driver for the period: the days he had a cab, the rent those days come to at his daily rent,
+    the rent he handed in (Cash Collection, Daily Rental), the km his cab ran while with him (the trackers), what he
+    earned on the trips in the MIS (we take the rent alone: it is to see how he is doing), and the maintenance: the job
+    cards of his cab opened while he had it and the maintenance debits against him."""
+    from datetime import datetime, time
+    from sqlalchemy import func
+
+    from app.models import EeeTaxiCashCollection as Collection
+    from app.models import EeeTaxiDriverEntry as Entry
+    from app.models import EeeTaxiJobCard as Job
+    from app.models import EeeTaxiVehicleDay as Day
+    from app.services.eee_taxi_mis_query import fare_by_driver
+
+    rows = records(db)
+    keys = {id_key(d.truein_id): d for d in drivers if is_rental(d) or id_key(d.truein_id) in rows}
+    spells: dict[str, list[Assignment]] = {}
+    for spell in db.query(Assignment).filter(Assignment.from_date <= end):
+        if spell.to_date is None or spell.to_date >= start:
+            spells.setdefault(spell.driver_key, []).append(spell)
+    lo, hi = datetime.combine(start, time.min), datetime.combine(end, time.max)
+    rent: dict[str, int] = {}
+    for driver_id, cash, online in db.query(Collection.driver_id, func.sum(Collection.rental_cash), func.sum(Collection.rental_online)) \
+            .filter(Collection.collected_at >= lo, Collection.collected_at <= hi).group_by(Collection.driver_id):
+        key = id_key(driver_id or "")
+        rent[key] = rent.get(key, 0) + int(cash or 0) + int(online or 0)
+    debits: dict[str, int] = {}
+    for driver_id, amount in db.query(Entry.driver_id, func.sum(Entry.amount)).filter(
+            Entry.section == "maintenance", Entry.amount_type == "Debit", Entry.entry_at >= lo, Entry.entry_at <= hi).group_by(Entry.driver_id):
+        key = id_key(driver_id or "")
+        debits[key] = debits.get(key, 0) + int(amount or 0)
+    fares = fare_by_driver(db, start, end)
+    out = []
+    for key in sorted(set(keys) | {k for k in spells if k in rows}, key=lambda k: (keys[k].name if k in keys else rows[k].driver_name).lower()):
+        driver, record = keys.get(key), rows.get(key)
+        held = _days_held(spells.get(key, []), start, end)
+        days = sum((last - first).days + 1 for _, first, last in held)
+        daily = DAILY_RENT if record is None or record.daily_rent is None else record.daily_rent
+        km, jobs, job_cost = 0.0, 0, 0.0
+        for cab, first, last in held:
+            km += float(db.query(func.coalesce(func.sum(Day.distance_km), 0)).filter(Day.vehicle_no == cab, Day.day >= first, Day.day <= last).scalar() or 0)
+            for job in db.query(Job).filter(Job.vehicle_no == cab, Job.opened_at >= datetime.combine(first, time.min),
+                                            Job.opened_at <= datetime.combine(last, time.max)):
+                jobs += 1
+                job_cost += float(job.cost_total or 0)
+        fare = fares.get(key) or {}
+        due, paid = daily * days, rent.get(key, 0)
+        out.append({"truein_id": driver.truein_id if driver else (record.driver_id if record else key),
+                    "name": driver.name if driver else (record.driver_name if record else key),
+                    "status": driver.status if driver else "", "cabs": sorted({cab for cab, _, _ in held}),
+                    "vehicle_no": record.vehicle_no if record else None, "days": days, "daily_rent": daily,
+                    "rent_due": due, "rent_paid": paid, "rent_short": due - paid, "km": round(km, 1),
+                    "revenue": round(float(fare.get("fare") or 0), 2), "trips": int(fare.get("trips") or 0),
+                    "jobs": jobs, "job_cost": round(job_cost, 2), "maint_debits": debits.get(key, 0)})
+    return out

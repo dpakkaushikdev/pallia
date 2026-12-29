@@ -116,3 +116,69 @@ def test_the_api_keeps_the_deposit_its_proof_and_the_cab(db):
         taken = client.put(f"{API}/r2/rental", json={"vehicle_no": "DL01AB0001"}, headers=headers)
         assert taken.status_code == 400 and "is with Rental One" in taken.json()["detail"]
         assert client.get(f"{API}/r2/rental", headers=headers).json()["vehicle_no"] is None
+
+
+# ---- Operations -> Rental (the user, 29 Dec 2026) ----
+RENTAL_API = "/api/eee-taxi/rental"
+
+
+def _admin_headers(db, client):
+    if db.query(User).filter(User.email == "rental@test.com").first() is None:
+        db.add(User(email="rental@test.com", full_name="Rinu Dispatcher", hashed_password=get_password_hash("Password123"), role=UserRole.ADMIN, is_active=True))
+        db.commit()
+    db.query(User).filter(User.email == "rental@test.com").update({"full_name": "Rinu Dispatcher"})
+    db.commit()
+    token = client.post("/api/auth/login", json={"email": "rental@test.com", "password": "Password123"}).json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_the_rental_page_keeps_the_mode_who_entered_it_and_one_cab_a_driver(db):
+    with TestClient(app) as client:
+        headers = _admin_headers(db, client)
+        page = client.get(RENTAL_API, headers=headers).json()
+        assert [d["truein_id"] for d in page["drivers"]] == ["EEED/VK/9801", "EEED/VK/9802"]   # the ETS driver is not offered
+        assert page["daily_rent"] == 1500 and page["modes"] == ["Cash", "Online"]
+        bad = client.put(f"{RENTAL_API}/r1", json={"deposit_amount": 5000, "deposit_paid_on": "2026-12-01", "deposit_mode": "Cheque"}, headers=headers)
+        assert bad.status_code == 400 and "cash or online" in bad.json()["detail"]
+        saved = client.put(f"{RENTAL_API}/r1", json={"deposit_amount": 5000, "deposit_paid_on": "2026-12-01", "deposit_mode": "Online",
+                                                     "vehicle_no": "DL01AB0001", "assigned_on": "2026-12-02", "daily_rent": 1500}, headers=headers)
+        assert saved.status_code == 200, saved.text
+        one = next(d for d in saved.json()["drivers"] if d["driver_id"] == "r1")
+        assert (one["deposit_mode"], one["deposit_by"], one["vehicle_no"], one["daily_rent"]) == ("Online", "Rinu Dispatcher", "DL01AB0001", 1500)
+        assert next(c for c in saved.json()["cabs"] if c["vehicle_no"] == "DL01AB0001")["with"] == "Rental One"
+        taken = client.put(f"{RENTAL_API}/r2", json={"vehicle_no": "DL01AB0001"}, headers=headers)
+        assert taken.status_code == 400 and "is with Rental One" in taken.json()["detail"]
+        # The Driver master's own form sends no mode or rent: what is kept stays.
+        assert client.put(f"{API}/r1/rental", json={"deposit_amount": 5000, "deposit_paid_on": "2026-12-01", "vehicle_no": "DL01AB0001"}, headers=headers).status_code == 200
+        kept = rental.record_of(db, "EEEDVK9801")
+        db.refresh(kept)
+        assert (kept.deposit_mode, kept.daily_rent, kept.deposit_by) == ("Online", 1500, "Rinu Dispatcher")
+        proof = client.post(f"{RENTAL_API}/r1/proof", files={"proof": ("slip.png", _png(), "image/png")}, headers=headers)
+        assert proof.status_code == 200 and next(d for d in proof.json()["drivers"] if d["driver_id"] == "r1")["has_proof"]
+        assert client.get(f"{RENTAL_API}/r1/proof", headers=headers).status_code == 200
+
+
+def test_the_rental_report_adds_up_rent_km_revenue_and_repairs(db):
+    from datetime import datetime
+
+    from app.models import EeeTaxiCashCollection, EeeTaxiVehicleDay
+    rental.save(db, RENTAL_ONE, rental.RentalIn(deposit_amount=5000, deposit_paid_on=date(2026, 11, 1), deposit_mode="Cash",
+                                                vehicle_no="DL01AB0001", assigned_on=date(2026, 11, 26)), "ops@test.com")
+    db.query(EeeTaxiVehicleDay).filter(EeeTaxiVehicleDay.vehicle_no == "DL01AB0001").delete()
+    db.query(EeeTaxiCashCollection).filter(EeeTaxiCashCollection.driver_id == "EEED/VK/9801").delete()
+    db.add_all([EeeTaxiVehicleDay(vehicle_no="DL01AB0001", day=date(2026, 11, 27), distance_km=120.5),
+                EeeTaxiVehicleDay(vehicle_no="DL01AB0001", day=date(2026, 11, 20), distance_km=999),   # before he had it
+                EeeTaxiCashCollection(collected_at=datetime(2026, 11, 28, 10), driver_id="EEED/VK/9801", driver_name="Rental One",
+                                      client="Daily Rental", rental_cash=3000, rental_online=1500, created_by="t")])
+    db.commit()
+    with TestClient(app) as client:
+        headers = _admin_headers(db, client)
+        assert client.get(f"{RENTAL_API}/report?date_from=2026-11-30&date_to=2026-11-01", headers=headers).status_code == 400
+        report = client.get(f"{RENTAL_API}/report?date_from=2026-11-01&date_to=2026-11-30", headers=headers)
+        assert report.status_code == 200, report.text
+        row = next(r for r in report.json()["rows"] if r["truein_id"] == "EEED/VK/9801")
+        # 26 to 30 November is 5 days at 1,500.
+        assert (row["days"], row["rent_due"], row["rent_paid"], row["rent_short"], row["km"], row["cabs"]) == (5, 7500, 4500, 3000, 120.5, ["DL01AB0001"])
+    db.query(EeeTaxiVehicleDay).filter(EeeTaxiVehicleDay.vehicle_no == "DL01AB0001").delete()
+    db.query(EeeTaxiCashCollection).filter(EeeTaxiCashCollection.driver_id == "EEED/VK/9801").delete()
+    db.commit()

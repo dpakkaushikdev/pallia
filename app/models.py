@@ -596,6 +596,10 @@ class EeeTaxiRentalDriver(Base):
     # The deposit given back when the driver leaves (the user, 15 Dec 2026); posted to the khata as cash out.
     refund_amount: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     refunded_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Operations -> Rental (the user, 29 Dec 2026): how the deposit was paid, who entered it, and the day's rent.
+    deposit_mode: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    deposit_by: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    daily_rent: Mapped[int] = mapped_column(Integer, default=1500, server_default="1500")
     refund_note: Mapped[str] = mapped_column(String(200), default="", server_default="")
     created_by: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

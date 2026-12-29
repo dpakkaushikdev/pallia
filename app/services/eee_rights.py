@@ -30,6 +30,7 @@ PAGES = (
     ("ops.cash_pending", "Operations", "Cash Pending"),
     ("ops.in_out", "Operations", "IN/OUT"),   # the hub gate: a cab out with a driver, and back in (18 Dec 2026)
     ("ops.fleet", "Operations", "Fleet"),     # where every cab is, from the Intellicar trackers (16 Dec 2026)
+    ("ops.rental", "Operations", "Rental"),   # the Daily Rental drivers: deposit, cab, rent and its report (29 Dec 2026)
     ("billing.invoices", "Billing", "Invoices"),
     ("billing.history", "Billing", "Invoice History"),
     ("billing.tally", "Billing", "Tally Export"),
@@ -314,6 +315,10 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     # Operations: the Fleet page. Everything on it reads the trackers (a refresh or a sync writes only what
     # Intellicar says), so See is enough for all of it.
     ("*", r"/fleet(/.*)?", ("ops.fleet",), SEE),
+    # Operations: Rental (29 Dec 2026). Putting a driver on rental, his deposit, its proof and his cab are the duty, Add;
+    # the page and its report are See.
+    ("GET", r"/rental(/.*)?", ("ops.rental",), SEE),
+    ("*", r"/rental(/.*)?", ("ops.rental",), ADD),
     # MIS
     # Reports: every office account reads them (24 Dec 2026). A driver's own login is refused before this list is read.
     ("*", r"/reports/business(/export)?", OPEN, None),   # the export is a POST of the tables on screen: it writes nothing

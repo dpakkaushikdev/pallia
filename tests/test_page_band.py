@@ -17,7 +17,7 @@ needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="Node is no
 # Every page that asks the server by date: its band and the file that runs it.
 BANDS = {
     "misAsk": "eee_mis.js", "hrBand": "eee_hr.js", "atBand": "eee_hr_attendance.js", "chBand": "eee_challans.js",
-    "drBand": "eee_revenue.js", "dyBand": "eee_day.js", "bxBand": "eee_expenses.js", "mjBand": "eee_maint.js",
+    "drBand": "eee_revenue.js", "dyBand": "eee_day.js", "bxBand": "eee_expenses.js", "mjBand": "eee_maint.js", "rnBand": "eee_rental.js",
     "khBand": "eee_khata.js", "dcBand": "eee_ops.js", "cxdBand": "eee_cash_report.js", "cxBand": "eee_cash.js",
     "edBand": "eee_documents.js", "ehBand": "eee_documents.js", "histBand": "eee_invoice_history.js",
     "txBand": "eee_tally.js", "apiBand": "admin_api.js",

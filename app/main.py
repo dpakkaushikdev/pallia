@@ -45,6 +45,7 @@ from app.api import eee_taxi_challans as eee_taxi_challans_api
 from app.api import eee_taxi_fleet as eee_taxi_fleet_api
 from app.api import eee_taxi_khata as eee_taxi_khata_api
 from app.api import eee_taxi_gate as eee_taxi_gate_api
+from app.api import eee_taxi_rental as eee_taxi_rental_api
 from app.api import eee_taxi_expense_master as eee_taxi_expense_master_api
 from app.api import eee_taxi_expenses as eee_taxi_expenses_api
 from app.api import eee_taxi_about as eee_taxi_about_api
@@ -117,6 +118,7 @@ app.include_router(eee_taxi_hiring_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_challans_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_khata_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_gate_api.router, dependencies=_EEE_RIGHTS)
+app.include_router(eee_taxi_rental_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_expenses_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_expense_master_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_masters_api.router, dependencies=_EEE_RIGHTS)

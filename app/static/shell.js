@@ -27,6 +27,7 @@ const SHELL_ICON = {
   debit: '<path d="M4 4.5h8M4 8h8M5 4.5c4.3 0 5.7 1.7 5.7 3.9s-1.4 3.9-5.7 3.9l6 6.7"/><path d="M18 7v9m0 0 2.6-2.7M18 16l-2.6-2.7"/>',
   kit: '<path d="M8 4l4 3 4-3 5 4-3 3v9H6v-9L3 8z"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  'car-key': '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l2 2M15 8l2 2"/>',
   gate: '<path d="M4 21V5l8-2v18M12 7l8 2v12M4 21h16"/><path d="M9 12v1"/>',
   car: '<path d="M5 17H3v-5l2-5h14l2 5v5h-2M5 12h14"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/>',
   challan: '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M12 12v4M12 18.5v.5"/>',
@@ -199,6 +200,7 @@ const SHELL_GROUPS = [
     { id: "ops.fleet", label: "Fleet", icon: "map-pin", ...shellEee("ops.fleet", "eee-fleet"),
       kpi: sum => ({ v: `${shellNum(sum.km_today)} km`, label: "Run today",
                      badge: sum.on_road ? { text: `${shellNum(sum.on_road)} on road`, tone: "green" } : null }) },
+    { id: "ops.rental", label: "Rental", icon: "car-key", ...shellEee("ops.rental", "eee-rental") },
   ] },
   { id: "reports", label: "Reports", title: "Reports", icon: "dashboard", tone: "#2563eb", soft: "#eff4ff",
     blurb: "The whole business, each driver, and any one day", pages: [
