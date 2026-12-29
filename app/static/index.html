@@ -648,10 +648,10 @@
           <input type="date" id="drTo" aria-label="Revenue up to this date">
           <button type="button" class="btn get-data" id="drGet">Get data</button>
         </div>
-        <div class="pg-filters dy-picks" id="drPicks">
-          <span class="dy-label">Client</span><div class="pg-chips" id="drClients"></div>
-          <span class="dy-label">Model</span><div class="pg-chips" id="drModels"></div>
-          <span class="dy-label">Team</span><div class="pg-chips" id="drTeams"></div>
+        <div class="pg-filters pg-picks" id="drPicks">
+          <div class="pg-pick"><span class="dy-label" id="drClientsLabel">Client</span><div id="drClients" aria-label="Clients" aria-labelledby="drClientsLabel"></div></div>
+          <div class="pg-pick"><span class="dy-label" id="drModelsLabel">Model</span><div id="drModels" aria-label="Cab models" aria-labelledby="drModelsLabel"></div></div>
+          <div class="pg-pick"><span class="dy-label" id="drTeamsLabel">Team</span><div id="drTeams" aria-label="Teams" aria-labelledby="drTeamsLabel"></div></div>
           <button type="button" class="mis-chip" id="drClearPicks" onclick="drClearPicks()" hidden>Clear filters</button>
         </div>
 
@@ -736,10 +736,10 @@
           <button type="button" class="btn get-data" id="dyGet">Get data</button>
         </div>
         <div class="pg-stats" id="dyCards" role="status" aria-label="The day's figures"></div>
-        <div class="pg-filters dy-picks">
-          <span class="dy-label">Client</span><div class="pg-chips" id="dyClients"></div>
-          <span class="dy-label">Team</span><div class="pg-chips" id="dyTeams"></div>
-          <span class="dy-label">Shift</span><div class="pg-chips" id="dyShifts"></div>
+        <div class="pg-filters pg-picks">
+          <div class="pg-pick"><span class="dy-label" id="dyClientsLabel">Client</span><div id="dyClients" aria-label="Clients" aria-labelledby="dyClientsLabel"></div></div>
+          <div class="pg-pick"><span class="dy-label" id="dyTeamsLabel">Team</span><div id="dyTeams" aria-label="Teams" aria-labelledby="dyTeamsLabel"></div></div>
+          <div class="pg-pick"><span class="dy-label" id="dyShiftsLabel">Shift</span><div id="dyShifts" aria-label="Shifts" aria-labelledby="dyShiftsLabel"></div></div>
         </div>
         <div class="pg-filters">
           <input type="search" class="pg-search" id="dySearch" placeholder="Search driver or Truein ID" oninput="dyRender()" aria-label="Search driver or Truein ID" />

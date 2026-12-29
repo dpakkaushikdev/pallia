@@ -75,18 +75,20 @@ function drDropGone() {
   }
 }
 function drModelName(model) { return model || "No cab of ours"; }
+// A drop-down each, All or several ticked (the user, 29 Dec 2026: "These filter should be drop down filter with
+// option ALL as well as multi select"); each name keeps its money or its drivers at the right.
 function drChips() {
   const choices = _dr.report.choices;
-  const chip = (set, kind, value, label, note) =>
-    `<button type="button" class="mis-chip${set.has(value) ? " on" : ""}" ${onAttr("drPick", kind, value)}`
-    + ` aria-pressed="${set.has(value)}">${hrEsc(label)}${note ? `<b>${hrEsc(note)}</b>` : ""}</button>`;
-  const all = (set, kind) => `<button type="button" class="mis-chip${set.size ? "" : " on"}" ${onAttr("drPick", kind, "")}>All</button>`;
-  $("#drClients").innerHTML = all(_dr.clients, "clients")
-    + choices.clients.map(([name, money]) => chip(_dr.clients, "clients", name, name || "No client", hrMoney(Math.round(money)))).join("");
-  $("#drModels").innerHTML = all(_dr.models, "models")
-    + choices.models.map(([name, money]) => chip(_dr.models, "models", name, drModelName(name), hrMoney(Math.round(money)))).join("");
-  $("#drTeams").innerHTML = all(_dr.teams, "teams")
-    + choices.teams.map(([name, drivers]) => chip(_dr.teams, "teams", name, name || "No team", String(drivers))).join("");
+  const drop = (sel, kind, all, noun, list, label, hint) => {
+    const figure = new Map(list.map(([name, value]) => [name, value]));
+    pgMulti(sel, { all, noun, names: list.map(one => one[0]), picked: [..._dr[kind]], label,
+                   hint: name => figure.has(name) ? hint(figure.get(name)) : "",
+                   onPick: names => { _dr[kind] = new Set(names); drChips(); drRender(); } });
+  };
+  const money = value => hrMoney(Math.round(value));
+  drop("#drClients", "clients", "All clients", "clients", choices.clients, name => name || "No client", money);
+  drop("#drModels", "models", "All models", "models", choices.models, drModelName, money);
+  drop("#drTeams", "teams", "All teams", "teams", choices.teams, name => name || "No team", drivers => `${drivers} drivers`);
   $("#drClearPicks").hidden = !(_dr.clients.size || _dr.models.size || _dr.teams.size);
 }
 function drPick(kind, value) {

@@ -97,22 +97,26 @@ function pgChips(sel, items, activeKey, onPick) {
 
 // A button that says what is chosen, over a list of ticks (the MIS's clients). Nothing is read here: onPick gets the
 // names ticked, [] for all of them.   { all: "All clients", noun: "clients", names, picked, onPick(names) }
+// label(name) is what a name reads as (default the name; "" may be a name, "No client"), hint(name) a figure
+// shown at its right (Driver Revenue's money a client, the Day report's drivers a team).
 const _pgMulti = new WeakMap();
 function pgMulti(sel, spec) {
   const box = $(sel);
   if (!box) return;
   if (!_pgMulti.has(box)) pgMultiWire(box);
   _pgMulti.set(box, spec);
-  const [button, pop] = box.children, picked = [...spec.picked];
-  button.textContent = !picked.length ? spec.all : picked.length === 1 ? picked[0] : `${picked.length} ${spec.noun}`;
-  button.title = picked.join(", ");
+  const [button, pop] = box.children, picked = [...spec.picked], label = spec.label || (name => name), hint = spec.hint || (() => "");
+  button.textContent = !picked.length ? spec.all : picked.length === 1 ? label(picked[0]) : `${picked.length} ${spec.noun}`;
+  button.title = picked.map(label).join(", ");
   button.classList.toggle("on", picked.length > 0);
   // A name chosen that the list does not have (an old client) can still be unticked.
-  const names = [...spec.names, ...picked.filter(name => !spec.names.includes(name))], drawn = JSON.stringify(names);
+  const names = [...spec.names, ...picked.filter(name => !spec.names.includes(name))];
+  const drawn = JSON.stringify(names.map(name => [name, label(name), hint(name)]));
   if (pop.dataset.drawn !== drawn) {   // the list is drawn again only when it changed, so a tick keeps its place and the keyboard
     pop.dataset.drawn = drawn;
     pop.innerHTML = `<label class="pg-multi-item all"><input type="checkbox" data-all>${pgEsc(spec.all)}</label>`
-      + names.map(name => `<label class="pg-multi-item"><input type="checkbox" value="${pgEsc(name)}">${pgEsc(name)}</label>`).join("");
+      + names.map(name => `<label class="pg-multi-item"><input type="checkbox" value="${pgEsc(name)}"><span>${pgEsc(label(name))}</span>`
+        + `${hint(name) ? `<small class="pg-multi-hint">${pgEsc(hint(name))}</small>` : ""}</label>`).join("");
   }
   pop.querySelectorAll("input").forEach(tick => { tick.checked = "all" in tick.dataset ? !picked.length : picked.includes(tick.value); });
 }

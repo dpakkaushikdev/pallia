@@ -652,6 +652,14 @@ body.m-on .vm-stack {grid-template-columns:1fr;} body.m-on .vm-stack small {grid
 .pg-multi-item {display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;cursor:pointer;}
 .pg-multi-item:hover {background:var(--accent-soft);}
 .pg-multi-item input {width:16px;height:16px;margin:0;accent-color:var(--accent);}
+.pg-multi-item > span {flex:1;}
+.pg-multi-hint {margin-left:12px;color:var(--muted);font-size:12.5px;font-weight:600;white-space:nowrap;}
+/* Client, Model and Team as drop-downs on one row (Driver Revenue and the Day report; the user, 29 Dec 2026). */
+.pg-picks {display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;margin-bottom:10px;}
+.pg-pick {display:flex;flex-direction:column;align-items:stretch;gap:4px;text-align:left;}
+.pg-picks .pg-multi-btn {height:38px;min-width:180px;font-size:13.5px;}
+.pg-picks .pg-multi-pop {min-width:280px;}
+@media (max-width:720px) {.pg-picks {display:grid;grid-template-columns:1fr 1fr;align-items:end;} .pg-picks .pg-multi, .pg-picks .pg-multi-btn {min-width:0;width:100%;max-width:none;}}
 .pg-multi-item.all {font-weight:600;border-bottom:1px solid var(--border);border-radius:0;margin-bottom:4px;padding-bottom:9px;}
 /* The heading was a light grey 600 and read as a caption (the user, 22 Dec 2026: "card heading
    are very light color should be little darker and font should be bolder"). */

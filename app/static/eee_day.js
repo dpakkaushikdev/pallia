@@ -95,11 +95,12 @@ function dyChips() {
   const clients = [...new Set(dyIncome(r.trips).map(t => t.company).concat((r.contracts || []).map(c => c.client)))].sort((a, b) => dyClientRevenue(b) - dyClientRevenue(a));
   const teams = DY_TEAMS.filter(team => r.drivers.some(d => d.team === team) || r.trips.some(t => t.team === team));
   const shifts = ["Day", "Night"].filter(shift => r.drivers.some(d => d.shift === shift));
-  const chip = (set, kind, value, label) => `<button type="button" class="mis-chip${set.has(value) ? " on" : ""}" ${onAttr("dyToggle", kind, value)} data-v="${hrEsc(value)}" aria-pressed="${set.has(value)}">${hrEsc(label)}</button>`;
-  $("#dyClients").innerHTML = chip(_dy.clients, "clients", "", "All") + clients.map(c => chip(_dy.clients, "clients", c, c)).join("");
-  $("#dyTeams").innerHTML = chip(_dy.teams, "teams", "", "All") + teams.map(t => chip(_dy.teams, "teams", t, t)).join("");
-  $("#dyShifts").innerHTML = chip(_dy.shifts, "shifts", "", "All") + shifts.map(s => chip(_dy.shifts, "shifts", s, s)).join("");
-  $$("#dyClients .mis-chip, #dyTeams .mis-chip, #dyShifts .mis-chip").forEach(b => { if (b.dataset.v === "") b.classList.toggle("on", !{ clients: _dy.clients, teams: _dy.teams, shifts: _dy.shifts }[b.closest("[id]").id.replace("dy", "").toLowerCase()].size); });
+  // A drop-down each, All or several ticked (the user, 29 Dec 2026, as on Driver Revenue).
+  const drop = (sel, kind, all, noun, names, hint) => pgMulti(sel, { all, noun, names, picked: [..._dy[kind]], hint,
+    onPick: picked => { _dy[kind] = new Set(picked); dyChips(); dyRender(); } });
+  drop("#dyClients", "clients", "All clients", "clients", clients, c => hrMoney(Math.round(dyClientRevenue(c))));
+  drop("#dyTeams", "teams", "All teams", "teams", teams);
+  drop("#dyShifts", "shifts", "All shifts", "shifts", shifts);
 }
 function dyClientRevenue(client) {
   return _dy.report.trips.filter(t => t.company === client).reduce((s, t) => s + t.fare, 0)
