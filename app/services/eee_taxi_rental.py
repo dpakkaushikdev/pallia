@@ -30,6 +30,8 @@ MAX_DEPOSIT = 1_000_000
 DAILY_RENT = 1500                      # the rent a day a rental driver pays in Cash Collection (the user, 29 Dec 2026)
 MODES = ("Cash", "Online")             # how the security deposit was paid
 ASSIGNED, CHANGED, RELEASED, DEACTIVATED = "Assigned", "Changed cab", "Released by hand", "Driver deactivated in Truein"
+# The deposit given back ends the rental (the user, 29 Dec 2026): the cab comes back that day and no rent is due after it.
+REFUNDED = "Deposit refunded"
 
 
 class RentalIn(BaseModel):
@@ -81,13 +83,14 @@ def summary(record: Rental | None) -> dict:
     if record is None:
         return {"deposit_amount": 0, "deposit_paid_on": None, "deposit_note": "", "has_proof": False, "proof_name": None,
                 "vehicle_no": None, "assigned_on": None, "refund_amount": 0, "refunded_on": None, "refund_note": "", "held": 0,
-                "deposit_mode": "", "deposit_by": "", "daily_rent": DAILY_RENT, "updated_by": None, "updated_at": None}
+                "deposit_mode": "", "deposit_by": "", "daily_rent": DAILY_RENT, "state": "new", "updated_by": None, "updated_at": None}
     return {"deposit_amount": record.deposit_amount, "deposit_paid_on": record.deposit_paid_on.isoformat() if record.deposit_paid_on else None,
             "deposit_note": record.deposit_note, "has_proof": bool(record.proof_name), "proof_name": record.proof_name,
             "vehicle_no": record.vehicle_no, "assigned_on": record.assigned_on.isoformat() if record.assigned_on else None,
             "refund_amount": record.refund_amount or 0, "refunded_on": record.refunded_on.isoformat() if record.refunded_on else None,
             "refund_note": record.refund_note or "", "held": (record.deposit_amount or 0) - (record.refund_amount or 0),
             "deposit_mode": record.deposit_mode or "", "deposit_by": record.deposit_by or "",
+            "state": "ended" if record.refunded_on else ("on" if record.deposit_amount or record.vehicle_no else "new"),
             "daily_rent": DAILY_RENT if record.daily_rent is None else record.daily_rent,
             "updated_by": record.updated_by or record.created_by, "updated_at": record.updated_at.isoformat() + "Z" if record.updated_at else None}
 
@@ -137,6 +140,8 @@ def save(db: Session, driver: DriverRow, data: RentalIn, editor: str, by_name: s
     if data.refunded_on and (data.refunded_on > ist_today() or (data.deposit_paid_on and data.refunded_on < data.deposit_paid_on)):
         raise ValueError("The refund's date cannot be in the future or before the deposit was paid.")
     vehicle = data.vehicle_no
+    if data.refunded_on and vehicle:
+        vehicle = ""        # refunded: out of rental mode, the cab is given back on the refund's day
     if vehicle:
         if driver.status == "Deactive":
             raise ValueError(f"{driver.name} is Deactive in Truein: a cab cannot be assigned to him.")
@@ -164,8 +169,10 @@ def save(db: Session, driver: DriverRow, data: RentalIn, editor: str, by_name: s
     had = record.vehicle_no or ""
     if had != vehicle:
         on = data.assigned_on or today
+        if had and not vehicle and data.refunded_on:
+            on = data.refunded_on
         if had:
-            _close(db, record, on, CHANGED if vehicle else RELEASED, editor)
+            _close(db, record, on, CHANGED if vehicle else (REFUNDED if data.refunded_on else RELEASED), editor)
         record.vehicle_no = vehicle or None
         record.assigned_on = on if vehicle else None
         if vehicle:

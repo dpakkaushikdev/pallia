@@ -182,3 +182,23 @@ def test_the_rental_report_adds_up_rent_km_revenue_and_repairs(db):
     db.query(EeeTaxiVehicleDay).filter(EeeTaxiVehicleDay.vehicle_no == "DL01AB0001").delete()
     db.query(EeeTaxiCashCollection).filter(EeeTaxiCashCollection.driver_id == "EEED/VK/9801").delete()
     db.commit()
+
+
+def test_a_refund_ends_the_rental_gives_the_cab_back_and_stops_the_rent(db):
+    rental.save(db, RENTAL_ONE, rental.RentalIn(deposit_amount=10000, deposit_paid_on=date(2026, 11, 1), deposit_mode="Cash",
+                                                vehicle_no="DL01AB0001", assigned_on=date(2026, 11, 1)), "ops@test.com")
+    db.commit()
+    with TestClient(app) as client:
+        headers = _admin_headers(db, client)
+        assert client.post(f"{RENTAL_API}/r2/refund", json={"refund_amount": 1, "refunded_on": "2026-11-20"}, headers=headers).status_code == 400   # no deposit
+        too_much = client.post(f"{RENTAL_API}/r1/refund", json={"refund_amount": 20000, "refunded_on": "2026-11-20"}, headers=headers)
+        assert too_much.status_code == 400 and "cannot be more than the deposit" in too_much.json()["detail"]
+        done = client.post(f"{RENTAL_API}/r1/refund", json={"refund_amount": 8000, "refunded_on": "2026-11-20", "refund_note": "2,000 kept for a dent"}, headers=headers)
+        assert done.status_code == 200, done.text
+        one = next(d for d in done.json()["drivers"] if d["driver_id"] == "r1")
+        assert (one["state"], one["vehicle_no"], one["held"], one["deposit_mode"]) == ("ended", None, 2000, "Cash")
+        assert next(c for c in done.json()["cabs"] if c["vehicle_no"] == "DL01AB0001")["with"] == ""
+        assert rental.history(db, "EEEDVK9801")[0]["reason"] == "Deposit refunded"
+        assert client.post(f"{RENTAL_API}/r1/refund", json={"refund_amount": 1, "refunded_on": "2026-11-21"}, headers=headers).status_code == 400   # once
+        row = next(r for r in client.get(f"{RENTAL_API}/report?date_from=2026-11-01&date_to=2026-11-30", headers=headers).json()["rows"] if r["truein_id"] == "EEED/VK/9801")
+        assert (row["days"], row["rent_due"]) == (20, 30000)      # 1 to 20 November, no rent after the refund

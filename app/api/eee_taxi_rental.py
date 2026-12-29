@@ -6,6 +6,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import Response
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from app.api.uploads import need_upload
@@ -63,6 +64,36 @@ def save(driver_id: str, body: rental.RentalIn, user: User = Depends(_eee_user),
     driver = _driver(db, driver_id)
     try:
         rental.save(db, driver, body, user.email, user.full_name or user.email)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return _page(db)
+
+
+class RefundIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    refund_amount: int = Field(ge=0, le=rental.MAX_DEPOSIT)
+    refunded_on: date
+    refund_note: str = Field(default="", max_length=200)
+
+
+@router.post("/{driver_id}/refund")
+def refund(driver_id: str, body: RefundIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    """The deposit given back: the rental ends, the cab is free from that day and no rent is due after it. What was
+    kept back (a damage, rent not paid) is the deposit less the refund, and the note says why."""
+    driver = _driver(db, driver_id)
+    record = rental.record_of(db, id_key(driver.truein_id))
+    if record is None or not record.deposit_amount:
+        raise HTTPException(400, f"{driver.name} has no deposit to refund.")
+    if record.refunded_on:
+        raise HTTPException(400, f"The deposit of {driver.name} was refunded on {record.refunded_on:%d %b %Y}.")
+    now = rental.summary(record)
+    data = rental.RentalIn(deposit_amount=now["deposit_amount"], deposit_paid_on=record.deposit_paid_on, deposit_note=now["deposit_note"],
+                           deposit_mode=now["deposit_mode"] or None, vehicle_no="", assigned_on=record.assigned_on,
+                           refund_amount=body.refund_amount, refunded_on=body.refunded_on, refund_note=body.refund_note)
+    try:
+        rental.save(db, driver, data, user.email, user.full_name or user.email)
     except ValueError as exc:
         db.rollback()
         raise HTTPException(400, str(exc)) from exc
