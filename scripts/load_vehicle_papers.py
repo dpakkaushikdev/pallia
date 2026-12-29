@@ -22,9 +22,8 @@ from collections import Counter
 
 # Kept as the master has them, at the user's word (29 Dec 2026): the sheet's engine number drops a digit.
 KEEP = {"HR55BA1313": ("engine_no",)}
-# Make is read and not written: the sheet calls the Tigors "TIGOR- XR" and "TIGOR- XR.EV", which the app has read as
-# TIGOR-EV since 8 Oct 2026 (get_vehicle_rows); the user is asked first.
-FIELDS = ("registration_date", "chassis_no", "engine_no", "fitness_expiry", "insurance_expiry",
+# The make as the sheet has it: the Tigors split into "TIGOR- XR" and "TIGOR- XR.EV" (the user, 29 Dec 2026).
+FIELDS = ("make", "registration_date", "chassis_no", "engine_no", "fitness_expiry", "insurance_expiry",
           "insurance_provider", "insurance_policy", "tax_expiry")
 
 

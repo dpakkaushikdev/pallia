@@ -127,11 +127,8 @@ def get_vehicle_rows(db: Session) -> list[VehicleRow]:
     rows = VEHICLES.read(db)
     if not rows:
         return parse_vehicle_csv(DEFAULT_CSV.read_bytes())   # no master saved on this database yet: the fleet's own list
-    # Upgrade copies saved before the fleet make correction as well as
-    # the bundled CSV, without replacing any other vehicle details.
-    for row in rows:
-        if row.make == "TIGOR- XR":
-            row.make = "TIGOR-EV"
+    # Until 29 Dec 2026 "TIGOR- XR" was read as TIGOR-EV (8 Oct 2026). The user then had the Tigors split as the
+    # office's FITNESS & INSURANCE REPORT names them, "TIGOR- XR" and "TIGOR- XR.EV": a make is read as it is kept.
     return rows
 
 

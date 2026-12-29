@@ -85,10 +85,10 @@ def test_vehicle_master_requires_login_and_import_is_review_only():
         rows = preview.json()['rows']
         saved = client.put(endpoint, json={'rows': rows}, headers=headers)   # no password since 18 Dec 2026
         assert saved.status_code == 200
-        expected = [dict(rows[0], make='TIGOR-EV')]
+        expected = [dict(rows[0], make='TIGOR- XR')]   # kept as imported since 29 Dec 2026
         assert saved.json()['rows'] == expected
         with SessionLocal() as db:
-            assert vehicle_make_map(db) == {'HR55AX3523': 'TIGOR-EV'}
+            assert vehicle_make_map(db) == {'HR55AX3523': 'TIGOR- XR'}
             clear_vehicles(db)
             db.query(EeeTaxiRateCard).delete()
             db.commit()
