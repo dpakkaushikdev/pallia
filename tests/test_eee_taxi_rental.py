@@ -227,3 +227,47 @@ def test_the_page_carries_the_period_and_a_driver_his_days(db):
         assert days["history"][0]["vehicle_no"] == "DL01AB0001"
     db.query(EeeTaxiCashCollection).filter(EeeTaxiCashCollection.driver_id == "EEED/VK/9801").delete()
     db.commit()
+
+
+def test_a_driver_who_returns_gives_a_new_deposit_and_his_last_rental_stays_with_its_khata_lines(db):
+    from app.models import EeeTaxiKhataEntry, EeeTaxiRentalPast
+    from app.services import eee_taxi_khata as khata
+    db.query(EeeTaxiRentalPast).delete()
+    db.query(EeeTaxiKhataEntry).delete()
+    khata.set_opening(db, khata.OpeningIn(amount=50000, on=date(2026, 10, 1)), "admin@test.com")
+    rental.save(db, RENTAL_ONE, rental.RentalIn(deposit_amount=10000, deposit_paid_on=date(2026, 10, 2), deposit_mode="Cash",
+                                                vehicle_no="DL01AB0001", assigned_on=date(2026, 10, 2)), "ops@test.com", "Sanjay")
+    rental.save(db, RENTAL_ONE, rental.RentalIn(deposit_amount=10000, deposit_paid_on=date(2026, 10, 2), deposit_mode="Cash",
+                                                refund_amount=8000, refunded_on=date(2026, 11, 10), refund_note="2,000 for a dent"), "ops@test.com")
+    db.commit()
+    # Back on 1 December with a new deposit, online, and the other cab.
+    back = rental.save(db, RENTAL_ONE, rental.RentalIn(deposit_amount=15000, deposit_paid_on=date(2026, 12, 1), deposit_mode="Online",
+                                                       vehicle_no="DL01AB0002", assigned_on=date(2026, 12, 1)), "ops@test.com", "Rinu")
+    db.commit()
+    assert (back.deposit_amount, back.deposit_mode, back.deposit_by, back.refund_amount, back.refunded_on, back.vehicle_no, back.proof_name) == \
+        (15000, "Online", "Rinu", 0, None, "DL01AB0002", None)
+    assert rental.summary(back)["state"] == "on"
+    past = rental.past_rentals(db, "EEEDVK9801")
+    assert past == [{"deposit_amount": 10000, "deposit_paid_on": "2026-10-02", "deposit_mode": "Cash", "refund_amount": 8000,
+                     "refunded_on": "2026-11-10", "refund_note": "2,000 for a dent", "kept": 2000}]
+    lines = sorted((e.category, e.amount, e.entry_date.isoformat()) for e in db.query(EeeTaxiKhataEntry).filter(EeeTaxiKhataEntry.ref_type.in_(("deposit", "refund"))))
+    assert lines == [("Deposit refund", 8000, "2026-11-10"), ("Security deposit", 10000, "2026-10-02"), ("Security deposit", 15000, "2026-12-01")]
+    # A second refund now ends the second rental and keeps the first's lines as they are.
+    rental.save(db, RENTAL_ONE, rental.RentalIn(deposit_amount=15000, deposit_paid_on=date(2026, 12, 1), deposit_mode="Online",
+                                                refund_amount=15000, refunded_on=date(2026, 12, 20)), "ops@test.com")
+    db.commit()
+    assert db.query(EeeTaxiKhataEntry).filter(EeeTaxiKhataEntry.ref_type == "refund").count() == 2
+    db.query(EeeTaxiRentalPast).delete()
+    db.query(EeeTaxiKhataEntry).delete()
+    db.commit()
+
+
+def test_a_day_of_rent_is_counted_once_when_the_cab_changes_that_day(db):
+    rental.save(db, RENTAL_ONE, rental.RentalIn(deposit_amount=10000, deposit_paid_on=date(2026, 11, 1), deposit_mode="Cash",
+                                                vehicle_no="DL01AB0001", assigned_on=date(2026, 11, 1)), "ops@test.com")
+    rental.save(db, RENTAL_ONE, rental.RentalIn(deposit_amount=10000, deposit_paid_on=date(2026, 11, 1), deposit_mode="Cash",
+                                                vehicle_no="DL01AB0002", assigned_on=date(2026, 11, 3)), "ops@test.com")
+    db.commit()
+    from app.services.eee_taxi_drivers import get_driver_rows
+    row = next(r for r in rental.report(db, get_driver_rows(db), date(2026, 11, 1), date(2026, 11, 5)) if r["truein_id"] == "EEED/VK/9801")
+    assert (row["days"], row["rent_due"], row["cabs"]) == (5, 7500, ["DL01AB0001", "DL01AB0002"])

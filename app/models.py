@@ -573,6 +573,33 @@ class EeeTaxiChallan(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
 
+class EeeTaxiRentalPast(Base):
+    """A rental that ended (the user, 29 Dec 2026: "if driver returns he will again give a deposit and take same or any
+    other cab"): the deposit, its proof and its refund as they stood, kept when the driver starts again. The two khata
+    lines of that rental point here (ref_id), so the new deposit posts lines of its own."""
+    __tablename__ = "eee_taxi_rental_past"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    driver_key: Mapped[str] = mapped_column(String(40), index=True)
+    driver_id: Mapped[str] = mapped_column(String(40))
+    driver_name: Mapped[str] = mapped_column(String(120), default="")
+    deposit_amount: Mapped[int] = mapped_column(Integer, default=0)
+    deposit_paid_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    deposit_mode: Mapped[str] = mapped_column(String(10), default="")
+    deposit_by: Mapped[str] = mapped_column(String(120), default="")
+    deposit_note: Mapped[str] = mapped_column(String(200), default="")
+    proof_name: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    proof_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    refund_amount: Mapped[int] = mapped_column(Integer, default=0)
+    refunded_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    refund_note: Mapped[str] = mapped_column(String(200), default="")
+    daily_rent: Mapped[int] = mapped_column(Integer, default=1500)
+    created_by: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class EeeTaxiRentalDriver(Base):
     """A Daily Rental driver's security deposit and the cab assigned to him (Masters -> Driver master; the user,
     15 Dec 2026). One row a driver, by the key of his Truein ID (``app.services.eee_taxi_rental``). The proof of the

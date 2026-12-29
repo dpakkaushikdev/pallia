@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.models import EeeTaxiRentalAssignment as Assignment
 from app.models import EeeTaxiRentalDriver as Rental
+from app.models import EeeTaxiRentalPast as Past
 from app.services.eee_taxi_cash_pending import is_rental
 from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.services.eee_taxi_drivers import DriverRow
@@ -152,6 +153,8 @@ def save(db: Session, driver: DriverRow, data: RentalIn, editor: str, by_name: s
         if other is not None and other.driver_key != key:
             raise ValueError(f"{vehicle} is with {other.driver_name} ({other.driver_id}) since {other.assigned_on:%d %b %Y}. Release it there first.")
     record = record_of(db, key)
+    if record is not None and record.refunded_on and not data.refunded_on and data.deposit_amount:
+        _start_again(db, record, editor)       # he is back: a new deposit, the ended rental kept as it was
     mode = (record.deposit_mode or "" if record else "") if data.deposit_mode is None else data.deposit_mode
     rent = ((record.daily_rent if record and record.daily_rent is not None else DAILY_RENT) if data.daily_rent is None else data.daily_rent)
     if record is None:
@@ -191,6 +194,37 @@ def save(db: Session, driver: DriverRow, data: RentalIn, editor: str, by_name: s
     return record
 
 
+def _start_again(db: Session, record: Rental, editor: str) -> None:
+    """A driver whose deposit was refunded comes back (the user, 29 Dec 2026): the ended rental, its proof and its
+    two khata lines are kept as a past rental, and the record starts empty for the new deposit and cab."""
+    from app.models import EeeTaxiKhataEntry as KhataEntry
+    from app.services.eee_taxi_khata import DEPOSIT, REFUND
+
+    past = Past(driver_key=record.driver_key, driver_id=record.driver_id, driver_name=record.driver_name,
+                deposit_amount=record.deposit_amount or 0, deposit_paid_on=record.deposit_paid_on, deposit_mode=record.deposit_mode or "",
+                deposit_by=record.deposit_by or "", deposit_note=record.deposit_note or "", proof_name=record.proof_name,
+                proof_type=record.proof_type, proof_key=record.proof_key, proof_data=record.proof_data,
+                refund_amount=record.refund_amount or 0, refunded_on=record.refunded_on, refund_note=record.refund_note or "",
+                daily_rent=DAILY_RENT if record.daily_rent is None else record.daily_rent, created_by=editor)
+    db.add(past)
+    db.flush()
+    db.query(KhataEntry).filter(KhataEntry.ref_type.in_((DEPOSIT, REFUND)), KhataEntry.ref_id == record.id) \
+        .update({KhataEntry.ref_id: past.id}, synchronize_session=False)
+    record.deposit_amount, record.deposit_paid_on, record.deposit_note, record.deposit_mode, record.deposit_by = 0, None, "", "", ""
+    record.proof_name = record.proof_type = record.proof_key = None
+    record.proof_data = None
+    record.refund_amount, record.refunded_on, record.refund_note = 0, None, ""
+    db.flush()
+
+
+def past_rentals(db: Session, driver_key: str) -> list[dict]:
+    """The driver's rentals that ended before this one, newest first."""
+    return [{"deposit_amount": p.deposit_amount, "deposit_paid_on": p.deposit_paid_on.isoformat() if p.deposit_paid_on else None,
+             "deposit_mode": p.deposit_mode, "refund_amount": p.refund_amount, "refunded_on": p.refunded_on.isoformat() if p.refunded_on else None,
+             "refund_note": p.refund_note, "kept": p.deposit_amount - p.refund_amount}
+            for p in db.query(Past).filter(Past.driver_key == driver_key).order_by(Past.refunded_on.desc(), Past.created_at.desc())]
+
+
 def release_deactivated(db: Session, drivers: list[DriverRow], editor: str = "Truein sync") -> int:
     """After a Truein sync: a cab with a driver who is now Deactive (or gone from Truein) is released, so it is
     free or can go to another rental driver. Returns how many cabs were released."""
@@ -224,7 +258,7 @@ def report(db: Session, drivers: list[DriverRow], start: date, end: date) -> lis
     the rent he handed in (Cash Collection, Daily Rental), the km his cab ran while with him (the trackers), what he
     earned on the trips in the MIS (we take the rent alone: it is to see how he is doing), and the maintenance: the job
     cards of his cab opened while he had it and the maintenance debits against him."""
-    from datetime import datetime, time
+    from datetime import datetime, time, timedelta
     from sqlalchemy import func
 
     from app.models import EeeTaxiCashCollection as Collection
@@ -255,7 +289,8 @@ def report(db: Session, drivers: list[DriverRow], start: date, end: date) -> lis
     for key in sorted(set(keys) | {k for k in spells if k in rows}, key=lambda k: (keys[k].name if k in keys else rows[k].driver_name).lower()):
         driver, record = keys.get(key), rows.get(key)
         held = _days_held(spells.get(key, []), start, end)
-        days = sum((last - first).days + 1 for _, first, last in held)
+        # A day is counted once: a cab changed, or a rental ended and begun again, on the same day is one day of rent.
+        days = len({first + timedelta(days=n) for _, first, last in held for n in range((last - first).days + 1)})
         daily = DAILY_RENT if record is None or record.daily_rent is None else record.daily_rent
         km, jobs, job_cost = 0.0, 0, 0.0
         for cab, first, last in held:
@@ -311,5 +346,5 @@ def driver_days(db: Session, driver: DriverRow, start: date, end: date) -> dict:
     while day <= end:
         days.append({"day": day.isoformat(), "cab": day in with_cab, "paid": paid.get(day, 0)})
         day += timedelta(days=1)
-    return {"days": days, "history": history(db, key), "jobs": jobs}
+    return {"days": days, "history": history(db, key), "jobs": jobs, "past": past_rentals(db, key)}
 

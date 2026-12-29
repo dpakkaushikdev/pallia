@@ -103,7 +103,7 @@ function rnRender() {
 }
 function rnActs(d) {
   if (d.state === "new") return rnCan("a") ? pgAct("Start", onAttr("rnForm", d.driver_id), "go", d.name) : "";
-  if (d.state === "ended") return "";
+  if (d.state === "ended") return rnCan("a") && d.is_rental && d.status !== "Deactive" ? pgAct("Start again", onAttr("rnForm", d.driver_id), "go", d.name) : "";
   return [rnCan("a") && pgAct("Edit", onAttr("rnForm", d.driver_id), "", d.name),
     rnCan("a") && d.deposit_amount && pgAct("Refund", onAttr("rnRefund", d.driver_id), "del", d.name)].filter(Boolean).join(" ");
 }
@@ -120,8 +120,8 @@ function rnForm(driverId = "") {
   wrap.className = "modal-backdrop";
   wrap.onclick = event => { if (event.target === wrap) wrap.remove(); };
   wrap.innerHTML = `<form class="modal mis-form" role="dialog" aria-modal="true" aria-labelledby="rnTitle" novalidate style="max-width:620px;">
-      <h3 id="rnTitle">${d ? (d.state === "new" ? `Start the rental of ${esc(d.name)}` : `Rental of ${esc(d.name)}`) : "Start a rental"}</h3>
-      <p class="modal-sub">${d ? `${esc(d.truein_id)} · ` : ""}A cab is with one rental driver at a time.</p>
+      <h3 id="rnTitle">${d ? (d.state === "new" ? `Start the rental of ${esc(d.name)}` : d.state === "ended" ? `${esc(d.name)} starts again` : `Rental of ${esc(d.name)}`) : "Start a rental"}</h3>
+      <p class="modal-sub">${d ? `${esc(d.truein_id)} · ` : ""}${d && d.state === "ended" ? `A new deposit; his last rental (deposit ${rnRs(d.deposit_amount)}, refunded ${rnRs(d.refund_amount)}) stays on record. ` : ""}A cab is with one rental driver at a time.</p>
       ${pick}
       <fieldset><legend>Security deposit</legend><div class="mis-grid">
         <label>Amount (Rs) *<input type="number" data-f="deposit_amount" min="1" step="1" inputmode="numeric"></label>
@@ -137,13 +137,13 @@ function rnForm(driverId = "") {
         <label>Daily rent (Rs)<input type="number" data-f="daily_rent" min="0" step="1" inputmode="numeric"></label>
       </div><p class="meta">A cab another rental driver has cannot be picked. The rent is handed in on Cash Collection as Daily Rental.</p></fieldset>
       <div class="text-err" data-err style="min-height:18px;margin-top:10px;" aria-live="assertive"></div>
-      <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">${d && d.state !== "new" ? "Save" : "Start rental"}</button></div>
+      <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">${d && d.state === "on" ? "Save" : "Start rental"}</button></div>
     </form>`;
   document.body.appendChild(wrap);
   const f = key => wrap.querySelector(`[data-f="${key}"]`);
   const me = (currentUser && (currentUser.full_name || currentUser.email)) || "";
   const fill = one => {
-    const r = one || {};
+    const r = one && one.state !== "ended" ? one : { name: one ? one.name : "", daily_rent: one ? one.daily_rent : undefined };
     f("deposit_amount").value = r.deposit_amount || "";
     f("deposit_paid_on").value = r.deposit_paid_on || _rn.page.today;
     f("deposit_mode").value = r.deposit_mode || "";
@@ -168,18 +168,18 @@ function rnForm(driverId = "") {
     const err = wrap.querySelector("[data-err]"), button = wrap.querySelector("[type=submit]");
     const id = d ? d.driver_id : f("driver").value;
     const one = _rn.page.drivers.find(x => x.driver_id === id) || {};
-    const starting = one.state === "new";
+    const starting = one.state !== "on", again = one.state === "ended";
     const picked = wrap.querySelector("[data-proof]").files[0];
     // The refund is the Refund button's; what is kept of it goes back unchanged.
     const body = { deposit_amount: Number(f("deposit_amount").value || 0), deposit_paid_on: f("deposit_paid_on").value || null,
       deposit_mode: f("deposit_mode").value, deposit_note: f("deposit_note").value.trim(), vehicle_no: f("vehicle_no").value,
       assigned_on: f("assigned_on").value || null, daily_rent: Number(f("daily_rent").value || 0),
-      refund_amount: one.refund_amount || 0, refunded_on: one.refunded_on || null, refund_note: one.refund_note || "" };
+      refund_amount: again ? 0 : one.refund_amount || 0, refunded_on: again ? null : one.refunded_on || null, refund_note: again ? "" : one.refund_note || "" };
     const gap = !id ? "Choose the driver."
       : !body.deposit_amount ? "Enter the security deposit."
       : !body.deposit_paid_on ? "Enter the day the deposit was paid."
       : !body.deposit_mode ? "Say whether the deposit was paid in cash or online."
-      : !picked && !one.has_proof ? "Attach the proof of payment of the deposit."
+      : !picked && (again || !one.has_proof) ? "Attach the proof of payment of the deposit."
       : "";
     if (gap) { err.textContent = gap; return; }
     button.disabled = true;
@@ -195,7 +195,7 @@ function rnForm(driverId = "") {
       close();
       if (starting) _rn.tab = "on";
       await rnLoad();
-      rnSay(starting ? `${one.name} is on rental.` : `Rental of ${one.name} saved.`, true);
+      rnSay(again ? `${one.name} is on rental again.` : starting ? `${one.name} is on rental.` : `Rental of ${one.name} saved.`, true);
     } catch (error) { err.textContent = error.message; button.disabled = false; }
   });
   (d ? f("deposit_amount") : f("driver")).focus();
@@ -247,6 +247,9 @@ async function rnDetails(driverId) {
     { name: "To", cell: s => (s.to_date ? dayText(s.to_date) : "<b>Now</b>") }, { name: "Why it ended", cell: s => esc(s.reason || "") }], rows: more.history, empty: "" }) : "";
   const jobs = more.jobs.length ? pgMini({ columns: [{ name: "Card", cell: j => esc(j.number) }, { name: "Cab", cell: j => esc(j.vehicle_no) },
     { name: "Opened", cell: j => dayText(j.opened_at) }, { name: "Complaint", cell: j => esc(j.complaint) }, { name: "Cost", number: true, cell: j => rnRs(j.cost) }], rows: more.jobs, empty: "" }) : "";
+  const past = (more.past || []).length ? pgMini({ columns: [{ name: "Deposit", cell: x => `${rnRs(x.deposit_amount)}${x.deposit_mode ? ` · ${esc(x.deposit_mode)}` : ""}` },
+    { name: "Paid on", cell: x => (x.deposit_paid_on ? dayText(x.deposit_paid_on) : "–") }, { name: "Refunded", cell: x => `${rnRs(x.refund_amount)}${x.refunded_on ? ` on ${dayText(x.refunded_on)}` : ""}` },
+    { name: "Kept back", cell: x => (x.kept ? `${rnRs(x.kept)}${x.refund_note ? ` · ${esc(x.refund_note)}` : ""}` : "–") }], rows: more.past, empty: "" }) : "";
   const deposit = d.deposit_amount ? [d.deposit_mode, d.deposit_paid_on && dayText(d.deposit_paid_on), d.deposit_by && `by ${d.deposit_by}`, d.has_proof ? "proof attached" : "no proof"].filter(Boolean).map(esc).join(" · ") : "No deposit";
   const where = d.state === "ended" ? `rental ended${d.refunded_on ? ` ${dayText(d.refunded_on)}` : ""}` : d.state === "new" ? "waiting to start" : `on rental${d.assigned_on ? ` since ${dayText(d.assigned_on)}` : ""}`;
   const wrap = document.createElement("div");
@@ -256,7 +259,7 @@ async function rnDetails(driverId) {
       <div class="rn-who">${driverFace(d.name, d.photo, "lg")}<div><h3 id="rnDetTitle">${esc(d.name)}</h3>
         <p class="modal-sub">${esc(d.truein_id)}${d.mobile ? ` · ${esc(d.mobile)}` : ""} · ${where} ${d.vehicle_no ? rnPlate(d.vehicle_no) : ""}</p></div></div>
       <div class="rn-boxes">
-        ${box("Deposit held", rnRs(d.held), deposit)}
+        ${box(d.state === "ended" ? "Kept back from the deposit" : "Deposit held", rnRs(d.held), d.state === "ended" ? `${rnRs(d.deposit_amount)} paid, ${rnRs(d.refund_amount)} refunded` : deposit)}
         ${box("Rent in these dates", rnRs(d.rent_paid), `of ${rnRs(d.rent_due)}${d.rent_short > 0 ? ` · <b class="text-err">short ${rnRs(d.rent_short)}</b>` : ""}`)}
         ${box("Km", fmtNum(Math.round(d.km || 0)), d.days ? `${fmtNum(Math.round((d.km || 0) / d.days))} a day with a cab` : "")}
         ${box("His earnings", rnRs(d.revenue), `${fmtNum(d.trips || 0)} trips${d.maint_debits ? ` · ${rnRs(d.maint_debits)} maintenance debits` : ""}`)}
@@ -265,7 +268,7 @@ async function rnDetails(driverId) {
       <div class="rn-cal"><b>Mon</b><b>Tue</b><b>Wed</b><b>Thu</b><b>Fri</b><b>Sat</b><b>Sun</b>${blanks}${cells}</div>
       <p class="meta rn-keys"><span class="rn-key paid"></span>rent handed in <span class="rn-key unpaid"></span>had a cab, nothing handed in <span class="rn-key none"></span>no cab</p>
       ${d.state === "ended" && d.refund_note ? `<p class="meta">Refund note: ${esc(d.refund_note)}</p>` : ""}
-      ${spells ? `<h4>Cabs</h4>${spells}` : ""}${jobs ? `<h4>Repairs of his cab</h4>${jobs}` : ""}
+      ${past ? `<h4>Earlier rentals</h4>${past}` : ""}${spells ? `<h4>Cabs</h4>${spells}` : ""}${jobs ? `<h4>Repairs of his cab</h4>${jobs}` : ""}
       <div class="modal-actions">${d.has_proof ? '<button type="button" class="btn secondary" data-proof>Open the proof</button>' : ""}<button type="button" class="btn" data-cancel>Close</button></div>
     </div>`;
   document.body.appendChild(wrap);
