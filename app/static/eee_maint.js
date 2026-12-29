@@ -114,8 +114,14 @@ function mjIssuesShown() {
   return (_mj.page ? _mj.page.requests : []).filter(r => (_mj.ichip === "all" || r.status === _mj.ichip)
     && (!q || [r.vehicle_no, r.driver_name, r.category, r.complaint, r.raised_by].some(v => (v || "").toLowerCase().includes(q))));
 }
-function mjJobActs(j) {
+// The work's next paper on the row (the user, 29 Dec 2026: "add bill against the job card or issue stock against a
+// Inside jobcard from inventory"): Outside, the workshop's bill; In-House and open, parts from the stores.
+function mjCanIssue(j) { return j.type !== "Outside" && j.status !== "closed" && eeeCan("maint.spares", "a"); }
+function mjIssueParts(id) { spIssueForm(id, () => mjLoad()); }
+function mjJobActs(j, inDetails = false) {
   const acts = [pgAct("View", onAttr("mjDetails", j.id) + " data-stop")];
+  if (inDetails) { /* the card's own view has both in its fieldsets */ } else if (j.type === "Outside" && mjCan("e")) acts.push(pgAct(j.bill_no || j.bill_amount ? "Bill" : "Add bill", onAttr("mjBillForm", j.id) + " data-stop"));
+  if (!inDetails && mjCanIssue(j)) acts.push(pgAct("Issue parts", onAttr("mjIssueParts", j.id) + " data-stop"));
   if (mjCan("e")) {
     if (j.status === "open" && j.type === "Outside") acts.push(pgAct("To workshop", onAttr("mjStatus", j.id, "workshop") + " data-stop"));
     if (j.status === "open" || j.status === "workshop") acts.push(pgAct("Ready", onAttr("mjStatus", j.id, "ready") + " data-stop"));
@@ -264,6 +270,7 @@ function mjRemoveIssue(id) {
 
 // ---- the job card ----
 // The details' Edit button: close the details pop-up this button sits in, then open the form.
+function mjIssuePartsFrom(id, el) { el.closest(".modal-backdrop").remove(); mjIssueParts(id); }
 function mjJobFormFrom(id, el) { el.closest(".modal-backdrop").remove(); mjJobForm(id); }
 async function mjJobForm(id) {
   let look;
@@ -354,9 +361,10 @@ function mjDetails(id) {
     </div>
     <fieldset><legend>Parts and labour</legend>${mjLinesHtml(j)}
       ${mjCan("e") && j.status !== "closed" ? `<button type="button" class="ch-quick" ${onAttr("mjLinesOpen", j.id)}>Edit lines</button>` : ""}</fieldset>
-    ${j.spares && j.spares.length ? `<fieldset><legend>Parts from the stores</legend>
-      <table class="data-table mj-lines"><tbody>${j.spares.map(s => `<tr><td>${mjEsc(s.item)}</td><td class="num">${pgNum(s.quantity)} ${mjEsc(s.unit)}</td><td class="num">${hrMoney(s.amount)}</td></tr>`).join("")}
-        <tr class="mj-total"><td colspan="2">Spares</td><td class="num"><b>${hrMoney(j.spares_total)}</b></td></tr></tbody></table></fieldset>` : ""}
+    ${(j.spares && j.spares.length) || mjCanIssue(j) ? `<fieldset><legend>Parts from the stores</legend>
+      ${j.spares && j.spares.length ? `<table class="data-table mj-lines"><tbody>${j.spares.map(s => `<tr><td>${mjEsc(s.item)}</td><td class="num">${pgNum(s.quantity)} ${mjEsc(s.unit)}</td><td class="num">${hrMoney(s.amount)}</td></tr>`).join("")}
+        <tr class="mj-total"><td colspan="2">Spares</td><td class="num"><b>${hrMoney(j.spares_total)}</b></td></tr></tbody></table>` : '<p class="meta">None issued yet.</p>'}
+      ${mjCanIssue(j) ? `<button type="button" class="ch-quick" ${onAttr("mjIssuePartsFrom", j.id)} data-el>Issue parts from the stores</button>` : ""}</fieldset>` : ""}
     <fieldset><legend>Vendor bill</legend><p class="meta">${bill}</p>
       ${j.has_bill_copy ? `<button type="button" class="ch-quick" ${onAttr("mjBillOpen", j.id)}>Open the copy</button> ` : ""}
       ${mjCan("e") ? `<button type="button" class="ch-quick" ${onAttr("mjBillForm", j.id)}>${j.bill_no || j.bill_amount ? "Edit bill" : "Add bill"}</button>` : ""}</fieldset>
@@ -366,7 +374,7 @@ function mjDetails(id) {
     <div class="modal-actions">
       <button type="button" class="btn secondary" data-cancel>Back</button>
       ${mjCan("e") && j.status !== "closed" ? `<button type="button" class="btn secondary" ${onAttr("mjJobFormFrom", j.id)} data-el>Edit</button>` : ""}
-      ${mjJobActs(j).replace(/^<button.*?<\/button>/, "").replaceAll(" xs", "")}
+      ${mjJobActs(j, true).replace(/^<button.*?<\/button>/, "").replaceAll(" xs", "")}
     </div></div>`, "mj-wide");
   form.querySelectorAll("img[data-pic]").forEach(img => mjPictureUrl(img.dataset.pic).then(url => { img.src = url; }).catch(() => { img.alt = "Could not load"; }));
 }

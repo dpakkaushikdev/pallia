@@ -38,7 +38,7 @@ function spDay(iso) { return iso ? hrDayText(iso) : "–"; }
 function spInit() {
   $("#spBillBtn").classList.toggle("hidden", !spCan("a"));
   $("#spIssueBtn").classList.toggle("hidden", !spCan("a"));
-  $("#spItemsBtn").classList.toggle("hidden", !spCan("e"));
+  $("#spItemBtn").classList.toggle("hidden", !spCan("a"));
   $("#spOpeningBtn").classList.toggle("hidden", !isAdmin());
   if (!_sp.wired) {
     _sp.wired = true;
@@ -130,15 +130,36 @@ function spModal(html, cls = "") {
   return { wrap, form, err, close };
 }
 // One line of a bill or an issue. A bill's line carries what it cost; an issue's does not -- the stock prices it.
-function spLineRow(withAmount = true) {
+// Each item says what is in stock (the user, 29 Dec 2026: "when adding a inventory bill item we should see the
+// available list and also a option to add new item").
+function spItemOptions(chosen = "") {
   const items = (_sp.page ? _sp.page.items : []).filter(i => i.active);
-  return `<tr><td><select data-i>${items.map(i => `<option value="${spEsc(i.id)}">${spEsc(i.name)} (${spEsc(i.unit)})</option>`).join("")}</select></td>
+  return `<option value="">Pick an item</option>` + items.map(i => `<option value="${spEsc(i.id)}"${i.id === chosen ? " selected" : ""}>`
+    + `${spEsc(i.name)} · ${pgNum(i.quantity)} ${spEsc(i.unit)} in stock</option>`).join("");
+}
+function spLineRow(withAmount = true) {
+  return `<tr><td><select data-i aria-label="Item">${spItemOptions()}</select></td>
     <td><input type="number" data-q min="0" step="1" inputmode="numeric"></td>
     ${withAmount ? '<td><input type="number" data-a min="0" step="0.01" inputmode="decimal"></td>' : ""}
     <td><button type="button" class="ch-quick danger" onclick="this.closest('tr').remove()">x</button></td></tr>`;
 }
 function spAddLine(button, withAmount) {
-  button.previousElementSibling.querySelector("[data-lines]").insertAdjacentHTML("beforeend", spLineRow(withAmount));
+  button.closest("form").querySelector("[data-lines]").insertAdjacentHTML("beforeend", spLineRow(withAmount));
+}
+// A new item from inside a bill: once saved it is in every line's list and picked on the last empty line.
+function spNewItemLine(button) {
+  const form = button.closest("form");
+  spItemForm(null, item => {
+    form.querySelectorAll("[data-lines] [data-i]").forEach(select => { const was = select.value; select.innerHTML = spItemOptions(was); });
+    const empty = [...form.querySelectorAll("[data-lines] [data-i]")].reverse().find(select => !select.value);
+    if (empty) empty.value = item.id;
+    else { spAddLine(button, true); form.querySelector("[data-lines] tr:last-child [data-i]").value = item.id; }
+  });
+}
+// The stores read from another page (a job card's Issue parts): the page's own data, read once when it is missing.
+async function spEnsure(cardId = "") {
+  if (!_sp.page || (cardId && !_sp.page.lookups.cards.some(c => c.id === cardId))) _sp.page = await api(SP_API);
+  return _sp.page;
 }
 function spReadLines(form) {
   return Array.from(form.querySelectorAll("[data-lines] tr")).map(tr => ({
@@ -147,7 +168,7 @@ function spReadLines(form) {
     amount: Number((tr.querySelector("[data-a]") || { value: 0 }).value || 0),
   })).filter(l => l.item_id && (l.quantity || l.amount));
 }
-function spItemForm(id) {
+function spItemForm(id, done) {
   const item = id ? _sp.page.items.find(i => i.id === id) : null;
   const kinds = _sp.page.lookups.categories;
   rcModal({
@@ -168,10 +189,12 @@ function spItemForm(id) {
       const body = { name: get("name").value.trim(), category: get("category").value, unit: get("unit").value.trim() || "piece",
         part_no: get("part_no").value.trim(), low_stock: Number(get("low_stock").value || 0), active: get("active").checked };
       if (!body.name) throw new Error("The item needs a name.");
+      const before = new Set(_sp.page.items.map(i => i.id));
       _sp.page = await api(item ? `${SP_API}/items/${encodeURIComponent(item.id)}` : `${SP_API}/items`,
         { method: item ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       spRender();
       spSay(item ? "Item saved." : "Item added.", true);
+      if (done) done(_sp.page.items.find(i => !before.has(i.id)) || _sp.page.items.find(i => i.name === body.name));
     },
   });
 }
@@ -216,7 +239,8 @@ function spBillForm() {
       <label class="field">Bill copy *<input type="file" accept="image/*,application/pdf" onchange="spPick(this)"><span class="meta" data-files>Nothing chosen yet.</span></label>
     </div>
     <table class="data-table mj-lines-edit"><thead><tr><th>Item</th><th>Quantity</th><th>Amount (Rs)</th><th></th></tr></thead><tbody data-lines>${spLineRow(true)}</tbody></table>
-    <button type="button" class="ch-quick" onclick="spAddLine(this, true)">+ Add item</button>
+    <button type="button" class="ch-quick" onclick="spAddLine(this, true)">+ Add line</button>
+    ${spCan("a") ? '<button type="button" class="ch-quick" onclick="spNewItemLine(this)">+ New item</button>' : ""}
     <label class="field">Remarks<input type="text" data-sp="remarks" maxlength="300"></label>
     <div class="mis-foot"><span data-err></span></div>
     <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">Save bill</button></div>`, "mj-wide");
@@ -244,7 +268,8 @@ async function spPick(input) {
   _sp.file = file.type.startsWith("image/") && typeof dcShrink === "function" ? await dcShrink(file) : file;
   input.closest("label").querySelector("[data-files]").textContent = `Chosen: ${file.name}`;
 }
-function spIssueForm(cardId) {
+async function spIssueForm(cardId, done) {
+  try { await spEnsure(cardId); } catch (error) { spSay("Could not read the stores: " + error.message); return; }
   const cards = _sp.page.lookups.cards;
   if (!cards.length) { spSay("No job card is open: open one on the Job cards page, then issue the parts to it."); return; }
   const { form, err, close } = spModal(`
@@ -255,7 +280,7 @@ function spIssueForm(cardId) {
       <label class="field wide">Job card *<select data-sp="job_card_id">${cards.map(c => `<option value="${spEsc(c.id)}"${cardId === c.id ? " selected" : ""}>${spEsc(c.number)} · ${spEsc(c.vehicle_no)} · ${spEsc(c.complaint)}</option>`).join("")}</select></label>
     </div>
     <table class="data-table mj-lines-edit"><thead><tr><th>Item</th><th>Quantity</th><th></th></tr></thead><tbody data-lines>${spLineRow(false)}</tbody></table>
-    <button type="button" class="ch-quick" onclick="spAddLine(this, false)">+ Add item</button>
+    <button type="button" class="ch-quick" onclick="spAddLine(this, false)">+ Add line</button>
     <label class="field">Remarks<input type="text" data-sp="remarks" maxlength="300"></label>
     <div class="mis-foot"><span data-err></span></div>
     <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">Issue the parts</button></div>`, "mj-wide");
@@ -269,9 +294,10 @@ function spIssueForm(cardId) {
       data.append("data", JSON.stringify(body));
       _sp.page = await api(`${SP_API}/issues`, { method: "POST", body: data });
       close();
+      spSay("Parts issued and taken out of the stock.", true);
+      if (done) { done(); return; }
       pgTab("sp", "issues");
       spRender();
-      spSay("Parts issued and taken out of the stock.", true);
     } catch (error) { err.textContent = error.message; }
   };
 }

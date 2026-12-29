@@ -1897,6 +1897,12 @@ The second half of his answer, "A spares inventory too". **A part goes out again
 - **Rights** (`_RULES`): See reads the stock and a bill's copy; **Add** is a bill or an issue; **Edit** is the item master and the opening count (the count is an admin's in the endpoint as well, as the kit's is); **Delete** removes a bill or an issue. The Maintenance user type was given `maint.spares` = `sae`.
 - **The page:** five cards (Stock value as the lead, Running low, Out of stock, Used this month, Bought this month), chips by kind and for Running low and Switched off, and the three tabs. A tap on an item opens **everything that moved it**, newest first.
 - Checked with Playwright at 1400px and 390px: the count makes Rs 8,100 of stock, a bill with its copy takes brake pads to 8 sets at Rs 950 average, two issued to JC-2026-0006 cost Rs 1,900 and show on the card, the movements read back count, bill and issue, the phone shows cards with no sideways scroll, no console error.
+- **From the job card itself (29 Dec 2026, the user: "add bill against the job card or issue stock against a Inside
+  jobcard from inventory"):** a row reads **Add bill** when the work is Outside and **Issue parts** when it is In-House and
+  open (Add on Spares; `mjCanIssue`), and the card's own view has **Issue parts from the stores**. The issue form reads the
+  stores itself when the Spares page was never opened (`spEnsure`). **Add item** is a button of the page, and a bill's
+  line lists every item with what is in stock and has **+ New item** (`spNewItemLine`), so adding an item is **Add** now
+  (POST `/spares/items`); changing one is still Edit.
 - **My readings, not confirmed:** the fourteen seeded items and their kinds; no returns and no write-off (a part issued is a part used, as for the kit); a part is not charged to a driver here (that is still a Maintenance Debit entry by hand); one stock for the company, not one a branch; nothing warns when a part is nearly out beyond the Running low card; **nothing is on live yet** -- the opening count is the user's to enter when the workshop counts the shelf.
 
 ## Get data: nothing is read from the server until it is pressed (17 and 23 Dec 2026)

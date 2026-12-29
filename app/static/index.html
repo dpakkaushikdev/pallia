@@ -868,6 +868,7 @@
         <div class="pg-head">
           <div class="pg-title"><h1>Spares</h1><span class="pg-sub" id="spSub">The workshop's own stock</span></div>
           <div class="pg-acts">
+            <button type="button" class="btn secondary" id="spItemBtn" onclick="spItemForm()">Add item</button>
             <button type="button" class="btn secondary" id="spBillBtn" onclick="spBillForm()">Add bill</button>
             <button type="button" class="btn" id="spIssueBtn" onclick="spIssueForm()">Issue to a job card</button>
             <button type="button" class="pg-ic" onclick="pgHelp('spHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
@@ -876,7 +877,6 @@
               <div class="pg-menu-list" role="menu">
                 <button type="button" role="menuitem" onclick="pgMenu('spMenu'); spLoad()">Refresh</button>
                 <button type="button" role="menuitem" onclick="pgMenu('spMenu'); spColumns()">Columns&hellip;</button>
-                <button type="button" role="menuitem" id="spItemsBtn" class="hidden" onclick="pgMenu('spMenu'); spItemForm()">Add an item&hellip;</button>
                 <button type="button" role="menuitem" id="spOpeningBtn" class="hidden" onclick="pgMenu('spMenu'); spOpeningForm()">Opening count&hellip;</button>
               </div>
             </div>

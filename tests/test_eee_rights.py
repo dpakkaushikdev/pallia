@@ -233,3 +233,9 @@ def test_admin_is_given_and_taken_like_a_type(client, admin):
     me = client.get("/api/auth/me", headers=admin).json()
     own = client.patch(f"/api/auth/users/{me['id']}", headers=admin, json={"role": "user"})
     assert own.status_code == 400 and "your own account" in own.json()["detail"]
+
+
+def test_an_item_of_the_stores_is_added_with_add_and_changed_with_edit():
+    # The user, 29 Dec 2026: an item is added from inside a bill, which whoever enters bills (Add) may do.
+    assert _need("POST", "/spares/items") == (("maint.spares",), "a")
+    assert _need("PUT", "/spares/items/abc") == (("maint.spares",), "e")

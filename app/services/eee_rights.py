@@ -283,6 +283,7 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("*", r"/maint(/.*)?", ("maint.jobs",), None),
     # Maintenance: the spares stock (21 Dec 2026). The opening count is an admin's in the endpoint as well.
     ("GET", r"/spares/items/[^/]+/movements", ("maint.spares",), SEE),
+    ("POST", r"/spares/items", ("maint.spares",), ADD),     # an item more is Add, as a row of a master (29 Dec 2026: added from a bill)
     ("*", r"/spares/items(/.*)?", ("maint.spares",), EDIT),
     ("PUT", r"/spares/opening", ("maint.spares",), EDIT),
     ("GET", r"/spares(/.*)?", ("maint.spares",), SEE),
