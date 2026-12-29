@@ -1642,7 +1642,8 @@ printed): Vercel sends it as `Authorization: Bearer ...` by itself; without it e
   on live one cab had ever been. The cron now names the positions of **standing** cabs -- parked first,
   then no-signal at its last position -- at most 8 a run a second apart (Nominatim's one-a-second rule),
   kept with the position and re-done when the cab moves 150 m. **A moving cab keeps its map link** on
-  purpose: its words would be stale within a minute.
+  purpose: its words would be stale within a minute. **A cab standing with its engine on is named too** (`STANDING`: parked, idling, no signal, in
+  that order; the user, 29 Dec 2026, on a column of lat, lng: 8 of the 29 unnamed cabs were idling at 0 km/h).
 - **One run of a job at a time** (`app/services/eee_taxi_jobs.py`, table `eee_taxi_job_runs`): on the first
   morning the schedule's 09:37 run and a run started by hand a minute earlier overlapped, asked Intellicar for
   the same cabs twice and both tried to insert the same (cab, day) rows -- the second commit hit the primary

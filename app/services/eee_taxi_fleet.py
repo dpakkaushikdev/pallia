@@ -499,19 +499,25 @@ def status_of(row: EeeTaxiVehicleState | None, now: datetime) -> str:
     return "parked"
 
 
+# The cabs whose position is put into words, in this order: a moving cab is not, its words would be stale.
+STANDING = ("parked", "idling", "no_signal")
+
+
 def name_places(db: Session, most: int = PLACES_A_RUN, now: datetime | None = None) -> dict:
     """Put words on the positions of the cabs that are standing still (the user, 23 Dec 2026: "location shows
     text at some places and at other places just lat long why?" -- a place was looked up only when someone
-    opened that cab's details, and on live one cab had ever been). A parked cab first, then one with no
-    signal at its last position; a moving cab is left to its map link, its words would be stale in a minute.
+    opened that cab's details, and on live one cab had ever been). A parked cab first, then one standing with
+    its engine on (waiting for a guest: the user, 29 Dec 2026, "why so many lat longs giving no location"),
+    then one with no signal at its last position; a moving cab is left to its map link, its words would be
+    stale in a minute.
     At most ``most`` a run, a second apart, as Nominatim's policy asks; the cron calls this every few minutes,
     so the fleet is named within the hour and a cab newly parked within minutes."""
     now = now or utcnow()
     rows = db.query(EeeTaxiVehicleState).filter(EeeTaxiVehicleState.lat.isnot(None), EeeTaxiVehicleState.lng.isnot(None)).all()
     spots = attendance.active_spots(db)   # a cab inside a branch spot reads its name and needs no lookup
     waiting = [row for row in rows if place_known(row) is None and fence_place(spots, row) is None
-               and status_of(row, now) in ("parked", "no_signal")]
-    waiting.sort(key=lambda row: (status_of(row, now) != "parked", -(row.seen_at or datetime.min).timestamp()))
+               and status_of(row, now) in STANDING]
+    waiting.sort(key=lambda row: (STANDING.index(status_of(row, now)), -(row.seen_at or datetime.min).timestamp()))
     db.commit()   # the reads are done: the seconds of lookups below hold no backend
     named = failed = 0
     for n, row in enumerate(waiting[:most]):

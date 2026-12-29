@@ -117,12 +117,14 @@ def test_standing_cabs_get_their_place_in_words_a_few_a_run_and_a_moving_cab_doe
         db.add(EeeTaxiVehicleState(vehicle_no=EV, lat=28.51, lng=77.17, ignition=False, speed=0, seen_at=now))                 # parked
         db.add(EeeTaxiVehicleState(vehicle_no=ICE, lat=28.60, lng=77.20, ignition=True, speed=40, seen_at=now))                # moving
         db.add(EeeTaxiVehicleState(vehicle_no="HR55ZZ0001", lat=28.70, lng=77.30, ignition=False, seen_at=now - timedelta(hours=9)))  # no signal
+        db.add(EeeTaxiVehicleState(vehicle_no="HR55ZZ0002", lat=28.45, lng=77.05, ignition=True, speed=0.2, seen_at=now))     # engine on, standing
         db.commit()
         done = fleet.name_places(db, most=1, now=now)
-        assert done == {"named": 1, "failed": 0, "waiting": 1} and looked == [(28.51, 77.17)]   # the parked cab first
+        assert done == {"named": 1, "failed": 0, "waiting": 2} and looked == [(28.51, 77.17)]   # the parked cab first
         assert db.get(EeeTaxiVehicleState, EV).place == "Road near 28.510"
         done = fleet.name_places(db, most=8, now=now)
-        assert done == {"named": 1, "failed": 0, "waiting": 0} and looked[-1] == (28.70, 77.30)  # then the one with no signal
+        assert done == {"named": 2, "failed": 0, "waiting": 0}
+        assert looked[1:] == [(28.45, 77.05), (28.70, 77.30)]          # then the one standing with its engine on, then no signal
         assert db.get(EeeTaxiVehicleState, ICE).place is None                                  # a moving cab is left alone
         assert fleet.name_places(db, now=now)["named"] == 0                                    # nothing left to name
         # The cab moved on: its words no longer fit, so it is named again at the new spot.
