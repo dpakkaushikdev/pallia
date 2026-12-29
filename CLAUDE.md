@@ -1652,6 +1652,14 @@ printed): Vercel sends it as `Authorization: Bearer ...` by itself; without it e
   statements each their own transaction, so it is safe through Supavisor's transaction pooling, where a
   session-level advisory lock would not be. `sync_today` also commits a cab at a time and lets the other
   run's row stand on a collision. `GET /api/cron/status` (with the secret) says when each job last ran.
+- **Every 5 minutes, the whole fleet (29 Dec 2026).** The user asked how often a position changed (each cab every
+  20 to 25 minutes with nobody on Fleet) and agreed to the recommendation: `/api/cron/fleet-state` runs `*/5` and asks
+  **three cabs at once** (`refresh_state(..., workers=3)`, `_refresh_parallel`: the Intellicar calls in threads, the
+  answers applied on the request's own thread, joined before the answer goes out); the client's own 400 ms gap keeps it
+  under Intellicar's 3 a second. Measured from this PC: 90 positions in 36 s; with half the batteries a run about 54 s of
+  the 55 s budget, and a cab cut off is first in the next run. Per cab that is 288 position reads a day of the 720.
+  **The words are their own job**, `/api/cron/fleet-places` at `2-59/5`, at most 45 a run inside 55 s. **The vehicle
+  master has Lat, Lng (with the map link) and Location (the words, or a dash) as two columns.**
 - **The push stays the real fix for Live**: give Intellicar `https://pallia-eee-billing.vercel.app/api/intellicar/push`
   and set `INTELLICAR_PUSH_SECRET`; a pushed cab is never due in the poll, so the cron then costs nothing.
 - **My readings, not confirmed:** 12 history calls a day for km is the right split against trails; Truein's

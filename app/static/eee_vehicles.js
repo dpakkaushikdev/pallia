@@ -67,7 +67,9 @@ function vmPill(e) {
 function vmLive(row) { return _vm.live[row.vehicle_no] || null; }
 function vmLiveText(l) { return l && l.status ? VM_LIVE[l.status] || ["–", ""] : ["No tracker", "off"]; }
 function vmCharge(l) { return l && l.soc != null ? `${l.soc}%${l.charging ? (l.fast_charge ? " · fast charging" : " · charging") : ""}` : ""; }
-function vmWhere(l) { return l && l.lat != null ? (l.place || `${l.lat.toFixed(4)}, ${l.lng.toFixed(4)}`) : ""; }
+function vmWhere(l) { return l && l.lat != null ? (l.place || vmLatLng(l)) : ""; }
+// Lat, Lng and Location are two columns (the user, 29 Dec 2026): the position as the tracker gave it, and its words.
+function vmLatLng(l) { return l && l.lat != null ? `${l.lat.toFixed(4)}, ${l.lng.toFixed(4)}` : ""; }
 function vmMap(l) { return l && l.lat != null ? `https://www.openstreetmap.org/?mlat=${l.lat}&mlon=${l.lng}#map=16/${l.lat}/${l.lng}` : ""; }
 function vmDriver(row) {
   const l = vmLive(row), r = _vm.rental[row.vehicle_no];
@@ -92,8 +94,10 @@ const VM_COLUMNS = [
   // The cell reads "72% - charging" (vmCharge). What the filter and the sort go by is the charge itself.
   { key: "charge", name: "Charge", number: true, values: r => [vmLive(r) && vmLive(r).soc != null ? vmLive(r).soc : ""], text: v => v === "" ? "" : `${v}%`,
     cell: r => vmEsc(vmCharge(vmLive(r))) || VM_DASH },
-  { key: "where", name: "Location", cls: "vm-where", values: r => [vmWhere(vmLive(r))],
-    cell: r => { const l = vmLive(r), where = vmWhere(l), map = vmMap(l); return !where ? VM_DASH : map ? `<a href="${map}" target="_blank" rel="noopener">${vmEsc(where)}</a>` : vmEsc(where); } },
+  { key: "latlng", name: "Lat, Lng", cls: "vm-where", values: r => [vmLatLng(vmLive(r))],
+    cell: r => { const l = vmLive(r), at = vmLatLng(l), map = vmMap(l); return !at ? VM_DASH : map ? `<a href="${map}" target="_blank" rel="noopener">${vmEsc(at)}</a>` : vmEsc(at); } },
+  { key: "where", name: "Location", cls: "vm-where", values: r => [(vmLive(r) || {}).place || ""],
+    cell: r => { const place = (vmLive(r) || {}).place; return place ? vmEsc(place) : VM_DASH; } },
   { key: "km", name: "Km today", head: "Km<br>today", number: true, values: r => [vmLive(r) && vmLive(r).km_today != null ? vmLive(r).km_today : ""],
     cell: r => { const l = vmLive(r); return l && l.km_today != null ? String(l.km_today) : VM_DASH; } },
   { key: "driver", name: "Driver today", values: r => [vmDriver(r)], cell: r => vmEsc(vmDriver(r)) || VM_DASH },

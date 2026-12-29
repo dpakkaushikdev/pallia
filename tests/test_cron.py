@@ -155,8 +155,8 @@ def test_a_moving_cab_reads_near_the_closest_words_and_costs_no_lookup(fleet_db,
 
 def test_the_three_jobs_run_their_syncs(secret, monkeypatch):
     ran = []
-    monkeypatch.setattr(fleet, "refresh_state", lambda db, budget_seconds: ran.append(("refresh", budget_seconds)) or {"asked": 0, "skipped": ""})
-    monkeypatch.setattr(fleet, "name_places", lambda db: ran.append("places") or {"named": 0, "failed": 0, "waiting": 0})
+    monkeypatch.setattr(fleet, "refresh_state", lambda db, budget_seconds, workers=1: ran.append(("refresh", budget_seconds, workers)) or {"asked": 0, "skipped": ""})
+    monkeypatch.setattr(fleet, "name_places", lambda db, most, budget_seconds: ran.append(("places", most)) or {"named": 0, "failed": 0, "waiting": 0})
     monkeypatch.setattr(fleet, "sync_today", lambda db, budget_seconds: ran.append(("today", budget_seconds)) or {"asked": 0})
     monkeypatch.setattr(fleet, "sync_days", lambda db: ran.append("days") or {"synced": []})
     monkeypatch.setattr(fleet, "prune", lambda db: ran.append("prune") or 0)
@@ -164,10 +164,11 @@ def test_the_three_jobs_run_their_syncs(secret, monkeypatch):
     monkeypatch.setattr("app.api.cron.attendance_today", lambda db, refresh=False: ran.append("punches") or {"EEEDVK0528": {"in": "08:55", "out": ""}})
     with TestClient(app) as client:
         assert client.get("/api/cron/fleet-state", headers=secret).status_code == 200
+        assert client.get("/api/cron/fleet-places", headers=secret).status_code == 200
         assert client.get("/api/cron/fleet-days", headers=secret).status_code == 200
         out = client.get("/api/cron/truein", headers=secret)
         assert out.status_code == 200 and out.json()["punched_in"] == 1
-    assert ran == [("refresh", 50.0), "places", ("today", 45.0), "days", "prune", "master", "punches"]
+    assert ran == [("refresh", 55.0, 3), ("places", 45), ("today", 45.0), "days", "prune", "master", "punches"]
 
 
 def test_one_run_of_a_job_at_a_time_and_a_lapsed_lease_is_taken_over():
@@ -235,6 +236,36 @@ def test_the_schedules_point_at_the_three_jobs():
     import pathlib
     crons = json.loads(pathlib.Path("vercel.json").read_text(encoding="utf-8"))["crons"]
     paths = {one["path"] for one in crons}
-    assert paths == {"/api/cron/fleet-state", "/api/cron/fleet-days", "/api/cron/truein", "/api/cron/health"}
+    assert paths == {"/api/cron/fleet-state", "/api/cron/fleet-places", "/api/cron/fleet-days", "/api/cron/truein", "/api/cron/health"}
     for one in crons:
         assert len(one["schedule"].split()) == 5
+
+
+def test_the_cron_asks_the_whole_fleet_three_cabs_at_once_and_applies_the_answers_itself(fleet_db, monkeypatch):
+    import threading
+    threads, asked = set(), []
+    monkeypatch.setattr(fleet.intellicar, "is_configured", lambda: True)
+    def location(no):
+        threads.add(threading.get_ident()); asked.append(no)
+        if no == ICE:
+            raise fleet.intellicar.IntellicarError("no answer")
+        return {"lat": 28.5, "lng": 77.1, "speed": 0, "ignition": 0, "commtime": int(utcnow().timestamp() * 1000)}
+    monkeypatch.setattr(fleet.intellicar, "last_location", location)
+    monkeypatch.setattr(fleet.intellicar, "latest_can", lambda no: {"soc": 64})
+    with SessionLocal() as db:
+        done = fleet.refresh_state(db, budget_seconds=30, workers=3)
+        assert sorted(asked) == sorted([EV, ICE]) and done["asked"] == 2 and done["failed"] == 1 and done["remaining"] == 0
+        assert threading.get_ident() not in threads                       # Intellicar was asked off this thread
+        assert db.get(EeeTaxiVehicleState, EV).lat == 28.5 and db.get(EeeTaxiVehicleState, ICE).updated_at is not None
+        assert fleet.refresh_state(db, budget_seconds=30, workers=3)["asked"] == 0   # nobody is due again within 2 minutes
+
+
+def test_a_run_of_words_stops_at_its_budget(fleet_db, monkeypatch):
+    monkeypatch.setattr(fleet, "_geocode", lambda lat, lng, zoom=16: "Road, Locality, City")
+    monkeypatch.setattr(fleet.time, "sleep", lambda s: None)
+    now = utcnow()
+    with SessionLocal() as db:
+        db.add(EeeTaxiVehicleState(vehicle_no=EV, lat=28.51, lng=77.17, ignition=False, seen_at=now))
+        db.add(EeeTaxiVehicleState(vehicle_no=ICE, lat=28.80, lng=77.40, ignition=False, seen_at=now))
+        db.commit()
+        assert fleet.name_places(db, most=45, now=now, budget_seconds=-1) == {"named": 0, "failed": 0, "waiting": 2}

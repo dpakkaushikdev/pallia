@@ -42,7 +42,12 @@ from app.services.eee_taxi_driver_sync import attendance_today, sync_if_stale
 router = APIRouter(prefix="/api/cron", tags=["cron"])
 # Measured on live, 23 Dec 2026: a cab costs about 1.2 s (its position and, every ten minutes, its charge),
 # so 20 s reached 16 cabs and the fleet took an hour; 50 s reaches about 40, the fleet in twenty minutes.
-STATE_BUDGET_SECONDS = 50.0
+# 29 Dec 2026 (the user: positions fresher than 20 to 25 minutes): three cabs asked at once, every 5 minutes,
+# reach the whole fleet in about 40 s (90 positions and half the batteries at Intellicar's 2.5 calls a second).
+STATE_BUDGET_SECONDS = 55.0
+STATE_WORKERS = 3
+PLACES_BUDGET_SECONDS = 55.0   # a run of words, its own job: at a second apart, about 40 cabs
+PLACES_A_RUN = 45
 TODAY_BUDGET_SECONDS = 45.0
 LEASE = timedelta(minutes=8)   # longer than any job's budget: a run that died keeps the next out this long, no longer
 
@@ -72,12 +77,14 @@ def _run(db: Session, name: str, work: Callable[[], dict]) -> dict:
 
 @router.get("/fleet-state")
 def fleet_state(_: None = Depends(_cron), db: Session = Depends(get_db, scope="function")):
-    """Where the stalest cabs are, and words on the positions of a few standing ones."""
-    def work():
-        refresh = fleet.refresh_state(db, budget_seconds=STATE_BUDGET_SECONDS)
-        places = fleet.name_places(db) if not refresh.get("skipped") else {"named": 0, "failed": 0, "waiting": 0}
-        return {"refresh": refresh, "places": places}
-    return _run(db, "fleet-state", work)
+    """Where every cab is, the stalest first (every 5 minutes; its words are the fleet-places job's)."""
+    return _run(db, "fleet-state", lambda: {"refresh": fleet.refresh_state(db, budget_seconds=STATE_BUDGET_SECONDS, workers=STATE_WORKERS)})
+
+
+@router.get("/fleet-places")
+def fleet_places(_: None = Depends(_cron), db: Session = Depends(get_db, scope="function")):
+    """Words on the positions that have none (every 5 minutes, about 40 a run, a second apart as Nominatim asks)."""
+    return _run(db, "fleet-places", lambda: {"places": fleet.name_places(db, most=PLACES_A_RUN, budget_seconds=PLACES_BUDGET_SECONDS)})
 
 
 @router.get("/fleet-days")

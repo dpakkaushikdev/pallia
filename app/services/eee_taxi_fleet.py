@@ -169,9 +169,14 @@ def _apply_can(row: EeeTaxiVehicleState, data: dict, source: str) -> bool:
 
 # ---- the poll, until Intellicar pushes ----
 
-def refresh_state(db: Session, budget_seconds: float = 8.0, now: datetime | None = None) -> dict:
+def refresh_state(db: Session, budget_seconds: float = 8.0, now: datetime | None = None, workers: int = 1) -> dict:
     """Ask Intellicar where the stalest cabs are, as many as fit in ``budget_seconds``. A cab is asked at most
-    every STATE_EVERY, its battery every CAN_EVERY. Cabs Intellicar pushes are fresh and are left alone."""
+    every STATE_EVERY, its battery every CAN_EVERY. Cabs Intellicar pushes are fresh and are left alone.
+    ``workers`` above 1 asks that many cabs at once (the cron, 29 Dec 2026: the whole fleet every 5 minutes);
+    the client keeps its own 400 ms between calls, so it is the waits on Intellicar that overlap, never more than
+    its 3 calls a second. The answers are applied here, on this thread, so the session is touched by one thread."""
+    if workers > 1:
+        return _refresh_parallel(db, budget_seconds, now or utcnow(), workers)
     now = now or utcnow()
     result = {"asked": 0, "updated": 0, "failed": 0, "remaining": 0, "skipped": "not configured"}
     if not intellicar.is_configured():
@@ -201,6 +206,52 @@ def refresh_state(db: Session, budget_seconds: float = 8.0, now: datetime | None
             result["failed"] += 1
             logger.info("Intellicar gave nothing for {}: {}", cab, str(exc)[:120])
     result["remaining"] = max(0, len(due) - result["asked"])
+    db.commit()
+    return result
+
+
+def _refresh_parallel(db: Session, budget_seconds: float, now: datetime, workers: int) -> dict:
+    from concurrent.futures import ThreadPoolExecutor
+    result = {"asked": 0, "updated": 0, "failed": 0, "remaining": 0, "skipped": "not configured"}
+    if not intellicar.is_configured():
+        return result
+    result["skipped"] = ""
+    cabs = master_plates(db)
+    states = {row.vehicle_no: row for row in db.query(EeeTaxiVehicleState).filter(EeeTaxiVehicleState.vehicle_no.in_(list(cabs) or [""]))}
+    due = [cab for cab in cabs if cab not in states or states[cab].updated_at is None or now - states[cab].updated_at >= STATE_EVERY]
+    due.sort(key=lambda cab: states[cab].updated_at if cab in states and states[cab].updated_at else datetime.min)
+    wants_can = {cab for cab in due if cab not in states or states[cab].can_at is None or now - states[cab].can_at >= CAN_EVERY}
+    db.commit()   # nothing holds a pooled backend through the Intellicar calls below
+    started = time.monotonic()
+
+    def ask(cab: str):   # Intellicar alone: no database in here
+        if time.monotonic() - started > budget_seconds:
+            return cab, None, None, "late"
+        try:
+            gps = intellicar.last_location(cabs[cab].vehicle_no)
+            can = intellicar.latest_can(cabs[cab].vehicle_no) if cab in wants_can and time.monotonic() - started <= budget_seconds else None
+            return cab, gps, can, ""
+        except intellicar.IntellicarError as exc:
+            return cab, None, None, str(exc)[:120]
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        answers = list(pool.map(ask, due))
+    for cab, gps, can, error in answers:
+        if error == "late":
+            result["remaining"] += 1
+            continue
+        row = states.get(cab) or _state(db, cab)
+        states[cab] = row
+        result["asked"] += 1
+        row.updated_at = now   # even when it fails, so one dead tracker does not starve the rest
+        if error:
+            result["failed"] += 1
+            logger.info("Intellicar gave nothing for {}: {}", cab, error)
+            continue
+        if _apply_gps(row, gps, "poll"):
+            result["updated"] += 1
+        if can is not None:
+            _apply_can(row, can, "poll")
     db.commit()
     return result
 
@@ -543,7 +594,7 @@ STANDING = ("parked", "idling", "no_signal")
 NAMED_ORDER = STANDING + ("moving",)
 
 
-def name_places(db: Session, most: int = PLACES_A_RUN, now: datetime | None = None) -> dict:
+def name_places(db: Session, most: int = PLACES_A_RUN, now: datetime | None = None, budget_seconds: float | None = None) -> dict:
     """Put words on the positions of the cabs that are standing still (the user, 23 Dec 2026: "location shows
     text at some places and at other places just lat long why?" -- a place was looked up only when someone
     opened that cab's details, and on live one cab had ever been). A parked cab first, then one standing with
@@ -560,8 +611,12 @@ def name_places(db: Session, most: int = PLACES_A_RUN, now: datetime | None = No
                and (status_of(row, now) in STANDING or (status_of(row, now) == "moving" and near_place(known, row) is None))]
     waiting.sort(key=lambda row: (NAMED_ORDER.index(status_of(row, now)), -(row.seen_at or datetime.min).timestamp()))
     db.commit()   # the reads are done: the seconds of lookups below hold no backend
-    named = failed = 0
+    named = failed = asked = 0
+    started = time.monotonic()
     for n, row in enumerate(waiting[:most]):
+        if budget_seconds is not None and time.monotonic() - started > budget_seconds:
+            break
+        asked += 1
         if n:
             time.sleep(PLACE_GAP_SECONDS)
         text = _geocode(row.lat, row.lng, MOVING_ZOOM if status_of(row, now) == "moving" else 16)
@@ -571,7 +626,7 @@ def name_places(db: Session, most: int = PLACES_A_RUN, now: datetime | None = No
         else:
             failed += 1
     db.commit()
-    return {"named": named, "failed": failed, "waiting": max(0, len(waiting) - most)}
+    return {"named": named, "failed": failed, "waiting": max(0, len(waiting) - asked)}
 
 
 def drivers_today(db: Session, today: date) -> dict[str, dict]:
