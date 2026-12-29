@@ -1316,3 +1316,21 @@ body.m-on .mis-doc-acts {flex:1 0 100%;flex-wrap:wrap;}
 .toast-act { border: 1px solid rgba(255, 255, 255, .55); background: rgba(255, 255, 255, .12); color: #fff; border-radius: 8px; padding: 5px 10px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .toast-act:hover { background: rgba(255, 255, 255, .22); }
 .toast-x { border: 0; background: transparent; color: rgba(255, 255, 255, .85); font-size: 20px; line-height: 1; cursor: pointer; padding: 0 4px; }
+
+/* Operations, Rental (eee_rental.js) */
+.rn-plate {font-weight:700;background:#fef9c3;border:1px solid #eab308;border-radius:5px;padding:1px 6px;font-size:12px;white-space:nowrap;}
+.rn-bar {display:inline-block;vertical-align:middle;width:90px;height:7px;background:var(--panel-3,#e5e7eb);border-radius:4px;overflow:hidden;margin-right:6px;}
+.rn-bar i {display:block;height:100%;background:#16a34a;} .rn-bar i.short {background:#f59e0b;}
+.rn-count {font-style:normal;font-weight:700;margin-left:6px;background:#e2e8f0;color:#334155;border-radius:9px;padding:0 7px;font-size:11px;}
+.seg-btn.active .rn-count {background:rgba(255,255,255,.25);color:inherit;}
+.rn-who {display:flex;align-items:center;gap:12px;} .rn-who h3 {margin:0;}
+.rn-boxes {display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0;}
+.rn-box {background:var(--panel-2,#f8fafc);border-radius:10px;padding:10px;} .rn-box span {display:block;font-size:11px;color:var(--muted);}
+.rn-box > b {display:block;font-size:17px;} .rn-box em {display:block;font-style:normal;font-size:12px;color:var(--muted);} .rn-box em b {font-size:inherit;}
+.rn-detail h4 {margin:14px 0 6px;font-size:13px;}
+.rn-cal {display:grid;grid-template-columns:repeat(7,1fr);gap:4px;} .rn-cal > b {font-size:11px;color:var(--muted);text-align:center;font-weight:600;}
+.rn-day {font-style:normal;min-height:40px;border-radius:6px;font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.rn-day small {font-size:10px;} .rn-day.paid {background:#dcfce7;color:#166534;} .rn-day.unpaid {background:#fee2e2;color:#991b1b;} .rn-day.none {background:var(--panel-2,#f1f5f9);color:var(--faint,#94a3b8);}
+.rn-keys {display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;} .rn-key {display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:middle;margin-right:3px;}
+.rn-key.paid {background:#dcfce7;} .rn-key.unpaid {background:#fee2e2;} .rn-key.none {background:#f1f5f9;}
+@media (max-width:760px) { .rn-boxes {grid-template-columns:repeat(2,1fr);} }

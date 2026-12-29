@@ -982,9 +982,9 @@
     <div class="tab-pane" id="pane-eee-rental">
       <div id="rnPane" class="pg">
         <div class="pg-head">
-          <div class="pg-title"><h1>Rental</h1><span class="pg-sub" id="rnSub"></span></div>
+          <div class="pg-title"><h1>Rental drivers</h1><span class="pg-sub" id="rnSub"></span></div>
           <div class="pg-acts">
-            <button type="button" class="btn hidden" id="rnAdd" onclick="rnForm()">Add rental driver</button>
+            <button type="button" class="btn hidden" id="rnAdd" onclick="rnForm()">Start a rental</button>
             <button type="button" class="pg-ic" onclick="pgHelp('rnHelp', this)" aria-label="About this page" aria-expanded="false">i</button>
             <div class="pg-menu" id="rnMenu">
               <button type="button" class="pg-ic" onclick="pgMenu('rnMenu')" aria-label="Manage" aria-haspopup="menu">&#8943;</button>
@@ -995,36 +995,22 @@
             </div>
           </div>
         </div>
-        <div class="pg-help" id="rnHelp">A driver is on rental when his department in Truein is <b>Daily Rental</b>; the driver master copies it within half an hour. He gives a security deposit, cash or online, with its proof, and takes a cab that no other rental driver has. His daily rent is handed in on <b>Cash Collection</b> as Daily Rental. The deposit goes into the khata book. <b>Report</b> adds up, for the dates asked, the rent due for the days he had a cab against what he handed in, the km his cab ran, what he earned on trips and the repairs of his cab.</div>
-        <nav id="rnTabs" class="seg pg-tabs" aria-label="Rental drivers or the report"></nav>
-        <div id="rnReport" class="hidden">
-          <div class="pg-band" id="rnBand" role="group" aria-label="The dates of the rental report">
-            <input type="date" id="rnFrom" aria-label="Report from this date">
-            <input type="date" id="rnTo" aria-label="Report up to this date">
-            <button type="button" class="btn get-data" id="rnGet">Get data</button>
-          </div>
-          <div class="pg-stats" id="rnRepCards"></div>
-          <div class="pg-filters">
-            <input type="search" class="pg-search" id="rnRepSearch" placeholder="Search a driver or a cab" oninput="rnReportRender()" aria-label="Search the rental report" />
-            <span class="pg-count" id="rnRepCount"></span>
-            <button type="button" class="btn secondary sm" id="rnRepClear">Clear filters</button>
-          </div>
-          <div class="pg-body" id="rnRepBody">
-            <table class="data-table"><thead><tr id="rnRepHead"></tr></thead><tbody id="rnRepRows"></tbody><tfoot id="rnRepFoot"></tfoot></table>
-            <div class="pg-list" id="rnRepList"></div>
-          </div>
+        <div class="pg-help" id="rnHelp">A driver is on rental from the day his security deposit is entered here, cash or online with its proof, and he takes a cab no other rental driver has. He hands in his daily rent on <b>Cash Collection</b> as Daily Rental. <b>Waiting to start</b> is a driver whose department in Truein is Daily Rental with no deposit yet. <b>Refund</b> gives the deposit back, all or less what is kept, and ends the rental: the cab is free from that day and no rent is due after it. The figures are for the dates in the band: rent due is his days with a cab at his daily rent. A row pressed shows his days.</div>
+        <div class="pg-band" id="rnBand" role="group" aria-label="The dates of the rent and figures">
+          <input type="date" id="rnFrom" aria-label="Figures from this date">
+          <input type="date" id="rnTo" aria-label="Figures up to this date">
+          <button type="button" class="btn get-data" id="rnGet">Get data</button>
         </div>
-        <div id="rnDrivers">
-          <div class="pg-stats" id="rnCards"></div>
-          <div class="pg-filters">
-            <input type="search" class="pg-search" id="rnSearch" placeholder="Search a driver, a Truein ID, a cab" oninput="rnRender()" aria-label="Search rental drivers" />
-            <span class="pg-count" id="rnCount"></span>
-            <button type="button" class="btn secondary sm" id="rnClear">Clear filters</button>
-          </div>
-          <div class="pg-body" id="rnBody">
-            <table class="data-table"><thead><tr id="rnHead"></tr></thead><tbody id="rnRows"></tbody><tfoot id="rnFoot"></tfoot></table>
-            <div class="pg-list" id="rnList"></div>
-          </div>
+        <div class="pg-stats" id="rnCards"></div>
+        <nav id="rnTabs" class="seg pg-tabs" role="tablist" aria-label="On rental, waiting or ended"></nav>
+        <div class="pg-filters">
+          <input type="search" class="pg-search" id="rnSearch" placeholder="Search a driver, a Truein ID, a cab" oninput="rnRender()" aria-label="Search rental drivers" />
+          <span class="pg-count" id="rnCount"></span>
+          <button type="button" class="btn secondary sm" id="rnClear">Clear filters</button>
+        </div>
+        <div class="pg-body" id="rnBody">
+          <table class="data-table"><thead><tr id="rnHead"></tr></thead><tbody id="rnRows"></tbody><tfoot id="rnFoot"></tfoot></table>
+          <div class="pg-list" id="rnList"></div>
         </div>
       </div>
     </div>

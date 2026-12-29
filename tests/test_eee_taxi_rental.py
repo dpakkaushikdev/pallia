@@ -202,3 +202,28 @@ def test_a_refund_ends_the_rental_gives_the_cab_back_and_stops_the_rent(db):
         assert client.post(f"{RENTAL_API}/r1/refund", json={"refund_amount": 1, "refunded_on": "2026-11-21"}, headers=headers).status_code == 400   # once
         row = next(r for r in client.get(f"{RENTAL_API}/report?date_from=2026-11-01&date_to=2026-11-30", headers=headers).json()["rows"] if r["truein_id"] == "EEED/VK/9801")
         assert (row["days"], row["rent_due"]) == (20, 30000)      # 1 to 20 November, no rent after the refund
+
+
+def test_the_page_carries_the_period_and_a_driver_his_days(db):
+    from datetime import datetime
+
+    from app.models import EeeTaxiCashCollection
+    rental.save(db, RENTAL_ONE, rental.RentalIn(deposit_amount=10000, deposit_paid_on=date(2026, 11, 1), deposit_mode="Cash",
+                                                vehicle_no="DL01AB0001", assigned_on=date(2026, 11, 3)), "ops@test.com")
+    db.query(EeeTaxiCashCollection).filter(EeeTaxiCashCollection.driver_id.in_(["EEED/VK/9801", "EEEDVK9801"])).delete()
+    db.add(EeeTaxiCashCollection(collected_at=datetime(2026, 11, 4, 9), driver_id="EEED/VK/9801", driver_name="x", client="Daily Rental",
+                                 rental_cash=1500, created_by="t"))
+    db.commit()
+    with TestClient(app) as client:
+        headers = _admin_headers(db, client)
+        page = client.get(f"{RENTAL_API}?date_from=2026-11-01&date_to=2026-11-05", headers=headers).json()
+        assert (page["date_from"], page["date_to"]) == ("2026-11-01", "2026-11-05")
+        row = next(r for r in page["report"] if r["truein_id"] == "EEED/VK/9801")
+        assert (row["days"], row["rent_due"], row["rent_paid"]) == (3, 4500, 1500)
+        assert next(d for d in page["drivers"] if d["driver_id"] == "r1")["state"] == "on"
+        assert next(d for d in page["drivers"] if d["driver_id"] == "r2")["state"] == "new"
+        days = client.get(f"{RENTAL_API}/r1/days?date_from=2026-11-01&date_to=2026-11-05", headers=headers).json()
+        assert [(x["day"][-2:], x["cab"], x["paid"]) for x in days["days"]] == [("01", False, 0), ("02", False, 0), ("03", True, 0), ("04", True, 1500), ("05", True, 0)]
+        assert days["history"][0]["vehicle_no"] == "DL01AB0001"
+    db.query(EeeTaxiCashCollection).filter(EeeTaxiCashCollection.driver_id == "EEED/VK/9801").delete()
+    db.commit()

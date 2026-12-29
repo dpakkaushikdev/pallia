@@ -53,9 +53,33 @@ def _page(db: Session) -> dict:
     return {"drivers": out, "cabs": cabs, "today": ist_today().isoformat(), "daily_rent": rental.DAILY_RENT, "modes": list(rental.MODES)}
 
 
+def _period(date_from: date | None, date_to: date | None) -> tuple[date, date]:
+    today = ist_today()
+    start, end = date_from or today.replace(day=1), date_to or today
+    if end < start:
+        raise HTTPException(400, "The To date is before the From date.")
+    if (end - start).days > MAX_DAYS:
+        raise HTTPException(400, f"Ask for {MAX_DAYS} days at most.")
+    return start, end
+
+
 @router.get("")
-def page(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
-    return _page(db)
+def page(date_from: date | None = None, date_to: date | None = None, _: User = Depends(_eee_user),
+         db: Session = Depends(get_db, scope="function")):
+    """The page in one request: the drivers and cabs, and each driver's rent, km, earnings and repairs over the period
+    (this month so far when no dates are given)."""
+    start, end = _period(date_from, date_to)
+    out = _page(db)
+    out.update(report=rental.report(db, get_driver_rows(db), start, end), date_from=start.isoformat(), date_to=end.isoformat())
+    return out
+
+
+@router.get("/{driver_id}/days")
+def days(driver_id: str, date_from: date | None = None, date_to: date | None = None, _: User = Depends(_eee_user),
+         db: Session = Depends(get_db, scope="function")):
+    """One driver's calendar for the period: the days he had a cab and the rent handed in each day."""
+    start, end = _period(date_from, date_to)
+    return rental.driver_days(db, _driver(db, driver_id), start, end)
 
 
 @router.put("/{driver_id}")

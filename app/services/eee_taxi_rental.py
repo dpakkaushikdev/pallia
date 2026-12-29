@@ -274,3 +274,42 @@ def report(db: Session, drivers: list[DriverRow], start: date, end: date) -> lis
                     "revenue": round(float(fare.get("fare") or 0), 2), "trips": int(fare.get("trips") or 0),
                     "jobs": jobs, "job_cost": round(job_cost, 2), "maint_debits": debits.get(key, 0)})
     return out
+
+
+def driver_days(db: Session, driver: DriverRow, start: date, end: date) -> dict:
+    """One rental driver's period day by day, for his calendar: the days he had a cab and the rent he handed in on each
+    (Cash Collection's Daily Rental, cash + online, by the day it was handed in); with his cab spells and the job cards
+    of his cab while he had it."""
+    from datetime import datetime, time, timedelta
+
+    from app.models import EeeTaxiCashCollection as Collection
+    from app.models import EeeTaxiJobCard as Job
+
+    key = id_key(driver.truein_id)
+    spells = [s for s in db.query(Assignment).filter(Assignment.driver_key == key, Assignment.from_date <= end)
+              if s.to_date is None or s.to_date >= start]
+    held = _days_held(spells, start, end)
+    with_cab = set()
+    for _, first, last in held:
+        day = first
+        while day <= last:
+            with_cab.add(day)
+            day += timedelta(days=1)
+    paid: dict[date, int] = {}
+    for at, who, cash, online in db.query(Collection.collected_at, Collection.driver_id, Collection.rental_cash, Collection.rental_online).filter(
+            Collection.collected_at >= datetime.combine(start, time.min), Collection.collected_at <= datetime.combine(end, time.max)):
+        amount = int(cash or 0) + int(online or 0)
+        if amount and id_key(who or "") == key:
+            paid[at.date()] = paid.get(at.date(), 0) + amount
+    jobs = []
+    for cab, first, last in held:
+        for job in db.query(Job).filter(Job.vehicle_no == cab, Job.opened_at >= datetime.combine(first, time.min),
+                                        Job.opened_at <= datetime.combine(last, time.max)).order_by(Job.opened_at):
+            jobs.append({"number": job.number, "vehicle_no": cab, "opened_at": job.opened_at.date().isoformat(),
+                         "complaint": job.complaint or "", "status": job.status, "cost": float(job.cost_total or 0)})
+    days, day = [], start
+    while day <= end:
+        days.append({"day": day.isoformat(), "cab": day in with_cab, "paid": paid.get(day, 0)})
+        day += timedelta(days=1)
+    return {"days": days, "history": history(db, key), "jobs": jobs}
+
