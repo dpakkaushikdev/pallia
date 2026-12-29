@@ -583,6 +583,12 @@ body:not(.m-on) :is(#cxBand, #dcBand):not(.of-one) .band-pick[data-quick="all"] 
 .pg-stat em {display:block;margin:-1px 0 3px;font-style:normal;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;}
 .pg-stat.lead em {color:rgba(255,255,255,.92);}
 .pg-tabs .seg-btn {min-width:96px;}
+/* A page's own tabs read as tabs (the user, 29 Dec 2026: "overview and data switch isnt clearly visible"): the one
+   open is filled with the accent, the other stands in dark text on a white strip with a border. */
+.seg.pg-tabs {background:var(--panel);border:1px solid #c9d3e6;padding:4px;gap:4px;box-shadow:0 1px 2px rgba(15,23,42,.06);}
+.pg-tabs .seg-btn {padding:8px 20px;font-size:14px;font-weight:650;color:#334155;}
+.pg-tabs .seg-btn:hover:not(.active) {background:var(--accent-soft);color:var(--accent);}
+.pg-tabs .seg-btn.active {background:var(--accent);color:#fff;box-shadow:0 2px 6px rgba(37,99,235,.3);}
 /* The total line: under the sticky heading, pinned to the foot of the scrolling body. */
 .pg-total td {position:sticky;bottom:0;z-index:1;background:var(--panel-2);box-shadow:inset 0 2px 0 var(--border);font-weight:600;}   /* a shadow: a border would scroll away */
 .pg-row.pg-total {background:var(--panel-2);font-weight:600;}
