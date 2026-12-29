@@ -435,11 +435,12 @@ _PLACE_PARTS = (("road", "pedestrian", "footway"), ("neighbourhood", "suburb", "
                 ("city", "town", "village", "city_district", "county"))
 
 
-def _geocode(lat: float, lng: float) -> str:
-    """The place at a position as Nominatim names it: road, locality, city. Empty when it cannot be read."""
+def _geocode(lat: float, lng: float, zoom: int = 16) -> str:
+    """The place at a position as Nominatim names it: road, locality, city (``zoom`` 14 gives the locality and
+    city alone, for a moving cab). Empty when it cannot be read."""
     import urllib.parse
     import urllib.request
-    query = urllib.parse.urlencode({"format": "jsonv2", "lat": f"{lat:.6f}", "lon": f"{lng:.6f}", "zoom": 16, "accept-language": "en"})
+    query = urllib.parse.urlencode({"format": "jsonv2", "lat": f"{lat:.6f}", "lon": f"{lng:.6f}", "zoom": zoom, "accept-language": "en"})
     request = urllib.request.Request(f"{GEOCODE_URL}?{query}", headers={"User-Agent": GEOCODE_AGENT})
     try:
         with urllib.request.urlopen(request, timeout=6) as reply:
@@ -474,6 +475,43 @@ def fence_place(spots: list, row: EeeTaxiVehicleState | None) -> str | None:
     return attendance.spot_name(found[0], found[1]) if found else None
 
 
+# A moving cab reads "Near <locality>" (the user, 29 Dec 2026, on a column of lat, lng for the cabs on the road):
+# the words found nearest its position, its own or another cab's or a branch spot's, within this far. A road
+# would be wrong within a minute; a locality stays true for a couple of kilometres.
+NEAR_WITHIN_M = 2000
+MOVING_ZOOM = 14
+
+
+def _locality(text: str) -> str:
+    """ "Road, Locality, City" without the road; shorter words as they are."""
+    parts = [part for part in str(text or "").split(", ") if part]
+    return ", ".join(parts[-2:]) if len(parts) >= 3 else ", ".join(parts)
+
+
+def named_spots(db: Session, spots: list) -> list[tuple[float, float, str]]:
+    """Every position that has words: the places kept on the cabs' rows and the branch spots."""
+    found = [(row.place_lat, row.place_lng, _locality(row.place)) for row in
+             db.query(EeeTaxiVehicleState).filter(EeeTaxiVehicleState.place.isnot(None), EeeTaxiVehicleState.place_lat.isnot(None))
+             if row.place]
+    found += [(spot.lat, spot.lng, attendance.spot_name(branch, spot)) for branch, spot in spots
+              if spot.lat is not None and spot.lng is not None]
+    return found
+
+
+def near_place(named: list[tuple[float, float, str]], row: EeeTaxiVehicleState | None) -> str | None:
+    """ "Near <the closest words>" within NEAR_WITHIN_M of the cab, else None."""
+    if row is None or row.lat is None or row.lng is None:
+        return None
+    best = None
+    for lat, lng, text in named:
+        if not text:
+            continue
+        far = haversine_m(row.lat, row.lng, lat, lng)
+        if far <= NEAR_WITHIN_M and (best is None or far < best[0]):
+            best = (far, text)
+    return f"Near {best[1]}" if best else None
+
+
 def place_of(db: Session, row: EeeTaxiVehicleState) -> str:
     """The place of the cab's position in words: the branch spot it stands in, else the row's kept words for
     that spot, else looked up once and kept. Empty when there is no position or the lookup fails (nothing is
@@ -499,8 +537,10 @@ def status_of(row: EeeTaxiVehicleState | None, now: datetime) -> str:
     return "parked"
 
 
-# The cabs whose position is put into words, in this order: a moving cab is not, its words would be stale.
+# The cabs whose position is put into words, in this order; a moving cab last, by its locality alone, and only
+# when no words are known near it.
 STANDING = ("parked", "idling", "no_signal")
+NAMED_ORDER = STANDING + ("moving",)
 
 
 def name_places(db: Session, most: int = PLACES_A_RUN, now: datetime | None = None) -> dict:
@@ -508,22 +548,23 @@ def name_places(db: Session, most: int = PLACES_A_RUN, now: datetime | None = No
     text at some places and at other places just lat long why?" -- a place was looked up only when someone
     opened that cab's details, and on live one cab had ever been). A parked cab first, then one standing with
     its engine on (waiting for a guest: the user, 29 Dec 2026, "why so many lat longs giving no location"),
-    then one with no signal at its last position; a moving cab is left to its map link, its words would be
-    stale in a minute.
+    then one with no signal at its last position; last a moving cab with no words known within NEAR_WITHIN_M,
+    by its locality alone (the user, 29 Dec 2026, on the cabs on the road still reading lat, lng).
     At most ``most`` a run, a second apart, as Nominatim's policy asks; the cron calls this every few minutes,
     so the fleet is named within the hour and a cab newly parked within minutes."""
     now = now or utcnow()
     rows = db.query(EeeTaxiVehicleState).filter(EeeTaxiVehicleState.lat.isnot(None), EeeTaxiVehicleState.lng.isnot(None)).all()
     spots = attendance.active_spots(db)   # a cab inside a branch spot reads its name and needs no lookup
+    known = named_spots(db, spots)
     waiting = [row for row in rows if place_known(row) is None and fence_place(spots, row) is None
-               and status_of(row, now) in STANDING]
-    waiting.sort(key=lambda row: (STANDING.index(status_of(row, now)), -(row.seen_at or datetime.min).timestamp()))
+               and (status_of(row, now) in STANDING or (status_of(row, now) == "moving" and near_place(known, row) is None))]
+    waiting.sort(key=lambda row: (NAMED_ORDER.index(status_of(row, now)), -(row.seen_at or datetime.min).timestamp()))
     db.commit()   # the reads are done: the seconds of lookups below hold no backend
     named = failed = 0
     for n, row in enumerate(waiting[:most]):
         if n:
             time.sleep(PLACE_GAP_SECONDS)
-        text = _geocode(row.lat, row.lng)
+        text = _geocode(row.lat, row.lng, MOVING_ZOOM if status_of(row, now) == "moving" else 16)
         if text:
             row.place, row.place_lat, row.place_lng = text, row.lat, row.lng
             named += 1
@@ -558,6 +599,7 @@ def page(db: Session, now: datetime | None = None) -> dict:
     ran = {row.vehicle_no: row.distance_km for row in db.query(EeeTaxiVehicleDay).filter(EeeTaxiVehicleDay.day == today)}
     drivers = drivers_today(db, today)
     spots = attendance.active_spots(db)
+    named = named_spots(db, spots)
     out = []
     totals = {"cabs": len(cabs), "moving": 0, "idling": 0, "parked": 0, "no_signal": 0, "km_today": 0.0, "ev": 0, "charging": 0, "low_charge": 0}
     newest: datetime | None = None
@@ -586,7 +628,8 @@ def page(db: Session, now: datetime | None = None) -> dict:
             "odometer": row.odometer if row else None, "battery_temp": row.battery_temp if row else None,
             "can_at": row.can_at.isoformat(timespec="seconds") + "Z" if row and row.can_at else None,
             "veh_battery": row.veh_battery if row else None, "source": row.source if row else None,
-            "place": fence_place(spots, row) or place_known(row), "at_spot": fence_place(spots, row),
+            "place": fence_place(spots, row) or place_known(row) or (near_place(named, row) if status == "moving" else None),
+            "at_spot": fence_place(spots, row),
             "km_today": round(km, 1) if km is not None else None, "driver": drivers.get(cab),
         })
     totals["km_today"] = round(totals["km_today"], 1)

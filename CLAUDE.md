@@ -1643,7 +1643,7 @@ printed): Vercel sends it as `Authorization: Bearer ...` by itself; without it e
   then no-signal at its last position -- at most 8 a run a second apart (Nominatim's one-a-second rule),
   kept with the position and re-done when the cab moves 150 m. **A moving cab keeps its map link** on
   purpose: its words would be stale within a minute. **A cab standing with its engine on is named too** (`STANDING`: parked, idling, no signal, in
-  that order; the user, 29 Dec 2026, on a column of lat, lng: 8 of the 29 unnamed cabs were idling at 0 km/h).
+  that order; the user, 29 Dec 2026, on a column of lat, lng: 8 of the 29 unnamed cabs were idling at 0 km/h). **A moving cab reads "Near <locality>"** (the user, 29 Dec 2026, on a screen of cabs on the road still reading lat, lng): the closest words kept within 2 km (`NEAR_WITHIN_M`), its own, another cab's or a branch spot's, with the road dropped (`named_spots`, `near_place`); with none near, it is looked up last in the queue at Nominatim's zoom 14, locality and city alone (`MOVING_ZOOM`). On live that hour 6 of 20 moving cabs read Near at once, the rest waited for the cron.
 - **One run of a job at a time** (`app/services/eee_taxi_jobs.py`, table `eee_taxi_job_runs`): on the first
   morning the schedule's 09:37 run and a run started by hand a minute earlier overlapped, asked Intellicar for
   the same cabs twice and both tried to insert the same (cab, day) rows -- the second commit hit the primary

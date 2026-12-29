@@ -108,9 +108,9 @@ def test_yesterdays_final_figure_still_comes_from_the_fleet_wide_call_once(fleet
 
 # ---- words on the positions of standing cabs ----
 
-def test_standing_cabs_get_their_place_in_words_a_few_a_run_and_a_moving_cab_does_not(fleet_db, monkeypatch):
+def test_standing_cabs_get_their_place_in_words_a_few_a_run_and_a_moving_cab_by_its_locality_last(fleet_db, monkeypatch):
     looked = []
-    monkeypatch.setattr(fleet, "_geocode", lambda lat, lng: looked.append((lat, lng)) or f"Road near {lat:.3f}")
+    monkeypatch.setattr(fleet, "_geocode", lambda lat, lng, zoom=16: looked.append((lat, lng, zoom)) or f"Road near {lat:.3f}, Locality, City")
     monkeypatch.setattr(fleet.time, "sleep", lambda s: None)
     now = utcnow()
     with SessionLocal() as db:
@@ -120,18 +120,35 @@ def test_standing_cabs_get_their_place_in_words_a_few_a_run_and_a_moving_cab_doe
         db.add(EeeTaxiVehicleState(vehicle_no="HR55ZZ0002", lat=28.45, lng=77.05, ignition=True, speed=0.2, seen_at=now))     # engine on, standing
         db.commit()
         done = fleet.name_places(db, most=1, now=now)
-        assert done == {"named": 1, "failed": 0, "waiting": 2} and looked == [(28.51, 77.17)]   # the parked cab first
-        assert db.get(EeeTaxiVehicleState, EV).place == "Road near 28.510"
+        assert done == {"named": 1, "failed": 0, "waiting": 3} and looked == [(28.51, 77.17, 16)]   # the parked cab first
+        assert db.get(EeeTaxiVehicleState, EV).place == "Road near 28.510, Locality, City"
         done = fleet.name_places(db, most=8, now=now)
-        assert done == {"named": 2, "failed": 0, "waiting": 0}
-        assert looked[1:] == [(28.45, 77.05), (28.70, 77.30)]          # then the one standing with its engine on, then no signal
-        assert db.get(EeeTaxiVehicleState, ICE).place is None                                  # a moving cab is left alone
+        assert done == {"named": 3, "failed": 0, "waiting": 0}
+        # then the one standing with its engine on, then no signal, and the moving cab last, by its locality alone
+        assert looked[1:] == [(28.45, 77.05, 16), (28.70, 77.30, 16), (28.60, 77.20, fleet.MOVING_ZOOM)]
         assert fleet.name_places(db, now=now)["named"] == 0                                    # nothing left to name
         # The cab moved on: its words no longer fit, so it is named again at the new spot.
         row = db.get(EeeTaxiVehicleState, EV)
         row.lat = 28.60
         db.commit()
-        assert fleet.name_places(db, now=now)["named"] == 1 and db.get(EeeTaxiVehicleState, EV).place == "Road near 28.600"
+        assert fleet.name_places(db, now=now)["named"] == 1 and db.get(EeeTaxiVehicleState, EV).place.startswith("Road near 28.600")
+
+
+def test_a_moving_cab_reads_near_the_closest_words_and_costs_no_lookup(fleet_db, monkeypatch):
+    monkeypatch.setattr(fleet, "_geocode", lambda *a, **k: pytest.fail("no lookup for a cab with words near it"))
+    now = utcnow()
+    with SessionLocal() as db:
+        db.add(EeeTaxiVehicleState(vehicle_no=EV, lat=28.510, lng=77.170, ignition=False, seen_at=now,
+                                   place="Aruna Asaf Ali Marg, Vasant Kunj, New Delhi", place_lat=28.510, place_lng=77.170))
+        db.add(EeeTaxiVehicleState(vehicle_no=ICE, lat=28.518, lng=77.170, ignition=True, speed=40, seen_at=now))   # moving, ~900 m away
+        db.commit()
+        known = fleet.named_spots(db, [])
+        assert fleet.near_place(known, db.get(EeeTaxiVehicleState, ICE)) == "Near Vasant Kunj, New Delhi"   # the road is dropped
+        assert fleet.name_places(db, now=now)["named"] == 0
+        row = db.get(EeeTaxiVehicleState, ICE)
+        row.lat = 28.60                                                       # 10 km off: nothing near it
+        db.commit()
+        assert fleet.near_place(fleet.named_spots(db, []), row) is None
 
 
 # ---- the three jobs through the door ----
