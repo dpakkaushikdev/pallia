@@ -132,7 +132,8 @@ function rnForm(driverId = "") {
         <label class="wide">Note<input type="text" data-f="deposit_note" maxlength="200"></label>
       </div></fieldset>
       <fieldset><legend>Cab and rent</legend><div class="mis-grid">
-        <label class="wide">Cab<select data-f="vehicle_no"></select></label>
+        <label>Cab${cabPickMarkup('<input type="text" data-f="vehicle_no" placeholder="Type the number, e.g. 3509" />', "rnCabList")}</label>
+        <label>Model<input type="text" data-model readonly tabindex="-1" placeholder="Comes with the cab"></label>
         <label>Since<input type="date" data-f="assigned_on" max="${_rn.page.today}"></label>
         <label>Daily rent (Rs)<input type="number" data-f="daily_rent" min="0" step="1" inputmode="numeric"></label>
       </div><p class="meta">A cab another rental driver has cannot be picked. The rent is handed in on Cash Collection as Daily Rental.</p></fieldset>
@@ -142,17 +143,18 @@ function rnForm(driverId = "") {
   document.body.appendChild(wrap);
   const f = key => wrap.querySelector(`[data-f="${key}"]`);
   const me = (currentUser && (currentUser.full_name || currentUser.email)) || "";
+  // The app's one cab box: a cab another rental driver has is listed with whose it is, and cannot be picked.
+  let rnFor = "";
+  cabPick(f("vehicle_no"), { model: wrap.querySelector("[data-model]"),
+    cabs: () => _rn.page.cabs.map(c => ({ vehicle_no: c.vehicle_no, make: c.make, taken: c.with && c.with !== rnFor ? `with ${c.with}` : "" })) });
   const fill = one => {
     const r = one && one.state !== "ended" ? one : { name: one ? one.name : "", daily_rent: one ? one.daily_rent : undefined };
     f("deposit_amount").value = r.deposit_amount || "";
     f("deposit_paid_on").value = r.deposit_paid_on || _rn.page.today;
     f("deposit_mode").value = r.deposit_mode || "";
     f("deposit_note").value = r.deposit_note || "";
-    f("vehicle_no").innerHTML = `<option value="">No cab yet</option>${_rn.page.cabs.map(c => {
-      const other = c.with && c.with !== r.name;
-      return `<option value="${esc(c.vehicle_no)}"${other ? " disabled" : ""}>${esc(c.vehicle_no)}${c.make ? ` · ${esc(c.make)}` : ""}${other ? ` (with ${esc(c.with)})` : ""}</option>`;
-    }).join("")}`;
-    f("vehicle_no").value = r.vehicle_no || "";
+    rnFor = r.name || "";
+    cabPickSet(f("vehicle_no"), r.vehicle_no || "");
     f("assigned_on").value = r.assigned_on || _rn.page.today;
     f("daily_rent").value = r.daily_rent ?? _rn.page.daily_rent;
     wrap.querySelector("[data-by]").value = r.deposit_by || me;
@@ -172,10 +174,11 @@ function rnForm(driverId = "") {
     const picked = wrap.querySelector("[data-proof]").files[0];
     // The refund is the Refund button's; what is kept of it goes back unchanged.
     const body = { deposit_amount: Number(f("deposit_amount").value || 0), deposit_paid_on: f("deposit_paid_on").value || null,
-      deposit_mode: f("deposit_mode").value, deposit_note: f("deposit_note").value.trim(), vehicle_no: f("vehicle_no").value,
+      deposit_mode: f("deposit_mode").value, deposit_note: f("deposit_note").value.trim(), vehicle_no: (cabPicked(f("vehicle_no")) || {}).vehicle_no || "",
       assigned_on: f("assigned_on").value || null, daily_rent: Number(f("daily_rent").value || 0),
       refund_amount: again ? 0 : one.refund_amount || 0, refunded_on: again ? null : one.refunded_on || null, refund_note: again ? "" : one.refund_note || "" };
     const gap = !id ? "Choose the driver."
+      : f("vehicle_no").value.trim() && !cabPicked(f("vehicle_no")) ? "Choose the cab from the list, or leave it empty."
       : !body.deposit_amount ? "Enter the security deposit."
       : !body.deposit_paid_on ? "Enter the day the deposit was paid."
       : !body.deposit_mode ? "Say whether the deposit was paid in cash or online."

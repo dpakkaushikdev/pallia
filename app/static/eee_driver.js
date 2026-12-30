@@ -536,7 +536,7 @@ async function dvIssues() {
   $("#dvBody").innerHTML = `<form class="dv-card" id="dvIssueForm" novalidate>
       <b>Report a problem with the cab</b>
       <p class="meta">Say what is wrong and add photos. The maintenance manager decides and you are told here.</p>
-      <label class="field">Cab<select id="dvIssueCab"><option value="">Pick the cab</option>${body.cabs.map(c => `<option value="${hrEsc(c)}">${hrEsc(c)}</option>`).join("")}</select></label>
+      <label class="field">Cab${cabPickMarkup('<input type="text" id="dvIssueCab" placeholder="Type the number, e.g. 3509" />', "dvIssueCabList")}</label>
       <label class="field">What kind<select id="dvIssueKind"><option value="">–</option>${body.categories.map(c => `<option value="${hrEsc(c)}">${hrEsc(c)}</option>`).join("")}</select></label>
       <label class="field">What is wrong<textarea id="dvIssueText" rows="3" maxlength="1000" placeholder="Brakes, AC, a noise, a light…"></textarea></label>
       <label class="field">Photos<input type="file" id="dvIssuePhotos" accept="image/*" multiple capture="environment"></label>
@@ -552,10 +552,11 @@ async function dvIssues() {
         ${r.job ? `<div class="meta">Job card ${hrEsc(r.job.number)} · ${hrEsc(r.job.status_label)}${r.job.workshop_name ? " · " + hrEsc(r.job.workshop_name) : ""}</div>` : ""}
         ${r.photos.length ? `<div class="meta">${r.photos.length} photo${r.photos.length === 1 ? "" : "s"}</div>` : ""}
       </div>`).join("") : '<div class="dv-empty">Nothing reported yet.</div>'}`;
+  cabPick($("#dvIssueCab"), { cabs: () => body.cabs });
   $("#dvIssueForm").onsubmit = async event => {
     event.preventDefault();
     const err = $("#dvIssueErr");
-    const data = { vehicle_no: $("#dvIssueCab").value, category: $("#dvIssueKind").value, complaint: $("#dvIssueText").value.trim() };
+    const data = { vehicle_no: (cabPicked($("#dvIssueCab")) || {}).vehicle_no || "", category: $("#dvIssueKind").value, complaint: $("#dvIssueText").value.trim() };
     if (!data.vehicle_no || data.complaint.length < 3) { err.textContent = "Pick the cab and say what is wrong."; return; }
     const form = new FormData();
     form.append("data", JSON.stringify(data));

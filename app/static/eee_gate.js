@@ -260,32 +260,6 @@ function gtNumber(form, key) {
   return value === "" ? null : Number(value);
 }
 
-// The cab is typed and picked, not scrolled for (the user, 30 Dec 2026): "3509", "GD3509" or "HR26GD" each find the
-// cabs whose number holds what is typed, spaces and dashes ignored, the ones ending in it first.
-function gtCabKey(text) { return String(text || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
-function gtCabMatches(cabs, typed) {
-  const want = gtCabKey(typed);
-  const found = cabs.filter(c => gtCabKey(c.vehicle_no).includes(want));
-  return want ? found.sort((a, b) => Number(gtCabKey(b.vehicle_no).endsWith(want)) - Number(gtCabKey(a.vehicle_no).endsWith(want))) : found;
-}
-function gtCabChosen(input, cabs) {
-  const key = gtCabKey(input.dataset.vehicle || input.value);
-  return cabs.find(c => gtCabKey(c.vehicle_no) === key) || null;
-}
-function gtCabPick(input, cabs) {
-  const list = input.parentElement.querySelector(".drv-list");
-  let shown = [];
-  input.addEventListener("input", () => { delete input.dataset.vehicle; });
-  listPick(input, list, {
-    find: typing => {
-      shown = gtCabMatches(cabs, typing ? input.value : "").slice(0, 60);
-      return { lines: shown.map(c => `<span><b>${gtEsc(c.vehicle_no)}</b></span>${c.soc != null ? `<span class="drv-in">${gtEsc(c.soc)}%</span>` : ""}`),
-        note: shown.length ? "" : "No cab in the hub has that number" };
-    },
-    pick: index => { const c = shown[index]; if (!c) return false; input.value = c.vehicle_no; input.dataset.vehicle = c.vehicle_no; return true; },
-  });
-}
-
 async function gtOutOpen() {
   try { _gt.lookups = await api(`${GT_API}/lookups`); }
   catch (error) { gtSay("Could not get the cabs and drivers: " + error.message, false, () => gtOutOpen()); return; }
@@ -296,7 +270,7 @@ async function gtOutOpen() {
     <h3>Cab OUT</h3>
     <p class="modal-sub">${look.attendance.available ? `${look.drivers.length} drivers punched in and not out · ${look.cabs.length} cabs in the hub` : gtEsc(look.attendance.note)}</p>
     <div class="mis-grid">
-      <label>Cab *<div class="drv-pick"><input type="text" id="gtCab" placeholder="Type the number, e.g. 3509" autocomplete="off" autocapitalize="characters" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="gtCabList" /><ul class="drv-list hidden" id="gtCabList" role="listbox" aria-label="Cabs"></ul></div><span class="field-hint" id="gtCabHint"></span></label>
+      <label>Cab *${cabPickMarkup('<input type="text" id="gtCab" placeholder="Type the number, e.g. 3509" />', "gtCabList")}<span class="field-hint" id="gtCabHint"></span></label>
       <label>Model<input type="text" id="gtCabModel" readonly tabindex="-1" placeholder="Comes with the cab"></label>
       <label>Driver *${driverPickMarkup('<input type="text" id="gtDriver" placeholder="Type the driver\'s name" autocomplete="off" />', "gtDriverList")}</label>
       <label>Kms out (odometer) *<input type="number" data-gt="kms_manual" min="0" step="any" inputmode="decimal" required></label>
@@ -311,11 +285,11 @@ async function gtOutOpen() {
   driverPick(input, { drivers: () => look.drivers, label: d => `${d.name} (${d.truein_id})`,
     show: d => ({ name: d.name, id: d.truein_id, photo: d.photo, inactive: d.status === "Deactive", tag: d.in ? "In " + d.in : "" }) });
   const cab = form.querySelector("#gtCab"), model = form.querySelector("#gtCabModel");
-  gtCabPick(cab, look.cabs);
-  cab.addEventListener("input", () => { model.value = ""; $("#gtCabHint").textContent = ""; });
+  // The cab box is the app's one (cabPick): the number alone in the list, the charge as its tag, the make in Model.
+  cabPick(cab, { cabs: () => look.cabs.map(c => ({ ...c, tag: c.soc != null ? `${c.soc}%` : "" })), model });
+  cab.addEventListener("input", () => { $("#gtCabHint").textContent = ""; });
   cab.addEventListener("change", () => {
-    const chosen = gtCabChosen(cab, look.cabs);
-    model.value = chosen ? chosen.make || "" : "";
+    const chosen = cabPicked(cab);
     $("#gtCabHint").textContent = chosen && chosen.kms != null ? `Tracker reads ${gtNum(chosen.kms)} km${chosen.soc != null ? `, ${chosen.soc}%` : ""} right now` : "";
     const kms = form.querySelector('[data-gt="kms_manual"]'), soc = form.querySelector('[data-gt="soc_manual"]');
     if (chosen && chosen.kms != null && !kms.value) kms.value = Math.round(chosen.kms);
@@ -325,7 +299,7 @@ async function gtOutOpen() {
   form.addEventListener("submit", async event => {
     event.preventDefault();
     const driver = driverPicked(input);
-    const chosenCab = gtCabChosen(cab, look.cabs);
+    const chosenCab = cabPicked(cab);
     if (!chosenCab) { err.textContent = "Choose the cab from the list."; return; }
     if (!driver) { err.textContent = "Choose the driver from the list."; return; }
     if (gtNumber(form, "kms_manual") == null) { err.textContent = "Read the odometer: Kms out is needed."; return; }

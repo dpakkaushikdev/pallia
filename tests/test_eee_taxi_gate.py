@@ -221,11 +221,12 @@ def test_a_cab_is_found_by_any_part_of_its_number_and_the_photos_go_after_the_sa
     import re
     import subprocess
     source = pathlib.Path("app/static/eee_gate.js").read_text(encoding="utf-8")
-    helpers = "\n".join(re.search(rf"function {name}\(.*?\n}}\n", source, re.S).group(0) for name in ("gtCabMatches",))
-    helpers = re.search(r"function gtCabKey\(.*?\n", source).group(0) + helpers
+    pick = pathlib.Path("app/static/eee_driver_pick.js").read_text(encoding="utf-8")
+    helpers = "\n".join(re.search(rf"function {name}\(.*?\n}}\n", pick, re.S).group(0) for name in ("cabMatches",))
+    helpers = "".join(re.search(rf"function {name}\(.*?\n", pick).group(0) for name in ("cabKey", "cabOf")) + helpers
     script = helpers + """
 const cabs = ["HR26GD3509", "HR55AX3509", "DL52GD3166", "HR26GD1234"].map(v => ({ vehicle_no: v }));
-const names = typed => gtCabMatches(cabs, typed).map(c => c.vehicle_no);
+const names = typed => cabMatches(cabs, typed).map(c => c.vehicle_no);
 console.log(JSON.stringify([names("3509"), names("gd3509"), names("HR26 GD"), names("9999").length, names("").length]));"""
     found = json.loads(subprocess.run(["node", "-"], input=script, capture_output=True, text=True, encoding="utf-8", check=True).stdout)
     assert found == [["HR26GD3509", "HR55AX3509"], ["HR26GD3509"], ["HR26GD3509", "HR26GD1234"], 0, 4]

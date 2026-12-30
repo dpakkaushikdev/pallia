@@ -87,7 +87,8 @@ function chDriverText(id, name) { return id ? `${name} (${id})` : name || ""; }
 
 function chFillLists() {
   const options = values => values.map(value => `<option value="${hrEsc(value)}"></option>`).join("");
-  $("#chVehicles").innerHTML = options(_ch.lookups.vehicles);
+  // The app's one cab box; a cab sold since stays typed, the register keeps it "to fix".
+  cabPick($("#chVehicle"), { cabs: () => _ch.lookups.vehicles, free: true });
   $("#chOffences").innerHTML = options(_ch.lookups.offences);
   $("#chStatuses").innerHTML = options(_ch.lookups.statuses);
   driverPick($("#chDriver"), { drivers: () => _ch.lookups.drivers, label: driver => chDriverText(driver.id, driver.name) });   // the shared list with photos

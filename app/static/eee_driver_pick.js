@@ -210,3 +210,63 @@ function driverPickMeta(box, o, driver) {
   }
   note.textContent = parts.join(" · ");
 }
+
+// ---- The cab box: one for every form that picks a cab (the user, 30 Dec 2026: "at all places where we use drop down to
+// select cab remove the model name from that list just show number ... make the list searchable list same like IN/OUT").
+// Typing "3509", "GD3509" or "HR26GD" lists the cabs whose number holds it, spaces and dashes ignored, the numbers ending
+// in it first; a line is the number alone, with a tag when the page has one (the charge, "with RAM" on a cab another
+// rental driver has, which cannot be picked). The make goes to a read-only Model box of the page's own (`model`).
+//   cabs()   the cabs to offer: plates, or { vehicle_no, make, tag, taken } (taken: why it cannot be picked)
+//   model    optional: the box that shows the chosen cab's make
+//   free     optional: true lets a number the list does not hold stand (the MIS's hired cab); else only a listed cab counts
+//   enabled() optional: false keeps the list closed
+const CAB_PICK_SHOWN = 60;
+function cabPickMarkup(inputHtml, listId) {
+  return `<div class="drv-pick">${inputHtml.replace(/\/?>$/, ` role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${listId}" autocomplete="off" autocapitalize="characters" />`)}<ul class="drv-list hidden" id="${listId}" role="listbox" aria-label="Cabs"></ul></div>`;
+}
+function cabKey(text) { return String(text || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
+function cabOf(cab) { return typeof cab === "string" ? { vehicle_no: cab, make: "" } : cab; }
+function cabMatches(cabs, typed) {
+  const want = cabKey(typed);
+  const found = (cabs || []).map(cabOf).filter(c => cabKey(c.vehicle_no).includes(want));
+  return want ? found.sort((a, b) => Number(cabKey(b.vehicle_no).endsWith(want)) - Number(cabKey(a.vehicle_no).endsWith(want))) : found;
+}
+// The cab the box holds, from the list (by its number, however it was typed), or null.
+function cabPicked(input) {
+  if (!input || !input._cab) return null;
+  const key = cabKey(input.value);
+  return key ? ((input._cab.cabs() || []).map(cabOf).find(c => cabKey(c.vehicle_no) === key && !c.taken) || null) : null;
+}
+// Puts a cab in the box (a form opened on a saved row) and its make in the Model box.
+function cabPickSet(input, plate) {
+  if (!input) return;
+  input.value = plate || "";
+  cabPickSync(input);
+}
+function cabPickSync(input) {
+  const o = input && input._cab;
+  if (!o || !o.model) return;
+  const cab = cabPicked(input);
+  o.model.value = cab ? cab.make || "" : "";
+}
+function cabPick(input, options) {
+  if (!input) return;
+  if (input._cab) { input._cab = { ...input._cab, ...options }; cabPickSync(input); return; }
+  input._cab = { enabled: () => true, free: false, model: null, ...options };
+  const list = input.parentElement.querySelector(".drv-list");
+  let shown = [];
+  input.addEventListener("input", () => cabPickSync(input));
+  input.addEventListener("change", () => cabPickSync(input));
+  listPick(input, list, {
+    find: typing => {
+      const o = input._cab;
+      if (!o.enabled()) return null;
+      const found = cabMatches(o.cabs(), typing ? input.value : "");
+      shown = found.slice(0, CAB_PICK_SHOWN);
+      return { lines: shown.map(c => `<span${c.taken ? ' class="meta"' : ""}><b>${esc(c.vehicle_no)}</b></span>${c.taken ? `<span class="drv-in">${esc(c.taken)}</span>` : c.tag ? `<span class="drv-in">${esc(c.tag)}</span>` : ""}`),
+        note: found.length > shown.length ? `${found.length - shown.length} more: type more of the number` : shown.length ? "" : o.free ? "" : "No cab has that number" };
+    },
+    pick: index => { const c = shown[index]; if (!c || c.taken) return false; input.value = c.vehicle_no; cabPickSync(input); return true; },
+  });
+  cabPickSync(input);
+}

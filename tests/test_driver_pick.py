@@ -97,3 +97,18 @@ def test_the_mis_form_fills_the_id_and_contact_from_the_driver_picked():
     code = (STATIC / "eee_mis.js").read_text(encoding="utf-8")
     assert "meta: false" in code                      # the MIS has its own Driver ID and Driver Cont No fields
     assert "driverPicked(form.querySelector" in code   # and fills them from the driver picked, not from the text
+
+
+def test_every_cab_is_picked_from_the_one_searchable_box():
+    """The user, 30 Dec 2026: no cab list shows the model beside the number, and every cab list is searched by typing as
+    on IN/OUT. A cab is picked through cabPick (eee_driver_pick.js); a <select> or <datalist> of cabs does not come back."""
+    import pathlib
+    import re
+    static = pathlib.Path("app/static")
+    text = "\n".join(p.read_text(encoding="utf-8") for p in static.glob("*.js")) + (static / "index.html").read_text(encoding="utf-8")
+    assert not re.search(r'<select[^>]*(data-(mj|f)="vehicle_no"|id="dvIssueCab")', text)
+    assert "list:misCabs" not in text and 'list="chVehicles"' not in text and "Choose the cab</option>" not in text
+    assert not re.search(r"vehicle_no\}?\s*·\s*\$\{[^}]*make", text)          # "HR55AX1234 · TIGOR-EV" in a list
+    for page, box in (("eee_gate.js", "gtCab"), ("eee_maint.js", "mjJobCabList"), ("eee_maint.js", "mjIssueCabList"), ("eee_rental.js", "rnCabList"),
+                      ("eee_driver_master.js", "dmRentalCabList"), ("eee_mis.js", "misCabList"), ("eee_driver.js", "dvIssueCab")):
+        assert box in (static / page).read_text(encoding="utf-8"), (page, box)

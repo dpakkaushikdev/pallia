@@ -372,7 +372,6 @@
       <div id="misPagerBottom"></div>
      </div>
       <datalist id="misPackages"></datalist><datalist id="misDriverIds"></datalist>
-      <datalist id="misCabs"></datalist>
       <datalist id="misDispatchers"></datalist>
       <datalist id="misHubs"></datalist><datalist id="misHubIns"></datalist><datalist id="misDecathlonStores"></datalist>
       <datalist id="misRemarks"><option value="No Show"><option value="Guard route"><option value="Waiting"></datalist>
@@ -2152,7 +2151,7 @@
     <p class="modal-sub">Pick the vehicle and the driver from the lists: they come from the masters.</p>
     <fieldset><legend>Challan</legend><div class="mis-grid">
       <label>Challan no<input type="text" id="chNo" maxlength="40" autocomplete="off" /></label>
-      <label>Vehicle no<input type="text" id="chVehicle" list="chVehicles" maxlength="20" autocomplete="off" placeholder="Pick from the vehicle master" /></label>
+      <label>Vehicle no<div class="drv-pick"><input type="text" id="chVehicle" maxlength="20" autocomplete="off" autocapitalize="characters" placeholder="Type the number, e.g. 3509" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="chVehicleList" /><ul class="drv-list hidden" id="chVehicleList" role="listbox" aria-label="Cabs"></ul></div></label>
       <label>Offence date<input type="date" id="chDate" /></label>
       <label>Offence time<input type="time" id="chTime" /></label>
     </div></fieldset>
@@ -2174,7 +2173,7 @@
     <fieldset><legend>Remarks</legend><div class="mis-grid">
       <label class="ch-remarks">Remarks<input type="text" id="chRemarks" maxlength="255" autocomplete="off" /></label>
     </div></fieldset>
-    <datalist id="chVehicles"></datalist><datalist id="chOffences"></datalist><datalist id="chStatuses"></datalist>
+    <datalist id="chOffences"></datalist><datalist id="chStatuses"></datalist>
     <div id="chFormMessage" class="ch-error" role="alert"></div>
     <div class="modal-actions">
       <button class="btn secondary" onclick="chClose()">Cancel</button>

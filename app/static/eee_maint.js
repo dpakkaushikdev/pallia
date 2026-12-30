@@ -229,7 +229,8 @@ async function mjIssueForm() {
     <h3>Report an issue with a cab</h3>
     <p class="modal-sub">It waits for the maintenance manager, who approves it into a job card or declines it with a reason. You are told either way.</p>
     <div class="mis-grid">
-      <label class="field">Cab *<select data-mj="vehicle_no">${mjOptions(look.cabs.map(c => [c.vehicle_no, `${c.vehicle_no} · ${c.make}`]), "", "Pick the cab")}</select></label>
+      <label class="field">Cab *${cabPickMarkup('<input type="text" data-mj="vehicle_no" placeholder="Type the number, e.g. 3509" />', "mjIssueCabList")}</label>
+      <label class="field">Model<input type="text" data-model readonly tabindex="-1" placeholder="Comes with the cab"></label>
       <label class="field">Category<select data-mj="category">${mjOptions(look.categories.map(c => [c, c]), "", "–")}</select></label>
       <label class="field wide">Driver${mjDriverBox(null)}</label>
       <label class="field">Odometer (km)<input type="number" data-mj="odometer" min="0" step="1" inputmode="numeric" placeholder="from the tracker when blank"></label>
@@ -239,11 +240,15 @@ async function mjIssueForm() {
     <div class="mis-foot"><span data-err></span></div>
     <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">File the issue</button></div>`);
   mjWireDriver(look.drivers);
+  const issueCab = form.querySelector('[data-mj="vehicle_no"]');
+  cabPick(issueCab, { cabs: () => look.cabs, model: form.querySelector("[data-model]") });
   form.onsubmit = async event => {
     event.preventDefault();
     const get = key => form.querySelector(`[data-mj="${key}"]`).value.trim();
     const driver = driverPicked($("#mjDriver"));
-    const body = { vehicle_no: get("vehicle_no"), category: get("category"), complaint: get("complaint"), driver_id: driver ? driver.truein_id : "",
+    const picked = cabPicked(issueCab);
+    if (issueCab.value.trim() && !picked) { err.textContent = "Choose the cab from the list."; return; }
+    const body = { vehicle_no: picked ? picked.vehicle_no : "", category: get("category"), complaint: get("complaint"), driver_id: driver ? driver.truein_id : "",
       odometer: get("odometer") === "" ? null : Number(get("odometer")) };
     if (!body.vehicle_no || !body.complaint) { err.textContent = "Pick the cab and say what is wrong."; return; }
     const data = new FormData();
@@ -303,7 +308,8 @@ async function mjJobForm(id) {
     <div class="seg mj-type" role="radiogroup" aria-label="Work type">${look.types.map(t =>
       `<button type="button" class="seg-btn${t === type0 ? " active" : ""}" role="radio" aria-checked="${t === type0}" data-type="${mjEsc(t)}">${mjEsc(t)}</button>`).join("")}</div>
     <div class="mis-grid${type0 ? "" : " hidden"}" data-rest>
-      <label class="field">Cab *<select data-mj="vehicle_no">${mjOptions(look.cabs.map(c => [c.vehicle_no, `${c.vehicle_no} · ${c.make}`]), j ? j.vehicle_no : "", "Pick the cab")}</select></label>
+      <label class="field">Cab *${cabPickMarkup(`<input type="text" data-mj="vehicle_no" value="${mjEsc(j ? j.vehicle_no : "")}" placeholder="Type the number, e.g. 3509" />`, "mjJobCabList")}</label>
+      <label class="field">Model<input type="text" data-model readonly tabindex="-1" placeholder="Comes with the cab"></label>
       <label class="field">Category<select data-mj="category"></select></label>
       <label class="field" data-for="In-House">Mechanic<select data-mj="mechanic_id">${mjOptions((look.mechanics || []).map(m => [m.id, m.name]), j ? j.mechanic_id || "" : "", (look.mechanics || []).length ? "Not given yet" : "No mechanic in the master yet")}</select></label>
       <label class="field" data-for="Outside">Workshop<select data-mj="workshop_id">${mjOptions(look.workshops.map(w => [w.id, w.name]), j ? j.workshop_id || "" : "", "Not named yet")}</select></label>
@@ -316,6 +322,8 @@ async function mjJobForm(id) {
     <div class="mis-foot"><span data-err></span></div>
     <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">${j ? "Save" : "Open the card"}</button></div>`);
   mjWireDriver(look.drivers);
+  const jobCab = form.querySelector('[data-mj="vehicle_no"]');
+  cabPick(jobCab, { cabs: () => look.cabs, model: form.querySelector("[data-model]") });
   let type = type0;
   const category = form.querySelector('[data-mj="category"]');
   const show = () => {
@@ -333,7 +341,9 @@ async function mjJobForm(id) {
     if (!type) { err.textContent = "Pick In-House or Outside first."; return; }
     const get = key => form.querySelector(`[data-mj="${key}"]`).value.trim();
     const driver = driverPicked($("#mjDriver"));
-    const body = { vehicle_no: get("vehicle_no"), category: get("category"), complaint: get("complaint"), driver_id: driver ? driver.truein_id : "",
+    const pickedCab = cabPicked(jobCab);
+    if (jobCab.value.trim() && !pickedCab) { err.textContent = "Choose the cab from the list."; return; }
+    const body = { vehicle_no: pickedCab ? pickedCab.vehicle_no : "", category: get("category"), complaint: get("complaint"), driver_id: driver ? driver.truein_id : "",
       odometer: get("odometer") === "" ? null : Number(get("odometer")), type, workshop_id: type === "Outside" ? get("workshop_id") : "",
       mechanic_id: type === "In-House" ? get("mechanic_id") : "", started_at: get("started_at"), remarks: get("remarks") };
     if (!body.vehicle_no || !body.complaint) { err.textContent = "Pick the cab and say what the card is for."; return; }

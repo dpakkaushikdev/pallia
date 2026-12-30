@@ -329,11 +329,10 @@ async function dmRentalEdit(index) {
   let current;
   try {
     current = await api(`${DM_API}/${encodeURIComponent(row.driver_id)}/rental`);
-    if (!_dm.vehicles) _dm.vehicles = (await api("/api/eee-taxi/vehicles")).rows.map(vehicle => vehicle.vehicle_no);
+    if (!_dm.vehicles) _dm.vehicles = (await api("/api/eee-taxi/vehicles")).rows.map(vehicle => ({ vehicle_no: vehicle.vehicle_no, make: vehicle.make }));
   } catch (error) { dmMessage(error.message); return; }
   const taken = {};
   Object.entries(_dm.rental).forEach(([id, r]) => { if (r.vehicle_no && id !== row.truein_id) taken[r.vehicle_no] = id; });
-  const cabs = _dm.vehicles.map(cab => `<option value="${dmEsc(cab)}"${cab === current.vehicle_no ? " selected" : ""}${taken[cab] ? " disabled" : ""}>${dmEsc(cab)}${taken[cab] ? ` (with ${dmEsc(taken[cab])})` : ""}</option>`).join("");
   const history = current.history.length ? `<h4>Cabs so far</h4><table class="data-table"><thead><tr><th>Cab</th><th>From</th><th>To</th><th>Why it ended</th></tr></thead><tbody>${
     current.history.map(spell => `<tr><td>${dmEsc(spell.vehicle_no)}</td><td>${dmDate(spell.from_date)}</td><td>${spell.to_date ? dmDate(spell.to_date) : "<b>Now</b>"}</td><td>${dmEsc(spell.reason || "")}</td></tr>`).join("")}</tbody></table>` : "";
   const wrap = document.createElement("div");
@@ -353,7 +352,8 @@ async function dmRentalEdit(index) {
         <label class="wide">Refund note<input type="text" data-f="refund_note" maxlength="200" value="${dmEsc(current.refund_note || "")}"></label>
       </div><p class="meta">The deposit goes into the khata book as cash in, and the refund comes out of it.</p></fieldset>
       <fieldset><legend>Cab</legend><div class="mis-grid">
-        <label class="wide">Cab assigned<select data-f="vehicle_no"><option value="">No cab</option>${cabs}</select></label>
+        <label>Cab assigned${cabPickMarkup(`<input type="text" data-f="vehicle_no" value="${dmEsc(current.vehicle_no || "")}" placeholder="Type the number, e.g. 3509" />`, "dmRentalCabList")}</label>
+        <label>Model<input type="text" data-model readonly tabindex="-1" placeholder="Comes with the cab"></label>
         <label>Since<input type="date" data-f="assigned_on" value="${current.assigned_on || ""}"></label>
       </div>${history}</fieldset>
       <div class="text-err" data-err style="min-height:18px;margin-top:10px;" aria-live="assertive"></div>
@@ -363,10 +363,15 @@ async function dmRentalEdit(index) {
   const close = () => wrap.remove();
   wrap.querySelector("[data-cancel]").onclick = close;
   wrap.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
+  const cabBox = wrap.querySelector('[data-f="vehicle_no"]');
+  cabPick(cabBox, { model: wrap.querySelector("[data-model]"),
+    cabs: () => _dm.vehicles.map(c => ({ ...c, taken: taken[c.vehicle_no] ? `with ${taken[c.vehicle_no]}` : "" })) });
   wrap.querySelector("form").addEventListener("submit", async event => {
     event.preventDefault();
     const err = wrap.querySelector("[data-err]"), button = wrap.querySelector("[type=submit]");
     const values = Object.fromEntries([...wrap.querySelectorAll("[data-f]")].map(input => [input.dataset.f, input.value.trim()]));
+    if (values.vehicle_no && !cabPicked(cabBox)) { err.textContent = "Choose the cab from the list, or leave it empty."; return; }
+    values.vehicle_no = values.vehicle_no ? cabPicked(cabBox).vehicle_no : "";
     const body = { deposit_amount: Number(values.deposit_amount || 0), deposit_paid_on: values.deposit_paid_on || null, deposit_note: values.deposit_note,
       vehicle_no: values.vehicle_no, assigned_on: values.assigned_on || null,
       refund_amount: Number(values.refund_amount || 0), refunded_on: values.refunded_on || null, refund_note: values.refund_note };

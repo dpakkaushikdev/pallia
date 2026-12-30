@@ -6,7 +6,7 @@
 // [key, label, kind]; kind is date, time, num, wide, company, auto, driverpick (the Driver Name list with photos), recall (offers the client's own guests, places and zones, eee_mis_places.js), or list:<datalist id>.
 const MIS_SECTIONS = [
   ["dispatch", "Booking", [["date", "Date (pick-up date) *", "date"], ["company_name", "Company Name *", "company"], ["company_other", "Client name (for Others) *"], ["route_no", "DS no/Route No *"], ["dispatcher_name", "Dispatcher Name *", "locked"], ["guest_name", "Guest Name *", "recall"], ["guard_route", "Guard route (adds the guard's fare)", "check"]]],
-  ["dispatch", "Driver and cab", [["hired", "Cab and driver from *", "hired"], ["driver_name", "Driver Name *", "driverpick"], ["driver_id", "Driver ID (Truein) *", "list:misDriverIds"], ["driver_contact", "Driver Cont No *", "phone"], ["cab_no", "Cab No *", "list:misCabs"], ["vehicle_model", "Model Name *", "vehmodel"]]],
+  ["dispatch", "Driver and cab", [["hired", "Cab and driver from *", "hired"], ["driver_name", "Driver Name *", "driverpick"], ["driver_id", "Driver ID (Truein) *", "list:misDriverIds"], ["driver_contact", "Driver Cont No *", "phone"], ["cab_no", "Cab No *", "cabpick"], ["vehicle_model", "Model Name *", "vehmodel"]]],
   ["dispatch", "Route", [["pickup_address", "Pickup Address *", "recall"], ["pickup_zone", "Pickup Zone *", "recall"], ["pickup_time", "Pick up Time *", "time"], ["drop_location", "Drop Location *", "recall"], ["drop_zone", "Drop Zone *", "recall"], ["dalmia_location", "Dalmia location (the end that is not the Airport)", "dalmialoc"]]],
   ["closing", "Timing and distance", [["hub_out", "Hub Out", "list:misHubs"], ["drop_time", "Drop Time *", "time"], ["trip_end_date", "Trip End Date *", "date"], ["trip_duration", "Trip Duration", "auto"], ["driver_hours", "Driver Hours *", "num"], ["no_of_trips", "No of Trips (rides in the day)", "num"], ["tracker_km", "Odometer and km from the cab's tracker", "tracker"], ["start_odometer", "Start Odometer", "num"], ["end_odometer", "End Odometer", "num"], ["total_kms", "Total kms *", "num"], ["dead_run_kms", "Dead Run Kms (* for Decathlon)", "num"], ["hub_in", "Hub In", "list:misHubIns"]]],
   ["closing", "Charges", [["trip_type", "Trip Type", "triptype"], ["package", "Package (name or base price)", "list:misPackages"], ["extra_km_charges", "Km/Extra/Km Charges", "num"], ["extra_time_charges", "Time Extra/Time Charges", "num"], ["night_charge", "Night Charge 11pm to 5am", "num"], ["trip_fare", "Trip Fare *", "num"], ["gst", "GST", "num"], ["mcd", "MCD", "num"], ["parking", "Parking", "num"], ["toll", "Toll", "num"], ["total_trip_fare", "Total Trip Fare", "auto"], ["cash_to_receive", "Cash to be Collected", "num"], ["mmt_base_cost", "MMT Base Cost", "num"], ["mmt_prepaid_amount", "MMT Prepaid Amt", "num"]]],
@@ -192,7 +192,6 @@ async function misLoadLookups() {
     $("#misStale").classList.toggle("hidden", !(mine && _mis.lookups.page_version && mine[1] !== _mis.lookups.page_version));
     $("#misDriverIds").innerHTML = _mis.lookups.drivers.filter(d => d.truein_id).map(d => `<option value="${rcEsc(d.truein_id)}">${rcEsc(d.name)}</option>`).join("");
     // The Driver Name list is drawn by misDriverPick from _mis.lookups.drivers, with each driver's photo.
-    misOptions("#misCabs", _mis.lookups.cabs);
     misOptions("#misDecathlonStores", (_mis.lookups.decathlon || {}).stores || []);
     mpRepeatButton();
     misClientMenu();
@@ -755,6 +754,8 @@ function misField([key, label, kind = ""], value) {
     return `<label>${rcEsc(label)}<div class="drv-pick"><input type="text" data-m="${key}" value="${rcEsc(value || "")}" autocomplete="off"
       role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="misDrvList"><button type="button" class="drv-clear hidden" title="Choose another driver" aria-label="Choose another driver">&times;</button><ul class="drv-list hidden" id="misDrvList" role="listbox" aria-label="Drivers"></ul></div><span class="field-hint" data-hint="${key}"></span></label>`;
   }
+  // Cab No: the app's one cab box (cabPick), the number alone in the list; a hired cab is typed (misCabPick).
+  if (kind === "cabpick") return `<label>${rcEsc(label)}${cabPickMarkup(`<input type="text" data-m="${key}" value="${rcEsc(value || "")}" />`, "misCabList")}<span class="field-hint" data-hint="${key}"></span></label>`;
   if (kind === "check") return `<label class="mis-tick"><input type="checkbox" data-m="${key}" value="Yes"${value === "Yes" ? " checked" : ""}>${rcEsc(label)}</label>`;
   // Trip Type and Model Name: their choices are the client's (misChoices fills them when the client is known).
   if (kind === "triptype" || kind === "vehmodel") {
@@ -1118,6 +1119,12 @@ function misPlate(text) { return String(text || "").toUpperCase().replace(/[^A-Z
 function misDriverOrder() {
   const working = ((_mis.lookups && _mis.lookups.drivers) || []).filter(d => d.status !== "Deactive");
   return [...working.filter(misOnDuty), ...working.filter(d => !misOnDuty(d))];
+}
+function misCabPick(form) {
+  const input = form.querySelector('[data-m="cab_no"]');
+  if (!input) return;
+  cabPick(input, { cabs: () => (_mis.lookups && _mis.lookups.cabs) || [], free: true,
+    enabled: () => !!_mis.lookups && (form.querySelector('[data-m="hired"]') || {}).value !== "Yes" });
 }
 function misDriverPick(form) {
   const input = form.querySelector('[data-m="driver_name"]');
@@ -1699,6 +1706,7 @@ function misOpenForm(trip = null, mode = trip ? "edit" : "new", seed = null) {
     finally { form.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
   };
   misDriverPick(form);
+  misCabPick(form);
   mpWire(form, () => { misRecalc(form, isNew ? {} : base); misQuoteSoon(form, isNew ? {} : base); });
   if (isNew) mpZoneStart(form);
   const trackerBtn = form.querySelector("[data-tracker]");
