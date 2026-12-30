@@ -10,7 +10,7 @@ from PIL import Image
 from app.database import SessionLocal, init_db
 from app.main import app
 from app.models import (EeeTaxiJobCard, EeeTaxiJobCardLine, EeeTaxiMaintFile, EeeTaxiMaintRequest, EeeTaxiMaintSettings,
-                        EeeTaxiNotification, EeeTaxiUserGroup, EeeTaxiWorkshop, User, UserRole)
+                        EeeTaxiMechanic, EeeTaxiNotification, EeeTaxiUserGroup, EeeTaxiWorkshop, User, UserRole)
 from app.services import eee_taxi_maintenance as maint
 from app.services import eee_user_groups
 from app.services.auth import get_password_hash
@@ -35,7 +35,7 @@ def _user(db, email, role=UserRole.USER, permissions=("eee_taxi",), **more):
 
 
 def _clear(session):
-    for model in (EeeTaxiJobCardLine, EeeTaxiMaintFile, EeeTaxiJobCard, EeeTaxiMaintRequest, EeeTaxiWorkshop, EeeTaxiMaintSettings,
+    for model in (EeeTaxiJobCardLine, EeeTaxiMaintFile, EeeTaxiJobCard, EeeTaxiMaintRequest, EeeTaxiWorkshop, EeeTaxiMechanic, EeeTaxiMaintSettings,
                   EeeTaxiNotification):
         session.query(model).delete()
     session.query(User).filter(User.email.like("maint-%@test.com") | (User.email == "maint9801@example.com")).delete(synchronize_session=False)
@@ -106,7 +106,7 @@ def test_a_dispatcher_files_an_issue_and_the_maintenance_manager_is_told(db):
         # The viewer sees it on the page; the photo's small picture is served to him.
         page = client.get(API, headers=viewer).json()
         assert [one["id"] for one in page["requests"]] == [issue["id"]] and page["jobs"] == []
-        assert page["categories"] == maint.SEED_CATEGORIES and [w["name"] for w in page["workshops"]] == maint.SEED_WORKSHOPS
+        assert page["category_lists"]["In-House"] == maint.SEED_CATEGORIES and page["category_lists"]["Outside"][2] == maint.AMC and [w["name"] for w in page["workshops"]] == maint.SEED_WORKSHOPS
         thumb = client.get(f"{API}/photos/{issue['photos'][0]['id']}/thumb", headers=viewer)
         assert thumb.status_code == 200 and thumb.headers["content-type"] == "image/jpeg"
         # Deciding is the manager's, not the viewer's.
@@ -256,3 +256,41 @@ def test_removing_a_card_gives_the_issue_back_and_the_masters_are_kept_on_the_pa
         refused = client.put(f"{API}/workshops", json={"items": [{"name": "New Garage"}]}, headers=chandra)
         assert refused.status_code == 400 and "switch it off" in refused.json()["detail"]
         assert client.put(f"{API}/workshops", json={"items": keep}, headers=_login(client, "maint-viewer@test.com")).status_code == 403
+
+
+
+def test_a_card_is_in_house_with_a_mechanic_or_outside_with_a_workshop_and_its_times_are_typed(db):
+    """The user, 30 Dec 2026: the work type comes first; an In-House card is given to a mechanic of a master, an Outside
+    one to a workshop with its own categories (Scheduled Service (AMC)); the start and the end are typed, and the
+    repair time is the two apart."""
+    from datetime import datetime, timedelta
+    with TestClient(app) as client:
+        admin = _login(client, "maint-admin@test.com")
+        got = client.put(f"{API}/mechanics", json={"items": [{"name": "Ramesh", "phone": "9811111111"}]}, headers=admin)
+        assert got.status_code == 200, got.text
+        ramesh = got.json()["mechanics"][0]["id"]
+        look = client.get(f"{API}/lookups", headers=admin).json()
+        assert [m["name"] for m in look["mechanics"]] == ["Ramesh"] and maint.AMC in look["category_lists"]["Outside"]
+        assert maint.AMC not in look["category_lists"]["In-House"]
+        ist = datetime.utcnow() + timedelta(minutes=330)
+        started = (ist - timedelta(hours=5)).strftime("%Y-%m-%dT%H:%M")
+        body = {"vehicle_no": CAB, "complaint": "Brake noise", "type": "In-House", "mechanic_id": ramesh, "category": "Running Repair",
+                "started_at": started}
+        # an In-House card takes no AMC category; an Outside one does
+        assert "In-House" in client.post(f"{API}/jobs", json={**body, "category": maint.AMC}, headers=admin).json()["detail"]
+        card = client.post(f"{API}/jobs", json=body, headers=admin).json()
+        assert card["mechanic_name"] == "Ramesh" and card["workshop_name"] == "" and 4.9 <= card["repair_hours"] <= 5.1
+        later = (ist + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M")
+        assert "later than now" in client.post(f"{API}/jobs/{card['id']}/status", json={"status": "closed", "verdict": "good", "at": later},
+                                                headers=admin).json()["detail"]
+        early = (ist - timedelta(hours=6)).strftime("%Y-%m-%dT%H:%M")
+        assert "before it started" in client.post(f"{API}/jobs/{card['id']}/status", json={"status": "closed", "verdict": "good", "at": early},
+                                                   headers=admin).json()["detail"]
+        ended = (ist - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M")
+        closed = client.post(f"{API}/jobs/{card['id']}/status", json={"status": "closed", "verdict": "good", "at": ended}, headers=admin).json()
+        assert closed["status"] == "closed" and 2.9 <= closed["repair_hours"] <= 3.1
+        outside = client.post(f"{API}/jobs", json={"vehicle_no": CAB, "complaint": "Service", "type": "Outside", "category": maint.AMC,
+                                                   "mechanic_id": ramesh}, headers=admin).json()
+        assert outside["category"] == maint.AMC and outside["mechanic_name"] == ""          # a mechanic is In-House work alone
+        got = client.put(f"{API}/mechanics", json={"items": []}, headers=admin)
+        assert got.status_code == 400 and "switch it off" in got.json()["detail"]

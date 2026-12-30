@@ -27,7 +27,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models import (EeeTaxiJobCard as JobCard, EeeTaxiJobCardLine as Line, EeeTaxiMaintFile as File, EeeTaxiMaintRequest as Request,
-                        EeeTaxiMaintSettings as Settings, EeeTaxiWorkshop as Workshop, User)
+                        EeeTaxiMaintSettings as Settings, EeeTaxiMechanic as Mechanic, EeeTaxiWorkshop as Workshop, User)
 from app.services import eee_rights
 from app.services import eee_taxi_notifications as notes
 from app.services.eee_taxi_driver_sync import IST_OFFSET
@@ -50,6 +50,9 @@ MAX_LINES = 60
 MAX_AMOUNT = Decimal("10000000")
 # AppSheet's five kinds of work and the workshops its cards named, as a start; both are masters on the page.
 SEED_CATEGORIES = ["Running Repair", "Scheduled Service", "Accident Incident", "Breakdown", "Charging Issue", "Other"]
+# The categories are a list a work type (the user, 30 Dec 2026: "outside jobs can either be running repair, scheduled service
+# under amc etc"). A list saved before that day is read as both types', with Scheduled Service (AMC) added to Outside.
+AMC = "Scheduled Service (AMC)"
 SEED_WORKSHOPS = ["Triumph auto", "E - Next Mobility", "Nawab motors", "Sab motors Delhi", "Sab motors okhla", "Auto vikas motinagar",
                   "Jain Tyre Gurgaon"]
 
@@ -77,11 +80,30 @@ def settings_row(db: Session) -> Settings:
     return row
 
 
-def categories(db: Session) -> list[str]:
-    return list(settings_row(db).categories or [])
+def category_lists(db: Session) -> dict[str, list[str]]:
+    """{"In-House": [...], "Outside": [...]}: the categories each work type offers."""
+    kept = settings_row(db).categories or []
+    if isinstance(kept, dict):
+        return {kind: list(kept.get(kind) or []) for kind in TYPES}
+    outside = list(kept)
+    if AMC.lower() not in {name.lower() for name in outside}:
+        outside.insert(min(2, len(outside)), AMC)
+    return {IN_HOUSE: list(kept), OUTSIDE: outside}
 
 
-def save_categories(db: Session, names: list, who: str) -> list[str]:
+def categories(db: Session, kind: str | None = None) -> list[str]:
+    """One work type's categories, or every category of both (an issue, filed before anyone knows where it is mended)."""
+    lists = category_lists(db)
+    if kind:
+        return lists.get(kind, [])
+    both = []
+    for name in lists[IN_HOUSE] + lists[OUTSIDE]:
+        if name not in both:
+            both.append(name)
+    return both
+
+
+def _tidy_names(names: list, what: str) -> list[str]:
     tidy, seen = [], set()
     for name in names or []:
         text = _one_line(name)[:60]
@@ -89,9 +111,16 @@ def save_categories(db: Session, names: list, who: str) -> list[str]:
             seen.add(text.lower())
             tidy.append(text)
     if not tidy:
-        raise ValueError("Keep at least one category.")
+        raise ValueError(f"Keep at least one category of {what} work.")
     if len(tidy) > 40:
-        raise ValueError("That is more than 40 categories.")
+        raise ValueError(f"That is more than 40 categories of {what} work.")
+    return tidy
+
+
+def save_categories(db: Session, names: list | dict, who: str) -> dict[str, list[str]]:
+    """A list a work type; a plain list (a page left open from before) is both types'."""
+    lists = names if isinstance(names, dict) else {IN_HOUSE: names, OUTSIDE: names}
+    tidy = {kind: _tidy_names(lists.get(kind), kind) for kind in TYPES}
     row = settings_row(db)
     row.categories, row.updated_by, row.updated_at = tidy, who, utcnow()
     db.flush()
@@ -115,33 +144,42 @@ def workshop_response(row: Workshop) -> dict:
     return {"id": row.id, "name": row.name, "phone": row.phone, "address": row.address, "note": row.note, "active": row.active}
 
 
-def save_workshops(db: Session, items: list[dict], who: str) -> list[Workshop]:
+def mechanics(db: Session) -> list[Mechanic]:
+    return db.query(Mechanic).order_by(Mechanic.order, Mechanic.name).all()
+
+
+def save_mechanics(db: Session, items: list[dict], who: str) -> list[Mechanic]:
+    return save_workshops(db, items, who, model=Mechanic, what="mechanic", on_card=JobCard.mechanic_id)
+
+
+def save_workshops(db: Session, items: list[dict], who: str, model=Workshop, what: str = "workshop", on_card=None) -> list[Workshop]:
     """The whole list, as the page keeps it; one left out is removed unless a job card names it."""
+    on_card = on_card if on_card is not None else JobCard.workshop_id
     seen: set[str] = set()
     cleaned = []
     for order, item in enumerate(items or []):
         name = _one_line(item.get("name"))[:80]
         if not name:
-            raise ValueError("A workshop needs a name.")
+            raise ValueError(f"A {what} needs a name.")
         if name.lower() in seen:
             raise ValueError(f"{name} is listed twice.")
         seen.add(name.lower())
         cleaned.append({"id": str(item.get("id") or ""), "name": name, "phone": _one_line(item.get("phone"))[:20],
                         "address": _one_line(item.get("address"))[:200], "note": _one_line(item.get("note"))[:200],
                         "active": bool(item.get("active", True)), "order": order})
-    existing = {row.id: row for row in workshops(db)}
+    existing = {row.id: row for row in db.query(model).all()}
     kept = []
     for item in cleaned:
         row = existing.pop(item["id"], None) if item["id"] else None
         if row is None:
-            row = Workshop(name=item["name"])
+            row = model(name=item["name"])
             db.add(row)
         for key in ("name", "phone", "address", "note", "active", "order"):
             setattr(row, key, item[key])
         row.updated_by, row.updated_at = who, utcnow()
         kept.append(row)
     for gone in existing.values():
-        if db.query(func.count(JobCard.id)).filter(JobCard.workshop_id == gone.id).scalar():
+        if db.query(func.count(JobCard.id)).filter(on_card == gone.id).scalar():
             raise ValueError(f"{gone.name} is on a job card: switch it off instead of deleting it.")
         db.delete(gone)
     db.flush()
@@ -284,6 +322,8 @@ class JobIn(BaseModel):
     odometer: int | None = Field(default=None, ge=0, le=5_000_000)
     type: str = Field(default=OUTSIDE, max_length=10)
     workshop_id: str = Field(default="", max_length=32)
+    mechanic_id: str = Field(default="", max_length=32)
+    started_at: str = Field(default="", max_length=20)   # India's time, "2026-12-30T09:15"; empty is now
     remarks: str = Field(default="", max_length=1000)
 
 
@@ -302,18 +342,38 @@ def _check_job(db: Session, data: JobIn, plates: set[str], drivers: dict[str, Dr
     if data.type not in TYPES:
         raise ValueError("The work is In-House or Outside.")
     category = _one_line(data.category)
-    if category and category not in categories(db):
-        raise ValueError("Pick a category from the list.")
-    workshop = db.get(Workshop, data.workshop_id) if data.workshop_id else None
-    if data.workshop_id and workshop is None:
+    if category and category not in categories(db, data.type):
+        raise ValueError(f"Pick a category of {data.type} work from the list.")
+    outside = data.type == OUTSIDE
+    workshop = db.get(Workshop, data.workshop_id) if data.workshop_id and outside else None
+    if data.workshop_id and outside and workshop is None:
         raise ValueError("Pick a workshop from the list.")
+    mechanic = db.get(Mechanic, data.mechanic_id) if data.mechanic_id and not outside else None
+    if data.mechanic_id and not outside and mechanic is None:
+        raise ValueError("Pick a mechanic from the list.")
     driver = drivers.get(id_key(data.driver_id)) if data.driver_id else None
     if data.driver_id and driver is None:
         raise ValueError("That driver is not in the driver master.")
     return {"vehicle_no": plate, "category": category, "complaint": _one_line(data.complaint)[:1000],
             "driver_id": driver.truein_id if driver else None, "driver_name": driver.name if driver else "",
             "odometer": data.odometer, "type": data.type, "workshop_id": workshop.id if workshop else None,
-            "workshop_name": workshop.name if workshop else "", "remarks": _one_line(data.remarks)[:1000]}
+            "workshop_name": workshop.name if workshop else "", "mechanic_id": mechanic.id if mechanic else None,
+            "mechanic_name": mechanic.name if mechanic else "", "remarks": _one_line(data.remarks)[:1000]}
+
+
+def india_time(text: str, what: str, now: datetime) -> datetime | None:
+    """"2026-12-30T09:15" as India reads it -> the naive UTC every table keeps; never after now."""
+    text = (text or "").strip()
+    if not text:
+        return None
+    try:
+        local = datetime.fromisoformat(text[:16])
+    except ValueError:
+        raise ValueError(f"{what} is not a date and time.") from None
+    when = local.replace(tzinfo=None) - IST_OFFSET
+    if when > now + timedelta(minutes=5):
+        raise ValueError(f"{what} cannot be later than now.")
+    return when
 
 
 def open_job(db: Session, data: JobIn, plates: set[str], drivers: dict[str, DriverRow], by: User) -> JobCard:
@@ -322,9 +382,10 @@ def open_job(db: Session, data: JobIn, plates: set[str], drivers: dict[str, Driv
     if not found["complaint"]:
         raise ValueError("Say what the card is for.")
     now = utcnow()
+    started = india_time(data.started_at, "When the work started", now) or now
     if found["odometer"] is None:
         found["odometer"] = _odometer_of(db, found["vehicle_no"])
-    card = JobCard(number=_next_number(db, now), status=OPEN, opened_at=now, created_by=by.email, updated_by=by.email, updated_at=now,
+    card = JobCard(number=_next_number(db, now), status=OPEN, opened_at=started, created_by=by.email, updated_by=by.email, updated_at=now,
                    **found)
     db.add(card)
     db.flush()
@@ -337,12 +398,15 @@ def update_job(db: Session, card: JobCard, data: JobIn, plates: set[str], driver
     found = _check_job(db, data, plates, drivers)
     for key, value in found.items():
         setattr(card, key, value)
+    started = india_time(data.started_at, "When the work started", utcnow())
+    if started:
+        card.opened_at = started
     card.updated_by, card.updated_at = by.email, utcnow()
     db.flush()
     return card
 
 
-def set_status(db: Session, card: JobCard, status: str, by: User, verdict: str = "", note: str = "") -> JobCard:
+def set_status(db: Session, card: JobCard, status: str, by: User, verdict: str = "", note: str = "", at: str = "") -> JobCard:
     """Open, At workshop, Ready, Closed -- forward or back, with the times kept. Closing takes a verdict on
     the work (good or bad, as AppSheet's GOOD/BAD) and stamps the end, which is the days off road."""
     if status not in JOB_STATUSES:
@@ -351,7 +415,12 @@ def set_status(db: Session, card: JobCard, status: str, by: User, verdict: str =
     if status == CLOSED:
         if verdict not in VERDICTS:
             raise ValueError("The verdict is good or bad.")
-        card.closed_at, card.closed_by, card.verdict = now, by.email, verdict
+        # When the work ended, typed at closing (the user, 30 Dec 2026: "at close we will also check the duration of
+        # repair so need close time for both in house or outside"); empty is now.
+        ended = india_time(at, "When the work ended", now) or now
+        if ended < card.opened_at:
+            raise ValueError("The work cannot end before it started.")
+        card.closed_at, card.closed_by, card.verdict = ended, by.email, verdict
     elif card.status == CLOSED:
         card.closed_at, card.closed_by, card.verdict = None, None, ""     # reopened
     if status == WORKSHOP and card.at_workshop_at is None:
@@ -429,6 +498,11 @@ def line_response(row: Line) -> dict:
     return {"id": row.id, "kind": row.kind, "description": row.description, "quantity": float(row.quantity), "amount": float(row.amount)}
 
 
+def repair_hours(card: JobCard, now: datetime | None = None) -> float:
+    end = card.closed_at or (now or utcnow())
+    return round(max(0.0, (end - card.opened_at).total_seconds() / 3600), 1)
+
+
 def days_off_road(card: JobCard, now: datetime | None = None) -> float:
     end = card.closed_at or (now or utcnow())
     return round(max(0.0, (end - card.opened_at).total_seconds() / 86400), 1)
@@ -438,6 +512,7 @@ def job_response(card: JobCard, lines: list[Line] | None = None, files: list[Fil
     return {"id": card.id, "number": card.number, "vehicle_no": card.vehicle_no, "driver_id": card.driver_id, "driver_name": card.driver_name,
             "category": card.category, "complaint": card.complaint, "odometer": card.odometer, "type": card.type,
             "workshop_id": card.workshop_id, "workshop_name": card.workshop_name, "status": card.status,
+            "mechanic_id": card.mechanic_id, "mechanic_name": card.mechanic_name, "repair_hours": repair_hours(card),
             "status_label": STATUS_LABELS.get(card.status, card.status), "opened_at": _iso(card.opened_at),
             "at_workshop_at": _iso(card.at_workshop_at), "ready_at": _iso(card.ready_at), "closed_at": _iso(card.closed_at),
             "closed_by": card.closed_by, "verdict": card.verdict, "days_off_road": days_off_road(card), "remarks": card.remarks,
@@ -488,6 +563,7 @@ def page(db: Session, start: date | None, end: date | None, driver: str = "", ca
             "requests": [request_response(row, request_files.get(row.id)) for row in requests],
             "jobs": [job_response(card, lines.get(card.id), job_files.get(card.id), drawn.get(card.id)) for card in cards],
             "workshops": [workshop_response(row) for row in workshops(db)], "categories": categories(db),
+            "mechanics": [workshop_response(row) for row in mechanics(db)], "category_lists": category_lists(db),
             "statuses": [[key, STATUS_LABELS[key]] for key in JOB_STATUSES], "types": list(TYPES)}
 
 

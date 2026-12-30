@@ -21,6 +21,20 @@ function mjCan(act) { return eeeCan(MJ_RIGHT, act); }
 function mjWhen(iso) { return iso ? whenText(iso) : "–"; }
 function mjDay(iso) { return iso ? hrDayText(iso.slice(0, 10)) : "–"; }
 function mjDriverText(d) { return `${d.name} (${d.truein_id})`; }
+// A stamp the server keeps (UTC, "...Z") as a box of India's time reads it, and now as one.
+function mjIstBox(iso) { const t = iso ? Date.parse(iso) : Date.now(); return new Date(t + 330 * 60000).toISOString().slice(0, 16); }
+// How long a repair took or has taken: "45 min", "5.5 h", "2 d 4 h".
+function mjSpan(hours) {
+  if (hours == null) return "–";
+  if (hours < 1) return `${Math.round(hours * 60)} min`;
+  if (hours < 24) return `${Math.round(hours * 10) / 10} h`;
+  const days = Math.floor(hours / 24), rest = Math.round(hours - days * 24);
+  return `${days} d${rest ? ` ${rest} h` : ""}`;
+}
+function mjWhere(j) {
+  if (j.type === "Outside") return j.workshop_name ? `Outside · ${j.workshop_name}` : "Outside, workshop not named";
+  return j.mechanic_name ? `In-House · ${j.mechanic_name}` : "In-House, no mechanic yet";
+}
 function mjPill(status, label) { return `<span class="mj-pill ${mjEsc(status)}">${mjEsc(label)}</span>`; }
 function mjStatusLabel(key) { const found = (_mj.page ? _mj.page.statuses : []).find(([k]) => k === key); return found ? found[1] : key; }
 
@@ -33,8 +47,8 @@ const MJ_JOB_COLUMNS = [
   { key: "category", name: "Category", values: r => [r.category || "(Blank)"], cell: r => mjEsc(r.category || "–"), card: "meta" },
   { key: "complaint", name: "Complaint", values: r => [r.complaint], cell: r => `<span class="cut" title="${mjEsc(r.complaint)}">${mjEsc(r.complaint)}</span>`,
     cardCell: r => mjEsc(r.complaint.length > 90 ? r.complaint.slice(0, 88) + "…" : r.complaint), card: "note" },
-  { key: "where", name: "Where", values: r => [r.type === "Outside" ? r.workshop_name || "Outside" : "In-House"],
-    cell: r => r.type === "Outside" ? mjEsc(r.workshop_name || "Outside, workshop not named") : "In-House", card: "meta" },
+  { key: "where", name: "Where", values: r => [r.type === "Outside" ? r.workshop_name || "Outside" : r.mechanic_name || "In-House"],
+    cell: r => mjEsc(mjWhere(r)), card: "meta" },
   { key: "status", name: "Status", values: r => [mjStatusLabel(r.status)], cell: r => mjPill(r.status, r.status_label), card: "side" },
   { key: "cost_total", name: "Cost", number: true, money: true, values: r => [r.total_cost == null ? r.cost_total : r.total_cost],
     order: r => (r.total_cost == null ? r.cost_total : r.total_cost) || 0, foot: "sum", card: "",
@@ -42,7 +56,8 @@ const MJ_JOB_COLUMNS = [
       return total ? `${hrMoney(total)}${r.spares_total ? `<div class="meta">${hrMoney(r.spares_total)} spares</div>` : ""}` : "–"; } },
   { key: "bill", name: "Bill", values: r => [r.bill_no ? (r.bill_standing === "paid" ? "Paid" : r.bill_standing === "warranty" ? "Warranty" : "Not paid") : "No bill"],
     cell: r => r.bill_no ? `${mjEsc(r.bill_no)} · ${hrMoney(r.bill_amount)}<div class="meta">${r.bill_standing === "paid" ? "Paid" : r.bill_standing === "warranty" ? "Under warranty" : "Not paid"}${r.has_bill_copy ? " · copy" : ""}</div>` : "–", card: "" },
-  { key: "days_off_road", name: "Days", number: true, values: r => [r.days_off_road], cell: r => String(r.days_off_road), card: "" },
+  { key: "repair_hours", name: "Repair time", number: true, values: r => [mjSpan(r.repair_hours)], order: r => r.repair_hours || 0,
+    cell: r => `${mjSpan(r.repair_hours)}${r.status === "closed" ? "" : '<div class="meta">so far</div>'}`, card: "side" },
   { key: "photos", name: "Photos", number: true, values: r => [r.photos.length], cell: r => r.photos.length ? String(r.photos.length) : "–", card: "" },
 ];
 const MJ_ISSUE_COLUMNS = [
@@ -65,6 +80,7 @@ function mjInit() {
   $("#mjAddBtn").classList.toggle("hidden", !mjCan("a"));
   $("#mjWorkshopsBtn").classList.toggle("hidden", !mjCan("e"));
   $("#mjCategoriesBtn").classList.toggle("hidden", !mjCan("e"));
+  $("#mjMechanicsBtn").classList.toggle("hidden", !mjCan("e"));
   if (!_mj.wired) {
     _mj.wired = true;
     pgBand("#mjBand", { boxes: ["#mjFrom", "#mjTo"], quick: ["month", "last"], load: mjLoad, shown: () => _mj.page && [_mj.page.from, _mj.page.to],
@@ -272,33 +288,54 @@ function mjRemoveIssue(id) {
 // The details' Edit button: close the details pop-up this button sits in, then open the form.
 function mjIssuePartsFrom(id, el) { el.closest(".modal-backdrop").remove(); mjIssueParts(id); }
 function mjJobFormFrom(id, el) { el.closest(".modal-backdrop").remove(); mjJobForm(id); }
+// Where the work is done comes first (the user, 30 Dec 2026): In-House work is given to a mechanic of the master and takes
+// its parts from the stores; Outside work goes to a workshop. Each has its own categories (Outside: Scheduled Service (AMC)).
 async function mjJobForm(id) {
   let look;
   try { look = await mjLookups(); } catch (error) { mjSay("Could not get the cabs: " + error.message, false, () => mjJobForm(id)); return; }
   const j = id ? _mj.page.jobs.find(x => x.id === id) : null;
   const chosen = j && j.driver_id ? look.drivers.find(d => d.truein_id === j.driver_id) || { name: j.driver_name, truein_id: j.driver_id } : null;
+  const lists = look.category_lists || { "In-House": look.categories, Outside: look.categories };
+  const type0 = j ? j.type : "";
   const { form, err, close } = mjModal(`
     <h3>${j ? `Edit ${mjEsc(j.number)}` : "Open a job card"}</h3>
-    <p class="modal-sub">${j ? "What the card is for and where the work is done. The lines, the bill and the photos are on the card itself." : "A card opened here needs no issue first. The odometer comes from the tracker when it is left blank."}</p>
-    <div class="mis-grid">
+    <p class="modal-sub">${j ? "The lines, the bill and the photos are on the card itself." : "Where is the work done? The odometer comes from the tracker when it is left blank."}</p>
+    <div class="seg mj-type" role="radiogroup" aria-label="Work type">${look.types.map(t =>
+      `<button type="button" class="seg-btn${t === type0 ? " active" : ""}" role="radio" aria-checked="${t === type0}" data-type="${mjEsc(t)}">${mjEsc(t)}</button>`).join("")}</div>
+    <div class="mis-grid${type0 ? "" : " hidden"}" data-rest>
       <label class="field">Cab *<select data-mj="vehicle_no">${mjOptions(look.cabs.map(c => [c.vehicle_no, `${c.vehicle_no} · ${c.make}`]), j ? j.vehicle_no : "", "Pick the cab")}</select></label>
-      <label class="field">Category<select data-mj="category">${mjOptions(look.categories.map(c => [c, c]), j ? j.category : "", "–")}</select></label>
-      <label class="field wide">Driver${mjDriverBox(chosen)}</label>
-      <label class="field">Work<select data-mj="type" onchange="this.closest('form').querySelector('[data-shop]').classList.toggle('hidden', this.value !== 'Outside')">${mjOptions(look.types.map(t => [t, t]), j ? j.type : "Outside")}</select></label>
-      <label class="field${(j ? j.type : "Outside") === "Outside" ? "" : " hidden"}" data-shop>Workshop<select data-mj="workshop_id">${mjOptions(look.workshops.map(w => [w.id, w.name]), j ? j.workshop_id || "" : "", "Not named yet")}</select></label>
+      <label class="field">Category<select data-mj="category"></select></label>
+      <label class="field" data-for="In-House">Mechanic<select data-mj="mechanic_id">${mjOptions((look.mechanics || []).map(m => [m.id, m.name]), j ? j.mechanic_id || "" : "", (look.mechanics || []).length ? "Not given yet" : "No mechanic in the master yet")}</select></label>
+      <label class="field" data-for="Outside">Workshop<select data-mj="workshop_id">${mjOptions(look.workshops.map(w => [w.id, w.name]), j ? j.workshop_id || "" : "", "Not named yet")}</select></label>
+      <label class="field">Work started<input type="datetime-local" data-mj="started_at" value="${mjIstBox(j ? j.opened_at : null)}" max="${mjIstBox(null)}"></label>
       <label class="field">Odometer (km)<input type="number" data-mj="odometer" min="0" step="1" inputmode="numeric" value="${j && j.odometer != null ? j.odometer : ""}"></label>
+      <label class="field wide">Driver${mjDriverBox(chosen)}</label>
       <label class="field wide">What the card is for *<textarea data-mj="complaint" rows="3" maxlength="1000">${mjEsc(j ? j.complaint : "")}</textarea></label>
       <label class="field wide">Remarks<textarea data-mj="remarks" rows="2" maxlength="1000">${mjEsc(j ? j.remarks : "")}</textarea></label>
     </div>
     <div class="mis-foot"><span data-err></span></div>
     <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">${j ? "Save" : "Open the card"}</button></div>`);
   mjWireDriver(look.drivers);
+  let type = type0;
+  const category = form.querySelector('[data-mj="category"]');
+  const show = () => {
+    form.querySelectorAll(".mj-type [data-type]").forEach(b => { const on = b.dataset.type === type; b.classList.toggle("active", on); b.setAttribute("aria-checked", String(on)); });
+    form.querySelector("[data-rest]").classList.toggle("hidden", !type);
+    form.querySelectorAll("[data-for]").forEach(el => el.classList.toggle("hidden", el.dataset.for !== type));
+    const keep = category.value || (j ? j.category : "");
+    const names = lists[type] || [];
+    category.innerHTML = mjOptions(names.map(c => [c, c]), names.includes(keep) ? keep : "", "–");
+  };
+  form.querySelectorAll(".mj-type [data-type]").forEach(b => b.addEventListener("click", () => { type = b.dataset.type; show(); }));
+  if (type) show();
   form.onsubmit = async event => {
     event.preventDefault();
+    if (!type) { err.textContent = "Pick In-House or Outside first."; return; }
     const get = key => form.querySelector(`[data-mj="${key}"]`).value.trim();
     const driver = driverPicked($("#mjDriver"));
     const body = { vehicle_no: get("vehicle_no"), category: get("category"), complaint: get("complaint"), driver_id: driver ? driver.truein_id : "",
-      odometer: get("odometer") === "" ? null : Number(get("odometer")), type: get("type"), workshop_id: get("type") === "Outside" ? get("workshop_id") : "", remarks: get("remarks") };
+      odometer: get("odometer") === "" ? null : Number(get("odometer")), type, workshop_id: type === "Outside" ? get("workshop_id") : "",
+      mechanic_id: type === "In-House" ? get("mechanic_id") : "", started_at: get("started_at"), remarks: get("remarks") };
     if (!body.vehicle_no || !body.complaint) { err.textContent = "Pick the cab and say what the card is for."; return; }
     try {
       const saved = await api(j ? `${MJ_API}/jobs/${encodeURIComponent(j.id)}` : `${MJ_API}/jobs`, { method: j ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -314,17 +351,19 @@ function mjStatus(id, status) {
   if (!j) return;
   const label = mjStatusLabel(status);
   if (status === "closed") {
-    rcModal({ title: `Close ${j.number}?`, sub: `${j.vehicle_no}: ${j.complaint}. The card's end stamps the days off road.`, okText: "Close the card",
-      fields: [{ id: "verdict", label: "Verdict: good or bad", type: "text", value: "good" }, { id: "note", label: "A closing note (optional)", type: "text" }],
-      onOk: async ({ verdict, note }) => { await mjSendStatus(id, status, (verdict || "").trim().toLowerCase(), note || ""); } });
+    rcModal({ title: `Close ${j.number}?`, sub: `${j.vehicle_no}: ${j.complaint}. Work started ${mjWhen(j.opened_at)}; the repair time runs to when it ended.`,
+      okText: "Close the card",
+      fields: [{ id: "at", label: "When the work ended", type: "datetime-local", value: mjIstBox(null) },
+        { id: "verdict", label: "Verdict: good or bad", type: "text", value: "good" }, { id: "note", label: "A closing note (optional)", type: "text" }],
+      onOk: async ({ verdict, note, at }) => { await mjSendStatus(id, status, (verdict || "").trim().toLowerCase(), note || "", at || ""); } });
     return;
   }
   rcModal({ title: `${j.number}: ${label}?`, sub: j.vehicle_no + (status === "workshop" ? ` to ${j.workshop_name || "the workshop"}.` : status === "open" ? ". The card opens again and can be changed." : "."),
     okText: label, fields: [{ id: "note", label: "A note (optional)", type: "text" }],
     onOk: async ({ note }) => { await mjSendStatus(id, status, "", note || ""); } });
 }
-async function mjSendStatus(id, status, verdict, note) {
-  await api(`${MJ_API}/jobs/${encodeURIComponent(id)}/status`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status, verdict, note }) });
+async function mjSendStatus(id, status, verdict, note, at = "") {
+  await api(`${MJ_API}/jobs/${encodeURIComponent(id)}/status`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status, verdict, note, at }) });
   await mjLoad();
   mjSay(`Now ${mjStatusLabel(status).toLowerCase()}.`, true);
   if (document.querySelector(".mj-detail")) { document.querySelector(".mj-detail").closest(".modal-backdrop").remove(); mjDetails(id); }
@@ -349,11 +388,12 @@ function mjDetails(id) {
   const { form } = mjModal(`
     <div class="mj-detail">
     <h3>${mjEsc(j.number)} · ${mjEsc(j.vehicle_no)} ${mjPill(j.status, j.status_label)}</h3>
-    <p class="modal-sub">${mjEsc(j.category || "Job card")} · ${hrMoney(j.total_cost == null ? j.cost_total : j.total_cost)}${j.spares_total ? ` (${hrMoney(j.spares_total)} from the stores)` : ""} · opened ${mjWhen(j.opened_at)} by ${mjEsc(j.created_by)} · ${j.days_off_road} day${j.days_off_road === 1 ? "" : "s"} off road${j.closed_at ? ` · closed ${mjWhen(j.closed_at)} (${mjEsc(j.verdict || "no verdict")})` : ""}</p>
+    <p class="modal-sub">${mjEsc(j.category || "Job card")} · ${hrMoney(j.total_cost == null ? j.cost_total : j.total_cost)}${j.spares_total ? ` (${hrMoney(j.spares_total)} from the stores)` : ""} · opened ${mjWhen(j.opened_at)} by ${mjEsc(j.created_by)} · ${j.closed_at ? `ended ${mjWhen(j.closed_at)} (${mjEsc(j.verdict || "no verdict")}) · repair took ${mjSpan(j.repair_hours)}` : `${mjSpan(j.repair_hours)} so far`}</p>
     <div class="mj-fields">
       ${row("Complaint", mjEsc(j.complaint))}
       ${row("Driver", mjEsc(j.driver_name || "–"))}
-      ${row("Work", j.type === "Outside" ? mjEsc(j.workshop_name ? `Outside · ${j.workshop_name}` : "Outside, workshop not named") : "In-House")}
+      ${row("Work", mjEsc(mjWhere(j)))}
+      ${row("Work started", mjWhen(j.opened_at))}
       ${row("Odometer", j.odometer == null ? "–" : `${pgNum(j.odometer)} km`)}
       ${j.at_workshop_at ? row("At workshop", mjWhen(j.at_workshop_at)) : ""}
       ${j.ready_at ? row("Ready", mjWhen(j.ready_at)) : ""}
@@ -489,39 +529,52 @@ async function mjPhotoFull(fileId) {
 }
 
 // ---- the two masters, kept on the page by Edit ----
-async function mjWorkshopsOpen() {
-  const shops = _mj.page ? _mj.page.workshops : [];
-  const line = w => `<tr data-id="${mjEsc(w ? w.id : "")}"><td><input type="text" data-n maxlength="80" value="${mjEsc(w ? w.name : "")}" placeholder="Name"></td><td><input type="text" data-p maxlength="20" value="${mjEsc(w ? w.phone : "")}" placeholder="Phone"></td>
-    <td><input type="text" data-ad maxlength="200" value="${mjEsc(w ? w.address : "")}" placeholder="Where"></td><td><input type="checkbox" data-ac${!w || w.active ? " checked" : ""}></td>
-    <td><button type="button" class="ch-quick danger" onclick="this.closest('tr').remove()">x</button></td></tr>`;
+// The workshops and the in-house mechanics are two masters of one shape: a name, a phone, where, active.
+const MJ_MASTERS = {
+  workshops: { title: "Workshops", one: "Workshop", add: "+ Add workshop", where: "Address",
+    sub: "The workshops an Outside card can name. One on a card cannot be deleted: untick Active instead and the forms stop offering it." },
+  mechanics: { title: "Mechanics", one: "Mechanic", add: "+ Add mechanic", where: "Note",
+    sub: "The in-house mechanics an In-House card is given to. One on a card cannot be deleted: untick Active instead." },
+};
+function mjWorkshopsOpen() { mjMasterOpen("workshops"); }
+function mjMechanicsOpen() { mjMasterOpen("mechanics"); }
+function mjMasterOpen(kind) {
+  const spec = MJ_MASTERS[kind], items = _mj.page ? _mj.page[kind] || [] : [];
+  const line = w => `<tr data-id="${mjEsc(w ? w.id : "")}"><td><input type="text" data-n maxlength="80" value="${mjEsc(w ? w.name : "")}" placeholder="Name" aria-label="Name"></td><td><input type="text" data-p maxlength="20" value="${mjEsc(w ? w.phone : "")}" placeholder="Phone" aria-label="Phone"></td>
+    <td><input type="text" data-ad maxlength="200" value="${mjEsc(w ? w.address : "")}" placeholder="${spec.where}" aria-label="${spec.where}"></td><td><input type="checkbox" data-ac aria-label="Active"${!w || w.active ? " checked" : ""}></td>
+    <td><button type="button" class="ch-quick danger" data-drop aria-label="Delete this line">x</button></td></tr>`;
   const { form, err, close } = mjModal(`
-    <h3>Workshops</h3>
-    <p class="modal-sub">The workshops a card can name. One on a card cannot be deleted: untick Active instead and the forms stop offering it.</p>
-    <table class="data-table mj-lines-edit"><thead><tr><th>Workshop</th><th>Phone</th><th>Address</th><th>Active</th><th></th></tr></thead><tbody data-lines>${shops.map(line).join("")}</tbody></table>
-    <button type="button" class="ch-quick" onclick="this.previousElementSibling.querySelector('[data-lines]').insertAdjacentHTML('beforeend', mjShopRow())">+ Add workshop</button>
+    <h3>${spec.title}</h3>
+    <p class="modal-sub">${spec.sub}</p>
+    <table class="data-table mj-lines-edit"><thead><tr><th>${spec.one}</th><th>Phone</th><th>${spec.where}</th><th>Active</th><th></th></tr></thead><tbody data-lines>${items.map(line).join("")}</tbody></table>
+    <button type="button" class="ch-quick" data-add>${spec.add}</button>
     <div class="mis-foot"><span data-err></span></div>
-    <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">Save workshops</button></div>`, "mj-wide");
-  window.mjShopRow = () => line(null);
+    <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">Save ${spec.title.toLowerCase()}</button></div>`, "mj-wide");
+  const body = form.querySelector("[data-lines]");
+  form.querySelector("[data-add]").onclick = () => { body.insertAdjacentHTML("beforeend", line(null)); body.lastElementChild.querySelector("[data-n]").focus(); };
+  body.addEventListener("click", event => { const drop = event.target.closest("[data-drop]"); if (drop) drop.closest("tr").remove(); });
+  if (!items.length) form.querySelector("[data-add]").click();
   form.onsubmit = async event => {
     event.preventDefault();
-    const items = Array.from(form.querySelectorAll("[data-lines] tr")).map(tr => ({ id: tr.dataset.id, name: tr.querySelector("[data-n]").value.trim(), phone: tr.querySelector("[data-p]").value.trim(),
+    const rows = Array.from(body.querySelectorAll("tr")).map(tr => ({ id: tr.dataset.id, name: tr.querySelector("[data-n]").value.trim(), phone: tr.querySelector("[data-p]").value.trim(),
       address: tr.querySelector("[data-ad]").value.trim(), active: tr.querySelector("[data-ac]").checked })).filter(w => w.name || w.id);
     try {
-      await api(`${MJ_API}/workshops`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items }) });
+      await api(`${MJ_API}/${kind}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: rows }) });
       _mj.lookups = null;
       close();
       await mjLoad();
-      mjSay("Workshops saved.", true);
+      mjSay(`${spec.title} saved.`, true);
     } catch (error) { err.textContent = error.message; }
   };
 }
 function mjCategoriesOpen() {
-  const names = _mj.page ? _mj.page.categories : [];
-  rcModal({ title: "Categories of work", sub: "One a line, as the forms offer them. Blanks and repeats are dropped.", okText: "Save",
-    bodyHtml: `<textarea id="mjCategories" rows="8" style="width:100%;margin-top:8px">${mjEsc(names.join("\n"))}</textarea>`,
+  const lists = (_mj.page && _mj.page.category_lists) || { "In-House": [], Outside: [] };
+  const box = (kind, id) => `<label class="field">${mjEsc(kind)} work<textarea id="${id}" rows="8" style="width:100%">${mjEsc((lists[kind] || []).join("\n"))}</textarea></label>`;
+  rcModal({ title: "Categories of work", sub: "One a line, a list for each work type. Blanks and repeats are dropped.", okText: "Save",
+    bodyHtml: `<div class="mis-grid" style="margin-top:8px">${box("In-House", "mjCatIn")}${box("Outside", "mjCatOut")}</div>`,
     onOk: async () => {
-      const list = $("#mjCategories").value.split("\n").map(line => line.trim()).filter(Boolean);
-      await api(`${MJ_API}/categories`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ names: list }) });
+      const read = sel => $(sel).value.split("\n").map(line => line.trim()).filter(Boolean);
+      await api(`${MJ_API}/categories`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lists: { "In-House": read("#mjCatIn"), Outside: read("#mjCatOut") } }) });
       _mj.lookups = null;
       await mjLoad();
       mjSay("Categories saved.", true);

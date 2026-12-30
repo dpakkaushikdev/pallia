@@ -280,7 +280,7 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("POST", r"/maint/requests", OPEN, None),
     ("POST", rf"/maint/requests/{_ID}/(approve|decline)", ("maint.jobs",), EDIT),
     ("POST", rf"/maint/jobs/{_ID}/status", ("maint.jobs",), EDIT),
-    ("PUT", r"/maint/(workshops|categories)", ("maint.jobs",), EDIT),
+    ("PUT", r"/maint/(workshops|mechanics|categories)", ("maint.jobs",), EDIT),
     ("*", r"/maint(/.*)?", ("maint.jobs",), None),
     # Maintenance: the spares stock (21 Dec 2026). The opening count is an admin's in the endpoint as well.
     ("GET", r"/spares/items/[^/]+/movements", ("maint.spares",), SEE),

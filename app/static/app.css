@@ -174,7 +174,7 @@ a:hover { text-decoration: underline; }
 .btn.xs { padding: 3px 8px; font-size: 12px; }
 
 /* ── Inputs ── */
-input[type="text"], input[type="search"], input[type="date"], input[type="month"], input[type="time"], input[type="number"], input[type="email"], input[type="password"], textarea, select {
+input[type="text"], input[type="search"], input[type="date"], input[type="month"], input[type="time"], input[type="datetime-local"], input[type="number"], input[type="email"], input[type="password"], textarea, select {
   background: var(--panel);
   border: 1px solid var(--input-border);
   border-radius: var(--radius-sm);

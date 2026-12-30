@@ -1407,6 +1407,22 @@ class EeeTaxiMaintSettings(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
 
+class EeeTaxiMechanic(Base):
+    """The in-house mechanics an In-House job card is given to (the user, 30 Dec 2026), a master like the workshops."""
+
+    __tablename__ = "eee_taxi_mechanics"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    phone: Mapped[str] = mapped_column(String(20), default="")
+    address: Mapped[str] = mapped_column(String(200), default="")
+    note: Mapped[str] = mapped_column(String(200), default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    order: Mapped[int] = mapped_column(Integer, default=0)
+    updated_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class EeeTaxiWorkshop(Base):
     """A workshop the cabs go to (the master behind a job card's Outside work), kept on the Job cards page."""
     __tablename__ = "eee_taxi_workshops"
@@ -1462,6 +1478,8 @@ class EeeTaxiJobCard(Base):
     type: Mapped[str] = mapped_column(String(10), default="Outside")
     workshop_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     workshop_name: Mapped[str] = mapped_column(String(80), default="")
+    mechanic_id: Mapped[str | None] = mapped_column(String(32), nullable=True)   # In-House work: the mechanic it is given to
+    mechanic_name: Mapped[str] = mapped_column(String(80), default="")
     status: Mapped[str] = mapped_column(String(10), default="open", index=True)
     opened_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     at_workshop_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

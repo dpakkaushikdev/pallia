@@ -40,6 +40,7 @@ class StatusIn(BaseModel):
     status: str = Field(max_length=10)
     verdict: str = Field(default="", max_length=10)
     note: str = Field(default="", max_length=300)
+    at: str = Field(default="", max_length=20)   # when the work ended, India's time, at closing
 
 
 class LinesIn(BaseModel):
@@ -54,7 +55,8 @@ class WorkshopsIn(BaseModel):
 
 class CategoriesIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    names: list[str] = Field(max_length=41)
+    names: list[str] = Field(default_factory=list, max_length=41)   # a page left open from before: both types'
+    lists: dict[str, list[str]] | None = None
 
 
 def plates(db: Session) -> set[str]:
@@ -143,7 +145,8 @@ def lookups(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="f
             "drivers": [{"name": row.name, "truein_id": row.truein_id, "mobile": row.mobile, "status": row.status, "photo": faces.get(id_key(row.truein_id))}
                         for row in get_driver_rows(db) if row.truein_id and row.status != "Deactive"],
             "workshops": [maint.workshop_response(row) for row in maint.workshops(db) if row.active],
-            "categories": maint.categories(db), "statuses": [[key, maint.STATUS_LABELS[key]] for key in maint.JOB_STATUSES],
+            "mechanics": [maint.workshop_response(row) for row in maint.mechanics(db) if row.active],
+            "categories": maint.categories(db), "category_lists": maint.category_lists(db), "statuses": [[key, maint.STATUS_LABELS[key]] for key in maint.JOB_STATUSES],
             "types": list(maint.TYPES), "line_kinds": list(maint.LINE_KINDS)}
 
 
@@ -239,7 +242,7 @@ def update_job(job_id: str, body: maint.JobIn, user: User = Depends(_eee_user), 
 def set_status(job_id: str, body: StatusIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     card = _job(db, job_id)
     try:
-        maint.set_status(db, card, body.status, user, body.verdict, body.note)
+        maint.set_status(db, card, body.status, user, body.verdict, body.note, body.at)
     except ValueError as exc:
         db.rollback()
         raise HTTPException(400, str(exc)) from exc
@@ -380,12 +383,24 @@ def put_workshops(body: WorkshopsIn, user: User = Depends(_eee_user), db: Sessio
     return {"workshops": [maint.workshop_response(row) for row in rows]}
 
 
-@router.put("/categories")
-def put_categories(body: CategoriesIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+@router.put("/mechanics")
+def put_mechanics(body: WorkshopsIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    """The in-house mechanics, the whole list as the page keeps it (as the workshops)."""
     try:
-        names = maint.save_categories(db, body.names, user.email)
+        rows = maint.save_mechanics(db, body.items, user.email)
     except ValueError as exc:
         db.rollback()
         raise HTTPException(400, str(exc)) from exc
     db.commit()
-    return {"categories": names}
+    return {"mechanics": [maint.workshop_response(row) for row in rows]}
+
+
+@router.put("/categories")
+def put_categories(body: CategoriesIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    try:
+        names = maint.save_categories(db, body.lists if body.lists is not None else body.names, user.email)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return {"categories": maint.categories(db), "category_lists": names}
