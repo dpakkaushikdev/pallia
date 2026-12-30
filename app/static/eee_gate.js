@@ -5,7 +5,7 @@
 // driverPickMarkup, driverPicked, driverFace, facesWatch from the other scripts.
 const GT_API = "/api/eee-taxi/gate";
 const GT_RIGHT = "ops.in_out";
-const _gt = { page: null, lookups: null, chip: "out", pictures: new Map(), filters: {}, sort: null, wired: false, sending: 0, db: null, flushing: null, loose: [] };
+const _gt = { page: null, hist: null, lookups: null, chip: "out", pictures: new Map(), filters: {}, sort: null, wired: false, sending: 0, db: null, flushing: null, loose: [] };
 const GT_COLUMNS = [
   { key: "cab", name: "Cab", values: e => [e.vehicle_no], cell: e => `<b>${gtEsc(e.vehicle_no)}</b>` },
   { key: "driver", name: "Driver", values: e => [e.driver_name],
@@ -41,25 +41,53 @@ function gtInit() {
     filterTable({ name: "gt", state: _gt, columns: GT_COLUMNS, searched: gtShown, render: gtRender, head: "#gtHead",
       clear: "#gtClear", search: "#gtSearch", ready: () => !!_gt.page });
     filterListen();
+    // Trip history (the user, 30 Dec 2026): the latest 15 trips back come with the page; older ones only by their dates.
+    pgBand("#gtBand", { boxes: ["#gtFrom", "#gtTo"], blank: true, all: `The latest ${GT_LATEST} trips back`,
+      quick: [["latest", `Latest ${GT_LATEST}`, () => ["", ""]], "today", "yesterday", "week", "month", "last"],
+      load: gtHistLoad, shown: () => (!_gt.page ? null : _gt.hist ? [_gt.hist.date_from, _gt.hist.date_to] : "") });
     window.addEventListener("beforeunload", gtLeaving);
     window.addEventListener("online", () => gtQueueFlush());
   }
   // Opened on one driver or one cab: all their entries, not only the cab that is out.
-  if (pgFindFor("#gtSearch")) Object.assign(_gt, { chip: pgFindHeld("#gtSearch") ? "all" : "out", filters: {} });
+  if (pgFindFor("#gtSearch")) Object.assign(_gt, { chip: pgFindHeld("#gtSearch") ? "history" : "out", filters: {} });
   gtLoad();
   gtQueueFlush();   // what an earlier visit could not send
 }
 async function gtLoad() {
   try {
     _gt.page = await api(GT_API);
+    if (_gt.hist) {   // dates asked earlier stay asked: their trips are read again with the page (a correction, a delete)
+      const { date_from, date_to } = _gt.hist;
+      _gt.hist = await api(`${GT_API}/history?${new URLSearchParams({ date_from, date_to })}`, { wait: false });
+    }
     gtRender();   // a read that worked clears nobody's message (Q-15): Retry takes its own away
   } catch (error) { gtSay("Could not load the gate register: " + error.message, false, () => gtLoad()); }
 }
-function gtChip(chip) { _gt.chip = chip; gtRender(); }
+const GT_LATEST = 15;
+// The trips back of the dates asked; with both boxes empty, back to the latest 15 that came with the page.
+async function gtHistLoad() {
+  const from = $("#gtFrom").value, to = $("#gtTo").value;
+  if (!from && !to) { _gt.hist = null; gtRender(); return; }
+  if (!from || !to) { gtSay("Pick both days, or neither for the latest trips back."); return; }
+  const turn = pgBandStart("#gtBand");
+  try {
+    const hist = await api(`${GT_API}/history?${new URLSearchParams({ date_from: from, date_to: to })}`, { wait: "Getting the trips back…" });
+    if (!pgBandLast("#gtBand", turn)) return;
+    _gt.hist = hist;
+    gtRender();
+  } catch (error) { gtSay("Could not load the trip history: " + error.message, false, () => gtHistLoad()); }
+  finally { pgBandEnd("#gtBand", turn); }
+}
+function gtEntry(id) { return [...(_gt.page ? _gt.page.entries : []), ...(_gt.hist ? _gt.hist.entries : [])].find(e => e.id === id); }
+function gtChip(chip) { _gt.chip = chip === "all" ? "history" : chip; gtRender(); }
+function gtTabRows() {
+  if (!_gt.page) return [];
+  if (_gt.chip === "out") return _gt.page.entries.filter(e => e.status === "out");
+  return _gt.hist ? _gt.hist.entries : _gt.page.entries.filter(e => e.status !== "out");
+}
 function gtShown() {
   const q = $("#gtSearch").value.trim().toLowerCase();
-  return (_gt.page ? _gt.page.entries : []).filter(e => (_gt.chip === "all" || e.status === "out")
-    && (!q || [e.vehicle_no, e.driver_name, e.driver_id].some(v => (v || "").toLowerCase().includes(q))));
+  return gtTabRows().filter(e => !q || [e.vehicle_no, e.driver_name, e.driver_id].some(v => (v || "").toLowerCase().includes(q)));
 }
 function gtPill(entry) { return `<span class="gt-pill ${entry.status}">${entry.status === "out" ? "OUT" : "IN"}</span>`; }
 function gtChecks(entry) {
@@ -88,22 +116,22 @@ function gtRender() {
   const p = _gt.page;
   if (!p) return;
   const c = p.cards;
-  $("#gtSub").textContent = `${hrDayText(p.day)} · ${c.out_now} out now · the last ${p.days} days`;
-  // Each card a filter of one click (pg.js): a key of its own, and the chip it picks decided here.
+  const hist = _gt.chip === "history";
+  $("#gtSub").textContent = `${hrDayText(p.day)} · ${c.out_now} out now`;
+  $("#gtBand").classList.toggle("hidden", !hist);
+  pgBandShow("#gtBand");   // the band names what is on the page: the latest trips back, or the dates read
+  // Each card a filter of one click (pg.js): Out now opens the cabs out, the day's other figures the trips back.
   pgCards("#gtCards", [
-    { key: "out", label: "Out now", value: gtNum(c.out_now), tone: "lead", on: _gt.chip === "out",
-      onClick: () => gtChip("out") },
-    { key: "out_today", label: "Out today", value: gtNum(c.out_today),
-      on: _gt.chip === "all", onClick: () => gtChip("all") },
-    { key: "in_today", label: "Back today", value: gtNum(c.in_today), on: _gt.chip === "all",
-      note: c.avg_hours != null ? `${c.avg_hours} h a trip on average` : "",
-      onClick: () => gtChip("all") },
-    { key: "km_today", label: "Km today", value: gtNum(c.run_today), on: _gt.chip === "all",
-      onClick: () => gtChip("all") },
+    { key: "out", label: "Out now", value: gtNum(c.out_now), tone: "lead", on: !hist, onClick: () => gtChip("out") },
+    { key: "out_today", label: "Out today", value: gtNum(c.out_today) },
+    { key: "in_today", label: "Back today", value: gtNum(c.in_today), on: hist,
+      note: c.avg_hours != null ? `${c.avg_hours} h a trip on average` : "", onClick: () => gtChip("history") },
+    { key: "km_today", label: "Km today", value: gtNum(c.run_today) },
   ]);
-  pgChips("#gtChips", [{ key: "out", label: "Out now" }, { key: "all", label: `All of ${p.days} days` }], _gt.chip, gtChip);
+  pgChips("#gtChips", [{ key: "out", label: "Out now" }, { key: "history", label: "Trip history" }], _gt.chip, gtChip);
   pgRender({ name: "gt", body: "#gtBody", table: "#gtRows", list: "#gtList", count: "#gtCount", noun: "entries",
-    rows: gtShown, total: () => p.entries.length, key: e => e.id, empty: _gt.chip === "out" ? "No cab is out." : "Nothing in these days.",
+    rows: gtShown, total: () => gtTabRows().length, key: e => e.id, scope: _gt.chip,
+    empty: !hist ? "No cab is out." : _gt.hist ? "No trip came back on these days." : "No trip has come back yet.",
     acts: ["a", "e", "d"].some(gtCan) ? gtActs : null, face: e => driverFace(e.driver_name, e.driver_photo),
     main: e => `${gtEsc(e.vehicle_no)} · ${gtEsc(e.driver_name)}`,
     meta: e => `Out ${gtWhen(e.out_at)}${e.in_at ? ` · In ${gtWhen(e.in_at)}` : ""}`,
@@ -318,7 +346,7 @@ async function gtOutOpen() {
 }
 
 async function gtInOpen(id) {
-  const entry = _gt.page.entries.find(e => e.id === id);
+  const entry = gtEntry(id);
   if (!entry) return;
   const shots = {};
   const { form, err, close } = gtModal(`
@@ -353,7 +381,7 @@ async function gtInOpen(id) {
 
 // A correction by someone with Edit: the readings, the checklists and the remarks; photos can be added again.
 function gtFixOpen(id) {
-  const entry = _gt.page.entries.find(e => e.id === id);
+  const entry = gtEntry(id);
   if (!entry) return;
   const shots = {}, back = entry.status === "in";
   const field = (label, key, value, attrs) => `<label>${label}<input type="number" data-gt="${key}" value="${value == null ? "" : gtEsc(value)}" ${attrs}></label>`;
@@ -391,7 +419,7 @@ function gtFixOpen(id) {
 }
 
 function gtRemove(id) {
-  const entry = _gt.page.entries.find(e => e.id === id);
+  const entry = gtEntry(id);
   if (!entry) return;
   rcModal({ title: `Delete the entry of ${entry.vehicle_no}?`, sub: `${entry.driver_name}, out at ${gtWhen(entry.out_at)}. Its photos go with it.`, okText: "Delete",
     onOk: async () => { await api(`${GT_API}/${encodeURIComponent(id)}`, { method: "DELETE" }); await gtLoad(); gtSay("Entry deleted.", true); } });
@@ -413,7 +441,7 @@ async function gtPhotoFull(entryId, fileId) {
   catch (error) { gtSay(error.message); }
 }
 function gtPhotosOpen(id) {
-  const entry = _gt.page.entries.find(e => e.id === id);
+  const entry = gtEntry(id);
   if (!entry) return;
   const labels = Object.fromEntries([..._gt.page.photos.out, ..._gt.page.photos.in]);
   const gallery = phase => Object.entries(entry.photos[phase] || {}).map(([kind, photo]) =>

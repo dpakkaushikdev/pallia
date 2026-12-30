@@ -238,3 +238,28 @@ console.log(JSON.stringify([names("3509"), names("gd3509"), names("HR26 GD"), na
     assert "gtQueuePut(" in after and flush.index("await api(") < flush.index("gtQueueDrop(")
     assert 'indexedDB.open("pallia-gate"' in source and "gtQueueFlush();" in source[source.index("function gtInit"):]
     assert "const GT_PHOTO_SIDE = 1280;" in source and "dcShrink(file, GT_PHOTO_SIDE)" in source
+
+
+def test_the_page_carries_what_is_out_and_the_latest_15_back_and_older_trips_come_by_their_dates(client):
+    """The user, 30 Dec 2026: 40 trips a day for 60 days is 2,400 rows; the page shows the latest 15 trips back, and
+    older ones only when their dates are asked for with Get data."""
+    guard = _guard(client)
+    now = now_ist().replace(second=0, microsecond=0)
+    with SessionLocal() as db:
+        for n in range(40):   # one trip back a day for 40 days, newest yesterday
+            back = now - timedelta(days=n + 1)
+            db.add(EeeTaxiGateEntry(vehicle_no="HR55AX1890", driver_id="EEED/VK/0101", driver_name="NILESH WALIA", status="in",
+                                    out_at=back - timedelta(hours=6), in_at=back, kms_out_manual=1000, kms_in_manual=1050))
+        db.commit()
+    assert _out(client, guard).status_code == 201
+    page = client.get(API, headers=guard).json()
+    out = [e for e in page["entries"] if e["status"] == "out"]
+    back = [e for e in page["entries"] if e["status"] == "in"]
+    assert len(out) == 1 and len(back) == gate.HISTORY == page["history_latest"]
+    assert back[0]["in_at"][:10] == (now - timedelta(days=1)).date().isoformat()
+    first, last = (now - timedelta(days=30)).date(), (now - timedelta(days=21)).date()
+    old = client.get(f"{API}/history?date_from={first}&date_to={last}", headers=guard).json()
+    assert len(old["entries"]) == 10 and all(e["status"] == "in" for e in old["entries"])
+    assert old["entries"][0]["in_at"][:10] == last.isoformat() and (old["date_from"], old["date_to"]) == (first.isoformat(), last.isoformat())
+    assert client.get(f"{API}/history?date_from={last}&date_to={first}", headers=guard).status_code == 400
+    assert client.get(f"{API}/history?date_from=2026-01-01&date_to=2026-12-01", headers=guard).status_code == 400

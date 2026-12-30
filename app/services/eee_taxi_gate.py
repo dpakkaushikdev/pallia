@@ -19,7 +19,7 @@ Times are India's (``now_ist``), as the guard reads them and as AppSheet kept th
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -233,23 +233,45 @@ def entry_response(entry: Entry, photos: list[Photo] | None = None, faces: dict[
     }
 
 
+HISTORY = 15                    # trips back shown on Trip history until dates are asked for (the user, 30 Dec 2026)
+HISTORY_MAX_DAYS = 93
+
+
 def page(db: Session, days: int = DAYS) -> dict:
-    """The entries of the last ``days`` days and whatever is still out, newest first, with the day's figures."""
+    """What is out now, newest first, and the latest ``HISTORY`` trips back (Trip history, until dates are asked for), with
+    the day's figures. Older trips are read only by ``history`` when somebody asks for their dates: the user, 30 Dec 2026,
+    "60 days passed and on an avg 40 vehicle moved out IN everyday 2400 records so i dont want to populate my in page".
+    ``days`` is kept for a page left open from before; it is no longer read."""
     now = now_ist()
-    since = (now - timedelta(days=days)).replace(hour=0, minute=0, second=0)
-    today = now.replace(hour=0, minute=0, second=0)
-    rows = db.query(Entry).filter((Entry.status == OUT) | (Entry.out_at >= since)).order_by(Entry.out_at.desc()).all()
-    photos, faces = photos_of(db, [row.id for row in rows]), photo_ids(db)
-    done_today = [row for row in rows if row.in_at and row.in_at >= today]
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    out = db.query(Entry).filter(Entry.status == OUT).order_by(Entry.out_at.desc()).all()
+    back = db.query(Entry).filter(Entry.status != OUT).order_by(Entry.in_at.desc(), Entry.out_at.desc()).limit(HISTORY).all()
+    out_today = db.query(Entry).filter(Entry.out_at >= today).count()
+    done_today = db.query(Entry).filter(Entry.status != OUT, Entry.in_at >= today).all()
     cards = {
-        "out_now": sum(1 for row in rows if row.status == OUT),
-        "out_today": sum(1 for row in rows if row.out_at >= today),
+        "out_now": len(out),
+        "out_today": out_today,
         "in_today": len(done_today),
         "avg_hours": round(sum((row.in_at - row.out_at).total_seconds() for row in done_today) / 3600 / len(done_today), 1) if done_today else None,
         "run_today": round(sum((row.kms_in_manual or 0) - (row.kms_out_manual or 0) for row in done_today
                                if row.kms_in_manual is not None and row.kms_out_manual is not None), 1),
     }
-    return {"day": now.date().isoformat(), "days": days, "cards": cards, "checks": CHECKS, "photos": PHOTOS,
+    rows = out + back
+    photos, faces = photos_of(db, [row.id for row in rows]), photo_ids(db)
+    return {"day": now.date().isoformat(), "days": days, "history_latest": HISTORY, "cards": cards, "checks": CHECKS, "photos": PHOTOS,
+            "entries": [entry_response(row, photos.get(row.id, []), faces) for row in rows]}
+
+
+def history(db: Session, start: date, end: date) -> dict:
+    """The trips that came back between two days (by the day they came in, both included), newest first."""
+    if end < start:
+        raise ValueError("The To date is before the From date.")
+    if (end - start).days + 1 > HISTORY_MAX_DAYS:
+        raise ValueError(f"Ask for {HISTORY_MAX_DAYS} days at most.")
+    lo, hi = datetime.combine(start, datetime.min.time()), datetime.combine(end + timedelta(days=1), datetime.min.time())
+    rows = db.query(Entry).filter(Entry.status != OUT, Entry.in_at >= lo, Entry.in_at < hi).order_by(Entry.in_at.desc()).all()
+    photos, faces = photos_of(db, [row.id for row in rows]), photo_ids(db)
+    return {"date_from": start.isoformat(), "date_to": end.isoformat(),
             "entries": [entry_response(row, photos.get(row.id, []), faces) for row in rows]}
 
 

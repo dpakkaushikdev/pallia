@@ -1215,7 +1215,12 @@
             </div>
           </div>
         </div>
-        <div class="pg-help" id="gtHelp">The guard's register of the hub gate, as in AppSheet's Trip Allocation. <b>Cab OUT</b> offers the cabs that are not out and the drivers who have punched in on Truein today and are not out; the odometer and charge the tracker reports at that moment are written beside what the guard reads. When the cab is back, <b>IN</b> on its line takes the readings, the checklist and the photos of the way in. The page shows the last two days and whatever is still out.</div>
+        <div class="pg-help" id="gtHelp">The guard's register of the hub gate, as in AppSheet's Trip Allocation. <b>Cab OUT</b> offers the cabs that are not out and the drivers who have punched in on Truein today and are not out; the odometer and charge the tracker reports at that moment are written beside what the guard reads. When the cab is back, <b>IN</b> on its line takes the readings, the checklist and the photos of the way in. <b>Out now</b> is every cab still out of the hub. <b>Trip history</b> is the trips that came back: the latest 15, and older ones by their dates and Get data.</div>
+        <div class="pg-band hidden" id="gtBand" role="group" aria-label="The days of the trips back">
+          <input type="date" id="gtFrom" aria-label="Trips back from this day">
+          <input type="date" id="gtTo" aria-label="Trips back up to this day">
+          <button type="button" class="btn get-data" id="gtGet">Get data</button>
+        </div>
         <div class="pg-stats" id="gtCards"></div>
         <div class="pg-filters">
           <div class="pg-chips" id="gtChips"></div>

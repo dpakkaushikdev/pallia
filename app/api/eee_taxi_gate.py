@@ -3,6 +3,7 @@
 The guard's account has See and Add on the page: taking a cab out, bringing it in and its photos are all Add.
 A correction of a reading is Edit; removing an entry Delete (app/services/eee_rights.py).
 """
+from datetime import date
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -38,6 +39,15 @@ def _one(db: Session, entry: EeeTaxiGateEntry) -> dict:
 @router.get("")
 def read(days: int = gate.DAYS, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     return gate.page(db, max(1, min(days, 31)))
+
+
+@router.get("/history")
+def history(date_from: date, date_to: date, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    """Trip history for the dates asked (the trips that came back those days): read only when Get data is pressed."""
+    try:
+        return gate.history(db, date_from, date_to)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @router.get("/lookups")
