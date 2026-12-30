@@ -230,5 +230,10 @@ console.log(JSON.stringify([names("3509"), names("gd3509"), names("HR26 GD"), na
     found = json.loads(subprocess.run(["node", "-"], input=script, capture_output=True, text=True, encoding="utf-8", check=True).stdout)
     assert found == [["HR26GD3509", "HR55AX3509"], ["HR26GD3509"], ["HR26GD3509", "HR26GD1234"], 0, 4]
     submit = source[source.index("async function gtOutOpen"):source.index("async function gtInOpen")]
-    assert submit.index("close();") < submit.index("gtPhotosAfter(") and "await gtSendShots" not in submit
+    assert submit.index("close();") < submit.index("gtPhotosAfter(")
+    # kept on the phone until the server has it: put in the store before it is sent, out of it only once answered
+    after = source[source.index("async function gtPhotosAfter"):source.index("async function gtQueueFlush")]
+    flush = source[source.index("async function gtQueueFlush"):source.index("function gtLeaving")]
+    assert "gtQueuePut(" in after and flush.index("await api(") < flush.index("gtQueueDrop(")
+    assert 'indexedDB.open("pallia-gate"' in source and "gtQueueFlush();" in source[source.index("function gtInit"):]
     assert "const GT_PHOTO_SIDE = 1280;" in source and "dcShrink(file, GT_PHOTO_SIDE)" in source

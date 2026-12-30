@@ -5,7 +5,7 @@
 // driverPickMarkup, driverPicked, driverFace, facesWatch from the other scripts.
 const GT_API = "/api/eee-taxi/gate";
 const GT_RIGHT = "ops.in_out";
-const _gt = { page: null, lookups: null, chip: "out", pictures: new Map(), filters: {}, sort: null, wired: false, sending: 0 };
+const _gt = { page: null, lookups: null, chip: "out", pictures: new Map(), filters: {}, sort: null, wired: false, sending: 0, db: null, flushing: null, loose: [] };
 const GT_COLUMNS = [
   { key: "cab", name: "Cab", values: e => [e.vehicle_no], cell: e => `<b>${gtEsc(e.vehicle_no)}</b>` },
   { key: "driver", name: "Driver", values: e => [e.driver_name],
@@ -42,10 +42,12 @@ function gtInit() {
       clear: "#gtClear", search: "#gtSearch", ready: () => !!_gt.page });
     filterListen();
     window.addEventListener("beforeunload", gtLeaving);
+    window.addEventListener("online", () => gtQueueFlush());
   }
   // Opened on one driver or one cab: all their entries, not only the cab that is out.
   if (pgFindFor("#gtSearch")) Object.assign(_gt, { chip: pgFindHeld("#gtSearch") ? "all" : "out", filters: {} });
   gtLoad();
+  gtQueueFlush();   // what an earlier visit could not send
 }
 async function gtLoad() {
   try {
@@ -140,41 +142,105 @@ function gtWireShots(form, shots) {
     slot.querySelector("span").textContent = "Retake";
   }));
 }
-async function gtSendShots(entryId, shots) {
-  const keys = Object.keys(shots), failed = {};
-  let next = 0, sent = 0;
-  const one = async () => {
-    while (next < keys.length) {
-      const key = keys[next++], [phase, kind] = key.split(":"), body = new FormData();
-      body.append("file", shots[key], `${kind}.jpg`);
-      try { await api(`${GT_API}/${encodeURIComponent(entryId)}/photos/${phase}/${kind}`, { method: "POST", body, wait: false }); sent += 1; }
-      catch (error) { console.warn(`Gate photo ${key} not sent`, error); failed[key] = shots[key]; }
-      gtPhotoProgress(sent + Object.keys(failed).length, keys.length);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(GT_PHOTO_AT_ONCE, keys.length) }, one));
-  return { sent, failed };
+// A photo is kept on the phone until the server has it (the user, 30 Dec 2026: "if guard close the app without all
+// images sent to server will my images be lost. i dont want that"). The entry is saved and the form closed first; its
+// photos go into the phone's own store (IndexedDB, "pallia-gate", one record a photo) and are sent from there, three
+// at a time; each leaves the store only when the server answers. What the phone could not send -- no signal, the app
+// closed half way -- goes at the next opening of IN/OUT or when the signal comes back. As AppSheet did: saved on the
+// phone first, synced after.
+const GT_STORE = "photos";
+function gtStore() {
+  if (!_gt.db) _gt.db = new Promise((done, fail) => {
+    const open = indexedDB.open("pallia-gate", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore(GT_STORE, { keyPath: "key" });
+    open.onsuccess = () => done(open.result);
+    open.onerror = () => fail(open.error);
+  });
+  return _gt.db;
 }
-// The entry is saved and the form closed first; its photos then go up while the guard carries on (the user, 30 Dec
-// 2026: the guard waited for seven photos one after another). Leaving the page while they go asks first.
+async function gtStoreDo(mode, work) {
+  const db = await gtStore();
+  return new Promise((done, fail) => {
+    const tx = db.transaction(GT_STORE, mode), store = tx.objectStore(GT_STORE);
+    const request = work(store);
+    tx.oncomplete = () => done(request ? request.result : undefined);
+    tx.onerror = tx.onabort = () => fail(tx.error);
+  });
+}
+async function gtQueuePut(entryId, shots, what) {
+  const at = Date.now();
+  await gtStoreDo("readwrite", store => {
+    for (const [key, file] of Object.entries(shots)) {
+      const [phase, kind] = key.split(":");
+      store.put({ key: `${entryId}:${key}`, entryId, phase, kind, file, what, at });
+    }
+  });
+}
+function gtQueueAll() { return gtStoreDo("readonly", store => store.getAll()); }
+function gtQueueDrop(key) { return gtStoreDo("readwrite", store => { store.delete(key); }); }
+// A refusal that will never change (the entry deleted, a picture the server cannot read) leaves the store; no signal,
+// a server error, a sign-in that ran out and a busy server keep the photo for the next try.
+function gtGiveUp(error) { const st = error && error.status; return st >= 400 && st < 500 && ![401, 403, 408, 429].includes(st); }
+
 // One strip says how far the photos have gone, its words changed as they go, and it leaves when they are all in.
 function gtPhotoProgress(done, total) {
   const words = `Sending photos: ${done} of ${total} sent…`;
   if (_gt.progress && _gt.progress.isConnected) _gt.progress.querySelector(".toast-text").textContent = words;
   else _gt.progress = appSay(words, { tone: "info", stay: true });
 }
-async function gtPhotosAfter(entryId, shots, what) {
+async function gtPhotosAfter(entryId, shots) {
   if (!Object.keys(shots).length) return;
-  _gt.sending += 1;
-  gtPhotoProgress(0, Object.keys(shots).length);
-  try {
-    const { sent, failed } = await gtSendShots(entryId, shots);
-    const left = Object.keys(failed).length;
-    if (_gt.progress) { _gt.progress.remove(); _gt.progress = null; }
-    if (left) gtSay(`${what}: ${left} photo${left === 1 ? "" : "s"} could not be sent.`, false, () => gtPhotosAfter(entryId, failed, what));
-    else gtSay(`${what}: ${sent} photo${sent === 1 ? "" : "s"} kept.`, true);
-    if (_gt.page) gtLoad();
-  } finally { _gt.sending -= 1; }
+  try { await gtQueuePut(entryId, shots); }
+  catch (error) {   // a phone with no room or a private window: sent straight away, as before
+    console.warn("Gate photos not kept on the phone", error);
+    _gt.loose = (_gt.loose || []).concat(Object.entries(shots).map(([key, file]) => {
+      const [phase, kind] = key.split(":");
+      return { key: `${entryId}:${key}`, entryId, phase, kind, file, loose: true };
+    }));
+  }
+  return gtQueueFlush();
+}
+async function gtQueueFlush() {
+  if (_gt.flushing) return _gt.flushing;
+  _gt.flushing = (async () => {
+    let items = [];
+    try { items = await gtQueueAll(); } catch (error) { console.warn("Gate photo store not read", error); }
+    items = items.concat(_gt.loose || []);
+    _gt.loose = [];
+    if (!items.length) return;
+    _gt.sending += 1;
+    let next = 0, sent = 0, gone = 0;
+    const left = [];
+    gtPhotoProgress(0, items.length);
+    const one = async () => {
+      while (next < items.length) {
+        const item = items[next++], body = new FormData();
+        body.append("file", item.file, `${item.kind}.jpg`);
+        try {
+          await api(`${GT_API}/${encodeURIComponent(item.entryId)}/photos/${item.phase}/${item.kind}`, { method: "POST", body, wait: false });
+          sent += 1;
+          if (!item.loose) await gtQueueDrop(item.key).catch(() => {});
+        } catch (error) {
+          console.warn(`Gate photo ${item.key} not sent`, error);
+          if (gtGiveUp(error)) { gone += 1; if (!item.loose) await gtQueueDrop(item.key).catch(() => {}); }
+          else if (item.loose) left.push(item); else left.push(null);
+        }
+        gtPhotoProgress(sent + gone + left.length, items.length);
+      }
+    };
+    try { await Promise.all(Array.from({ length: Math.min(GT_PHOTO_AT_ONCE, items.length) }, one)); }
+    finally {
+      _gt.sending -= 1;
+      _gt.loose = left.filter(Boolean).concat(_gt.loose || []);
+      if (_gt.progress) { _gt.progress.remove(); _gt.progress = null; }
+    }
+    const waiting = left.length, plural = n => `${n} photo${n === 1 ? "" : "s"}`;
+    if (waiting) gtSay(`${plural(waiting)} not sent yet: kept on this phone, they go when the signal is back.`, false, () => gtQueueFlush());
+    else if (sent) gtSay(`${plural(sent)} kept.`, true);
+    if (gone) gtSay(`${plural(gone)} could not be kept: the server refused ${gone === 1 ? "it" : "them"}.`);
+    if (_gt.page && sent) gtLoad();
+  })();
+  try { return await _gt.flushing; } finally { _gt.flushing = null; }
 }
 function gtLeaving(event) { if (_gt.sending) { event.preventDefault(); event.returnValue = ""; } }
 
@@ -271,7 +337,7 @@ async function gtOutOpen() {
       close();
       gtSay(`${entry.vehicle_no} is out with ${entry.driver_name}.`, true);
       await gtLoad();
-      gtPhotosAfter(entry.id, shots, `${entry.vehicle_no} out`);
+      gtPhotosAfter(entry.id, shots);
     } catch (error) { err.textContent = error.message; form.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
   });
   cab.focus();
@@ -305,7 +371,7 @@ async function gtInOpen(id) {
       close();
       gtSay(`${entry.vehicle_no} is in.`, true);
       await gtLoad();
-      gtPhotosAfter(id, shots, `${entry.vehicle_no} in`);
+      gtPhotosAfter(id, shots);
     } catch (error) { err.textContent = error.message; form.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
   });
   form.querySelector('[data-gt="kms_manual"]').focus();
@@ -342,10 +408,10 @@ function gtFixOpen(id) {
       checks_in: gtReadChecks(form, "in"), remarks_in: form.querySelector('[data-gt="remarks_in"]').value.trim() });
     try {
       await api(`${GT_API}/${encodeURIComponent(id)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const photos = await gtSendShots(id, shots);
       close();
+      gtSay("Saved.", true);
       await gtLoad();
-      gtSay(`Saved.${photos.sent ? ` ${photos.sent} photo${photos.sent === 1 ? "" : "s"} kept.` : ""}`, true);
+      gtPhotosAfter(id, shots);
     } catch (error) { err.textContent = error.message; form.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
   });
 }
