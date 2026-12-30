@@ -43,16 +43,19 @@ function rnDeposit(d) {
   if (!d.deposit_amount) return '<span class="pg-pill warn">No deposit</span>';
   return `${rnRs(d.held)}${d.deposit_mode ? ` · ${esc(d.deposit_mode)}` : ""}${d.has_proof ? "" : ' <span class="pg-pill warn">No proof</span>'}`;
 }
-// His rent a day and who pays the charging, under his name (the user, 30 Dec 2026).
-function rnRentLine(d) {
-  if (d.state === "new") return "";
-  return `<br><span class="meta">${rnRs(d.daily_rent)}/day${d.charging_by === "driver" ? " · charges himself" : ""}</span>`;
+// His rent a day, and whether he pays the charging himself (the user, 30 Dec 2026: Chandra Bhan 1,000, the rest 1,500).
+function rnRentDay(d) {
+  if (d.state === "new") return "–";
+  return `${rnRs(d.daily_rent)}${d.charging_by === "driver" ? '<br><span class="meta">charges himself</span>' : ""}`;
 }
+// Attendance makes no sense for the rental model (the user, 30 Dec 2026): the Present column and its read from Truein are
+// kept and switched off here.
+const RN_SHOW_PRESENT = false;
 function rnSum(rows, key) { return rows.reduce((s, r) => s + (r[key] || 0), 0); }
 
 const RN_COLUMNS = [
   { key: "name", name: "Driver", values: d => [d.name], card: "main",
-    cell: d => `${driverFace(d.name, d.photo, "sm")} <span><b>${esc(d.name)}</b>${rnRentLine(d)}</span>` },
+    cell: d => `${driverFace(d.name, d.photo, "sm")} <b>${esc(d.name)}</b>` },
   // Truein's status (the user, 30 Dec 2026: "show active deactive status").
   { key: "status", name: "Status", values: d => [d.status || "–"], card: "meta",
     cell: d => `<span class="pg-pill ${d.status === "Deactive" ? "bad" : "ok"}">${esc(d.status || "–")}</span>` },
@@ -63,23 +66,28 @@ const RN_COLUMNS = [
     cardCell: d => (d.deposit_amount && d.state !== "ended" ? `Deposit ${rnDeposit(d)}` : rnDeposit(d)) },
   // The days he had a cab in the dates of the band (from the 1st, or from the day he got it), and the days Truein has him
   // present; then the rent those days come to and the rent he handed in between the dates (the user, 30 Dec 2026).
+  { key: "daily_rent", name: "Rent a day", values: d => [d.state === "new" ? 0 : d.daily_rent || 0], money: true, number: true,
+    cell: rnRentDay, cardCell: d => (d.state === "new" ? "" : `${rnRs(d.daily_rent)}/day${d.charging_by === "driver" ? " · charges himself" : ""}`) },
   { key: "days", name: "Days with cab", values: d => [d.days || 0], number: true, foot: "sum", cell: d => (d.days ? fmtNum(d.days) : "–") },
   // The days he is to work of those: 26 of a 30-day month, 27 of a 31-day one, rounded down; the rent due is theirs.
-  { key: "ideal_days", name: "Working days", values: d => [d.ideal_days || 0], number: true, foot: "sum",
+  { key: "ideal_days", name: "Expected present days", values: d => [d.ideal_days || 0], number: true, foot: "sum",
     cell: d => (d.days ? `<span title="${esc(`${d.ideal_days} of the ${d.days} days with the cab: four days off a month`)}">${fmtNum(d.ideal_days)}</span>` : "–") },
   { key: "present", name: "Present", values: d => [rnPresent(d) ?? ""], number: true, cell: d => rnPresentCell(d),
     cardCell: d => (rnPresent(d) != null ? `Present ${fmtNum(rnPresent(d))} days` : "") },
-  { key: "rent_due", name: "Rent due", values: d => [d.rent_due || 0], money: true, number: true, foot: "sum", cell: d => (d.rent_due ? rnRs(d.rent_due) : "–") },
+  { key: "rent_due", name: "Expected collection", values: d => [d.rent_due || 0], money: true, number: true, foot: "sum", cell: d => (d.rent_due ? rnRs(d.rent_due) : "–") },
   { key: "rent_paid", name: "Collected", values: d => [d.rent_paid || 0], money: true, card: "line", cell: rnRent, foot: "sum",
     cardCell: d => (d.rent_due || d.rent_paid ? `Rent ${rnRs(d.rent_paid)} of ${rnRs(d.rent_due)}` : "") },
   { key: "rent_short", name: "Short", values: d => [Math.max(d.rent_short || 0, 0)], money: true, number: true, card: "side",
     foot: rows => `<b>${rnRs(rows.reduce((s, r) => s + Math.max(r.rent_short || 0, 0), 0))}</b>`,
     cell: d => (d.rent_short > 0 ? `<b class="text-err">${rnRs(d.rent_short)}</b>` : "–"), cardCell: d => (d.rent_short > 0 ? `<b class="text-err">Short ${rnRs(d.rent_short)}</b>` : "") },
-  { key: "km", name: "Km", values: d => [Math.round(d.km || 0)], number: true, foot: "sum", card: "note", cell: d => (d.km ? fmtNum(Math.round(d.km)) : "–"),
+  { key: "km", name: "Run km", values: d => [Math.round(d.km || 0)], number: true, foot: "sum", card: "note", cell: d => (d.km ? fmtNum(Math.round(d.km)) : "–"),
     cardCell: d => (d.km || d.revenue ? `${fmtNum(Math.round(d.km || 0))} km · earned ${rnRs(d.revenue)}` : "") },
   { key: "revenue", name: "His earnings", values: d => [d.revenue || 0], money: true, number: true, foot: "sum", cell: d => (d.revenue ? rnRs(d.revenue) : "–") },
+  // His Uber money paid online in the dates: Uber's earnings less the cash the riders paid him (shown here only).
+  { key: "uber_online", name: "Uber online", values: d => [d.uber_online || 0], money: true, number: true, foot: "sum",
+    cell: d => (d.uber_online ? rnRs(d.uber_online) : "–"), cardCell: d => (d.uber_online ? `Uber online ${rnRs(d.uber_online)}` : "") },
   { key: "job_cost", name: "Repairs", values: d => [d.job_cost || 0], money: true, number: true, cell: d => (d.jobs ? `${fmtNum(d.jobs)} · ${rnRs(d.job_cost)}` : "–") },
-];
+].filter(c => RN_SHOW_PRESENT || c.key !== "present");
 
 function rnInit() {
   $("#rnAdd").classList.toggle("hidden", !rnCan("a"));
@@ -100,7 +108,7 @@ async function rnLoad() {
     _rn.page = page;
     _rn.att = null;
     rnRender();
-    rnAttendance(page.date_from, page.date_to);
+    if (RN_SHOW_PRESENT) rnAttendance(page.date_from, page.date_to);
   } catch (error) { rnSay("Could not load the rental drivers: " + error.message, false, () => rnLoad()); }
   finally { pgBandEnd("#rnBand", turn); }
 }
@@ -127,9 +135,9 @@ function rnRender() {
   pgCards("#rnCards", [
     { key: "on", label: "On rental", value: fmtNum(on.length), line: `${rnRs(rnSum(on.filter(d => d.vehicle_no), "daily_rent"))} rent a day`, tone: "lead" },
     { key: "held", label: "Deposits held", value: rnRs(rnSum(on, "held")), line: `${plural(on.filter(d => d.deposit_amount).length, "deposit")}${noProof ? ` · ${fmtNum(noProof)} without proof` : ""}` },
-    { key: "due", label: "Rent due", value: rnRs(due), line: `${plural(rnSum(all, "ideal_days"), "working day")} of ${fmtNum(rnSum(all, "days"))} with a cab` },
-    { key: "paid", label: "Rent collected", value: rnRs(paid), line: due ? `${Math.round(100 * paid / due)}% of due` : "" },
-    { key: "short", label: "Rent short", value: rnRs(shortOf.reduce((s, r) => s + r.rent_short, 0)), line: plural(shortOf.length, "driver"), tone: shortOf.length ? "bad" : "" },
+    { key: "due", label: "Expected collection", value: rnRs(due), line: `${plural(rnSum(all, "ideal_days"), "expected day")} of ${fmtNum(rnSum(all, "days"))} with a cab` },
+    { key: "paid", label: "Collected", value: rnRs(paid), line: due ? `${Math.round(100 * paid / due)}% of expected` : "" },
+    { key: "short", label: "Short", value: rnRs(shortOf.reduce((s, r) => s + r.rent_short, 0)), line: plural(shortOf.length, "driver"), tone: shortOf.length ? "bad" : "" },
   ]);
   $("#rnTabs").innerHTML = Object.entries(RN_TABS).map(([key, label]) =>
     `<button type="button" class="seg-btn${_rn.tab === key ? " active" : ""}" role="tab" aria-selected="${_rn.tab === key}" ${onAttr("rnTab", key)}>${esc(label)}<i class="rn-count">${fmtNum(all.filter(d => d.state === key).length)}</i></button>`).join("");

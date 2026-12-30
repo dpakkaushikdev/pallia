@@ -277,6 +277,23 @@ def working_days(days: set[date]) -> int:
     return total
 
 
+def _uber_online(db: Session, start: date, end: date) -> dict[str, float]:
+    """Each driver's Uber money paid online over the days (the user, 30 Dec 2026): his Uber rows of the MIS, the day's
+    earnings (Trip Fare) less the cash the riders paid him (Cash to be Collected, Uber's own Cash Collected). Only shown
+    on Rental; Cash Pending is not touched."""
+    from app.models import EeeTaxiMisTrip as Trip
+    from app.services.eee_taxi_earnings import number
+    from app.services.eee_taxi_mis_query import field
+
+    found: dict[str, float] = {}
+    for typed, fare, cash in db.query(field("driver_id"), field("trip_fare"), field("cash_to_receive")).filter(
+            Trip.company_name == "Uber", Trip.trip_date >= start, Trip.trip_date <= end):
+        key = id_key(typed or "")
+        if key:
+            found[key] = found.get(key, 0.0) + number(fare) - number(cash)
+    return found
+
+
 def report(db: Session, drivers: list[DriverRow], start: date, end: date) -> list[dict]:
     """A line a rental driver for the period: the days he had a cab, the rent those days come to at his daily rent,
     the rent he handed in (Cash Collection, Daily Rental), the km his cab ran while with him (the trackers), what he
@@ -309,6 +326,7 @@ def report(db: Session, drivers: list[DriverRow], start: date, end: date) -> lis
         key = id_key(driver_id or "")
         debits[key] = debits.get(key, 0) + int(amount or 0)
     fares = fare_by_driver(db, start, end)
+    uber_online = _uber_online(db, start, end)
     out = []
     for key in sorted(set(keys) | {k for k in spells if k in rows}, key=lambda k: (keys[k].name if k in keys else rows[k].driver_name).lower()):
         driver, record = keys.get(key), rows.get(key)
@@ -333,7 +351,8 @@ def report(db: Session, drivers: list[DriverRow], start: date, end: date) -> lis
                     "charging_by": (record.charging_by or "us") if record else "us",
                     "rent_due": due, "rent_paid": paid, "rent_short": due - paid, "km": round(km, 1),
                     "revenue": round(float(fare.get("fare") or 0), 2), "trips": int(fare.get("trips") or 0),
-                    "jobs": jobs, "job_cost": round(job_cost, 2), "maint_debits": debits.get(key, 0)})
+                    "jobs": jobs, "job_cost": round(job_cost, 2), "maint_debits": debits.get(key, 0),
+                    "uber_online": round(uber_online.get(key, 0.0), 2)})
     return out
 
 

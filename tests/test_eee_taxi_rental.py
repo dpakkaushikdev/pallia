@@ -316,3 +316,20 @@ def test_rent_is_due_for_the_working_days_and_the_rent_and_charging_are_the_driv
     assert rental.record_of(db, "EEEDVK9801").charging_by == "driver"
     with pytest.raises(ValueError):
         rental.save(db, RENTAL_ONE, rental.RentalIn(vehicle_no="DL01AB0001", charging_by="someone"), "ops@test.com")
+
+
+def test_a_rental_drivers_uber_online_is_his_uber_earnings_less_the_cash_riders_paid(db):
+    """The user, 30 Dec 2026: Cash to be Collected on an Uber row is the cash; the rest is online, shown on Rental only."""
+    from app.models import EeeTaxiMisTrip
+    rows = [("2026-11-02", "Uber", "1200.50", "300"), ("2026-11-03", "Uber", "800", "800"), ("2026-11-03", "MMT", "900", "900"),
+            ("2026-10-31", "Uber", "999", "0")]
+    db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.created_by == "rental-test").delete()
+    for day, company, fare, cash in rows:
+        db.add(EeeTaxiMisTrip(trip_date=date.fromisoformat(day), company_name=company, created_by="rental-test", updated_by="t",
+                              data={"date": day, "company_name": company, "driver_id": "EEED/VK/9801", "trip_fare": fare, "cash_to_receive": cash}))
+    db.commit()
+    rental.save(db, RENTAL_ONE, rental.RentalIn(vehicle_no="DL01AB0001", assigned_on=date(2026, 11, 1)), "ops@test.com")
+    row = next(r for r in rental.report(db, [RENTAL_ONE], date(2026, 11, 1), date(2026, 11, 5)) if r["truein_id"] == "EEED/VK/9801")
+    assert row["uber_online"] == 900.5
+    db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.created_by == "rental-test").delete()
+    db.commit()
