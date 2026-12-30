@@ -50,7 +50,7 @@ def _page(db: Session) -> dict:
                     "photo": photos.get(key), **rental.summary(rows.get(key))})
     cabs = [{"vehicle_no": row.vehicle_no, "make": row.make,
              "with": held[row.vehicle_no].driver_name if row.vehicle_no in held else ""} for row in get_vehicle_rows(db)]
-    return {"drivers": out, "cabs": cabs, "today": ist_today().isoformat(), "daily_rent": rental.DAILY_RENT, "modes": list(rental.MODES)}
+    return {"drivers": out, "cabs": cabs, "today": ist_today().isoformat(), "daily_rent": rental.DAILY_RENT, "modes": list(rental.MODES), "charging": rental.CHARGING}
 
 
 def _period(date_from: date | None, date_to: date | None) -> tuple[date, date]:

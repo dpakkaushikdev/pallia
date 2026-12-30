@@ -627,6 +627,8 @@ class EeeTaxiRentalDriver(Base):
     deposit_mode: Mapped[str] = mapped_column(String(10), default="", server_default="")
     deposit_by: Mapped[str] = mapped_column(String(120), default="", server_default="")
     daily_rent: Mapped[int] = mapped_column(Integer, default=1500, server_default="1500")
+    # Who pays for the charging (the user, 30 Dec 2026: Chandra Bhan pays 1,000 a day and charges the cab himself).
+    charging_by: Mapped[str] = mapped_column(String(10), default="us", server_default="us")
     refund_note: Mapped[str] = mapped_column(String(200), default="", server_default="")
     created_by: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

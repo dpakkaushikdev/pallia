@@ -178,7 +178,7 @@ def test_the_rental_report_adds_up_rent_km_revenue_and_repairs(db):
         assert report.status_code == 200, report.text
         row = next(r for r in report.json()["rows"] if r["truein_id"] == "EEED/VK/9801")
         # 26 to 30 November is 5 days at 1,500.
-        assert (row["days"], row["rent_due"], row["rent_paid"], row["rent_short"], row["km"], row["cabs"]) == (5, 7500, 4500, 3000, 120.5, ["DL01AB0001"])
+        assert (row["days"], row["rent_due"], row["rent_paid"], row["rent_short"], row["km"], row["cabs"]) == (5, 6000, 4500, 1500, 120.5, ["DL01AB0001"])   # 5 days with the cab, 4 to work
     db.query(EeeTaxiVehicleDay).filter(EeeTaxiVehicleDay.vehicle_no == "DL01AB0001").delete()
     db.query(EeeTaxiCashCollection).filter(EeeTaxiCashCollection.driver_id == "EEED/VK/9801").delete()
     db.commit()
@@ -201,7 +201,7 @@ def test_a_refund_ends_the_rental_gives_the_cab_back_and_stops_the_rent(db):
         assert rental.history(db, "EEEDVK9801")[0]["reason"] == "Deposit refunded"
         assert client.post(f"{RENTAL_API}/r1/refund", json={"refund_amount": 1, "refunded_on": "2026-11-21"}, headers=headers).status_code == 400   # once
         row = next(r for r in client.get(f"{RENTAL_API}/report?date_from=2026-11-01&date_to=2026-11-30", headers=headers).json()["rows"] if r["truein_id"] == "EEED/VK/9801")
-        assert (row["days"], row["rent_due"]) == (20, 30000)      # 1 to 20 November, no rent after the refund
+        assert (row["days"], row["rent_due"]) == (20, 25500)      # 1 to 20 November (17 to work), no rent after the refund
 
 
 def test_the_page_carries_the_period_and_a_driver_his_days(db):
@@ -219,7 +219,7 @@ def test_the_page_carries_the_period_and_a_driver_his_days(db):
         page = client.get(f"{RENTAL_API}?date_from=2026-11-01&date_to=2026-11-05", headers=headers).json()
         assert (page["date_from"], page["date_to"]) == ("2026-11-01", "2026-11-05")
         row = next(r for r in page["report"] if r["truein_id"] == "EEED/VK/9801")
-        assert (row["days"], row["rent_due"], row["rent_paid"]) == (3, 4500, 1500)
+        assert (row["days"], row["rent_due"], row["rent_paid"]) == (3, 3000, 1500)
         assert next(d for d in page["drivers"] if d["driver_id"] == "r1")["state"] == "on"
         assert next(d for d in page["drivers"] if d["driver_id"] == "r2")["state"] == "new"
         days = client.get(f"{RENTAL_API}/r1/days?date_from=2026-11-01&date_to=2026-11-05", headers=headers).json()
@@ -270,7 +270,7 @@ def test_a_day_of_rent_is_counted_once_when_the_cab_changes_that_day(db):
     db.commit()
     from app.services.eee_taxi_drivers import get_driver_rows
     row = next(r for r in rental.report(db, get_driver_rows(db), date(2026, 11, 1), date(2026, 11, 5)) if r["truein_id"] == "EEED/VK/9801")
-    assert (row["days"], row["rent_due"], row["cabs"]) == (5, 7500, ["DL01AB0001", "DL01AB0002"])
+    assert (row["days"], row["rent_due"], row["cabs"]) == (5, 6000, ["DL01AB0001", "DL01AB0002"])
 
 
 def test_attendance_adds_truein_present_days_31_at_a_time_and_says_when_truein_is_not_read(db, monkeypatch):
@@ -296,3 +296,23 @@ def test_attendance_adds_truein_present_days_31_at_a_time_and_says_when_truein_i
         monkeypatch.setattr(truein, "fetch_timesheet_summary", broken)
         down = client.get(f"{RENTAL_API}/attendance?date_from=2026-11-01&date_to=2026-11-05", headers=headers).json()
         assert down["available"] is False and "Truein is down" in down["reason"]
+
+
+def test_rent_is_due_for_the_working_days_and_the_rent_and_charging_are_the_drivers_own(db):
+    """The user, 30 Dec 2026: 26 days of a 30-day month, 27 of a 31-day one; ten days of December is 8.7, so 8; Chandra
+    Bhan pays 1,000 a day and charges the cab himself."""
+    from datetime import timedelta
+    days = lambda first, n: {first + timedelta(days=k) for k in range(n)}
+    assert rental.working_days(days(date(2026, 11, 1), 30)) == 26 and rental.working_days(days(date(2026, 12, 1), 31)) == 27
+    assert rental.working_days(days(date(2026, 12, 21), 10)) == 8 and rental.working_days(days(date(2027, 2, 1), 28)) == 24
+    assert rental.working_days(days(date(2026, 11, 21), 20)) == 8 + 8     # 10 of November (8.6) and 10 of December (8.7)
+    rental.save(db, RENTAL_ONE, rental.RentalIn(vehicle_no="DL01AB0001", assigned_on=date(2026, 12, 21), daily_rent=1000, charging_by="driver"), "ops@test.com")
+    db.commit()
+    record = rental.record_of(db, "EEEDVK9801")
+    assert (record.daily_rent, record.charging_by) == (1000, "driver")
+    row = next(r for r in rental.report(db, [RENTAL_ONE], date(2026, 12, 1), date(2026, 12, 30)) if r["truein_id"] == "EEED/VK/9801")
+    assert (row["days"], row["ideal_days"], row["rent_due"], row["charging_by"]) == (10, 8, 8000, "driver")
+    rental.save(db, RENTAL_ONE, rental.RentalIn(vehicle_no="DL01AB0001", assigned_on=date(2026, 12, 21)), "ops@test.com")   # left out: kept
+    assert rental.record_of(db, "EEEDVK9801").charging_by == "driver"
+    with pytest.raises(ValueError):
+        rental.save(db, RENTAL_ONE, rental.RentalIn(vehicle_no="DL01AB0001", charging_by="someone"), "ops@test.com")

@@ -43,11 +43,16 @@ function rnDeposit(d) {
   if (!d.deposit_amount) return '<span class="pg-pill warn">No deposit</span>';
   return `${rnRs(d.held)}${d.deposit_mode ? ` · ${esc(d.deposit_mode)}` : ""}${d.has_proof ? "" : ' <span class="pg-pill warn">No proof</span>'}`;
 }
+// His rent a day and who pays the charging, under his name (the user, 30 Dec 2026).
+function rnRentLine(d) {
+  if (d.state === "new") return "";
+  return `<br><span class="meta">${rnRs(d.daily_rent)}/day${d.charging_by === "driver" ? " · charges himself" : ""}</span>`;
+}
 function rnSum(rows, key) { return rows.reduce((s, r) => s + (r[key] || 0), 0); }
 
 const RN_COLUMNS = [
   { key: "name", name: "Driver", values: d => [d.name], card: "main",
-    cell: d => `${driverFace(d.name, d.photo, "sm")} <b>${esc(d.name)}</b>` },
+    cell: d => `${driverFace(d.name, d.photo, "sm")} <span><b>${esc(d.name)}</b>${rnRentLine(d)}</span>` },
   // Truein's status (the user, 30 Dec 2026: "show active deactive status").
   { key: "status", name: "Status", values: d => [d.status || "–"], card: "meta",
     cell: d => `<span class="pg-pill ${d.status === "Deactive" ? "bad" : "ok"}">${esc(d.status || "–")}</span>` },
@@ -59,6 +64,9 @@ const RN_COLUMNS = [
   // The days he had a cab in the dates of the band (from the 1st, or from the day he got it), and the days Truein has him
   // present; then the rent those days come to and the rent he handed in between the dates (the user, 30 Dec 2026).
   { key: "days", name: "Days with cab", values: d => [d.days || 0], number: true, foot: "sum", cell: d => (d.days ? fmtNum(d.days) : "–") },
+  // The days he is to work of those: 26 of a 30-day month, 27 of a 31-day one, rounded down; the rent due is theirs.
+  { key: "ideal_days", name: "Working days", values: d => [d.ideal_days || 0], number: true, foot: "sum",
+    cell: d => (d.days ? `<span title="${esc(`${d.ideal_days} of the ${d.days} days with the cab: four days off a month`)}">${fmtNum(d.ideal_days)}</span>` : "–") },
   { key: "present", name: "Present", values: d => [rnPresent(d) ?? ""], number: true, cell: d => rnPresentCell(d),
     cardCell: d => (rnPresent(d) != null ? `Present ${fmtNum(rnPresent(d))} days` : "") },
   { key: "rent_due", name: "Rent due", values: d => [d.rent_due || 0], money: true, number: true, foot: "sum", cell: d => (d.rent_due ? rnRs(d.rent_due) : "–") },
@@ -119,7 +127,7 @@ function rnRender() {
   pgCards("#rnCards", [
     { key: "on", label: "On rental", value: fmtNum(on.length), line: `${rnRs(rnSum(on.filter(d => d.vehicle_no), "daily_rent"))} rent a day`, tone: "lead" },
     { key: "held", label: "Deposits held", value: rnRs(rnSum(on, "held")), line: `${plural(on.filter(d => d.deposit_amount).length, "deposit")}${noProof ? ` · ${fmtNum(noProof)} without proof` : ""}` },
-    { key: "due", label: "Rent due", value: rnRs(due), line: plural(rnSum(all, "days"), "cab-day") },
+    { key: "due", label: "Rent due", value: rnRs(due), line: `${plural(rnSum(all, "ideal_days"), "working day")} of ${fmtNum(rnSum(all, "days"))} with a cab` },
     { key: "paid", label: "Rent collected", value: rnRs(paid), line: due ? `${Math.round(100 * paid / due)}% of due` : "" },
     { key: "short", label: "Rent short", value: rnRs(shortOf.reduce((s, r) => s + r.rent_short, 0)), line: plural(shortOf.length, "driver"), tone: shortOf.length ? "bad" : "" },
   ]);
@@ -155,7 +163,7 @@ function rnForm(driverId = "") {
       <p class="modal-sub">${d ? `${esc(d.truein_id)} · ` : ""}${d && d.state === "ended" ? `A new deposit; his last rental (deposit ${rnRs(d.deposit_amount)}, refunded ${rnRs(d.refund_amount)}) stays on record. ` : ""}A cab is with one rental driver at a time.</p>
       ${pick}
       <fieldset><legend>Security deposit</legend><div class="mis-grid">
-        <label>Amount (Rs) *<input type="number" data-f="deposit_amount" min="1" step="1" inputmode="numeric"></label>
+        <label>Amount (Rs)<input type="number" data-f="deposit_amount" min="0" step="1" inputmode="numeric"></label>
         <label>Paid on *<input type="date" data-f="deposit_paid_on" max="${_rn.page.today}"></label>
         <label>Paid in *<select data-f="deposit_mode"><option value="">Choose</option>${_rn.page.modes.map(m => `<option>${esc(m)}</option>`).join("")}</select></label>
         <label>Entered by<input type="text" data-by readonly></label>
@@ -167,7 +175,8 @@ function rnForm(driverId = "") {
         <label>Model<input type="text" data-model readonly tabindex="-1" placeholder="Comes with the cab"></label>
         <label>Since<input type="date" data-f="assigned_on" max="${_rn.page.today}"></label>
         <label>Daily rent (Rs)<input type="number" data-f="daily_rent" min="0" step="1" inputmode="numeric"></label>
-      </div><p class="meta">A cab another rental driver has cannot be picked. The rent is handed in on Cash Collection as Daily Rental.</p></fieldset>
+        <label>Charging paid by<select data-f="charging_by">${Object.entries(_rn.page.charging || { us: "By us", driver: "By the driver" }).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></label>
+      </div><p class="meta">A cab another rental driver has cannot be picked. The rent is any amount: it differs by the cab and by who pays the charging. It is due for 26 working days of a 30-day month, 27 of a 31-day one, and is handed in on Cash Collection as Daily Rental.</p></fieldset>
       <div class="text-err" data-err style="min-height:18px;margin-top:10px;" aria-live="assertive"></div>
       <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">${d && d.state === "on" ? "Save" : "Start rental"}</button></div>
     </form>`;
@@ -188,6 +197,7 @@ function rnForm(driverId = "") {
     cabPickSet(f("vehicle_no"), r.vehicle_no || "");
     f("assigned_on").value = r.assigned_on || _rn.page.today;
     f("daily_rent").value = r.daily_rent ?? _rn.page.daily_rent;
+    f("charging_by").value = r.charging_by || "us";
     wrap.querySelector("[data-by]").value = r.deposit_by || me;
     wrap.querySelector("[data-proofnote]").textContent = r.has_proof ? `Attached: ${r.proof_name}. Choose another to replace it.` : "";
   };
@@ -206,15 +216,19 @@ function rnForm(driverId = "") {
     // The refund is the Refund button's; what is kept of it goes back unchanged.
     const body = { deposit_amount: Number(f("deposit_amount").value || 0), deposit_paid_on: f("deposit_paid_on").value || null,
       deposit_mode: f("deposit_mode").value, deposit_note: f("deposit_note").value.trim(), vehicle_no: (cabPicked(f("vehicle_no")) || {}).vehicle_no || "",
-      assigned_on: f("assigned_on").value || null, daily_rent: Number(f("daily_rent").value || 0),
+      assigned_on: f("assigned_on").value || null, daily_rent: Number(f("daily_rent").value || 0), charging_by: f("charging_by").value,
       refund_amount: again ? 0 : one.refund_amount || 0, refunded_on: again ? null : one.refunded_on || null, refund_note: again ? "" : one.refund_note || "" };
     const gap = !id ? "Choose the driver."
       : f("vehicle_no").value.trim() && !cabPicked(f("vehicle_no")) ? "Choose the cab from the list, or leave it empty."
-      : !body.deposit_amount ? "Enter the security deposit."
-      : !body.deposit_paid_on ? "Enter the day the deposit was paid."
-      : !body.deposit_mode ? "Say whether the deposit was paid in cash or online."
-      : !picked && (again || !one.has_proof) ? "Attach the proof of payment of the deposit."
+      : again && !body.deposit_amount ? "Enter the new security deposit."
+      // A driver may be on rental with no deposit yet (the sheet of 30 Dec 2026 had five): the day, cash or online and
+      // the proof are asked for only once an amount is typed.
+      : !body.deposit_amount && !body.vehicle_no ? "Enter the security deposit, or pick his cab."
+      : body.deposit_amount && !body.deposit_paid_on ? "Enter the day the deposit was paid."
+      : body.deposit_amount && !body.deposit_mode ? "Say whether the deposit was paid in cash or online."
+      : body.deposit_amount && !picked && (again || !one.has_proof) ? "Attach the proof of payment of the deposit."
       : "";
+    if (!body.deposit_amount) body.deposit_paid_on = null;
     if (gap) { err.textContent = gap; return; }
     button.disabled = true;
     err.textContent = "";

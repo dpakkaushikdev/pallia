@@ -30,6 +30,11 @@ from app.utils.clock import utcnow
 MAX_DEPOSIT = 1_000_000
 DAILY_RENT = 1500                      # the rent a day a rental driver pays in Cash Collection (the user, 29 Dec 2026)
 MODES = ("Cash", "Online")             # how the security deposit was paid
+# Who pays for the cab's charging (the user, 30 Dec 2026): we do, or the driver himself, who then pays a lower rent.
+CHARGING = {"us": "By us", "driver": "By the driver"}
+# A rental driver is to drive 26 days of a 30-day month and 27 of a 31-day one: four days off a month (the user,
+# 30 Dec 2026). The rent due is the working days of the days he had a cab, never every day.
+OFF_DAYS_A_MONTH = 4
 ASSIGNED, CHANGED, RELEASED, DEACTIVATED = "Assigned", "Changed cab", "Released by hand", "Driver deactivated in Truein"
 # The deposit given back ends the rental (the user, 29 Dec 2026): the cab comes back that day and no rent is due after it.
 REFUNDED = "Deposit refunded"
@@ -49,6 +54,7 @@ class RentalIn(BaseModel):
     # Left out (the Driver master's own form), each keeps what is saved.
     deposit_mode: str | None = Field(default=None, max_length=10)
     daily_rent: int | None = Field(default=None, ge=0, le=100_000)
+    charging_by: str | None = Field(default=None, max_length=10)
 
     @field_validator("vehicle_no")
     @classmethod
@@ -84,7 +90,7 @@ def summary(record: Rental | None) -> dict:
     if record is None:
         return {"deposit_amount": 0, "deposit_paid_on": None, "deposit_note": "", "has_proof": False, "proof_name": None,
                 "vehicle_no": None, "assigned_on": None, "refund_amount": 0, "refunded_on": None, "refund_note": "", "held": 0,
-                "deposit_mode": "", "deposit_by": "", "daily_rent": DAILY_RENT, "state": "new", "updated_by": None, "updated_at": None}
+                "deposit_mode": "", "deposit_by": "", "daily_rent": DAILY_RENT, "charging_by": "us", "state": "new", "updated_by": None, "updated_at": None}
     return {"deposit_amount": record.deposit_amount, "deposit_paid_on": record.deposit_paid_on.isoformat() if record.deposit_paid_on else None,
             "deposit_note": record.deposit_note, "has_proof": bool(record.proof_name), "proof_name": record.proof_name,
             "vehicle_no": record.vehicle_no, "assigned_on": record.assigned_on.isoformat() if record.assigned_on else None,
@@ -92,7 +98,7 @@ def summary(record: Rental | None) -> dict:
             "refund_note": record.refund_note or "", "held": (record.deposit_amount or 0) - (record.refund_amount or 0),
             "deposit_mode": record.deposit_mode or "", "deposit_by": record.deposit_by or "",
             "state": "ended" if record.refunded_on else ("on" if record.deposit_amount or record.vehicle_no else "new"),
-            "daily_rent": DAILY_RENT if record.daily_rent is None else record.daily_rent,
+            "daily_rent": DAILY_RENT if record.daily_rent is None else record.daily_rent, "charging_by": record.charging_by or "us",
             "updated_by": record.updated_by or record.created_by, "updated_at": record.updated_at.isoformat() + "Z" if record.updated_at else None}
 
 
@@ -130,6 +136,8 @@ def save(db: Session, driver: DriverRow, data: RentalIn, editor: str, by_name: s
         raise ValueError(f"{driver.name} has no Truein ID.")
     if data.deposit_amount and data.deposit_paid_on is None:
         raise ValueError("Enter the day the security deposit was paid.")
+    if data.charging_by and data.charging_by not in CHARGING:
+        raise ValueError("The charging is paid by us or by the driver.")
     if data.deposit_mode and data.deposit_mode not in MODES:
         raise ValueError("The deposit was paid in cash or online.")
     if data.deposit_paid_on and data.deposit_paid_on > ist_today():
@@ -166,6 +174,8 @@ def save(db: Session, driver: DriverRow, data: RentalIn, editor: str, by_name: s
             or (data.deposit_amount and not record.deposit_by):
         record.deposit_by = (by_name or editor)[:120] if data.deposit_amount else ""
     record.deposit_mode, record.daily_rent = mode, rent
+    if data.charging_by:
+        record.charging_by = data.charging_by
     record.deposit_amount, record.deposit_paid_on, record.deposit_note = data.deposit_amount, data.deposit_paid_on, data.deposit_note
     record.refund_amount, record.refunded_on, record.refund_note = data.refund_amount, data.refunded_on, data.refund_note
     today = ist_today()
@@ -253,6 +263,20 @@ def _days_held(spells: list[Assignment], start: date, end: date) -> list[tuple[s
     return out
 
 
+def working_days(days: set[date]) -> int:
+    """Of the days he had a cab, how many he is to work: each month's share of its working days (a 30-day month 26, a
+    31-day one 27), rounded down, month by month. 21 to 30 December, ten days, is 10 x 27/31 = 8.7, so 8."""
+    import calendar
+    by_month: dict[tuple[int, int], int] = {}
+    for day in days:
+        by_month[(day.year, day.month)] = by_month.get((day.year, day.month), 0) + 1
+    total = 0
+    for (year, month), count in by_month.items():
+        length = calendar.monthrange(year, month)[1]
+        total += count * (length - OFF_DAYS_A_MONTH) // length
+    return total
+
+
 def report(db: Session, drivers: list[DriverRow], start: date, end: date) -> list[dict]:
     """A line a rental driver for the period: the days he had a cab, the rent those days come to at his daily rent,
     the rent he handed in (Cash Collection, Daily Rental), the km his cab ran while with him (the trackers), what he
@@ -290,7 +314,8 @@ def report(db: Session, drivers: list[DriverRow], start: date, end: date) -> lis
         driver, record = keys.get(key), rows.get(key)
         held = _days_held(spells.get(key, []), start, end)
         # A day is counted once: a cab changed, or a rental ended and begun again, on the same day is one day of rent.
-        days = len({first + timedelta(days=n) for _, first, last in held for n in range((last - first).days + 1)})
+        with_cab = {first + timedelta(days=n) for _, first, last in held for n in range((last - first).days + 1)}
+        days, ideal = len(with_cab), working_days(with_cab)
         daily = DAILY_RENT if record is None or record.daily_rent is None else record.daily_rent
         km, jobs, job_cost = 0.0, 0, 0.0
         for cab, first, last in held:
@@ -300,11 +325,12 @@ def report(db: Session, drivers: list[DriverRow], start: date, end: date) -> lis
                 jobs += 1
                 job_cost += float(job.cost_total or 0)
         fare = fares.get(key) or {}
-        due, paid = daily * days, rent.get(key, 0)
+        due, paid = daily * ideal, rent.get(key, 0)   # the rent of his working days: less than that is a loss
         out.append({"truein_id": driver.truein_id if driver else (record.driver_id if record else key),
                     "name": driver.name if driver else (record.driver_name if record else key),
                     "status": driver.status if driver else "", "cabs": sorted({cab for cab, _, _ in held}),
-                    "vehicle_no": record.vehicle_no if record else None, "days": days, "daily_rent": daily,
+                    "vehicle_no": record.vehicle_no if record else None, "days": days, "ideal_days": ideal, "daily_rent": daily,
+                    "charging_by": (record.charging_by or "us") if record else "us",
                     "rent_due": due, "rent_paid": paid, "rent_short": due - paid, "km": round(km, 1),
                     "revenue": round(float(fare.get("fare") or 0), 2), "trips": int(fare.get("trips") or 0),
                     "jobs": jobs, "job_cost": round(job_cost, 2), "maint_debits": debits.get(key, 0)})
