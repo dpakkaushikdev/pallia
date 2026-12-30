@@ -28,6 +28,7 @@ class AskIn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     amount: int = Field(ge=1, le=khata.MAX_AMOUNT)
     reason: str = Field(min_length=3, max_length=200)
+    wallet: str = Field(default=khata.CASH, max_length=12)
 
 
 class PaidIn(BaseModel):
@@ -41,12 +42,17 @@ def _rupees(amount: int) -> str:
 
 
 def ask(db: Session, data: AskIn, user: User) -> tuple[Request, int]:
-    if khata.opening_entry(db) is None:
+    """Money asked for a wallet: the cash in hand (it needs its opening) or the maintenance wallet (30 Dec 2026: "He asks,
+    accounts load")."""
+    if data.wallet not in khata.WALLETS:
+        raise ValueError("Pick the wallet.")
+    if data.wallet == khata.CASH and khata.opening_entry(db) is None:
         raise ValueError("The khata has no opening balance yet: the super admin sets it first.")
-    asked = Request(amount=data.amount, reason=data.reason, status=PENDING, asked_by=user.email)
+    asked = Request(amount=data.amount, reason=data.reason, status=PENDING, asked_by=user.email, wallet=data.wallet)
     db.add(asked)
     db.flush()
-    told = approvals.tell_approvers(db, user.email, "money_request", f"Money asked for: {_rupees(asked.amount)}",
+    where = "" if data.wallet == khata.CASH else f" for the {khata.WALLETS[data.wallet].lower()}"
+    told = approvals.tell_approvers(db, user.email, "money_request", f"Money asked for{where}: {_rupees(asked.amount)}",
                                     f"{user.full_name or user.email}: {asked.reason}", asked.id)
     return asked, told
 
@@ -63,7 +69,7 @@ def pay(db: Session, asked: Request, data: PaidIn, payer: User) -> Entry:
     entry = khata.post_money_in(db, asked, data.paid_on, data.paid_ref, payer.email)
     asked.status, asked.khata_id, asked.decided_by, asked.decided_at = PAID, entry.id, payer.email, utcnow()
     approvals.tell(db, asked.asked_by, payer, "money_decision", f"Money sent: {_rupees(asked.amount)}",
-                   f"Paid by {payer.full_name or payer.email} on {data.paid_on:%d %b %Y}. It is in the cash in hand.", asked.id)
+                   f"Paid by {payer.full_name or payer.email} on {data.paid_on:%d %b %Y}. It is in the {khata.WALLETS.get(asked.wallet or "", "cash in hand").lower()}.", asked.id)
     return entry
 
 
@@ -97,12 +103,16 @@ def response(asked: Request) -> dict:
     return {"id": asked.id, "amount": asked.amount, "reason": asked.reason, "status": asked.status, "asked_by": asked.asked_by,
             "asked_at": asked.asked_at.isoformat(timespec="minutes") + "Z", "decided_by": asked.decided_by,
             "decided_at": asked.decided_at.isoformat(timespec="minutes") + "Z" if asked.decided_at else None,
-            "decision_note": asked.decision_note, "khata_id": asked.khata_id}
+            "decision_note": asked.decision_note, "khata_id": asked.khata_id, "wallet": asked.wallet or "",
+            "wallet_name": khata.WALLETS.get(asked.wallet or "", "")}
 
 
-def listed(db: Session, month: str | None) -> list[dict]:
-    """Those still waiting, whenever they were asked for, then those of the month on show (all of them with no month)."""
+def listed(db: Session, month: str | None, wallet: str | None = None) -> list[dict]:
+    """Those still waiting, whenever they were asked for, then those of the month on show (all of them with no month).
+    ``wallet`` keeps to one wallet's; none is every wallet's, as the accounts manager pays them all from one list."""
     rows = db.query(Request)
+    if wallet is not None:
+        rows = rows.filter(Request.wallet == wallet)
     if month:
         first = date(int(month[:4]), int(month[5:]), 1)
         after = date(first.year + first.month // 12, first.month % 12 + 1, 1)

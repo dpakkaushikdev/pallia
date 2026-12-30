@@ -822,13 +822,14 @@
                 <button type="button" role="menuitem" onclick="pgMenu('mjMenu'); mjLoad()">Refresh</button>
                 <button type="button" role="menuitem" id="mjWorkshopsBtn" class="hidden" onclick="pgMenu('mjMenu'); mjWorkshopsOpen()">Workshops&hellip;</button>
                 <button type="button" role="menuitem" id="mjMechanicsBtn" class="hidden" onclick="pgMenu('mjMenu'); mjMechanicsOpen()">Mechanics&hellip;</button>
+                <button type="button" role="menuitem" id="mjWalletBtn" class="hidden" onclick="pgMenu('mjMenu'); mjWalletOpen()">Maintenance wallet&hellip;</button>
                 <button type="button" role="menuitem" id="mjCategoriesBtn" class="hidden" onclick="pgMenu('mjMenu'); mjCategoriesOpen()">Categories&hellip;</button>
                 <button type="button" role="menuitem" onclick="pgMenu('mjMenu'); mjColumns()">Columns&hellip;</button>
               </div>
             </div>
           </div>
         </div>
-        <div class="pg-help" id="mjHelp">A driver reports a problem from his own app, anyone of the office from <b>Report an issue</b>; it waits under <b>Issues</b> for the maintenance manager (whoever may change this page), who is told at once. <b>Approve</b> opens a job card with the complaint, the photos and the cab's odometer from the tracker; <b>Decline</b> keeps the issue with the reason. Whoever filed it is told either way. A job card moves <b>Open</b>, <b>At workshop</b>, <b>Ready</b>, <b>Closed</b>; on it go the parts and labour as lines, the workshop's bill with its copy, and the photos. The days off road run from opening to closing. The workshops and the categories are lists kept from the menu.</div>
+        <div class="pg-help" id="mjHelp">A driver reports a problem from his own app, anyone of the office from <b>Report an issue</b>; it waits under <b>Issues</b> for the maintenance manager (whoever may change this page), who is told at once. <b>Approve</b> opens a job card with the complaint, the photos and the cab's odometer from the tracker; <b>Decline</b> keeps the issue with the reason. Whoever filed it is told either way. A job card moves <b>Open</b>, <b>At workshop</b>, <b>Ready</b>, <b>Closed</b>; on it go the parts and labour as lines, the workshop's bill with its copy, and the photos. The days off road run from opening to closing. The workshops and the categories are lists kept from the menu. An Outside card's <b>bill</b> can be added at any time, closed or not: the maintenance manager pays it from his <b>maintenance wallet</b> with the proof (the wallet goes down at once), or sends it to <b>Account pay</b>, and the accounts manager pays it with the proof under <b>Bills</b>. The wallet is loaded by the accounts when he asks.</div>
         <div class="pg-band" id="mjBand" role="group" aria-label="Job cards and issues to show">
           <input type="date" id="mjFrom" aria-label="Job cards and issues from this date">
           <input type="date" id="mjTo" aria-label="Job cards and issues up to this date">
@@ -858,6 +859,18 @@
           <div class="pg-body" id="mjIssueBody">
             <table class="data-table" id="mjIssueTable"><thead id="mjIssueHead"></thead><tbody id="mjIssueRows"><tr><td colspan="10" class="hr-empty">Press Get data.</td></tr></tbody></table>
             <div class="pg-list" id="mjIssueList"></div>
+          </div>
+        </div>
+        <div id="mjBills" class="hidden">
+          <div class="pg-filters">
+            <div class="pg-chips" id="mjBillChips"></div>
+            <input type="search" class="pg-search" id="mjBillSearch" placeholder="Search a card, a cab, a workshop, a bill no. or a reference" oninput="mjRender()" aria-label="Search bills" />
+            <button type="button" class="mis-chip" id="mjBillClear" onclick="hrFilterClear('mjBills')" hidden>Clear filters</button>
+            <span class="pg-count" id="mjBillCount"></span>
+          </div>
+          <div class="pg-body" id="mjBillBody">
+            <table class="data-table" id="mjBillTable"><thead id="mjBillHead"></thead><tbody id="mjBillRows"><tr><td colspan="10" class="hr-empty">Press Get data.</td></tr></tbody><tfoot id="mjBillFoot"></tfoot></table>
+            <div class="pg-list" id="mjBillList"></div>
           </div>
         </div>
       </div>
@@ -947,7 +960,8 @@
             </div>
           </div>
         </div>
-        <div class="pg-help" id="khHelp">The cash in hand: the opening balance, then every rupee in and out with a running balance. <b>Money in:</b> press <b>Ask for money</b> with the amount and the reason; the accounts manager is told, sends it from the account and approves it with the proof of the payment, and it is in the balance from that moment. A security deposit saved on the Driver master comes in by itself. <b>Money out:</b> a cash expense approved in the Expense Book, and a deposit's refund. Those lines are the app's. The opening balance and a line by hand are the super admin's alone.</div>
+        <div class="pg-help" id="khHelp">The cash in hand: the opening balance, then every rupee in and out with a running balance. <b>Money in:</b> press <b>Ask for money</b> with the amount and the reason; the accounts manager is told, sends it from the account and approves it with the proof of the payment, and it is in the balance from that moment. A security deposit saved on the Driver master comes in by itself. <b>Money out:</b> a cash expense approved in the Expense Book, and a deposit's refund. Those lines are the app's. The opening balance and a line by hand are the super admin's alone. <b>Two wallets:</b> the cash in hand and the <b>maintenance wallet</b>, the maintenance manager's card; a bill he pays from it goes out at once, and the accounts load it when he asks from Job cards.</div>
+        <nav id="khWallets" class="seg pg-tabs" aria-label="Which wallet"></nav>
         <div class="pg-band" id="khBand" role="group" aria-label="The khata lines to show">
           <select id="khMonth" aria-label="Month of the khata"><option value="">All months</option></select>
           <label class="pg-pick">Branch<select id="khBranch"><option value="">All branches</option></select></label>
@@ -2989,7 +3003,7 @@ const MAINT_TABS = { master: "eee-rates", challan: "eee-challans", debit: "eee-o
 let _maintPage = null;   // the Maintenance page open now, null on any other page
 function maintOpen(name) {
   const page = MAINT_TABS[name] ? name : "challan";
-  if (!eeeCan(`maint.${page}`)) return;
+  if (!eeeCan(`maint.${page}`) && !(page === "jobs" && mjPays())) return;
   switchTab(MAINT_TABS[page], page);
 }
 const EEE_SUB_DEFS = [

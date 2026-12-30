@@ -284,6 +284,11 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("POST", rf"/maint/requests/{_ID}/(approve|decline)", ("maint.jobs",), EDIT),
     ("POST", rf"/maint/jobs/{_ID}/status", ("maint.jobs",), EDIT),
     ("PUT", r"/maint/(workshops|mechanics|categories)", ("maint.jobs",), EDIT),
+    # An Outside bill and its payment (30 Dec 2026) are seen by the maintenance team and by the accounts manager, who pays
+    # it: the endpoints check either. Asking the accounts to load the maintenance wallet is the manager's (Edit).
+    ("GET", rf"/maint/(bills|jobs/{_ID}/bill(/payment)?)", OPEN, None),
+    ("POST", rf"/maint/jobs/{_ID}/bill/pay", OPEN, None),
+    ("POST", r"/maint/wallet/ask", ("maint.jobs",), EDIT),
     ("*", r"/maint(/.*)?", ("maint.jobs",), None),
     # Maintenance: the spares stock (21 Dec 2026). The opening count is an admin's in the endpoint as well.
     ("GET", r"/spares/items/[^/]+/movements", ("maint.spares",), SEE),

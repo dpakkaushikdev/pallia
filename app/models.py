@@ -652,6 +652,7 @@ class EeeTaxiKhataEntry(Base):
     remarks: Mapped[str] = mapped_column(String(300), default="")
     ref_type: Mapped[str] = mapped_column(String(16), default="", index=True)
     ref_id: Mapped[str] = mapped_column(String(32), default="")
+    wallet: Mapped[str] = mapped_column(String(12), default="", server_default="", index=True)   # "" the cash in hand, "maint" the maintenance wallet (30 Dec 2026)
     proof_name: Mapped[str | None] = mapped_column(String(240), nullable=True)
     proof_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
     proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -677,6 +678,7 @@ class EeeTaxiCashRequest(Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     decision_note: Mapped[str] = mapped_column(String(300), default="")
     khata_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    wallet: Mapped[str] = mapped_column(String(12), default="", server_default="")   # which wallet of the khata it fills
 
 
 class EeeTaxiNotification(Base):
@@ -1497,6 +1499,18 @@ class EeeTaxiJobCard(Base):
     proof_type: Mapped[str] = mapped_column(String(40), default="")
     proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    # Who pays an Outside bill (30 Dec 2026): "self", the maintenance manager from his wallet, or "account", paid by the
+    # accounts manager. The payment's day, reference, proof, and the wallet's khata line when it was his.
+    bill_pay_mode: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    bill_by: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    bill_paid_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    bill_pay_ref: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    bill_paid_by: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    bill_khata_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    pay_proof_name: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    pay_proof_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    pay_proof_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    pay_proof_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     cost_total: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     request_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_by: Mapped[str] = mapped_column(String(120), default="")

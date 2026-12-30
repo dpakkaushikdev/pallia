@@ -154,7 +154,8 @@ def test_a_database_like_live_is_adopted_and_keeps_its_columns_and_rows(pg_url):
     assert set(before[0]) <= set(columns)
     tables = {column[0] for column in before[0]}   # a table a later revision adds brings indexes of its own
     added = {index for table, index in set(indexes) - set(before[1]) if table in tables}
-    assert added == {"ix_eee_taxi_challans_debit_month"} and set(before[1]) <= set(indexes)   # 0002 puts it back
+    # 0002 puts the challans' back; 0017 indexes the khata's wallet (30 Dec 2026).
+    assert added == {"ix_eee_taxi_challans_debit_month", "ix_eee_taxi_khata_wallet"} and set(before[1]) <= set(indexes)
     with engine.connect() as c:
         assert migrations.current(c) == migrations.revisions()[-1]
         assert c.execute(text("SELECT count(*) FROM eee_taxi_mis_clients")).scalar() == 1

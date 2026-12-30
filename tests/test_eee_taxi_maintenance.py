@@ -9,7 +9,7 @@ from PIL import Image
 
 from app.database import SessionLocal, init_db
 from app.main import app
-from app.models import (EeeTaxiJobCard, EeeTaxiJobCardLine, EeeTaxiMaintFile, EeeTaxiMaintRequest, EeeTaxiMaintSettings,
+from app.models import (EeeTaxiCashRequest, EeeTaxiKhataEntry, EeeTaxiJobCard, EeeTaxiJobCardLine, EeeTaxiMaintFile, EeeTaxiMaintRequest, EeeTaxiMaintSettings,
                         EeeTaxiMechanic, EeeTaxiNotification, EeeTaxiUserGroup, EeeTaxiWorkshop, User, UserRole)
 from app.services import eee_taxi_maintenance as maint
 from app.services import eee_user_groups
@@ -35,6 +35,8 @@ def _user(db, email, role=UserRole.USER, permissions=("eee_taxi",), **more):
 
 
 def _clear(session):
+    session.query(EeeTaxiKhataEntry).filter(EeeTaxiKhataEntry.wallet == "maint").delete()
+    session.query(EeeTaxiCashRequest).filter(EeeTaxiCashRequest.wallet == "maint").delete()
     for model in (EeeTaxiJobCardLine, EeeTaxiMaintFile, EeeTaxiJobCard, EeeTaxiMaintRequest, EeeTaxiWorkshop, EeeTaxiMechanic, EeeTaxiMaintSettings,
                   EeeTaxiNotification):
         session.query(model).delete()
@@ -55,6 +57,7 @@ def db():
         _user(session, "maint-chandra@test.com", UserRole.USER, ("eee_taxi", "r:maint.jobs=sae"))
         _user(session, "maint-dispatcher@test.com", UserRole.USER, ("eee_taxi", "r:mis.trips=sae"))
         _user(session, "maint-viewer@test.com", UserRole.USER, ("eee_taxi", "r:maint.jobs=s"))
+        _user(session, "maint-accounts@test.com", UserRole.USER, ("eee_taxi", "r:accounts.approve=e"))
         _user(session, "maint9801@example.com", UserRole.USER, ("eee_taxi", f"g:{driver_type.id}"),
               driver_id=DRIVER.truein_id, driver_password="Password123", full_name=DRIVER.name)
         session.commit()
@@ -203,10 +206,10 @@ def test_a_job_card_moves_through_its_life_with_lines_a_bill_and_days_off_road(d
         # The bill with its copy.
         import json
         got = client.put(f"{API}/jobs/{job['id']}/bill", data={"data": json.dumps({"bill_no": "TA/0931", "bill_date": "2026-12-20", "bill_amount": 6500,
-                                                                                    "gst": True, "standing": "paid"})},
+                                                                                    "gst": True, "standing": ""})},
                          files={"bill_copy": ("bill.jpg", _jpeg(), "image/jpeg")}, headers=chandra)
         assert got.status_code == 200, got.text
-        assert got.json()["bill_no"] == "TA/0931" and got.json()["bill_standing"] == "paid" and got.json()["has_bill_copy"]
+        assert got.json()["bill_no"] == "TA/0931" and got.json()["bill_state"] == "draft" and got.json()["has_bill_copy"]
         assert client.get(f"{API}/jobs/{job['id']}/bill?inline=true", headers=viewer).status_code == 200
 
         # Open -> At workshop -> Ready -> Closed with a verdict; the times are stamped once.
@@ -317,3 +320,66 @@ def test_two_cards_opened_at_once_take_two_numbers_and_the_form_saves_once(db, m
     page = Path("app/static/eee_maint.js").read_text(encoding="utf-8")
     assert "mjOneAtATime(form);" in page.split("function mjModal", 1)[1].split("\n}\n", 1)[0]
     assert "button.disabled = true" in page and "if (busy || !handler) return;" in page
+
+
+def test_an_outside_bill_is_paid_from_the_maintenance_wallet_or_by_the_accounts_with_its_proof(db):
+    """The user, 30 Dec 2026: once an Outside card is closed its bill can still be attached; the maintenance manager pays it
+    from his wallet with the proof, or sends it to Account pay, and the accounts manager pays it with the proof. The wallet
+    is loaded when he asks."""
+    import json
+    with TestClient(app) as client:
+        chandra = _login(client, "maint-chandra@test.com")
+        accounts = _login(client, "maint-accounts@test.com")
+        dispatcher = _login(client, "maint-dispatcher@test.com")
+        body = {"vehicle_no": CAB, "complaint": "Clutch", "type": "Outside", "category": "Running Repair"}
+        first = client.post(f"{API}/jobs", json=body, headers=chandra).json()
+        second = client.post(f"{API}/jobs", json=body, headers=chandra).json()
+        client.post(f"{API}/jobs/{first['id']}/status", json={"status": "closed", "verdict": "good"}, headers=chandra)
+
+        def bill(card, headers=chandra, proof=True, copy=True, **more):
+            data = {"bill_no": "B-1", "bill_date": "2026-12-29", "bill_amount": 2400.4, "standing": "", **more}
+            files = {}
+            if copy:
+                files["bill_copy"] = ("bill.jpg", _jpeg(), "image/jpeg")
+            if proof:
+                files["pay_proof"] = ("paid.jpg", _jpeg(), "image/jpeg")
+            return client.put(f"{API}/jobs/{card['id']}/bill", data={"data": json.dumps(data)}, files=files, headers=headers)
+
+        # Paid from the wallet: needs the proof, and a wallet that holds it.
+        assert "proof" in bill(first, proof=False, pay_mode="self", paid_on="2026-12-29").json()["detail"]
+        assert "holds Rs 0" in bill(first, pay_mode="self", paid_on="2026-12-29").json()["detail"]
+        # He asks, the accounts load it (their own Pay, with a proof), and it is in the maintenance wallet, not the cash in hand.
+        asked = client.post(f"{API}/wallet/ask", json={"amount": 5000, "reason": "Workshop bills this week"}, headers=chandra)
+        assert asked.status_code == 201, asked.text
+        assert client.post(f"{API}/wallet/ask", json={"amount": 5000, "reason": "x x x"}, headers=dispatcher).status_code == 403
+        paid = client.post(f"/api/eee-taxi/khata/requests/{asked.json()['id']}/pay", data={"paid_on": "2026-12-29"},
+                           files={"proof": ("p.jpg", _jpeg(), "image/jpeg")}, headers=accounts)
+        assert paid.status_code == 200, paid.text
+        assert client.get(f"{API}/wallet", headers=chandra).json()["balance"] == 5000
+        # A closed card still takes its bill; paid from the wallet, the wallet goes down at once.
+        got = bill(first, pay_mode="self", paid_on="2026-12-29", pay_ref="HPY-77")
+        assert got.status_code == 200, got.text
+        assert got.json()["bill_state"] == "paid" and got.json()["has_pay_proof"] and got.json()["bill_paid_by"] == "maint-chandra@test.com"
+        wallet = client.get(f"{API}/wallet", headers=chandra).json()
+        assert wallet["balance"] == 5000 - 2400 and wallet["lines"][0]["ref_type"] == "bill"
+        assert "paid" in bill(first, pay_mode="account").json()["detail"]   # kept as it is
+
+        # Account pay: needs the copy; the accounts manager is told, sees the bills without the Job cards page, and pays it.
+        assert "copy" in bill(second, copy=False, proof=False, pay_mode="account").json()["detail"]
+        got = bill(second, proof=False, pay_mode="account")
+        assert got.json()["bill_state"] == "to_pay"
+        listed = client.get(f"{API}/bills", headers=accounts)
+        assert listed.status_code == 200 and [b["number"] for b in listed.json()["bills"] if b["bill_state"] == "to_pay"] == [second["number"]]
+        assert client.get(f"{API}/bills", headers=dispatcher).status_code == 403
+        assert client.get(f"{API}/jobs/{second['id']}/bill?inline=true", headers=accounts).status_code == 200
+        url = f"{API}/jobs/{second['id']}/bill/pay"
+        assert client.post(url, data={"paid_on": "2026-12-30"}, files={"proof": ("p.jpg", _jpeg(), "image/jpeg")}, headers=chandra).status_code == 403
+        assert client.post(url, data={"paid_on": "2026-12-30"}, headers=accounts).status_code == 400
+        got = client.post(url, data={"paid_on": "2026-12-30", "pay_ref": "NEFT 12"}, files={"proof": ("p.jpg", _jpeg(), "image/jpeg")}, headers=accounts)
+        assert got.status_code == 200, got.text
+        assert got.json()["bill_state"] == "paid" and got.json()["bill_pay_ref"] == "NEFT 12"
+        assert client.get(f"{API}/jobs/{second['id']}/bill/payment", headers=chandra).status_code == 200
+        assert client.get(f"{API}/wallet", headers=chandra).json()["balance"] == 2600   # the account paid it, not the wallet
+        # A card whose bill he paid from the wallet is not deleted by an ordinary admin.
+        admin = _login(client, "maint-admin@test.com")
+        assert "super admin" in client.delete(f"{API}/jobs/{first['id']}", headers=admin).json()["detail"]

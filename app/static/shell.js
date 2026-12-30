@@ -145,7 +145,8 @@ const shellReport = tab => ({ can: () => !!currentUser && !isDriverUser() && (is
 const shellOps = name => ({ can: () => eeeCan(OPS_RIGHT(name)), open: () => { _opsPage = name; switchTab("eee-operations"); },
   tab: "eee-operations", address: `eee-operations/${name}`, active: () => !_maintPage && _opsPage === name });
 // The panes of Maintenance are MAINT_TABS in index.html, which is declared after this script runs.
-const shellMaint = name => ({ can: () => eeeCan(`maint.${name}`), open: () => maintOpen(name),
+// The accounts manager sees Job cards for its Bills alone (mjPays in eee_maint.js, 30 Dec 2026).
+const shellMaint = name => ({ can: () => eeeCan(`maint.${name}`) || (name === "jobs" && typeof mjPays === "function" && mjPays()), open: () => maintOpen(name),
   tab: { master: "eee-rates", challan: "eee-challans", debit: "eee-operations", jobs: "eee-maint-jobs", spares: "eee-maint-spares" }[name], address: `eee-maintenance/${name}`, active: () => _maintPage === name });
 const shellHr = name => ({ can: () => eeeCan(`hr.${name}`), open: () => { _hr.tab = name; switchTab("eee-hr"); },
   tab: "eee-hr", address: `eee-hr/${name}`, active: () => _hr.tab === name });

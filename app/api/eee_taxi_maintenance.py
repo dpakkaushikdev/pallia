@@ -132,7 +132,8 @@ def read(date_from: str | None = None, date_to: str | None = None, driver: str =
     start, end = _period(date_from, date_to)
     if maint.seed_workshops(db):
         db.commit()
-    return maint.page(db, start, end, driver, cab)
+    from app.services import eee_taxi_khata as khata
+    return {**maint.page(db, start, end, driver, cab), "wallet_balance": khata.balance(db, khata.MAINT)}
 
 
 @router.get("/lookups")
@@ -263,17 +264,20 @@ def put_lines(job_id: str, body: LinesIn, user: User = Depends(_eee_user), db: S
 
 
 @router.put("/jobs/{job_id}/bill")
-def set_bill(job_id: str, data: str = Form(...), bill_copy: UploadFile | None = File(None), user: User = Depends(_eee_user),
-                   db: Session = Depends(get_db, scope="function")):
-    """The vendor's bill on the card, with its copy (a photo or PDF) when one is given."""
+def set_bill(job_id: str, data: str = Form(...), bill_copy: UploadFile | None = File(None), pay_proof: UploadFile | None = File(None),
+             user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    """The vendor's bill on the card with its copy, and who pays it (30 Dec 2026): the maintenance manager from his wallet,
+    with the proof of the payment, or Account pay, which the accounts manager is told of."""
     card = _job(db, job_id)
     body = _parse(maint.BillIn, data)
-    stale: list[str] = []
+    kept = read_upload(bill_copy, "The bill copy", "bill")
+    proof = read_upload(pay_proof, "The proof of the payment", "payment") if body.pay_mode == maint.SELF else None
     try:
-        maint.set_bill(db, card, body, user)
-        kept = read_upload(bill_copy, "The bill copy", "bill")
+        _, stale = maint.set_bill(db, card, body, user, has_copy=kept is not None, has_proof=proof is not None)
         if kept is not None:
-            stale = kept.store(card, "jobs")
+            stale += kept.store(card, "jobs")
+        if proof is not None:
+            stale += proof.store(maint.Payment(card), "jobs")
     except ValueError as exc:
         db.rollback()
         raise HTTPException(400, str(exc)) from exc
@@ -282,18 +286,93 @@ def set_bill(job_id: str, data: str = Form(...), bill_copy: UploadFile | None = 
     return _one(db, card)
 
 
-@router.get("/jobs/{job_id}/bill")
-def bill_copy(job_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+def _sees_bills(db: Session, user: User) -> None:
+    """The bills are the maintenance team's (See on Job cards) and the accounts manager's, who pays them."""
+    from app.services import eee_rights, eee_taxi_approvals
+    from app.services.eee_user_groups import rights_for
+    if not (eee_rights.allowed(rights_for(db, user), ("maint.jobs",), eee_rights.SEE) or eee_taxi_approvals.may_approve(db, user)):
+        raise HTTPException(403, eee_rights.refusal(("maint.jobs",), eee_rights.SEE))
+
+
+@router.get("/bills")
+def bills(date_from: str | None = None, date_to: str | None = None, user: User = Depends(_eee_user),
+          db: Session = Depends(get_db, scope="function")):
+    """The bills of Outside cards: every one still to pay, and the rest of the dates."""
+    _sees_bills(db, user)
+    start, end = _period(date_from, date_to)
+    return {"bills": maint.bills(db, start, end), "pay_modes": maint.PAY_MODES}
+
+
+@router.post("/jobs/{job_id}/bill/pay")
+def pay_bill(job_id: str, paid_on: date = Form(...), pay_ref: str = Form("", max_length=80), proof: UploadFile | None = File(None),
+             user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    """The accounts manager pays a bill sent to Account pay, with the day, the reference and the proof."""
     card = _job(db, job_id)
-    if not (card.proof_key or card.proof_name):
-        raise HTTPException(404, "This card has no bill copy.")
-    disposition = "inline" if inline else "attachment"
     try:
-        data = proof_bytes(card)
+        maint.pay_bill(db, card, maint.BillPaidIn(paid_on=paid_on, pay_ref=pay_ref), user)
+    except PermissionError as exc:
+        db.rollback()
+        raise HTTPException(403, str(exc)) from exc
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
+    stale = need_upload(proof, "Attach the proof of the payment: a photo or a PDF.", what="The proof", fallback="payment").store(maint.Payment(card), "jobs")
+    db.commit()
+    file_store.delete(stale)
+    return maint.bill_response(card)
+
+
+def _file_of(row, what: str, inline: bool) -> Response:
+    if not (row.proof_key or row.proof_name):
+        raise HTTPException(404, f"This card has no {what}.")
+    try:
+        data = proof_bytes(row)
     except FileStoreError as exc:
         raise HTTPException(502, str(exc)) from exc
-    return Response(data, media_type=card.proof_type or "application/octet-stream", headers={
-        "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(card.proof_name or 'bill', safe='')}", **NO_STORE})
+    return Response(data, media_type=row.proof_type or "application/octet-stream", headers={
+        "Content-Disposition": f"{'inline' if inline else 'attachment'}; filename*=UTF-8''{quote(row.proof_name or what, safe='')}", **NO_STORE})
+
+
+@router.get("/jobs/{job_id}/bill")
+def bill_copy(job_id: str, inline: bool = False, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    _sees_bills(db, user)
+    return _file_of(_job(db, job_id), "bill copy", inline)
+
+
+@router.get("/jobs/{job_id}/bill/payment")
+def bill_payment(job_id: str, inline: bool = False, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    _sees_bills(db, user)
+    return _file_of(maint.Payment(_job(db, job_id)), "proof of payment", inline)
+
+
+@router.get("/wallet")
+def wallet(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    """The maintenance wallet: what it holds, its latest lines and the money asked for it."""
+    from app.services import eee_taxi_cash_requests as cash_requests
+    from app.services import eee_taxi_khata as khata
+    rows = (db.query(khata.Entry).filter(khata.Entry.wallet == khata.MAINT).order_by(khata.Entry.entry_date.desc(), khata.Entry.created_at.desc())
+            .limit(30).all())
+    return {"balance": khata.balance(db, khata.MAINT), "lines": [khata.entry_response(row) for row in rows],
+            "requests": cash_requests.listed(db, None, khata.MAINT)[:30]}
+
+
+class AskIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    amount: int = Field(ge=1, le=10_000_000)
+    reason: str = Field(min_length=3, max_length=200)
+
+
+@router.post("/wallet/ask", status_code=201)
+def wallet_ask(body: AskIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    """The maintenance manager asks the accounts to load his wallet ("He asks, accounts load")."""
+    from app.services import eee_taxi_cash_requests as cash_requests
+    try:
+        asked, told = cash_requests.ask(db, cash_requests.AskIn(amount=body.amount, reason=body.reason, wallet="maint"), user)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return {**cash_requests.response(asked), "told": told}
 
 
 @router.post("/jobs/{job_id}/photos", status_code=201)
@@ -305,10 +384,15 @@ def add_job_photos(job_id: str, photos: list[UploadFile] = File(...), _: User = 
 
 
 @router.delete("/jobs/{job_id}", status_code=204)
-def remove_job(job_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+def remove_job(job_id: str, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The card goes with its lines, its photos and its bill copy; the issue it came from reads pending again."""
     card = _job(db, job_id)
-    stale = list(proof_keys(card))
+    try:
+        maint.remove_payment_line(db, card, user)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc)) from exc
+    stale = list(proof_keys(card)) + ([card.pay_proof_key] if card.pay_proof_key else [])
     for photo in db.query(maint.File).filter(maint.File.job_card_id == card.id).all():
         if photo.ref_kind == "request":
             photo.job_card_id = None     # the issue keeps its own photos

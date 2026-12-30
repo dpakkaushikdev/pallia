@@ -36,14 +36,15 @@ def _entry(db: Session, entry_id: str) -> EeeTaxiKhataEntry:
 
 
 @router.get("")
-def read(month: str = "", branch: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+def read(month: str = "", branch: str = "", wallet: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     if month and not (len(month) == 7 and month[4] == "-" and month[:4].isdigit() and month[5:].isdigit()):
         raise HTTPException(400, "Give the month as YYYY-MM.")
-    return _page(db, month or None, branch)
+    return _page(db, month or None, branch, wallet)
 
 
-def _page(db: Session, month: str | None = None, branch: str = "") -> dict:
-    return {**khata.page(db, _drivers(db), month, branch), "requests": requests.listed(db, month)}
+def _page(db: Session, month: str | None = None, branch: str = "", wallet: str = "") -> dict:
+    """One wallet's lines; the money asked for is every wallet's, as the accounts manager pays them from this one list."""
+    return {**khata.page(db, _drivers(db), month, branch, wallet), "requests": requests.listed(db, month)}
 
 
 @router.put("/opening")
@@ -55,7 +56,7 @@ def set_opening(body: khata.OpeningIn, user: User = Depends(require_super), db: 
         db.rollback()
         raise HTTPException(400, str(exc)) from exc
     db.commit()
-    return _page(db)
+    return _page(db, wallet=body.wallet)
 
 
 # -- Money asked for, and sent from the account ---------------------------------------------------------------------

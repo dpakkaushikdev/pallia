@@ -295,7 +295,7 @@ async function bxBell() {
   bell.onclick = () => bxNotesOpen(mine);
 }
 // A note in the bell's list: close the list (the last pop-up on the body) and open the page it points at.
-const BX_NOTE_PAGES = { health: "health", money_request: "accounts.khata", money_decision: "accounts.khata", maint_request: "maint.jobs", maint_decision: "maint.jobs" };
+const BX_NOTE_PAGES = { health: "health", money_request: "accounts.khata", money_decision: "accounts.khata", maint_request: "maint.jobs", maint_decision: "maint.jobs", maint_bill: "maint.jobs" };
 function bxNoteGo(page) { document.body.lastElementChild.remove(); shellOpen(page); }
 function bxNotesOpen(mine) {
   rcModal({ title: "Notifications", sub: mine.notes.length ? `${mine.unseen} new` : "Nothing yet.", okText: "Close",

@@ -46,6 +46,10 @@ IN_HOUSE, OUTSIDE = "In-House", "Outside"
 TYPES = (IN_HOUSE, OUTSIDE)
 LINE_KINDS = ("part", "labour", "other")
 BILL_STANDING = ("", "paid", "warranty")
+# Who pays an Outside bill (30 Dec 2026): the maintenance manager from his wallet, with his proof, or the accounts manager
+# from the account, with theirs. A bill that is paid is kept as it is; only the super admin changes it.
+SELF, ACCOUNT = "self", "account"
+PAY_MODES = {"": "Not sent yet", SELF: "Paid from the maintenance wallet", ACCOUNT: "Account pay"}
 VERDICTS = ("", "good", "bad")
 MAX_LINES = 60
 MAX_AMOUNT = Decimal("10000000")
@@ -347,7 +351,28 @@ class BillIn(BaseModel):
     bill_date: date | None = None
     bill_amount: Decimal = Field(default=Decimal("0"), ge=0)
     gst: bool = False
-    standing: str = Field(default="", max_length=10)    # "", "paid", "warranty"
+    standing: str = Field(default="", max_length=10)    # "", "warranty" (and "paid", which only a payment sets)
+    pay_mode: str = Field(default="", max_length=10)    # "", "self", "account"
+    paid_on: date | None = None                         # paid from the wallet: the day, the reference
+    pay_ref: str = Field(default="", max_length=80)
+
+
+class BillPaidIn(BaseModel):
+    paid_on: date
+    pay_ref: str = Field(default="", max_length=80)
+
+
+class Payment:
+    """The proof of a bill's payment on its card, under the names the file code reads and writes (proof_*)."""
+
+    def __init__(self, card) -> None:
+        self.__dict__["card"] = card
+
+    def __getattr__(self, name: str):
+        return getattr(self.card, f"pay_{name}" if name.startswith("proof_") else name)
+
+    def __setattr__(self, name: str, value) -> None:
+        setattr(self.card, f"pay_{name}", value)
 
 
 def _check_job(db: Session, data: JobIn, plates: set[str], drivers: dict[str, DriverRow]) -> dict:
@@ -475,17 +500,138 @@ def put_lines(db: Session, card: JobCard, lines: list[LineIn], by: User) -> JobC
     return card
 
 
-def set_bill(db: Session, card: JobCard, data: BillIn, by: User) -> JobCard:
-    """The vendor's bill as the card carries it; the copy is kept by the caller on the card's proof fields."""
-    if data.standing not in BILL_STANDING:
-        raise ValueError("A bill is paid or under warranty.")
+def _rupees(amount: Decimal) -> int:
+    from decimal import ROUND_HALF_UP
+    return int(Decimal(amount).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+def bill_state(card: JobCard) -> str:
+    """"paid", "to_pay" (sent to the accounts), "warranty", "draft" (typed, not sent) or "" (no bill)."""
+    if card.bill_paid_on or card.bill_standing == "paid":
+        return "paid"
+    if card.bill_standing == "warranty":
+        return "warranty"
+    if card.bill_pay_mode == ACCOUNT:
+        return "to_pay"
+    return "draft" if card.bill_no or card.bill_amount else ""
+
+
+def _unpay(db: Session, card: JobCard) -> list[str]:
+    """The super admin corrects a paid bill: the payment and its wallet line go, to be entered again. Returns stale keys."""
+    from app.services import eee_taxi_khata as khata
+    entry = db.get(khata.Entry, card.bill_khata_id) if card.bill_khata_id else None
+    if entry is not None:
+        db.delete(entry)
+    stale = [card.pay_proof_key] if card.pay_proof_key else []
+    card.bill_paid_on, card.bill_pay_ref, card.bill_paid_by, card.bill_khata_id = None, "", "", None
+    card.pay_proof_name = card.pay_proof_type = card.pay_proof_key = None
+    card.pay_proof_data = None
+    if card.bill_standing == "paid":
+        card.bill_standing = ""
+    db.flush()
+    return stale
+
+
+def set_bill(db: Session, card: JobCard, data: BillIn, by: User, has_copy: bool = False, has_proof: bool = False) -> tuple[JobCard, list[str]]:
+    """The vendor's bill as the card carries it, and who pays it; the copy and the proof are kept by the caller.
+    Open whatever the card's status: a bill often comes after the card is closed. Returns the card and the storage keys a
+    super admin's correction left behind."""
+    from app.services import eee_taxi_approvals as approvals
+    from app.services import eee_taxi_khata as khata
+    if card.type != OUTSIDE:
+        raise ValueError("A bill is for Outside work; In-House parts come from the stores.")
+    stale: list[str] = []
+    if bill_state(card) == "paid":
+        if not approvals.is_super(by):
+            raise ValueError("This bill is paid: it is kept as it is. The super admin corrects it.")
+        stale = _unpay(db, card)
+    standing, mode = data.standing, data.pay_mode
+    if standing not in ("", "warranty"):
+        raise ValueError("A bill is marked paid by its payment, not by hand.")
+    if mode not in PAY_MODES:
+        raise ValueError("The bill is paid from the maintenance wallet or by Account pay.")
+    if standing == "warranty" and mode:
+        raise ValueError("A bill under warranty is not paid.")
     if data.bill_amount > MAX_AMOUNT:
         raise ValueError("That bill amount cannot be right.")
+    if mode:
+        if data.bill_amount <= 0:
+            raise ValueError("Type the bill's amount.")
+        if not (has_copy or card.proof_key or card.proof_name):
+            raise ValueError("Attach the bill's copy: the accounts check the bill against it.")
+    if mode == SELF:
+        if data.paid_on is None:
+            raise ValueError("Say the day it was paid from the wallet.")
+        if not has_proof:
+            raise ValueError("Attach the proof of the payment from the wallet.")
+    was_sent = card.bill_pay_mode == ACCOUNT
     card.bill_no, card.bill_date, card.bill_amount = _one_line(data.bill_no)[:60], data.bill_date, data.bill_amount.quantize(Decimal("0.01"))
-    card.bill_gst, card.bill_standing = data.gst, data.standing
-    card.updated_by, card.updated_at = by.email, utcnow()
+    card.bill_gst, card.bill_standing, card.bill_pay_mode = data.gst, standing, mode
+    if mode and not card.bill_by:
+        card.bill_by = by.email
+    now = utcnow()
+    if mode == SELF:
+        entry = khata.post_bill(db, card, _rupees(card.bill_amount), data.paid_on, _one_line(data.pay_ref)[:80], by.email)
+        card.bill_khata_id, card.bill_paid_on, card.bill_pay_ref, card.bill_paid_by = entry.id, data.paid_on, _one_line(data.pay_ref)[:80], by.email
+        card.bill_standing = "paid"
+    elif mode == ACCOUNT and not was_sent:
+        approvals.tell_approvers(db, by.email, "maint_bill", f"A bill to pay: {card.number}, Rs {_rupees(card.bill_amount):,}",
+                                 f"{card.workshop_name or 'Workshop'}, bill {card.bill_no or 'with no number'} for {card.vehicle_no}. "
+                                 f"Sent by {by.full_name or by.email}.", card.id)
+    card.updated_by, card.updated_at = by.email, now
+    db.flush()
+    return card, stale
+
+
+def pay_bill(db: Session, card: JobCard, data: BillPaidIn, payer: User) -> JobCard:
+    """The accounts manager pays a bill sent to Account pay; the caller keeps the proof (it is required)."""
+    from app.services import eee_taxi_approvals as approvals
+    approvals.check(db, payer, card.bill_by or card.created_by, "You sent this bill")
+    if bill_state(card) == "paid":
+        raise ValueError("This bill is paid already.")
+    if card.bill_pay_mode != ACCOUNT:
+        raise ValueError("This bill was not sent to Account pay.")
+    if data.paid_on > ist_day(utcnow()):
+        raise ValueError("The day it was paid cannot be in the future.")
+    card.bill_paid_on, card.bill_pay_ref, card.bill_paid_by, card.bill_standing = data.paid_on, _one_line(data.pay_ref)[:80], payer.email, "paid"
+    card.updated_by, card.updated_at = payer.email, utcnow()
+    approvals.tell(db, card.bill_by, payer, "maint_bill", f"Bill paid: {card.number}, Rs {_rupees(card.bill_amount):,}",
+                   f"Paid by {payer.full_name or payer.email} on {data.paid_on:%d %b %Y}.", card.id)
     db.flush()
     return card
+
+
+def remove_payment_line(db: Session, card: JobCard, by: User) -> None:
+    """A card with a paid bill is deleted by the super admin alone; its wallet line goes with it."""
+    from app.services import eee_taxi_approvals as approvals
+    if bill_state(card) == "paid" and card.bill_paid_on:
+        if not approvals.is_super(by):
+            raise ValueError("Its bill is paid: only the super admin deletes this card.")
+        _unpay(db, card)
+
+
+def bills(db: Session, start: date | None, end: date | None) -> list[dict]:
+    """The bills of Outside cards: every one still to pay, whenever it was sent, and the rest of the dates (by the bill's
+    date, else the card's opening). What the accounts check a payment against."""
+    rows = db.query(JobCard).filter(JobCard.type == OUTSIDE, (JobCard.bill_amount > 0) | (JobCard.bill_no != "") | (JobCard.bill_pay_mode != ""))
+    if start and end:
+        from_at = datetime.combine(start, datetime.min.time()) - IST_OFFSET
+        to_at = datetime.combine(end + timedelta(days=1), datetime.min.time()) - IST_OFFSET
+        rows = rows.filter(((JobCard.bill_pay_mode == ACCOUNT) & JobCard.bill_paid_on.is_(None))
+                           | ((JobCard.bill_date >= start) & (JobCard.bill_date <= end))
+                           | (JobCard.bill_date.is_(None) & (JobCard.opened_at >= from_at) & (JobCard.opened_at < to_at)))
+    return [bill_response(card) for card in rows.order_by(JobCard.updated_at.desc()).limit(500).all()]
+
+
+def bill_response(card: JobCard) -> dict:
+    state = bill_state(card)
+    return {"id": card.id, "number": card.number, "vehicle_no": card.vehicle_no, "workshop_name": card.workshop_name,
+            "status": card.status, "status_label": STATUS_LABELS.get(card.status, card.status), "category": card.category,
+            "bill_no": card.bill_no, "bill_date": card.bill_date.isoformat() if card.bill_date else None,
+            "bill_amount": float(card.bill_amount or 0), "bill_gst": card.bill_gst, "has_bill_copy": bool(card.proof_key or card.proof_name),
+            "bill_standing": card.bill_standing, "bill_state": state, "bill_pay_mode": card.bill_pay_mode, "pay_mode_label": PAY_MODES.get(card.bill_pay_mode, ""),
+            "bill_by": card.bill_by, "bill_paid_on": card.bill_paid_on.isoformat() if card.bill_paid_on else None,
+            "bill_pay_ref": card.bill_pay_ref, "bill_paid_by": card.bill_paid_by, "has_pay_proof": bool(card.pay_proof_name)}
 
 
 # ---- what the page reads ----
@@ -532,6 +678,7 @@ def job_response(card: JobCard, lines: list[Line] | None = None, files: list[Fil
             "bill_no": card.bill_no, "bill_date": card.bill_date.isoformat() if card.bill_date else None,
             "bill_amount": float(card.bill_amount or 0), "bill_gst": card.bill_gst, "bill_standing": card.bill_standing,
             "has_bill_copy": bool(card.proof_key or card.proof_name), "cost_total": float(card.cost_total or 0),
+            **{key: value for key, value in bill_response(card).items() if key.startswith(("bill_", "pay_", "has_pay"))},
             "request_id": card.request_id, "created_by": card.created_by, "updated_by": card.updated_by, "updated_at": _iso(card.updated_at),
             "spares_total": round((spares or {}).get("total", 0.0), 2), "spares": (spares or {}).get("lines", []),
             "total_cost": round(float(card.cost_total or 0) + (spares or {}).get("total", 0.0), 2),
@@ -559,7 +706,8 @@ def page(db: Session, start: date | None, end: date | None, driver: str = "", ca
     if start and end:
         from_at, to_at = datetime.combine(start, datetime.min.time()) - IST_OFFSET, datetime.combine(end + timedelta(days=1), datetime.min.time()) - IST_OFFSET
         asked = [(Request.status == PENDING) | ((Request.created_at >= from_at) & (Request.created_at < to_at))]
-        opened = [(JobCard.status != CLOSED) | ((JobCard.opened_at >= from_at) & (JobCard.opened_at < to_at))]
+        opened = [(JobCard.status != CLOSED) | ((JobCard.opened_at >= from_at) & (JobCard.opened_at < to_at))
+                  | ((JobCard.bill_pay_mode == ACCOUNT) & JobCard.bill_paid_on.is_(None))]
     requests = db.query(Request).filter(*asked, *whose(Request, driver, cab)).order_by(Request.created_at.desc()).all()
     cards = db.query(JobCard).filter(*opened, *whose(JobCard, driver, cab)).order_by(JobCard.opened_at.desc()).all()
     lines: dict[str, list[Line]] = {}
@@ -577,7 +725,8 @@ def page(db: Session, start: date | None, end: date | None, driver: str = "", ca
             "jobs": [job_response(card, lines.get(card.id), job_files.get(card.id), drawn.get(card.id)) for card in cards],
             "workshops": [workshop_response(row) for row in workshops(db)], "categories": categories(db),
             "mechanics": [workshop_response(row) for row in mechanics(db)], "category_lists": category_lists(db),
-            "statuses": [[key, STATUS_LABELS[key]] for key in JOB_STATUSES], "types": list(TYPES)}
+            "statuses": [[key, STATUS_LABELS[key]] for key in JOB_STATUSES], "types": list(TYPES),
+            "bills": bills(db, start, end), "pay_modes": PAY_MODES}
 
 
 def own_requests(db: Session, driver: DriverRow) -> list[dict]:

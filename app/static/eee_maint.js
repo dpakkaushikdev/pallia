@@ -11,9 +11,17 @@ const MJ_JOB_CHIPS = [["active", "Not closed"], ["open", "Open"], ["workshop", "
 const MJ_ISSUE_CHIPS = [["pending", "To decide"], ["approved", "Approved"], ["declined", "Declined"], ["all", "All"]];
 // The two tables keep their own column filters and sort (eee_hr_filter.js reads state.filters / state.sort),
 // so narrowing the job cards never narrows the issues beside them.
-const _mj = { page: null, lookups: null, chip: "active", ichip: "pending", pictures: new Map(), files: [], wired: false, whose: "" };
+const MJ_BILL_CHIPS = [["to_pay", "To pay"], ["paid", "Paid"], ["draft", "Not sent"], ["warranty", "Under warranty"], ["all", "All"]];
+const MJ_BILL_WORDS = { paid: "Paid", to_pay: "To pay", warranty: "Under warranty", draft: "Not sent", "": "No bill" };
+const _mj = { page: null, lookups: null, chip: "active", ichip: "pending", bchip: "all", pictures: new Map(), files: [], wired: false, whose: "" };
 const _mjJobs = { filters: {}, sort: null };
 const _mjIssues = { filters: {}, sort: null };
+const _mjBills = { filters: {}, sort: null };
+// Who pays an Outside bill (30 Dec 2026): the maintenance manager from his wallet, or the accounts manager (the tick
+// "Approve and pay"), who sees the Bills tab of this page even without the Job cards page itself.
+function mjPays() { return !!currentUser && (isSuper() || (!isAdmin() && eeeCan("accounts.approve", "e"))); }
+function mjBillsOnly() { return !mjCan("s") && mjPays(); }
+function mjBillWords(r) { return MJ_BILL_WORDS[r.bill_state || ""] || "No bill"; }
 
 function mjEsc(text) { return esc(text); }
 function mjSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
@@ -54,8 +62,8 @@ const MJ_JOB_COLUMNS = [
     order: r => (r.total_cost == null ? r.cost_total : r.total_cost) || 0, foot: "sum", card: "",
     cell: r => { const total = r.total_cost == null ? r.cost_total : r.total_cost;
       return total ? `${hrMoney(total)}${r.spares_total ? `<div class="meta">${hrMoney(r.spares_total)} spares</div>` : ""}` : "–"; } },
-  { key: "bill", name: "Bill", values: r => [r.bill_no ? (r.bill_standing === "paid" ? "Paid" : r.bill_standing === "warranty" ? "Warranty" : "Not paid") : "No bill"],
-    cell: r => r.bill_no ? `${mjEsc(r.bill_no)} · ${hrMoney(r.bill_amount)}<div class="meta">${r.bill_standing === "paid" ? "Paid" : r.bill_standing === "warranty" ? "Under warranty" : "Not paid"}${r.has_bill_copy ? " · copy" : ""}</div>` : "–", card: "" },
+  { key: "bill", name: "Bill", values: r => [mjBillWords(r)],
+    cell: r => r.bill_state ? `${mjEsc(r.bill_no || "no number")} · ${hrMoney(r.bill_amount)}<div class="meta">${mjBillWords(r)}${r.has_bill_copy ? " · copy" : ""}</div>` : "–", card: "" },
   { key: "repair_hours", name: "Repair time", number: true, values: r => [mjSpan(r.repair_hours)], order: r => r.repair_hours || 0,
     cell: r => `${mjSpan(r.repair_hours)}${r.status === "closed" ? "" : '<div class="meta">so far</div>'}`, card: "side" },
   { key: "photos", name: "Photos", number: true, values: r => [r.photos.length], cell: r => r.photos.length ? String(r.photos.length) : "–", card: "" },
@@ -75,12 +83,29 @@ const MJ_ISSUE_COLUMNS = [
   { key: "photos", name: "Photos", number: true, values: r => [r.photos.length], cell: r => r.photos.length ? String(r.photos.length) : "–", card: "" },
 ];
 
+const MJ_BILL_COLUMNS = [
+  { key: "number", name: "Card", values: r => [r.number], cell: r => `<b>${mjEsc(r.number)}</b>`, card: "main" },
+  { key: "vehicle_no", name: "Cab", values: r => [r.vehicle_no], cell: r => `<b>${mjEsc(r.vehicle_no)}</b>`, card: "main" },
+  { key: "workshop_name", name: "Workshop", values: r => [r.workshop_name || "(Blank)"], cell: r => mjEsc(r.workshop_name || "–"), card: "meta" },
+  { key: "bill_no", name: "Bill no.", values: r => [r.bill_no || "(Blank)"], cell: r => mjEsc(r.bill_no || "–"), card: "meta" },
+  { key: "bill_date", name: "Bill date", values: r => [r.bill_date ? hrDayText(r.bill_date) : "(Blank)"], order: r => r.bill_date || "",
+    cell: r => r.bill_date ? hrDayText(r.bill_date) : "–", card: "meta" },
+  { key: "bill_amount", name: "Amount", number: true, money: true, values: r => [r.bill_amount], order: r => r.bill_amount || 0, foot: "sum",
+    cell: r => `${hrMoney(r.bill_amount)}${r.bill_gst ? '<div class="meta">GST</div>' : ""}`, card: "side" },
+  { key: "pay_mode_label", name: "Who pays", values: r => [r.bill_pay_mode ? r.pay_mode_label : "(Blank)"], cell: r => mjEsc(r.bill_pay_mode ? r.pay_mode_label : "–"), card: "meta" },
+  { key: "bill_state", name: "Standing", values: r => [mjBillWords(r)], card: "side",
+    cell: r => mjPill(r.bill_state === "paid" ? "closed" : r.bill_state === "to_pay" ? "pending" : "open", mjBillWords(r)) },
+  { key: "bill_paid_on", name: "Paid", values: r => [r.bill_paid_on ? hrDayText(r.bill_paid_on) : "(Blank)"], order: r => r.bill_paid_on || "", card: "note",
+    cell: r => r.bill_paid_on ? `${hrDayText(r.bill_paid_on)}<div class="meta">${mjEsc(r.bill_paid_by)}${r.bill_pay_ref ? " · " + mjEsc(r.bill_pay_ref) : ""}</div>` : "–" },
+];
+
 // ---- the page ----
 function mjInit() {
   $("#mjAddBtn").classList.toggle("hidden", !mjCan("a"));
   $("#mjWorkshopsBtn").classList.toggle("hidden", !mjCan("e"));
   $("#mjCategoriesBtn").classList.toggle("hidden", !mjCan("e"));
   $("#mjMechanicsBtn").classList.toggle("hidden", !mjCan("e"));
+  $("#mjWalletBtn").classList.toggle("hidden", !mjCan("s"));
   if (!_mj.wired) {
     _mj.wired = true;
     pgBand("#mjBand", { boxes: ["#mjFrom", "#mjTo"], quick: ["month", "last"], load: mjLoad, shown: () => _mj.page && [_mj.page.from, _mj.page.to],
@@ -91,8 +116,15 @@ function mjInit() {
       clear: "#mjJobClear", search: "#mjJobSearch", ready: () => !!_mj.page });
     filterTable({ name: "mjIssues", state: _mjIssues, columns: MJ_ISSUE_COLUMNS, searched: mjIssuesShown, render: mjRender, head: "#mjIssueHead",
       clear: "#mjIssueClear", search: "#mjIssueSearch", ready: () => !!_mj.page });
+    filterTable({ name: "mjBills", state: _mjBills, columns: MJ_BILL_COLUMNS, searched: mjBillsShown, render: mjRender, head: "#mjBillHead",
+      clear: "#mjBillClear", search: "#mjBillSearch", ready: () => !!_mj.page });
     filterListen();
-    pgTabs({ key: "mj", nav: "#mjTabs", views: { jobs: "#mjJobs", issues: "#mjIssues" }, labels: { jobs: "Job cards", issues: "Issues" }, start: "jobs" });
+    if (mjBillsOnly()) {
+      _mj.bchip = "to_pay";
+      pgTabs({ key: "mj", nav: "#mjTabs", views: { bills: "#mjBills" }, labels: { bills: "Bills" }, start: "bills" });
+    } else {
+      pgTabs({ key: "mj", nav: "#mjTabs", views: { jobs: "#mjJobs", issues: "#mjIssues", bills: "#mjBills" }, labels: { jobs: "Job cards", issues: "Issues", bills: "Bills" }, start: "jobs" });
+    }
   }
   pgBandFor("#mjBand");
   mjLoad();
@@ -101,7 +133,10 @@ async function mjLoad() {
   const turn = pgBandStart("#mjBand");
   try {
     const query = pgBandAsk("#mjBand", new URLSearchParams({ date_from: $("#mjFrom").value, date_to: $("#mjTo").value }));
-    const page = await api(`${MJ_API}?${query}`);
+    // The accounts manager without the page itself reads the bills alone.
+    const page = mjBillsOnly()
+      ? { ...(await api(`${MJ_API}/bills?${query}`)), jobs: [], requests: [], from: $("#mjFrom").value, to: $("#mjTo").value, statuses: [] }
+      : await api(`${MJ_API}?${query}`);
     if (!pgBandLast("#mjBand", turn)) return;
     _mj.page = page;
     // Just opened on one driver or cab: on the tab that has something of theirs.
@@ -117,7 +152,22 @@ async function mjLookups() {
   if (!_mj.lookups) _mj.lookups = await api(`${MJ_API}/lookups`);
   return _mj.lookups;
 }
-function mjColumns() { hrColumnsOpen(_pgTabs.mj.now === "issues" ? "mjIssues" : "mjJobs"); }
+function mjColumns() { hrColumnsOpen({ issues: "mjIssues", bills: "mjBills" }[_pgTabs.mj.now] || "mjJobs"); }
+function mjBillChip(chip) { _mj.bchip = chip; pgTab("mj", "bills"); mjRender(); }
+function mjBillsShown() {
+  const q = $("#mjBillSearch").value.trim().toLowerCase();
+  return (_mj.page ? _mj.page.bills || [] : []).filter(b => (_mj.bchip === "all" || b.bill_state === _mj.bchip)
+    && (!q || [b.number, b.vehicle_no, b.workshop_name, b.bill_no, b.bill_pay_ref, b.bill_paid_by, b.bill_by].some(v => (v || "").toLowerCase().includes(q))));
+}
+function mjBillFind(id) { return (_mj.page.jobs || []).find(x => x.id === id) || (_mj.page.bills || []).find(x => x.id === id); }
+function mjBillActs(b) {
+  const acts = [];
+  if (b.has_bill_copy) acts.push(pgAct("Bill copy", onAttr("mjBillOpen", b.id) + " data-stop"));
+  if (b.has_pay_proof) acts.push(pgAct("Proof", onAttr("mjProofOpen", b.id) + " data-stop"));
+  if (b.bill_state === "to_pay" && mjPays()) acts.push(pgAct("Pay", onAttr("mjPayBill", b.id) + " data-stop", "go", b.number));
+  if (mjCan("e") && (b.bill_state !== "paid" || isSuper())) acts.push(pgAct("Bill", onAttr("mjBillForm", b.id) + " data-stop"));
+  return acts.join(" ");
+}
 function mjChip(chip) { _mj.chip = chip; pgTab("mj", "jobs"); mjRender(); }
 function mjIssueChip(chip) { _mj.ichip = chip; pgTab("mj", "issues"); mjRender(); }
 function mjJobsShown() {
@@ -169,7 +219,16 @@ function mjRender() {
   const offRoad = closed.length ? closed.reduce((sum, j) => sum + j.days_off_road, 0) / closed.length : null;
   const live = jobs.filter(j => j.status !== "closed").length;
   $("#mjSub").textContent = `${pending} issue${pending === 1 ? "" : "s"} to decide · ${live} card${live === 1 ? "" : "s"} not closed`;
-  pgCards("#mjCards", [
+  const bills = p.bills || [], toPay = bills.filter(b => b.bill_state === "to_pay");
+  const owed = toPay.reduce((sum, b) => sum + (b.bill_amount || 0), 0);
+  if (mjBillsOnly()) {
+    $("#mjSub").textContent = `${toPay.length} bill${toPay.length === 1 ? "" : "s"} to pay`;
+    pgCards("#mjCards", [
+      { key: "topay", label: "Bills to pay", value: hrMoney(owed), tone: toPay.length ? "lead" : "", note: `${pgNum(toPay.length)} bill${toPay.length === 1 ? "" : "s"}`,
+        on: _mj.bchip === "to_pay", onClick: () => mjBillChip("to_pay") },
+      { key: "paid", label: "Paid", value: pgNum(bills.filter(b => b.bill_state === "paid").length), on: _mj.bchip === "paid", onClick: () => mjBillChip("paid") },
+    ]);
+  } else pgCards("#mjCards", [
     { key: "issues", label: "Issues to decide", value: pgNum(pending), tone: pending ? "lead" : "", on: _mj.ichip === "pending" && _pgTabs.mj.now === "issues",
       onClick: () => mjIssueChip("pending") },
     { key: "open", label: "Open", value: pgNum(by("open")), on: _mj.chip === "open" && _pgTabs.mj.now === "jobs", onClick: () => mjChip("open") },
@@ -178,9 +237,15 @@ function mjRender() {
     { key: "closed", label: "Closed", value: pgNum(closed.length), on: _mj.chip === "closed" && _pgTabs.mj.now === "jobs",
       note: offRoad == null ? "" : `${offRoad.toFixed(1)} days off road on average`, onClick: () => mjChip("closed") },
     { key: "cost", label: "Cost", value: hrMoney(cost), note: `${pgNum(inPeriod.length)} card${inPeriod.length === 1 ? "" : "s"}` },
-  ]);
+    { key: "topay", label: "Bills to pay", value: hrMoney(owed), note: `${pgNum(toPay.length)} with the accounts`, on: _mj.bchip === "to_pay" && _pgTabs.mj.now === "bills",
+      onClick: () => mjBillChip("to_pay") },
+    p.wallet_balance != null && { key: "wallet", label: "Maintenance wallet", value: hrMoney(p.wallet_balance), note: "What it holds now", onClick: () => mjWalletOpen() },
+  ].filter(Boolean));
   pgChips("#mjJobChips", MJ_JOB_CHIPS.map(([key, label]) => ({ key, label })), _mj.chip, mjChip);
   pgChips("#mjIssueChips", MJ_ISSUE_CHIPS.map(([key, label]) => ({ key, label })), _mj.ichip, mjIssueChip);
+  pgChips("#mjBillChips", MJ_BILL_CHIPS.map(([key, label]) => ({ key, label })), _mj.bchip, mjBillChip);
+  pgRender({ name: "mjBills", body: "#mjBillBody", table: "#mjBillRows", list: "#mjBillList", count: "#mjBillCount", foot: "#mjBillFoot", noun: "bills",
+    rows: mjBillsShown, total: () => bills.length, empty: "No bill matches.", key: b => b.id, acts: mjBillActs });
   pgRender({ name: "mjJobs", body: "#mjJobBody", table: "#mjJobRows", list: "#mjJobList", count: "#mjJobCount", foot: "#mjJobFoot", noun: "job cards",
     rows: mjJobsShown, total: () => jobs.length, empty: "No job card matches.", key: j => j.id,
     click: j => mjDetails(j.id), acts: mjJobActs });
@@ -415,7 +480,7 @@ function mjDetails(id) {
   const j = _mj.page.jobs.find(x => x.id === id);
   if (!j) return;
   const row = (label, value) => `<div class="mj-field"><span>${label}</span><b>${value}</b></div>`;
-  const bill = j.bill_no || j.bill_amount ? `${mjEsc(j.bill_no || "no number")} · ${hrMoney(j.bill_amount)}${j.bill_gst ? " · GST" : ""} · ${j.bill_standing === "paid" ? "Paid" : j.bill_standing === "warranty" ? "Under warranty" : "Not paid"}${j.bill_date ? ` · ${hrDayText(j.bill_date)}` : ""}` : "None yet";
+  const bill = j.bill_no || j.bill_amount ? `${mjEsc(j.bill_no || "no number")} · ${hrMoney(j.bill_amount)}${j.bill_gst ? " · GST" : ""} · ${mjBillWords(j)}${j.bill_pay_mode ? ` (${mjEsc(j.pay_mode_label)})` : ""}${j.bill_date ? ` · ${hrDayText(j.bill_date)}` : ""}${j.bill_paid_on ? ` · paid ${hrDayText(j.bill_paid_on)}` : ""}` : "None yet";
   const gallery = j.photos.map(ph => `<figure><img alt="photo" data-pic="${MJ_API}/photos/${ph.id}/thumb" ${onAttr("mjPhotoFull", ph.id)}><figcaption>${mjEsc(mjDay(ph.at))}${mjCan("d") ? ` <button type="button" class="ch-quick danger" ${onAttr("mjPhotoRemove", ph.id, j.id)}>Delete</button>` : ""}</figcaption></figure>`).join("");
   const { form } = mjModal(`
     <div class="mj-detail">
@@ -477,36 +542,135 @@ function mjLinesOpen(id) {
     } catch (error) { err.textContent = error.message; }
   };
 }
+// The bill of an Outside card, at any time, closed or not (30 Dec 2026), and who pays it: the maintenance manager from his
+// wallet with the proof, the accounts by Account pay, or nobody under warranty. A paid bill is kept as it is.
 function mjBillForm(id) {
-  const j = _mj.page.jobs.find(x => x.id === id);
+  const j = mjBillFind(id);
+  if (!j) return;
   _mj.files = [];
+  const paid = j.bill_state === "paid";
+  if (paid && !isSuper()) { mjSay("This bill is paid: it is kept as it is."); return; }
+  const who = j.bill_standing === "warranty" ? "warranty" : j.bill_pay_mode || "";
+  const choices = [["", "Not decided yet"], ["self", "Paid by me from the maintenance wallet"], ["account", "Account pay: the accounts pay it"], ["warranty", "Under warranty: nothing to pay"]];
   const { form, err, close } = mjModal(`
     <h3>${mjEsc(j.number)}: vendor bill</h3>
-    <p class="modal-sub">The workshop's bill as it stands; its copy is a photo or a PDF.</p>
+    <p class="modal-sub">${paid ? "This bill is paid. Saving it again takes the payment off (and its wallet line) and enters it afresh." : "The workshop's bill and its copy, and who pays it."}</p>
     <div class="mis-grid">
       <label class="field">Bill no.<input type="text" data-mj="bill_no" maxlength="60" value="${mjEsc(j.bill_no)}"></label>
-      <label class="field">Bill date<input type="date" data-mj="bill_date" value="${mjEsc(j.bill_date || "")}"></label>
+      <label class="field">Bill date<input type="date" data-mj="bill_date" value="${mjEsc(j.bill_date || "")}" max="${hrToday()}"></label>
       <label class="field">Amount (Rs)<input type="number" data-mj="bill_amount" min="0" step="0.01" inputmode="decimal" value="${j.bill_amount || ""}"></label>
-      <label class="field">Standing<select data-mj="standing">${mjOptions([["", "Not paid"], ["paid", "Paid"], ["warranty", "Under warranty"]], j.bill_standing)}</select></label>
       <label class="field mj-check"><input type="checkbox" data-mj="gst"${j.bill_gst ? " checked" : ""}> GST bill</label>
-      <label class="field wide">Copy (photo or PDF)<input type="file" accept="image/*,application/pdf" onchange="mjPickFiles(this)"><span class="meta" data-files>${j.has_bill_copy ? "A copy is attached. Choose another to replace it." : "Nothing chosen yet."}</span></label>
+      <label class="field wide">Copy of the bill (photo or PDF)<input type="file" accept="image/*,application/pdf" onchange="mjPickFiles(this)"><span class="meta" data-files>${j.has_bill_copy ? "A copy is attached. Choose another to replace it." : "Nothing chosen yet."}</span></label>
+      <label class="field wide">Who pays<select data-mj="who">${mjOptions(choices, who)}</select></label>
+      <label class="field" data-self>Paid on<input type="date" data-mj="paid_on" value="${hrToday()}" max="${hrToday()}"></label>
+      <label class="field" data-self>Reference<input type="text" data-mj="pay_ref" maxlength="80" placeholder="Happay or UPI reference"></label>
+      <label class="field wide" data-self>Proof of the payment (photo or PDF)<input type="file" data-mj="pay_proof" accept="image/*,application/pdf"><span class="meta">Required: the wallet goes down by the bill at once.</span></label>
+      <p class="field wide meta" data-account>The accounts manager is told and pays it with the proof under <b>Bills</b>.</p>
     </div>
     <div class="mis-foot"><span data-err></span></div>
     <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">Save bill</button></div>`);
+  const pick = form.querySelector('[data-mj="who"]');
+  const show = () => {
+    form.querySelectorAll("[data-self]").forEach(el => el.classList.toggle("hidden", pick.value !== "self"));
+    form.querySelectorAll("[data-account]").forEach(el => el.classList.toggle("hidden", pick.value !== "account"));
+  };
+  pick.addEventListener("change", show);
+  show();
   form.onsubmit = async event => {
     event.preventDefault();
     const get = key => form.querySelector(`[data-mj="${key}"]`);
+    const mode = pick.value === "warranty" ? "" : pick.value;
     const body = { bill_no: get("bill_no").value.trim(), bill_date: get("bill_date").value || null, bill_amount: Number(get("bill_amount").value || 0),
-      gst: get("gst").checked, standing: get("standing").value };
+      gst: get("gst").checked, standing: pick.value === "warranty" ? "warranty" : "", pay_mode: mode,
+      paid_on: mode === "self" ? get("paid_on").value || null : null, pay_ref: mode === "self" ? get("pay_ref").value.trim() : "" };
+    if (mode && !body.bill_amount) { err.textContent = "Type the bill's amount."; return; }
+    if (mode && !_mj.files[0] && !j.has_bill_copy) { err.textContent = "Attach the bill's copy: the accounts check the bill against it."; return; }
+    const proof = get("pay_proof").files[0];
+    if (mode === "self" && !proof) { err.textContent = "Attach the proof of the payment from the wallet."; return; }
     const data = new FormData();
     data.append("data", JSON.stringify(body));
     if (_mj.files[0]) data.append("bill_copy", _mj.files[0], _mj.files[0].name);
+    if (mode === "self" && proof) {
+      const shrunk = proof.type.startsWith("image/") && typeof dcShrink === "function" ? await dcShrink(proof) : proof;
+      data.append("pay_proof", shrunk, shrunk.name || proof.name);
+    }
     try {
-      await api(`${MJ_API}/jobs/${encodeURIComponent(id)}/bill`, { method: "PUT", body: data });
+      const saved = await api(`${MJ_API}/jobs/${encodeURIComponent(id)}/bill`, { method: "PUT", body: data });
       close();
       await mjLoad();
-      document.querySelectorAll(".mj-detail").forEach(d => d.closest(".modal-backdrop").remove());
-      mjDetails(id);
+      mjSay(mode === "self" ? `${saved.number}: paid from the maintenance wallet.` : mode === "account" ? `${saved.number}: sent to the accounts to pay.` : `${saved.number}: bill saved.`, true);
+      if (document.querySelector(".mj-detail")) { document.querySelectorAll(".mj-detail").forEach(d => d.closest(".modal-backdrop").remove()); mjDetails(id); }
+    } catch (error) { err.textContent = error.message; }
+  };
+}
+// The accounts manager pays a bill sent to Account pay, with the day, the reference and the proof.
+function mjPayBill(id) {
+  const b = mjBillFind(id);
+  if (!b) return;
+  const { form, err, close } = mjModal(`
+    <h3>Pay ${mjEsc(b.number)}: ${hrMoney(b.bill_amount)}</h3>
+    <p class="modal-sub">${mjEsc(b.workshop_name || "Workshop")}, bill ${mjEsc(b.bill_no || "with no number")}${b.bill_date ? " of " + hrDayText(b.bill_date) : ""}, for ${mjEsc(b.vehicle_no)}.
+      ${b.has_bill_copy ? `<button type="button" class="ch-quick" ${onAttr("mjBillOpen", b.id)}>Open the bill</button>` : ""}</p>
+    <div class="mis-grid">
+      <label class="field">Paid on<input type="date" data-mj="paid_on" value="${hrToday()}" max="${hrToday()}"></label>
+      <label class="field">Reference<input type="text" data-mj="pay_ref" maxlength="80" placeholder="NEFT, UPI or cheque no."></label>
+      <label class="field wide">Proof of the payment (photo or PDF)<input type="file" data-mj="proof" accept="image/*,application/pdf"></label>
+    </div>
+    <div class="mis-foot"><span data-err></span></div>
+    <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Cancel</button><button type="submit" class="btn">Paid</button></div>`);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const get = key => form.querySelector(`[data-mj="${key}"]`);
+    const file = get("proof").files[0];
+    if (!get("paid_on").value) { err.textContent = "Say the day it was paid."; return; }
+    if (!file) { err.textContent = "Attach the proof of the payment."; return; }
+    const data = new FormData();
+    data.append("paid_on", get("paid_on").value);
+    data.append("pay_ref", get("pay_ref").value.trim());
+    const shrunk = file.type.startsWith("image/") && typeof dcShrink === "function" ? await dcShrink(file) : file;
+    data.append("proof", shrunk, shrunk.name || file.name);
+    try {
+      await api(`${MJ_API}/jobs/${encodeURIComponent(id)}/bill/pay`, { method: "POST", body: data });
+      close();
+      await mjLoad();
+      mjSay(`${b.number}: paid.`, true);
+    } catch (error) { err.textContent = error.message; }
+  };
+}
+async function mjProofOpen(id) {
+  try { window.open(await mjPictureUrl(`${MJ_API}/jobs/${encodeURIComponent(id)}/bill/payment?inline=true`), "_blank"); }
+  catch (error) { mjSay(error.message); }
+}
+// The maintenance wallet: what it holds, its lines, and the money asked for it; the manager asks the accounts to load it.
+async function mjWalletOpen() {
+  let w;
+  try { w = await api(`${MJ_API}/wallet`); } catch (error) { mjSay("Could not read the wallet: " + error.message, false, () => mjWalletOpen()); return; }
+  const line = l => `<tr><td>${hrDayText(l.entry_date)}</td><td>${mjEsc(l.category)}<div class="meta">${mjEsc(l.remarks)}</div></td>
+    <td class="num">${l.kind === "in" ? hrMoney(l.amount) : ""}</td><td class="num">${l.kind === "out" ? hrMoney(l.amount) : ""}</td></tr>`;
+  const asked = r => `<tr><td>${mjEsc(whenText(r.asked_at))}</td><td>${mjEsc(r.reason)}<div class="meta">${mjEsc(r.asked_by)}</div></td>
+    <td class="num">${hrMoney(r.amount)}</td><td>${mjPill(r.status === "paid" ? "closed" : r.status === "pending" ? "pending" : "declined", r.status === "paid" ? "Loaded" : r.status === "pending" ? "Waiting" : "Refused")}</td></tr>`;
+  const { form, err, close } = mjModal(`
+    <h3>Maintenance wallet: ${hrMoney(w.balance)}</h3>
+    <p class="modal-sub">The maintenance manager's card. A bill he pays from it goes out at once; the accounts load it when he asks.</p>
+    ${mjCan("e") ? `<div class="mis-grid">
+      <label class="field">Amount to ask for (Rs)<input type="number" data-mj="amount" min="1" step="1" inputmode="numeric"></label>
+      <label class="field wide">What it is for<input type="text" data-mj="reason" maxlength="200" placeholder="Workshop bills this week"></label>
+    </div>` : ""}
+    <h4>Money asked for</h4>
+    ${w.requests.length ? `<table class="data-table"><thead><tr><th>Asked</th><th>For</th><th class="num">Amount</th><th>Standing</th></tr></thead><tbody>${w.requests.map(asked).join("")}</tbody></table>` : '<p class="meta">Nothing asked for yet.</p>'}
+    <h4>Latest lines</h4>
+    ${w.lines.length ? `<table class="data-table"><thead><tr><th>Date</th><th>For</th><th class="num">In</th><th class="num">Out</th></tr></thead><tbody>${w.lines.map(line).join("")}</tbody></table>` : '<p class="meta">No line yet.</p>'}
+    <div class="mis-foot"><span data-err></span></div>
+    <div class="modal-actions"><button type="button" class="btn secondary" data-cancel>Close</button>${mjCan("e") ? '<button type="submit" class="btn">Ask the accounts</button>' : ""}</div>`, "mj-wide");
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const amount = Number(form.querySelector('[data-mj="amount"]').value || 0), reason = form.querySelector('[data-mj="reason"]').value.trim();
+    if (!amount) { err.textContent = "Type the amount to ask for."; return; }
+    if (reason.length < 3) { err.textContent = "Say what it is for."; return; }
+    try {
+      await api(`${MJ_API}/wallet/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amount, reason }) });
+      close();
+      mjSay("Asked: the accounts manager is told.", true);
     } catch (error) { err.textContent = error.message; }
   };
 }

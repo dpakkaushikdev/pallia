@@ -5,7 +5,14 @@
 // Uses $, $$, api, authHeaders, isSuper, eeeCan, bxApproves, bxMine, bxPayDialog, hrEsc, hrMoney, dcToday, dcDayText, dcShrink, DC_MAX_BYTES,
 // driverPick, driverPicked, driverPickSync (eee_driver_pick.js).
 const KH_API = "/api/eee-taxi/khata";
-const _kh = { body: null, started: false, editing: null, kind: "in", file: null, filters: {}, sort: null };
+const _kh = { body: null, started: false, editing: null, kind: "in", file: null, filters: {}, sort: null, wallet: "" };
+// Two wallets (30 Dec 2026): the cash in hand and the maintenance manager's card. A press on one reads its lines.
+function khWallet(key) { if (key === _kh.wallet) return; _kh.wallet = key; khLoad(); }
+function khWalletsDraw() {
+  const wallets = (_kh.body && _kh.body.wallets) || [];
+  $("#khWallets").innerHTML = wallets.map(w => `<button type="button" class="seg-btn${w.key === _kh.wallet ? " active" : ""}" ${onAttr("khWallet", w.key)}>${hrEsc(w.name)} · ${hrMoney(w.balance)}</button>`).join("");
+}
+function khWalletName() { const w = ((_kh.body && _kh.body.wallets) || []).find(x => x.key === _kh.wallet); return w ? w.name : "Cash in hand"; }
 
 const KH_COLUMNS = [
   { key: "date", name: "Date", dates: true, text: dayText, cls: "ch-when", card: "meta", values: row => [row.entry_date] },
@@ -49,7 +56,7 @@ function khInit() {
 async function khLoad() {
   const month = $("#khMonth").value, branch = $("#khBranch").value, turn = pgBandStart("#khBand");
   try {
-    const body = await api(`${KH_API}?month=${encodeURIComponent(month)}&branch=${encodeURIComponent(branch)}`);
+    const body = await api(`${KH_API}?month=${encodeURIComponent(month)}&branch=${encodeURIComponent(branch)}&wallet=${encodeURIComponent(_kh.wallet)}`);
     if (!pgBandLast("#khBand", turn)) return;
     Object.assign(_kh, { body, asked: { month, branch } });
     khFillLists();
@@ -71,11 +78,13 @@ function khFillLists() {
   $("#khBranchIn").innerHTML = '<option value="">Not for a branch</option>' + body.lookups.branches.map(b => `<option>${hrEsc(b)}</option>`).join("");
   driverPick($("#khDriver"), { drivers: () => _kh.body.lookups.drivers, label: dcDriverText });
   // Nothing can come or go before the opening balance, so until then its button stands in the place of asking for money.
-  const started = !!body.opening;
+  // The maintenance wallet needs no opening to start: what the accounts load on it is its first line.
+  const cash = _kh.wallet === "", started = !!body.opening || !cash;
   $("#khOpeningBtn").classList.toggle("hidden", !isSuper() || !started);
   $("#khAddBtn").classList.toggle("hidden", !isSuper() || !started);
   $("#khStartBtn").classList.toggle("hidden", !isSuper() || started);
-  $("#khAskBtn").classList.toggle("hidden", !eeeCan("accounts.khata", "a") || !started);
+  $("#khAskBtn").classList.toggle("hidden", !eeeCan("accounts.khata", "a") || !started || !cash);
+  khWalletsDraw();
 }
 
 function khMonthText(month) { return monthText(month); }
@@ -94,7 +103,7 @@ function khRender() {
   khAsksRender();
   pgRender({ name: "kh", body: "#khBody", table: "#khRows", list: "#khList", count: "#khCount", foot: "#khFoot", noun: "lines",
     rows: khShown, total: () => body.rows.length, key: row => row.id, size: 100, scope: `${_kh.asked.month}|${_kh.asked.branch}|${$("#khKind").value}`,
-    empty: body.opening ? "No line matches." : "The super admin sets the opening balance to start the khata.",
+    empty: body.opening || _kh.wallet ? "No line matches." : "The super admin sets the opening balance to start the khata.",
     acts: isSuper() ? edit : null,
     // A phone reads the book as cards: the day and what for, the amount, and the running balance under it.
     side: row => `<span class="${row.kind === "in" ? "dc-credit" : "dc-debit"}">${row.kind === "in" ? "+" : "−"}${hrMoney(row.amount)}</span>`,
@@ -102,14 +111,14 @@ function khRender() {
     cardActs: row => (row.has_proof ? khBill(row) : "") + (isSuper() ? edit(row) : "") });
   const t = body.totals, top = t.by_category.slice(0, 3).map(([name, amount]) => `${name} ${hrMoney(amount)}`).join(" · ");
   pgCards("#khCards", [
-    { key: "balance", tone: "lead", label: "Cash in hand now", value: hrMoney(body.balance),
-      note: body.opening ? `Started ${dcDayText(body.opening.entry_date)} with ${hrMoney(body.opening.amount)}` : "No opening balance yet" },
+    { key: "balance", tone: "lead", label: `${khWalletName()} now`, value: hrMoney(body.balance),
+      note: body.opening ? `Started ${dcDayText(body.opening.entry_date)} with ${hrMoney(body.opening.amount)}` : _kh.wallet ? "Loaded by the accounts" : "No opening balance yet" },
     { key: "in", label: `In, ${khMonthText(body.month)}`, value: hrMoney(t.in) },
     { key: "out", label: `Out, ${khMonthText(body.month)}`, value: hrMoney(t.out), note: top || "No expense this month" },
     { key: "lines", label: "Lines this month", value: String(t.entries) },
   ]);
-  $("#khSub").textContent = body.opening
-    ? `${hrMoney(body.balance)} in hand · ${t.entries} line${t.entries === 1 ? "" : "s"} in ${khMonthText(body.month)}`
+  $("#khSub").textContent = body.opening || _kh.wallet
+    ? `${khWalletName()}: ${hrMoney(body.balance)} · ${t.entries} line${t.entries === 1 ? "" : "s"} in ${khMonthText(body.month)}`
     : "No opening balance yet";
 }
 
@@ -183,7 +192,7 @@ function khData() {
   const typed = $("#khDriver").value.trim(), driver = typed ? driverPicked($("#khDriver")) : null;
   if (typed && !driver) throw new Error("Pick the driver from the list, or leave the driver empty.");
   return { entry_date: $("#khDate").value, kind: _kh.kind, category: $("#khCategory").value, amount, branch: $("#khBranchIn").value,
-    driver_id: driver ? driver.id : "", vehicle_no: $("#khVehicle").value, remarks: $("#khRemarks").value };
+    driver_id: driver ? driver.id : "", vehicle_no: $("#khVehicle").value, remarks: $("#khRemarks").value, wallet: _kh.wallet };
 }
 
 async function khSave() {
@@ -222,7 +231,7 @@ const KH_ASK_COLUMNS = [
   { key: "at", name: "Asked", card: "meta", cell: r => esc(whenText(r.asked_at)) },
   { key: "by", name: "By", card: "meta", cell: r => esc(r.asked_by) },
   { key: "amount", name: "Amount", number: true, card: "side", cell: r => `<b>${hrMoney(r.amount)}</b>`, cardCell: r => hrMoney(r.amount) },
-  { key: "reason", name: "For", card: "main", cell: r => esc(r.reason) },
+  { key: "reason", name: "For", card: "main", cell: r => esc(r.reason) + (r.wallet ? `<span class="bx-note">For the ${esc((r.wallet_name || "").toLowerCase())}</span>` : "") },
   { key: "status", name: "Status", card: "note", cell: r => `<span class="bx-pill ${KH_ASK_STATUS[r.status][0]}">${KH_ASK_STATUS[r.status][1]}</span>`
     + (r.decided_by ? `<span class="bx-note">by ${esc(r.decided_by)}${r.decision_note ? ": " + esc(r.decision_note) : ""}</span>` : "") },
 ];
@@ -250,15 +259,17 @@ function khAsk() {
 }
 function khAskPay(id) {
   const r = khAskFind(id);
+  // The wallet it fills: the cash in hand, or the maintenance wallet (30 Dec 2026), whichever wallet the page shows.
+  const wallet = (_kh.body.wallets || []).find(w => w.key === (r.wallet || "")) || { name: "Cash in hand", balance: _kh.body.balance };
   bxPayDialog({ title: `Approve and pay ${hrMoney(r.amount)}`, okText: "Approve and pay",
-    sub: `${r.asked_by}: ${r.reason}. Send it from the account first, then attach the proof. Cash in hand goes from ${hrMoney(_kh.body.balance)} to ${hrMoney(_kh.body.balance + r.amount)}.`,
+    sub: `${r.asked_by}: ${r.reason}. Send it from the account first, then attach the proof. ${wallet.name} goes from ${hrMoney(wallet.balance)} to ${hrMoney(wallet.balance + r.amount)}.`,
     send: async ({ paid_on, paid_ref, file }) => {
       const form = new FormData();
       Object.entries({ paid_on, paid_ref }).forEach(([key, value]) => form.append(key, value));
       form.append("proof", file, file.name);
       await api(`${KH_API}/requests/${encodeURIComponent(id)}/pay`, { method: "POST", body: form });
       await khLoad();
-      khSay(`${hrMoney(r.amount)} is in the cash in hand.`, true);
+      khSay(`${hrMoney(r.amount)} is in the ${wallet.name.toLowerCase()}.`, true);
     } });
 }
 function khAskReject(id) {
@@ -297,7 +308,7 @@ async function khOpeningSave() {
   if (!Number.isInteger(amount) || amount < 0) { $("#khOpeningMessage").textContent = "The cash in hand is a whole number of rupees, 0 or more."; return; }
   $("#khOpeningSaveBtn").disabled = true;
   try {
-    await api(`${KH_API}/opening`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amount, on }) });
+    await api(`${KH_API}/opening`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amount, on, wallet: _kh.wallet }) });
     khClose();
     await khLoad();
     khSay("Opening balance saved.", true);

@@ -9,6 +9,10 @@ parking and toll, maintenance, office expenses, a salary advance paid in cash, o
 entry by itself, and a refund its "out" entry (``post_rental``); those lines are locked here and change with the
 rental record. An entry can carry the branch, the driver and the cab it was for, a remark and a proof (a photo or
 PDF). Cash Collection's takings are not posted here (not asked for); they can be when the user says so.
+
+**Two wallets** (30 Dec 2026): the cash in hand ("") and the **maintenance wallet** ("maint"), the maintenance manager's
+Happay card. Each has its own balance and its own opening; the accounts load the maintenance wallet when he asks
+(``eee_taxi_cash_requests``) and an Outside job card's bill he pays himself goes out of it (``post_bill``).
 """
 from __future__ import annotations
 
@@ -28,7 +32,9 @@ from app.services.eee_taxi_mis_query import ist_today
 from app.utils.clock import utcnow
 
 IN, OUT = "in", "out"
-OPENING, DEPOSIT, REFUND, EXPENSE, REQUEST = "opening", "deposit", "refund", "expense", "request"   # ref_type of the entries the app posts itself
+OPENING, DEPOSIT, REFUND, EXPENSE, REQUEST, BILL = "opening", "deposit", "refund", "expense", "request", "bill"   # ref_type of the entries the app posts itself
+CASH, MAINT = "", "maint"
+WALLETS = {CASH: "Cash in hand", MAINT: "Maintenance wallet"}
 MAX_AMOUNT = 10_000_000
 CATEGORIES = {
     IN: ("Security deposit", "Cash in", "Rent received", "Recovery from a driver", "Other income"),
@@ -47,6 +53,14 @@ class KhataIn(BaseModel):
     driver_id: str = Field(default="", max_length=40)
     vehicle_no: str = Field(default="", max_length=20)
     remarks: str = Field(default="", max_length=300)
+    wallet: str = Field(default=CASH, max_length=12)
+
+    @field_validator("wallet")
+    @classmethod
+    def a_wallet(cls, value: str) -> str:
+        if value not in WALLETS:
+            raise ValueError("Pick the wallet: the cash in hand or the maintenance wallet.")
+        return value
 
     @field_validator("kind")
     @classmethod
@@ -70,6 +84,7 @@ class OpeningIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     amount: int = Field(ge=0, le=MAX_AMOUNT)
     on: date
+    wallet: str = Field(default=CASH, max_length=12)
 
 
 def _check(db: Session, data: KhataIn, drivers: dict[str, DriverRow]) -> DriverRow | None:
@@ -82,41 +97,43 @@ def _check(db: Session, data: KhataIn, drivers: dict[str, DriverRow]) -> DriverR
     driver = drivers.get(id_key(data.driver_id)) if data.driver_id else None
     if data.driver_id and driver is None:
         raise ValueError("Pick the driver from the list: drivers come from the driver master.")
-    opening = opening_entry(db)
+    opening = opening_entry(db, data.wallet)
     if opening is not None and data.entry_date < opening.entry_date:
         raise ValueError(f"The khata starts on {opening.entry_date:%d %b %Y}, its opening balance; an entry cannot be dated before it.")
     return driver
 
 
-def opening_entry(db: Session) -> Entry | None:
-    return db.query(Entry).filter(Entry.ref_type == OPENING).first()
+def opening_entry(db: Session, wallet: str = CASH) -> Entry | None:
+    return db.query(Entry).filter(Entry.ref_type == OPENING, Entry.wallet == wallet).first()
 
 
 def set_opening(db: Session, data: OpeningIn, editor: str) -> Entry:
     """The cash in hand on the day the khata starts; set once, corrected by the super admin. Nothing can be dated before it."""
+    if data.wallet not in WALLETS:
+        raise ValueError("Pick the wallet.")
     if data.on > ist_today():
         raise ValueError("The date cannot be in the future.")
-    first = db.query(Entry).filter(Entry.ref_type != OPENING).order_by(Entry.entry_date).first()
+    first = db.query(Entry).filter(Entry.ref_type != OPENING, Entry.wallet == data.wallet).order_by(Entry.entry_date).first()
     if first is not None and data.on > first.entry_date:
         raise ValueError(f"The opening balance cannot be dated after the first entry, of {first.entry_date:%d %b %Y}.")
-    entry = opening_entry(db)
+    entry = opening_entry(db, data.wallet)
     if entry is None:
-        entry = Entry(kind=IN, category=OPENING_CATEGORY, ref_type=OPENING, ref_id="", created_by=editor)
+        entry = Entry(kind=IN, category=OPENING_CATEGORY, ref_type=OPENING, ref_id="", wallet=data.wallet, created_by=editor)
         db.add(entry)
     entry.entry_date, entry.amount = data.on, data.amount
-    entry.remarks = "The cash in hand when the khata was started."
+    entry.remarks = "The cash in hand when the khata was started." if data.wallet == CASH else f"What the {WALLETS[data.wallet].lower()} held when it was started."
     entry.updated_by, entry.updated_at = editor, utcnow()
     db.flush()
     return entry
 
 
 def add(db: Session, data: KhataIn, drivers: dict[str, DriverRow], editor: str) -> Entry:
-    if opening_entry(db) is None:
+    if data.wallet == CASH and opening_entry(db) is None:
         raise ValueError("Set the opening balance first: the khata starts from it.")
     driver = _check(db, data, drivers)
     entry = Entry(entry_date=data.entry_date, kind=data.kind, category=data.category, amount=data.amount, branch=data.branch,
                   driver_id=driver.truein_id if driver else "", driver_name=driver.name if driver else "", vehicle_no=data.vehicle_no,
-                  remarks=data.remarks, ref_type="", ref_id="", created_by=editor)
+                  remarks=data.remarks, ref_type="", ref_id="", wallet=data.wallet, created_by=editor)
     db.add(entry)
     db.flush()
     return entry
@@ -128,7 +145,7 @@ def update(db: Session, entry: Entry, data: KhataIn, drivers: dict[str, DriverRo
     driver = _check(db, data, drivers)
     entry.entry_date, entry.kind, entry.category, entry.amount, entry.branch = data.entry_date, data.kind, data.category, data.amount, data.branch
     entry.driver_id, entry.driver_name = (driver.truein_id, driver.name) if driver else ("", "")
-    entry.vehicle_no, entry.remarks = data.vehicle_no, data.remarks
+    entry.vehicle_no, entry.remarks, entry.wallet = data.vehicle_no, data.remarks, data.wallet
     entry.updated_by, entry.updated_at = editor, utcnow()
     db.flush()
     return entry
@@ -144,10 +161,10 @@ def remove(db: Session, entry: Entry) -> list[str]:
     return keys
 
 
-def balance(db: Session) -> int:
-    """The cash in hand: everything that came in, the opening included, less everything that went out."""
+def balance(db: Session, wallet: str = CASH) -> int:
+    """What a wallet holds (the cash in hand unless named): everything that came in, the opening included, less everything that went out."""
     signed = func.sum(case((Entry.kind == IN, Entry.amount), else_=-Entry.amount))
-    return int(db.query(func.coalesce(signed, 0)).scalar() or 0)
+    return int(db.query(func.coalesce(signed, 0)).filter(Entry.wallet == wallet).scalar() or 0)
 
 
 def post_rental(db: Session, record, editor: str) -> None:
@@ -176,15 +193,16 @@ def post_rental(db: Session, record, editor: str) -> None:
 def entry_response(entry: Entry, balance: int | None = None) -> dict:
     return {"id": entry.id, "entry_date": entry.entry_date.isoformat(), "kind": entry.kind, "category": entry.category,
             "amount": entry.amount, "branch": entry.branch, "driver_id": entry.driver_id, "driver_name": entry.driver_name,
-            "vehicle_no": entry.vehicle_no, "remarks": entry.remarks, "ref_type": entry.ref_type, "locked": bool(entry.ref_type),
+            "vehicle_no": entry.vehicle_no, "remarks": entry.remarks, "ref_type": entry.ref_type, "locked": bool(entry.ref_type), "wallet": entry.wallet,
             "proof_name": entry.proof_name, "has_proof": bool(entry.proof_name), "balance": balance,
             "entered_by": entry.updated_by or entry.created_by, "created_at": entry.created_at.isoformat() + "Z" if entry.created_at else None}
 
 
-def page(db: Session, drivers: dict[str, DriverRow], month: str | None = None, branch: str = "") -> dict:
-    """The khata: every line with its running balance (newest first), the totals, and what the form offers.
-    ``month`` ("2026-12") and ``branch`` only narrow the lines sent and the month's totals; the balance is the whole book's."""
-    rows = db.query(Entry).order_by(Entry.entry_date, Entry.created_at).all()
+def page(db: Session, drivers: dict[str, DriverRow], month: str | None = None, branch: str = "", wallet: str = CASH) -> dict:
+    """The khata of one wallet: every line with its running balance (newest first), the totals, and what the form offers.
+    ``month`` ("2026-12") and ``branch`` only narrow the lines sent and the month's totals; the balance is the whole wallet's."""
+    wallet = wallet if wallet in WALLETS else CASH
+    rows = db.query(Entry).filter(Entry.wallet == wallet).order_by(Entry.entry_date, Entry.created_at).all()
     balance, lines = 0, []
     for entry in rows:
         balance += entry.amount if entry.kind == IN else -entry.amount
@@ -199,6 +217,9 @@ def page(db: Session, drivers: dict[str, DriverRow], month: str | None = None, b
     shown = [line for line in lines if (not month or line["entry_date"].startswith(month)) and (not branch or line["branch"] == branch)]
     people = sorted(drivers.values(), key=lambda driver: (driver.status == "Deactive", driver.name.lower()))
     return {
+        "wallet": wallet,
+        "wallets": [{"key": key, "name": name, "balance": balance_now} for key, name in WALLETS.items()
+                    for balance_now in [balance if key == wallet else _balance_of(db, key)]],
         "opening": opening,
         "balance": balance,
         "month": this_month,
@@ -213,6 +234,10 @@ def page(db: Session, drivers: dict[str, DriverRow], month: str | None = None, b
                                  "active": driver.status != "Deactive"} for driver in people if driver.truein_id]},
         "today": ist_today().isoformat(),
     }
+
+
+def _balance_of(db: Session, wallet: str) -> int:
+    return balance(db, wallet)
 
 
 def post_expense(db: Session, expense, editor: str, category: str = "Expense") -> Entry:
@@ -237,15 +262,41 @@ def post_expense(db: Session, expense, editor: str, category: str = "Expense") -
 
 
 def post_money_in(db: Session, asked, on: date, reference: str, editor: str) -> Entry:
-    """The money asked for and sent from the account (``eee_taxi_cash_requests``): one locked "in" line."""
-    opening = opening_entry(db)
+    """The money asked for and sent from the account (``eee_taxi_cash_requests``): one locked "in" line of the wallet it was
+    asked for. The cash in hand needs its opening; the maintenance wallet may start from what is loaded on it."""
+    wallet = getattr(asked, "wallet", CASH) or CASH
+    opening = opening_entry(db, wallet)
     if on > ist_today():
         raise ValueError("The day it was paid cannot be in the future.")
-    if opening is None or on < opening.entry_date:
-        raise ValueError(f"The khata starts on {opening.entry_date:%d %b %Y}: the payment cannot be dated before it." if opening
-                         else "The khata has no opening balance yet.")
-    entry = Entry(kind=IN, category=REQUEST_CATEGORY, amount=asked.amount, entry_date=on, ref_type=REQUEST, ref_id=asked.id,
+    if opening is None and wallet == CASH:
+        raise ValueError("The khata has no opening balance yet.")
+    if opening is not None and on < opening.entry_date:
+        raise ValueError(f"The {WALLETS[wallet].lower()} starts on {opening.entry_date:%d %b %Y}: the payment cannot be dated before it.")
+    entry = Entry(kind=IN, category=REQUEST_CATEGORY, amount=asked.amount, entry_date=on, ref_type=REQUEST, ref_id=asked.id, wallet=wallet,
                   remarks=(f"Asked for by {asked.asked_by}: {asked.reason}" + (f". Ref {reference}" if reference else ""))[:300], created_by=editor)
     db.add(entry)
+    db.flush()
+    return entry
+
+
+def post_bill(db: Session, card, amount: int, on: date, reference: str, editor: str) -> Entry:
+    """An Outside job card's bill the maintenance manager paid from his wallet (30 Dec 2026): one locked "out" line of the
+    maintenance wallet. Refused when the wallet does not hold it: a card cannot spend what is not on it."""
+    if on > ist_today():
+        raise ValueError("The day it was paid cannot be in the future.")
+    opening = opening_entry(db, MAINT)
+    if opening is not None and on < opening.entry_date:
+        raise ValueError(f"The maintenance wallet starts on {opening.entry_date:%d %b %Y}: the payment cannot be dated before it.")
+    entry = db.query(Entry).filter(Entry.ref_type == BILL, Entry.ref_id == card.id).first()
+    held = balance(db, MAINT) + (entry.amount if entry is not None else 0)
+    if amount > held:
+        raise ValueError(f"The maintenance wallet holds Rs {held:,}, less than the bill. Ask the accounts to load it, or send the bill to Account pay.")
+    if entry is None:
+        entry = Entry(kind=OUT, ref_type=BILL, ref_id=card.id, wallet=MAINT, created_by=editor)
+        db.add(entry)
+    entry.entry_date, entry.category, entry.amount, entry.vehicle_no = on, "Maintenance and repair", amount, card.vehicle_no or ""
+    entry.remarks = (f"{card.number} bill {card.bill_no or ''} at {card.workshop_name or 'the workshop'}".replace("  ", " ")
+                     + (f". Ref {reference}" if reference else ""))[:300]
+    entry.updated_by, entry.updated_at = editor, utcnow()
     db.flush()
     return entry
