@@ -9,7 +9,7 @@ from openpyxl import load_workbook
 from tests.conftest import add_driver, clear_drivers, clear_vehicles, seed_drivers, seed_vehicles
 from app.database import SessionLocal
 from app.main import app
-from app.models import EeeTaxiMisTrip, EeeTaxiPlatformEarning, User, UserRole
+from app.models import EeeTaxiMisTrip, User, UserRole
 from app.services.auth import get_password_hash
 from app.services.eee_taxi_challans import Masters
 from app.services.eee_taxi_contracts import CONTRACTS, contract_totals, months_counted
@@ -19,7 +19,6 @@ from app.services.eee_taxi_mis import MIS_COLUMNS, parse_trip
 from app.services.eee_taxi_mis_platforms import hours_number, same_driver, save_days
 from app.services.eee_taxi_mis_query import fare_by_driver
 from app.services.eee_taxi_revenue_report import DRIVER_COLUMNS, REPORT_COLUMNS
-from scripts.move_earnings_to_mis import as_found
 from scripts.load_revenue_workbook import fix_day, read_sheet, sheet_month
 
 API = "/api/eee-taxi/revenue"
@@ -123,7 +122,6 @@ def test_the_mis_keeps_its_columns_and_has_one_more_at_the_end_for_uber_and_rapi
 # ---- the API ----
 
 def _clear(db):
-    db.query(EeeTaxiPlatformEarning).delete()
     db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.id.like("revenue-test-%")).delete(synchronize_session=False)
     db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.company_name.in_(("Uber", "Rapido"))).delete(synchronize_session=False)
     clear_drivers(db)
@@ -397,33 +395,6 @@ def test_a_fixed_monthly_contract_is_counted_by_the_days_of_the_month_in_progres
     assert body["contracts"][0]["name"] == "Tata Play ETS" and body["contracts"][0]["months"] == 1
     assert body["contracts"][0]["revenue"] == 1_000_000 and body["contracts"][0]["billing"] == 1_204_000
     assert before["contracts"][0]["months"] == 0 and body["trip_fare"] == 0   # not mixed into the trips' own fare
-
-
-def test_the_earnings_kept_on_the_old_page_move_into_the_mis_once(client):
-    headers = _headers(client)
-    kept = [
-        EeeTaxiPlatformEarning(platform=UBER, day=date(2026, 11, 2), driver_key="EEEDVK9001", driver_id="EEED/VK/9001", driver_name="Test Driver",
-                               driver_phone="9000000001", earnings=785.87, hours=4.61, trips=5, source="upload", created_by="first@test.com",
-                               details={"cash_collected": 120.0, "hours_on_trip": 1.1}),
-        EeeTaxiPlatformEarning(platform=RAPIDO, day=date(2026, 11, 2), driver_key="P9111111111", driver_name="Someone", driver_phone="9111111111",
-                               earnings=136, hours=1, trips=None, source="workbook", created_by="revenue-workbook"),
-    ]
-    with SessionLocal() as db:
-        masters = Masters.build(db)
-        first = save_days(db, [as_found(row) for row in kept], masters, "mover", "workbook")
-        again = save_days(db, [as_found(row) for row in kept], masters, "mover", "workbook")
-        db.commit()
-
-    assert (first["added"], again["added"], again["same"]) == (2, 0, 2)
-    with SessionLocal() as db:   # two drivers the workbook gives one phone on the same day stay two rows
-        pair = [Found(UBER, date(2026, 11, 9), "Test Driver", "9000000001", 500, 2, 3, driver_id="EEED/VK/9001"),
-                Found(UBER, date(2026, 11, 9), "Second Driver", "9000000001", 700, 3, 4, driver_id="EEED/VK/9002")]
-        shared = save_days(db, pair, Masters.build(db), "mover", "workbook")
-        db.commit()
-    assert (shared["added"], shared["updated"]) == (2, 0)
-    uber, rapido = _days(client, headers)["TEST DRIVER"], _days(client, headers, "Rapido")["Someone"]
-    assert (uber["trip_fare"], uber["driver_hours"], uber["no_of_trips"], uber["cash_to_receive"]) == ("785.87", "4.61", "5", "120")
-    assert (rapido["trip_fare"], rapido["driver_hours"], rapido["no_of_trips"], rapido["driver_id"], rapido["status"]) == ("136", "1", "", "", "Closed")
 
 
 def test_the_report_downloads_as_excel_in_the_workbooks_columns(client):
@@ -707,3 +678,13 @@ def test_the_page_is_told_which_columns_go_with_a_platform(client):
     assert "uber_earning" in keys["uber"] and "hours_online" in keys["uber"] and "cash_collected" in keys["uber"]
     assert keys["rapido"] == ["rapido_earning", "rapido_hours"]
     assert "corporate_revenue" not in keys["uber"]
+
+
+def test_two_drivers_the_workbook_gives_one_phone_on_the_same_day_stay_two_rows(client):
+    with SessionLocal() as db:
+        pair = [Found(UBER, date(2026, 11, 9), "Test Driver", "9000000001", 500, 2, 3, driver_id="EEED/VK/9001"),
+                Found(UBER, date(2026, 11, 9), "Second Driver", "9000000001", 700, 3, 4, driver_id="EEED/VK/9002")]
+        first = save_days(db, pair, Masters.build(db), "mover", "workbook")
+        again = save_days(db, pair, Masters.build(db), "mover", "workbook")
+        db.commit()
+    assert (first["added"], first["updated"], again["added"]) == (2, 0, 0)

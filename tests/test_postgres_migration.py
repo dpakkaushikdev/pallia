@@ -148,7 +148,10 @@ def test_a_database_like_live_is_adopted_and_keeps_its_columns_and_rows(pg_url):
     before = shape()
     assert migrations.upgrade(engine) == migrations.revisions()
     columns, indexes = shape()
-    assert set(before[0]) <= set(columns)     # later revisions add; none of live's columns moved
+    # Later revisions add; none of live's columns moved, but for the tables 0015 drops on purpose (30 Dec 2026).
+    dropped = {"eee_taxi_platform_earnings", "eee_taxi_expense_types", "invoices", "lrs"}
+    before = ([c for c in before[0] if c[0] not in dropped], [i for i in before[1] if i[0] not in dropped])
+    assert set(before[0]) <= set(columns)
     tables = {column[0] for column in before[0]}   # a table a later revision adds brings indexes of its own
     added = {index for table, index in set(indexes) - set(before[1]) if table in tables}
     assert added == {"ix_eee_taxi_challans_debit_month"} and set(before[1]) <= set(indexes)   # 0002 puts it back
