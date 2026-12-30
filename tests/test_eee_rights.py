@@ -239,3 +239,11 @@ def test_an_item_of_the_stores_is_added_with_add_and_changed_with_edit():
     # The user, 29 Dec 2026: an item is added from inside a bill, which whoever enters bills (Add) may do.
     assert _need("POST", "/spares/items") == (("maint.spares",), "a")
     assert _need("PUT", "/spares/items/abc") == (("maint.spares",), "e")
+
+
+
+def test_a_page_that_draws_a_drivers_face_may_fetch_it():
+    """The guard's IN/OUT drew faces it was refused (30 Dec 2026): a page that draws one is among the photo route's pages."""
+    from app.services.eee_rights import PHOTO_PAGES
+    for page in ("ops.in_out", "ops.rental", "maint.jobs", "accounts.khata", "hr.attendance", "hr.salary"):
+        assert page in PHOTO_PAGES

@@ -185,8 +185,11 @@ VEHICLE_PAGES = ("masters.vehicles", "maint.master")   # the vehicle master is a
 _ACT = {"GET": SEE, "POST": ADD, "PUT": EDIT, "PATCH": EDIT, "DELETE": DELETE}
 
 # Whoever sees one of these sees a driver's photo (the forms and lists that show his face).
+# Every page that draws a driver's face (30 Dec 2026: the guard's IN/OUT asked 463 times in a morning and was refused each,
+# so his phone showed initials; Rental, Job cards, the Khata book, Attendance and Salary the same).
 PHOTO_PAGES = ("mis.trips", "masters.drivers", "hr.hiring", "ops.debit_credit", "ops.uniform_kit", "ops.cash_collection",
-               "ops.cash_pending", "maint.challan", "maint.debit")
+               "ops.cash_pending", "maint.challan", "maint.debit", "ops.in_out", "ops.rental", "maint.jobs", "accounts.khata",
+               "hr.attendance", "hr.salary")
 
 # (methods or "*", path after /api/eee-taxi, pages (any one will do) or OPEN, action or None for the method's own)
 _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
