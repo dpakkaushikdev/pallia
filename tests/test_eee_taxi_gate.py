@@ -211,3 +211,24 @@ def test_a_cab_out_of_the_hub_is_not_available_and_is_again_when_it_comes_in(cli
     admin = _headers(client, "gate-admin@test.com", None, role=UserRole.ADMIN)
     assert client.delete(f"{API}/{again['id']}", headers=admin).status_code == 204
     assert availability() == "Available"
+
+
+def test_a_cab_is_found_by_any_part_of_its_number_and_the_photos_go_after_the_save():
+    """The user, 30 Dec 2026: the guard types 3509, GD3509 or HR26GD and the cabs holding it come up, the ones ending in
+    it first; the entry is saved and the form closed before its photos go, three at a time, at 1280px."""
+    import json
+    import pathlib
+    import re
+    import subprocess
+    source = pathlib.Path("app/static/eee_gate.js").read_text(encoding="utf-8")
+    helpers = "\n".join(re.search(rf"function {name}\(.*?\n}}\n", source, re.S).group(0) for name in ("gtCabMatches",))
+    helpers = re.search(r"function gtCabKey\(.*?\n", source).group(0) + helpers
+    script = helpers + """
+const cabs = ["HR26GD3509", "HR55AX3509", "DL52GD3166", "HR26GD1234"].map(v => ({ vehicle_no: v }));
+const names = typed => gtCabMatches(cabs, typed).map(c => c.vehicle_no);
+console.log(JSON.stringify([names("3509"), names("gd3509"), names("HR26 GD"), names("9999").length, names("").length]));"""
+    found = json.loads(subprocess.run(["node", "-"], input=script, capture_output=True, text=True, encoding="utf-8", check=True).stdout)
+    assert found == [["HR26GD3509", "HR55AX3509"], ["HR26GD3509"], ["HR26GD3509", "HR26GD1234"], 0, 4]
+    submit = source[source.index("async function gtOutOpen"):source.index("async function gtInOpen")]
+    assert submit.index("close();") < submit.index("gtPhotosAfter(") and "await gtSendShots" not in submit
+    assert "const GT_PHOTO_SIDE = 1280;" in source and "dcShrink(file, GT_PHOTO_SIDE)" in source

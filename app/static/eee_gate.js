@@ -5,7 +5,7 @@
 // driverPickMarkup, driverPicked, driverFace, facesWatch from the other scripts.
 const GT_API = "/api/eee-taxi/gate";
 const GT_RIGHT = "ops.in_out";
-const _gt = { page: null, lookups: null, chip: "out", pictures: new Map(), filters: {}, sort: null, wired: false };
+const _gt = { page: null, lookups: null, chip: "out", pictures: new Map(), filters: {}, sort: null, wired: false, sending: 0 };
 const GT_COLUMNS = [
   { key: "cab", name: "Cab", values: e => [e.vehicle_no], cell: e => `<b>${gtEsc(e.vehicle_no)}</b>` },
   { key: "driver", name: "Driver", values: e => [e.driver_name],
@@ -41,6 +41,7 @@ function gtInit() {
     filterTable({ name: "gt", state: _gt, columns: GT_COLUMNS, searched: gtShown, render: gtRender, head: "#gtHead",
       clear: "#gtClear", search: "#gtSearch", ready: () => !!_gt.page });
     filterListen();
+    window.addEventListener("beforeunload", gtLeaving);
   }
   // Opened on one driver or one cab: all their entries, not only the cab that is out.
   if (pgFindFor("#gtSearch")) Object.assign(_gt, { chip: pgFindHeld("#gtSearch") ? "all" : "out", filters: {} });
@@ -49,8 +50,7 @@ function gtInit() {
 async function gtLoad() {
   try {
     _gt.page = await api(GT_API);
-    gtRender();
-    gtSay("");
+    gtRender();   // a read that worked clears nobody's message (Q-15): Retry takes its own away
   } catch (error) { gtSay("Could not load the gate register: " + error.message, false, () => gtLoad()); }
 }
 function gtChip(chip) { _gt.chip = chip; gtRender(); }
@@ -123,12 +123,15 @@ function gtShots(phase, kinds) {
   return `<div class="gt-shots">${kinds.map(([kind, label]) =>
     `<label class="gt-shot" data-shot="${phase}:${kind}"><b>${gtEsc(label)}</b><span>Take photo</span><input type="file" accept="image/*" capture="environment"></label>`).join("")}</div>`;
 }
-// The photos chosen in a form, shrunk on the phone before they are sent (dcShrink: 1600px, JPEG).
+// The photos chosen in a form, shrunk on the phone before they are sent: 1280px and JPEG, about 120 KB a photo where
+// the other pages' 1600px gave 200 to 300 (measured on live, 30 Dec 2026). A cab's side is read at 1280 as well.
+const GT_PHOTO_SIDE = 1280;
+const GT_PHOTO_AT_ONCE = 3;   // photos sent side by side after the entry is saved
 function gtWireShots(form, shots) {
   form.querySelectorAll(".gt-shot input").forEach(input => input.addEventListener("change", async () => {
     const slot = input.closest(".gt-shot"), file = input.files && input.files[0];
     if (!file) return;
-    const small = await dcShrink(file);
+    const small = await dcShrink(file, GT_PHOTO_SIDE);
     shots[slot.dataset.shot] = small;
     slot.classList.add("has");
     let img = slot.querySelector("img");
@@ -138,16 +141,43 @@ function gtWireShots(form, shots) {
   }));
 }
 async function gtSendShots(entryId, shots) {
-  let sent = 0, failed = 0;
-  for (const [key, file] of Object.entries(shots)) {
-    const [phase, kind] = key.split(":");
-    const body = new FormData();
-    body.append("file", file, `${kind}.jpg`);
-    try { await api(`${GT_API}/${encodeURIComponent(entryId)}/photos/${phase}/${kind}`, { method: "POST", body }); sent += 1; }
-    catch (error) { console.warn(`Gate photo ${key} not sent`, error); failed += 1; }
-  }
+  const keys = Object.keys(shots), failed = {};
+  let next = 0, sent = 0;
+  const one = async () => {
+    while (next < keys.length) {
+      const key = keys[next++], [phase, kind] = key.split(":"), body = new FormData();
+      body.append("file", shots[key], `${kind}.jpg`);
+      try { await api(`${GT_API}/${encodeURIComponent(entryId)}/photos/${phase}/${kind}`, { method: "POST", body, wait: false }); sent += 1; }
+      catch (error) { console.warn(`Gate photo ${key} not sent`, error); failed[key] = shots[key]; }
+      gtPhotoProgress(sent + Object.keys(failed).length, keys.length);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(GT_PHOTO_AT_ONCE, keys.length) }, one));
   return { sent, failed };
 }
+// The entry is saved and the form closed first; its photos then go up while the guard carries on (the user, 30 Dec
+// 2026: the guard waited for seven photos one after another). Leaving the page while they go asks first.
+// One strip says how far the photos have gone, its words changed as they go, and it leaves when they are all in.
+function gtPhotoProgress(done, total) {
+  const words = `Sending photos: ${done} of ${total} sent…`;
+  if (_gt.progress && _gt.progress.isConnected) _gt.progress.querySelector(".toast-text").textContent = words;
+  else _gt.progress = appSay(words, { tone: "info", stay: true });
+}
+async function gtPhotosAfter(entryId, shots, what) {
+  if (!Object.keys(shots).length) return;
+  _gt.sending += 1;
+  gtPhotoProgress(0, Object.keys(shots).length);
+  try {
+    const { sent, failed } = await gtSendShots(entryId, shots);
+    const left = Object.keys(failed).length;
+    if (_gt.progress) { _gt.progress.remove(); _gt.progress = null; }
+    if (left) gtSay(`${what}: ${left} photo${left === 1 ? "" : "s"} could not be sent.`, false, () => gtPhotosAfter(entryId, failed, what));
+    else gtSay(`${what}: ${sent} photo${sent === 1 ? "" : "s"} kept.`, true);
+    if (_gt.page) gtLoad();
+  } finally { _gt.sending -= 1; }
+}
+function gtLeaving(event) { if (_gt.sending) { event.preventDefault(); event.returnValue = ""; } }
+
 function gtModal(html) {
   const wrap = document.createElement("div");
   wrap.className = "modal-backdrop";
@@ -164,18 +194,44 @@ function gtNumber(form, key) {
   return value === "" ? null : Number(value);
 }
 
+// The cab is typed and picked, not scrolled for (the user, 30 Dec 2026): "3509", "GD3509" or "HR26GD" each find the
+// cabs whose number holds what is typed, spaces and dashes ignored, the ones ending in it first.
+function gtCabKey(text) { return String(text || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
+function gtCabMatches(cabs, typed) {
+  const want = gtCabKey(typed);
+  const found = cabs.filter(c => gtCabKey(c.vehicle_no).includes(want));
+  return want ? found.sort((a, b) => Number(gtCabKey(b.vehicle_no).endsWith(want)) - Number(gtCabKey(a.vehicle_no).endsWith(want))) : found;
+}
+function gtCabChosen(input, cabs) {
+  const key = gtCabKey(input.dataset.vehicle || input.value);
+  return cabs.find(c => gtCabKey(c.vehicle_no) === key) || null;
+}
+function gtCabPick(input, cabs) {
+  const list = input.parentElement.querySelector(".drv-list");
+  let shown = [];
+  input.addEventListener("input", () => { delete input.dataset.vehicle; });
+  listPick(input, list, {
+    find: typing => {
+      shown = gtCabMatches(cabs, typing ? input.value : "").slice(0, 60);
+      return { lines: shown.map(c => `<span><b>${gtEsc(c.vehicle_no)}</b></span>${c.soc != null ? `<span class="drv-in">${gtEsc(c.soc)}%</span>` : ""}`),
+        note: shown.length ? "" : "No cab in the hub has that number" };
+    },
+    pick: index => { const c = shown[index]; if (!c) return false; input.value = c.vehicle_no; input.dataset.vehicle = c.vehicle_no; return true; },
+  });
+}
+
 async function gtOutOpen() {
   try { _gt.lookups = await api(`${GT_API}/lookups`); }
   catch (error) { gtSay("Could not get the cabs and drivers: " + error.message, false, () => gtOutOpen()); return; }
   const look = _gt.lookups, shots = {};
   // Every cab offered here is IN by the gate's own rule (the user, 22 Dec 2026), so the master's old
   // typed availability is not shown beside it: it would read "Not Available" on a cab standing in the hub.
-  const cabs = look.cabs.map(c => `<option value="${gtEsc(c.vehicle_no)}">${gtEsc(c.vehicle_no)} · ${gtEsc(c.make)}${c.soc != null ? ` · ${c.soc}%` : ""}</option>`).join("");
   const { form, err, close } = gtModal(`
     <h3>Cab OUT</h3>
     <p class="modal-sub">${look.attendance.available ? `${look.drivers.length} drivers punched in and not out · ${look.cabs.length} cabs in the hub` : gtEsc(look.attendance.note)}</p>
     <div class="mis-grid">
-      <label>Cab *<select data-gt="vehicle_no" required><option value="">Choose the cab</option>${cabs}</select><span class="field-hint" id="gtCabHint"></span></label>
+      <label>Cab *<div class="drv-pick"><input type="text" id="gtCab" placeholder="Type the number, e.g. 3509" autocomplete="off" autocapitalize="characters" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="gtCabList" /><ul class="drv-list hidden" id="gtCabList" role="listbox" aria-label="Cabs"></ul></div><span class="field-hint" id="gtCabHint"></span></label>
+      <label>Model<input type="text" id="gtCabModel" readonly tabindex="-1" placeholder="Comes with the cab"></label>
       <label>Driver *${driverPickMarkup('<input type="text" id="gtDriver" placeholder="Type the driver\'s name" autocomplete="off" />', "gtDriverList")}</label>
       <label>Kms out (odometer) *<input type="number" data-gt="kms_manual" min="0" step="any" inputmode="decimal" required></label>
       <label>Charge % (SOC)<input type="number" data-gt="soc_manual" min="0" max="100" step="1" inputmode="numeric"></label>
@@ -188,9 +244,12 @@ async function gtOutOpen() {
   const input = form.querySelector("#gtDriver");
   driverPick(input, { drivers: () => look.drivers, label: d => `${d.name} (${d.truein_id})`,
     show: d => ({ name: d.name, id: d.truein_id, photo: d.photo, inactive: d.status === "Deactive", tag: d.in ? "In " + d.in : "" }) });
-  const cab = form.querySelector('[data-gt="vehicle_no"]');
+  const cab = form.querySelector("#gtCab"), model = form.querySelector("#gtCabModel");
+  gtCabPick(cab, look.cabs);
+  cab.addEventListener("input", () => { model.value = ""; $("#gtCabHint").textContent = ""; });
   cab.addEventListener("change", () => {
-    const chosen = look.cabs.find(c => c.vehicle_no === cab.value);
+    const chosen = gtCabChosen(cab, look.cabs);
+    model.value = chosen ? chosen.make || "" : "";
     $("#gtCabHint").textContent = chosen && chosen.kms != null ? `Tracker reads ${gtNum(chosen.kms)} km${chosen.soc != null ? `, ${chosen.soc}%` : ""} right now` : "";
     const kms = form.querySelector('[data-gt="kms_manual"]'), soc = form.querySelector('[data-gt="soc_manual"]');
     if (chosen && chosen.kms != null && !kms.value) kms.value = Math.round(chosen.kms);
@@ -200,18 +259,19 @@ async function gtOutOpen() {
   form.addEventListener("submit", async event => {
     event.preventDefault();
     const driver = driverPicked(input);
-    if (!cab.value) { err.textContent = "Choose the cab."; return; }
+    const chosenCab = gtCabChosen(cab, look.cabs);
+    if (!chosenCab) { err.textContent = "Choose the cab from the list."; return; }
     if (!driver) { err.textContent = "Choose the driver from the list."; return; }
     if (gtNumber(form, "kms_manual") == null) { err.textContent = "Read the odometer: Kms out is needed."; return; }
     form.querySelectorAll("button").forEach(b => { b.disabled = true; });
     try {
       const entry = await api(GT_API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-        vehicle_no: cab.value, driver_id: driver.truein_id, kms_manual: gtNumber(form, "kms_manual"), soc_manual: gtNumber(form, "soc_manual"),
+        vehicle_no: chosenCab.vehicle_no, driver_id: driver.truein_id, kms_manual: gtNumber(form, "kms_manual"), soc_manual: gtNumber(form, "soc_manual"),
         checks: gtReadChecks(form, "out"), remarks: form.querySelector('[data-gt="remarks"]').value.trim() }) });
-      const photos = await gtSendShots(entry.id, shots);
       close();
+      gtSay(`${entry.vehicle_no} is out with ${entry.driver_name}.`, true);
       await gtLoad();
-      gtSay(`${entry.vehicle_no} is out with ${entry.driver_name}.${photos.sent ? ` ${photos.sent} photo${photos.sent === 1 ? "" : "s"} kept.` : ""}${photos.failed ? ` ${photos.failed} photo${photos.failed === 1 ? "" : "s"} could not be sent: open Edit and try again.` : ""}`, !photos.failed);
+      gtPhotosAfter(entry.id, shots, `${entry.vehicle_no} out`);
     } catch (error) { err.textContent = error.message; form.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
   });
   cab.focus();
@@ -242,10 +302,10 @@ async function gtInOpen(id) {
       await api(`${GT_API}/${encodeURIComponent(id)}/in`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
         kms_manual: gtNumber(form, "kms_manual"), soc_manual: gtNumber(form, "soc_manual"), checks: gtReadChecks(form, "in"),
         remarks: form.querySelector('[data-gt="remarks"]').value.trim() }) });
-      const photos = await gtSendShots(id, shots);
       close();
+      gtSay(`${entry.vehicle_no} is in.`, true);
       await gtLoad();
-      gtSay(`${entry.vehicle_no} is in.${photos.sent ? ` ${photos.sent} photo${photos.sent === 1 ? "" : "s"} kept.` : ""}${photos.failed ? ` ${photos.failed} could not be sent.` : ""}`, !photos.failed);
+      gtPhotosAfter(id, shots, `${entry.vehicle_no} in`);
     } catch (error) { err.textContent = error.message; form.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
   });
   form.querySelector('[data-gt="kms_manual"]').focus();
