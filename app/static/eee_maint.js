@@ -198,7 +198,29 @@ function mjModal(html, cls = "") {
   const close = () => wrap.remove();
   form.querySelectorAll("[data-cancel]").forEach(b => { b.onclick = close; });
   wrap.addEventListener("keydown", event => { if (event.key === "Escape" && document.body.lastElementChild === wrap) close(); });
+  mjOneAtATime(form);
   return { wrap, form, err, close };
+}
+// A form's save goes once: while it is on its way the submit button is greyed and says so, and a second press or
+// Enter does nothing. On a slow line a press that seemed to do nothing was pressed again, and every press opened
+// another job card (30 Dec 2026: nine of one entry). Whatever the page sets as onsubmit is wrapped here.
+function mjOneAtATime(form) {
+  let handler = null, busy = false;
+  const run = async event => {
+    event.preventDefault();
+    if (busy || !handler) return;
+    const button = form.querySelector('button[type="submit"]');
+    const words = button ? button.textContent : "";
+    busy = true;
+    if (button) { button.disabled = true; button.textContent = "Saving…"; }
+    try { await handler(event); }
+    finally {
+      busy = false;
+      if (button && button.isConnected) { button.disabled = false; button.textContent = words; }
+    }
+  };
+  Object.defineProperty(form, "onsubmit", { configurable: true, get: () => handler, set: fn => { handler = fn; } });
+  form.addEventListener("submit", run);
 }
 function mjOptions(list, chosen, blank = "") {
   return (blank ? `<option value="">${mjEsc(blank)}</option>` : "") + list.map(([value, label]) => `<option value="${mjEsc(value)}"${value === chosen ? " selected" : ""}>${mjEsc(label)}</option>`).join("");

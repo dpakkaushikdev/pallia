@@ -24,6 +24,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import (EeeTaxiJobCard as JobCard, EeeTaxiJobCardLine as Line, EeeTaxiMaintFile as File, EeeTaxiMaintRequest as Request,
@@ -273,17 +274,31 @@ def _next_number(db: Session, when: datetime) -> str:
     return f"JC-{year}-{count:04d}"
 
 
+def _add_numbered(db: Session, card: JobCard, now: datetime) -> None:
+    """Gives the card the next number and adds it. Two cards opened at the same moment would take the same number and
+    the second would fail; it tries the next number instead, in a savepoint so the rest of the request stands."""
+    for _ in range(6):
+        card.number = _next_number(db, now)
+        try:
+            with db.begin_nested():
+                db.add(card)
+                db.flush()
+            return
+        except IntegrityError:
+            continue
+    raise ValueError("Another job card was being opened at the same moment. Press again.")
+
+
 def approve(db: Session, request: Request, by: User, note: str = "") -> JobCard:
     """An issue becomes an open job card; the filer is told."""
     if request.status != PENDING:
         raise ValueError("That issue was decided already.")
     now = utcnow()
-    card = JobCard(number=_next_number(db, now), vehicle_no=request.vehicle_no, driver_id=request.driver_id,
+    card = JobCard(vehicle_no=request.vehicle_no, driver_id=request.driver_id,
                    driver_name=request.driver_name or "", category=request.category, complaint=request.complaint,
                    odometer=request.odometer, type=OUTSIDE, status=OPEN, opened_at=now, request_id=request.id,
                    created_by=by.email, updated_by=by.email, updated_at=now)
-    db.add(card)
-    db.flush()
+    _add_numbered(db, card, now)
     request.status, request.decided_by, request.decided_at, request.decision_note, request.job_card_id = APPROVED, by.email, now, _one_line(note)[:300], card.id
     for photo in db.query(File).filter(File.ref_kind == "request", File.ref_id == request.id).all():
         photo.job_card_id = card.id      # the issue's photos are the card's too
@@ -385,10 +400,8 @@ def open_job(db: Session, data: JobIn, plates: set[str], drivers: dict[str, Driv
     started = india_time(data.started_at, "When the work started", now) or now
     if found["odometer"] is None:
         found["odometer"] = _odometer_of(db, found["vehicle_no"])
-    card = JobCard(number=_next_number(db, now), status=OPEN, opened_at=started, created_by=by.email, updated_by=by.email, updated_at=now,
-                   **found)
-    db.add(card)
-    db.flush()
+    card = JobCard(status=OPEN, opened_at=started, created_by=by.email, updated_by=by.email, updated_at=now, **found)
+    _add_numbered(db, card, now)
     return card
 
 

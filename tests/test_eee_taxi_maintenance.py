@@ -294,3 +294,26 @@ def test_a_card_is_in_house_with_a_mechanic_or_outside_with_a_workshop_and_its_t
         assert outside["category"] == maint.AMC and outside["mechanic_name"] == ""          # a mechanic is In-House work alone
         got = client.put(f"{API}/mechanics", json={"items": []}, headers=admin)
         assert got.status_code == 400 and "switch it off" in got.json()["detail"]
+
+
+def test_two_cards_opened_at_once_take_two_numbers_and_the_form_saves_once(db, monkeypatch):
+    """30 Dec 2026: on a slow line the user pressed Open the card again and again; nine cards of one entry were opened
+    and seven presses failed with a 500, as cards opened together took the same number. The second now takes the next
+    number, and the page's form sends one save at a time."""
+    from pathlib import Path
+    with TestClient(app) as client:
+        admin = _login(client, "maint-admin@test.com")
+        body = {"vehicle_no": CAB, "complaint": "Brake noise", "type": "Outside", "category": "Running Repair"}
+        first = client.post(f"{API}/jobs", json=body, headers=admin).json()
+        real, calls = maint._next_number, []
+
+        def stale(session, when):  # the first read sees the number another request has just taken
+            calls.append(1)
+            return first["number"] if len(calls) == 1 else real(session, when)
+        monkeypatch.setattr(maint, "_next_number", stale)
+        second = client.post(f"{API}/jobs", json=body, headers=admin)
+        assert second.status_code == 201, second.text
+        assert second.json()["number"] != first["number"] and len(calls) == 2
+    page = Path("app/static/eee_maint.js").read_text(encoding="utf-8")
+    assert "mjOneAtATime(form);" in page.split("function mjModal", 1)[1].split("\n}\n", 1)[0]
+    assert "button.disabled = true" in page and "if (busy || !handler) return;" in page
