@@ -74,6 +74,42 @@ def page(date_from: date | None = None, date_to: date | None = None, _: User = D
     return out
 
 
+@router.get("/attendance")
+def attendance(date_from: date | None = None, date_to: date | None = None, _: User = Depends(_eee_user),
+               db: Session = Depends(get_db, scope="function")):
+    """The days each driver was present in Truein over the period, by Truein ID (the user, 30 Dec 2026: "attendance days").
+    A request of its own that gives its database session back first, so a slow Truein never holds a connection or the page; it is
+    asked 31 days at a time and added up. ``available`` is False with the reason when Truein cannot be read."""
+    from datetime import timedelta
+
+    from loguru import logger
+
+    from app.services import truein
+    from app.services.eee_taxi_earnings import number
+
+    start, end = _period(date_from, date_to)
+    db.close()   # the sign-in's session is given back before Truein is asked: nothing here reads the database
+    if not truein.has_timesheet_keys():
+        return {"available": False, "reason": "Truein's attendance keys are not set.", "days": {}}
+    found: dict[str, float] = {}
+    first = start
+    try:
+        while first <= end:
+            last = min(end, first + timedelta(days=truein.SUMMARY_MAX_DAYS - 1))
+            best: dict[str, float] = {}
+            for row in truein.fetch_timesheet_summary(first, last):
+                key = id_key(str(row.get("emp_id") or ""))
+                if key:
+                    best[key] = max(best.get(key, 0.0), number(row.get("present_days")))
+            for key, present in best.items():
+                found[key] = found.get(key, 0.0) + present
+            first = last + timedelta(days=1)
+    except Exception as exc:   # Truein down, slow or refusing: the page still shows, the column says so
+        logger.warning("Rental: Truein could not be read: {}", exc)
+        return {"available": False, "reason": f"Truein could not be read: {exc}", "days": {}}
+    return {"available": True, "reason": "", "days": found}
+
+
 @router.get("/{driver_id}/days")
 def days(driver_id: str, date_from: date | None = None, date_to: date | None = None, _: User = Depends(_eee_user),
          db: Session = Depends(get_db, scope="function")):

@@ -271,3 +271,28 @@ def test_a_day_of_rent_is_counted_once_when_the_cab_changes_that_day(db):
     from app.services.eee_taxi_drivers import get_driver_rows
     row = next(r for r in rental.report(db, get_driver_rows(db), date(2026, 11, 1), date(2026, 11, 5)) if r["truein_id"] == "EEED/VK/9801")
     assert (row["days"], row["rent_due"], row["cabs"]) == (5, 7500, ["DL01AB0001", "DL01AB0002"])
+
+
+def test_attendance_adds_truein_present_days_31_at_a_time_and_says_when_truein_is_not_read(db, monkeypatch):
+    from app.services import truein
+    with TestClient(app) as client:
+        headers = _admin_headers(db, client)
+        monkeypatch.setattr(truein, "has_timesheet_keys", lambda: False)
+        off = client.get(f"{RENTAL_API}/attendance?date_from=2026-11-01&date_to=2026-11-05", headers=headers).json()
+        assert off["available"] is False and off["days"] == {}
+        asked = []
+
+        def summary(start, end):
+            asked.append((start, end))
+            return [{"emp_id": "EEED/VK/9801", "present_days": "10"}, {"emp_id": "eeed/vk-9801", "present_days": "4"}]
+        monkeypatch.setattr(truein, "has_timesheet_keys", lambda: True)
+        monkeypatch.setattr(truein, "fetch_timesheet_summary", summary)
+        got = client.get(f"{RENTAL_API}/attendance?date_from=2026-10-01&date_to=2026-11-10", headers=headers).json()
+        assert asked == [(date(2026, 10, 1), date(2026, 10, 31)), (date(2026, 11, 1), date(2026, 11, 10))]
+        assert got["available"] is True and got["days"] == {"EEEDVK9801": 20.0}
+
+        def broken(start, end):
+            raise RuntimeError("Truein is down")
+        monkeypatch.setattr(truein, "fetch_timesheet_summary", broken)
+        down = client.get(f"{RENTAL_API}/attendance?date_from=2026-11-01&date_to=2026-11-05", headers=headers).json()
+        assert down["available"] is False and "Truein is down" in down["reason"]

@@ -6,7 +6,7 @@
 // The record is app/services/eee_taxi_rental.py's, the same the Driver master's details show. Prefix rn.
 const RN_API = "/api/eee-taxi/rental";
 const RN_PAGE = "ops.rental";
-const _rn = { page: null, wired: false, tab: "on" };
+const _rn = { page: null, wired: false, tab: "on", att: null };
 const _rnRows = { filters: {} };
 const RN_TABS = { on: "On rental", new: "Waiting to start", ended: "Ended" };
 
@@ -24,7 +24,19 @@ function rnRows() {
 function rnRent(r) {
   if (!r.rent_due && !r.rent_paid) return '<span class="meta">–</span>';
   const share = r.rent_due ? Math.min(100, Math.round(100 * r.rent_paid / r.rent_due)) : 100;
-  return `<span class="rn-bar"><i class="${r.rent_paid < r.rent_due ? "short" : ""}" style="width:${share}%"></i></span>${rnRs(r.rent_paid)} of ${rnRs(r.rent_due)}`;
+  return `<span class="rn-bar"><i class="${r.rent_paid < r.rent_due ? "short" : ""}" style="width:${share}%"></i></span>${rnRs(r.rent_paid)}`;
+}
+// Days present in Truein over the band's dates, read by a request of its own after the page (rnAttendance).
+function rnPresent(d) {
+  const att = _rn.att;
+  if (!att || !att.available) return null;
+  return att.days[idKey(d.truein_id)] ?? 0;
+}
+function rnPresentCell(d) {
+  const att = _rn.att;
+  if (!att) return '<span class="meta">…</span>';
+  if (!att.available) return `<span class="meta" title="${esc(att.reason)}">–</span>`;
+  return fmtNum(rnPresent(d));
 }
 function rnDeposit(d) {
   if (d.state === "ended") return `Refunded ${rnRs(d.refund_amount)}${d.held ? ` · kept ${rnRs(d.held)}` : ""}`;
@@ -35,14 +47,23 @@ function rnSum(rows, key) { return rows.reduce((s, r) => s + (r[key] || 0), 0); 
 
 const RN_COLUMNS = [
   { key: "name", name: "Driver", values: d => [d.name], card: "main",
-    cell: d => `${driverFace(d.name, d.photo, "sm")} <b>${esc(d.name)}</b>${d.status === "Deactive" ? ' <span class="pg-pill bad">Deactive</span>' : ""}` },
+    cell: d => `${driverFace(d.name, d.photo, "sm")} <b>${esc(d.name)}</b>` },
+  // Truein's status (the user, 30 Dec 2026: "show active deactive status").
+  { key: "status", name: "Status", values: d => [d.status || "–"], card: "meta",
+    cell: d => `<span class="pg-pill ${d.status === "Deactive" ? "bad" : "ok"}">${esc(d.status || "–")}</span>` },
   { key: "vehicle_no", name: "Cab", values: d => [d.vehicle_no || ""], card: "side", cell: d => rnPlate(d.vehicle_no) },
   { key: "since", name: "Since", values: d => [(d.state === "ended" ? d.refunded_on : d.assigned_on) || ""], text: v => dayText(v), card: "meta",
     cell: d => (d.state === "ended" ? (d.refunded_on ? `Ended ${dayText(d.refunded_on)}` : "–") : d.assigned_on ? dayText(d.assigned_on) : "–") },
   { key: "held", name: "Deposit held", values: d => [d.held || 0], money: true, number: true, foot: "sum", card: "line", cell: rnDeposit,
     cardCell: d => (d.deposit_amount && d.state !== "ended" ? `Deposit ${rnDeposit(d)}` : rnDeposit(d)) },
-  { key: "rent_paid", name: "Rent in these dates", values: d => [d.rent_paid || 0], money: true, card: "line", cell: rnRent,
-    foot: rows => `<b>${rnRs(rnSum(rows, "rent_paid"))}</b> of ${rnRs(rnSum(rows, "rent_due"))}` },
+  // The days he had a cab in the dates of the band (from the 1st, or from the day he got it), and the days Truein has him
+  // present; then the rent those days come to and the rent he handed in between the dates (the user, 30 Dec 2026).
+  { key: "days", name: "Days with cab", values: d => [d.days || 0], number: true, foot: "sum", cell: d => (d.days ? fmtNum(d.days) : "–") },
+  { key: "present", name: "Present", values: d => [rnPresent(d) ?? ""], number: true, cell: d => rnPresentCell(d),
+    cardCell: d => (rnPresent(d) != null ? `Present ${fmtNum(rnPresent(d))} days` : "") },
+  { key: "rent_due", name: "Rent due", values: d => [d.rent_due || 0], money: true, number: true, foot: "sum", cell: d => (d.rent_due ? rnRs(d.rent_due) : "–") },
+  { key: "rent_paid", name: "Collected", values: d => [d.rent_paid || 0], money: true, card: "line", cell: rnRent, foot: "sum",
+    cardCell: d => (d.rent_due || d.rent_paid ? `Rent ${rnRs(d.rent_paid)} of ${rnRs(d.rent_due)}` : "") },
   { key: "rent_short", name: "Short", values: d => [Math.max(d.rent_short || 0, 0)], money: true, number: true, card: "side",
     foot: rows => `<b>${rnRs(rows.reduce((s, r) => s + Math.max(r.rent_short || 0, 0), 0))}</b>`,
     cell: d => (d.rent_short > 0 ? `<b class="text-err">${rnRs(d.rent_short)}</b>` : "–"), cardCell: d => (d.rent_short > 0 ? `<b class="text-err">Short ${rnRs(d.rent_short)}</b>` : "") },
@@ -69,9 +90,19 @@ async function rnLoad() {
     const page = await api(`${RN_API}?${new URLSearchParams({ date_from: $("#rnFrom").value, date_to: $("#rnTo").value })}`, { wait: "Getting the rental drivers…" });
     if (!pgBandLast("#rnBand", turn)) return;
     _rn.page = page;
+    _rn.att = null;
     rnRender();
+    rnAttendance(page.date_from, page.date_to);
   } catch (error) { rnSay("Could not load the rental drivers: " + error.message, false, () => rnLoad()); }
   finally { pgBandEnd("#rnBand", turn); }
+}
+async function rnAttendance(from, to) {
+  let att;
+  try { att = await api(`${RN_API}/attendance?${new URLSearchParams({ date_from: from, date_to: to })}`, { wait: false }); }
+  catch (error) { att = { available: false, reason: error.message, days: {} }; }
+  if (!_rn.page || _rn.page.date_from !== from || _rn.page.date_to !== to) return;   // a later Get data has begun
+  _rn.att = att;
+  rnRender();
 }
 function rnTab(tab) { _rn.tab = tab; rnRender(); }
 function rnShown() {
