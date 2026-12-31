@@ -17,8 +17,9 @@ const DC_MAX_BYTES = 4 * 1024 * 1024;   // the server's limit: Vercel refuses a 
 const DC_PHOTO_SIDE = 1600;        // a phone photo is scaled to this before it is sent
 const DC_PHOTO_QUALITY = 0.75;   // sharp enough to read a receipt, about a quarter lighter than 0.82
 // The two advances: HR gives the salary advance, a dispatcher the operation advance. Both come off the salary.
-const DC_SALARY_ADVANCE = "Salary Advance", DC_OPERATION_ADVANCE = "Operation Advance";
-const DC_ADVANCES = [DC_SALARY_ADVANCE, DC_OPERATION_ADVANCE];
+// The maintenance manager's own, out of the maintenance cash, is the third (31 Dec 2026); it is shown with the dispatcher's.
+const DC_SALARY_ADVANCE = "Salary Advance", DC_OPERATION_ADVANCE = "Operation Advance", DC_MAINTENANCE_ADVANCE = "Maintenance Advance";
+const DC_ADVANCES = [DC_SALARY_ADVANCE, DC_OPERATION_ADVANCE, DC_MAINTENANCE_ADVANCE];
 // editing: the row in the form (null for a new entry). file: the evidence chosen in the form.
 // line: the master line in the master's own form (null for a new one).
 // section: "" for Driver Debit Credit, "maintenance" for Maintenance Debit.
@@ -319,7 +320,7 @@ function dcCards(rows) {
   const sum = list => list.reduce((total, row) => total + row.amount, 0), count = n => n.toLocaleString("en-IN");
   const debits = rows.filter(row => row.amount_type === "Debit"), credits = rows.filter(row => row.amount_type === "Credit");
   const advances = debits.filter(row => DC_ADVANCES.includes(row.reason)), penalties = debits.filter(row => !DC_ADVANCES.includes(row.reason));
-  const fromHr = advances.filter(row => row.reason === DC_SALARY_ADVANCE), fromOps = advances.filter(row => row.reason === DC_OPERATION_ADVANCE);
+  const fromHr = advances.filter(row => row.reason === DC_SALARY_ADVANCE), fromOps = advances.filter(row => row.reason !== DC_SALARY_ADVANCE);
   const recover = rows.concat(dcOpenShown()).filter(row => row.status === "recoverable");   // a position: in the dates or outside them
   if (_dc.section === "cash") return dcCashCards(rows);
   if (dcOwn()) return dcOwnCards(rows);
@@ -500,7 +501,8 @@ async function dcSave() {
     dcClose();
     await dcLoad();
     // An advance given by anyone but HR left the cash in hand: the page says so, as it now stands in the Expense Book.
-    const cash = saved.cash_out ? ` ${hrMoney(saved.cash_out.amount)} is out of the cash in hand, in the Expense Book.` : "";
+    const out = saved.cash_out;   // an advance given in cash: which cash it left, when that cash had begun by the day it was given
+    const cash = !out ? "" : ` ${hrMoney(out.amount)} is ${out.in_khata ? `out of the ${out.wallet === "maint" ? "maintenance cash" : "cash in hand"}, ` : ""}in the Expense Book.`;
     if (!row || cash) dcSay(`Saved: ${saved.amount_type.toLowerCase()} of ${hrMoney(saved.amount)} against ${saved.driver_name}.${cash}`, true);
   } catch (error) { say(error.message); }
   finally { $("#dcSaveBtn").disabled = false; $("#dcSaveBtn").textContent = "Save"; }

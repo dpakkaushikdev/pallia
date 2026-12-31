@@ -131,7 +131,7 @@ def list_entries(section: str = "", date_from: date | None = None, date_to: date
             EeeTaxiDriverEntry.settled_in.is_(None), EeeTaxiDriverEntry.settled_as == TO_RECOVER)).order_by(*newest).limit(MAX_ROWS).all()
         open_rows = [row for row in standing if status_of(row) != SETTLED]   # a month paid before the web app reads Debited
     return {"rows": [row_response(row, drivers) for row in rows], "open_rows": [row_response(row, drivers) for row in open_rows],
-            "lookups": {**lookups(db, drivers), "not_offered": [links.not_given_by(db, user.email)]}}
+            "lookups": {**lookups(db, drivers), "not_offered": links.not_given_by(db, user.email)}}
 
 
 class ExportIn(BaseModel):

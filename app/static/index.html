@@ -792,6 +792,7 @@
         <div class="pg-stats" id="bxCards"></div>
         <div class="pg-filters">
           <div class="pg-chips" id="bxChips"></div>
+          <select id="bxWallet" onchange="bxWalletPick(this.value)" aria-label="Whose cash"><option value="all">Both cash books</option></select>
           <select id="bxBranch" onchange="bxRender()" aria-label="Branch"><option value="">All branches</option></select>
           <input type="search" class="pg-search" id="bxSearch" placeholder="Search a sub-category, a remark, who is paid or a reference" oninput="bxRender()" aria-label="Search" />
           <button type="button" class="mis-chip" id="bxClear" onclick="hrFilterClear('bx')" hidden>Clear filters</button>

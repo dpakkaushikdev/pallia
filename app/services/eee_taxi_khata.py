@@ -107,6 +107,15 @@ def opening_entry(db: Session, wallet: str = CASH) -> Entry | None:
     return db.query(Entry).filter(Entry.ref_type == OPENING, Entry.wallet == wallet).first()
 
 
+def started_on(db: Session, wallet: str = CASH) -> date | None:
+    """The day a wallet began: its opening's, or for the maintenance wallet with none the day of its first line (it may
+    start from what is loaded on it). ``None`` while it has not begun: nothing goes out of it yet."""
+    opening = opening_entry(db, wallet)
+    if opening is not None:
+        return opening.entry_date
+    return None if wallet == CASH else db.query(func.min(Entry.entry_date)).filter(Entry.wallet == wallet).scalar()
+
+
 def set_opening(db: Session, data: OpeningIn, editor: str) -> Entry:
     """The cash in hand on the day the khata starts; set once, corrected by the super admin. Nothing can be dated before it."""
     if data.wallet not in WALLETS:
@@ -247,17 +256,20 @@ def _balance_of(db: Session, wallet: str) -> int:
 def post_expense(db: Session, expense, editor: str, category: str = "Expense") -> Entry:
     """The cash out of an approved line of the Expense Book (18 Dec 2026): one "out" line, its category the expense's
     sub-category and its remark starting with the category ("Others" stands under both), locked on the page like a
-    deposit's. The khata needs its opening, and the expense cannot be dated
-    before it."""
-    opening = opening_entry(db)
-    if opening is None:
-        raise ValueError("Set the khata's opening balance first: the expense goes out of it.")
-    if expense.expense_date < opening.entry_date:
-        raise ValueError(f"The khata starts on {opening.entry_date:%d %b %Y}; this expense is dated before it.")
+    deposit's. It goes out of the expense's own wallet (``expense.wallet``: the cash in hand, or the maintenance cash of
+    whoever holds it, 31 Dec 2026), which must have begun, and the expense cannot be dated before it."""
+    wallet = getattr(expense, "wallet", CASH) or CASH
+    start = started_on(db, wallet)
+    if start is None:
+        raise ValueError("Set the khata's opening balance first: the expense goes out of it." if wallet == CASH else
+                         "The maintenance cash has not begun: set its opening balance or load it first, as the expense goes out of it.")
+    if expense.expense_date < start:
+        raise ValueError(f"The {WALLETS[wallet].lower()} starts on {start:%d %b %Y}; this expense is dated before it.")
     entry = db.query(Entry).filter(Entry.ref_type == EXPENSE, Entry.ref_id == expense.id).first()
     if entry is None:
         entry = Entry(kind=OUT, ref_type=EXPENSE, ref_id=expense.id, created_by=editor)
         db.add(entry)
+    entry.wallet = wallet
     entry.entry_date, entry.category, entry.amount, entry.branch = expense.expense_date, expense.expense_type, expense.amount, expense.branch
     entry.remarks = f"{category} by {expense.entered_by}" + (f": {expense.remarks}" if expense.remarks else "")
     entry.updated_by, entry.updated_at = editor, utcnow()

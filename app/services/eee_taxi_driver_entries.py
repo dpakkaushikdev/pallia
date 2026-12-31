@@ -28,7 +28,9 @@ AMOUNT_TYPES, SUB_TYPES = (DEBIT, CREDIT), (FIXED, NOT_FIXED)
 BRANCHES = ("Vasant Kunj", "Carterpuri")
 SALARY_ADVANCE = "Salary Advance"          # given by HR
 OPERATION_ADVANCE = "Operation Advance"    # given by a dispatcher (the user, 7 Dec 2026); both come off the salary
-ADVANCES = (SALARY_ADVANCE, OPERATION_ADVANCE)
+MAINTENANCE_ADVANCE = "Maintenance Advance"  # given by whoever holds the maintenance cash (the user, 31 Dec 2026)
+MAINTENANCE_ADVANCE_CODE = "1029"
+ADVANCES = (SALARY_ADVANCE, OPERATION_ADVANCE, MAINTENANCE_ADVANCE)
 MAX_AMOUNT = 1_000_000
 FIRST_CODE = 1000
 IST = timedelta(hours=5, minutes=30)
@@ -71,7 +73,7 @@ DEFAULT_TYPES = (
     ("1022", DEBIT, NOT_FIXED, "Half Day Deduction", None), ("1023", CREDIT, NOT_FIXED, "Arrear", None),
     ("1024", DEBIT, NOT_FIXED, OPERATION_ADVANCE, None), ("1025", DEBIT, NOT_FIXED, UNIFORM_LINE, None),
     ("1026", DEBIT, NOT_FIXED, CASH_LINES["mmt"], None), ("1027", DEBIT, NOT_FIXED, CASH_LINES["uber"], None),
-    ("1028", DEBIT, NOT_FIXED, CASH_LINES["rapido"], None),
+    ("1028", DEBIT, NOT_FIXED, CASH_LINES["rapido"], None), (MAINTENANCE_ADVANCE_CODE, DEBIT, NOT_FIXED, MAINTENANCE_ADVANCE, None),
 )
 
 
@@ -168,8 +170,14 @@ def _seed_section(code: str, name: str) -> str | None:
 
 
 def ensure_types(db: Session) -> None:
-    """The master starts as AppSheet's list; from then on it is changed on the page."""
+    """The master starts as AppSheet's list; from then on it is changed on the page. A master begun before the
+    Maintenance Advance was a line (31 Dec 2026) is given it once."""
     if db.query(EeeTaxiDebitCreditType.code).first() is not None:
+        if db.query(EeeTaxiDebitCreditType.code).filter(or_(EeeTaxiDebitCreditType.code == MAINTENANCE_ADVANCE_CODE,
+                                                             EeeTaxiDebitCreditType.name == MAINTENANCE_ADVANCE)).first() is None:
+            db.add(EeeTaxiDebitCreditType(code=MAINTENANCE_ADVANCE_CODE, amount_type=DEBIT, sub_type=NOT_FIXED, name=MAINTENANCE_ADVANCE,
+                                          amount=None, active=True, affects_quality=False, maintenance=False, section=None, updated_by="setup"))
+            db.commit()
         return
     for code, amount_type, sub_type, name, amount in DEFAULT_TYPES:
         db.add(EeeTaxiDebitCreditType(code=code, amount_type=amount_type, sub_type=sub_type, name=name, amount=amount,
@@ -479,7 +487,8 @@ def kind_of(amount_type: str, reason: str, section: str | None) -> str:
         return CASH_KINDS.get(reason, PENALTY)   # a cash line added later has no column of its own: it is in the Debit
     if section in OWN_SECTIONS:
         return section
-    return {SALARY_ADVANCE: SALARY_ADVANCE_KIND, OPERATION_ADVANCE: OPERATION_ADVANCE_KIND}.get(reason, PENALTY)
+    # The maintenance manager's advance comes off the pay as the dispatcher's does: in the Debit, and no penalty.
+    return {SALARY_ADVANCE: SALARY_ADVANCE_KIND, OPERATION_ADVANCE: OPERATION_ADVANCE_KIND, MAINTENANCE_ADVANCE: OPERATION_ADVANCE_KIND}.get(reason, PENALTY)
 
 
 def why_closed(row: EeeTaxiDriverEntry) -> str:

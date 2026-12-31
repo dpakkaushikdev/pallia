@@ -207,7 +207,7 @@ def test_only_an_admin_changes_the_debit_credit_master_and_a_line_switched_off_i
                  url=f"{API}/{used['id']}", photo=False)
 
     assert (refused.status_code, added.status_code, twice.status_code, no_amount.status_code) == (403, 201, 400, 400)
-    assert code == "1029" and (used["reason"], used["amount"]) == ("Mobile On Duty", 300)
+    assert code == "1030" and (used["reason"], used["amount"]) == ("Mobile On Duty", 300)     # 1029 is the Maintenance Advance
     assert off.status_code == 200 and after.status_code == 400
     assert kept.status_code == 200 and (kept.json()["amount"], kept.json()["remarks"]) == (300, "Still the old amount")
 

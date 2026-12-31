@@ -40,6 +40,9 @@ PAGES = (
     ("maint.debit", "Maintenance", "Maintenance Debit"),
     ("maint.jobs", "Maintenance", "Job cards"),   # issues with a cab and the work orders they become (21 Dec 2026)
     ("maint.spares", "Maintenance", "Spares"),    # the workshop's own stock, issued against a job card (21 Dec 2026)
+    # One tick, kept as Edit, and no page: whoever has it holds the maintenance cash, and what they give or spend in
+    # cash comes out of it and not out of the cash in hand (eee_taxi_approvals, 31 Dec 2026).
+    ("maint.cash", "Maintenance", "Maintenance cash"),
     ("hr.salary", "HR", "Salary"),
     ("hr.attendance", "HR", "Attendance"),
     ("hr.hiring", "HR", "Driver Hiring"),
@@ -73,6 +76,8 @@ HR_PAGES = ("hr.salary", "hr.attendance", "hr.hiring")
 OLD_TICKS = {"sign.invoices": "billing", "sign.accounts": "accounts", "api.verify": "api", "api.master": "api"}
 # Whoever has these pages and no other sees them alone: not the Reports, nor the lists the taxi's own forms read.
 ALONE = ("sign.invoices", "sign.accounts", "api.verify", "api.master", "api.dashboard")
+# One tick each and no page: who approves money, who holds the maintenance cash. No "all" button and no old tick gives one.
+ONE_TICKS = ("accounts.approve", "maint.cash")
 # Removing was admin only on these before rights by page: a user on the old ticks still cannot.
 LEGACY_NO_DELETE = frozenset({"ops.debit_credit", "ops.uniform_kit", "ops.cash_collection",
                               "ops.cash_pending", "maint.debit", "billing.history"})
@@ -140,7 +145,7 @@ def rights_of(user, group_rights: dict[str, str] | None = None) -> dict[str, str
     eee, hr = "eee_taxi" in perms, "eee_hr" in perms
     found = {}
     for key in PAGE_KEYS:
-        if key in OLD_TICKS or key in ALONE or key == "accounts.approve":
+        if key in OLD_TICKS or key in ALONE or key in ONE_TICKS:
             found[key] = "saed" if OLD_TICKS.get(key) in perms else ""
             continue
         on = hr if key in HR_PAGES else eee

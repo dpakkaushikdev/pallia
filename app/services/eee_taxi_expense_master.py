@@ -19,13 +19,13 @@ from app.models import EeeTaxiExpenseHead as Head
 from app.models import EeeTaxiKhataEntry as KhataEntry
 from app.services import eee_taxi_khata as khata
 
-HEADINGS = {"operational": "Operational Expense", "branch": "Branch Expense"}
+HEADINGS = {"operational": "Operational Expense", "branch": "Branch Expense", "maintenance": "Maintenance Expense"}
 MAX_HEADS = 200
 
 
 class HeadIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    heading: Literal["operational", "branch"]
+    heading: Literal["operational", "branch", "maintenance"]
     name: str = Field(min_length=1, max_length=60)
     active: bool = True
 

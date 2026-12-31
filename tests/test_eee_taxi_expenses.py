@@ -278,7 +278,7 @@ def test_the_master_keeps_the_sub_categories_under_two_headings(client):
     keeper, admin = _user(client, "keeper@expense.test.com", {"masters.expenses": "sae"}), _boss(client)
     branch = _branch(client)
     page = client.get(MASTER, headers=keeper).json()
-    assert [h["name"] for h in page["headings"]] == ["Operational Expense", "Branch Expense"]
+    assert [h["name"] for h in page["headings"]] == ["Operational Expense", "Branch Expense", "Maintenance Expense"]
     assert {key: [h["name"] for h in page["heads"] if h["heading"] == key] for key in FIRST} == FIRST
     assert client.post(MASTER, json={"heading": "branch", "name": "Internet"}, headers=branch).status_code == 403
     made = client.post(MASTER, json={"heading": "branch", "name": "  Internet  bill "}, headers=keeper).json()
@@ -312,7 +312,7 @@ def test_an_expense_of_the_old_list_is_given_its_sub_category_while_it_is_approv
         db.commit()
         old_id = old.id
     approve = lambda **body: client.post(f"{API}/{old_id}/approve", json=body, headers=accounts)  # noqa: E731
-    for body, why in (({}, "Choose the sub-category"), ({"expense_type": "Others"}, "Choose the category: Operational Expense or Branch Expense."),
+    for body, why in (({}, "Choose the sub-category"), ({"expense_type": "Others"}, "Choose the category: Operational Expense or Branch Expense or Maintenance Expense."),
                       ({"heading": "branch", "expense_type": "Puncture"}, "Choose the sub-category"), ({"heading": "x", "expense_type": "Others"}, "Choose the category")):
         refused = approve(**body)
         assert refused.status_code == 400 and why in refused.json()["detail"], (body, refused.json())

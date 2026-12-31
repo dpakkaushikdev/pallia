@@ -45,6 +45,8 @@ SEES_CASH = ("accounts.khata",)                  # the page whose figure the cas
 # A line another page posted (eee_taxi_expense_links): an advance of Driver Debit Credit, a paid Uniform & Kit bill.
 # Its bill is the origin's own evidence, and it changes only where it came from.
 ORIGINS = {"advance": "Driver Debit Credit", "kit_bill": "Uniform & Kit"}
+# Whose cash a line is: the cash in hand, or the maintenance cash of whoever holds it (eee_taxi_approvals.wallet_of).
+WALLETS = {khata.CASH: "Cash in hand", khata.MAINT: "Maintenance cash"}
 
 
 class ExpenseIn(BaseModel):
@@ -125,8 +127,9 @@ def _fill(expense: Expense, data: ExpenseIn, heading: str) -> None:
 
 
 def add(db: Session, data: ExpenseIn, editor: str) -> Expense:
+    """A new expense stands in the book of whoever entered it: the maintenance cash's for its holder, else the cash in hand's."""
     heading = _check(db, data)
-    expense = Expense(status=PENDING, entered_by=editor)
+    expense = Expense(status=PENDING, entered_by=editor, wallet=approvals.wallet_of(db, editor))
     _fill(expense, data, heading)
     db.add(expense)
     db.flush()
@@ -171,11 +174,6 @@ def _tell_entrant(db: Session, expense: Expense, by: User, title: str, text: str
     approvals.tell(db, expense.entered_by, by, "expense_decision", title, text, expense.id)
 
 
-def in_opening(expense: Expense, opening) -> bool:
-    """Cash spent before the khata began: the cash counted that day had already gone down by it."""
-    return opening is not None and expense.expense_date < opening.entry_date
-
-
 def approve(db: Session, expense: Expense, approver: User, heading: str = "", expense_type: str = "") -> Expense:
     """An expense entered under a name the master does not have ("Others") is given its sub-category here, picked
     from the master, and needs no Edit first (the user, 28 Dec 2026: "why i cant approve these older entries")."""
@@ -191,12 +189,14 @@ def approve(db: Session, expense: Expense, approver: User, heading: str = "", ex
         raise ValueError(f"There is no bill on it: {expense.entered_by} attaches it with Edit first.")
     line, how = None, f"To be paid from the account to {expense.pay_to}."
     if expense.pay_mode == CASH:
-        opening = khata.opening_entry(db)
-        if opening is None:
-            raise ValueError("Set the khata's opening balance first: the expense goes out of the cash in hand.")
-        if not in_opening(expense, opening):
+        wallet = expense.wallet or khata.CASH
+        name, start = WALLETS.get(wallet, WALLETS[khata.CASH]).lower(), khata.started_on(db, wallet)
+        if start is None:
+            raise ValueError("Set the khata's opening balance first: the expense goes out of the cash in hand." if wallet == khata.CASH else
+                             "The maintenance cash has not begun: set its opening balance or load it first, as the expense goes out of it.")
+        if expense.expense_date >= start:
             line = khata.post_expense(db, expense, approver.email, master.HEADINGS[expense.heading])
-        how = "Taken out of the cash in hand." if line else "Spent before the khata began, so the cash in hand stays as it is."
+        how = f"Taken out of the {name}." if line else f"Spent before the {name} began, so it stays as it is."
     expense.status, expense.khata_id = APPROVED, line.id if line else None
     expense.decided_by, expense.decided_at, expense.decision_note = approver.email, utcnow(), ""
     _tell_entrant(db, expense, approver, f"Expense approved: {_rupees(expense.amount)} {expense.expense_type}",
@@ -250,6 +250,7 @@ def response(expense: Expense) -> dict:
         "created_at": expense.created_at.isoformat(timespec="minutes") + "Z" if expense.created_at else None,
         "decided_by": expense.decided_by, "decided_at": expense.decided_at.isoformat(timespec="minutes") + "Z" if expense.decided_at else None,
         "decision_note": expense.decision_note, "khata_id": expense.khata_id, "source": expense.source,
+        "wallet": expense.wallet or "",
     }
 
 
@@ -263,28 +264,48 @@ def _split(rows: list[Expense]) -> dict:
             **{mode: sum(row.amount for row in rows if row.pay_mode == mode) for mode in PAY_MODES}}
 
 
-def page(db: Session, month: str | None = None, sees_cash: bool = False) -> dict:
+def _cards(rows: list[Expense], first: date, after: date) -> dict:
+    pending = [row for row in rows if row.status == PENDING]
+    to_pay = [row for row in rows if row.status == APPROVED and row.pay_mode == ACCOUNT and row.paid_on is None]
+    spent = [row for row in rows if row.status == APPROVED and first <= row.expense_date < after]
+    return {"pending": _split(pending), "to_pay": _split(to_pay),
+            **{key: _split([row for row in spent if row.heading == key]) for key in (*master.HEADINGS, "")}}
+
+
+def _origins(db: Session, rows: list[Expense]) -> dict[str, dict]:
+    """Where a line another page posted is found there: an advance's driver and the month it is entered in."""
+    from app.models import EeeTaxiDriverEntry as Entry
+    ids = [row.source_id for row in rows if row.source == "advance" and row.source_id]
+    if not ids:
+        return {}
+    return {entry_id: {"driver": driver_id or "", "name": name or "", "month": at.strftime("%Y-%m")}
+            for entry_id, driver_id, name, at in db.query(Entry.id, Entry.driver_id, Entry.driver_name, Entry.entry_at).filter(Entry.id.in_(ids))}
+
+
+def page(db: Session, month: str | None = None, sees_cash: bool = False, mine: str = "") -> dict:
     """The month's expenses, with whatever still waits for approval or payment of any month, newest first. The cash in
-    hand is the khata's figure, for whoever may see that page."""
+    hand and the maintenance cash are the khata's figures, for whoever may see that page. ``mine`` is the wallet of
+    whoever asks: the book opens on their own cash."""
     this_month = month or ist_today().isoformat()[:7]
     first, after = _month(this_month)
     rows = db.query(Expense).filter(or_(Expense.status == PENDING, and_(*TO_PAY), and_(Expense.expense_date >= first, Expense.expense_date < after))) \
         .order_by(Expense.expense_date.desc(), Expense.created_at.desc()).all()
-    pending = [row for row in rows if row.status == PENDING]
-    to_pay = [row for row in rows if row.status == APPROVED and row.pay_mode == ACCOUNT and row.paid_on is None]
-    spent = [row for row in rows if row.status == APPROVED and first <= row.expense_date < after]
-    opening = khata.opening_entry(db)
+    opening, origins = khata.opening_entry(db), _origins(db, rows)
+    maint_from = khata.started_on(db, khata.MAINT)
     return {
         "month": this_month,
-        "cards": {
-            "pending": _split(pending), "to_pay": _split(to_pay),
-            **{key: _split([row for row in spent if row.heading == key]) for key in (*master.HEADINGS, "")},
-        },
-        "expenses": [response(row) for row in rows],
+        "cards": _cards(rows, first, after),
+        # The same figures of one cash alone, for the page's own switch between the two.
+        "cards_by_wallet": {wallet: _cards([row for row in rows if (row.wallet or "") == wallet], first, after) for wallet in WALLETS},
+        "wallets": WALLETS, "mine": mine if mine in WALLETS else "",
+        "expenses": [{**response(row), "origin_at": origins.get(row.source_id) if row.source == "advance" else None} for row in rows],
         "lookups": {"heads": master.offered(db), "headings": master.HEADINGS, "pay_modes": PAY_MODES,
                     "branches": list(BRANCHES_HERE), "bill_types": list(BILL_TYPES)},
         "khata_from": opening.entry_date.isoformat() if opening else None,
+        "maint_from": maint_from.isoformat() if maint_from else None,
         **({"cash_in_hand": khata.balance(db) if opening else None} if sees_cash else {}),
+        # What the maintenance cash holds is its holder's to see as well as the khata's readers'.
+        **({"maint_cash": khata.balance(db, khata.MAINT) if maint_from else None} if sees_cash or mine == khata.MAINT else {}),
     }
 
 

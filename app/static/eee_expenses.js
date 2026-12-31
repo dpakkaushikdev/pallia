@@ -5,7 +5,8 @@
 // (bxBell). Uses $, $$, api, authHeaders, rcModal, eeeCan, hrMoney, dcDayText, shellSvg, shellOpen, emForm.
 const BX_API = "/api/eee-taxi/expenses";
 const BX_NOTES = "/api/eee-taxi/notifications";
-const _bx = { page: null, chip: "all", file: null, filters: {}, sort: null, wired: false };
+// wallet: whose cash is shown: "" the cash in hand, "maint" the maintenance cash, "all" both; null until the page says whose the viewer's is.
+const _bx = { page: null, chip: "all", wallet: null, file: null, filters: {}, sort: null, wired: false };
 const BX_STATUS = { pending: "Pending", topay: "To pay", approved: "Approved", paid: "Paid", rejected: "Rejected" };
 // The page opens on All, so an expense stays where it was when it is approved (the user, 28 Dec 2026: "my main screen gets emptied").
 const BX_CHIPS = { all: "All", pending: "Pending", topay: "To pay", approved: "Approved", rejected: "Rejected" };
@@ -31,7 +32,13 @@ function bxApproves() { return isSuper() || (!isAdmin() && eeeCan("accounts.appr
 function bxMine(e) { return !!currentUser && e.entered_by.toLowerCase() === currentUser.email.toLowerCase(); }
 function bxFind(id) { return _bx.page.expenses.find(e => e.id === id); }
 function bxHeading(e) { return (_bx.page && _bx.page.lookups.headings[e.heading]) || "No category yet"; }
-function bxMode(e) { return (_bx.page && _bx.page.lookups.pay_modes[e.pay_mode]) || ""; }
+// Cash names whose cash it was when it was the maintenance manager's.
+function bxMode(e) { return e.pay_mode === "cash" && e.wallet === "maint" ? _bx.page.wallets.maint : (_bx.page && _bx.page.lookups.pay_modes[e.pay_mode]) || ""; }
+// The book opens on the viewer's own cash (the user, 31 Dec 2026): the maintenance manager on his, whoever approves on both, everybody else on the cash in hand.
+function bxWallet() { return _bx.wallet != null ? _bx.wallet : _bx.page && _bx.page.mine === "maint" ? "maint" : bxApproves() ? "all" : ""; }
+function bxInWallet(e) { const wallet = bxWallet(); return wallet === "all" || (e.wallet || "") === wallet; }
+function bxWalletPick(wallet) { _bx.wallet = wallet; bxRender(); }
+function bxInBook() { return _bx.page ? _bx.page.expenses.filter(bxInWallet) : []; }
 // Approved from the account is To pay until it is marked paid; approved cash is done.
 function bxState(e) { return e.status !== "approved" || e.pay_mode !== "account" ? e.status : e.paid_on ? "paid" : "topay"; }
 
@@ -57,6 +64,7 @@ async function bxLoad() {
     const branch = $("#bxBranch"), kept = branch.value;
     branch.innerHTML = '<option value="">All branches</option>' + _bx.page.lookups.branches.map(b => `<option value="${bxEsc(b)}">${bxEsc(b)}</option>`).join("");
     branch.value = kept;
+    $("#bxWallet").innerHTML = `<option value="all">Both cash books</option>` + Object.entries(page.wallets).map(([key, name]) => `<option value="${bxEsc(key)}">${bxEsc(name)}</option>`).join("");
     bxRender();
     bxSay("");
   } catch (error) { bxSay("Could not load the expenses: " + error.message, false, () => bxLoad()); }
@@ -72,7 +80,7 @@ function bxInChip(e, chip = _bx.chip) {
 }
 function bxShown() {
   const q = $("#bxSearch").value.trim().toLowerCase(), branch = $("#bxBranch").value;
-  return (_bx.page ? _bx.page.expenses : []).filter(e => bxInChip(e) && (!branch || e.branch === branch)
+  return bxInBook().filter(e => bxInChip(e) && (!branch || e.branch === branch)
     && (!q || [e.expense_type, e.remarks, e.entered_by, e.decision_note, e.pay_to, e.paid_ref].some(v => (v || "").toLowerCase().includes(q))));
 }
 function bxPill(e) { const state = bxState(e); return `<span class="bx-pill ${state}">${BX_STATUS[state]}</span>`; }
@@ -83,13 +91,14 @@ function bxBill(e) {
 }
 function bxDecision(e) {
   if (e.status === "pending") return "";
-  const from = _bx.page.khata_from, line = text => `<span class="bx-note">${bxEsc(text)}</span>`;
+  const maint = e.wallet === "maint", from = maint ? _bx.page.maint_from : _bx.page.khata_from, line = text => `<span class="bx-note">${bxEsc(text)}</span>`;
   // Posted by another page (an advance of Driver Debit Credit, a paid Uniform & Kit bill): it changes only there.
   const said = e.origin ? `From ${e.origin}, entered by ${e.entered_by}` : `${e.status === "approved" ? "Approved" : "Rejected"} by ${e.decided_by || "AppSheet"}${e.decision_note ? ": " + e.decision_note : ""}`;
   return line(said)
     + (e.paid_on ? line(`Paid ${dcDayText(e.paid_on)}${e.paid_ref ? `, ref ${e.paid_ref}` : ""}`) : "")
     + (e.pay_proof ? `<button type="button" class="ch-quick" ${onAttr("bxBillOpen", e.id, "payment")}>Payment proof</button>` : "")
-    + (e.status === "approved" && e.pay_mode === "cash" && !e.khata_id && from && e.expense_date < from ? line("Spent before the khata began") : "");
+    + (e.status === "approved" && e.pay_mode === "cash" && !e.khata_id && (maint ? !from || e.expense_date < from : from && e.expense_date < from)
+      ? line(maint ? "Spent before the maintenance cash began" : "Spent before the khata began") : "");
 }
 function bxActs(e) {
   const acts = [], state = bxState(e);
@@ -101,17 +110,30 @@ function bxActs(e) {
   if (state === "paid" && bxApproves()) acts.push(pgAct("Correct payment", onAttr("bxPaid", e.id)));
   if (state === "pending" && (isSuper() || bxMine(e))) acts.push(pgAct("Edit", onAttr("bxOpen", e.id)));
   if (isSuper() && e.status !== "approved") acts.push(pgAct("Delete", onAttr("bxRemove", e.id), "del"));   // approved: the record of money spent
+  // A line another page posted is looked at, changed and deleted there (the user, 31 Dec 2026: "user can redirect to debit credit to see who made that entry").
+  if (e.origin_at && eeeCan("ops.debit_credit")) acts.push(pgAct("Open in Debit Credit", onAttr("bxToOrigin", e.id), "", `the advance to ${e.origin_at.name}`));
+  if (e.source === "kit_bill" && eeeCan("ops.uniform_kit")) acts.push(pgAct("Open in Uniform & Kit", onAttr("bxToOrigin", e.id)));
   return acts.join(" ");
+}
+// Driver Debit Credit on that driver's entries of the month the advance is entered in; Uniform & Kit on its bills.
+function bxToOrigin(id) {
+  const e = bxFind(id);
+  if (e.origin_at) abGo("ops.debit_credit", { driver: e.origin_at.driver, name: e.origin_at.name, month: e.origin_at.month });
+  else { shellOpen("ops.uniform_kit"); akTab("bills"); }
 }
 function bxCount(n) { return `${pgNum(n)} expense${n === 1 ? "" : "s"}`; }
 function bxCards(p) {
-  const c = p.cards, seesCash = "cash_in_hand" in p;
+  const wallet = bxWallet(), c = wallet === "all" ? p.cards : p.cards_by_wallet[wallet], seesCash = "cash_in_hand" in p;
+  const held = (key, label, amount, lead) => ({ key, label, tone: lead ? "lead" : "", value: amount == null ? (key === "cash" ? "Not set yet" : "Not begun yet") : hrMoney(amount),
+    ...(eeeCan("accounts.khata") ? { title: "Open the Khata book", onClick: () => shellOpen("accounts.khata") } : {}) });
   const split = card => (card.entries ? `cash ${hrMoney(card.cash)} · account ${hrMoney(card.account)}` : "nothing approved yet");
   const filter = (key, card) => ({ key, on: _bx.chip === key, onClick: bxChip, ...card });
   return [
-    ...(seesCash ? [{ key: "cash", label: "Cash in hand", tone: "lead", value: p.cash_in_hand == null ? "Not set yet" : hrMoney(p.cash_in_hand), title: "Open the Khata book",
-      note: c.pending.cash ? `${hrMoney(c.pending.cash)} of cash waits for approval` : "", onClick: () => shellOpen("accounts.khata") }] : []),
-    filter("pending", { label: "Waiting for approval", value: hrMoney(c.pending.total), note: bxCount(c.pending.entries), tone: seesCash ? "" : "lead" }),
+    ...(seesCash && wallet !== "maint" ? [{ ...held("cash", "Cash in hand", p.cash_in_hand, true),
+      note: p.cards_by_wallet[""].pending.cash ? `${hrMoney(p.cards_by_wallet[""].pending.cash)} of cash waits for approval` : "" }] : []),
+    ...("maint_cash" in p && wallet !== "" ? [{ ...held("maint", p.wallets.maint, p.maint_cash, wallet === "maint"),
+      note: p.cards_by_wallet.maint.pending.cash ? `${hrMoney(p.cards_by_wallet.maint.pending.cash)} of cash waits for approval` : "" }] : []),
+    filter("pending", { label: "Waiting for approval", value: hrMoney(c.pending.total), note: bxCount(c.pending.entries), tone: seesCash || "maint_cash" in p ? "" : "lead" }),
     filter("topay", { label: "To pay from the account", value: hrMoney(c.to_pay.total), note: bxCount(c.to_pay.entries), tone: c.to_pay.entries ? "bad" : "" }),
     ...Object.entries(p.lookups.headings).map(([key, name]) => filter(`head:${key}`, { label: name, value: hrMoney(c[key].total), note: split(c[key]) })),
     ...(c[""].entries ? [filter("head:", { label: "No category", value: hrMoney(c[""].total), note: bxCount(c[""].entries) })] : []),
@@ -120,12 +142,14 @@ function bxCards(p) {
 function bxRender() {
   const p = _bx.page;
   if (!p) return;
-  $("#bxSub").textContent = `${p.cards.pending.entries} waiting for approval`
-    + ("cash_in_hand" in p && !p.khata_from ? " · the khata has no opening balance yet" : "");
+  const wallet = bxWallet(), book = bxInBook();
+  $("#bxWallet").value = wallet;
+  $("#bxSub").textContent = `${(wallet === "all" ? p.cards : p.cards_by_wallet[wallet]).pending.entries} waiting for approval`
+    + ("cash_in_hand" in p && !p.khata_from && wallet !== "maint" ? " · the khata has no opening balance yet" : "");
   pgCards("#bxCards", bxCards(p));
-  pgChips("#bxChips", Object.entries(BX_CHIPS).map(([key, label]) => ({ key, label, count: p.expenses.filter(e => bxInChip(e, key)).length })), _bx.chip, bxChip);
+  pgChips("#bxChips", Object.entries(BX_CHIPS).map(([key, label]) => ({ key, label, count: book.filter(e => bxInChip(e, key)).length })), _bx.chip, bxChip);
   pgRender({ name: "bx", body: "#bxBody", table: "#bxRows", list: "#bxList", count: "#bxCount", foot: "#bxFoot", noun: "expenses",
-    rows: bxShown, total: () => p.expenses.length, key: e => e.id, empty: "No expense matches.", size: 100, scope: `${_bx.chip}|${$("#bxBranch").value}|${p.month}`,
+    rows: bxShown, total: () => book.length, key: e => e.id, empty: "No expense matches.", size: 100, scope: `${_bx.chip}|${wallet}|${$("#bxBranch").value}|${p.month}`,
     acts: bxActs, main: e => [e.expense_type, e.branch].filter(Boolean).map(bxEsc).join(" · "), line: e => [bxPay(e), bxEsc(e.remarks || ""), bxDecision(e)], note: bxPill,
     cardActs: e => `${bxBill(e)} ${bxActs(e)}` });
 }
@@ -224,6 +248,11 @@ async function bxSend(id, what, body) {
 function bxEffect(e) {
   const p = _bx.page;
   if (e.pay_mode === "account") return `To be paid from the account to ${e.pay_to}. It stands under To pay until it is marked paid.`;
+  if (e.wallet === "maint") {   // the maintenance manager's own cash
+    if (!p.maint_from) return "The maintenance cash has not begun: set its opening balance or load it on the Khata book first.";
+    if (e.expense_date < p.maint_from) return `Spent before the maintenance cash began on ${dcDayText(p.maint_from)}: it does not move.`;
+    return p.maint_cash == null ? "It comes off the maintenance cash." : `Maintenance cash goes from ${hrMoney(p.maint_cash)} to ${hrMoney(p.maint_cash - e.amount)}.`;
+  }
   if (!p.khata_from) return "The khata has no opening balance yet: set it on the Khata book first.";
   if (e.expense_date < p.khata_from) return `Spent before the khata began on ${dcDayText(p.khata_from)}: the cash in hand ${"cash_in_hand" in p ? `stays at ${hrMoney(p.cash_in_hand)}` : "does not move"}.`;
   if (!("cash_in_hand" in p)) return "It comes off the cash in hand.";   // an approver without See on the Khata book is not sent the figure

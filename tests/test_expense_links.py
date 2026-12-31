@@ -22,8 +22,8 @@ ENTRIES, ASSETS, EXPENSES, KHATA = "/api/eee-taxi/driver-entries", "/api/eee-tax
 DRIVERS = [DriverRow(driver_id="d1", name="TEST DRIVER", truein_id="EEED/VK/9001", mobile="9000000001", status="Active")]
 TODAY = now_ist().date()
 OPENED = TODAY - timedelta(days=10)                       # the day the khata starts, with 50,000 in hand
-SALARY_ADVANCE, OPERATION_ADVANCE, NO_UNIFORM = "1019", "1024", "1010"
-OURS = ("Salary Advance", "Operation Advance", "Uniform & Kit")
+SALARY_ADVANCE, OPERATION_ADVANCE, MAINTENANCE_ADVANCE, NO_UNIFORM = "1019", "1024", "1029", "1010"
+OURS = ("Salary Advance", "Operation Advance", "Maintenance Advance", "Uniform & Kit")
 
 
 def _photo() -> bytes:
@@ -102,7 +102,7 @@ def test_an_advance_by_anyone_but_hr_goes_out_of_the_cash_in_hand_and_into_the_e
 
     saved = _entry(client, dispatcher)
     assert saved.status_code == 201, saved.text
-    assert saved.json()["cash_out"] == {"amount": 270, "in_khata": True, "sub_category": "Operation Advance"}
+    assert saved.json()["cash_out"] == {"amount": 270, "in_khata": True, "sub_category": "Operation Advance", "wallet": ""}
 
     [line] = _book(client, boss)["expenses"]
     assert (line["status"], line["pay_mode"], line["amount"], line["expense_type"], line["heading"]) == ("approved", "cash", 270, "Operation Advance", "operational")
@@ -155,7 +155,7 @@ def test_an_advance_given_before_the_khata_began_is_in_the_book_and_not_in_the_c
     early = (OPENED - timedelta(days=3)).isoformat()
     saved = _entry(client, dispatcher, entry_date=early, advance_date=early).json()
 
-    assert saved["cash_out"] == {"amount": 270, "in_khata": False, "sub_category": "Operation Advance"}
+    assert saved["cash_out"] == {"amount": 270, "in_khata": False, "sub_category": "Operation Advance", "wallet": ""}
     with SessionLocal() as db:
         [line] = db.query(EeeTaxiBranchExpense).all()
         assert line.khata_id is None and line.expense_date.isoformat() == early
@@ -180,14 +180,15 @@ def test_hr_gives_the_salary_advance_and_everybody_else_the_operation_advance(cl
     _open_khata(client, boss)
 
     # The form is told which advance line not to offer, and the server refuses it in words.
-    assert client.get(ENTRIES, headers=dispatcher).json()["lookups"]["not_offered"] == ["Salary Advance"]
-    assert client.get(ENTRIES, headers=boss).json()["lookups"]["not_offered"] == ["Salary Advance"]      # an admin is not HR
-    assert client.get(ENTRIES, headers=hr).json()["lookups"]["not_offered"] == ["Operation Advance"]
+    assert client.get(ENTRIES, headers=dispatcher).json()["lookups"]["not_offered"] == ["Salary Advance", "Maintenance Advance"]
+    assert client.get(ENTRIES, headers=boss).json()["lookups"]["not_offered"] == ["Salary Advance", "Maintenance Advance"]      # an admin is not HR
+    assert client.get(ENTRIES, headers=hr).json()["lookups"]["not_offered"] == ["Operation Advance", "Maintenance Advance"]
     for who in (dispatcher, boss):
         refused = _entry(client, who, reason_code=SALARY_ADVANCE)
-        assert refused.status_code == 400 and "Only HR gives a salary advance" in refused.json()["detail"]
+        assert refused.status_code == 400 and refused.json()["detail"] == "Only HR gives a Salary Advance. Enter it as an Operation Advance."
+        assert _entry(client, who, reason_code=MAINTENANCE_ADVANCE).status_code == 400
     refused = _entry(client, hr)
-    assert refused.status_code == 400 and "HR gives a Salary Advance" in refused.json()["detail"]
+    assert refused.status_code == 400 and refused.json()["detail"] == "An Operation Advance is given by a dispatcher or the manager. Enter it as a Salary Advance."
     assert _book(client, boss)["expenses"] == [] and _cash(client, boss) == 50000
 
     # HR's own, corrected by an admin under the line it has, is left to its line.
@@ -222,6 +223,89 @@ def test_an_advance_stands_under_the_name_of_its_own_line_of_debit_credit(client
     moved = _entry(client, dispatcher, method="put", url=f"{ENTRIES}/{old['id']}")
     assert moved.status_code == 200, moved.text
     assert {line["expense_type"] for line in _book(client, boss)["expenses"]} == {"Operation Advance"}
+
+
+# ---- the maintenance manager's own cash ----
+
+def _mechanic(client):      # the maintenance manager: holds the maintenance cash, enters advances and expenses
+    return _user(client, "mechanic", {"ops.debit_credit": "saed", "accounts.expenses": "sa", "maint.cash": "e"})
+
+
+def _accounts(client):      # the accounts manager approves
+    return _user(client, "accounts", {"accounts.expenses": "s", "accounts.khata": "s", "accounts.approve": "e"})
+
+
+def _maint_cash(client, boss):
+    return next(w["balance"] for w in client.get(KHATA, headers=boss).json()["wallets"] if w["key"] == "maint")
+
+
+def test_the_maintenance_managers_advance_is_his_own_line_and_leaves_his_own_cash(client):
+    """The user, 31 Dec 2026: "chandra is maintenance manager his cash going to be different from amits cash" and
+    "create another category maintenance advance that chandra will select while giving advance"."""
+    boss, dispatcher, mechanic = _boss(client), _dispatcher(client), _mechanic(client)
+    _open_khata(client, boss)
+
+    assert client.get(ENTRIES, headers=mechanic).json()["lookups"]["not_offered"] == ["Salary Advance", "Operation Advance"]
+    refused = _entry(client, mechanic)      # the dispatcher's line is not his
+    assert refused.status_code == 400 and refused.json()["detail"] == "An Operation Advance is given by a dispatcher or the manager. Enter it as a Maintenance Advance."
+    assert _entry(client, dispatcher, reason_code=MAINTENANCE_ADVANCE).status_code == 400
+
+    # Before the maintenance cash has begun it is in the book and out of no cash.
+    first = _entry(client, mechanic, reason_code=MAINTENANCE_ADVANCE, amount=300)
+    assert first.status_code == 201, first.text
+    assert first.json()["cash_out"] == {"amount": 300, "in_khata": False, "sub_category": "Maintenance Advance", "wallet": "maint"}
+    assert first.json()["advance_date"] == TODAY.isoformat()          # an advance of its own, with the day it was given
+    [line] = _book(client, boss)["expenses"]
+    assert (line["heading"], line["expense_type"], line["wallet"], line["status"], line["khata_id"]) == ("maintenance", "Maintenance Advance", "maint", "approved", None)
+    assert line["origin_at"] == {"driver": "EEED/VK/9001", "name": "TEST DRIVER", "month": TODAY.strftime("%Y-%m")}
+    assert _cash(client, boss) == 50000 and _maint_cash(client, boss) == 0
+
+    # Once it has: out of the maintenance cash, and the cash in hand is not touched.
+    assert client.put(f"{KHATA}/opening", json={"on": OPENED.isoformat(), "amount": 8000, "wallet": "maint"}, headers=boss).status_code == 200
+    second = _entry(client, mechanic, reason_code=MAINTENANCE_ADVANCE, amount=500).json()
+    assert second["cash_out"]["in_khata"] and _maint_cash(client, boss) == 7500 and _cash(client, boss) == 50000
+    # The dispatcher's goes on leaving the cash in hand.
+    _entry(client, dispatcher)
+    assert _cash(client, boss) == 50000 - 270 and _maint_cash(client, boss) == 7500
+    # Deleted, the maintenance cash has it back.
+    assert client.delete(f"{ENTRIES}/{second['id']}", headers=mechanic).status_code == 204
+    assert _maint_cash(client, boss) == 8000
+
+
+def test_an_expense_stands_in_the_book_of_whoever_entered_it_and_leaves_that_cash(client):
+    boss, dispatcher, mechanic, accounts = _boss(client), _user(client, "branch", {"accounts.expenses": "sa"}), _mechanic(client), _accounts(client)
+    _open_khata(client, boss)
+
+    def spend(headers, amount):
+        body = {"expense_date": TODAY.isoformat(), "branch": "Vasant Kunj", "heading": "maintenance", "expense_type": "Others", "amount": amount,
+                "bill_type": "NON-GST", "remarks": "Wiper blades", "pay_mode": "cash"}
+        made = client.post(EXPENSES, data={"data": json.dumps(body)}, files={"bill": ("bill.png", _photo(), "image/png")}, headers=headers)
+        assert made.status_code == 201, made.text
+        return made.json()
+
+    his, theirs = spend(mechanic, 900), spend(dispatcher, 400)
+    assert (his["wallet"], theirs["wallet"]) == ("maint", "")           # the category is what was bought, the wallet whose cash it was
+    # The book opens on one's own cash, and has the figures of each apart.
+    page = client.get(EXPENSES, headers=mechanic).json()
+    assert page["mine"] == "maint" and client.get(EXPENSES, headers=dispatcher).json()["mine"] == ""
+    assert (page["cards_by_wallet"]["maint"]["pending"]["total"], page["cards_by_wallet"][""]["pending"]["total"], page["cards"]["pending"]["total"]) == (900, 400, 1300)
+
+    # His waits for the maintenance cash to begin; then it comes out of it and not out of the cash in hand.
+    early = client.post(f"{EXPENSES}/{his['id']}/approve", headers=accounts)
+    assert early.status_code == 400 and "maintenance cash has not begun" in early.json()["detail"]
+    assert client.put(f"{KHATA}/opening", json={"on": OPENED.isoformat(), "amount": 8000, "wallet": "maint"}, headers=boss).status_code == 200
+    assert client.post(f"{EXPENSES}/{his['id']}/approve", headers=accounts).status_code == 200
+    assert client.post(f"{EXPENSES}/{theirs['id']}/approve", headers=accounts).status_code == 200
+    assert _maint_cash(client, boss) == 8000 - 900 and _cash(client, boss) == 50000 - 400
+    seen = client.get(EXPENSES, headers=accounts).json()
+    assert (seen["maint_cash"], seen["cash_in_hand"]) == (7100, 49600)
+    assert seen["cards_by_wallet"]["maint"]["maintenance"]["total"] == 900 and seen["cards_by_wallet"][""]["maintenance"]["total"] == 400
+
+
+def test_an_admin_holds_no_maintenance_cash_by_being_an_admin(client):
+    boss = _boss(client)
+    assert client.get(EXPENSES, headers=boss).json()["mine"] == ""
+    assert "Maintenance Advance" in client.get(ENTRIES, headers=boss).json()["lookups"]["not_offered"]
 
 
 # ---- a Uniform & Kit bill: GST on a line, Paid or Not paid ----

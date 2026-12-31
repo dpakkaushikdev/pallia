@@ -138,6 +138,7 @@ const EEE_PAGES = [
   ["maint.master", "Maintenance", "Master"], ["maint.challan", "Maintenance", "Challan"], ["maint.debit", "Maintenance", "Maintenance Debit"],
   ["maint.jobs", "Maintenance", "Job cards"],
   ["maint.spares", "Maintenance", "Spares"],
+  ["maint.cash", "Maintenance", "Maintenance cash"],   // one tick and no page: whoever has it holds the maintenance cash
   ["hr.salary", "HR", "Salary"], ["hr.attendance", "HR", "Attendance"], ["hr.hiring", "HR", "Driver Hiring"],
   ["masters.rates", "Masters", "Rate cards"], ["masters.clients", "Masters", "Client entities"],
   ["masters.cost_centres", "Masters", "Cost centres"], ["masters.vehicles", "Masters", "Vehicle master"],
@@ -147,7 +148,8 @@ const EEE_PAGES = [
   ["sign.invoices", "Signing", "Invoice Signing"], ["sign.accounts", "Signing", "Accounts Signing"],
   ["api.verify", "API", "Verification API"], ["api.master", "API", "Verification Master"], ["api.dashboard", "API", "API Dashboard"],
 ];
-const EEE_ONE_TICK = { "accounts.approve": "the accounts manager: approves expenses, pays, sends the money asked for" };
+const EEE_ONE_TICK = { "accounts.approve": "the accounts manager: approves expenses, pays, sends the money asked for",
+  "maint.cash": "holds the maintenance cash: gives the Maintenance Advance, and their cash expenses come out of it" };
 const EEE_ACTIONS = [["s", "See"], ["a", "Add"], ["e", "Edit"], ["d", "Delete"]];
 let _umRights = {};   // the ticks of the user in the pop-up: what they have beyond their type when they have one
 let _umGroups = [];   // the user types (GET /api/auth/groups)

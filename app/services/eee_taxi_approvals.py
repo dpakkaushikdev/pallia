@@ -8,6 +8,7 @@ account@pallia is the account manager he should see account").
 """
 from __future__ import annotations
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models import User, UserRole
@@ -16,6 +17,7 @@ from app.services import eee_taxi_notifications as notes
 from app.services.eee_user_groups import rights_for
 
 APPROVE = ("accounts.approve",)
+MAINT_CASH = ("maint.cash",)
 
 
 def is_super(user: User) -> bool:
@@ -25,6 +27,21 @@ def is_super(user: User) -> bool:
 def may_approve(db: Session, user: User) -> bool:
     return is_super(user) or (user.role != UserRole.ADMIN and not user.driver_id
                               and eee_rights.allowed(rights_for(db, user), APPROVE, eee_rights.EDIT))
+
+
+def holds_maintenance_cash(db: Session, user: User | None) -> bool:
+    """The maintenance manager's own cash (the user, 31 Dec 2026: "chandra is maintenance manager his cash going to be
+    different from amits cash"): whoever has the tick "Maintenance cash". An admin has it no more by being an admin
+    than the tick "Approve and pay"; a driver's login never."""
+    return (user is not None and user.role != UserRole.ADMIN and not user.driver_id
+            and eee_rights.allowed(rights_for(db, user), MAINT_CASH, eee_rights.EDIT))
+
+
+def wallet_of(db: Session, email: str) -> str:
+    """The wallet of the khata an account's cash comes out of: "maint" for whoever holds the maintenance cash, "" (the
+    cash in hand) for everybody else."""
+    user = db.query(User).filter(func.lower(User.email) == (email or "").lower()).first()
+    return "maint" if holds_maintenance_cash(db, user) else ""
 
 
 def check(db: Session, user: User, asked_by: str, what: str) -> None:

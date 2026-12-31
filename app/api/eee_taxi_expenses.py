@@ -12,6 +12,7 @@ from app.api.uploads import need_upload, read_upload
 from app.database import get_db
 from app.models import EeeTaxiAssetDoc, EeeTaxiBranchExpense, EeeTaxiDriverEntry, User
 from app.services import eee_rights, file_store
+from app.services import eee_taxi_approvals as approvals
 from app.services import eee_taxi_expenses as expenses
 from app.services.auth import require_permission, require_super
 from app.services.eee_taxi_files import proof_bytes
@@ -57,7 +58,8 @@ def _bill(expense: EeeTaxiBranchExpense, bill: UploadFile | None) -> list[str]:
 def read(month: str = "", user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     if month and not (len(month) == 7 and month[4] == "-" and month[:4].isdigit() and month[5:].isdigit() and 1 <= int(month[5:]) <= 12):
         raise HTTPException(400, "Give the month as YYYY-MM.")
-    return expenses.page(db, month or None, eee_rights.allowed(rights_for(db, user), expenses.SEES_CASH, eee_rights.SEE))
+    return expenses.page(db, month or None, eee_rights.allowed(rights_for(db, user), expenses.SEES_CASH, eee_rights.SEE),
+                         mine="maint" if approvals.holds_maintenance_cash(db, user) else "")
 
 
 @router.post("", status_code=201)

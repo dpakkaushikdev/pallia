@@ -1299,6 +1299,8 @@ class EeeTaxiBranchExpense(Base):
     decision_note: Mapped[str] = mapped_column(String(300), default="")
     khata_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     heading: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    # Whose cash it is: "" the cash in hand, "maint" the maintenance cash (whoever entered it holds that one, 31 Dec 2026).
+    wallet: Mapped[str] = mapped_column(String(12), default="", server_default="")
     pay_mode: Mapped[str] = mapped_column(String(10), default="cash", server_default="cash")
     pay_to: Mapped[str] = mapped_column(String(160), default="", server_default="")
     paid_on: Mapped[date | None] = mapped_column(Date, nullable=True)
