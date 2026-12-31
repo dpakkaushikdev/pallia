@@ -184,6 +184,12 @@ function misRemember(sel, values) { misOptions(sel, [...values, ...[...$(sel).op
 const MIS_LOOKUPS_KEEP_MS = 10 * 60 * 1000;
 function misLookupsFresh() { return !!_mis.lookups && Date.now() - (_mis.lookupsAt || 0) < MIS_LOOKUPS_KEEP_MS; }
 function misLookupsDrop() { _mis.lookupsAt = 0; }
+// The lists hold whose clients were booked lately and their last trip, and the places remembered: the next person to
+// sign in on this tab reads their own, and starts with no filter of the last one's.
+function misSignedOut() {
+  Object.assign(_mis, { lookups: null, lookupsAt: 0, memory: {}, started: false, trips: [], total: 0, selected: new Set(),
+    filters: {}, sort: null, asked: { filters: {}, sort: null, search: "" } });
+}
 async function misLoadLookups() {
   try {
     _mis.lookups = await api("/api/eee-taxi/mis/lookups");
@@ -948,6 +954,7 @@ function misHubControls(form, v) {
 let _misQuoteTimer = null;
 function misQuoteSoon(form, base) {
   clearTimeout(_misQuoteTimer);
+  _misQuoteTimer = null;   // an answer still on its way is for a form that has changed since
   const v = { ...base, ...misFormValues(form) };
   if (!misQuoted(v) || !v.date) {
     delete form.dataset.quoteNote;
@@ -955,11 +962,12 @@ function misQuoteSoon(form, base) {
     if (fare && fare.dataset.auto === "quote") fare.dataset.auto = "1";   // no longer the rate card's: back to package + extras
     return;
   }
-  _misQuoteTimer = setTimeout(async () => {
+  const turn = _misQuoteTimer = setTimeout(async () => {
     try {
       const got = await api("/api/eee-taxi/mis/quote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(v) });
       const fare = form.querySelector('[data-m="trip_fare"]');
       if (!fare || !form.isConnected) return;
+      if (turn !== _misQuoteTimer) return;   // a later question is on its way: its answer is for what the form holds now
       // A saved fare equal to the card's for the saved trip is the card's, so it follows the kms and times from now on;
       // one that differs was typed and stays.
       const told = v.company_name === MIS_MONGODB, fills = told ? "" : got.fare;
@@ -1933,6 +1941,7 @@ function misBinRestore() {
       await misBinLoad();
       misMessage(`Put ${misPlural(back.restored, "trip")} back.`
         + (back.already_there ? ` ${misPlural(back.already_there, "trip")} were already there.` : "")
+        + ((back.taken || []).length ? ` ${back.taken.join(", ")}: that driver has an Uber or Rapido row for the day again, so the old one stays in the bin.` : "")
         + (back.failed.length ? ` ${misPlural(back.failed.length, "trip")} could not be read.` : ""), true);
     },
   });

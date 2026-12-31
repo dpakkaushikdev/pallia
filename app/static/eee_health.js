@@ -4,10 +4,9 @@
 // on the page standard: cards, then requests by minute, requests by account, the slow requests, the stuck sessions,
 // the pool and the jobs. Nothing here changes anything. Uses $, api, pgCards, pgEsc, pgNum, hrMoney from the others.
 const HL_API = "/api/admin/health";
-let _hl = { data: null, started: false };
+let _hl = { data: null };
 
 function hlInit() {
-  if (!_hl.started) _hl.started = true;
   hlLoad();
 }
 function hlSay(text, retry = null) { appSay(text, { tone: retry ? "err" : "info", action: retry ? { label: "Retry", fn: retry } : null }); }

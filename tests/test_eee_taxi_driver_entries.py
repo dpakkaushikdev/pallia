@@ -269,7 +269,12 @@ def test_an_entry_of_a_driver_who_has_left_is_marked_recoverable_and_stays_off_t
     deleter = {"Authorization": "Bearer " + client.post("/api/auth/login", json={"email": "ops-deleter@test.com", "password": "Password123"}).json()["access_token"]}
     refused = client.delete(f"{API}/{rows['NO MAIL']['id']}", headers=deleter)
     assert refused.status_code == 400 and "An admin can" in refused.json()["detail"]
-    assert client.delete(f"{API}/{rows['NO MAIL']['id']}", headers=_headers(client, "ops-admin@test.com", UserRole.ADMIN)).status_code == 204
+    # An admin corrects such an entry where it stands: moved to another month, that month's salary would take it again.
+    boss = _headers(client, "ops-admin@test.com", UserRole.ADMIN)
+    fixed = dict(branch="Vasant Kunj", driver_id="EEED/VK/9002", reason_code=SALARY_ADVANCE, amount=3500, advance_date="2026-11-01")
+    moved = _send(client, boss, {**fixed, "entry_date": "2026-12-02", "remarks": "moved"}, method="put", url=f"{API}/{rows['NO MAIL']['id']}", photo=False)
+    assert moved.status_code == 400 and "salary month cannot change" in moved.json()["detail"], moved.text
+    assert client.delete(f"{API}/{rows['NO MAIL']['id']}", headers=boss).status_code == 204
     assert [row["driver_name"] for row in client.get(API, headers=headers).json()["rows"]] == ["TEST DRIVER"]
 
 

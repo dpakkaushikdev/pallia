@@ -108,7 +108,7 @@ def test_the_driver_login_his_pages_and_his_notifications(db):
         # The salary: submitted months only.
         db.add(EeeTaxiSalaryMonth(month="2026-11", status="submitted", net_pay=20000, submitted_by="hr@test.com", submitted_at=datetime.utcnow(),
                                   proof_name="paid.pdf", proof_type="application/pdf",
-                                  sheet={"rows": [{"truein_id": "EEED/VK/9821", "name": "Portal Driver", "days_present": 26, "attendance_pay": 20000,
+                                  sheet={"rows": [{"truein_id": "EEED/VK/9821", "name": "Portal Driver", "present_days": 26, "attendance_pay": 20000,
                                                    "total": 23000, "debit": 150, "net_pay": 22850}], "totals": {}}))
         db.add(EeeTaxiSalaryMonth(month="2026-10", status="reopened", net_pay=0, submitted_by="hr@test.com", submitted_at=datetime.utcnow(),
                                   sheet={"rows": [{"truein_id": "EEED/VK/9821", "net_pay": 1}], "totals": {}}))

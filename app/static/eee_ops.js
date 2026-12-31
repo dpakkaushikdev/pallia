@@ -501,16 +501,6 @@ async function dcSave() {
   finally { $("#dcSaveBtn").disabled = false; $("#dcSaveBtn").textContent = "Save"; }
 }
 
-async function dcRemove() {
-  const row = _dc.editing;
-  if (!row || !(await ask(`Delete this ${row.amount_type.toLowerCase()} of ${hrMoney(row.amount)} against ${row.driver_name}? This cannot be undone.`, { okText: "Delete", danger: true }))) return;
-  try {
-    await api(`${DC_API}/${row.id}`, { method: "DELETE" });
-    dcClose();
-    await dcLoad();
-  } catch (error) { $("#dcFormMessage").textContent = error.message; }
-}
-
 // Delete from the row itself, as the phone's bin does (the user, 16 Dec 2026: the web view had no Delete outside the form).
 async function dcRemoveRow(id) {
   const row = _dc.rows.find(found => found.id === id);

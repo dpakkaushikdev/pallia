@@ -7,7 +7,6 @@
 
 const CH_API = "/api/eee-taxi/challans";
 const CH_PAGE_SIZE = 50;   // rows a page
-const CH_MONTHS = MONTHS_SHORT;   // util.js
 // editing: the row in the form (null for a new challan). paying: the row being marked paid.
 // file: the Excel list checked and waiting to be added. existing: its challans already in the register.
 // choices: register key -> "remove" | "replace" for those.

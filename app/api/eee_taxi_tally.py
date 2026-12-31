@@ -135,7 +135,7 @@ def invoice_history(
             "batch_status": batch.status.value if hasattr(batch.status, "value") else str(batch.status),
             "created_by": batch.created_by or "",
             "error_message": invoice.error_message or "",
-            "exported_at": invoice.tally_exported_at.isoformat() if invoice.tally_exported_at else None,
+            "exported_at": invoice.tally_exported_at.isoformat() + "Z" if invoice.tally_exported_at else None,   # UTC, said so: without the Z the page read it 5 h 30 min early
         })
     return {"invoices": items, "count": count, "page": page, "page_size": 40,
             "pages": max(1, (count + 39) // 40)}

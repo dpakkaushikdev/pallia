@@ -476,7 +476,8 @@ def test_the_attendance_and_the_pay_are_the_salary_pages_own(client, boss, monke
     assert found["days_to_work"] == mine["target_days"] and set(found["incentives"]) == {"attendance", "quality", "senior", "top"}
     # The month still running: its days so far, and an incentive is decided on a whole month.
     running = _get(client, boss, "driver/attendance", id=ONE, month=first.isoformat()[:7]).json()
-    assert (running["attendance"]["full"], running["salary"]["full"], running["salary"]["submitted"]) == (today == next_month(first) - timedelta(days=1), False, False)
+    # Never whole while today is in it, the month's last day included: today's punches are not all in.
+    assert (running["attendance"]["full"], running["salary"]["full"], running["salary"]["submitted"]) == (False, False, False)
     # Whoever sees one of the two pages gets that one.
     days_only = _user(client, {"masters.drivers": "s", "hr.attendance": "s"}, "days@about.test.com")
     assert set(_get(client, days_only, "driver/attendance", id=ONE, month=month).json()) == {"month", "attendance"}

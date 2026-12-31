@@ -187,11 +187,3 @@ def proof(driver_id: str, inline: bool = False, _: User = Depends(_eee_user), db
         "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
 
-@router.get("/report")
-def report(date_from: date, date_to: date, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
-    if date_to < date_from:
-        raise HTTPException(400, "The To date is before the From date.")
-    if (date_to - date_from).days > MAX_DAYS:
-        raise HTTPException(400, f"Ask for {MAX_DAYS} days at most.")
-    return {"rows": rental.report(db, get_driver_rows(db), date_from, date_to),
-            "date_from": date_from.isoformat(), "date_to": date_to.isoformat()}

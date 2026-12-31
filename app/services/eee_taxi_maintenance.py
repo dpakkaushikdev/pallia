@@ -45,7 +45,6 @@ STATUS_LABELS = {OPEN: "Open", WORKSHOP: "At workshop", READY: "Ready", CLOSED: 
 IN_HOUSE, OUTSIDE = "In-House", "Outside"
 TYPES = (IN_HOUSE, OUTSIDE)
 LINE_KINDS = ("part", "labour", "other")
-BILL_STANDING = ("", "paid", "warranty")
 # Who pays an Outside bill (30 Dec 2026): the maintenance manager from his wallet, with his proof, or the accounts manager
 # from the account, with theirs. A bill that is paid is kept as it is; only the super admin changes it.
 SELF, ACCOUNT = "self", "account"
@@ -434,6 +433,9 @@ def update_job(db: Session, card: JobCard, data: JobIn, plates: set[str], driver
     if card.status == CLOSED:
         raise ValueError("The card is closed. Reopen it to change it.")
     found = _check_job(db, data, plates, drivers)
+    if card.type == OUTSIDE and found["type"] != OUTSIDE and bill_state(card):
+        # Only an Outside card has a bill: turned In-House, the bill would be on no list and could never be paid.
+        raise ValueError("This card has a workshop's bill, so it stays Outside work. Take the bill off first.")
     for key, value in found.items():
         setattr(card, key, value)
     started = india_time(data.started_at, "When the work started", utcnow())

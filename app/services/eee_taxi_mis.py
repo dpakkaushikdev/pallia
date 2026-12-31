@@ -182,6 +182,19 @@ class MisTrip(BaseModel):
     def number(cls, value: str) -> str:
         return format_number(value)
 
+    @field_validator(HOURS_KEY)
+    @classmethod
+    def hours(cls, value: str) -> str:
+        """Hours as a number: the form takes 4:30 as well as 4.5, and every sum of the column is a database one,
+        which fails on anything that is not a number."""
+        text = (value or "").strip()
+        whole, colon, minutes = text.partition(":")
+        if colon:
+            if not (whole.isdigit() and minutes.isdigit() and int(minutes) < 60):
+                raise ValueError(f"'{value}' is not a number of hours: write 4.5 or 4:30.")
+            text = str(Decimal(int(whole)) + Decimal(int(minutes)) / 60)
+        return format_number(text)
+
     @field_validator("cab_no")
     @classmethod
     def plate(cls, value: str) -> str:
@@ -222,7 +235,12 @@ class MisTrip(BaseModel):
     @field_validator("dalmia_location")
     @classmethod
     def dalmia_place(cls, value: str) -> str:
-        return location_name(value)
+        # A trip is read back long after it was saved: a place since renamed on the card stays as it was typed
+        # (``off_card`` refuses it on a trip being entered).
+        try:
+            return location_name(value)
+        except ValueError:
+            return value
 
     @field_validator("route_no")
     @classmethod
@@ -272,11 +290,31 @@ class MisTrip(BaseModel):
         """Model Name as the client's rate card spells it; another client's trip keeps none."""
         try:
             if self.company_name == DALMIA:
-                return vehicle_name(self.vehicle_model)
+                try:
+                    return vehicle_name(self.vehicle_model)
+                except ValueError:
+                    return self.vehicle_model      # a type since renamed on the card: kept, see ``off_card``
             if self.company_name == DECATHLON:
                 return class_name(self.vehicle_model)
         except ValueError as exc:
             raise ValueError(f"{MODEL_LABEL}: {exc}") from None
+        return ""
+
+    def off_card(self) -> str:
+        """Why this trip names a Dalmia vehicle type or location its rate card does not have ('' when it does).
+
+        Asked of a trip being entered, never of one read back: the card's rows are renamed and removed on the
+        Masters page, and a trip saved under the old name must still open."""
+        if self.company_name != DALMIA:
+            return ""
+        try:
+            vehicle_name(self.vehicle_model)
+        except ValueError as exc:
+            return f"{MODEL_LABEL}: {exc}"
+        try:
+            location_name(self.dalmia_location)
+        except ValueError as exc:
+            return f"Dalmia location: {exc}"
         return ""
 
     @property

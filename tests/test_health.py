@@ -68,6 +68,11 @@ def test_the_job_tells_every_admin_once_about_a_flood_and_prunes_the_log(client)
         admins = db.query(User).filter(User.role == UserRole.ADMIN, User.is_active.is_(True)).count()
         assert admins >= 2 and first["told"] == admins and first["pruned"] == 1   # every admin, the old row gone
         assert again["findings"] == first["findings"] and again["told"] == 0   # not repeated within REMIND_MINUTES
+        # One request more and the warning's words carry another number: it is still the same warning, told once.
+        db.add(ApiUsageEvent(user_id=flooder.id, path="/api/eee-taxi/me/home", method="GET", status_code=200, created_at=now - timedelta(seconds=5)))
+        db.commit()
+        more = health.check(db, now=now + timedelta(minutes=3))
+        assert more["findings"] != first["findings"] and more["told"] == 0
         notes = db.query(EeeTaxiNotification).filter(EeeTaxiNotification.kind == "health").all()
         assert len(notes) == admins and all("close and reopen the app" in note.text for note in notes)
         assert db.query(ApiUsageEvent).filter(ApiUsageEvent.path == "/old").count() == 0

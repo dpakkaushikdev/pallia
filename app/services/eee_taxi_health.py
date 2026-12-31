@@ -182,24 +182,29 @@ def findings(db: Session, now: datetime | None = None) -> list[dict]:
     stuck = stuck_sessions(db)
     if stuck["count"]:
         oldest = max(session["idle_s"] for session in stuck["sessions"])
-        found.append({"title": f"{stuck['count']} database session{'s' if stuck['count'] > 1 else ''} stuck idle in transaction",
+        found.append({"like": "% stuck idle in transaction",
+                      "title": f"{stuck['count']} database session{'s' if stuck['count'] > 1 else ''} stuck idle in transaction",
                       "text": f"The oldest for {oldest // 60} min {oldest % 60} s. This is how the app looked the mornings of 23 and 24 Dec 2026 before "
                               "nobody could sign in. Open Admin, Health."})
     for line in requests_by_account(db, now=now):
         if line["requests"] >= FLOOD_PER_5_MIN:
-            found.append({"title": f"{line['email']} sent {line['requests']} requests in {BY_ACCOUNT_MINUTES} minutes",
+            found.append({"like": f"{line['email']} sent % requests in %",
+                          "title": f"{line['email']} sent {line['requests']} requests in {BY_ACCOUNT_MINUTES} minutes",
                           "text": f"Most of them {line['top_path']} ({line['top_path_count']}). A page in a loop, or a script. "
                                   "Their requests are being limited; ask them to close and reopen the app."})
     errors = sum(line["errors"] for line in requests_by_minute(db, minutes=BY_ACCOUNT_MINUTES, now=now))
     if errors >= ERRORS_PER_5_MIN:
-        found.append({"title": f"{errors} server errors in {BY_ACCOUNT_MINUTES} minutes",
+        found.append({"like": "% server errors in %",
+                      "title": f"{errors} server errors in {BY_ACCOUNT_MINUTES} minutes",
                       "text": "Requests are failing with 500 or 503. Open Admin, Health, and Vercel's logs."})
     return found
 
 
-def _already_told(db: Session, title: str, now: datetime) -> bool:
+def _already_told(db: Session, like: str, now: datetime) -> bool:
+    """Told of this kind of trouble in the last REMIND_MINUTES. By the title's shape and not its words: the count in it
+    changes every five minutes, and matched whole, an hour's flood was twelve notes an admin where two were meant."""
     since = now - timedelta(minutes=REMIND_MINUTES)
-    return db.query(EeeTaxiNotification.id).filter(EeeTaxiNotification.kind == HEALTH_KIND, EeeTaxiNotification.title == title[:160],
+    return db.query(EeeTaxiNotification.id).filter(EeeTaxiNotification.kind == HEALTH_KIND, EeeTaxiNotification.title.like(like),
                                                    EeeTaxiNotification.created_at >= since).first() is not None
 
 
@@ -219,7 +224,7 @@ def check(db: Session, now: datetime | None = None) -> dict:
     admins = db.query(User).filter(User.role == UserRole.ADMIN, User.is_active.is_(True)).all()
     told = 0
     for finding in found:
-        if _already_told(db, finding["title"], now):
+        if _already_told(db, finding["like"], now):
             continue
         for admin in admins:
             notify_user(db, admin.id, HEALTH_KIND, finding["title"], finding["text"])

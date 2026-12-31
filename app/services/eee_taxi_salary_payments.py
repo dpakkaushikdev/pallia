@@ -119,6 +119,9 @@ def settle(sheet: dict, told: list[dict] | None, later: dict[str, list[dict]] | 
         if told is None:
             # A due paid since is of what was held: the two are not taken off twice.
             paid = max(net - max(on_hold, sum(one["amount"] for one in later.get(key, []))), 0)
+        elif line is None and net > on_hold:
+            # Left out of HR's file, he would be kept as paid nothing with his whole pay due: a row deleted by mistake.
+            problems.append(f"{row['name']} has {net - on_hold:,} to be paid and is not in the sheet. Add their row with what was paid (0 when nothing was).")
         elif line is not None and line["net"] != net and (line["net"] or net):
             differs.append({"name": row["name"], "truein_id": row["truein_id"], "theirs": line["net"], "net": net})
         if paid < 0:

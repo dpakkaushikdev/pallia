@@ -287,3 +287,19 @@ def test_hr_removes_a_wrong_punch_and_the_record_keeps_it(db):
         assert "deleted" in client.put(f"{HR}/{first['id']}", json={"time": "08:00", "reason": "late fix"}, headers=admin).json()["detail"]
         hr = _login(client, "punch-hr@test.com")
         assert client.post(f"{HR}/{cell['in']['id']}/remove", json={"reason": "no right"}, headers=hr).status_code == 403
+
+
+def test_an_out_hr_types_at_or_before_the_in_is_the_next_mornings(db):
+    """An Out belongs to its In's day, so a night shift's is after midnight: 05:30 typed against an In of 20:00 is the
+    next morning, and a time a whole day on is refused."""
+    from datetime import date
+    day = date(2026, 12, 20)
+    came = att._at_ist(day, "20:00")
+    db.add(EeeTaxiAppPunch(driver_key="EEEDVK9702", driver_id=NIGHT.truein_id, driver_name=NIGHT.name, kind="in", day=day, punched_at=came))
+    db.flush()
+    assert att._after_its_in(db, "EEEDVK9702", day, "out", att._at_ist(day, "05:30")) == att._at_ist(day, "05:30") + timedelta(days=1)
+    assert att._after_its_in(db, "EEEDVK9702", day, "out", att._at_ist(day, "23:10")) == att._at_ist(day, "23:10")   # the same evening
+    assert att._after_its_in(db, "EEEDVK9702", day, "in", att._at_ist(day, "05:30")) == att._at_ist(day, "05:30")     # an In is never moved
+    with pytest.raises(ValueError, match="cannot be before the In"):
+        att._after_its_in(db, "EEEDVK9702", day, "out", att._at_ist(day, "19:00"))       # 23 hours on: not this duty's
+    db.rollback()

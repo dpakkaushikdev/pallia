@@ -1,9 +1,6 @@
-"""Digital signing for EEE-Taxi invoices via mToken USB (PKCS#11).
+"""Where the signature goes on an EEE-Taxi invoice, and the Dummy (Test) stamp drawn there on the server.
 
-Differences from pdf_signer.py (Pallia Trans):
-  - Uses mToken.dll instead of CryptoIDA_pkcs11.dll
-  - cert_label=None — auto-discovers the first available cert on the token
-  - Signature box anchored to "EEE-TAXI" and "Authorised Signatory" text
+Real signing with the USB token runs in the browser against PalliaSignHelper; nothing here touches a token.
 """
 from __future__ import annotations
 
@@ -12,44 +9,14 @@ from pathlib import Path
 
 from loguru import logger
 
-MTOKEN_PKCS11_LIB = r"C:\Windows\System32\CryptoIDA_pkcs11.dll"
-SLOT_NO = 0
-
 # EEE-Taxi footer: right column (Authorised Signatory), ~60% across the page.
 # A4 = 595 pts wide, margin = 10 mm ≈ 28 pts each side, content = 539 pts.
 # Right col: x1 ≈ 28 + 539*0.6 = 351, x2 ≈ 567.
 _SIG_BOX_FALLBACK = (351, 310, 567, 395)
-_TS_FMT = "%Y.%m.%d %H:%M:%S +05'30'"
-_IMG_W, _IMG_H = 440, 92
 
-
-class TokenNotFound(Exception):
-    """USB mToken not found or driver not loaded."""
-
-class WrongPIN(Exception):
-    """Incorrect PIN."""
 
 class SigningError(Exception):
     """Generic signing failure."""
-
-
-def _load_font(filename: str, size: int):
-    from PIL import ImageFont
-    for path in [
-        f"C:/Windows/Fonts/{filename}",
-        f"C:/Windows/Fonts/{filename.lower()}",
-    ]:
-        try:
-            return ImageFont.truetype(path, size)
-        except Exception:
-            pass
-    return ImageFont.load_default()
-
-
-def _build_appearance_image(signer_name: str, timestamp_str: str):
-    """Render a plain signature with the name on two whole-word lines."""
-    from signing_helper.appearance import build_appearance_image
-    return build_appearance_image(signer_name, timestamp_str, _load_font)
 
 
 def _find_signature_box(pdf_path: Path) -> tuple[float, float, float, float]:
@@ -104,130 +71,6 @@ def _find_signature_box(pdf_path: Path) -> tuple[float, float, float, float]:
     return _SIG_BOX_FALLBACK
 
 
-def _extract_cn(cert) -> str:
-    try:
-        for rdn in cert.subject.chosen:
-            for attr in rdn:
-                if attr["type"].native == "common_name":
-                    return str(attr["value"].native).strip().split("(")[0].strip()
-    except Exception:
-        pass
-    try:
-        hf = cert.subject.human_friendly
-        for part in hf.split(","):
-            part = part.strip()
-            if part.lower().startswith("common name"):
-                return part.split(":", 1)[-1].strip()
-    except Exception:
-        pass
-    return "Authorised Signatory"
-
-
-def sign_eee_taxi_pdf(
-    pdf_path: Path,
-    pin: str,
-    sig_box: tuple[float, float, float, float] | None = None,
-) -> Path:
-    """Sign *pdf_path* with the mToken USB DSC and return the signed PDF path.
-
-    *sig_box* is (x1, y1, x2, y2) in PDF user-space coords captured at generation
-    time by _SigCapture.  Falls back to _find_signature_box() if not supplied.
-    """
-    if not pdf_path.exists():
-        raise SigningError(f"PDF not found: {pdf_path}")
-
-    signed_path = pdf_path.parent / f"{pdf_path.stem}_signed.pdf"
-
-    try:
-        from pyhanko.sign import signers
-        from pyhanko.sign.fields import SigFieldSpec
-        from pyhanko.sign.pkcs11 import PKCS11Signer, open_pkcs11_session
-        from pyhanko.sign.signers.pdf_signer import PdfSigner
-        from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
-        from pyhanko.pdf_utils.images import PdfImage
-        from pyhanko.stamp import StaticStampStyle
-    except ImportError as exc:
-        raise SigningError("pyhanko not installed. Run: pip install pyhanko[pkcs11]") from exc
-
-    logger.info("Signing EEE-Taxi PDF {} with mToken", pdf_path.name)
-
-    try:
-        session_ctx = open_pkcs11_session(
-            lib_location=MTOKEN_PKCS11_LIB,
-            slot_no=SLOT_NO,
-            user_pin=pin,
-        )
-    except Exception as exc:
-        err = str(exc)
-        if any(k in err for k in ("CKR_TOKEN_NOT_PRESENT", "CKR_SLOT_ID_INVALID",
-                                   "No module", "CKR_GENERAL_ERROR", "cannot load")):
-            raise TokenNotFound(
-                "mToken USB not found. Please plug in the EEE-Taxi DSC token."
-            ) from exc
-        if any(k in err for k in ("CKR_PIN_INCORRECT", "CKR_PIN_LOCKED")):
-            raise WrongPIN("Incorrect PIN. Please try again.") from exc
-        raise SigningError(f"Could not open mToken session: {exc}") from exc
-
-    try:
-        with session_ctx as session:
-            cms_signer = PKCS11Signer(pkcs11_session=session, cert_label=None)
-            try:
-                _ = cms_signer.signing_cert
-            except Exception as probe_exc:
-                raise SigningError(
-                    f"Could not find certificate on mToken: {probe_exc}"
-                ) from probe_exc
-
-            try:
-                signer_name = _extract_cn(cms_signer.signing_cert)
-            except Exception:
-                signer_name = "Authorised Signatory"
-            logger.info("EEE-Taxi DSC signer: {}", signer_name)
-
-            timestamp_str  = datetime.now().strftime(_TS_FMT)
-            appearance_img = _build_appearance_image(signer_name, timestamp_str)
-            stamp_style    = StaticStampStyle(
-                background=PdfImage(appearance_img),
-                border_width=0,
-                background_opacity=1.0,
-            )
-            if sig_box is None:
-                sig_box = _find_signature_box(pdf_path)
-            logger.info("Using sig_box: {}", tuple(round(v, 1) for v in sig_box))
-
-            pdf_signer_obj = PdfSigner(
-                signature_meta=signers.PdfSignatureMetadata(
-                    field_name="AuthorisedSignatory",
-                ),
-                signer=cms_signer,
-                stamp_style=stamp_style,
-                new_field_spec=SigFieldSpec(
-                    sig_field_name="AuthorisedSignatory",
-                    on_page=0,
-                    box=sig_box,
-                ),
-            )
-
-            with open(pdf_path, "rb") as f:
-                writer       = IncrementalPdfFileWriter(f)
-                sig_result   = pdf_signer_obj.sign_pdf(writer)
-                signed_bytes = sig_result.getvalue()
-
-    except (TokenNotFound, WrongPIN, SigningError):
-        raise
-    except Exception as exc:
-        err = str(exc)
-        if any(k in err for k in ("CKR_PIN_INCORRECT", "CKR_PIN_LOCKED")):
-            raise WrongPIN("Incorrect PIN. Please try again.") from exc
-        if "CKR_TOKEN_NOT_PRESENT" in err:
-            raise TokenNotFound("mToken USB not found.") from exc
-        raise SigningError(f"Signing failed: {exc}") from exc
-
-    signed_path.write_bytes(signed_bytes)
-    logger.info("Signed PDF saved: {}", signed_path)
-    return signed_path
-
-
 def sign_eee_taxi_pdf_dummy(
     pdf_path: Path,
     sig_box: tuple[float, float, float, float] | None = None,
@@ -238,7 +81,6 @@ def sign_eee_taxi_pdf_dummy(
     Remove or disable this function before production use.
     """
     from io import BytesIO
-    from datetime import datetime
 
     try:
         from reportlab.pdfgen import canvas as rl_canvas

@@ -188,9 +188,6 @@ def _rate_details(gst_rate: Decimal = Decimal("18")) -> str:
     return details
 
 
-_INVOICE_TAX_RATE = "<RATEOFINVOICETAX.LIST TYPE=\"Number\"><RATEOFINVOICETAX>18</RATEOFINVOICETAX></RATEOFINVOICETAX.LIST>"
-
-
 def _invoice_tax_rate(rate: Decimal) -> str:
     return '<RATEOFINVOICETAX.LIST TYPE="Number">' + _tag("RATEOFINVOICETAX", rate) + '</RATEOFINVOICETAX.LIST>'
 

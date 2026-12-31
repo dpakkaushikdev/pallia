@@ -300,5 +300,7 @@ function bxNoteGo(page) { document.body.lastElementChild.remove(); shellOpen(pag
 function bxNotesOpen(mine) {
   rcModal({ title: "Notifications", sub: mine.notes.length ? `${mine.unseen} new` : "Nothing yet.", okText: "Close",
     bodyHtml: `<div class="bx-notes" style="margin-top:8px">${mine.notes.map(n => `<div class="bx-item${n.seen ? "" : " unseen"}" ${onAttr("bxNoteGo", BX_NOTE_PAGES[n.kind] || "accounts.expenses")}><b>${bxEsc(n.title)}</b><span class="bx-note">${bxEsc(n.text)}</span><span class="bx-note">${bxEsc(whenText(n.at))}</span></div>`).join("")}</div>`,
-    onOk: async () => { if (mine.unseen) { await api(`${BX_NOTES}/seen`, { method: "POST" }); bxBell(); } } });
+    onOk: async () => {} });
+  // Shown is seen, however the list is left: by Close, by Escape or by pressing a note to go to its page.
+  if (mine.unseen) api(`${BX_NOTES}/seen`, { method: "POST" }).then(bxBell).catch(error => console.warn("The notes were not marked seen", error));
 }

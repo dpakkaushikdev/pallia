@@ -15,8 +15,18 @@ function eetTogglePinField() {
   document.getElementById("eetPinGroup").style.display = isDummy ? "none" : "";
 }
 
+// Sign-out ends the run in this tab: the poll would otherwise go on for as long as the tab lives, and the next
+// person to sign in here would drive the batch on with the PIN the last one typed.
+function eetSignedOut() {
+  clearInterval(_eetPollTimer);
+  _eetPollTimer = null;
+  eetResetSignState();
+  _eetBatchId = null;
+}
+
 function eetReset() {
   clearInterval(_eetPollTimer);
+  _eetPollTimer = null;
   eetResetSignState();
   _eetBatchId      = null;
   _eetCsvFile      = null;
@@ -196,6 +206,7 @@ function eetPollBatch() {
       const finished = ["completed","partial","failed"].includes(d.status);
       if (finished) {
         clearInterval(_eetPollTimer);
+        _eetPollTimer = null;
         if (d.status !== "failed") {
           document.getElementById("eetDownloadAllBtn").style.display = "";
           document.getElementById("eetDownloadDocumentsBtn").style.display = "";

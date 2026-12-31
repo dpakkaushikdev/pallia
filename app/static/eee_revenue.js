@@ -91,12 +91,6 @@ function drChips() {
   drop("#drTeams", "teams", "All teams", "teams", choices.teams, name => name || "No team", drivers => `${drivers} drivers`);
   $("#drClearPicks").hidden = !(_dr.clients.size || _dr.models.size || _dr.teams.size);
 }
-function drPick(kind, value) {
-  const set = _dr[kind];
-  if (!value) set.clear(); else if (set.has(value)) set.delete(value); else set.add(value);
-  drChips();
-  drRender();
-}
 function drClearPicks() {
   _dr.clients.clear(); _dr.models.clear(); _dr.teams.clear();
   drChips();

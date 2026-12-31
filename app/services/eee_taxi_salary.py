@@ -599,7 +599,7 @@ def salary_sheet(summary: list[dict], drivers: list[DriverRow], shifts: list[dic
     return {
         "from": start.isoformat(), "to": end.isoformat(), "month_days": month_days, "full_month": full_month,
         "running_today": running_today, "missed_punches_read": missed is not None, "revenue_read": revenue is not None,
-        "challans_read": challans is not None, "challans_without_driver": len((challans or {}).get("", [])),
+        "challans_read": challans is not None,
         "entries_left": {"count": len(left), "ids": [entry["id"] for entry in left], "debit": sum(e["amount"] for e in left if e["amount_type"] == "Debit"),
                          "credit": sum(e["amount"] for e in left if e["amount_type"] == "Credit")},
         "rows": rows,

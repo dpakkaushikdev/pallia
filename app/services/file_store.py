@@ -58,8 +58,8 @@ def _object_url(key: str) -> str:
 
 
 def _send(method: str, url: str, **kwargs) -> httpx.Response:
-    import httpx
     """One request, retried on a network error or a 5xx answer."""
+    import httpx
     for attempt in range(1, ATTEMPTS + 1):
         try:
             response = _http().request(method, url, **kwargs)
@@ -73,7 +73,11 @@ def _send(method: str, url: str, **kwargs) -> httpx.Response:
     raise AssertionError("unreachable")
 
 
+# Each of these names httpx in its except clause, so each imports it: the name at the top of the file is for the
+# type checker alone, and from 21 to 31 Dec 2026 a storage error raised NameError where FileStoreError was meant,
+# so no fallback to the database copy ever ran (tests/test_eee_taxi_file_storage.py holds it).
 def put(key: str, data: bytes, content_type: str) -> None:
+    import httpx
     try:
         _send("POST", _object_url(key), content=data,
               headers={**_headers(), "Content-Type": content_type, "x-upsert": "true"})
@@ -82,6 +86,7 @@ def put(key: str, data: bytes, content_type: str) -> None:
 
 
 def get(key: str) -> bytes:
+    import httpx
     try:
         response = _send("GET", _object_url(key), headers=_headers())
     except httpx.HTTPError as exc:
@@ -91,6 +96,7 @@ def get(key: str) -> bytes:
 
 def size(key: str) -> int:
     """Stored size in bytes, without downloading the file."""
+    import httpx
     try:
         response = _send("HEAD", _object_url(key), headers=_headers())
         return int(response.headers["content-length"])
@@ -103,6 +109,7 @@ def delete(keys: list[str]) -> None:
     keys = [key for key in keys if key]
     if not keys or not enabled():
         return
+    import httpx
     try:
         response = _http().request(
             "DELETE", f"{_base()}/object/{settings.file_storage_bucket}",

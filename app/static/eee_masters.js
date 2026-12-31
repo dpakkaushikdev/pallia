@@ -12,9 +12,6 @@ function mstToMis(client, from, to) {
   if (!client || typeof misOpenFor !== "function" || !eeeCan("mis.trips")) return;
   misOpenFor(client, from, to);
 }
-function mstDashWhen(card) {
-  return card && card.updated_at ? `${card.updated_by ? card.updated_by + " · " : ""}${dcDayText(card.updated_at.slice(0, 10))}` : "Not changed yet";
-}
 function mstDashMonth(body) { return new Date(body.from + "T00:00:00").toLocaleString("en-IN", { month: "long", year: "numeric" }); }
 
 // The figures of the one master just read, laid over what is kept of the others: one part at a time, in the summary's

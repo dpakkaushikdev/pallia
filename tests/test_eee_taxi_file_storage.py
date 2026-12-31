@@ -281,3 +281,27 @@ def test_storage_request_is_retried_after_a_passing_server_error(monkeypatch):
 
     assert file_store.get("invoices/a.pdf") == b"file"
     assert answers == []
+
+
+def test_a_refusal_from_storage_is_a_file_store_error_and_a_failed_delete_is_only_logged(monkeypatch):
+    """From 21 to 31 Dec 2026 each of these raised NameError: httpx was imported for the type checker alone, so the
+    except clauses named something that was not there, and no caller's fallback to the database copy ever ran."""
+    import httpx
+
+    class Missing:
+        def request(self, method, url, **kwargs):
+            response = httpx.Response(404)
+            response.request = httpx.Request(method, url)
+            return response
+
+    monkeypatch.setattr(file_store, "_http", lambda: Missing())
+    monkeypatch.setattr(file_store, "enabled", lambda: True)
+    monkeypatch.setattr(file_store, "RETRY_WAIT_SECONDS", 0)
+
+    with pytest.raises(file_store.FileStoreError):
+        file_store.get("proofs/a.thumb.jpg")
+    with pytest.raises(file_store.FileStoreError):
+        file_store.put("proofs/a.jpg", b"x", "image/jpeg")
+    with pytest.raises(file_store.FileStoreError):
+        file_store.size("proofs/a.jpg")
+    file_store.delete(["proofs/a.jpg"])   # best effort: it says so in the log and raises nothing

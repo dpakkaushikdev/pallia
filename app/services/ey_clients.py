@@ -4,7 +4,6 @@ from decimal import Decimal
 from app.services.eee_taxi_clients import ClientRecord, UnknownClientError
 
 SELLER_GSTIN = "06AANCA3858Q1ZW"
-SELLER_STATE = "Haryana"
 SELLER_ADDRESS = "7th Floor, Unit Nos. 701-705, Good Earth Business Bay-I, Sector-58, Gurugram, Haryana, 122098"
 
 # Active buyer registrations supplied in Updated GST details with address new.xlsx.

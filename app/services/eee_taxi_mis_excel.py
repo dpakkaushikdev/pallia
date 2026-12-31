@@ -162,7 +162,6 @@ def build_mis_workbook(trips: list[dict]) -> bytes:
 def header_fill():
     """The yellow of a heading row, made the first time a sheet is written. openpyxl costs half a second to
     import and most requests never write a sheet, so it is not loaded until one does (21 Dec 2026)."""
-    from openpyxl.styles import PatternFill
     global _HEADER_FILL
     if _HEADER_FILL is None:
         from openpyxl.styles import PatternFill

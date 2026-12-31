@@ -336,6 +336,7 @@ def sync_days(db: Session, now: datetime | None = None, force: bool = False) -> 
     newest = db.query(func.max(EeeTaxiVehicleDay.updated_at)).filter(EeeTaxiVehicleDay.day == day,
                                                                        EeeTaxiVehicleDay.source == "bulk").scalar()
     if force or newest is None or newest < end + timedelta(hours=1):   # not yet read after the day was over
+        db.commit()   # no pooled connection is held while Intellicar is asked, as everywhere else in this file
         try:
             ran = intellicar.distance_bulk(start, end)
         except intellicar.IntellicarError as exc:

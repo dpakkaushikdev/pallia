@@ -27,6 +27,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app import __version__
 from app.services.auth import check_eee_right
+from app.services.file_store import FileStoreError
 from app.services.rate_limit import RateLimiter
 from app.utils.assets import script_version
 from app.api import admin_health as admin_health_api
@@ -263,6 +264,14 @@ async def database_busy(_: Request, exc: PoolTimeoutError):
     logger.error("Database pool exhausted: {}", str(exc)[:200])
     return JSONResponse({"detail": "The database is busy right now. Wait a few seconds and try again."},
                         status_code=503, headers={"Retry-After": "5"})
+
+
+@app.exception_handler(FileStoreError)
+async def storage_unreachable(_: Request, exc: FileStoreError):
+    """A file route that did not catch it itself: the file store could not be read or written just now. Said as that,
+    with a 503, and not as an error nobody handled."""
+    logger.warning("File storage: {}", str(exc)[:200])
+    return JSONResponse({"detail": "The file could not be read from storage just now. Try again in a minute."}, status_code=503)
 
 
 # --- Static UI ---

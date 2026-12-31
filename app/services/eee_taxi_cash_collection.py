@@ -28,7 +28,6 @@ CLIENTS = {"Uber": "uber", "MMT": "mmt", "Rapido": "rapido", "Daily Rental": "re
 DAILY_RENTAL = "Daily Rental"
 SEVERAL = "Several"            # an AppSheet row with money on more than one client
 ONLINE, EXPENSE = "online", "expense"
-FILE_KINDS = (ONLINE, EXPENSE)
 MAX_AMOUNT = 1_000_000
 
 

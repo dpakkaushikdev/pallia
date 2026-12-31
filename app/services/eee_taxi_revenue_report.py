@@ -39,7 +39,6 @@ EMPTY_KEYS = ("bench", "ot", "bench_hour", "truein_hours", "ot_after")
 # The columns that belong to the Uber day alone, so they go when Uber is filtered out.
 UBER_KEYS = ("uber_earning", "hours_online", "trips_taken", CASH) + tuple(key for key, _ in UBER_DETAILS if key != CASH)
 RAPIDO_KEYS = ("rapido_earning", "rapido_hours")
-CORP_KEYS = ("corporate_revenue", "corporate_trips", "corporate_hour")
 NO_MODEL = ""          # a trip with no cab of ours: Uber and Rapido days, and a plate not in the master
 NUMBER_KEYS = tuple(key for key, _ in REPORT_COLUMNS[4:19]) + ("total_hours", "total_revenue", "eph")
 NOT_NAMED = "Driver not named"

@@ -211,6 +211,10 @@ def test_a_job_card_moves_through_its_life_with_lines_a_bill_and_days_off_road(d
         assert got.status_code == 200, got.text
         assert got.json()["bill_no"] == "TA/0931" and got.json()["bill_state"] == "draft" and got.json()["has_bill_copy"]
         assert client.get(f"{API}/jobs/{job['id']}/bill?inline=true", headers=viewer).status_code == 200
+        # With a workshop's bill on it the card stays Outside work: In-House, the bill would be on no list to pay.
+        inhouse = client.put(f"{API}/jobs/{job['id']}", json={"vehicle_no": CAB, "complaint": "Front bumper cracked in a knock",
+                                                             "category": "Accident Incident", "type": "In-House"}, headers=chandra)
+        assert inhouse.status_code == 400 and "stays Outside work" in inhouse.json()["detail"]
 
         # Open -> At workshop -> Ready -> Closed with a verdict; the times are stamped once.
         for status in ("workshop", "ready"):

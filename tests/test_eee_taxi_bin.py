@@ -88,7 +88,7 @@ def test_a_deleted_trip_is_kept_whole_and_comes_back_exactly(client):
     assert row["trip"]["pickup_time"] == "09:30" and row["trip"]["cab_no"] == "DL01HS0001"
 
     back = client.post(f"{API}/bin/restore", json={"ids": [row["id"]]}, headers=headers)
-    assert back.json() == {"restored": 1, "already_there": 0, "failed": []}
+    assert back.json() == {"restored": 1, "already_there": 0, "failed": [], "taken": []}
     with SessionLocal() as db:
         after = db.get(EeeTaxiMisTrip, trip_id)
         assert after is not None
@@ -120,7 +120,7 @@ def test_a_trip_already_back_is_counted_and_not_doubled(client):
     bin_id = next(one["id"] for one in rows if one["row_id"] == trip_id)
     assert client.post(f"{API}/bin/restore", json={"ids": [bin_id]}, headers=headers).json()["restored"] == 1
     again = client.post(f"{API}/bin/restore", json={"ids": [bin_id]}, headers=headers).json()
-    assert again == {"restored": 0, "already_there": 1, "failed": []}
+    assert again == {"restored": 0, "already_there": 1, "failed": [], "taken": []}
     # And it has left the bin, so nobody can tick it a third time.
     rows = client.get(f"{API}/bin", headers=headers).json()["rows"]
     assert [one for one in rows if one["row_id"] == trip_id] == []
@@ -198,3 +198,40 @@ def test_a_trip_put_back_leaves_the_bin(client):
     with SessionLocal() as db:                               # but the record of it is kept
         kept = db.query(EeeTaxiDeletedRow).filter(EeeTaxiDeletedRow.row_id == trip_id).one()
         assert kept.restored_by == "left@bin.test.com" and kept.restored_at is not None
+
+
+def test_a_platform_day_entered_again_keeps_the_old_one_in_the_bin(client):
+    """Uber and Rapido are one row a driver a day: a day uploaded again after the delete stands, and putting the old
+    row back beside it would count the driver's revenue of that day twice."""
+    headers = _user(client, "admin@bin.test.com", role=UserRole.ADMIN)
+    day = ist_today()
+
+    def uber(fare):
+        with SessionLocal() as db:
+            row = EeeTaxiMisTrip(company_name="Uber", route_no="", trip_date=day, created_by="dispatcher@bin.test.com",
+                                 data={"company_name": "Uber", "date": day.isoformat(), "driver_id": "EEED/VK/9001",
+                                       "driver_name": "Driver One", "trip_fare": fare, "driver_hours": "6"})
+            db.add(row)
+            db.commit()
+            return row.id
+
+    old = uber("1500")
+    assert client.post(f"{API}/delete", json={"ids": [old]}, headers=headers).status_code == 200
+    uber("1800")                                              # the day's file uploaded again
+    assert client.get(API, headers=headers).json()["bin_waiting"] == 1
+    back = client.post(f"{API}/bin/restore-rows", json={"ids": [old]}, headers=headers).json()
+    assert (back["restored"], len(back["taken"])) == (0, 1)
+    with SessionLocal() as db:
+        assert db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.company_name == "Uber", EeeTaxiMisTrip.trip_date == day).count() == 1
+        assert db.query(EeeTaxiDeletedRow).filter(EeeTaxiDeletedRow.row_id == old, EeeTaxiDeletedRow.restored_at.is_(None)).count() == 1
+
+
+def test_the_bins_count_is_what_its_list_holds(client):
+    headers = _user(client, "admin@bin.test.com", role=UserRole.ADMIN)
+    trip = _trip()
+    assert client.post(f"{API}/delete", json={"ids": [trip]}, headers=headers).status_code == 200
+    with SessionLocal() as db:                                # the trip is live again by another road
+        payload = db.query(EeeTaxiDeletedRow).filter(EeeTaxiDeletedRow.row_id == trip).one().payload
+        db.add(EeeTaxiMisTrip(**bin_service._trip_from(payload)))
+        db.commit()
+    assert client.get(API, headers=headers).json()["bin_waiting"] == len(client.get(f"{API}/bin", headers=headers).json()["rows"]) == 0

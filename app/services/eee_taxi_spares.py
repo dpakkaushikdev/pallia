@@ -15,7 +15,6 @@ cost land on that repair, and a part is never a loose number in a cupboard.
 """
 from __future__ import annotations
 
-import re
 from collections import defaultdict
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
@@ -31,9 +30,7 @@ from app.models import EeeTaxiSpareLine as Line
 from app.services.eee_taxi_driver_entries import now_ist
 from app.utils.clock import utcnow
 
-PAGE = "maint.spares"
 OPENING, BILL, ISSUE = "opening", "bill", "issue"
-KINDS = (OPENING, BILL, ISSUE)
 CATEGORIES = ("Part", "Consumable", "Tyre", "Battery", "Tool", "Other")
 MAX_QTY = 100_000
 MAX_AMOUNT = 10_000_000
@@ -392,5 +389,3 @@ def movements(db: Session, item_id: str) -> list[dict]:
              "job_number": doc.job_number, "vehicle_no": doc.vehicle_no, "remarks": doc.remarks} for doc, line in rows]
 
 
-def plate(value: str) -> str:
-    return re.sub(r"[^A-Z0-9]", "", str(value or "").upper())

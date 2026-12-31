@@ -129,11 +129,15 @@ def _close(db: Session, record: Rental, on: date, reason: str, editor: str) -> N
 def save(db: Session, driver: DriverRow, data: RentalIn, editor: str, by_name: str = "") -> Rental:
     """Keep a rental driver's deposit and cab. The cab must be in the vehicle master and with nobody else; a
     Deactive driver gets no cab; an empty cab releases the one he has. Every change of cab is kept as a spell."""
-    if not is_rental(driver):
-        raise ValueError(f"{driver.name} is not a Daily Rental driver in Truein (department: {driver.department or 'not set'}).")
     key = id_key(driver.truein_id)
     if not key:
         raise ValueError(f"{driver.name} has no Truein ID.")
+    record = record_of(db, key)
+    # Only a Daily Rental driver starts a rental or holds a cab. One HR has since moved to another department still
+    # gives his cab back and takes his refund: until 31 Dec 2026 that was refused too, and the cab stayed with him.
+    ending = record is not None and (not data.vehicle_no or bool(data.refunded_on))
+    if not is_rental(driver) and not ending:
+        raise ValueError(f"{driver.name} is not a Daily Rental driver in Truein (department: {driver.department or 'not set'}).")
     if data.deposit_amount and data.deposit_paid_on is None:
         raise ValueError("Enter the day the security deposit was paid.")
     if data.charging_by and data.charging_by not in CHARGING:
@@ -160,9 +164,11 @@ def save(db: Session, driver: DriverRow, data: RentalIn, editor: str, by_name: s
         other = by_vehicle(db).get(vehicle)
         if other is not None and other.driver_key != key:
             raise ValueError(f"{vehicle} is with {other.driver_name} ({other.driver_id}) since {other.assigned_on:%d %b %Y}. Release it there first.")
-    record = record_of(db, key)
-    if record is not None and record.refunded_on and not data.refunded_on and data.deposit_amount:
-        _start_again(db, record, editor)       # he is back: a new deposit, the ended rental kept as it was
+    # He is back: a new deposit, the ended rental kept as it was. The same deposit sent with its refund emptied is not
+    # a return: it is a refund typed by mistake and taken back, and the record simply loses the refund.
+    same_deposit = record is not None and (record.deposit_amount or 0, record.deposit_paid_on) == (data.deposit_amount, data.deposit_paid_on)
+    if record is not None and record.refunded_on and not data.refunded_on and data.deposit_amount and not same_deposit:
+        _start_again(db, record, editor)
     mode = (record.deposit_mode or "" if record else "") if data.deposit_mode is None else data.deposit_mode
     rent = ((record.daily_rent if record and record.daily_rent is not None else DAILY_RENT) if data.daily_rent is None else data.daily_rent)
     if record is None:
@@ -182,6 +188,11 @@ def save(db: Session, driver: DriverRow, data: RentalIn, editor: str, by_name: s
     had = record.vehicle_no or ""
     if had != vehicle:
         on = data.assigned_on or today
+        # The forms open with the day he got the cab he has. Sent back unchanged with another cab, or none, it is not
+        # the day of the change: taken as that, it cut the old cab's spell down to its first day and lost every day
+        # of rent he was due for it.
+        if had and record.assigned_on and on <= record.assigned_on:
+            on = today
         if had and not vehicle and data.refunded_on:
             on = data.refunded_on
         if had:
@@ -305,6 +316,7 @@ def report(db: Session, drivers: list[DriverRow], start: date, end: date) -> lis
     from app.models import EeeTaxiCashCollection as Collection
     from app.models import EeeTaxiDriverEntry as Entry
     from app.models import EeeTaxiJobCard as Job
+    from app.services.eee_taxi_driver_sync import IST_OFFSET
     from app.models import EeeTaxiVehicleDay as Day
     from app.services.eee_taxi_mis_query import fare_by_driver
 
@@ -338,8 +350,8 @@ def report(db: Session, drivers: list[DriverRow], start: date, end: date) -> lis
         km, jobs, job_cost = 0.0, 0, 0.0
         for cab, first, last in held:
             km += float(db.query(func.coalesce(func.sum(Day.distance_km), 0)).filter(Day.vehicle_no == cab, Day.day >= first, Day.day <= last).scalar() or 0)
-            for job in db.query(Job).filter(Job.vehicle_no == cab, Job.opened_at >= datetime.combine(first, time.min),
-                                            Job.opened_at <= datetime.combine(last, time.max)):
+            for job in db.query(Job).filter(Job.vehicle_no == cab, Job.opened_at >= datetime.combine(first, time.min) - IST_OFFSET,
+                                            Job.opened_at <= datetime.combine(last, time.max) - IST_OFFSET):
                 jobs += 1
                 job_cost += float(job.cost_total or 0)
         fare = fares.get(key) or {}
@@ -364,6 +376,7 @@ def driver_days(db: Session, driver: DriverRow, start: date, end: date) -> dict:
 
     from app.models import EeeTaxiCashCollection as Collection
     from app.models import EeeTaxiJobCard as Job
+    from app.services.eee_taxi_driver_sync import IST_OFFSET
 
     key = id_key(driver.truein_id)
     spells = [s for s in db.query(Assignment).filter(Assignment.driver_key == key, Assignment.from_date <= end)
@@ -383,9 +396,9 @@ def driver_days(db: Session, driver: DriverRow, start: date, end: date) -> dict:
             paid[at.date()] = paid.get(at.date(), 0) + amount
     jobs = []
     for cab, first, last in held:
-        for job in db.query(Job).filter(Job.vehicle_no == cab, Job.opened_at >= datetime.combine(first, time.min),
-                                        Job.opened_at <= datetime.combine(last, time.max)).order_by(Job.opened_at):
-            jobs.append({"number": job.number, "vehicle_no": cab, "opened_at": job.opened_at.date().isoformat(),
+        for job in db.query(Job).filter(Job.vehicle_no == cab, Job.opened_at >= datetime.combine(first, time.min) - IST_OFFSET,
+                                        Job.opened_at <= datetime.combine(last, time.max) - IST_OFFSET).order_by(Job.opened_at):
+            jobs.append({"number": job.number, "vehicle_no": cab, "opened_at": (job.opened_at + IST_OFFSET).date().isoformat(),
                          "complaint": job.complaint or "", "status": job.status, "cost": float(job.cost_total or 0)})
     days, day = [], start
     while day <= end:

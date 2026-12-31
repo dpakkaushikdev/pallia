@@ -106,9 +106,11 @@ def waiting(db: Session, kind: str = MIS_TRIP, days: int = LIST_DAYS) -> int:
     """How many rows the bin is holding. One indexed count on a small table, so it rides with the trip
     list rather than costing a request of its own, and is right again the moment the list reloads."""
     since = utcnow() - timedelta(days=days)
+    # A trip that is live again for any other reason is not in the list, so it is not in the count either.
+    back = db.query(EeeTaxiMisTrip.id).filter(EeeTaxiMisTrip.id == EeeTaxiDeletedRow.row_id).exists()
     return (db.query(func.count(EeeTaxiDeletedRow.id))
             .filter(EeeTaxiDeletedRow.kind == kind, EeeTaxiDeletedRow.deleted_at >= since,
-                    EeeTaxiDeletedRow.restored_at.is_(None)).scalar() or 0)
+                    EeeTaxiDeletedRow.restored_at.is_(None), ~back).scalar() or 0)
 
 
 def restore_trips(db: Session, bin_ids: list[str], who: str) -> dict:
@@ -116,7 +118,10 @@ def restore_trips(db: Session, bin_ids: list[str], who: str) -> dict:
     restore of the same row does nothing. Returns what happened, row by row."""
     rows = db.query(EeeTaxiDeletedRow).filter(EeeTaxiDeletedRow.id.in_(bin_ids),
                                               EeeTaxiDeletedRow.kind == MIS_TRIP).all()
-    back, already, failed = 0, 0, []
+    from app.services.eee_taxi_mis import MisTrip
+    from app.services.eee_taxi_mis_platforms import find_platform_day
+
+    back, already, failed, taken = 0, 0, [], []
     live = {one for (one,) in db.query(EeeTaxiMisTrip.id).filter(
         EeeTaxiMisTrip.id.in_([row.row_id for row in rows]))} if rows else set()
     for row in rows:
@@ -124,14 +129,21 @@ def restore_trips(db: Session, bin_ids: list[str], who: str) -> dict:
             already += 1
             continue
         try:
-            db.add(EeeTaxiMisTrip(**_trip_from(row.payload or {})))
+            values = _trip_from(row.payload or {})
+            # Uber and Rapido are one row a driver a day: a day uploaded or typed again since the delete stands,
+            # and the old row stays in the bin, or the driver's revenue of that day would count twice.
+            if find_platform_day(db, MisTrip(**(values.get("data") or {}))):
+                taken.append(row.label or row.row_id)
+                continue
+            db.add(EeeTaxiMisTrip(**values))
             row.restored_at, row.restored_by = utcnow(), who
+            db.flush()                  # the next row of the same driver and day must see this one
             back += 1
         except Exception as error:      # noqa: BLE001 - one row that cannot be read must not stop the rest
             logger.warning(f"bin: {row.row_id} could not be restored ({error})")
             failed.append(row.label or row.row_id)
     db.commit()
-    return {"restored": back, "already_there": already, "failed": failed}
+    return {"restored": back, "already_there": already, "failed": failed, "taken": taken}
 
 
 def _trip_from(payload: dict) -> dict:

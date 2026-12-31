@@ -138,20 +138,6 @@ def list_vehicles() -> list[str]:
             if isinstance(row, dict) and row.get("vehicleno")]
 
 
-def vehicle_info(vehicle_no: str) -> dict:
-    """What Intellicar holds about one vehicle: its type, model and the groups it is in."""
-    data = _call("/api/standard/getvehicleinfo", {"vehicleno": vehicle_no})
-    return data if isinstance(data, dict) else {}
-
-
-def devices_of(vehicle_no: str) -> list[str]:
-    """The tracker ids fitted to a vehicle."""
-    data = _call("/api/standard/getdeviceforvehicle", {"vehicleno": vehicle_no})
-    if not isinstance(data, list):
-        return []
-    return [str(row.get("deviceid") or "") for row in data if isinstance(row, dict) and row.get("deviceid")]
-
-
 # ---- where it is ----
 
 def last_location(vehicle_no: str) -> dict:
@@ -210,10 +196,3 @@ def latest_can(vehicle_no: str) -> dict:
     data = _call("/api/standard/getlatestcan", {"vehicleno": vehicle_no})
     return data if isinstance(data, dict) else {}
 
-
-def battery_history(vehicle_no: str, start: datetime, end: datetime) -> list[dict]:
-    """The battery between two times: ``soc``, ``soh`` (its health), temperature, voltage, charge cycles.
-    A "history" call. A charge shows as the SOC climbing."""
-    data = _call("/api/standard/getbatterymetricshistory",
-                 {"vehicleno": vehicle_no, "starttime": epoch_ms(start), "endtime": epoch_ms(end)})
-    return [row for row in data if isinstance(row, dict)] if isinstance(data, list) else []

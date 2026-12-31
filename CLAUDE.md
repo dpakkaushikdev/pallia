@@ -137,7 +137,7 @@ git -c credential.helper= -c "http.https://github.com/.extraheader=Authorization
 # REST API: curl -H "Authorization: Bearer $TOKEN" https://api.github.com/repos/dpakkaushikdev/pallia
 ```
 
-**Supabase.** When `SUPABASE_DB_URL` is set it replaces `DATABASE_URL` (`app/config.py::sqlalchemy_database_url`). So `run.py` on this PC uses that Supabase database, not `data/app.db`. **The `.env` value is the LIVE database** (checked 19 Dec 2026: a read through it gave the day's own MIS trips, 53,483 rows, and today's cash collections). The caution that stood here from 5 Oct 2026 — that `.env` reached a different, staler database than Vercel — was true then and is **false now**; do not rely on it to assume a local run is harmless. **Anything you write from this PC lands on live, and so does a startup, which runs any schema revision live does not have yet -- including one you have only just written.** For a read-only check use the app's engine (`from app.database import engine`), with `PYTHONPATH` set to the project when the script is in the scratchpad; each probe on its own connection, since a failed statement aborts the transaction. For anything else, see **Run it locally** for the throwaway-database prefix. **The schema moves by Alembic revisions** (`app/migrations`, 24 Dec 2026): every changed model needs one, `python -m scripts.new_revision "what changed"`, or Postgres will be missing it (see Q-6). `tests/conftest.py` blanks the Supabase keys so tests never touch production. Keep it that way. `scripts/migrate_sqlite_to_supabase.py` copies an old SQLite DB into Supabase. Ask before writing or deleting production rows.
+**Supabase.** When `SUPABASE_DB_URL` is set it replaces `DATABASE_URL` (`app/config.py::sqlalchemy_database_url`). So `run.py` on this PC uses that Supabase database, not `data/app.db`. **The `.env` value is the LIVE database** (checked 19 Dec 2026: a read through it gave the day's own MIS trips, 53,483 rows, and today's cash collections). The caution that stood here from 5 Oct 2026 — that `.env` reached a different, staler database than Vercel — was true then and is **false now**; do not rely on it to assume a local run is harmless. **Anything you write from this PC lands on live, and so does a startup, which runs any schema revision live does not have yet -- including one you have only just written.** For a read-only check use the app's engine (`from app.database import engine`), with `PYTHONPATH` set to the project when the script is in the scratchpad; each probe on its own connection, since a failed statement aborts the transaction. For anything else, see **Run it locally** for the throwaway-database prefix. **The schema moves by Alembic revisions** (`app/migrations`, 24 Dec 2026): every changed model needs one, `python -m scripts.new_revision "what changed"`, or Postgres will be missing it (see Q-6). `tests/conftest.py` blanks the Supabase keys so tests never touch production. Keep it that way. Ask before writing or deleting production rows.
 
 **Vercel.** The app runs there as a serverless FastAPI function. Two consequences: no background threads (the browser drives generation one invoice per request), and the disk is per-instance and temporary.
 
@@ -226,7 +226,7 @@ The user (16 Dec 2026, on the Uniform & Kit screenshots): "it looks like things 
   - **A row's shape is written once.** A page's `*_COLUMNS` (the array `eee_hr_filter.js` already takes) gains `cell(row)` for the `<td>`, `card` (`"main"`, `"meta"`, `"side"`, `"note"`, or left off) for where it lands on the phone card, and `foot` (`"sum"`, `"count"` or a function) when it totals. One array then drives the heading, the filter popup, the desktop row, the phone card and the total line, and the page's render ends with `pgRender(view)`.
   - **No key goes into an inline `onclick`**: `pgOn` wires one delegated listener a container, so a driver's or a vendor's apostrophe cannot break the page.
   - **A driver's name and a cab's number in a cell are plain words** (Q-14): one driver or one cab is looked at on the Overview of its master.
-  - **Overview and Data** (`pgTabs`) are for the masters and the big pages only; a small page stays one view. A card or a `pgBreakdown` bar calls `pgDrill`, which opens Data with that one column filtered.
+  - **Overview and Data** (`pgTabs`) are for the masters and the big pages only; a small page stays one view. A card or a `pgBreakdown` bar calls the page's own drill (`vmDrill`, `dmDrill`), which opens Data on those rows; the shared `pgDrill` never had a caller and is gone.
   - **`pgRender(view)` draws every list**: the heading, the rows, the phone's cards, the total line and the pages, from one
     array of columns; its comment in `pg.js` is the reference. `lead` is columns that always stand first (a tick, a
     serial number), `size` the rows a page, `acts(row)` the row's buttons, `click(row)` what a press on the row does. **No
@@ -1002,6 +1002,59 @@ live yet**. One fault came out and was mended that morning: the rate cards' figu
 `/api/cron/fleet-state` takes 52 s at the median and 77 s at its worst, of the 90 s a function may run, as on the two
 days before; the trip form's fare question is refused (422) in short bursts while one person types, as on 19 and
 21 Dec, which is a half-typed value and tells the form why.
+
+## The whole-code review of 31 Dec 2026: what was cut, what was mended, what waits
+
+The user, 31 Dec 2026: "review whole code , backend , frontend everything and remove anything that is redundant or
+unncessary also bug check". Six reviewers read the code in parts (rental and maintenance, salary, the MIS, the core
+and its files, the newer pages, the core of the page); every finding was read in the code before it was acted on. The
+R list above was left out on purpose: it still waits for his word.
+
+**Cut, with no caller anywhere:** the server's own USB signing in `eee_taxi_signer.py` (signing has run in the browser
+against PalliaSignHelper since the start; the Dummy stamp and the box finder stay), `scripts/migrate_sqlite_to_supabase.py`,
+`GET /rental/report`, some forty functions and constants across the services, a dozen page functions and CSS rules,
+and three packages nothing imports (`pyhanko`, `jinja2`, `tenacity`).
+
+**Faults that were live, and their rules:**
+
+- **Every refusal of Supabase Storage was a NameError since 21 Dec 2026**: `httpx` in `file_store.py` was imported for
+  type checking only when the cold start was cut, so a failed read, write or delete of a file raised the wrong error
+  and answered 500. `httpx` is imported inside each of the four calls, and a `FileStoreError` nobody caught is a 503
+  in words (`app/main.py`). **A name moved under `TYPE_CHECKING` is searched for in the module's `except` lines.**
+- **A stored trip is read, never judged.** A Dalmia vehicle type or location renamed on the Masters page made every
+  trip saved under the old name fail to open (500 on the MIS). `MisTrip` keeps what is stored; `off_card()` and
+  `_check_on_card` in the MIS router refuse a name the card does not have **only when somebody types it**.
+- **Driver Hours is a number** (`hours` validator: 4:30 becomes 4.5): the form took 4:30, and the home's top drivers,
+  the hour bands and the sort add the column up in the database, which fails on text. No row on live held one.
+- **Putting a trip back keeps one Uber or Rapido row a driver a day** (`restore_trips`: `taken`), and the bin's count is
+  what its list holds.
+- **Rental:** a driver HR has moved out of Daily Rental still gives his cab back and takes his refund; the same deposit
+  sent with its refund emptied takes the refund back and is no second rental; another cab sent with the old cab's
+  first day ends the old spell today, not on its first day; a deposit dated before the khata's opening posts no line.
+- **Maintenance:** a card that parts were issued to is not deleted until they go back to the stock; a card with a
+  workshop's bill stays Outside work.
+- **Salary and entries:** a driver with pay to come who is missing from HR's file stops the submit; a settled entry's
+  salary month does not change, an admin's correction included; a challan a salary debited is deleted by an admin
+  alone; the home's "debits waiting" counts Driver Debit Credit's debits alone.
+- **Attendance trial:** an Out HR types at or before the day's In is the next morning's (`_after_its_in`).
+- **Health:** a warning is the same warning when its number moves (`like`), so it is told once in 30 minutes.
+- **Accounts:** an admin does not switch off their own account.
+- **The page:** a failed read at start no longer signs the person out (only a 401 does); a question's Enter pressed
+  twice saves once; Sign out empties the MIS's choices, the Users list and an invoice run's poll; Back at the sign-in
+  page opens nothing; a punch the phone kept is another driver's no longer after a change of login; an older fare
+  answer does not overwrite a newer one.
+- **`_balance_of` in the khata is not dead**: the page's function keeps a figure named `balance`, which hides the
+  function of that name. Cutting the wrapper broke thirteen tests; it is back, with the reason written on it.
+
+**Found and left, his to decide or bigger than a step:**
+
+- **A salary month submitted before the 7th loses the last days' cash**: Cash Pending runs from the 7th to the 6th, so
+  December's closes on 6 Jan 2027, and a December salary submitted on the 2nd settles only what was entered by then.
+- The Surepass routes are `async def` and hold a database session through the calls out; a file route holds one
+  through storage's three tries of 30 s. (R-2's kind.)
+- `GET /drivers` sends Truein's `id_number` to every office account (with the date of birth, as R names).
+- `EeeTaxiInvoice.document_zip_data` is a column nothing reads or writes; dropping it is a revision.
+- The driver's home reads every submitted month's whole sheet to find his slip.
 
 ## Reports and the Business dashboard (built 24 Dec 2026)
 
@@ -2114,8 +2167,8 @@ delete took, so a dispatcher undoes his own mistake without finding an admin. Te
   reads **Close**), keeps it greyed until a row is ticked, calls itself **Put back the trips ticked**,
   and carries **"The bin was switched on on 22 December 2026; a trip deleted before that was not kept"**
   (`STARTED_ON` in the service, `misBinSince`, which drops the sentence once the bin is older than it
-  keeps). `rcModal` gained `hideOk`, `cancelText` and `onBody(wrap, okBtn)` for it, which any dialog
-  with a list for a body will want.
+  keeps). (The bin is a table in the page since that evening; `rcModal` has `cancelText`, `danger` and `closeOnly`, and no
+  `hideOk` or `onBody`.)
 - **What other systems do**, for the record: a soft-delete flag with a Trash view and a retention window
   (Gmail, Jira, Salesforce); an append-only audit of the row before deletion; and the database's own
   point-in-time recovery as the last resort. This is the second of the three, with the first's UI.
@@ -2371,7 +2424,7 @@ Operations is a sidebar group like HR (EEE-Taxi, Operations, Driver Debit Credit
     the trip's own times as typed, so a mistyped drop time gives a wrong map until the trip is corrected and
     the map redrawn by hand (`force`); Dalmia, Decathlon and the rest carry no documents until the invoice
     side says otherwise.
-- **Hub In and Hub Out** (the user, 10 Dec 2026): a **PWC or Decathlon Rental** has Hub In **"20km hub to hub"**, set by the server and locked on the form (`HUB_TO_HUB`); **a PWC trip has no Hub Out** (hidden and blanked; my reading: every PWC trip, not its rentals only, as no PWC trip ever had one); a **Decathlon** trip's Hub Out offers **the stores kept in its rate card** (`DecathlonRates.stores`, seeded with the seven of the past trips: Vasant Kunj, Huda City Center, Mall Of India, Select City, Dwarka City, Decathlon Greater Noida, Decathlon Warehouse) and takes a typed place; a store typed in another spelling is saved as the card spells it. They moved out of the code into the master on 17 Dec 2026 (the user: "if we have a master for something make sure the drop down for that should reference the master only"), edited on Masters, Decathlon rates, card **Stores (Hub Out)**, one a line, with the masters password; blanks and repeats are dropped (`tidy_stores`). The trip's own validator has no database session, so the MIS router hands it the saved list at the start of every request (`set_stores`, `current_stores`), as it does the client list. The 414 old trips with Hub Out "Decathlon" alone name no store and are not on the list.
+- **Hub In and Hub Out** (the user, 10 Dec 2026): a **PWC or Decathlon Rental** has Hub In **"20km hub to hub"**, set by the server and locked on the form (`HUB_TO_HUB`); **a PWC trip has no Hub Out** (hidden and blanked; my reading: every PWC trip, not its rentals only, as no PWC trip ever had one); a **Decathlon** trip's Hub Out offers **the stores kept in its rate card** (`DecathlonRates.stores`, seeded with the seven of the past trips: Vasant Kunj, Huda City Center, Mall Of India, Select City, Dwarka City, Decathlon Greater Noida, Decathlon Warehouse) and takes a typed place; a store typed in another spelling is saved as the card spells it. They moved out of the code into the master on 17 Dec 2026 (the user: "if we have a master for something make sure the drop down for that should reference the master only"), edited on Masters, Decathlon rates, card **Stores (Hub Out)**, one a line, with the masters password; blanks and repeats are dropped (`tidy_stores`). The trip's own validator has no database session, so the MIS router hands it the saved list at the start of every request (`set_stores`), as it does the client list. The 414 old trips with Hub Out "Decathlon" alone name no store and are not on the list.
 
 **Readings of mine the user has not confirmed:** hired cabs are left out of the report; a pick-up to drop of more than 7 days is taken as a mistyped date and counts no hours; the heading is spelled "Rapido" where the workbook has "Repido"; "Updated By" is whoever entered the Uber or Rapido row.
 
@@ -2451,7 +2504,7 @@ Minimum before declaring done:
 
 1. `.\.venv\Scripts\python.exe -m ruff check app scripts tests` — passes.
 2. `.\.venv\Scripts\python.exe -m scripts.run_tests` — the whole suite in 4 parts at once, about a minute, green
-   (1,426 passed, 3 skipped on 28 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`). When the PC is short of memory a part
+   (1,457 passed, 3 skipped on 31 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`). When the PC is short of memory a part
    hangs or node dies: run the files in four quarters, one after another (3.5 minutes).
    `-m pytest -p no:randomly -q` runs the same tests one after another. A failure here is a real
    regression, not environment noise.

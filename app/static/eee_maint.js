@@ -121,6 +121,7 @@ function mjInit() {
     filterListen();
     if (mjBillsOnly()) {
       _mj.bchip = "to_pay";
+      $("#mjJobs").classList.add("hidden");   // the accounts see the bills alone: the job cards' own block is not a tab of theirs
       pgTabs({ key: "mj", nav: "#mjTabs", views: { bills: "#mjBills" }, labels: { bills: "Bills" }, start: "bills" });
     } else {
       pgTabs({ key: "mj", nav: "#mjTabs", views: { jobs: "#mjJobs", issues: "#mjIssues", bills: "#mjBills" }, labels: { jobs: "Job cards", issues: "Issues", bills: "Bills" }, start: "jobs" });
@@ -468,7 +469,13 @@ async function mjSendStatus(id, status, verdict, note, at = "") {
 function mjRemoveJob(id) {
   const j = _mj.page.jobs.find(x => x.id === id);
   rcModal({ title: `Delete ${j.number}?`, sub: "The lines, the bill copy and the card's own photos go with it; an issue it came from waits again.", okText: "Delete",
-    onOk: async () => { await api(`${MJ_API}/jobs/${encodeURIComponent(id)}`, { method: "DELETE" }); await mjLoad(); mjSay("Deleted.", true); } });
+    onOk: async () => {
+      await api(`${MJ_API}/jobs/${encodeURIComponent(id)}`, { method: "DELETE" });
+      const open = document.querySelector(".mj-detail");   // deleted from its own details: they close with it
+      if (open) open.closest(".modal-backdrop").remove();
+      await mjLoad();
+      mjSay("Deleted.", true);
+    } });
 }
 function mjLinesHtml(j) {
   if (!j.lines.length) return '<p class="meta">No lines yet.</p>';

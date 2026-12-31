@@ -5,7 +5,6 @@ changing DATABASE_URL in `.env` — no code changes here.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
 from typing import Iterator
 
 from loguru import logger
@@ -79,16 +78,3 @@ def get_db() -> Iterator[Session]:
     finally:
         db.close()
 
-
-@contextmanager
-def session_scope() -> Iterator[Session]:
-    """For use outside FastAPI (worker, scripts). Commits or rolls back automatically."""
-    db = SessionLocal()
-    try:
-        yield db
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()

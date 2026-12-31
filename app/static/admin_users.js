@@ -270,7 +270,8 @@ function umGroupChange() {
 }
 // A driver's own login from the Users page (the user, 15 Dec 2026: "why from the Driver master?"): the Driver type
 // asks which driver of the master, fills his e-mail, and is made through the Driver master's login route.
-let _umDrivers = null;
+let _umDrivers = null;   // read once a sign-in and again each time the Users page is read, so a driver new in the master is offered
+function umSignedOut() { _umDrivers = null; }
 function umIsDriverType() {
   const group = _umGroups.find(g => g.id === $("#umGroup").value);
   return !!group && group.name.trim().toLowerCase() === "driver";

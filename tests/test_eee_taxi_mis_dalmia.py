@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 
 from app.database import SessionLocal
-from app.models import EeeTaxiRateCard
+from app.models import EeeTaxiMisTrip, EeeTaxiRateCard
 from app.services.auth import get_password_hash
 from app.services.dalmia_rates import DALMIA_RATE_ID, DalmiaRates, _upgraded
 from app.services.eee_taxi_mis import MisTrip
@@ -289,3 +289,26 @@ def test_a_delhi_part_as_the_zone_names_the_location_and_prices_the_trip(client,
     trip = made.json()
     assert trip["drop_zone"] == "South Delhi" and trip["dalmia_location"] == "South Delhi"
     assert trip["trip_fare"] == "500"        # the card's Tigor fare for South Delhi
+
+
+def test_a_trip_saved_under_a_name_the_card_no_longer_has_still_opens(client, headers):
+    """A vehicle type or a location is renamed and removed on the Masters page; a trip saved under the old name must
+    still be listed and edited, and only a name somebody types now is held to the card."""
+    made = client.post(ENDPOINT, json=_dalmia(**HIRED, vehicle_model="BYD", dalmia_location="Noida"), headers=headers).json()
+    with SessionLocal() as db:
+        row = db.get(EeeTaxiMisTrip, made["id"])
+        row.data = {**row.data, "vehicle_model": "Innova", "dalmia_location": "Jaipur"}     # as the card once had them
+        db.commit()
+    listed = client.get(ENDPOINT, headers=headers, params={"date_from": "2026-12-10", "date_to": "2026-12-10"})
+    assert listed.status_code == 200
+    kept = next(trip for trip in listed.json()["trips"] if trip["id"] == made["id"])
+    assert (kept["vehicle_model"], kept["dalmia_location"]) == ("Innova", "Jaipur")
+
+    body = {key: kept[key] for key in _dalmia(**HIRED)} | {"vehicle_model": "Innova", "dalmia_location": "Jaipur"}
+    same = client.put(f"{ENDPOINT}/{made['id']}", json={**body, "remarks": "checked"}, headers=headers)
+    assert same.status_code == 200 and same.json()["vehicle_model"] == "Innova"            # left as it was: not refused
+    typed = client.put(f"{ENDPOINT}/{made['id']}", json={**body, "vehicle_model": "Fortuner"}, headers=headers)
+    assert typed.status_code == 422 and "Model Name" in typed.json()["detail"]             # typed now: held to the card
+    place = client.put(f"{ENDPOINT}/{made['id']}", json={**body, "vehicle_model": "BYD", "dalmia_location": "Pune"}, headers=headers)
+    assert place.status_code == 422 and "Dalmia location" in place.json()["detail"]
+    assert MisTrip(**{**body, "vehicle_model": "Fortuner"}).vehicle_model == "Fortuner"    # reading never raises

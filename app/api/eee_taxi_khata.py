@@ -37,7 +37,7 @@ def _entry(db: Session, entry_id: str) -> EeeTaxiKhataEntry:
 
 @router.get("")
 def read(month: str = "", branch: str = "", wallet: str = "", _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
-    if month and not (len(month) == 7 and month[4] == "-" and month[:4].isdigit() and month[5:].isdigit()):
+    if month and not (len(month) == 7 and month[4] == "-" and month[:4].isdigit() and month[5:].isdigit() and 1 <= int(month[5:]) <= 12):
         raise HTTPException(400, "Give the month as YYYY-MM.")
     return _page(db, month or None, branch, wallet)
 

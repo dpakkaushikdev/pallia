@@ -23,9 +23,6 @@ from app.utils.clock import utcnow
 router = APIRouter(prefix="/api/eee-taxi/documents", tags=["eee-taxi-documents"])
 eee_user = require_permission("eee_taxi")
 CATEGORIES = ["ds", "parking", "toll_mcd", "gps"]
-IMAGE_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
-
-
 class EntryIn(BaseModel):
     client_profile: Literal["ey", "pwc"]
     route_no: str = Field(min_length=1, max_length=64)

@@ -32,7 +32,6 @@ from app.services.eee_taxi_mis import id_key
 from app.utils.clock import utcnow
 
 OPENING, BILL, ISSUE = "opening", "bill", "issue"
-KINDS = (OPENING, BILL, ISSUE)
 CATEGORIES = ("Uniform", "Car kit")
 MAX_QTY = 100_000
 MAX_AMOUNT = 10_000_000

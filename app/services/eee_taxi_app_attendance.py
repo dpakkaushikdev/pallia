@@ -44,10 +44,6 @@ PAIR_WITHIN = timedelta(hours=20)    # an Out this long after an In closes it, s
 HOURS_OF = {11: 4, 12: 4, 15: 8}     # weekly offs a month of each hours category, as the salary sheet counts them
 
 
-def ist_now() -> datetime:
-    return utcnow() + IST_OFFSET
-
-
 # ---- the branch master and its spots ----
 
 def _spot_response(spot: Spot) -> dict:
@@ -386,12 +382,25 @@ def _at_ist(day: date, clock: str) -> datetime:
     return datetime.combine(day, datetime.min.time()).replace(hour=hours, minute=minutes) - IST_OFFSET
 
 
+def _after_its_in(db: Session, driver_key: str, day: date, kind: str, when: datetime) -> datetime:
+    """An Out belongs to its In's day, so a night shift's Out is after midnight: a clock time at or before the day's
+    In is the next morning's. Taken as the same day it stood before its own In, and the duty never closed."""
+    if kind != "out":
+        return when
+    came = _live(db.query(Punch).filter(Punch.driver_key == driver_key, Punch.day == day, Punch.kind == "in")).order_by(Punch.punched_at).first()
+    if came is None or when > came.punched_at:
+        return when
+    if when + timedelta(days=1) - came.punched_at > PAIR_WITHIN:
+        raise ValueError(f"The Out cannot be before the In at {(came.punched_at + IST_OFFSET):%H:%M}.")
+    return when + timedelta(days=1)
+
+
 def correct(db: Session, row: Punch, clock: str, reason: str, who: str) -> Punch:
     """A new time for a punch; the first correction keeps the original. The day stays the day."""
     if row.removed:
         raise ValueError("That punch was deleted. Add a new one instead.")
     reason = _reason(reason)
-    when = _at_ist(row.day, clock)
+    when = _after_its_in(db, row.driver_key, row.day, row.kind, _at_ist(row.day, clock))
     if row.original_at is None:
         row.original_at = row.punched_at
     row.punched_at, row.edited_by, row.edited_at, row.edit_reason = when, who, utcnow(), reason
@@ -405,7 +414,7 @@ def add_by_hr(db: Session, driver: DriverRow, day: date, kind: str, clock: str, 
     if kind not in KINDS:
         raise ValueError("A punch is in or out.")
     reason = _reason(reason)
-    when = _at_ist(day, clock)
+    when = _after_its_in(db, id_key(driver.truein_id), day, kind, _at_ist(day, clock))
     same = _live(db.query(Punch).filter(Punch.driver_key == id_key(driver.truein_id), Punch.day == day, Punch.kind == kind)).first()
     if same is not None:
         raise ValueError(f"There is already an {kind.capitalize()} on {day:%d %b} at {(same.punched_at + IST_OFFSET):%H:%M}. Correct that one instead.")

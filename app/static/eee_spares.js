@@ -118,17 +118,9 @@ function spDocTable(name, docs, kind) {
 }
 
 // ---- the forms ----
-function spModal(html, cls = "") {
-  const wrap = document.createElement("div");
-  wrap.className = "modal-backdrop";
-  wrap.innerHTML = `<form class="modal mis-form mj-form ${cls}" role="dialog" aria-modal="true" novalidate>${html}</form>`;
-  document.body.appendChild(wrap);
-  const form = wrap.querySelector("form"), err = wrap.querySelector("[data-err]");
-  const close = () => wrap.remove();
-  form.querySelectorAll("[data-cancel]").forEach(b => { b.onclick = close; });
-  wrap.addEventListener("keydown", event => { if (event.key === "Escape" && document.body.lastElementChild === wrap) close(); });
-  return { wrap, form, err, close };
-}
+// The job cards' own pop-up (eee_maint.js): a copy here lacked its one-save-at-a-time guard, so "Issue the parts"
+// pressed twice on a slow line took the parts out of the stock twice.
+function spModal(html, cls = "") { return mjModal(html, cls); }
 // One line of a bill or an issue. A bill's line carries what it cost; an issue's does not -- the stock prices it.
 // Each item says what is in stock (the user, 29 Dec 2026: "when adding a inventory bill item we should see the
 // available list and also a option to add new item").
@@ -294,8 +286,9 @@ async function spIssueForm(cardId, done) {
       data.append("data", JSON.stringify(body));
       _sp.page = await api(`${SP_API}/issues`, { method: "POST", body: data });
       close();
+      if (done) await done();   // the job cards read again first: their own load clears the messages
       spSay("Parts issued and taken out of the stock.", true);
-      if (done) { done(); return; }
+      if (done) return;
       pgTab("sp", "issues");
       spRender();
     } catch (error) { err.textContent = error.message; }

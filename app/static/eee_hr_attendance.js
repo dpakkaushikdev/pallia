@@ -220,8 +220,11 @@ function apDiffers(truein, app) {
 }
 async function apLoad(month) {
   _ap.month = month;
-  try { _ap.body = await api(`/api/eee-taxi/hr/app-punches?month=${month}`, { wait: false }); }
+  let body;
+  try { body = await api(`/api/eee-taxi/hr/app-punches?month=${month}`, { wait: false }); }
   catch (error) { atSay("Could not load the app punches: " + error.message, () => apLoad(month)); return; }
+  if (_ap.month !== month) return;   // another month was asked for meanwhile
+  _ap.body = body;
   apRender();
 }
 function apRows() {

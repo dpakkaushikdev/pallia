@@ -34,7 +34,6 @@ from app.services.eee_taxi_mis_query import ist_today
 from app.utils.clock import utcnow
 
 PENDING, APPROVED, REJECTED = "pending", "approved", "rejected"
-STATUSES = (PENDING, APPROVED, REJECTED)
 CASH, ACCOUNT = "cash", "account"
 PAY_MODES = {CASH: "Cash", ACCOUNT: "Account Pay"}
 # Approved, from the account, and not paid yet.

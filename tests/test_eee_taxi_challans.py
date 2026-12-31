@@ -410,3 +410,10 @@ def test_a_challan_debited_from_a_salary_keeps_its_driver_amount_and_month(clien
 
     assert other_amount.status_code == 400 and other_month.status_code == 400
     assert remark.status_code == 200 and (remark.json()["driver_debit"], remark.json()["debit_locked"]) == (True, True)
+    # Nor is it deleted, but by an admin: the kept salary sheet still shows the debit, and this is what stands behind it.
+    held = client.delete(f"{API}/{made['id']}", headers=headers)
+    assert held.status_code == 400 and "An admin can" in held.json()["detail"]
+    with SessionLocal() as db:
+        db.query(User).filter(User.email == "challan-user@test.com").update({"role": UserRole.ADMIN})
+        db.commit()
+    assert client.delete(f"{API}/{made['id']}", headers=headers).status_code == 204

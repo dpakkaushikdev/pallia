@@ -95,8 +95,9 @@ def _ops(db: Session, rights: dict[str, str]) -> dict:
             n, amount = (db.query(func.count(Entry.id), func.coalesce(func.sum(Entry.amount), 0))
                          .filter(Entry.amount_type == DEBIT, Entry.entry_at >= month,
                                  func.coalesce(Entry.section, "") == "").one())
+            # The same debits, still to be taken: not the credits, nor the entries of Maintenance Debit and Uniform & Kit.
             waiting = (db.query(func.count(Entry.id))
-                       .filter(func.coalesce(Entry.section, "").notin_((CASH,)), Entry.settled_in.is_(None),
+                       .filter(Entry.amount_type == DEBIT, func.coalesce(Entry.section, "") == "", Entry.settled_in.is_(None),
                                Entry.settled_as.is_(None), Entry.entry_at >= month).scalar() or 0)
             return {"debits_month": int(amount or 0), "debit_entries": n, "debits_waiting": waiting}
         out.update(_safe("debits this month", debits, {}))

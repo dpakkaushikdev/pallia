@@ -142,6 +142,7 @@ function mHomeOpened() {
 // history now points at -- the previous one -- through navOpenCurrent (index.html). Until 24 Dec 2026 it went
 // home whatever came before, and the browser's Back on a computer did nothing at all.
 function mBackPressed() {
+  if (!currentUser) return;   // Back at the sign-in page: there is no page to open
   if (_m.on) {
     if ($("#mViewer").classList.contains("open")) { mViewerClose(); navStay(); return; }
     if ($("#mDetail").classList.contains("open")) { mDetailClose(); navStay(); return; }

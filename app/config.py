@@ -94,7 +94,6 @@ class Settings(BaseSettings):
 
     # --- EEE-Taxi ---
     eee_taxi_output_dir: Path = Path("./data/eee_taxi")
-    mtoken_pkcs11_lib: str = r"C:\Windows\System32\CryptoIDA_pkcs11.dll"
 
     # --- Authentication ---
     auth_jwt_secret: str = "changeme"

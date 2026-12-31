@@ -173,10 +173,10 @@ def test_the_rental_report_adds_up_rent_km_revenue_and_repairs(db):
     db.commit()
     with TestClient(app) as client:
         headers = _admin_headers(db, client)
-        assert client.get(f"{RENTAL_API}/report?date_from=2026-11-30&date_to=2026-11-01", headers=headers).status_code == 400
-        report = client.get(f"{RENTAL_API}/report?date_from=2026-11-01&date_to=2026-11-30", headers=headers)
+        assert client.get(f"{RENTAL_API}?date_from=2026-11-30&date_to=2026-11-01", headers=headers).status_code == 400
+        report = client.get(f"{RENTAL_API}?date_from=2026-11-01&date_to=2026-11-30", headers=headers)
         assert report.status_code == 200, report.text
-        row = next(r for r in report.json()["rows"] if r["truein_id"] == "EEED/VK/9801")
+        row = next(r for r in report.json()["report"] if r["truein_id"] == "EEED/VK/9801")
         # 26 to 30 November is 5 days at 1,500.
         assert (row["days"], row["rent_due"], row["rent_paid"], row["rent_short"], row["km"], row["cabs"]) == (5, 6000, 4500, 1500, 120.5, ["DL01AB0001"])   # 5 days with the cab, 4 to work
     db.query(EeeTaxiVehicleDay).filter(EeeTaxiVehicleDay.vehicle_no == "DL01AB0001").delete()
@@ -200,7 +200,7 @@ def test_a_refund_ends_the_rental_gives_the_cab_back_and_stops_the_rent(db):
         assert next(c for c in done.json()["cabs"] if c["vehicle_no"] == "DL01AB0001")["with"] == ""
         assert rental.history(db, "EEEDVK9801")[0]["reason"] == "Deposit refunded"
         assert client.post(f"{RENTAL_API}/r1/refund", json={"refund_amount": 1, "refunded_on": "2026-11-21"}, headers=headers).status_code == 400   # once
-        row = next(r for r in client.get(f"{RENTAL_API}/report?date_from=2026-11-01&date_to=2026-11-30", headers=headers).json()["rows"] if r["truein_id"] == "EEED/VK/9801")
+        row = next(r for r in client.get(f"{RENTAL_API}?date_from=2026-11-01&date_to=2026-11-30", headers=headers).json()["report"] if r["truein_id"] == "EEED/VK/9801")
         assert (row["days"], row["rent_due"]) == (20, 25500)      # 1 to 20 November (17 to work), no rent after the refund
 
 
@@ -332,4 +332,44 @@ def test_a_rental_drivers_uber_online_is_his_uber_earnings_less_the_cash_riders_
     row = next(r for r in rental.report(db, [RENTAL_ONE], date(2026, 11, 1), date(2026, 11, 5)) if r["truein_id"] == "EEED/VK/9801")
     assert row["uber_online"] == 900.5
     db.query(EeeTaxiMisTrip).filter(EeeTaxiMisTrip.created_by == "rental-test").delete()
+    db.commit()
+
+
+def test_what_the_review_of_31_dec_put_right_in_a_rental(db):
+    from app.models import EeeTaxiKhataEntry, EeeTaxiRentalPast
+    from app.services import eee_taxi_khata as khata
+    db.query(EeeTaxiRentalPast).delete()
+    db.query(EeeTaxiKhataEntry).delete()
+    khata.set_opening(db, khata.OpeningIn(amount=50000, on=date(2026, 11, 1)), "admin@test.com")
+    # A deposit paid before the khata was opened is inside the cash counted that day: no line of its own.
+    rental.save(db, RENTAL_ONE, rental.RentalIn(deposit_amount=10000, deposit_paid_on=date(2026, 10, 2), deposit_mode="Cash",
+                                                vehicle_no="DL01AB0001", assigned_on=date(2026, 10, 2)), "ops@test.com")
+    db.commit()
+    assert db.query(EeeTaxiKhataEntry).filter(EeeTaxiKhataEntry.ref_type == "deposit").count() == 0
+    assert khata.balance(db) == 50000
+
+    # Another cab, with the form's "since" still the old cab's first day: the old spell ends today, not on its first day.
+    rental.save(db, RENTAL_ONE, rental.RentalIn(deposit_amount=10000, deposit_paid_on=date(2026, 10, 2), deposit_mode="Cash",
+                                                vehicle_no="DL01AB0002", assigned_on=date(2026, 10, 2)), "ops@test.com")
+    db.commit()
+    first = db.query(EeeTaxiRentalAssignment).filter(EeeTaxiRentalAssignment.vehicle_no == "DL01AB0001").one()
+    assert first.to_date == rental.ist_today() and first.from_date == date(2026, 10, 2)
+
+    # HR has moved him out of Daily Rental: he takes no new cab, and still gives his back with the refund.
+    moved = RENTAL_ONE.model_copy(update={"department": "ETS"})
+    with pytest.raises(ValueError, match="not a Daily Rental driver"):
+        rental.save(db, moved, rental.RentalIn(deposit_amount=10000, deposit_paid_on=date(2026, 10, 2), vehicle_no="DL01AB0001"), "ops@test.com")
+    ended = rental.save(db, moved, rental.RentalIn(deposit_amount=10000, deposit_paid_on=date(2026, 10, 2), deposit_mode="Cash",
+                                                   refund_amount=10000, refunded_on=date(2026, 12, 5)), "ops@test.com")
+    db.commit()
+    assert ended.vehicle_no is None and rental.summary(ended)["state"] == "ended"
+    assert db.query(EeeTaxiKhataEntry).filter(EeeTaxiKhataEntry.ref_type == "refund").count() == 1
+
+    # The refund was a mistake: the same deposit sent without it takes it back, and is no second rental.
+    undone = rental.save(db, RENTAL_ONE, rental.RentalIn(deposit_amount=10000, deposit_paid_on=date(2026, 10, 2), deposit_mode="Cash"), "ops@test.com")
+    db.commit()
+    assert undone.refunded_on is None and db.query(EeeTaxiRentalPast).count() == 0
+    assert db.query(EeeTaxiKhataEntry).filter(EeeTaxiKhataEntry.ref_type == "refund").count() == 0
+    db.query(EeeTaxiRentalPast).delete()
+    db.query(EeeTaxiKhataEntry).delete()
     db.commit()

@@ -262,7 +262,7 @@ def driver_attendance(db: Session, rights: dict[str, str], driver: DriverRow, fi
             why = str(exc)
     if days:
         found["attendance"] = {"unread": why} if taken is None else {"log": taken.punches is not None, **portal.month_attendance(
-            driver, taken.summary, taken.shifts, span.first, span.to, today, (taken.missed() or {}).get(key, []), taken.days().get(key, {}))}
+            driver, taken.summary, taken.shifts, span.first, span.to, today, (taken.missed() or {}).get(key, []), taken.days().get(key, {}), db)}
     if pay:
         try:
             sheet = kept or (salary_live.work_out(db, drivers, taken, today) if taken else None)

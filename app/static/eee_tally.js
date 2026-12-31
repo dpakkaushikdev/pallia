@@ -7,12 +7,6 @@ let _tx = { items: [] };
 function txShowMsg(text, ok, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function txMoney(v) { return fmtMoney(v, { places: 2, exact: true, symbol: "" }); }
 
-function txStatus(i) {
-  if (i.problem) return `<span class="tx-problem">${rcEsc(i.problem)}</span>`;
-  if (i.exported_at) return `<span class="tx-done">Exported ${rcEsc(new Date(i.exported_at).toLocaleString("en-IN"))}</span>`;
-  return `<span class="meta">Ready</span>`;
-}
-
 function txGroups() {
   const groups = new Map();
   for (const item of _tx.items) {

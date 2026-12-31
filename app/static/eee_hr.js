@@ -403,8 +403,7 @@ function hrRender() {
   const said = sheet.submission ? [] : [
     sheet.running_today && "Today's attendance can still change.",
     !sheet.missed_punches_read && "Missed punch-outs could not be read from Truein: press Get data again.",
-    !sheet.challans_read ? "The challan register could not be read, so the quality incentive is not decided: press Get data again."
-      : sheet.challans_without_driver && `${sheet.challans_without_driver} ${sheet.challans_without_driver === 1 ? "challan names" : "challans name"} no driver: name the driver on the Challans page.`,
+    !sheet.challans_read && "The challan register could not be read, so the quality incentive is not decided: press Get data again.",
   ].filter(Boolean);
   $("#hrAbout").textContent = said.join(" ");
   $("#hrAbout").hidden = !said.length;

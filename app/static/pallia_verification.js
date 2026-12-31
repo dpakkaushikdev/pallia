@@ -267,12 +267,6 @@ function pVerifySelect(input) {
   pVerifyRender();
 }
 function pVerifyRemove(vehicle){pVerifySelected.delete(vehicle);pVerifyRender();}
-function pVerifyToggleAll(checked) {
-  const query=(document.getElementById("pVerifySearch").value||"").trim().toUpperCase();
-  if(checked){for(const item of pMasterVehicles){if(!pVerifySelected.has(item.registration_no)&&`${item.registration_no} ${item.make} ${item.model}`.toUpperCase().includes(query))pVerifySelected.add(item.registration_no);}}
-  else pVerifySelected.clear();
-  pVerifyRender();
-}
 async function pVerifyRun() {
   if ((document.getElementById("pVerifyApi")?.value || "rc-v2") !== "rc-v2") return;
   if(pVerifyBusy||!pVerifySelected.size)return;

@@ -399,3 +399,16 @@ def test_a_drop_before_the_pickup_is_refused(client, headers):
     # Over midnight with the next day as the end date is fine, as is a drop time with no end date yet (next day).
     assert client.post(ENDPOINT, json=early("2026-12-10"), headers=headers).status_code == 201
     assert client.post(ENDPOINT, json=early(""), headers=headers).status_code == 201
+
+
+def test_driver_hours_are_kept_as_a_number_however_they_are_typed():
+    """The form takes 4:30 as well as 4.5, and every sum of the column is the database's, which fails on text."""
+    from app.services.eee_taxi_mis import MisTrip
+    day = {"date": "2026-12-10", "company_name": "Rapido", "driver_name": "Someone", "cab_no": "HR55ZZ0001"}
+    assert MisTrip(**day, driver_hours="4:30").driver_hours == "4.5"
+    assert MisTrip(**day, driver_hours="4:37").driver_hours == "4.62"
+    assert MisTrip(**day, driver_hours="6.25").driver_hours == "6.25"
+    assert MisTrip(**day, driver_hours="").driver_hours == ""
+    for junk in ("#N/A", "4:75", "four"):
+        with pytest.raises(ValueError):
+            MisTrip(**day, driver_hours=junk)

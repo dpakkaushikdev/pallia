@@ -121,8 +121,11 @@ function dvPunchBar() {
     <span><b>${said}</b><br><small>${waiting ? `${waiting} punch${waiting === 1 ? "" : "es"} waiting to be sent · ` : ""}<b>Trial beside Truein — punch on Truein as usual.</b> ${t.geofence ? "Counts within a branch location; a selfie goes with it." : "A selfie goes with it."}${_dv.punchNote ? ` <span class="dv-warn">${hrEsc(_dv.punchNote)}</span>` : ""}</small></span>
     <input type="file" accept="image/*" capture="user" id="dvSelfie" hidden></div>`;
 }
-function dvQueue() { try { return JSON.parse(localStorage.getItem(DV_QUEUE) || "[]"); } catch (error) { console.warn("The punch queue could not be read", error); return []; } }
-function dvQueueSet(items) { try { localStorage.setItem(DV_QUEUE, JSON.stringify(items)); } catch (error) { console.warn("The punch queue could not be kept (a full store): the punch is lost, the next one tries again", error); } }
+// The queue is kept by driver: a punch one driver's phone could not send must never go in under the next
+// driver to sign in on that phone.
+function dvQueueKey() { return `${DV_QUEUE}:${(currentUser && currentUser.id) || ""}`; }
+function dvQueue() { try { return JSON.parse(localStorage.getItem(dvQueueKey()) || "[]"); } catch (error) { console.warn("The punch queue could not be read", error); return []; } }
+function dvQueueSet(items) { try { localStorage.setItem(dvQueueKey(), JSON.stringify(items)); } catch (error) { console.warn("The punch queue could not be kept (a full store): the punch is lost, the next one tries again", error); } }
 function dvPosition() {
   return new Promise(resolve => {
     if (!navigator.geolocation) { resolve(null); return; }
@@ -160,8 +163,8 @@ async function dvSendPunch(item, fresh) {
     _dv.home.app_today = body.today;
     _dv.punchNote = "";       // the bar reads the last punch's own note; nothing to say twice
   } catch (error) {
-    // Refused by the server: say why. Not reached at all: keep it and send it on the next open.
-    if (error.status && error.status < 500) _dv.punchNote = error.message;
+    // Refused by the server: say why. Not reached at all, or told to come back later (429): keep it and send it on the next open.
+    if (error.status && error.status < 500 && error.status !== 429) _dv.punchNote = error.message;
     else if (fresh) { dvQueueSet([...dvQueue(), item]); _dv.punchNote = "No network: the punch is kept on the phone and goes when you next open the app."; }
     else return false;
   } finally { _dv.punching = false; dvGrid(); }
@@ -171,12 +174,11 @@ async function dvSendPunch(item, fresh) {
 async function dvFlushQueue() {
   const items = dvQueue();
   if (!items.length) return;
-  const left = [];
   for (const item of items) {
     const sent = await dvSendPunch(item, false);
-    if (!sent) { left.push(item); continue; }
+    // Taken off the queue as it stands now, so a punch queued while this ran is kept.
+    if (sent) dvQueueSet(dvQueue().filter(one => one.device_at !== item.device_at));
   }
-  dvQueueSet(left);
   dvGrid();
 }
 
@@ -499,7 +501,7 @@ async function dvSlipPdf(month, button) {
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 20000);
-  } catch (error) { dvSay(error.message); }
+  } catch (error) { appSay(error.message, { tone: "err" }); }   // a toast: dvSay would replace the slip on screen
   button.disabled = false;
   button.textContent = was;
 }
@@ -553,19 +555,23 @@ async function dvIssues() {
         ${r.photos.length ? `<div class="meta">${r.photos.length} photo${r.photos.length === 1 ? "" : "s"}</div>` : ""}
       </div>`).join("") : '<div class="dv-empty">Nothing reported yet.</div>'}`;
   cabPick($("#dvIssueCab"), { cabs: () => body.cabs });
+  let sending = false;   // a second tap on a slow line must not file the problem twice
   $("#dvIssueForm").onsubmit = async event => {
     event.preventDefault();
+    if (sending) return;
     const err = $("#dvIssueErr");
     const data = { vehicle_no: (cabPicked($("#dvIssueCab")) || {}).vehicle_no || "", category: $("#dvIssueKind").value, complaint: $("#dvIssueText").value.trim() };
     if (!data.vehicle_no || data.complaint.length < 3) { err.textContent = "Pick the cab and say what is wrong."; return; }
-    const form = new FormData();
-    form.append("data", JSON.stringify(data));
-    for (const file of Array.from($("#dvIssuePhotos").files || [])) {
-      const small = file.type.startsWith("image/") && typeof dcShrink === "function" ? await dcShrink(file) : file;
-      form.append("photos", small, file.name);
-    }
+    sending = true;
     err.textContent = "Sending…";
-    try { await api(`${DV_API}/issues`, { method: "POST", body: form }); dvIssues(); }
-    catch (error) { err.textContent = error.message; }
+    try {
+      const form = new FormData();
+      form.append("data", JSON.stringify(data));
+      for (const file of Array.from($("#dvIssuePhotos").files || [])) {
+        form.append("photos", file.type.startsWith("image/") ? await dcShrink(file) : file, file.name);
+      }
+      await api(`${DV_API}/issues`, { method: "POST", body: form });
+      dvIssues();
+    } catch (error) { err.textContent = error.message; sending = false; }
   };
 }

@@ -142,6 +142,10 @@ def test_parts_go_out_against_a_job_card_and_land_on_its_cost(db):
         lines = client.put(f"{JOBS}/jobs/{card['id']}/lines", json={"lines": [{"kind": "labour", "description": "Fitting", "quantity": 1, "amount": 500}]}, headers=shop)
         assert lines.json()["cost_total"] == 500 and lines.json()["total_cost"] == 2300   # the parts survive a change of lines
 
+        # A card that parts went out against is not deleted: they would stay out of the stock with no card to stand on.
+        held = client.delete(f"{JOBS}/jobs/{card['id']}", headers=admin)
+        assert held.status_code == 400 and "Parts from the stores" in held.json()["detail"]
+
         # A closed card takes no more parts.
         client.post(f"{JOBS}/jobs/{card['id']}/status", json={"status": "closed", "verdict": "good"}, headers=shop)
         shut = client.post(f"{API}/issues", data={"data": json.dumps(issue)}, headers=shop)

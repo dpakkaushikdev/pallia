@@ -169,14 +169,17 @@ def balance(db: Session, wallet: str = CASH) -> int:
 
 def post_rental(db: Session, record, editor: str) -> None:
     """The khata lines of a rental record: the deposit received ("in") and its refund ("out"), one each, kept in
-    step with the record; a 0 amount takes the line off. Nothing is posted before the khata has its opening."""
-    if opening_entry(db) is None:
+    step with the record; a 0 amount takes the line off. Nothing is posted before the khata has its opening, and
+    nothing dated before it: the cash counted on that day had the deposit in it already (as `in_opening` says of an
+    expense), so a line for it would count the deposit twice."""
+    opening = opening_entry(db)
+    if opening is None:
         return
     for ref_type, kind, category, amount, on, note in (
             (DEPOSIT, IN, "Security deposit", record.deposit_amount, record.deposit_paid_on, record.deposit_note),
             (REFUND, OUT, "Deposit refund", record.refund_amount, record.refunded_on, record.refund_note)):
         entry = db.query(Entry).filter(Entry.ref_type == ref_type, Entry.ref_id == record.id).first()
-        if not amount or on is None:
+        if not amount or on is None or on < opening.entry_date:
             if entry is not None:
                 db.delete(entry)
             continue
@@ -237,6 +240,7 @@ def page(db: Session, drivers: dict[str, DriverRow], month: str | None = None, b
 
 
 def _balance_of(db: Session, wallet: str) -> int:
+    """``balance`` by another name: the page's own function keeps a figure it calls ``balance``."""
     return balance(db, wallet)
 
 

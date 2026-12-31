@@ -31,6 +31,7 @@ from app.services.eee_taxi_mis_query import fare_by_driver, ist_today, trips_of_
 from app.services.eee_taxi_punches import missed_punch_outs, punch_days
 from app.services.eee_taxi_rental import record_of, summary as rental_summary
 from app.services.eee_taxi_salary import EXCEL_COLUMNS as COLUMNS, _hours_worked, salary_sheet
+from app.services.eee_taxi_salary_grants import departments_by_driver, grants_by_driver
 from app.services.eee_taxi_salary_months import SUBMITTED
 from app.services.eee_taxi_salary_payments import kept_sheet
 from app.utils.clock import utcnow
@@ -49,12 +50,6 @@ def driver_of(db: Session, user) -> DriverRow | None:
     """The driver of the master this account is (by its driver_id, a Truein ID)."""
     key = id_key(getattr(user, "driver_id", "") or "")
     return drivers_by_id(get_driver_rows(db)).get(key) if key else None
-
-
-def _mine(db: Session, driver: DriverRow):
-    """A filter for the rows of this driver: his Truein ID in any spelling."""
-    key = id_key(driver.truein_id)
-    return key, lambda column: or_(column == driver.truein_id, column == key)
 
 
 def home(db: Session, driver: DriverRow) -> dict:
@@ -93,7 +88,7 @@ def home(db: Session, driver: DriverRow) -> dict:
 # ---- attendance: this month and last month, read live from Truein ----
 
 def month_attendance(driver: DriverRow, summary: list[dict], shifts: list[dict], start: date, end: date, today: date,
-                     missed: list[dict], days: dict[date, dict]) -> dict:
+                     missed: list[dict], days: dict[date, dict], db: Session | None = None) -> dict:
     """One month as the salary sheet counts it (``salary_sheet`` on this one driver: the days to work, the hours
     owed, the overtime), with a cell a day from the punch log. No pay figure leaves here."""
     key = id_key(driver.truein_id)
@@ -101,7 +96,12 @@ def month_attendance(driver: DriverRow, summary: list[dict], shifts: list[dict],
     if not mine:   # no punch this month yet: the sheet still says the days to work and the hours of his category
         mine = [{"emp_id": driver.truein_id, "name": driver.name, "present_days": 0, "absent_days": 0, "worked_hours": "0:00",
                  "category": driver.category, "department": driver.department}]
-    sheet = salary_sheet(mine, [driver], shifts, start, end, today, {key: missed})
+    # HR's grant of the attendance incentive and the department set for that month are the sheet's own: without them
+    # this read "Not earned" for a driver the Salary page said was granted it.
+    month = start.isoformat()[:7]
+    sheet = salary_sheet(mine, [driver], shifts, start, end, today, {key: missed},
+                         grants=grants_by_driver(db, month) if db is not None else None,
+                         departments=departments_by_driver(db, month) if db is not None else None)
     row = sheet["rows"][0]
     cells = []
     for n in range(calendar.monthrange(start.year, start.month)[1]):
@@ -148,8 +148,8 @@ def attendance(db: Session, driver: DriverRow) -> dict:
     missed = missed_punch_outs(punches, last_start, today, now).get(key, [])
     days = punch_days(punches, last_start, today, now).get(key, {})
     return {"available": True, "reason": "", "months": [
-        month_attendance(driver, this_month, shifts, this_start, today, today, [m for m in missed if m["date"] >= this_start.isoformat()], days),
-        month_attendance(driver, last_month, shifts, last_start, last_end, today, [m for m in missed if m["date"] < this_start.isoformat()], days)]}
+        month_attendance(driver, this_month, shifts, this_start, today, today, [m for m in missed if m["date"] >= this_start.isoformat()], days, db),
+        month_attendance(driver, last_month, shifts, last_start, last_end, today, [m for m in missed if m["date"] < this_start.isoformat()], days, db)]}
 
 
 def collections(db: Session, driver: DriverRow, month: str = "") -> dict:
@@ -211,7 +211,7 @@ def salary_months(db: Session, driver: DriverRow) -> list[dict]:
         if row is None or row.get("net_pay") is None:
             continue
         found.append({"month": record.month, "month_text": notes.month_text(record.month), "net_pay": row.get("net_pay"),
-                      "total": row.get("total"), "days_present": row.get("days_present"),
+                      "total": row.get("total"), "days_present": row.get("present_days"),
                       "submitted_at": record.submitted_at.isoformat(timespec="minutes") + "Z"})
     return found
 

@@ -387,12 +387,17 @@ def add_job_photos(job_id: str, photos: list[UploadFile] = File(...), _: User = 
 def remove_job(job_id: str, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The card goes with its lines, its photos and its bill copy; the issue it came from reads pending again."""
     card = _job(db, job_id)
+    # Parts drawn from the stores would stay out of the stock with no card to stand against: they go back first.
+    from app.services.eee_taxi_spares import spares_of_cards
+    if spares_of_cards(db, [card.id]):
+        raise HTTPException(400, f"Parts from the stores were issued to {card.number}. Delete those issues on Spares first, "
+                                 "so that the parts go back to the stock, then delete the card.")
+    stale = list(proof_keys(card)) + ([card.pay_proof_key] if card.pay_proof_key else [])   # read before the payment is taken off
     try:
         maint.remove_payment_line(db, card, user)
     except ValueError as exc:
         db.rollback()
         raise HTTPException(400, str(exc)) from exc
-    stale = list(proof_keys(card)) + ([card.pay_proof_key] if card.pay_proof_key else [])
     for photo in db.query(maint.File).filter(maint.File.job_card_id == card.id).all():
         if photo.ref_kind == "request":
             photo.job_card_id = None     # the issue keeps its own photos

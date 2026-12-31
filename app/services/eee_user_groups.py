@@ -62,10 +62,6 @@ def all_groups(db: Session) -> list[EeeTaxiUserGroup]:
     return list(db.scalars(select(EeeTaxiUserGroup).order_by(EeeTaxiUserGroup.name)))
 
 
-def rights_by_group(db: Session) -> dict[str, dict[str, str]]:
-    return {group.id: dict(group.rights or {}) for group in all_groups(db)}
-
-
 def rights_for(db: Session, user: User) -> dict[str, str]:
     """The user's rights on every page: their type's with their own ticks on top."""
     group_id = r.group_id_of(user.permissions)

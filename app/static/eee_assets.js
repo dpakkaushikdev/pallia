@@ -97,7 +97,7 @@ function akTab(tab) {
   $("#akDebitExportBtn").classList.toggle("hidden", tab !== "debit");   // the Excel of the debits shown (eee_ops.js, dcExport)
   const [label, act] = AK_PRIMARY[tab];
   $("#akPrimary").textContent = label;
-  $("#akPrimary").classList.toggle("hidden", tab === "debit" ? !eeeCan("ops.uniform_kit", "a") : !eeeCan("ops.uniform_kit", "a"));
+  $("#akPrimary").classList.toggle("hidden", !eeeCan("ops.uniform_kit", "a"));
   _ak.primary = act;
   if (_ak.body) akRender();
 }

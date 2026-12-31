@@ -1020,7 +1020,7 @@
         <div class="pg-filters">
           <input type="search" class="pg-search" id="rnSearch" placeholder="Search a driver, a Truein ID, a cab" oninput="rnRender()" aria-label="Search rental drivers" />
           <span class="pg-count" id="rnCount"></span>
-          <button type="button" class="btn secondary sm" id="rnClear">Clear filters</button>
+          <button type="button" class="btn secondary sm" id="rnClear" onclick="hrFilterClear('rnRows')">Clear filters</button>
         </div>
         <div class="pg-body" id="rnBody">
           <table class="data-table"><thead><tr id="rnHead"></tr></thead><tbody id="rnRows"></tbody><tfoot id="rnFoot"></tfoot></table>
@@ -2821,6 +2821,9 @@ function logout() {
   localStorage.removeItem("authToken");
   mSignedOut();   // the phone view, and the small pictures it kept on this phone
   shellSignedOut();   // the rail's flyouts and the home screen
+  misSignedOut();   // the trip form's memory of this person's clients and last booking
+  eetSignedOut();   // an invoice run's poll, and the DSC PIN it held
+  umSignedOut();
   $("#appShell").classList.remove("visible");
   $("#loginPage").style.display = "";
   $("#loginPassword").value = "";
@@ -2834,10 +2837,11 @@ async function loadCurrentUser() {
   try {
     currentUser = await api("/api/auth/me", { wait: false });   // the taxi of the opening page stands until showApp
     showApp();
-  } catch {
-    authToken = "";
-    localStorage.removeItem("authToken");
+  } catch (error) {
+    // Only a session the server refused is thrown away, and api() has signed out by then. A weak signal, the
+    // limiter's 429 or a busy database keeps the sign-in: a driver's month-long login must not end on one bar of signal.
     showLoginPage();
+    if (authToken) $("#loginError").textContent = `Could not open the app: ${error.message} Your sign-in is kept: reload the page to try again.`;
   }
 }
 
@@ -3098,6 +3102,7 @@ function switchTab(tabId, maintPage = null) {
 
 async function refreshUsers() {
   umStart();
+  umSignedOut();   // the drivers offered to a new login are read again with the page
   try {
     _umGroups = await api("/api/auth/groups");
     umGroupOptions();
@@ -3214,12 +3219,15 @@ function rcModal({ title, sub = "", bodyHtml = "", fields = [], okText = "OK", c
   const close = () => wrap.remove();
   const err = wrap.querySelector("[data-err]");
   const okBtn = wrap.querySelector("[data-ok]");
+  let saving = false;   // Enter pressed twice, or held, must not save twice: the button alone being off does not stop the key
   const submit = async () => {
+    if (saving) return;
+    saving = true;
     const values = {};
     wrap.querySelectorAll("[data-f]").forEach(i => { values[i.dataset.f] = i.value; });
     okBtn.disabled = true; err.textContent = "";
     try { await onOk(values); close(); }
-    catch (e) { err.textContent = e.message; okBtn.disabled = false; }
+    catch (e) { err.textContent = e.message; okBtn.disabled = false; saving = false; }
   };
   const cancel = () => { close(); if (onCancel) onCancel(); };
   wrap.querySelector("[data-cancel]").onclick = cancel;

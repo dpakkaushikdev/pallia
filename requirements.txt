@@ -1,9 +1,7 @@
-# Slim dependency set for the Vercel deployment (EEE-Taxi billing web app).
-# Excludes OCR (easyocr/opencv), Playwright and USB DSC signing, which can't
-# run in a Vercel Function. Local development keeps using requirements.txt.
+# What the app imports, and nothing else: Vercel installs exactly this.
+# The USB signing helper has its own list in signing_helper/requirements.txt.
 fastapi>=0.115,<1.0
 python-multipart>=0.0.9
-jinja2>=3.1
 sqlalchemy>=2.0,<3.0
 psycopg[binary]>=3.2
 pydantic>=2.9,<3.0
@@ -13,10 +11,8 @@ pillow>=10.0
 openpyxl>=3.1
 num2words>=0.5.13
 reportlab>=4.0
-pyhanko>=0.20
 python-dotenv>=1.0
 loguru>=0.7
-tenacity>=9.0
 python-jose[cryptography]>=3.0
 passlib>=1.7.4
 httpx>=0.27

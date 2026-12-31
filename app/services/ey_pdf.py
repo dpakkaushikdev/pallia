@@ -1,6 +1,5 @@
 """EY-only invoice layout, matching the supplied Haryana/5% sample."""
 from pathlib import Path
-import re
 from xml.sax.saxutils import escape
 
 
@@ -10,14 +9,6 @@ from app.services.eee_taxi_pdf import LOGO_PATH, _FONT_RUPEE, _styles
 from app.services.ey_clients import SELLER_ADDRESS, SELLER_GSTIN, ey_is_local, ey_tax, lookup_ey_client
 
 COMPANY = "EEE-TAXI MOBILITY SOLUTIONS PRIVATE LIMITED"
-
-
-def vehicle_model_from_cost_centre(vehicle_no, cost_centre):
-    """Return the model suffix stored in a Tally cost-centre name, if any."""
-    if not cost_centre:
-        return ""
-    match = re.search(r"\(([^()]*)\)\s*$", cost_centre.strip())
-    return match.group(1).strip() if match else ""
 
 
 def generate_ey_pdf(row, invoice_no, invoice_date, description, output_path: Path, client_master=None,

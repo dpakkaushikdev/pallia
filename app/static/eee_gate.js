@@ -26,7 +26,6 @@ function gtReading(typed, tracker) { return gtNum(typed) + (tracker != null ? `<
 function gtEsc(text) { return esc(text); }
 function gtSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" : "err", action: retry ? { label: "Retry", fn: retry } : null }); }
 function gtNum(value, digits = 0) { return fmtNum(value, { places: digits }); }
-// "2026-12-18T09:21" (India's time, as the guard reads it) -> "09:21, 18 Dec"
 function gtWhen(iso) {   // "2026-12-18T09:21" (India's time, as the guard reads it) -> "09:21, 18 Dec"
   if (!iso) return "–";
   const [day, clock] = iso.split("T");
@@ -229,7 +228,8 @@ async function gtPhotosAfter(entryId, shots) {
   return gtQueueFlush();
 }
 async function gtQueueFlush() {
-  if (_gt.flushing) return _gt.flushing;
+  // Photos queued while a send is running are not in the list it read: it runs once more when it ends.
+  if (_gt.flushing) { _gt.again = true; return _gt.flushing; }
   _gt.flushing = (async () => {
     let items = [];
     try { items = await gtQueueAll(); } catch (error) { console.warn("Gate photo store not read", error); }
@@ -268,7 +268,11 @@ async function gtQueueFlush() {
     if (gone) gtSay(`${plural(gone)} could not be kept: the server refused ${gone === 1 ? "it" : "them"}.`);
     if (_gt.page && sent) gtLoad();
   })();
-  try { return await _gt.flushing; } finally { _gt.flushing = null; }
+  try { return await _gt.flushing; }
+  finally {
+    _gt.flushing = null;
+    if (_gt.again) { _gt.again = false; gtQueueFlush(); }
+  }
 }
 function gtLeaving(event) { if (_gt.sending) { event.preventDefault(); event.returnValue = ""; } }
 

@@ -393,6 +393,16 @@ def _check_booking(trip: MisTrip, in_pipeline: bool = False) -> None:
     raise HTTPException(422, start + ", ".join(gaps) + ".")
 
 
+def _check_on_card(trip: MisTrip, was: MisTrip | None = None) -> None:
+    """A Dalmia vehicle type or location the card does not have is refused when it is typed, not when it is read:
+    a trip saved before the card's row was renamed keeps what it has until somebody changes it."""
+    if was is not None and (trip.vehicle_model, trip.dalmia_location) == (was.vehicle_model, was.dalmia_location):
+        return
+    problem = trip.off_card()
+    if problem:
+        raise HTTPException(422, problem)
+
+
 def _check_drop_time(trip: MisTrip) -> None:
     if drop_before_pickup(trip):
         raise HTTPException(422, f"Drop Time {trip.drop_time} on {trip.trip_end_date} is before the Pick up Time "
@@ -425,6 +435,7 @@ def create(body: dict = Body(...), pipeline: bool = False,
     # The user, 10 Dec 2026: the trip is booked in the name of whoever creates it, and that cannot be typed over.
     trip = trip.model_copy(update={"dispatcher_name": _closer(user)[:120]})
     _check_booking(trip, in_pipeline=pipeline)
+    _check_on_card(trip)
     _check_drop_time(trip)
     conflict = find_duplicate(db, trip)
     if conflict:
@@ -443,7 +454,8 @@ def update(trip_id: str, body: dict = Body(...), allow_duplicate: bool = False,
     if row is None:
         raise HTTPException(404, "Trip not found. It may have been deleted.")
     index = MasterIndex.build(db)
-    was_open = MisTrip(**row.data).status == "Open"
+    was = MisTrip(**row.data)
+    was_open = was.status == "Open"
     # The form does not show Uber's other figures of the day or the phone in its file, so they ride along from the row.
     kept = {key: (row.data or {})[key] for key in ("platform_details", "platform_phone") if key in (row.data or {})}
     body = {**kept, **body}
@@ -453,6 +465,7 @@ def update(trip_id: str, body: dict = Body(...), allow_duplicate: bool = False,
         trip = trip.model_copy(update={"dispatcher_name": booked_by})
     if _held_to_booking(row):
         _check_booking(trip, in_pipeline=bool(row.in_pipeline))
+    _check_on_card(trip, was)
     _check_drop_time(trip)
     # A closed duty is not reopened by emptying one of its closing fields (the user, 8 Dec 2026).
     if not was_open and trip.status == "Open":

@@ -121,26 +121,6 @@ for _rec in CLIENT_MASTER.values():
     _BY_NAME.setdefault(_key, []).append(_rec)
 
 
-def lookup_client_by_name(entity_name: str, drop_zone: str = "") -> ClientRecord:
-    """Look up a client by entity name (case-insensitive), using drop_zone to
-    pick the correct state GSTIN when the entity has entries for multiple states."""
-    key = entity_name.lower().strip()
-    records = _BY_NAME.get(key)
-    if not records:
-        raise UnknownClientError(
-            f"Unknown entity: {entity_name!r}. "
-            "Add it in EEE-Taxi -> Masters -> Client entities."
-        )
-    if len(records) == 1:
-        return records[0]
-    state = _ZONE_TO_STATE.get(drop_zone.lower().strip())
-    if state:
-        for r in records:
-            if r.gstin.startswith(state):
-                return r
-    return records[0]
-
-
 def lookup_client(gstin: str, client_master=None) -> ClientRecord:
     gstin = gstin.strip().upper()
     master = client_master or CLIENT_MASTER

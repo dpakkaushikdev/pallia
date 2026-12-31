@@ -365,9 +365,11 @@ const calls = [], modal = id => ({ id, classList: { add: name => calls.push(`${i
 const navStay = () => calls.push("stay"), navOpenCurrent = () => calls.push("page");
 $ = id => modal(id);
 $$ = () => [modal("utModal"), modal("")];
+mBackPressed();                 // nobody is signed in: Back at the sign-in page opens no page
+calls.push("--"); currentUser = { id: 1 };
 mBackPressed();
 calls.push("--"); $$ = () => [];
 mBackPressed();
 process.stdout.write(JSON.stringify(calls));
 """)
-    assert got == ["utModal hidden", "removed", "stay", "--", "page"]
+    assert got == ["--", "utModal hidden", "removed", "stay", "--", "page"]

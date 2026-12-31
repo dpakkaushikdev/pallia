@@ -28,8 +28,6 @@ from app.services.eee_taxi_mis import (
 from app.services.eee_taxi_mis_zones import NOT_INCOME, PLATFORMS
 from app.utils.clock import utcnow
 
-VIEWS = ("all", "open", "closed", "fix", "pipeline", "docs")
-GROUP_KEYS = ("company_name", "date", "dispatcher_name", "driver_name", "cab_no", "pickup_zone")
 SEARCH_KEYS = ("guest_name", "driver_name", "driver_id", "cab_no", "route_no", "pickup_address", "drop_location",
                "dispatcher_name", "pickup_zone", "drop_zone", "company_other")
 # What decides a driver problem and a cab problem; "hired" is in both because a hired cab or driver is never one.
@@ -463,7 +461,6 @@ def trips_of_driver(db: Session, key: str, day: date) -> list[dict]:
     """One driver's duties of a day, for his own home (eee_taxi_driver_portal): the pick-up time, the client,
     the guest, where from and to, the cab, and whether the duty is closed. By ``id_key`` of the Driver ID, so
     any spelling of it finds him; a day is a couple of hundred trips, so they are read once and his picked out."""
-    from app.services.eee_taxi_mis import id_key   # the MIS imports this module's helpers
     rows = db.query(Trip.company_name, Trip.in_pipeline, _closed().label("closed"), field("driver_id"), field("pickup_time"),
                     field("guest_name"), field("pickup_zone"), field("drop_zone"), field("pickup_address"), field("drop_location"),
                     field("cab_no"), field("trip_fare"), field("drop_time")).filter(Trip.trip_date == day)

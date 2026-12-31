@@ -95,7 +95,9 @@ def test_what_is_on_hold_stays_due_with_its_reason():
     assert [(row["salary_paid"], row["amount"]) for row in again["due"]] == [(6000, 2500)]
     # HR's sheet says what was paid; one that pays what is on hold is stopped.
     assert _settled([("full", 25000, 25000, ""), ("part", 10000, 6000, "")], holds=holds)["problems"] == []
-    assert "4,000 is on hold here" in _settled([("part", 10000, 10000, "")], holds=holds)["problems"][0]
+    assert "4,000 is on hold here" in _settled([("full", 25000, 25000, ""), ("part", 10000, 10000, "")], holds=holds)["problems"][0]
+    # A driver with pay to come who is left out of the sheet stops it: a deleted row must not read as "paid nothing".
+    assert _settled([("part", 10000, 6000, "")], holds=holds)["problems"] == ["FULL has 25,000 to be paid and is not in the sheet. Add their row with what was paid (0 when nothing was)."]
 
 
 def test_the_department_of_the_month_pays_a_driver_truein_has_moved_since():

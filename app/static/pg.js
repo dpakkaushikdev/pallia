@@ -373,8 +373,6 @@ function pgTotals(view, rows) {
     + (view.acts ? "<td></td>" : "") + "</tr>";
 }
 
-// ── Waiting ──────────────────────────────────────────────────────────────────
-
 // ── A small table to read ────────────────────────────────────────────────────
 
 // The HTML of a table a page only shows: no filters, no actions, no phone cards. The same columns as pgRender's.
@@ -426,18 +424,6 @@ function pgTab(key, view) {
     button.setAttribute("aria-selected", String(on));
   });
   if (spec.on) spec.on(view);
-}
-
-// A card or a breakdown bar on the Overview jumps to the Data tab with one column filtered to one value.
-// A blank value means "everything": the filters are cleared rather than narrowed.
-// hrColumnValues makes every value a string, so an unstringified number would quietly match nothing.
-function pgDrill(tabsKey, tableName, filterKey, value) {
-  const table = FILTER_TABLES[tableName];
-  if (!table) return;
-  table.state.filters = (value == null || value === "")
-    ? {} : { ...table.state.filters, [filterKey]: new Set([String(value)]) };
-  if (tabsKey) pgTab(tabsKey, "data");
-  table.render();
 }
 
 // ── The Overview's breakdown list ────────────────────────────────────────────

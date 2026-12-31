@@ -270,6 +270,10 @@ def apply(row: EeeTaxiDriverEntry, data: EntryIn, drivers: dict[str, DriverRow],
     if not new and status_of(row) != OPEN and not override:
         raise ValueError(f"{why_closed(row)}: it can no longer be changed. An admin can.")
     month = data.entry_date.isoformat()[:7]
+    if not new and status_of(row) != OPEN and ((data.debit_month or "") if own else month) != month_of(row):
+        # An admin's correction leaves the entry where a salary dealt with it. Moved to an open month it would be
+        # taken a second time by that month's sheet, and the month that took it could no longer give it back.
+        raise ValueError(f"{why_closed(row)}, so its salary month cannot change. Delete it and enter it again for the other month.")
     if own:
         _check_debit_month(data.debit_month, None if new else row.debit_month, locked_months)
     elif new or month_of(row) != month:

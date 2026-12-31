@@ -904,7 +904,7 @@ function homeFleetCash(per, sum) {
   const dial = ran == null ? "" : `<div class="dash-dial">
       <div class="ring"${share == null ? "" : ` style="--pc:${share}%"`}><i>${share == null ? shellNum(ran) : `${share}%`}</i></div>
       <ul><li><b>${shellNum(ran)}</b> ${ran === 1 ? "cab" : "cabs"} ran${cabs ? ` of ${shellNum(cabs)}` : ""}</li>
-        ${cabs ? `<li><b>${shellNum(idle)}</b> ${idle === 1 ? "never turned" : "never turned"} a wheel</li>` : ""}</ul></div>`;
+        ${cabs ? `<li><b>${shellNum(idle)}</b> never turned a wheel</li>` : ""}</ul></div>`;
   const cash = [];
   if (per && per.handed_in != null) {
     cash.push(`<div><b>${shellEsc(shellMoney(per.handed_in))}</b><span>handed in this period</span></div>`);
@@ -977,14 +977,6 @@ function homeStatHtml(group) {
   const figures = group.stat(_shell.sum[group.id] || {}) || [];
   return figures.filter(one => one && one.v !== undefined && one.v !== "").map(one =>
     `<div class="mod-stat"><b>${shellEsc(String(one.v))}</b><span>${shellEsc(one.label)}</span></div>`).join("");
-}
-
-// Fills the figures in where they stand, without redrawing the cards under the pointer.
-function homeStats() {
-  $$("#homePane .mod-stats").forEach(box => {
-    const group = SHELL_GROUPS.find(one => one.id === box.dataset.stats);
-    if (group) box.innerHTML = homeStatHtml(group);
-  });
 }
 
 // ---- the rail (a computer) ----

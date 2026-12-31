@@ -78,10 +78,6 @@ def set_stores(names) -> None:
     _stores_now = [name for name in (names or []) if name] or list(STORES)
 
 
-def current_stores() -> list[str]:
-    return list(_stores_now)
-
-
 def store_name(value: str, stores=None) -> str:
     """A store as the card spells it ('mall of india' -> 'Mall Of India'); any other place is kept as typed."""
     return next((store for store in (stores if stores is not None else _stores_now) if _key(store) == _key(value)), value)

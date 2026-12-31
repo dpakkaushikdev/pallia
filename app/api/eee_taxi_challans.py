@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.uploads import MAX_BYTES, MAX_MB, need_upload
 from app.database import get_db
-from app.models import EeeTaxiChallan, User
+from app.models import EeeTaxiChallan, User, UserRole
 from app.services import file_store
 from app.services.auth import require_permission
 from app.services.eee_taxi_challans import (ChallanIn, Masters, apply, import_challans, lookups, mark_paid, mark_unpaid,
@@ -88,8 +88,12 @@ def change_challan(challan_id: str, data: ChallanIn, user: User = Depends(_hr_us
 
 
 @router.delete("/{challan_id}", status_code=204)
-def remove_challan(challan_id: str, _: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
+def remove_challan(challan_id: str, user: User = Depends(_hr_user), db: Session = Depends(get_db, scope="function")):
+    """A challan a submitted salary has debited is deleted by an admin alone, as a Debited entry of Driver Debit
+    Credit is: the kept sheet still shows the debit, and without the challan nothing stands behind it."""
     row = _row(db, challan_id)
+    if row.debited_in and user.role != UserRole.ADMIN:
+        raise HTTPException(400, "This challan was debited from a submitted salary: it cannot be deleted. An admin can.")
     stale = [row.proof_key] if row.proof_key else []
     db.delete(row)
     db.commit()

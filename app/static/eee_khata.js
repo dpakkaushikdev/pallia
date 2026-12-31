@@ -202,6 +202,7 @@ async function khSave() {
     button.disabled = true;
     const row = _kh.editing;
     const saved = await api(row ? `${KH_API}/${row.id}` : KH_API, { method: row ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+    _kh.editing = saved;   // the line is kept: should its proof fail to go, Save again changes this line and adds no second
     if (_kh.file) {
       const form = new FormData();
       form.append("proof", _kh.file, _kh.file.name);

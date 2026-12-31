@@ -247,3 +247,11 @@ def test_a_page_that_draws_a_drivers_face_may_fetch_it():
     from app.services.eee_rights import PHOTO_PAGES
     for page in ("ops.in_out", "ops.rental", "maint.jobs", "accounts.khata", "hr.attendance", "hr.salary"):
         assert page in PHOTO_PAGES
+
+
+def test_an_admin_does_not_switch_off_their_own_account(client, admin):
+    """The last admin switched off by a slip of their own hand would leave nobody to switch them on again."""
+    me = client.get("/api/auth/me", headers=admin).json()
+    off = client.patch(f"/api/auth/users/{me['id']}", headers=admin, json={"is_active": False})
+    assert off.status_code == 400 and "your own account" in off.json()["detail"]
+    assert client.get("/api/auth/me", headers=admin).status_code == 200

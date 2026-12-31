@@ -37,7 +37,7 @@ function flLeaflet() {
 function flInit() {
   const who = pgWanted("cab");   // opened on one cab: that one picked, on the list and on the map
   if (who) { _fl.filter = ""; $("#flSearch").value = ""; _fl.picked = who.cab; }
-  $("#flDay").max = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  $("#flDay").max = istToday();
   if (!$("#flDay").value) $("#flDay").value = $("#flDay").max;
   flLoad(who);
   _fl.touched = Date.now();
@@ -93,7 +93,8 @@ function flWhen(iso) { return whenText(iso); }
 
 function flShown() {
   const search = ($("#flSearch").value || "").trim().toLowerCase();
-  return (_fl.body ? _fl.body.cabs : []).filter(c => (!_fl.filter || (_fl.filter === "charging" ? c.charging : _fl.filter === "ev" ? c.soc != null : c.status === _fl.filter))
+  return (_fl.body ? _fl.body.cabs : []).filter(c => (!_fl.filter || (_fl.filter === "charging" ? c.charging : _fl.filter === "ev" ? c.soc != null
+    : _fl.filter === "road" ? (c.status === "moving" || c.status === "idling") : c.status === _fl.filter))
     && (!search || `${c.vehicle_no} ${c.make} ${c.driver ? c.driver.name + " " + c.driver.truein_id + " " + c.driver.company : ""}`.toLowerCase().includes(search)));
 }
 
@@ -105,7 +106,7 @@ function flRender() {
   pgCards("#flCards", [
     { key: "", tone: "lead", label: "Cabs", value: String(t.cabs),
       note: body.as_of ? `Latest position ${flAgo(body.as_of)}` : "No position yet" },
-    { key: "moving", label: "On the road", value: String(t.moving + t.idling),
+    { key: "road", label: "On the road", value: String(t.moving + t.idling),   // the card lists what it counts: moving and engine on
       note: `${t.moving} moving · ${t.idling} stopped, engine on` },
     { key: "parked", label: "Parked", value: String(t.parked), note: `${t.no_signal} with no signal` },
     { key: "", label: "Km today", value: t.km_today.toLocaleString("en-IN"), note: `${body.today}, from the trackers` },
@@ -152,7 +153,7 @@ function flMap(shown) {
   placed.forEach(c => {
     const [text, colour] = FL_STATUS[c.status];
     const marker = L.circleMarker([c.lat, c.lng], { radius: _fl.picked === c.vehicle_no ? 10 : 7, color: "#fff", weight: 2, fillColor: colour, fillOpacity: 0.95 })
-      .bindTooltip(`${c.vehicle_no}${c.driver ? " · " + c.driver.name : ""}`, { direction: "top", offset: [0, -8] })
+      .bindTooltip(hrEsc(`${c.vehicle_no}${c.driver ? " · " + c.driver.name : ""}`), { direction: "top", offset: [0, -8] })
       .bindPopup(`<b>${hrEsc(c.vehicle_no)}</b> ${hrEsc(c.make)}<br>${text}${c.status === "moving" ? `, ${Math.round(c.speed || 0)} km/h` : ""}<br>${c.driver ? hrEsc(c.driver.name) + "<br>" : ""}${c.soc != null ? `Charge ${c.soc}%${c.dte != null ? `, ${c.dte} km range` : ""}<br>` : ""}<small>${flAgo(c.seen_at)}</small>`)
       .on("click", () => flPick(c.vehicle_no));
     marker.addTo(_fl.layer);
@@ -205,10 +206,13 @@ function flDetail() {
 // ---- a day's trail ----
 async function flTrail() {
   if (!_fl.picked) return;
-  const note = $("#flTrailNote");
+  const asked = _fl.picked;
+  let note = $("#flTrailNote");
   note.textContent = "Getting the trail…";
   try {
-    const body = await api(`${FL_API}/trail?vehicle_no=${encodeURIComponent(_fl.picked)}&day=${encodeURIComponent($("#flDay").value)}`);
+    const body = await api(`${FL_API}/trail?vehicle_no=${encodeURIComponent(asked)}&day=${encodeURIComponent($("#flDay").value)}`);
+    if (_fl.picked !== asked) return;   // another cab was picked while this one's trail was read: it is not drawn under that cab
+    note = $("#flTrailNote") || note;   // the details are redrawn every minute
     if (!body.points.length) { note.textContent = `No trail for ${dcDayText(body.day)}.`; return; }
     note.textContent = `${body.points.length} points on ${dcDayText(body.day)}${body.distance_km != null ? ` · ${body.distance_km} km` : ""}${body.from_store ? "" : " (read from Intellicar, now kept)"}`;
     if (!window.L || !_fl.map) return;
