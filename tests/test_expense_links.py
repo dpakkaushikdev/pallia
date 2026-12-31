@@ -180,9 +180,13 @@ def test_hr_gives_the_salary_advance_and_everybody_else_the_operation_advance(cl
     _open_khata(client, boss)
 
     # The form is told which advance line not to offer, and the server refuses it in words.
-    assert client.get(ENTRIES, headers=dispatcher).json()["lookups"]["not_offered"] == ["Salary Advance", "Maintenance Advance"]
-    assert client.get(ENTRIES, headers=boss).json()["lookups"]["not_offered"] == ["Salary Advance", "Maintenance Advance"]      # an admin is not HR
-    assert client.get(ENTRIES, headers=hr).json()["lookups"]["not_offered"] == ["Operation Advance", "Maintenance Advance"]
+    # All three lines are offered to everybody; the form is told which are not theirs and why, to say so as one is picked.
+    assert list(client.get(ENTRIES, headers=dispatcher).json()["lookups"]["not_yours"]) == ["Salary Advance", "Maintenance Advance"]
+    assert list(client.get(ENTRIES, headers=boss).json()["lookups"]["not_yours"]) == ["Salary Advance", "Maintenance Advance"]      # an admin is not HR
+    theirs = client.get(ENTRIES, headers=hr).json()["lookups"]
+    assert theirs["not_yours"] == {"Operation Advance": "An Operation Advance is given by a dispatcher or the manager. Enter it as a Salary Advance.",
+                                   "Maintenance Advance": "A Maintenance Advance is given by whoever holds the maintenance cash. Enter it as a Salary Advance."}
+    assert {"Salary Advance", "Operation Advance", "Maintenance Advance"} <= {line["name"] for line in theirs["types"] if line["active"]}
     for who in (dispatcher, boss):
         refused = _entry(client, who, reason_code=SALARY_ADVANCE)
         assert refused.status_code == 400 and refused.json()["detail"] == "Only HR gives a Salary Advance. Enter it as an Operation Advance."
@@ -245,7 +249,7 @@ def test_the_maintenance_managers_advance_is_his_own_line_and_leaves_his_own_cas
     boss, dispatcher, mechanic = _boss(client), _dispatcher(client), _mechanic(client)
     _open_khata(client, boss)
 
-    assert client.get(ENTRIES, headers=mechanic).json()["lookups"]["not_offered"] == ["Salary Advance", "Operation Advance"]
+    assert list(client.get(ENTRIES, headers=mechanic).json()["lookups"]["not_yours"]) == ["Salary Advance", "Operation Advance"]
     refused = _entry(client, mechanic)      # the dispatcher's line is not his
     assert refused.status_code == 400 and refused.json()["detail"] == "An Operation Advance is given by a dispatcher or the manager. Enter it as a Maintenance Advance."
     assert _entry(client, dispatcher, reason_code=MAINTENANCE_ADVANCE).status_code == 400
@@ -305,7 +309,7 @@ def test_an_expense_stands_in_the_book_of_whoever_entered_it_and_leaves_that_cas
 def test_an_admin_holds_no_maintenance_cash_by_being_an_admin(client):
     boss = _boss(client)
     assert client.get(EXPENSES, headers=boss).json()["mine"] == ""
-    assert "Maintenance Advance" in client.get(ENTRIES, headers=boss).json()["lookups"]["not_offered"]
+    assert "Maintenance Advance" in client.get(ENTRIES, headers=boss).json()["lookups"]["not_yours"]
 
 
 # ---- a Uniform & Kit bill: GST on a line, Paid or Not paid ----

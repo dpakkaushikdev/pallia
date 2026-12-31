@@ -152,18 +152,20 @@ def gives(db: Session, email: str) -> str:
     return MAINTENANCE if approvals.wallet_of(db, email) == khata.MAINT else OPERATION
 
 
-def not_given_by(db: Session, email: str) -> list[str]:
-    """The advance lines the form does not offer this account."""
+def not_theirs(db: Session, email: str) -> dict[str, str]:
+    """The advance lines an account does not give, each with why. Every account is offered all three (the user,
+    31 Dec 2026, later that night: "dont hide the advances from each other keep open for all just let them select what
+    they should"), and picking another's is an error in words: on the form as it is picked, and here when it is saved."""
     own = gives(db, email)
-    return [line for line in ADVANCE_LINES if line != own]
+    return {line: f"{NOT_THEIRS[line]} Enter it as {'an' if own == OPERATION else 'a'} {own}." for line in ADVANCE_LINES if line != own}
 
 
 def check_advance_line(db: Session, email: str, line_name: str) -> None:
     """Refuses, in words, an advance line picked by whoever does not give it."""
     if line_name in ADVANCE_LINES:
-        own = gives(db, email)
-        if line_name != own:
-            raise ValueError(f"{NOT_THEIRS[line_name]} Enter it as {'an' if own == OPERATION else 'a'} {own}.")
+        why = not_theirs(db, email).get(line_name)
+        if why:
+            raise ValueError(why)
 
 
 def is_cash_advance(db: Session, entry) -> bool:

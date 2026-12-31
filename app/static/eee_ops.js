@@ -355,10 +355,7 @@ function dcLine(code) { return _dc.lookups.types.find(line => line.code === code
 // The names on offer: the master's lines of the amount type and sub type picked, and the line an old entry has.
 function dcFillReasons(keep) {
   const amountType = $("#dcAmountType").value, subType = $("#dcSubType").value, row = _dc.editing;
-  // The advance line this account does not give is not offered: HR gives the salary advance, everybody else the operation advance.
-  const notOffered = _dc.lookups.not_offered || [];
-  const lines = dcLines().filter(line => line.active && line.amount_type === amountType && (!subType || line.sub_type === subType)
-    && !notOffered.includes(line.name));
+  const lines = dcLines().filter(line => line.active && line.amount_type === amountType && (!subType || line.sub_type === subType));
   let options = '<option value="">Pick what it is for</option>' + lines.map(line =>
     `<option value="${hrEsc(line.code)}">${hrEsc(line.name)}${line.sub_type === "Fixed" ? ` (${hrMoney(line.amount)})` : ""}</option>`).join("");
   if (row && row.reason_code && row.amount_type === amountType && !lines.some(line => line.code === row.reason_code)) {
@@ -384,6 +381,10 @@ function dcReasonPicked() {
   $("#dcAmount").readOnly = fixed;
   const name = line ? line.name : asEntered ? row.reason : "";
   $("#dcAdvanceBox").classList.toggle("hidden", !DC_ADVANCES.includes(name));
+  // All three advances are on offer to everyone, and each account gives one: another's is told as it is picked, and
+  // the server refuses it on Save (the user, 31 Dec 2026: "keep open for all just let them select what they should").
+  // It is said in the form's own line, where Save says its refusals, and goes when a line of one's own is picked.
+  $("#dcFormMessage").textContent = (!asEntered && line && (_dc.lookups.not_yours || {})[line.name]) || "";
 }
 
 function dcDriverFound() { return driverPicked($("#dcDriver")); }
