@@ -29,7 +29,7 @@ from signer import CertificateSelectionError, SigningError, TokenNotFound, Wrong
 from token_device import token_operation
 
 PORT = 7777
-VERSION = "1.16.0"   # 1.16: find the footer when every word is a piece of its own (TMS invoices)
+VERSION = "1.16.1"   # 1.16.1: wait for the port when the old helper is still letting go of it
 MAX_ZIP_BYTES = 100 * 1024 * 1024
 MAX_ZIP_ENTRIES = 500
 MAX_ZIP_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
@@ -456,12 +456,35 @@ def _make_icon_image():
     return img
 
 
+def _port_free() -> bool:
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        try:
+            probe.bind(("127.0.0.1", PORT))
+            return True
+        except OSError:
+            return False
+
+
 def _run_server() -> None:
+    # A helper just quit (an update, a restart) can hold the port for a few
+    # seconds: wait for it rather than die. uvicorn leaves a busy port with
+    # SystemExit, which "except Exception" never caught, so the tray icon
+    # stayed while nothing answered ("Failed to fetch", 31 Dec 2026).
+    import time
+    for _ in range(60):
+        if _port_free():
+            break
+        time.sleep(1)
+    else:
+        logger.error("Port {} is still in use after a minute: another helper is running. Quit it and start this one again.", PORT)
+        return
     try:
         logger.info("Signing helper v{} listening on http://127.0.0.1:{}", VERSION, PORT)
         # log_config=None: skip uvicorn's dictConfig, which needs a console.
         uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning", log_config=None)
-    except Exception:
+        logger.error("HTTP server stopped.")
+    except BaseException:
         # A silent dead server thread is the worst failure mode for a tray app.
         logger.exception("HTTP server failed to start (is port {} already in use?)", PORT)
 
