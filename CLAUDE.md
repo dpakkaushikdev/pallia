@@ -2089,6 +2089,29 @@ is three things**: a client-booker login that creates Pipeline trips in our MIS 
 only), allotment as the MIS already does it, and the driver's status steps from his own login; then the
 MMT upload goes.
 
+## The driver app and the duty flow that replaces Autologix: the plan, D-1 to D-9 (31 Dec 2026)
+
+The user, 31 Dec 2026: "now the driver apps, enhance the driver app use full capability, tell me what more should be
+in the driver app ... our dispatcher (or the client in case of mmt we have given them a login) creates a trip for the
+guest ... a nearby rider is assigned the trip guest gets an otp and when guest gives the otp ride starts. at end of trip
+the rider stops the ride ... you say how can you go about that". **The plan is `docs/driver-app-plan.md`**, with what
+was counted on live that day. **Proposed, not approved: start no step without his word.** In short:
+
+- **Not Uber:** 90 cabs of our own, some 100 salaried drivers, 100 to 135 corporate trips a working day, mostly typed
+  the same day. The app suggests (punched in, free at that hour, how far his cab stands, charge enough), the dispatcher
+  assigns, the driver is told by a notification and acknowledges.
+- **The app stays the website in its wrapper.** The trackers give position, km and odometer with no phone, so following
+  a phone with the app shut, the one thing a website cannot do, is not needed (2 of December's 3,249 trips were hired cabs).
+- **One trip record:** a booking is an MIS trip from the start, with a duty status beside Open and Closed and its steps
+  in a table of their own. **R-1 comes first**, or a dispatcher's open form would wipe a driver's steps.
+- **The driver's End fills the trip, the office closes it.** The OTP is a client's setting; a shared route has none; a
+  missing OTP never stops a ride. The guest gets it free by Share on WhatsApp; SMS waits for the company's DLT registration.
+- **Steps:** D-1 the trip takes two hands, D-2 notifications reach the phone, D-3 the driver's duty (samples first), D-4
+  the end of a trip, D-5 the dispatcher's board, D-6 the OTP and the guest's page, D-7 the client's own login (MMT
+  first; it may go before D-3, since MMT's booking screen is what the team depends on Autologix for), D-8 the rest of
+  the driver's app, D-9 SMS and assigning by itself.
+- **His to decide**, seven things, listed at the end of the plan. Nothing new to pay for D-1 to D-8.
+
 ## The client's ZIP names each PDF by the DS number alone (23 Dec 2026)
 
 The user, on the Invoice Generation page: the "Invoices with documents ZIP" named each PDF
@@ -2491,7 +2514,8 @@ Operations is a sidebar group like HR (EEE-Taxi, Operations, Driver Debit Credit
 
 1. **The quality upgrade, Q-1 to Q-18, is finished** (25 Dec 2026). What each step left for the user to confirm stands under its own "My readings".
 2. **The second review's list, R-1 to R-8, waits for his word** (25 Dec 2026; its section follows the Q list), with four things that are his to decide.
-3. An **LLM agent that talks to the database** for natural-language questions. Not started; the idea predates the deletion of the LR bot and is the only piece of that plan still wanted.
+3. **The driver app and the duty flow that replaces Autologix**, D-1 to D-9 (31 Dec 2026): the plan is `docs/driver-app-plan.md`, proposed and waiting for his word.
+4. An **LLM agent that talks to the database** for natural-language questions. Not started; the idea predates the deletion of the LR bot and is the only piece of that plan still wanted.
 
 ---
 
