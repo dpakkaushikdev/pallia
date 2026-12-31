@@ -16,6 +16,7 @@ The test skips when it is not installed, so it never blocks a normal run.
 """
 from __future__ import annotations
 
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -67,6 +68,7 @@ def pg_url():
         yield server.get_uri().replace("postgresql://", "postgresql+psycopg://")
     finally:
         server.cleanup()
+        shutil.rmtree(data_dir, ignore_errors=True)   # 40 to 80 MB a run: 139 of them had filled the disk by 31 Dec 2026
 
 
 def test_startup_migration_widens_status_and_keeps_data(pg_url):

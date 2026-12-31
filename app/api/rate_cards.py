@@ -23,7 +23,7 @@ FORMER = {"/rates": "pwc", "/ey/rates": "ey", "/mis/mongodb-rates": "mongo", "/m
 
 
 class CardIn(BaseModel):
-    """The card as its page holds it. An older page also sends ``edit_password``; it is ignored since 18 Dec 2026."""
+    """The card as its page holds it."""
     rates: dict
 
 

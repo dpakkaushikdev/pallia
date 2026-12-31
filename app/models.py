@@ -297,8 +297,8 @@ class EeeTaxiDocumentFile(Base):
 class EeeTaxiRateCard(Base):
     """One row a client's rate card (``app.services.rate_cards``): PWC 1, EY 2, MongoDB 3, Capgemini 4, Dalmia 5, Decathlon 6.
 
-    ``rates`` is the card as its module's ``CARD`` writes it; ``edit_password_hash``, on PWC's row alone, is the
-    password the Documents tab and the Pallia verification pages still ask for.
+    ``rates`` is the card as its module's ``CARD`` writes it; ``edit_password_hash`` is read by nothing
+    since 31 Dec 2026 (no page asks for a password); the column goes with a later revision.
     """
     __tablename__ = "eee_taxi_rate_card"
 

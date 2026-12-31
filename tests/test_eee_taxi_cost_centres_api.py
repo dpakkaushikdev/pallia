@@ -10,9 +10,8 @@ from openpyxl import Workbook
 from app.database import SessionLocal
 from app.main import app  # conftest.py points DATABASE_URL at a temp DB first
 from app.models import EeeTaxiCostCentre, EeeTaxiRateCard
-from tests.conftest import clear_edit_password, make_user
+from tests.conftest import make_user
 
-EDIT_PASSWORD = "EditPass1"
 URL = "/api/eee-taxi/cost-centres"
 
 
@@ -65,8 +64,8 @@ def outsider(client, admin):
     return _login(client, "cc-outsider@test.com", "Password123")
 
 
-def _put(client, headers, rows, password=EDIT_PASSWORD):
-    return client.put(URL, json={"edit_password": password, "rows": rows}, headers=headers)
+def _put(client, headers, rows):
+    return client.put(URL, json={"rows": rows}, headers=headers)
 
 
 def test_cost_centres_require_login(client):
@@ -105,8 +104,6 @@ def test_import_rejects_a_file_that_is_not_excel(client, admin):
 
 
 def test_save_and_read_back(client, admin):
-    clear_edit_password()
-    assert client.post("/api/eee-taxi/rates/password", json={"new_password": EDIT_PASSWORD}, headers=admin).status_code == 200
     resp = _put(client, admin, [
         {"vehicle_no": "hr55 bb2832", "cost_centre": "HR55BB2832"},
         {"vehicle_no": "DL52GD5203", "cost_centre": "DL52GD5203(TIGOR-EV)"},
@@ -124,12 +121,6 @@ def test_save_and_read_back(client, admin):
 def test_save_replaces_the_whole_list(client, admin):
     resp = _put(client, admin, [{"vehicle_no": "HR55BB2832", "cost_centre": "HR55BB2832"}])
     assert [r["vehicle_no"] for r in resp.json()["rows"]] == ["HR55BB2832"]
-
-
-def test_a_password_sent_by_an_older_page_is_simply_ignored(client, admin):
-    rows = [{"vehicle_no": "HR55BB2832", "cost_centre": "X"}]
-    assert _put(client, admin, rows, password="nope").status_code == 200
-    assert client.get(URL, headers=admin).json()["rows"][0]["cost_centre"] == "X"
 
 
 def test_user_without_eee_taxi_access_cannot_save(client, outsider):

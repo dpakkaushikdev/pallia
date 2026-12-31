@@ -168,30 +168,20 @@ def test_search_filters_client_and_escapes_wildcards(client, admin):
     assert result["entries"][0]["id"] == ey["id"]
 
 
-@pytest.fixture
-def edit_password(client, admin):
-    password = "DocsEdit123"
-    assert client.post("/api/eee-taxi/rates/password/reset", json={"new_password": password}, headers=admin).status_code == 200
-    return password
-
-
-def test_save_password_edit_and_audit(client, admin, edit_password):
+def test_save_edit_and_audit(client, admin):
     entry = create(client, admin, route="SAVE-EDIT")
     assert client.post(f"{URL}/{entry['id']}/save", json={}, headers=admin).status_code == 400
     upload(client, admin, entry)
     assert client.get(URL, params={"search":"SAVE-EDIT"}, headers=admin).json()["total"] == 0
     saved = client.post(f"{URL}/{entry['id']}/save", json={}, headers=admin).json()
     assert saved["status"] == "ready" and saved["edit_protected"]
-    assert upload(client, admin, entry, "gps").status_code == 403
-    update = {"client_profile":"ey", "route_no":"SAVE-EDIT-NEW", "edit_password":"wrong"}
-    assert client.put(f"{URL}/{entry['id']}", json=update, headers=admin).status_code == 403
-    update["edit_password"] = edit_password
+    assert upload(client, admin, entry, "gps").status_code == 200   # a saved entry is changed by the right alone
+    update = {"client_profile":"ey", "route_no":"SAVE-EDIT-NEW"}
     edited=client.put(f"{URL}/{entry['id']}", json=update, headers=admin).json()
     assert edited["edited_by"] == "admin@test.com" and edited["edited_at"] and edited["status"] == "draft"
-    assert client.post(f"{URL}/{entry['id']}/save", json={"edit_password":edit_password}, headers=admin).status_code == 200
+    assert client.post(f"{URL}/{entry['id']}/save", headers=admin).status_code == 200
     events=client.get(f"{URL}/{entry['id']}/audit",headers=admin).json()["events"]
     assert "edited" in [event["action"] for event in events]
-    assert client.post(f"{URL}/{entry['id']}/delete",json={},headers=admin).status_code == 403
 
 
 def test_ten_rows_count_and_date_filters(client, admin):
@@ -215,7 +205,7 @@ def test_ten_rows_count_and_date_filters(client, admin):
     assert client.get(URL,params={"search":"PAGE-","document_date_to":"2026-10-08"},headers=admin).json()["total"] == 0
 
 
-def test_invoice_document_copy_survives_bulk_cleanup(client, admin, edit_password):
+def test_invoice_document_copy_survives_bulk_cleanup(client, admin):
     import zipfile
     from datetime import date
     from app.models import EeeTaxiBatch, EeeTaxiInvoice, EeeTaxiInvoiceStatus, EeeTaxiDocumentFile
@@ -234,10 +224,9 @@ def test_invoice_document_copy_survives_bulk_cleanup(client, admin, edit_passwor
         batch_id=batch.id
         assert db.get(EeeTaxiDocumentEntry,ey["id"]).used_revision == 1
         assert db.get(EeeTaxiDocumentEntry,pwc["id"]).used_revision == 0
-    body={"ids":[ey["id"],pwc["id"]],"edit_password":edit_password}
+    body={"ids":[ey["id"],pwc["id"]]}
     assert client.post(URL+"/bulk-delete",json=body,headers=admin).status_code == 409
     assert client.get(f"{URL}/{ey['id']}",headers=admin).status_code == 200
-    assert client.post(URL+"/bulk-delete",json={**body,"ids":[ey["id"]],"edit_password":"wrong"},headers=admin).status_code == 403
     deleted=client.post(URL+"/bulk-delete",json={**body,"ids":[ey["id"]]},headers=admin)
     assert deleted.status_code == 200 and deleted.json()["freed_bytes"] == len(png())
     with SessionLocal() as db:
@@ -268,7 +257,7 @@ def test_document_startup_migration_keeps_old_saved_entries():
     engine.dispose()
 
 
-def test_history_thirty_latest_all_statuses_date_filter_and_bulk_delete(client, admin, edit_password):
+def test_history_thirty_latest_all_statuses_date_filter_and_bulk_delete(client, admin):
     from datetime import date, datetime, timedelta
     from app.models import EeeTaxiDocumentFile
     from hashlib import sha256
@@ -290,8 +279,7 @@ def test_history_thirty_latest_all_statuses_date_filter_and_bulk_delete(client, 
     assert client.get(URL,params={**params,"used":True},headers=admin).json()["total"] == 16
     assert client.get(URL,params={**params,"used":False},headers=admin).json()["total"] == 16
     assert client.get(URL,params={**params,"document_date_from":"2026-10-10","document_date_to":"2026-10-10"},headers=admin).json()["total"] == 0
-    body={"ids":ids[-3:],"used_only":False,"edit_password":edit_password}
-    assert client.post(URL+"/bulk-delete",json={**body,"edit_password":"wrong"},headers=admin).status_code == 403
+    body={"ids":ids[-3:],"used_only":False}
     assert client.post(URL+"/bulk-delete",json=body,headers=admin).json()["deleted"] == 3
     assert client.get(URL,params=params,headers=admin).json()["total"] == 29
 
@@ -355,3 +343,25 @@ def test_separately_signed_invoice_and_combined_exports(client, admin, has_docum
         reader = PdfReader(io.BytesIO(archive.read("ZIP-SIGNED_Doc.pdf")))
         assert len(reader.pages) == 1
         assert reader.pages[0].mediabox.width == 200
+
+
+def test_the_ticks_alone_say_who_changes_and_who_deletes_a_saved_entry(client, admin):
+    """No password (the user, 31 Dec 2026): a reader reads, Edit changes a saved entry, and only Delete deletes."""
+    entry = create(client, admin, route="TICKS-ONLY")
+    upload(client, admin, entry)
+    client.post(f"{URL}/{entry['id']}/save", headers=admin).raise_for_status()
+    file_id = client.get(f"{URL}/{entry['id']}", headers=admin).json()["files"][0]["id"]
+    who = {}
+    for name, ticks in (("reader", "s"), ("editor", "se"), ("deleter", "sd")):
+        email = make_user(f"docs-{name}@test.com", role="user", permissions=["eee_taxi", f"r:billing.documents={ticks}"])
+        token = client.post("/api/auth/login", json={"email": email, "password": "Password123"}).json()["access_token"]
+        who[name] = {"Authorization": f"Bearer {token}"}
+    change = {"client_profile": "ey", "route_no": "TICKS-ONLY", "document_date": "2026-12-30"}
+    codes = {name: (client.get(f"{URL}/{entry['id']}", headers=h).status_code, client.put(f"{URL}/{entry['id']}", json=change, headers=h).status_code)
+             for name, h in who.items()}
+    assert codes == {"reader": (200, 403), "editor": (200, 200), "deleter": (200, 403)}
+    for name in ("reader", "editor"):
+        assert client.delete(f"{URL}/{entry['id']}/files/{file_id}", headers=who[name]).status_code == 403
+        assert client.post(f"{URL}/bulk-delete", json={"ids": [entry["id"]], "used_only": False}, headers=who[name]).status_code == 403
+    assert client.delete(f"{URL}/{entry['id']}/files/{file_id}", headers=who["deleter"]).status_code == 200
+    assert client.post(f"{URL}/bulk-delete", json={"ids": [entry["id"]], "used_only": False}, headers=who["deleter"]).json()["deleted"] == 1

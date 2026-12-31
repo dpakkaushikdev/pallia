@@ -1092,8 +1092,6 @@ about the deleted bot. `signing_helper/` and `run.py` no longer ship in the func
 
 **Found and left, his to decide:**
 
-- **The masters edit password that Documents still asks for cannot be set, changed or reset from any page** since
-  18 Dec 2026 (`/rates/password` has no caller). Documents needs a control for it, or to go by the ticks like the rest.
 - Cash Pending's worked-out entries are dated the 28th, so "this month so far" lists none of them until then (they
   count on the cards); on a phone that page shows two sets of cards that differ for the same reason.
 - An online amount's photo may be an older one of another client's payment (Cash Collection, on an edit).
@@ -1783,7 +1781,7 @@ The user, 18 Dec 2026: "review full app code make sure it is standard and using 
 The user, 18 Dec 2026: "no need to keep any password on master just user based accesss and all access to admin". The shared **masters edit password is gone from every master**: the page's own See/Add/Edit/Delete decides, and an admin has every right (`app/services/eee_rights.py`, which already guarded these endpoints). Checked before the change: of 128 active accounts only the **4 admins** had Edit on any master, so nothing was widened.
 
 - **Gone from:** the PWC, EY, MongoDB, Capgemini, Dalmia and Decathlon rate cards, Client entities, Cost centres, the Vehicle master (rows, CSV import, dispatchers) and the Driver master. `check_edit_password` is no longer called from any of them; `edit_password` stays on the request models as `Field(default="")` **accepted and ignored**, so an older page in someone's browser still works. (`mstUnlock`, which handed every master an empty password, left Edit dead on five rate pages until 24 Dec 2026 and is gone: see Q-9.) The padlock buttons, "Forgot password? Reset" and "Change password" are gone with `rcResetPassword` and `rcChangePassword`.
-- **Still asks for it** (not masters, deliberately left): the **Documents** tab, where "Edit with password" guards a saved entry already used on an invoice (the Verification pages stopped asking on 28 Dec 2026). So `POST /api/eee-taxi/rates/password`, `/password/reset` and `/unlock` stay, as does `check_edit_password` itself and the `edit_password_hash` column.
+- **No password anywhere since 31 Dec 2026** (the user: "no one needs passwords to edit any master or modules , edit rights are user specific admin have all rights otherwise a user can also have edit or delete rights but that admin will allow from the rights table"). **Documents** was the last page that asked: a saved entry is changed with Edit and deleted with Delete on Billing, Documents, and its buttons follow the ticks (Edit reads Open for a reader). `app/api/eee_taxi_rates.py` (`/rates/password`, `/reset`, `/unlock`), `check_edit_password`, `has_edit_password` and every `edit_password` field are deleted. **Never add a password to a page**; guard `test_there_is_no_edit_password_anywhere`. The column `edit_password_hash` is read by nothing and stays for one deploy, since the code before still selected it: a later revision drops it.
 - **Tests** were brought to the rule rather than deleted: a master's save is 200 without a password, a password an older page sends is ignored, and a user without the right still gets 403 (`test_saving_needs_edit_on_the_page_and_no_password` in the cost centre and rate card suites).
 
 ## The vehicle master, rebuilt (18 Dec 2026)
@@ -2513,8 +2511,7 @@ with it on 19 Dec 2026. What is left that is not obvious from the code:
    request at a time.
 4. **`ExternalApiEvent.api_name` still holds `gemini`, `easyocr` and `ollama_llm`** on rows from before
    those engines were deleted. The API Dashboard groups by it; do not tidy the old values away.
-5. **`edit_password` is accepted and ignored** on every master's request model, so a page still open in
-   someone's browser keeps working. The masters have had no password since 18 Dec 2026.
+5. **No page asks for an edit password** (31 Dec 2026); an `edit_password` an older page still sends is ignored like any unknown field.
 6. **A rate lives in the `eee_taxi_rate_card` row, never in the code.** The figures in the six rate modules are a
    seed, written into the row once (`app/services/rate_cards.py`); changing them in the code changes nothing on a
    database that has started once. To change a rate, change it on the Masters page. (Until 24 Dec 2026 five of the
@@ -2552,7 +2549,7 @@ Minimum before declaring done:
 
 1. `.\.venv\Scripts\python.exe -m ruff check app scripts tests` — passes.
 2. `.\.venv\Scripts\python.exe -m scripts.run_tests` — the whole suite in 4 parts at once, about a minute, green
-   (1,455 passed, 3 skipped on 31 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`). When the PC is short of memory a part
+   (1,452 passed, 3 skipped on 31 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`). When the PC is short of memory a part
    hangs or node dies: run the files in four quarters, one after another (3.5 minutes).
    `-m pytest -p no:randomly -q` runs the same tests one after another. A failure here is a real
    regression, not environment noise.
@@ -2560,6 +2557,9 @@ Minimum before declaring done:
    SQLite database, with every external key blanked. A hash `goto` no longer activates a pane: open
    the page through `shellOpen` / the rail, as the shell does. **Press the page's own buttons**: a check that calls
    the function or the API behind a button does not see a button that does nothing.
+**When the Postgres tests all fail in a second, or writes fail oddly, look at the disk first** (`df -h /c`). On 31 Dec 2026 C: was full, 11 GB
+of it the folders the suite left in Temp; it removes its own now (`tests/conftest.py`, `pg_url`).
+
 4. `tests/test_static_page_ids.py` and `tests/test_pg_standard.py` are the cheap guards for a new page:
    every element a script looks up must exist, and the page standard's rules must hold.
 

@@ -4,9 +4,11 @@ from __future__ import annotations
 import csv
 import io
 
+from pathlib import Path
+
 import pytest
 
-from tests.conftest import clear_edit_password, make_user
+from tests.conftest import make_user
 from fastapi.testclient import TestClient
 
 from app.main import app  # conftest.py points DATABASE_URL at a temp DB first
@@ -70,8 +72,8 @@ def test_calculation_uses_default_rates(client, admin):
     assert _calc_fare(client, admin) == "1235"
 
 
-def _put(client, headers, rates, password="EditPass1"):
-    return client.put("/api/eee-taxi/rates", json={"edit_password": password, "rates": rates}, headers=headers)
+def _put(client, headers, rates):
+    return client.put("/api/eee-taxi/rates", json={"rates": rates}, headers=headers)
 
 
 def test_saving_needs_edit_on_the_page_and_no_password(client, admin):
@@ -80,28 +82,20 @@ def test_saving_needs_edit_on_the_page_and_no_password(client, admin):
     assert _put(client, admin, rates).status_code == 200
 
 
-def test_set_password_then_unlock(client, admin):
-    clear_edit_password()
-    assert client.post("/api/eee-taxi/rates/password", json={"new_password": "EditPass1"}, headers=admin).status_code == 200
-    assert client.get("/api/eee-taxi/rates", headers=admin).json()["has_edit_password"] is True
-    assert client.post("/api/eee-taxi/rates/unlock", json={"password": "wrong"}, headers=admin).status_code == 403
-    assert client.post("/api/eee-taxi/rates/unlock", json={"password": "EditPass1"}, headers=admin).status_code == 200
-
-
-def test_changing_password_needs_current_one(client, admin):
-    resp = client.post("/api/eee-taxi/rates/password",
-                       json={"current_password": "wrong", "new_password": "Other123"}, headers=admin)
-    assert resp.status_code == 403
+def test_there_is_no_edit_password_anywhere(client, admin):
+    """The user, 31 Dec 2026: "no one needs passwords to edit any master or modules , edit rights are user specific"."""
+    assert "has_edit_password" not in client.get("/api/eee-taxi/rates", headers=admin).json()
+    for path in ("password", "password/reset", "unlock"):
+        assert client.post(f"/api/eee-taxi/rates/{path}", json={"password": "x", "new_password": "EditPass1"}, headers=admin).status_code in (404, 405)
+    root = Path(__file__).resolve().parents[1] / "app"
+    for path in [*(root / "static").glob("*.js"), root / "static" / "index.html", *(root / "api").glob("*.py"), *(root / "services").glob("*.py")]:
+        text = path.read_text(encoding="utf-8")
+        assert "edit_password" not in text and "Edit with password" not in text, f"{path.name} still asks for an edit password"
 
 
 def test_non_admin_cannot_change_rates(client, user, admin):
     rates = client.get("/api/eee-taxi/rates", headers=admin).json()["rates"]
     assert _put(client, user, rates).status_code == 403
-
-
-def test_a_password_sent_by_an_older_page_is_simply_ignored(client, admin):
-    rates = client.get("/api/eee-taxi/rates", headers=admin).json()["rates"]
-    assert _put(client, admin, rates, password="nope").status_code == 200
 
 
 def test_invalid_rates_are_rejected(client, admin):

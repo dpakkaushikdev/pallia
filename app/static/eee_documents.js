@@ -1,5 +1,5 @@
 // EEE-Taxi -> Billing -> Documents and Document History: the slips an invoice goes out with (app/api/eee_taxi_documents.py).
-const ed = {entry: null, entriesById: {}, busy: false, previewUrl: null, password: ""};
+const ed = {entry: null, entriesById: {}, busy: false, previewUrl: null};
 // The two lists, on the page standard (Q-11, 24 Dec 2026): the saved entries under the form, and the history. Each is read a
 // page at a time; asked holds the filters it was read with, so typing in a box reads nothing until Get data.
 const ED_LISTS = {
@@ -18,7 +18,7 @@ function edReset() {
     Object.assign(list, {version: list.version + 1, page: 1, total: 0, all: 0, entries: [], asked: null});
     edEl(prefix + "Entries").replaceChildren(); edEl(prefix + "List").replaceChildren(); edEl(prefix + "Count").textContent = "";
   }
-  ed.entry = null; ed.password = "";
+  ed.entry = null;
   edClosePreview();
   edRender();
   edEl("edRoute").value = "";
@@ -90,9 +90,9 @@ async function edList(prefix, reset = true) {
 function edListRender(prefix) {
   const list = ED_LISTS[prefix], history = prefix === "eh";
   pgRender({ body: `#${prefix}Body`, head: `#${prefix}Head`, table: `#${prefix}Entries`, list: `#${prefix}List`,
-    columns: history ? [ED_PICK_COLUMN, ...ED_COLUMNS] : ED_COLUMNS, key: entry => entry.id, rows: () => list.entries,
-    face: history ? edPickBox : null, empty: "No matching saved entries.",
-    acts: entry => pgAct("Edit", onAttr("edOpen", entry.id, true)) + pgAct("Delete", onAttr("edDelete", [entry.id], history), "del") });
+    columns: history && edCan("d") ? [ED_PICK_COLUMN, ...ED_COLUMNS] : ED_COLUMNS, key: entry => entry.id, rows: () => list.entries,
+    face: history && edCan("d") ? edPickBox : null, empty: "No matching saved entries.",
+    acts: entry => pgAct(edCan("e") ? "Edit" : "Open", onAttr("edOpen", entry.id)) + (edCan("d") ? pgAct("Delete", onAttr("edDelete", [entry.id], history), "del") : "") });
   edEl(prefix + "Count").textContent = `${fmtNum(list.total)} of ${fmtNum(list.all)} records`;
   pgPager(edEl(prefix + "Pager"), {page: list.page, size: list.size, total: list.total, noun: "records", go: page => { list.page = page; edList(prefix, false); }});
   if (history) edUpdateSelection();
@@ -105,40 +105,25 @@ function edUpdateSelection() {
   const list = ED_LISTS.eh, picked = list.picked.size, all = edEl("ehAll");
   edEl("ehSelected").textContent = picked ? `${picked} selected` : "";
   edEl("ehDelete").disabled = ed.busy || !picked;
+  edEl("ehDelete").hidden = !edCan("d");
   if (!all) return;   // the heading is drawn with the first read
   all.disabled = !list.entries.length;
   all.checked = !!list.entries.length && picked === list.entries.length;
   all.indeterminate = picked > 0 && picked < list.entries.length;
 }
-function edLocked() { return !!(ed.entry?.edit_protected && !ed.password); }
-function edAskPassword(message) {
-  return new Promise(resolve => {
-    const modal=document.createElement('div'); modal.className='modal-backdrop';
-    modal.innerHTML=`<div class="modal"><h3>${edEscape(message)}</h3><label>Masters edit password<input type="password" autocomplete="off" maxlength="128"></label><div style="margin-top:16px"><button class="btn" data-ok>Continue</button> <button class="btn secondary" data-cancel>Cancel</button></div></div>`;
-    document.body.append(modal);
-    const input=modal.querySelector('input');
-    const finish=value=>{modal.remove();resolve(value);};
-    modal.querySelector('[data-ok]').onclick=()=>finish(input.value);
-    modal.querySelector('[data-cancel]').onclick=()=>finish(null);
-    input.onkeydown=event=>{if(event.key==='Enter')finish(input.value);if(event.key==='Escape')finish(null);};
-    input.focus();
-  });
-}
-async function edUnlock() {
-  const password = await edAskPassword("Unlock document editing");
-  if (!password) return false;
-  await api("/api/eee-taxi/rates/unlock", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password})});
-  ed.password=password; edRender(); return true;
-}
+// Who may change what is the ticks on Billing, Documents: no password (the user, 31 Dec 2026).
+function edCan(act) { return eeeCan("billing.documents", act); }
+function edLocked() { return !!ed.entry && !edCan("e"); }
+function edForget() { ed.entry = null; edEl("edRoute").value = ""; edEl("edDocumentDate").value = edToday(); edRender(); }
 async function edFinish() {
   if(ed.busy || !ed.entry || edLocked()) return;
   edSetBusy(true);
   try {
     const route=edEl("edRoute").value.trim(), profile=edEl("edClient").value, documentDate=edEl("edDocumentDate").value;
     if(route.toUpperCase() !== ed.entry.route_no || profile !== ed.entry.client_profile || documentDate !== ed.entry.document_date)
-      ed.entry=await api(`${edBase}/${ed.entry.id}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({route_no:route,client_profile:profile,document_date:documentDate,edit_password:ed.password})});
-    await api(`${edBase}/${ed.entry.id}/save`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({edit_password:ed.password})});
-    ed.entry=null; ed.password=""; edEl("edRoute").value=""; edEl("edDocumentDate").value=edToday(); edRender();
+      ed.entry=await api(`${edBase}/${ed.entry.id}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({route_no:route,client_profile:profile,document_date:documentDate})});
+    await api(`${edBase}/${ed.entry.id}/save`,{method:"POST"});
+    edForget();
     edStatus("Saved. Enter the next DS no/Route No."); await edLoad(); await edHistoryLoad();
   } catch(error) { edStatus(error.message,true); }
   finally { edSetBusy(false); edEl("edRoute").focus(); }
@@ -146,11 +131,10 @@ async function edFinish() {
 async function edDelete(ids, history=false) {
   if(ed.busy || !ids.length) return;
   if(!(await ask(`Delete ${ids.length} document entry/entries and their uploaded files? Invoice copies will remain.`, { title: "Delete document entries", okText: "Delete", danger: true }))) return;
-  const password=await edAskPassword("Delete document entries"); if(!password) return;
   edSetBusy(true);
   try {
-    const result=await api(`${edBase}/bulk-delete`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids,used_only:history && edEl("ehFilterStatus").value === "true",edit_password:password})});
-    if(ed.entry && ids.includes(ed.entry.id)) { ed.entry=null; ed.password=""; edEl("edRoute").value=""; edEl("edDocumentDate").value=edToday(); edRender(); }
+    const result=await api(`${edBase}/bulk-delete`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids,used_only:history && edEl("ehFilterStatus").value === "true"})});
+    if(ed.entry && ids.includes(ed.entry.id)) edForget();
     edStatus(`Deleted ${result.deleted} entries; freed ${Math.ceil(result.freed_bytes/1024)} KB of source uploads.`);
     await edLoad(); await edHistoryLoad();
   } catch(error) { edStatus(error.message,true); }
@@ -166,8 +150,9 @@ function edRender() {
   if (!entry) return;
   edEl("edFinish").disabled = ed.busy || edLocked();
   edEl("edFinish").hidden = edLocked();
-  edEl("edCancel").hidden = ed.entry.is_saved || ed.entry.edit_protected;
-  edEl("edEdit").hidden = !edLocked();
+  // A new entry is cancelled, a saved one only closed; one changed since it was saved is finished with Save.
+  edEl("edCancel").textContent = entry.is_saved || edLocked() ? "Close" : "Cancel";
+  edEl("edCancel").hidden = !entry.is_saved && entry.edit_protected && !edLocked();
   edEl("edRoute").disabled = ed.busy || edLocked();
   edEl("edClient").disabled = ed.busy || edLocked();
   edEl("edEntryTitle").textContent = `${entry.client_profile.toUpperCase()} · ${entry.route_no}`;
@@ -179,19 +164,19 @@ function edRender() {
     return `<section class="ed-doc-card"><div class="ed-card-title"><strong>${edNames[category]}</strong><span class="meta">${files.length} attached</span></div>
       ${category === "invoice" ? '<div class="meta">Invoices are generated in Billing. Delete this previously uploaded invoice if it is no longer needed.</div>' : `<div class="ed-paste" tabindex="0" role="textbox" aria-label="Paste screenshot for ${edNames[category]}" data-doc-paste="${category}">Click here and press Ctrl+V to paste a screenshot</div>
       <label class="btn secondary sm ed-upload-label">Upload from PC<input type="file" data-doc-upload="${category}" accept="application/pdf,image/png,image/jpeg,image/webp" multiple ${ed.busy || edLocked() ? "disabled" : ""}></label>`}
-      <ul class="ed-file-list">${files.map(file => `<li><span title="${edEscape(file.filename)}">${edEscape(file.filename)} <small class="meta">(${Math.ceil(file.size / 1024)} KB)</small></span><div><button class="btn sm" data-doc-view="${file.id}">View</button> <button class="btn secondary sm" data-doc-download="${file.id}">Download</button> <button class="btn danger sm" data-doc-remove="${file.id}" ${ed.busy || edLocked() ? "disabled" : ""}>Delete</button></div></li>`).join("") || '<li class="meta">No files added.</li>'}</ul></section>`;
+      <ul class="ed-file-list">${files.map(file => `<li><span title="${edEscape(file.filename)}">${edEscape(file.filename)} <small class="meta">(${Math.ceil(file.size / 1024)} KB)</small></span><div><button class="btn sm" data-doc-view="${file.id}">View</button> <button class="btn secondary sm" data-doc-download="${file.id}">Download</button> ${edCan("d") ? `<button class="btn danger sm" data-doc-remove="${file.id}" ${ed.busy ? "disabled" : ""}>Delete</button>` : ""}</div></li>`).join("") || '<li class="meta">No files added.</li>'}</ul></section>`;
   }).join("");
 }
 
 function edSetBusy(busy) {
   ed.busy = busy;
   edUpdateSelection();
-  for (const id of ["edClient", "edRoute", "edDocumentDate", "edSave", "edSearch", "edGet", "edEdit"]) edEl(id).disabled = busy;
+  for (const id of ["edClient", "edRoute", "edDocumentDate", "edSave", "edSearch", "edGet"]) edEl(id).disabled = busy;
   edEl("edRoute").disabled = busy || edLocked();
   edEl("edClient").disabled = busy || edLocked();
   edEl("edDocumentDate").disabled = busy || edLocked();
   edEl("edFinish").disabled = busy || edLocked();
-  edEl("edCards").querySelectorAll('input,button[data-doc-remove]').forEach(input => input.disabled = busy || edLocked());
+  edEl("edCards").querySelectorAll('input,button[data-doc-remove]').forEach(input => input.disabled = busy || (input.tagName === "INPUT" && edLocked()));
 }
 
 async function edCreate(event) {
@@ -202,41 +187,40 @@ async function edCreate(event) {
   if (!route) { edStatus("Enter the DS no/Route No first.", true); return; }
   edSetBusy(true);
   try {
-    ed.password = "";
     ed.entry = await api(edBase, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({client_profile: edEl("edClient").value, route_no: route, document_date: edEl("edDocumentDate").value})});
     edEl("edRoute").value = ed.entry.route_no;
     edEl("edDocumentDate").value = ed.entry.document_date || edToday();
     edRender();
-    edStatus("Attach documents, then click Save to finish. Past entries require Edit with password.");
+    edStatus("Attach documents, then click Save to finish.");
     await edLoad();
   } catch (error) { edStatus(error.message, true); }
   finally { edSetBusy(false); }
 }
 
 async function edCancel() {
-  if(ed.busy || !ed.entry || ed.entry.is_saved || ed.entry.edit_protected) return;
+  if(ed.busy || !ed.entry) return;
+  if(ed.entry.is_saved || edLocked()) { edForget(); edSetBusy(false); return; }
+  if(ed.entry.edit_protected) return;
   if(!(await ask("Cancel this new entry and discard its uploaded documents?", { title: "Discard the new entry", okText: "Discard", cancelText: "Keep it", danger: true }))) return;
   const id=ed.entry.id;
   edSetBusy(true);
   try {
     await api(`${edBase}/${id}/cancel`,{method:"POST"});
-    ed.entry=null; ed.password=""; edEl("edRoute").value=""; edEl("edDocumentDate").value=edToday(); edRender();
+    edForget();
     edStatus("New entry canceled."); await edLoad();
   } catch(error) { edStatus(error.message,true); }
   finally { edSetBusy(false); edEl("edRoute").focus(); }
 }
 
-async function edOpen(id, edit=false) {
+async function edOpen(id) {
   if (ed.busy) return;
   edSetBusy(true);
   try {
-    ed.password="";
     ed.entry = await api(`${edBase}/${id}`);
     edEl("edRoute").value = ed.entry.route_no;
     edEl("edClient").value = ed.entry.client_profile;
     edEl("edDocumentDate").value = ed.entry.document_date || edToday();
-    edRender(); edStatus("Saved entry opened. Use Edit with password to make changes.");
-    if(edit && edLocked()) await edUnlock();
+    edRender(); edStatus(edLocked() ? "Entry opened to read." : "Entry opened. Press Save when you have changed it.");
     switchTab("eee-documents");
     edEl("edEditor").scrollIntoView({behavior: "smooth", block: "start"});
   } catch (error) { edStatus(error.message, true); }
@@ -252,7 +236,7 @@ async function edUpload(category, files) {
     for (const picked of files) {
       const file = await dcFit(picked);
       if (file.size > DC_MAX_BYTES) throw new Error(`${file.name}: each document must be 4 MB or smaller.`);
-      const data = new FormData(); data.append("edit_password",ed.password); data.append("category", category); data.append("file", file, file.name);
+      const data = new FormData(); data.append("category", category); data.append("file", file, file.name);
       edStatus(`Saving ${edNames[category]}: ${file.name}…`);
       ed.entry = await api(`${edBase}/${entryId}/files`, {method: "POST", body: data});
       saved++;
@@ -267,11 +251,11 @@ async function edUpload(category, files) {
 }
 
 async function edRemove(fileId) {
-  if (ed.busy || !ed.entry || edLocked()) return;
+  if (ed.busy || !ed.entry || !edCan("d")) return;
   if (!(await ask("Delete this attachment from the document entry?", { title: "Delete the attachment", okText: "Delete", danger: true }))) return;
   edSetBusy(true);
   try {
-    ed.entry = await api(`${edBase}/${ed.entry.id}/files/${fileId}`, {method: "DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({edit_password:ed.password})});
+    ed.entry = await api(`${edBase}/${ed.entry.id}/files/${fileId}`, {method: "DELETE"});
     edRender(); edStatus("Attachment deleted."); await edLoad(false);
   } catch (error) { edStatus(error.message, true); }
   finally { edSetBusy(false); }
@@ -312,7 +296,6 @@ async function edFile(fileId, preview, entryIdOverride = null) {
 edEl("edForm").addEventListener("submit", edCreate);
 edEl("edFinish").addEventListener("click",edFinish);
 edEl("edCancel").addEventListener("click",edCancel);
-edEl("edEdit").addEventListener("click",async()=>{try {await edUnlock(); edSetBusy(false);} catch(error){edStatus(error.message,true);}});
 edEl("ehDelete").addEventListener("click", () => edDelete([...ED_LISTS.eh.picked], true));
 edEl("edCards").addEventListener("change", event => {
   if (event.target.matches("[data-doc-upload]")) edUpload(event.target.dataset.docUpload, Array.from(event.target.files));

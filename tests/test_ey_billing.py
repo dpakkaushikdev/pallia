@@ -19,7 +19,7 @@ from app.models import EeeTaxiBatch, EeeTaxiInvoice, EeeTaxiInvoiceStatus, EeeTa
 from app.services.auth import get_password_hash
 from app.services.eee_taxi_clients import CLIENT_MASTER
 from app.services.eee_taxi_csv import REQUIRED_HEADERS, parse_eee_taxi_csv
-from app.services.eee_taxi_rates import DEFAULT_RATE_CARD, get_rate_card, set_edit_password_hash
+from app.services.eee_taxi_rates import DEFAULT_RATE_CARD, get_rate_card
 from app.services.eee_taxi_pipeline import batch_rates, batch_rows, build_invoice_pdf
 from app.services.eee_taxi_profiles import detect_client_profile
 from app.services.eee_taxi_tally import voucher_for_row
@@ -336,10 +336,9 @@ def ey_client():
             db.commit()
 
 
-def test_ey_master_password_and_pwc_isolation(ey_client):
+def test_ey_master_and_pwc_isolation(ey_client):
     with SessionLocal() as db:
         before = get_rate_card(db)
-        set_edit_password_hash(db, get_password_hash("masters123"))
     rates = ey_client.get("/api/eee-taxi/ey/rates").json()["rates"]
     rates["p2p_per_km"] = "25"
     url = "/api/eee-taxi/ey/rates"
@@ -352,8 +351,6 @@ def test_ey_master_password_and_pwc_isolation(ey_client):
 
 
 def test_client_masters_include_workbook_ey_registrations_and_save_separately(ey_client):
-    with SessionLocal() as db:
-        set_edit_password_hash(db, get_password_hash("masters123"))
     ey_url = "/api/eee-taxi/clients?client_profile=ey"
     pwc_url = "/api/eee-taxi/clients?client_profile=pwc"
     ey = ey_client.get(ey_url).json()
@@ -363,7 +360,7 @@ def test_client_masters_include_workbook_ey_registrations_and_save_separately(ey
     assert all(row["entity_name"] and row["address"] and row["state_name"] for row in ey["rows"])
 
     updated = [dict(gstin=r["gstin"], entity_name=r["entity_name"], address=r["address"]) for r in ey["rows"]]
-    response = ey_client.put(ey_url, json={"edit_password": "masters123", "rows": updated})
+    response = ey_client.put(ey_url, json={"rows": updated})
     assert response.status_code == 200, response.text
     assert len(ey_client.get(ey_url).json()["rows"]) == 84
     assert len(ey_client.get(pwc_url).json()["rows"]) == len(CLIENT_MASTER)
@@ -373,8 +370,6 @@ def test_pwc_entity_workbook_import_replaces_only_pwc_master(ey_client):
     from io import BytesIO
     from openpyxl import Workbook
 
-    with SessionLocal() as db:
-        set_edit_password_hash(db, get_password_hash("masters123"))
     workbook = Workbook()
     sheet = workbook.active
     sheet.append(["Row Labels"])
@@ -384,21 +379,12 @@ def test_pwc_entity_workbook_import_replaces_only_pwc_master(ey_client):
     stream = BytesIO()
     workbook.save(stream)
     url = "/api/eee-taxi/clients/import?client_profile=pwc"
-    response = ey_client.post(url, data={"edit_password": "masters123"}, files={"file": ("PWC-ENTITY+GST.xlsx", stream.getvalue(),
+    response = ey_client.post(url, files={"file": ("PWC-ENTITY+GST.xlsx", stream.getvalue(),
                                                                                           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
     assert response.status_code == 200, response.text
     assert [row["gstin"] for row in response.json()["rows"]] == ["06AABCP9181H1Z8"]
     assert response.json()["rows"][0]["address"].startswith("Building No.")
     assert len(ey_client.get("/api/eee-taxi/clients?client_profile=ey").json()["rows"]) == 84
-
-
-def test_admin_can_reset_forgotten_masters_edit_password(ey_client):
-    with SessionLocal() as db:
-        set_edit_password_hash(db, get_password_hash("old-edit-password"))
-    reset = ey_client.post("/api/eee-taxi/rates/password/reset", json={"new_password": "new-edit-password"})
-    assert reset.status_code == 200, reset.text
-    assert ey_client.post("/api/eee-taxi/rates/unlock", json={"password": "old-edit-password"}).status_code == 403
-    assert ey_client.post("/api/eee-taxi/rates/unlock", json={"password": "new-edit-password"}).status_code == 200
 
 
 def test_ey_full_flow_pdf_xml_snapshot_and_separate_listing(ey_client):

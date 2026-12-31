@@ -33,10 +33,6 @@ _eee_user = require_permission("eee_taxi")
 PRIVATE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 
 
-class VehicleUpdate(VehicleRows):
-    edit_password: str = Field(default="", max_length=128)   # ignored since 18 Dec 2026
-
-
 class VehicleIn(BaseModel):
     """One cab as Add or Edit on its row sends it. ``was`` is the plate it had on the page: Edit alone sends it, and it
     differs from the row's when the plate itself was corrected. ``seen`` is the cab as the page showed it when the form
@@ -51,7 +47,6 @@ class DispatchersIn(BaseModel):
     """The dispatchers a cab can be assigned to; Edit on the page keeps it, like the rows themselves."""
     model_config = ConfigDict(extra="forbid")
     names: list[str] = Field(max_length=MAX_DISPATCHERS + 1)
-    edit_password: str = Field(default="", max_length=128)   # ignored since 18 Dec 2026
 
 
 def _response(db, full: bool = False):
@@ -151,7 +146,7 @@ def preview(file: UploadFile = File(...), _: User = Depends(_eee_user)):
 
 
 @router.put("")
-def save(body: VehicleUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+def save(body: VehicleRows, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The whole list at once: an import, or a page left open since before Q-18. It needs Edit like any change, and
     Delete when it leaves a cab out, Add when it brings a new one: until the cabs were rows the server could not tell,
     and a list sent by hand got round the Delete tick."""

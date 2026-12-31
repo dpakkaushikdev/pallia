@@ -54,7 +54,6 @@ def normalize_vehicle(value: str) -> str:
 
 class VehicleMasterIn(BaseModel):
     vehicles: list[Any] = Field(max_length=3000)
-    edit_password: str = Field(default="", max_length=128)   # accepted and ignored: a page open since before 28 Dec 2026 sends it
 
     @field_validator("vehicles")
     @classmethod
@@ -160,7 +159,6 @@ class PalliaApiRatesIn(BaseModel):
 
 
 class PalliaApiRatesUpdateIn(BaseModel):
-    edit_password: str = Field(default="", max_length=128)   # accepted and ignored, as above
     rates: PalliaApiRatesIn
 
 

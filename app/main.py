@@ -38,7 +38,6 @@ from app.api import eee_taxi as eee_taxi_api
 from app.api import eee_taxi_documents as eee_taxi_documents_api
 from app.api import eee_taxi_cost_centres as eee_taxi_cost_centres_api
 from app.api import eee_taxi_clients as eee_taxi_clients_api
-from app.api import eee_taxi_rates as eee_taxi_rates_api
 from app.api import eee_taxi_tally as eee_taxi_tally_api
 from app.api import eee_taxi_vehicles as eee_taxi_vehicles_api
 from app.api import eee_taxi_drivers as eee_taxi_drivers_api
@@ -106,7 +105,6 @@ app.include_router(admin_health_api.router)
 app.include_router(dashboard_api.router)
 app.include_router(eee_taxi_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_documents_api.router, dependencies=_EEE_RIGHTS)
-app.include_router(eee_taxi_rates_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(rate_cards_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_cost_centres_api.router, dependencies=_EEE_RIGHTS)
 app.include_router(eee_taxi_clients_api.router, dependencies=_EEE_RIGHTS)

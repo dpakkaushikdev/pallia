@@ -22,9 +22,8 @@ from typing import Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
-from app.models import EeeTaxiRateCard
 from app.services.eee_taxi_mis_zones import CardZone, canonical_zone
-from app.services.rate_cards import CardType, read_card, seed_card
+from app.services.rate_cards import CardType, read_card
 
 AIRPORT_AREA = "Airport"
 
@@ -308,14 +307,3 @@ CARD = CardType(
 
 def get_rate_card(db: Session) -> RateCard:
     return read_card(db, CARD)
-
-
-# ── The masters edit password, kept on PWC's row ────────────────────────────
-def get_edit_password_hash(db: Session) -> Optional[str]:
-    row = db.get(EeeTaxiRateCard, CARD.rate_id)
-    return row.edit_password_hash if row else None
-
-
-def set_edit_password_hash(db: Session, password_hash: str) -> None:
-    seed_card(db, CARD).edit_password_hash = password_hash
-    db.commit()

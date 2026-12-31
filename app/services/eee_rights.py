@@ -204,7 +204,6 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("GET", r"/batch/.+", ("billing.invoices",), SEE),
     # Billing: documents (Document and Document History)
     ("POST", r"/documents/bulk-delete", ("billing.documents",), DELETE),
-    ("POST", rf"/documents/{_ID}/delete", ("billing.documents",), DELETE),
     ("POST", rf"/documents/{_ID}/(cancel|save|files)", ("billing.documents",), EDIT),
     ("*", r"/documents(/.*)?", ("billing.documents",), None),
     # Billing: Tally export and invoice history
@@ -214,9 +213,6 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("POST", r"/tally/history/download", ("billing.history",), SEE),
     ("DELETE", rf"/tally/invoices/{_ID}", ("billing.history",), DELETE),
     # Masters
-    # Documents' "Edit with password" asks here too: an account with Documents and no Rate cards was refused (403).
-    ("POST", r"/rates/unlock", ("masters.rates", "billing.documents"), SEE),
-    ("POST", r"/rates/password(/reset)?", ("masters.rates",), EDIT),
     ("PUT", rf"/(rate-cards/{_ID}|{_FORMER_RATES})", ("masters.rates",), EDIT),
     ("GET", rf"/rate-cards/{_ID}/history", ("masters.rates",), SEE),
     ("*", r"/cost-centres(/import-tally)?", ("masters.cost_centres",), EDIT),
@@ -239,7 +235,7 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     # A driver's photo (never another document of his file): beside his name in the trip form, the driver master,
     # the Driver Hiring list, and the driver list of every form that picks a driver (eee_driver_pick.js).
     ("GET", rf"/drivers/photos/{_ID}", PHOTO_PAGES, SEE),
-    # A Daily Rental driver's deposit and cab: seen and changed from the Driver master, without the masters password.
+    # A Daily Rental driver's deposit and cab: seen and changed from the Driver master.
     ("GET", rf"/drivers/{_ID}/rental(/proof)?", ("masters.drivers",), SEE),
     ("*", rf"/drivers/{_ID}/rental(/proof)?", ("masters.drivers",), EDIT),
     # A driver's own login, made and read by an admin (admin only in the endpoint as well); /logins makes every

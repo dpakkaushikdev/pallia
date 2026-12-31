@@ -15,7 +15,6 @@ from app.services.eee_taxi_vehicles import parse_vehicle_csv
 
 DRIVERS = "/api/eee-taxi/drivers"
 VEHICLES = "/api/eee-taxi/vehicles"
-PASSWORD = "MasterEdit1"
 DRIVER = {"name": "TEST DRIVER", "truein_id": "EEED/VK/9999", "mobile": "09000000001", "status": "Active",
           "dl_number": "DL0420110000001", "dl_expiry": "05/11/2027"}
 VEHICLE = {"vehicle_no": "HR55AX3523", "make": "TIGOR-EV", "availability": "Available", "pollution_expiry": "01/02/2027"}
@@ -45,7 +44,6 @@ def headers(client):
             db.commit()
     login = client.post("/api/auth/login", json={"email": "masters@test.com", "password": "Password123"})
     found = {"Authorization": "Bearer " + login.json()["access_token"]}
-    client.post("/api/eee-taxi/rates/password", json={"new_password": PASSWORD}, headers=found)
     return found
 
 
@@ -54,7 +52,7 @@ def _rows(content: bytes) -> list[tuple]:
 
 
 def test_driver_master_downloads_every_driver_with_every_detail(client, headers):
-    client.put(DRIVERS, json={"rows": [DRIVER, {"name": "Second Driver"}], "edit_password": PASSWORD}, headers=headers)
+    client.put(DRIVERS, json={"rows": [DRIVER, {"name": "Second Driver"}]}, headers=headers)
 
     response = client.get(DRIVERS + "/export", headers=headers)
 
@@ -71,7 +69,7 @@ def test_driver_master_downloads_every_driver_with_every_detail(client, headers)
 
 
 def test_vehicle_master_downloads_in_the_columns_the_import_reads(client, headers):
-    client.put(VEHICLES, json={"rows": [VEHICLE], "edit_password": PASSWORD}, headers=headers)
+    client.put(VEHICLES, json={"rows": [VEHICLE]}, headers=headers)
 
     response = client.get(VEHICLES + "/export", headers=headers)
 

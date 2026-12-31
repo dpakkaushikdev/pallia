@@ -1,14 +1,13 @@
 """EEE-Taxi cost centre master API (Masters page).
 
-Reading and importing are open to every EEE-Taxi user; saving needs the same
-masters edit password as the rate card. Importing only reads the Tally Excel
+Reading and importing are open to every EEE-Taxi user; saving needs Edit on
+Masters, Cost centres. Importing only reads the Tally Excel
 and returns the proposed list; the page shows it for review before saving.
 """
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from loguru import logger
-from pydantic import Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -28,10 +27,6 @@ router = APIRouter(prefix="/api/eee-taxi/cost-centres", tags=["eee-taxi"])
 _MAX_XLSX_BYTES = 2 * 1024 * 1024   # a 172-entry Tally export is ~13 KB
 
 _eee_user = require_permission("eee_taxi")
-
-
-class CostCentresUpdateIn(CostCentresIn):
-    edit_password: str = Field(default="", max_length=128)   # ignored since 18 Dec 2026
 
 
 def _row(c: CostCentre) -> dict:
@@ -75,7 +70,7 @@ def import_tally(file: UploadFile = File(...), user: User = Depends(_eee_user)) 
 
 @router.put("")
 def update_cost_centres(
-    body: CostCentresUpdateIn,
+    body: CostCentresIn,
     user: User = Depends(_eee_user),
     db: Session = Depends(get_db, scope="function"),
 ) -> dict:

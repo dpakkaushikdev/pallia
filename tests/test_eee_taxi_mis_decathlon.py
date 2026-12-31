@@ -6,12 +6,10 @@ import pytest
 
 from app.database import SessionLocal
 from app.models import EeeTaxiRateCard
-from app.services.auth import get_password_hash
 from app.services.decathlon_rates import (
     DECATHLON_RATE_ID, DecathlonRates, auto_package_kms, km_to_km, own_cab_class, rental, runs_at_night, store_name,
 )
 from app.services.eee_taxi_mis import MisTrip
-from app.services.eee_taxi_rates import get_edit_password_hash, set_edit_password_hash
 from tests.test_eee_taxi_mis import ENDPOINT, _booked, client, headers  # noqa: F401  (fixtures)
 
 HIRED = {"hired": "Yes", "driver_id": "", "driver_name": "Outside Driver", "driver_contact": "9811111111", "cab_no": "DL01AB1234"}
@@ -165,8 +163,6 @@ def test_decathlon_rates_are_edited_by_anyone_with_edit(client, headers):
     assert rates == DecathlonRates().model_dump(mode="json")
     with SessionLocal() as db:
         had_rate_card = db.get(EeeTaxiRateCard, 1) is not None
-        password_before = get_edit_password_hash(db)
-        set_edit_password_hash(db, get_password_hash("masters123"))
 
     def put(changed):
         return client.put(url, json={"rates": changed}, headers=headers)
@@ -185,11 +181,12 @@ def test_decathlon_rates_are_edited_by_anyone_with_edit(client, headers):
         assert put(dict(rates, airport=rates["airport"][:3])).status_code == 200                      # rows are added and removed
         delhi = _decathlon(trip_type="Airport Transfer", pickup_zone="Airport", drop_zone="Delhi")
         assert client.post(f"{ENDPOINT}/quote", json=delhi, headers=headers).json()["note"] == "Decathlon has no airport fare for Delhi: type the fare."
-    finally:   # other test files expect the masters password and rate rows as they found them
+    finally:   # other test files expect the rate rows as they found them
         with SessionLocal() as db:
             db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == DECATHLON_RATE_ID).delete()
             card = db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == 1)
-            card.update({"edit_password_hash": password_before}) if had_rate_card else card.delete()
+            if not had_rate_card:
+                card.delete()
             db.commit()
 
 
@@ -202,8 +199,6 @@ def test_the_stores_of_the_hub_out_list_live_in_the_master(client, headers):
     assert client.get(f"{ENDPOINT}/lookups", headers=headers).json()["decathlon"]["stores"] == card["rates"]["stores"]
     with SessionLocal() as db:
         had_rate_card = db.get(EeeTaxiRateCard, 1) is not None
-        password_before = get_edit_password_hash(db)
-        set_edit_password_hash(db, get_password_hash("masters123"))
     try:
         rates = {**card["rates"], "stores": [" Decathlon Noida 62 ", "Vasant Kunj", "vasant kunj", ""]}
         saved = client.put(url, json={"rates": rates}, headers=headers)
@@ -218,9 +213,10 @@ def test_the_stores_of_the_hub_out_list_live_in_the_master(client, headers):
         gone = client.post(ENDPOINT, json=_decathlon(trip_type="Km to Km", hub_out="Dwarka City",
                                                      drop_time="09:30", total_kms="8"), headers=headers)
         assert gone.status_code == 201 and gone.json()["hub_out"] == "Dwarka City"
-    finally:   # other test files expect the masters password and rate rows as they found them
+    finally:   # other test files expect the rate rows as they found them
         with SessionLocal() as db:
             db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == DECATHLON_RATE_ID).delete()
             kept = db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == 1)
-            kept.update({"edit_password_hash": password_before}) if had_rate_card else kept.delete()
+            if not had_rate_card:
+                kept.delete()
             db.commit()

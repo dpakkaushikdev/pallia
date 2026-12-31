@@ -1,10 +1,24 @@
 """Point every test at a throwaway database before any app module is imported."""
 from __future__ import annotations
 
+import atexit
 import os
+import shutil
+import sys
 import tempfile
 
 _TMP = tempfile.mkdtemp(prefix="billing-tests-")
+
+
+@atexit.register
+def _leave_nothing_behind() -> None:
+    """The run's database and files go with it: 588 of these folders were left by 31 Dec 2026, when the disk was full."""
+    database = sys.modules.get("app.database")
+    if database is not None:
+        database.engine.dispose()   # Windows does not delete a file that is still open
+    shutil.rmtree(_TMP, ignore_errors=True)
+
+
 os.environ["DATABASE_URL"] = f"sqlite:///{_TMP}/test.db"
 os.environ["EEE_TAXI_OUTPUT_DIR"] = f"{_TMP}/eee_taxi"
 os.environ["AUTH_JWT_SECRET"] = "test-secret"
@@ -45,16 +59,6 @@ def make_user(email: str, password: str = "Password123", role: str = "admin", pe
         user.failed_logins, user.locked_until = 0, None
         db.commit()
     return email
-
-
-def clear_edit_password() -> None:
-    """No edit password yet, whichever files ran before in this process (24 Dec 2026): several leave one set, and a test
-    that sets the first one passed or failed by which part of the suite it had been put in."""
-    from app.database import SessionLocal
-    from app.models import EeeTaxiRateCard
-    with SessionLocal() as db:
-        db.query(EeeTaxiRateCard).update({"edit_password_hash": None})
-        db.commit()
 
 
 # ---- the vehicle and the driver masters (rows of their own tables since Q-18, 25 Dec 2026) ----

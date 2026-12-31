@@ -7,7 +7,7 @@ on the next sync (``release_deactivated``), so it is free or can go to another r
 released or changed by hand. Every spell of a cab with a driver is kept (``eee_taxi_rental_assignments``).
 
 Shown and changed from Masters -> Driver master (the driver's details pop-up); the right is Edit on the Driver
-master page, without the masters password (the master's own rows are Truein's and stay password-guarded).
+master page.
 """
 from __future__ import annotations
 

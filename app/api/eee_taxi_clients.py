@@ -4,9 +4,8 @@ from __future__ import annotations
 from io import BytesIO
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from loguru import logger
-from pydantic import Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -19,10 +18,6 @@ from app.services.eee_taxi_client_master import (
 
 router = APIRouter(prefix="/api/eee-taxi/clients", tags=["eee-taxi-clients"])
 _eee_user = require_permission("eee_taxi")
-
-
-class ClientMasterUpdateIn(ClientMasterRows):
-    edit_password: str = Field(default="", max_length=128)   # ignored since 18 Dec 2026
 
 
 @router.get("")
@@ -39,7 +34,7 @@ def read_clients(
 
 @router.put("")
 def update_clients(
-    body: ClientMasterUpdateIn,
+    body: ClientMasterRows,
     client_profile: Literal["pwc", "ey"] = Query(...),
     user: User = Depends(_eee_user),
     db: Session = Depends(get_db, scope="function"),
@@ -60,7 +55,6 @@ def update_clients(
 @router.post("/import")
 async def import_pwc_clients(
     file: UploadFile = File(...),
-    edit_password: str = Form(""),   # ignored since 18 Dec 2026,
     client_profile: Literal["pwc"] = Query(...),
     user: User = Depends(_eee_user),
     db: Session = Depends(get_db, scope="function"),

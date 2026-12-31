@@ -1,4 +1,8 @@
-"""Shared EEE document records; the attached files are kept in file storage."""
+"""Shared EEE document records; the attached files are kept in file storage.
+
+Who may change or delete one is the user's ticks on Billing, Documents (``eee_rights``) and nothing else: the masters
+edit password this page asked for is gone since 31 Dec 2026 (the user: "no one needs passwords to edit any master or modules").
+"""
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 from typing import Literal
@@ -13,7 +17,6 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import EeeTaxiDocumentEntry, EeeTaxiDocumentFile, EeeTaxiDocumentAudit, User
-from app.api.eee_taxi_rates import check_edit_password
 from app.services.auth import require_permission
 from app.services import file_store
 from app.api.uploads import need_upload
@@ -36,15 +39,7 @@ class EntryIn(BaseModel):
         return " ".join(value.split()).upper()
 
 
-class PasswordIn(BaseModel):
-    edit_password: str = Field(default="", max_length=128)
-
-
-class EntryUpdate(EntryIn):
-    edit_password: str = Field(default="", max_length=128)
-
-
-class BulkDeleteIn(PasswordIn):
+class BulkDeleteIn(BaseModel):
     ids: list[str] = Field(min_length=1, max_length=100)
     used_only: bool = True
 
@@ -52,11 +47,6 @@ class BulkDeleteIn(PasswordIn):
 def audit(db, entry, action, actor, details=None):
     db.add(EeeTaxiDocumentAudit(entry_id=entry.id, client_profile=entry.client_profile,
         route_no=entry.route_no, action=action, actor=actor, details=details))
-
-
-def authorize_edit(db, entry, password, user):
-    if entry.edit_protected:
-        check_edit_password(db, password, user)
 
 
 def changed(db, entry, user, action, details=None):
@@ -132,7 +122,6 @@ def list_entries(client_profile: Literal["ey", "pwc"] | None = None, search: str
 
 @router.post("/bulk-delete")
 def bulk_delete(body: BulkDeleteIn, user: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
-    check_edit_password(db, body.edit_password, user)
     rows = db.scalars(select(EeeTaxiDocumentEntry).where(EeeTaxiDocumentEntry.id.in_(set(body.ids))).with_for_update()).all()
     if len(rows) != len(set(body.ids)):
         raise HTTPException(404, "An entry was already deleted. Refresh the list.")
@@ -188,9 +177,8 @@ def cancel_entry(entry_id: str, user: User = Depends(eee_user), db: Session = De
 
 
 @router.post("/{entry_id}/save")
-def save_entry(entry_id: str, body: PasswordIn, user: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
+def save_entry(entry_id: str, user: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
     entry = entry_or_404(db, entry_id)
-    authorize_edit(db, entry, body.edit_password, user)
     if not entry.files:
         raise HTTPException(400, "Attach at least one document before saving.")
     entry.is_saved = True
@@ -202,9 +190,8 @@ def save_entry(entry_id: str, body: PasswordIn, user: User = Depends(eee_user), 
 
 
 @router.put("/{entry_id}")
-def update_entry(entry_id: str, body: EntryUpdate, user: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
+def update_entry(entry_id: str, body: EntryIn, user: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
     entry = entry_or_404(db, entry_id)
-    authorize_edit(db, entry, body.edit_password, user)
     if any(file.category not in categories(body.client_profile) for file in entry.files):
         raise HTTPException(400, "Remove Email Screenshot before changing this entry to PWC.")
     old = {"client_profile": entry.client_profile, "route_no": entry.route_no,
@@ -217,19 +204,6 @@ def update_entry(entry_id: str, body: EntryUpdate, user: User = Depends(eee_user
         db.rollback()
         raise HTTPException(409, "An entry already exists for this client and DS/Route number.") from exc
     return entry_dict(entry)
-
-
-@router.post("/{entry_id}/delete")
-def delete_entry(entry_id: str, body: PasswordIn, user: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
-    entry = entry_or_404(db, entry_id)
-    check_edit_password(db, body.edit_password, user)
-    freed = sum(file.size for file in entry.files)
-    audit(db, entry, "deleted", user.email, {"files": len(entry.files), "bytes": freed})
-    stored_files = document_keys(entry.files)
-    db.delete(entry)
-    db.commit()
-    file_store.delete(stored_files)
-    return {"deleted": entry_id, "freed_bytes": freed}
 
 
 @router.get("/{entry_id}/audit")
@@ -247,9 +221,8 @@ def read_entry(entry_id: str, _: User = Depends(eee_user), db: Session = Depends
 
 @router.post("/{entry_id}/files")
 def upload_file(entry_id: str, category: str = Form(...), file: UploadFile = File(...),
-                edit_password: str = Form(""), user: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
+                user: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
     entry = entry_or_404(db, entry_id)
-    authorize_edit(db, entry, edit_password, user)
     if category not in categories(entry.client_profile):
         raise HTTPException(400, "This document category does not apply to the selected client.")
     # The digest is of the file as uploaded, so the same file is still recognised as a duplicate after it has been shrunk.
@@ -292,9 +265,8 @@ def download_file(entry_id: str, file_id: str, inline: bool = False,
 
 
 @router.delete("/{entry_id}/files/{file_id}")
-def delete_file(entry_id: str, file_id: str, body: PasswordIn = PasswordIn(), user: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
+def delete_file(entry_id: str, file_id: str, user: User = Depends(eee_user), db: Session = Depends(get_db, scope="function")):
     entry = entry_or_404(db, entry_id)
-    authorize_edit(db, entry, body.edit_password, user)
     file = db.get(EeeTaxiDocumentFile, file_id)
     if file is None or file.entry_id != entry_id:
         raise HTTPException(404, "Document not found.")

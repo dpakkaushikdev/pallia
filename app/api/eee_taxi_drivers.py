@@ -36,10 +36,6 @@ PHOTO_HEADERS = {"Cache-Control": "private, max-age=31536000, immutable", "X-Con
 DRIVER_PAGES = ("masters.drivers",)
 
 
-class DriverUpdate(DriverRows):
-    edit_password: str = Field(default="", max_length=128)   # ignored since 18 Dec 2026
-
-
 class DriverIn(BaseModel):
     """One driver as Add or Edit on their row sends them; ``was`` is the row's own id on the page (Edit alone), and
     ``seen`` the driver as the page showed them when the form opened: with it only the fields the person changed are
@@ -123,7 +119,7 @@ def sync(_: User = Depends(_eee_user), db: Session = Depends(get_db, scope="func
 
 
 @router.put("")
-def save(body: DriverUpdate, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+def save(body: DriverRows, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The whole list at once: a page left open since before Q-18. It needs Edit like any change, and Delete when it
     leaves a driver out, Add when it brings a new one (see the vehicle master's)."""
     before = {row.driver_id for row in get_driver_rows(db)}

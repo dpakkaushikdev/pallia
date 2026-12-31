@@ -6,10 +6,8 @@ import pytest
 
 from app.database import SessionLocal
 from app.models import EeeTaxiMisTrip, EeeTaxiRateCard, User
-from app.services.auth import get_password_hash
 from app.services.capgemini_rates import CAPGEMINI_RATE_ID, CapgeminiRates
 from app.services.eee_taxi_mis import MisTrip
-from app.services.eee_taxi_rates import get_edit_password_hash, set_edit_password_hash
 from tests.test_eee_taxi_mis import ENDPOINT, _booked, client, headers  # noqa: F401  (fixtures)
 
 
@@ -119,8 +117,6 @@ def test_capgemini_rates_are_edited_by_anyone_with_edit(client, headers):
     assert asked["fare"] == "1550" and "night_charge" not in asked   # the card has no extras, so what was typed there stays
     with SessionLocal() as db:
         had_rate_card = db.get(EeeTaxiRateCard, 1) is not None
-        password_before = get_edit_password_hash(db)
-        set_edit_password_hash(db, get_password_hash("masters123"))
     try:
         changed = dict(rates, flat_fare="1300", flat_zones=["noida", "Greater Noida"])
         saved = client.put(url, json={"rates": changed}, headers=headers)
@@ -131,11 +127,12 @@ def test_capgemini_rates_are_edited_by_anyone_with_edit(client, headers):
         assert client.put(url, json={"rates": bad_zone}, headers=headers).status_code == 422
         falling = dict(rates, slabs=[{"up_to_km": "60", "fare": "900"}, {"up_to_km": "25", "fare": "850"}])
         assert client.put(url, json={"rates": falling}, headers=headers).status_code == 422
-    finally:   # other test files expect the masters password and rate rows as they found them
+    finally:   # other test files expect the rate rows as they found them
         with SessionLocal() as db:
             db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == CAPGEMINI_RATE_ID).delete()
             card = db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == 1)
-            card.update({"edit_password_hash": password_before}) if had_rate_card else card.delete()
+            if not had_rate_card:
+                card.delete()
             db.commit()
 
 

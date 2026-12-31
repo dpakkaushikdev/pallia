@@ -4,8 +4,6 @@ import io
 
 from app.database import SessionLocal
 from app.models import EeeTaxiRateCard
-from app.services.auth import get_password_hash
-from app.services.eee_taxi_rates import get_edit_password_hash, set_edit_password_hash
 from app.services.mongodb_rates import MONGODB_RATE_ID
 from tests.test_eee_taxi_mis import ENDPOINT, _booked, client, headers  # noqa: F401  (fixtures)
 
@@ -129,8 +127,6 @@ def test_rate_list_has_the_five_zones_and_edits_need_edit_on_the_page(client, he
         "Delhi": "1145", "Gr. Gurgaon": "750", "Gurgaon": "725", "Noida/Gr. Noida/Ghaziabad": "1445", "NCR (Ex UP)": "1050"}
     with SessionLocal() as db:
         had_rate_card = db.get(EeeTaxiRateCard, 1) is not None
-        password_before = get_edit_password_hash(db)
-        set_edit_password_hash(db, get_password_hash("masters123"))
     rates["zones"][0]["fare"] = "1200"
     try:
         assert client.put(url, json={"rates": rates}, headers=headers).status_code == 200
@@ -138,11 +134,12 @@ def test_rate_list_has_the_five_zones_and_edits_need_edit_on_the_page(client, he
         assert _trips(client, headers)[0]["trip_fare"] == "1200"
         repeated = {"zones": [{"zone": "Delhi", "fare": "1"}, {"zone": "delhi", "fare": "2"}]}
         assert client.put(url, json={"rates": repeated}, headers=headers).status_code == 422
-    finally:   # other test files expect the masters password and rate rows as they found them
+    finally:   # other test files expect the rate rows as they found them
         with SessionLocal() as db:
             db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == MONGODB_RATE_ID).delete()
             card = db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == 1)
-            card.update({"edit_password_hash": password_before}) if had_rate_card else card.delete()
+            if not had_rate_card:
+                card.delete()
             db.commit()
 
 

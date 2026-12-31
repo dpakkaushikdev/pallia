@@ -81,7 +81,7 @@ class EyRateCard(BaseModel):
         return frozenset(p.fare for p in self.packages)
 
 
-EY_RATE_ID = 2  # PWC always uses row 1, including the shared masters password.
+EY_RATE_ID = 2  # PWC always uses row 1.
 
 
 # The ledger names the card was first built with -> the exact names seen in the user's Tally-imported EY vouchers.

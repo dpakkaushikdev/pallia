@@ -6,10 +6,8 @@ import pytest
 
 from app.database import SessionLocal
 from app.models import EeeTaxiMisTrip, EeeTaxiRateCard
-from app.services.auth import get_password_hash
 from app.services.dalmia_rates import DALMIA_RATE_ID, DalmiaRates, _upgraded
 from app.services.eee_taxi_mis import MisTrip
-from app.services.eee_taxi_rates import get_edit_password_hash, set_edit_password_hash
 from tests.test_eee_taxi_mis import ENDPOINT, _booked, client, headers  # noqa: F401  (fixtures)
 
 HIRED = {"hired": "Yes", "driver_id": "", "driver_name": "Outside Driver", "driver_contact": "9811111111", "cab_no": "DL01AB1234"}
@@ -156,8 +154,6 @@ def test_a_new_vehicle_package_location_and_night_window_need_no_code(client, he
     rates = client.get(url, headers=headers).json()["rates"]
     with SessionLocal() as db:
         had_rate_card = db.get(EeeTaxiRateCard, 1) is not None
-        password_before = get_edit_password_hash(db)
-        set_edit_password_hash(db, get_password_hash("masters123"))
     try:
         grown = dict(
             rates,
@@ -194,7 +190,8 @@ def test_a_new_vehicle_package_location_and_night_window_need_no_code(client, he
         with SessionLocal() as db:
             db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == DALMIA_RATE_ID).delete()
             card = db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == 1)
-            card.update({"edit_password_hash": password_before}) if had_rate_card else card.delete()
+            if not had_rate_card:
+                card.delete()
             db.commit()
 
 
@@ -204,8 +201,6 @@ def test_dalmia_rates_are_edited_by_anyone_with_edit(client, headers):
     assert rates == DalmiaRates().model_dump(mode="json")
     with SessionLocal() as db:
         had_rate_card = db.get(EeeTaxiRateCard, 1) is not None
-        password_before = get_edit_password_hash(db)
-        set_edit_password_hash(db, get_password_hash("masters123"))
 
     def put(changed):
         return client.put(url, json={"rates": changed}, headers=headers)
@@ -239,11 +234,12 @@ def test_dalmia_rates_are_edited_by_anyone_with_edit(client, headers):
         quoted = client.post(f"{ENDPOINT}/quote", json=_dalmia(**night), headers=headers).json()
         assert (quoted["fare"], quoted["night_charge"]) == ("900", "0")
         assert put(dict(rates, night_charge="-5")).status_code == 422
-    finally:   # other test files expect the masters password and rate rows as they found them
+    finally:   # other test files expect the rate rows as they found them
         with SessionLocal() as db:
             db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == DALMIA_RATE_ID).delete()
             card = db.query(EeeTaxiRateCard).filter(EeeTaxiRateCard.id == 1)
-            card.update({"edit_password_hash": password_before}) if had_rate_card else card.delete()
+            if not had_rate_card:
+                card.delete()
             db.commit()
 
 

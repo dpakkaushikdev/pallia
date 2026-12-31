@@ -303,7 +303,7 @@ function dmLocationSection(row) {
 
 // ---- Daily Rental: the security deposit and the cab assigned (app/services/eee_taxi_rental.py) ----
 // A Daily Rental driver (his department in Truein) gives a deposit and is assigned one cab; the cab comes back
-// by itself when Truein deactivates him. Kept apart from the master's rows, so no masters password: Edit on the
+// by itself when Truein deactivates him. Kept apart from the master's rows: Edit on the
 // Driver master page is the right.
 function dmIsRental(row) { return /daily\s*rental/i.test(row.department || ""); }
 function dmRentalOf(row) { return _dm.rental[row.truein_id] || null; }

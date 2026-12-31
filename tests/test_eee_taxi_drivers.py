@@ -38,11 +38,10 @@ def _headers(client):
             db.commit()
     login = client.post("/api/auth/login", json={"email": "drivers@test.com", "password": "Password123"})
     headers = {"Authorization": "Bearer " + login.json()["access_token"]}
-    client.post("/api/eee-taxi/rates/password", json={"new_password": "DriverEdit1"}, headers=headers)
     return headers
 
 
-def test_driver_master_requires_login_and_password(client):
+def test_driver_master_requires_login(client):
     assert client.get(ENDPOINT).status_code == 401
     headers = _headers(client)
     assert client.get(ENDPOINT, headers=headers).json()["rows"] == []
@@ -55,14 +54,13 @@ def test_driver_master_requires_login_and_password(client):
 
 def test_add_edit_and_delete_one_driver_at_a_time(client):
     headers = _headers(client)
-    client.put(ENDPOINT, json={"rows": [DRIVER], "edit_password": "DriverEdit1"}, headers=headers)
-    added = client.put(ENDPOINT, json={"rows": [DRIVER, {"name": "New Driver", "mobile": "9999999999"}],
-                                       "edit_password": "DriverEdit1"}, headers=headers).json()["rows"]
+    client.put(ENDPOINT, json={"rows": [DRIVER]}, headers=headers)
+    added = client.put(ENDPOINT, json={"rows": [DRIVER, {"name": "New Driver", "mobile": "9999999999"}]}, headers=headers).json()["rows"]
     assert len(added) == 2 and added[1]["driver_id"]  # new rows get an id
     edited = [added[0], dict(added[1], mobile="8888888888")]
-    rows = client.put(ENDPOINT, json={"rows": edited, "edit_password": "DriverEdit1"}, headers=headers).json()["rows"]
+    rows = client.put(ENDPOINT, json={"rows": edited}, headers=headers).json()["rows"]
     assert rows[1]["mobile"] == "8888888888" and rows[1]["driver_id"] == added[1]["driver_id"]
-    rows = client.put(ENDPOINT, json={"rows": [rows[1]], "edit_password": "DriverEdit1"}, headers=headers).json()["rows"]
+    rows = client.put(ENDPOINT, json={"rows": [rows[1]]}, headers=headers).json()["rows"]
     assert [r["name"] for r in rows] == ["New Driver"]
 
 
@@ -78,8 +76,8 @@ def test_invalid_driver_rows_are_rejected(rows):
 
 def test_empty_master_can_be_saved(client):
     headers = _headers(client)
-    client.put(ENDPOINT, json={"rows": [DRIVER], "edit_password": "DriverEdit1"}, headers=headers)
-    assert client.put(ENDPOINT, json={"rows": [], "edit_password": "DriverEdit1"}, headers=headers).json()["rows"] == []
+    client.put(ENDPOINT, json={"rows": [DRIVER]}, headers=headers)
+    assert client.put(ENDPOINT, json={"rows": []}, headers=headers).json()["rows"] == []
     with SessionLocal() as db:
         assert get_driver_rows(db) == []
 
@@ -97,6 +95,6 @@ def test_driver_status_rejects_other_values():
 
 def test_the_part_time_share_is_saved_with_the_master(client):
     headers = _headers(client)
-    saved = client.put(ENDPOINT, json={"rows": [{**DRIVER, "part_time_share": 38}], "edit_password": "DriverEdit1"}, headers=headers)
+    saved = client.put(ENDPOINT, json={"rows": [{**DRIVER, "part_time_share": 38}]}, headers=headers)
     assert saved.status_code == 200 and saved.json()["rows"][0]["part_time_share"] == 38
     assert client.get(ENDPOINT, headers=headers).json()["rows"][0]["part_time_share"] == 38

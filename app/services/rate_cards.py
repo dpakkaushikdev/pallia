@@ -34,7 +34,6 @@ from app.models import EeeTaxiRateCard, EeeTaxiRateCardChange
 from app.utils.clock import utcnow
 
 SEEDED_BY = "seed: the code's figures, not yet saved from the Masters page"
-PASSWORD_ROW = 1   # PWC's row also carries the masters edit password (Documents and the Pallia pages still ask for it)
 HISTORY_LIMIT = 100
 
 
@@ -135,7 +134,6 @@ def _figures_of(card: CardType, rates: dict) -> Any:
 def card_response(db: Session, card: CardType) -> dict:
     """What the card's page is sent."""
     value, row = read_card(db, card), db.get(EeeTaxiRateCard, card.rate_id)
-    password_row = db.get(EeeTaxiRateCard, PASSWORD_ROW)
     return {
         "client": card.client,
         "rates": card.write(value),
@@ -143,7 +141,6 @@ def card_response(db: Session, card: CardType) -> dict:
         **(card.extras(value) if card.extras else {}),
         "updated_by": row.updated_by,
         "updated_at": row.updated_at.isoformat() + "Z" if row.updated_at else None,
-        "has_edit_password": bool(password_row and password_row.edit_password_hash),
     }
 
 
