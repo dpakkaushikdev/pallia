@@ -2377,10 +2377,24 @@
       <span class="meta" id="akFileText" aria-live="polite"></span>
     </div></fieldset>
     <fieldset><legend>Items</legend>
-      <table class="data-table ak-lines"><thead><tr><th>Item</th><th class="num">Quantity</th><th class="num" id="akAmountHead">Amount (Rs)</th><th><span class="ch-hide">Delete</span></th></tr></thead>
+      <table class="data-table ak-lines"><thead><tr><th>Item</th><th class="num">Quantity</th><th class="num ak-bill-cell">Rate (Rs)</th><th class="num ak-bill-cell">Amount (Rs)</th><th class="num ak-bill-cell">GST %</th><th class="num ak-bill-cell">Total (Rs)</th><th><span class="ch-hide">Delete</span></th></tr></thead>
         <tbody id="akLines"></tbody></table>
       <button type="button" class="btn secondary sm" onclick="akLineAdd()">Add item</button>
       <p class="meta" id="akLinesTotal"></p>
+    </fieldset>
+    <fieldset class="ak-bill" role="radiogroup" aria-labelledby="akPayLegend"><legend id="akPayLegend">Payment</legend>
+      <div class="ak-pay">
+        <label class="ak-pay-pick"><input type="radio" name="akPaid" value="yes" onchange="akPayShow()" /> Paid</label>
+        <label class="ak-pay-pick"><input type="radio" name="akPaid" value="no" onchange="akPayShow()" /> Not paid</label>
+        <label class="ak-paid-more hidden">Paid on<input type="date" id="akPaidOn" /></label>
+      </div>
+      <div class="dc-evidence ak-paid-more hidden"><span class="field">Payment proof (if there is one)</span>
+        <button type="button" class="btn secondary sm" onclick="document.getElementById('akPayCamera').click()">Take photo</button>
+        <button type="button" class="btn secondary sm" onclick="document.getElementById('akPayUpload').click()">Upload photo or PDF</button>
+        <input type="file" id="akPayCamera" accept="image/*" capture="environment" hidden onchange="akPayPicked(this)" />
+        <input type="file" id="akPayUpload" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp" hidden onchange="akPayPicked(this)" />
+        <span class="meta" id="akPayFileText" aria-live="polite"></span>
+      </div>
     </fieldset>
     <fieldset><legend>Remarks</legend><div class="mis-grid">
       <label class="ch-remarks">Remarks<input type="text" id="akRemarks" maxlength="500" autocomplete="off" /></label>

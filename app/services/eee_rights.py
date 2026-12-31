@@ -267,6 +267,8 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("GET", r"/assets(/.*)?", ("ops.uniform_kit",), SEE),
     ("*", r"/assets/(items|opening)(/.*)?", ("ops.uniform_kit",), EDIT),   # admin only in the endpoint as well
     ("POST", r"/assets/(bills|issues)", ("ops.uniform_kit",), ADD),
+    ("POST", rf"/assets/docs/{_ID}/paid", ("ops.uniform_kit",), ADD),        # paying a bill is part of entering it
+    ("POST", rf"/assets/docs/{_ID}/unpaid", ("ops.uniform_kit",), DELETE),   # taking a payment back
     ("DELETE", rf"/assets/docs/{_ID}", ("ops.uniform_kit",), DELETE),
     # Operations: the hub gate, IN/OUT (18 Dec 2026). The guard has See and Add: taking a cab out, bringing it in
     # and its photos are all Add; a correction of a reading is Edit; removing an entry Delete.

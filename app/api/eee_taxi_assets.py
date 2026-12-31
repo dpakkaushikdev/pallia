@@ -7,13 +7,15 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
 from app.api.eee_taxi_driver_entries import _drivers
-from app.api.uploads import need_upload
+from app.api.uploads import need_upload, read_upload
 from app.database import get_db
 from app.models import EeeTaxiAssetDoc, EeeTaxiAssetItem, User
+from app.services import eee_taxi_expense_links as links
 from app.services import file_store
 from app.services.auth import require_admin, require_permission
-from app.services.eee_taxi_assets import (BILL, BillIn, IssueIn, ItemIn, OpeningIn, add_bill, add_issue, page, remove_doc,
-                                          save_item, seed_items, set_opening)
+from app.services.eee_taxi_assets import (BILL, BillIn, IssueIn, ItemIn, OpeningIn, PaidIn, add_bill, add_issue, page, pay_bill,
+                                          remove_doc, save_item, seed_items, set_opening, unpay_bill)
+from app.services.eee_taxi_expenses import Payment
 from app.services.eee_taxi_files import proof_bytes
 from app.services.eee_taxi_notifications import notify
 
@@ -84,17 +86,50 @@ def opening(data: OpeningIn, user: User = Depends(require_admin), db: Session = 
 
 
 @router.post("/bills", status_code=201)
-def new_bill(data: str = Form(...), bill_copy: UploadFile | None = File(None), user: User = Depends(_eee_user),
-             db: Session = Depends(get_db, scope="function")):
-    """A purchase bill: stock in. Its photo or PDF is required."""
+def new_bill(data: str = Form(...), bill_copy: UploadFile | None = File(None), pay_proof: UploadFile | None = File(None),
+             user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    """A purchase bill: stock in. Its photo or PDF is required. Paid, it goes out of the cash in hand and into the
+    Expense Book; the proof of the payment is kept when one is sent, and is not required."""
     form = _read(BillIn, data)
     bill = need_upload(bill_copy, "Attach the bill: a photo or PDF of it.", what="The bill", fallback="bill")
+    proof = read_upload(pay_proof, "The proof of the payment", "payment") if form.paid else None
     try:
         doc = add_bill(db, form, user.email)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     bill.store(doc, "asset-bills")
+    expense = links.linked(db, links.KIT, doc.id)
+    if proof is not None and expense is not None:
+        proof.store(Payment(expense), "expenses")
     db.commit()
+    return _page(db)
+
+
+@router.post("/docs/{doc_id}/paid")
+def bill_paid(doc_id: str, data: str = Form(...), pay_proof: UploadFile | None = File(None), user: User = Depends(_eee_user),
+              db: Session = Depends(get_db, scope="function")):
+    """A bill marked paid, or its day and proof corrected: out of the cash in hand on that day."""
+    doc, form = _doc(db, doc_id), _read(PaidIn, data)
+    proof = read_upload(pay_proof, "The proof of the payment", "payment")
+    try:
+        expense = pay_bill(db, doc, form.paid_on, user.email)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    stale = proof.store(Payment(expense), "expenses") if proof is not None else []
+    db.commit()
+    file_store.delete(stale)
+    return _page(db)
+
+
+@router.post("/docs/{doc_id}/unpaid")
+def bill_unpaid(doc_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    """Marked paid by mistake: the cash in hand has it back and the Expense Book loses the line."""
+    try:
+        stale = unpay_bill(db, _doc(db, doc_id))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    file_store.delete(stale)
     return _page(db)
 
 
@@ -119,7 +154,7 @@ def remove(doc_id: str, _: User = Depends(_eee_user), db: Session = Depends(get_
     doc = _doc(db, doc_id)
     stale = [doc.proof_key] if doc.proof_key else []
     try:
-        remove_doc(db, doc)
+        stale += remove_doc(db, doc)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     db.commit()
@@ -135,4 +170,17 @@ def bill_copy(doc_id: str, inline: bool = False, _: User = Depends(_eee_user), d
     disposition = "inline" if inline else "attachment"
     return Response(proof_bytes(doc), media_type=doc.proof_type or "application/octet-stream", headers={
         "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(doc.proof_name or 'bill', safe='')}",
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/docs/{doc_id}/payment")
+def bill_payment(doc_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+    """The proof of a bill's payment, when one was attached."""
+    expense = links.linked(db, links.KIT, _doc(db, doc_id).id)
+    if expense is None or not expense.pay_proof_name:
+        raise HTTPException(404, "No proof of payment is kept with this bill.")
+    proof = Payment(expense)
+    disposition = "inline" if inline else "attachment"
+    return Response(proof_bytes(proof), media_type=proof.proof_type or "application/octet-stream", headers={
+        "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(proof.proof_name or 'payment', safe='')}",
         "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})

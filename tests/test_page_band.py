@@ -24,7 +24,7 @@ BANDS = {
 }
 # A date in a form is what is being entered, not a filter; the one filter outside a band is a cab's trail on Fleet's map.
 NOT_A_FILTER = {"pMasterDate", "edDocumentDate", "eetInvDate", "chDate", "dcDate", "dcAdvance", "cxDate", "akDate",
-                "akOpeningDate", "khDate", "khOpeningDate", "chDebitMonth", "dcDebitMonth"}
+                "akOpeningDate", "akPaidOn", "khDate", "khOpeningDate", "chDebitMonth", "dcDebitMonth"}
 FLEET_TRAIL = {"flDay"}
 
 

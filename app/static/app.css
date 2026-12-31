@@ -346,6 +346,14 @@ table.data-table tbody tr:hover { background: #f9fafb; }
 .hr-pill.hr-granted {background:#ede9fe; color:#5b21b6;}
 .ak-lines td, .ak-lines th {padding:4px 6px;}
 .ak-lines input, .ak-lines select {width:100%;}
+.ak-lines.bill .ak-c-qty {width:84px;}
+.ak-lines.bill td.ak-bill-cell {width:112px;}
+.ak-lines td.ak-total {font-weight:650;white-space:nowrap;}
+.ak-pay {display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-bottom:10px;}
+.ak-pay-pick {display:inline-flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;}
+.ak-pay-pick input {width:18px;height:18px;margin:0;}
+.ak-pay label.ak-paid-more {display:inline-flex;align-items:center;gap:8px;}
+.ak-pay label.ak-paid-more.hidden {display:none;}
 /* ---- The page standard (the user, 16 Dec 2026: one organised layout on every page). pg-* classes. ----
    Header: title, a line under it, the tabs; on the right the primary action, the "i" and the Manage menu.
    Then the stat strip (equal cards, one figure each, each a filter), one filter row, one content block

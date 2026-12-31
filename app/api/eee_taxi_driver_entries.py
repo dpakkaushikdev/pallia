@@ -13,6 +13,7 @@ from app.database import get_db
 from app.models import EeeTaxiDriverEntry, User, UserRole
 from app.services import eee_taxi_salary_months as salary_months
 from app.services import eee_taxi_cash_pending as cash_pending
+from app.services import eee_taxi_expense_links as links
 from app.services import file_store
 from app.services.auth import require_admin, require_permission
 from app.services.eee_taxi_driver_entries import (CASH, EXPORT_NAMES, OWN_SECTIONS, SECTIONS, SETTLED, TO_RECOVER, EntryIn, now_ist, TypeIn,
@@ -59,7 +60,8 @@ def _section(section: str) -> str:
 
 
 def _save(db: Session, row: EeeTaxiDriverEntry, data: EntryIn, evidence, drivers: dict[str, DriverRow], user: User,
-          section: str = "") -> list[str]:
+          section: str = "") -> tuple[list[str], object]:
+    """Returns the storage keys to delete once committed, and the entry's line of the Expense Book when it has one."""
     try:
         apply(row, data, drivers, {line.code: line for line in all_types(db)}, user.email, salary_months.locked_months(db), _section(section),
               override=user.role == UserRole.ADMIN)   # an admin may change a Debited, Credited or Recoverable entry
@@ -67,9 +69,10 @@ def _save(db: Session, row: EeeTaxiDriverEntry, data: EntryIn, evidence, drivers
         raise HTTPException(400, str(exc)) from exc
     db.add(row)
     db.flush()   # the evidence is kept under the row's id
-    if evidence is None:
-        return []
-    return evidence.store(row, "driver-entries", thumb=True)
+    stale = [] if evidence is None else evidence.store(row, "driver-entries", thumb=True)
+    # An advance given by anyone but HR left the cash in hand: its line of the Expense Book follows the entry.
+    expense, gone = links.sync_advance(db, row)
+    return stale + gone, expense
 
 
 MAX_CASH_DAYS = 93   # three months at a time
@@ -167,13 +170,13 @@ def add_entry(data: str = Form(...), evidence: UploadFile | None = File(None), s
         raise HTTPException(400, "Attach the evidence: take a photo or upload a photo or PDF.")
     drivers = _drivers(db)
     row = EeeTaxiDriverEntry(source="manual", created_by=user.email)
-    _save(db, row, entry, file, drivers, user, section)
+    _, expense = _save(db, row, entry, file, drivers, user, section)
     # The driver's own login is told (app/services/eee_taxi_notifications.py).
     debit = row.amount_type == "Debit"
     notify(db, row.driver_id, "debit" if debit else "credit", f"{row.amount_type} of Rs {row.amount:,}: {row.reason}",
            f"Entered on {row.entry_at:%d %b %Y} at {row.branch}" + (f". {row.remarks}" if row.remarks else ""), row.id)
     db.commit()
-    return row_response(row, drivers)
+    return {**row_response(row, drivers), "cash_out": links.how(expense)}
 
 
 @router.put("/{entry_id}")
@@ -181,10 +184,10 @@ def change_entry(entry_id: str, data: str = Form(...), evidence: UploadFile | No
                  user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """Change an entry; evidence sent with it replaces the one kept."""
     row, drivers = _row(db, entry_id), _drivers(db)
-    stale = _save(db, row, _entry(data), read_upload(evidence, "The evidence", "evidence"), drivers, user, section)
+    stale, expense = _save(db, row, _entry(data), read_upload(evidence, "The evidence", "evidence"), drivers, user, section)
     db.commit()
     file_store.delete(stale)
-    return row_response(row, drivers)
+    return {**row_response(row, drivers), "cash_out": links.how(expense)}
 
 
 @router.delete("/{entry_id}", status_code=204)
@@ -194,7 +197,7 @@ def remove_entry(entry_id: str, user: User = Depends(_eee_user), db: Session = D
     row = _row(db, entry_id)
     if status_of(row) != "open" and user.role != UserRole.ADMIN:
         raise HTTPException(400, f"{why_closed(row)}: it cannot be deleted. An admin can.")
-    stale = proof_keys(row)
+    stale = proof_keys(row) + links.take_back(db, links.ADVANCE, row.id)   # its line of the Expense Book goes with it
     db.delete(row)
     db.commit()
     file_store.delete(stale)

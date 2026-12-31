@@ -1094,6 +1094,10 @@ class EeeTaxiAssetLine(Base):
     item_id: Mapped[str] = mapped_column(String(32), ForeignKey("eee_taxi_asset_items.id"), index=True)
     quantity: Mapped[int] = mapped_column(Integer)
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0"))
+    # A bill's line (31 Dec 2026): the GST per cent typed on it and the GST inside ``amount``; 0 when the amount
+    # typed was the whole of it. The stock is valued at ``amount``, GST included: it is what was paid.
+    gst_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("0"), server_default="0")
+    gst_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0"), server_default="0")
 
 
 class EeeTaxiSalaryGrant(Base):

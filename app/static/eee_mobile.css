@@ -326,3 +326,13 @@ body.m-on :is(#cxBand, #dcBand) .band-quick { flex-wrap: nowrap; overflow-x: aut
 body.m-on :is(#cxBand, #dcBand) .band-pick { flex: none; height: 38px; padding: 0 14px; }
 body.m-on :is(#cxBand, #dcBand):not(.open) :is(.band-dates, .get-data) { display: none; }
 body.m-on #appWait { inset: var(--m-bar) 0 0 var(--m-rail); }
+
+/* A bill's lines on a phone (Uniform & Kit): seven columns do not fit, so a line is a small block -- the item across,
+   then quantity, rate and amount, then GST, the total and its delete. The boxes say what they are (placeholders). */
+body.m-on .ak-lines.bill thead { display: none; }
+body.m-on .ak-lines.bill, body.m-on .ak-lines.bill tbody { display: block; width: 100%; }
+body.m-on .ak-lines.bill tr { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+body.m-on .ak-lines.bill td { display: block; width: auto; padding: 0; border: 0; }
+body.m-on .ak-lines.bill td.ak-c-item { grid-column: 1 / -1; }
+body.m-on .ak-lines.bill td.ak-total { align-self: center; text-align: right; }
+body.m-on .ak-lines.bill td.ak-c-del { text-align: right; }

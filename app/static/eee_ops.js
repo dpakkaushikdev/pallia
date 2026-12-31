@@ -496,7 +496,9 @@ async function dcSave() {
     const saved = await api(row ? dcApi(`/${row.id}`) : dcApi(), { method: row ? "PUT" : "POST", body: form });
     dcClose();
     await dcLoad();
-    if (!row) dcSay(`Saved: ${saved.amount_type.toLowerCase()} of ${hrMoney(saved.amount)} against ${saved.driver_name}.`, true);
+    // An advance given by anyone but HR left the cash in hand: the page says so, as it now stands in the Expense Book.
+    const cash = saved.cash_out ? ` ${hrMoney(saved.cash_out.amount)} is out of the cash in hand, in the Expense Book.` : "";
+    if (!row || cash) dcSay(`Saved: ${saved.amount_type.toLowerCase()} of ${hrMoney(saved.amount)} against ${saved.driver_name}.${cash}`, true);
   } catch (error) { say(error.message); }
   finally { $("#dcSaveBtn").disabled = false; $("#dcSaveBtn").textContent = "Save"; }
 }

@@ -32,7 +32,9 @@ function akAmount(name) {
 }
 const AK_BILL_COLUMNS = [AK_DOC.date,
   { key: "bill_no", name: "Bill no", values: d => [d.bill_no] }, { key: "vendor", name: "Vendor", values: d => [d.vendor] },
-  AK_DOC.items, AK_DOC.quantity, akAmount("Amount"),
+  AK_DOC.items, AK_DOC.quantity,
+  { ...akAmount("Amount"), cell: d => akRupees(d.amount) + (d.gst ? `<span class="hr-sub">incl. GST ${akRupees(d.gst)}</span>` : "") },
+  { key: "payment", name: "Payment", card: "meta", values: d => [akPayWord(d)], cell: d => akPayCell(d), cardCell: d => hrEsc(akPayText(d)) },
   { key: "copy", name: "Bill copy", values: d => [d.has_proof ? "Attached" : d.in_appsheet ? "In AppSheet" : "No copy"], cell: d => akCopy(d) }, AK_DOC.by];
 const AK_ISSUE_COLUMNS = [AK_DOC.date,
   { key: "driver", name: "Driver", card: "main", values: d => [d.driver_name], cardCell: d => hrEsc(d.driver_name),
@@ -58,7 +60,7 @@ function akInit() {
     document.addEventListener("keydown", event => {
       if (event.key === "Escape" && ["#akDocModal", "#akOpeningModal", "#akItemModal"].some(id => !$(id).classList.contains("hidden"))) akClose();
     });
-    $("#akDocModal").addEventListener("input", () => { $("#akFormMessage").textContent = ""; akLinesTotal(); });
+    $("#akDocModal").addEventListener("input", event => { $("#akFormMessage").textContent = ""; akLineTyped(event.target); akLinesTotal(); });
     const list = (name, state, columns, searched) => filterTable({ name, state, columns, searched, render: akRender, head: `#${name}Head`,
       clear: `#${name}Clear`, search: `#${name}Search`, ready: () => !!_ak.body });
     list("akStock", _akStock, AK_STOCK_COLUMNS, akStockItems);
@@ -237,6 +239,24 @@ function akRemoveCell(doc) {
   return eeeCan("ops.uniform_kit", "d") ? `<button type="button" class="btn secondary xs dc-del" onclick="akRemove(this.dataset.id)" data-id="${hrEsc(doc.id)}">Delete</button>` : "";
 }
 
+// A bill's payment: Paid went out of the cash in hand and stands in the Expense Book; Not paid moved nothing.
+// AppSheet's old bills are history and say nothing of it.
+function akPayWord(doc) { return doc.history ? "History" : doc.paid ? "Paid" : "Not paid"; }
+function akPayText(doc) { return doc.history ? "" : doc.paid ? `Paid ${dcDayText(doc.paid_on)}` : "Not paid"; }
+function akPayCell(doc) {
+  if (doc.history) return '<span class="ch-no">–</span>';
+  if (!doc.paid) return '<span class="pg-pill bad">Not paid</span>';
+  return `<span class="pg-pill ok">Paid</span><span class="hr-sub">${hrEsc(dcDayText(doc.paid_on))}${doc.in_khata ? "" : " · before the khata began"}</span>`
+    + (doc.pay_proof ? ` <button type="button" class="ch-quick" ${onAttr("akPayProof", doc.id)}>Payment proof</button>` : "");
+}
+function akBillActs(doc) {
+  const acts = [];
+  if (!doc.history && !doc.paid && eeeCan("ops.uniform_kit", "a")) acts.push(pgAct("Mark paid", onAttr("akPaid", doc.id), "go", `bill ${doc.bill_no}`));
+  if (!doc.history && doc.paid && eeeCan("ops.uniform_kit", "a")) acts.push(pgAct("Correct payment", onAttr("akPaid", doc.id), "", `bill ${doc.bill_no}`));
+  if (!doc.history && doc.paid && eeeCan("ops.uniform_kit", "d")) acts.push(pgAct("Mark not paid", onAttr("akUnpaid", doc.id), "", `bill ${doc.bill_no}`));
+  return acts.join(" ") + " " + akRemoveCell(doc);
+}
+
 function akByCell(doc) {
   return `${hrEsc(doc.entered_by)}${doc.history ? '<span class="hr-sub">AppSheet, history</span>' : ""}`;
 }
@@ -271,8 +291,8 @@ function akBillRows() {
   pgCards("#akBillCards", akDocStats("bill", all));
   pgRender({ name: "akBill", body: "#akBillBody", table: "#akBillRows", list: "#akBillList", count: "#akBillCount", foot: "#akBillFoot", noun: "bills", size: 100,
     rows: () => akList("bill", "#akBillSearch"), total: () => all.length, key: doc => doc.id, empty: "No bill matches. Add bill is at the top.",
-    acts: eeeCan("ops.uniform_kit", "d") ? akRemoveCell : null, main: doc => `${hrEsc(doc.vendor)} · bill ${hrEsc(doc.bill_no)}`, line: akByCell,
-    cardActs: doc => akCopy(doc) + akRemoveCell(doc) });
+    acts: akBillActs, main: doc => `${hrEsc(doc.vendor)} · bill ${hrEsc(doc.bill_no)}`, line: akByCell,
+    cardActs: doc => akCopy(doc) + " " + akBillActs(doc) });
 }
 
 function akIssueRows() {
@@ -331,10 +351,15 @@ function akActiveItems() { return _ak.body.items.filter(item => item.active); }
 
 function akLineRow() {
   const options = akActiveItems().map(item => `<option value="${hrEsc(item.id)}">${hrEsc(item.name)}${_ak.kind === "issue" ? ` (${akNum(item.quantity)} in stock)` : ""}</option>`).join("");
-  return `<tr><td><select class="ak-item" aria-label="Item"><option value="">Pick the item</option>${options}</select></td>
-    <td><input type="number" class="ak-qty" min="1" step="1" inputmode="numeric" aria-label="Quantity" /></td>
-    <td class="ak-bill-cell"><input type="number" class="ak-amount" min="0" step="0.01" inputmode="decimal" aria-label="Amount" /></td>
-    <td><button type="button" class="btn secondary xs" onclick="this.closest('tr').remove(); akLinesTotal()" aria-label="Delete this item">×</button></td></tr>`;
+  // A bill's line: quantity, then the rate or the amount (each fills the other), and a GST per cent when the bill adds
+  // one; left empty, the amount is the whole of it.
+  return `<tr><td class="ak-c-item"><select class="ak-item" aria-label="Item"><option value="">Pick the item</option>${options}</select></td>
+    <td class="ak-c-qty"><input type="number" class="ak-qty" min="1" step="1" inputmode="numeric" aria-label="Quantity" placeholder="Qty" /></td>
+    <td class="ak-bill-cell"><input type="number" class="ak-rate" min="0" step="0.01" inputmode="decimal" aria-label="Rate of one" placeholder="Rate" /></td>
+    <td class="ak-bill-cell"><input type="number" class="ak-amount" min="0" step="0.01" inputmode="decimal" aria-label="Amount before GST" placeholder="Amount" /></td>
+    <td class="ak-bill-cell"><input type="number" class="ak-gst" min="0" max="100" step="0.01" inputmode="decimal" aria-label="GST per cent" placeholder="GST %" /></td>
+    <td class="ak-bill-cell num ak-total">–</td>
+    <td class="ak-c-del"><button type="button" class="btn secondary xs" onclick="this.closest('tr').remove(); akLinesTotal()" aria-label="Delete this item">×</button></td></tr>`;
 }
 
 function akLineAdd() {
@@ -342,9 +367,48 @@ function akLineAdd() {
   $$("#akLines .ak-bill-cell").forEach(cell => cell.classList.toggle("hidden", _ak.kind !== "bill"));
 }
 
+function akRound(value) { return Math.round((Number(value) || 0) * 100) / 100; }
+// What a line of a bill comes to: the amount typed, the GST on it, and the two together.
+function akLineSums(row) {
+  const amount = akRound(row.querySelector(".ak-amount").value), percent = Number(row.querySelector(".ak-gst").value || 0);
+  const gst = akRound(amount * percent / 100);
+  return { amount, percent, gst, total: akRound(amount + gst) };
+}
+// The rate and the amount fill each other: quantity x rate is the amount, and an amount typed gives the rate.
+function akLineTyped(box) {
+  const row = box && box.closest ? box.closest("#akLines tr") : null;
+  if (!row || _ak.kind !== "bill") return;
+  const qty = Number(row.querySelector(".ak-qty").value || 0), rate = row.querySelector(".ak-rate"), amount = row.querySelector(".ak-amount");
+  if (box === amount) rate.value = qty > 0 && amount.value !== "" ? akRound(Number(amount.value) / qty) : rate.value;
+  else if ((box === rate || box === row.querySelector(".ak-qty")) && rate.value !== "") amount.value = qty > 0 ? akRound(qty * Number(rate.value)) : "";
+}
+
 function akLinesTotal() {
-  const amounts = [...$$("#akLines .ak-amount")].map(input => Number(input.value || 0));
-  $("#akLinesTotal").textContent = _ak.kind === "bill" ? `Bill total: ${akRupees(amounts.reduce((a, b) => a + b, 0))}` : "Each item is costed at its average cost when saved.";
+  if (_ak.kind !== "bill") { $("#akLinesTotal").textContent = "Each item is costed at its average cost when saved."; return; }
+  let amount = 0, gst = 0;
+  $$("#akLines tr").forEach(row => {
+    const sums = akLineSums(row);
+    amount += sums.amount; gst += sums.gst;
+    row.querySelector(".ak-total").textContent = sums.amount ? akRupees(sums.total) : "–";
+  });
+  $("#akLinesTotal").textContent = gst ? `Amount ${akRupees(amount)} + GST ${akRupees(gst)} = Bill total ${akRupees(amount + gst)}` : `Bill total: ${akRupees(amount)}`;
+  akPayShow();
+}
+
+// Paid or Not paid: nothing is picked until the user picks. Paid shows the day and the proof, which is not required.
+function akPayChoice() { const picked = document.querySelector('#akDocModal input[name="akPaid"]:checked'); return picked ? picked.value : ""; }
+function akPayShow() {
+  const paid = akPayChoice() === "yes";
+  $$("#akDocModal .ak-paid-more").forEach(el => el.classList.toggle("hidden", !paid));
+  if (paid && !$("#akPaidOn").value) $("#akPaidOn").value = $("#akDate").value;
+}
+async function akPayPicked(input) {
+  const picked = input.files[0];
+  if (!picked) return;
+  const file = await dcShrink(picked);
+  if (file.size > DC_MAX_BYTES) { $("#akFormMessage").textContent = "The proof of the payment must be 4 MB or smaller."; input.value = ""; return; }
+  _ak.payFile = file;
+  $("#akPayFileText").textContent = `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`;
 }
 
 function akDocOpen(kind) {
@@ -355,15 +419,21 @@ function akDocOpen(kind) {
   const bill = kind === "bill";
   $("#akDocTitle").textContent = bill ? "New bill" : "Issue kit";
   $("#akDocLegend").textContent = bill ? "Bill" : "Driver";
-  $("#akDocSub").textContent = bill ? "A purchase: its items add to the stock. The bill's photo or PDF is required."
+  $("#akDocSub").textContent = bill ? "A purchase: its items add to the stock. The bill's photo or PDF is required. Paid, it goes out of the cash in hand and into the Expense Book."
     : "Uniform and kit given to a driver. No more than the stock can go.";
   $$("#akDocModal .ak-bill").forEach(el => el.classList.toggle("hidden", !bill));
   $$("#akDocModal .ak-issue").forEach(el => el.classList.toggle("hidden", bill));
-  $("#akAmountHead").classList.toggle("hidden", !bill);
+  $$("#akDocModal .ak-lines thead .ak-bill-cell").forEach(cell => cell.classList.toggle("hidden", !bill));
+  $("#akDocModal .ak-lines").classList.toggle("bill", bill);
+  $$('#akDocModal input[name="akPaid"]').forEach(radio => { radio.checked = false; });
+  _ak.payFile = null;
+  $("#akPaidOn").value = "";
+  $("#akPaidOn").max = _ak.body.today;
+  $("#akPayFileText").textContent = "";
   $("#akDate").value = _ak.body.today;
   $("#akDate").max = _ak.body.today;
   $("#akDate").min = _ak.body.opening.date;
-  ["#akBillNo", "#akVendor", "#akDriver", "#akVehicle", "#akRemarks", "#akCamera", "#akUpload"].forEach(id => { $(id).value = ""; });
+  ["#akBillNo", "#akVendor", "#akDriver", "#akVehicle", "#akRemarks", "#akCamera", "#akUpload", "#akPayCamera", "#akPayUpload"].forEach(id => { $(id).value = ""; });
   driverPickSync($("#akDriver"));
   $("#akFileText").textContent = "Nothing chosen yet.";
   $("#akLines").innerHTML = "";
@@ -384,14 +454,17 @@ async function akPicked(input) {
 }
 
 function akLines() {
+  const bill = _ak.kind === "bill";
   const lines = [...$$("#akLines tr")].map(row => ({ item_id: row.querySelector(".ak-item").value, quantity: Number(row.querySelector(".ak-qty").value || 0),
-    amount: _ak.kind === "bill" ? Number(row.querySelector(".ak-amount").value || 0) : 0 }))
+    amount: bill ? akLineSums(row).amount : 0, ...(bill ? { gst_percent: akLineSums(row).percent } : {}) }))
     .filter(line => line.item_id || line.quantity || line.amount);
   if (!lines.length) throw new Error("Enter at least one item with its quantity.");
   lines.forEach(line => {
     if (!line.item_id) throw new Error("Pick the item on each line.");
     if (!Number.isInteger(line.quantity) || line.quantity < 1) throw new Error("Each quantity must be a whole number, 1 or more.");
     if (line.amount < 0) throw new Error("An amount cannot be below 0.");
+    if (bill && !(line.amount > 0)) throw new Error("Enter the rate or the amount on each line.");
+    if (bill && !(line.gst_percent >= 0 && line.gst_percent <= 100)) throw new Error("GST is a per cent, from 0 to 100.");
   });
   return lines;
 }
@@ -403,7 +476,11 @@ function akDocData() {
     if (!$("#akBillNo").value.trim()) throw new Error("Enter the bill number.");
     if (!$("#akVendor").value.trim()) throw new Error("Enter the vendor's name.");
     if (!_ak.file) throw new Error("Attach the bill: a photo or PDF of it.");
-    return { ...base, bill_no: $("#akBillNo").value, vendor: $("#akVendor").value };
+    const paid = akPayChoice();
+    if (!paid) throw new Error("Say whether the bill is paid or not paid.");
+    if (paid === "yes" && !$("#akPaidOn").value) throw new Error("Enter the day it was paid.");
+    return { ...base, bill_no: $("#akBillNo").value, vendor: $("#akVendor").value, paid: paid === "yes",
+      ...(paid === "yes" ? { paid_on: $("#akPaidOn").value } : {}) };
   }
   const driver = driverPicked($("#akDriver"));
   if (!driver) throw new Error("Pick the driver from the list: drivers come from the driver master.");
@@ -414,13 +491,16 @@ async function akDocSave() {
   const say = text => { $("#akFormMessage").textContent = text || ""; }, form = new FormData();
   try { form.append("data", JSON.stringify(akDocData())); } catch (error) { say(error.message); return; }
   if (_ak.kind === "bill") form.append("bill_copy", _ak.file, _ak.file.name);
+  const paid = _ak.kind === "bill" && akPayChoice() === "yes";
+  if (paid && _ak.payFile) form.append("pay_proof", _ak.payFile, _ak.payFile.name);
   $("#akSaveBtn").disabled = true;
   $("#akSaveBtn").textContent = "Saving…";
   try {
     const bill = _ak.kind === "bill";
     akShow(await api(`${AK_API}/${bill ? "bills" : "issues"}`, { method: "POST", body: form }));
     akClose();
-    akSay(bill ? "Bill saved: its items are in the stock." : "Kit issued: the stock is down by it.", true);
+    akSay(!bill ? "Kit issued: the stock is down by it." : paid ? "Bill saved: its items are in the stock, and it is out of the cash in hand, in the Expense Book."
+      : "Bill saved: its items are in the stock. It is not paid yet.", true);
   } catch (error) { say(error.message); }
   finally { $("#akSaveBtn").disabled = false; $("#akSaveBtn").textContent = "Save"; }
 }
@@ -429,10 +509,52 @@ async function akRemove(id) {
   const doc = _ak.body.docs.find(found => found.id === id);
   if (!doc) return;
   const what = doc.kind === "bill" ? `bill ${doc.bill_no} of ${doc.vendor}` : `the kit issued to ${doc.driver_name} on ${dcDayText(doc.date)}`;
-  if (!(await ask(`Delete ${what}? ${doc.history ? "" : doc.kind === "bill" ? "Its items come off the stock. " : "Its items go back into the stock. "}This cannot be undone.`, { okText: "Delete", danger: true }))) return;
+  const paid = doc.kind === "bill" && doc.paid ? "Its payment leaves the Expense Book and the cash in hand has it back. " : "";
+  if (!(await ask(`Delete ${what}? ${doc.history ? "" : doc.kind === "bill" ? "Its items come off the stock. " : "Its items go back into the stock. "}${paid}This cannot be undone.`, { okText: "Delete", danger: true }))) return;
   try {
     akShow(await api(`${AK_API}/docs/${id}`, { method: "DELETE" }));
     akSay("Deleted.", true);
+  } catch (error) { akSay(error.message); }
+}
+
+// Mark a bill paid, or correct the day and the proof of one that is: the day is needed, the proof is not.
+function akPaid(id) {
+  const doc = _ak.body.docs.find(found => found.id === id);
+  if (!doc) return;
+  _ak.payFile = null;
+  rcModal({ title: `${doc.paid ? "Correct the payment of" : "Mark paid:"} bill ${doc.bill_no}, ${akRupees(doc.amount)}`, okText: doc.paid ? "Save" : "Mark paid",
+    sub: `${doc.vendor}. It goes out of the cash in hand on the day it was paid, and stands in the Expense Book.`,
+    bodyHtml: `<label class="field" for="akPaidDay" style="margin-top:10px">Paid on *</label><input type="date" id="akPaidDay" value="${hrEsc(doc.paid_on || doc.date)}" max="${hrEsc(_ak.body.today)}">
+      <label class="field" for="akPaidFile" style="margin-top:10px">Proof of the payment (photo or PDF), if there is one</label><input type="file" id="akPaidFile" accept="image/*,application/pdf">
+      <span class="meta">${doc.pay_proof ? "A proof is attached. Choose another to replace it." : ""}</span>`,
+    onOk: async () => {
+      const day = $("#akPaidDay").value, picked = $("#akPaidFile").files[0];
+      if (!day) throw new Error("Choose the day it was paid.");
+      const form = new FormData();
+      form.append("data", JSON.stringify({ paid_on: day }));
+      if (picked) {
+        const file = await dcShrink(picked);
+        if (file.size > DC_MAX_BYTES) throw new Error("The proof of the payment must be 4 MB or smaller.");
+        form.append("pay_proof", file, file.name);
+      }
+      akShow(await api(`${AK_API}/docs/${encodeURIComponent(id)}/paid`, { method: "POST", body: form }));
+      akSay(doc.paid ? "Payment corrected." : "Marked paid: it is out of the cash in hand, in the Expense Book.", true);
+    } });
+}
+async function akUnpaid(id) {
+  const doc = _ak.body.docs.find(found => found.id === id);
+  if (!doc) return;
+  if (!(await ask(`Mark bill ${doc.bill_no} of ${doc.vendor} not paid? Its ${akRupees(doc.amount)} leaves the Expense Book and the cash in hand has it back.`, { okText: "Mark not paid" }))) return;
+  try {
+    akShow(await api(`${AK_API}/docs/${encodeURIComponent(id)}/unpaid`, { method: "POST" }));
+    akSay("Marked not paid.", true);
+  } catch (error) { akSay(error.message); }
+}
+async function akPayProof(id) {
+  try {
+    const response = await waitFetch("Opening the file…", `${AK_API}/docs/${encodeURIComponent(id)}/payment?inline=true`, { headers: authHeaders() });
+    if (!response.ok) throw new Error("Could not open the proof of the payment. Refresh and try again.");
+    window.open(URL.createObjectURL(await response.blob()), "_blank");
   } catch (error) { akSay(error.message); }
 }
 
@@ -513,5 +635,6 @@ async function akItemSave() {
 function akClose() {
   ["#akDocModal", "#akOpeningModal", "#akItemModal"].forEach(id => $(id).classList.add("hidden"));
   _ak.file = null;
+  _ak.payFile = null;
   _ak.item = null;
 }

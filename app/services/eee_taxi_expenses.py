@@ -42,6 +42,9 @@ BRANCHES_HERE = (*BRANCHES, "Maintenance")      # AppSheet books the workshop's 
 BILL_TYPES = ("NON-GST", "GST")
 MAX_AMOUNT = 10_000_000
 SEES_CASH = ("accounts.khata",)                  # the page whose figure the cash in hand is
+# A line another page posted (eee_taxi_expense_links): an advance of Driver Debit Credit, a paid Uniform & Kit bill.
+# Its bill is the origin's own evidence, and it changes only where it came from.
+ORIGINS = {"advance": "Driver Debit Credit", "kit_bill": "Uniform & Kit"}
 
 
 class ExpenseIn(BaseModel):
@@ -239,7 +242,8 @@ def response(expense: Expense) -> dict:
         "id": expense.id, "expense_date": expense.expense_date.isoformat(), "branch": expense.branch,
         "heading": expense.heading, "expense_type": expense.expense_type, "maintenance_type": expense.maintenance_type, "amount": expense.amount,
         "bill_date": expense.bill_date.isoformat() if expense.bill_date else None, "bill_type": expense.bill_type,
-        "remarks": expense.remarks, "has_bill": bool(expense.proof_name), "bill_name": expense.proof_name,
+        "remarks": expense.remarks, "has_bill": bool(expense.proof_name) or expense.source in ORIGINS, "bill_name": expense.proof_name,
+        "origin": ORIGINS.get(expense.source, ""),
         "appsheet_bill": bool(expense.appsheet_bill), "status": expense.status, "entered_by": expense.entered_by,
         "pay_mode": expense.pay_mode, "pay_to": expense.pay_to, "paid_on": expense.paid_on.isoformat() if expense.paid_on else None,
         "paid_ref": expense.paid_ref, "paid_by": expense.paid_by, "pay_proof": expense.pay_proof_name,

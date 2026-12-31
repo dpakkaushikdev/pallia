@@ -7,8 +7,12 @@ driver) and "Driver Assets Inventory" (the stock, which in AppSheet went wrong: 
   changes one; an item is switched off, never removed.
 - **Stock starts from an opening count**: a physical count per item (quantity and value) on a chosen date, set
   by an admin. No bill or issue is taken before it, and none is dated before its date.
-- **A bill** (stock in) needs its photo or PDF; each line has a quantity and its amount. Stock is valued at the
-  average cost: value / quantity.
+- **A bill** (stock in) needs its photo or PDF; each line has a quantity and its amount, with a GST per cent when
+  the bill adds one (else the amount is the whole of it). Stock is valued at the average cost: value / quantity,
+  GST included.
+- **A bill is Paid or Not paid** (31 Dec 2026). Paid, it goes out of the cash in hand and stands in the Expense Book
+  (``eee_taxi_expense_links``), with the proof of the payment when there is one; not paid, nothing moves until it
+  is marked paid. Deleting the bill takes its expense back.
 - **An issue** (stock out) is to a driver of the driver master, cannot take more than the stock, and each line
   is costed at the item's average cost when it is issued (kept on the line).
 - **AppSheet's past bills and issues are history** (``history``): shown, each driver's past kit included, but
@@ -26,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, text
 
 from app.models import EeeTaxiAssetDoc, EeeTaxiAssetItem, EeeTaxiAssetLine
+from app.services import eee_taxi_expense_links as links
 from app.services.eee_taxi_driver_entries import now_ist
 from app.services.eee_taxi_drivers import DriverRow
 from app.services.eee_taxi_mis import id_key
@@ -93,6 +98,7 @@ class LineIn(BaseModel):
     item_id: str = Field(min_length=1, max_length=32)
     quantity: int = Field(ge=0, le=MAX_QTY)
     amount: Decimal = Field(default=Decimal("0"), ge=0, le=MAX_AMOUNT)
+    gst_percent: Decimal = Field(default=Decimal("0"), ge=0, le=100)   # a bill's line: GST on top of ``amount``
 
 
 class OpeningIn(BaseModel):
@@ -108,11 +114,18 @@ class BillIn(BaseModel):
     vendor: str = Field(min_length=1, max_length=120)
     remarks: str = Field(default="", max_length=500)
     lines: list[LineIn] = Field(min_length=1, max_length=100)
+    paid: bool = False                  # Paid: out of the cash in hand, and into the Expense Book
+    paid_on: date | None = None         # the bill's own date when it is left empty
 
     @field_validator("bill_no", "vendor", "remarks")
     @classmethod
     def tidy(cls, value: str) -> str:
         return _one_line(value)
+
+
+class PaidIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    paid_on: date
 
 
 class IssueIn(BaseModel):
@@ -200,8 +213,10 @@ def _merged(lines: list[LineIn], items: dict[str, EeeTaxiAssetItem], need_active
         if line.quantity == 0 and line.amount == 0:
             continue
         before = merged.get(line.item_id)
+        if before is not None and before.gst_percent != line.gst_percent:
+            raise ValueError(f"{item.name} is on two lines with different GST: put it on one line, or split the bill.")
         merged[line.item_id] = line if before is None else LineIn(
-            item_id=line.item_id, quantity=before.quantity + line.quantity, amount=before.amount + line.amount)
+            item_id=line.item_id, quantity=before.quantity + line.quantity, amount=before.amount + line.amount, gst_percent=line.gst_percent)
     return list(merged.values())
 
 
@@ -215,10 +230,12 @@ def _check_date(db, day: date, what: str) -> None:
         raise ValueError(f"{what} cannot be dated before the opening count of {opening.doc_date:%d %b %Y}.")
 
 
-def _put_lines(db, doc: EeeTaxiAssetDoc, lines: list[tuple[str, int, Decimal]]) -> None:
+def _put_lines(db, doc: EeeTaxiAssetDoc, lines: list[tuple[str, int, Decimal]], gst: dict[str, tuple[Decimal, Decimal]] | None = None) -> None:
+    """``gst`` is a bill's: by item, the per cent typed and the GST inside the line's amount."""
     db.query(EeeTaxiAssetLine).filter_by(doc_id=doc.id).delete()
     for item_id, quantity, amount in lines:
-        db.add(EeeTaxiAssetLine(doc_id=doc.id, item_id=item_id, quantity=quantity, amount=money(amount)))
+        percent, inside = (gst or {}).get(item_id, (Decimal("0"), Decimal("0")))
+        db.add(EeeTaxiAssetLine(doc_id=doc.id, item_id=item_id, quantity=quantity, amount=money(amount), gst_percent=percent, gst_amount=money(inside)))
 
 
 def set_opening(db, data: OpeningIn, editor: str) -> EeeTaxiAssetDoc:
@@ -274,13 +291,46 @@ def add_bill(db, data: BillIn, editor: str) -> EeeTaxiAssetDoc:
             func.lower(EeeTaxiAssetDoc.vendor) == data.vendor.lower()).first())
     if same is not None:
         raise ValueError(f"Bill {data.bill_no} of {data.vendor} dated {data.doc_date:%d %b %Y} is in the list already.")
+    if data.paid and (data.paid_on or data.doc_date) > now_ist().date():
+        raise ValueError("The day it was paid cannot be in the future.")
     doc = EeeTaxiAssetDoc(kind=BILL, doc_date=data.doc_date, bill_no=data.bill_no, vendor=data.vendor, remarks=data.remarks,
                           created_by=editor, updated_by=editor)
     db.add(doc)
     db.flush()
-    _put_lines(db, doc, [(line.item_id, line.quantity, line.amount) for line in lines])
+    # The amount typed is before GST; the line is kept, and the stock valued, at what was paid for it.
+    gst = {line.item_id: (line.gst_percent, money(line.amount * line.gst_percent / 100)) for line in lines}
+    _put_lines(db, doc, [(line.item_id, line.quantity, line.amount + gst[line.item_id][1]) for line in lines], gst)
     db.flush()
+    if data.paid:
+        pay_bill(db, doc, data.paid_on or data.doc_date, editor)
     return doc
+
+
+def bill_total(db, doc: EeeTaxiAssetDoc) -> Decimal:
+    return money(db.query(func.coalesce(func.sum(EeeTaxiAssetLine.amount), 0)).filter(EeeTaxiAssetLine.doc_id == doc.id).scalar())
+
+
+def pay_bill(db, doc: EeeTaxiAssetDoc, on: date, payer: str):
+    """A bill paid: out of the cash in hand on that day, as one line of the Expense Book that follows the bill. Pressed
+    again it corrects the day. Returns the expense, which the caller hangs the proof of the payment on."""
+    if doc.kind != BILL or doc.history:
+        raise ValueError("Only a bill entered here is paid here.")
+    if on > now_ist().date():
+        raise ValueError("The day it was paid cannot be in the future.")
+    names = _items(db)
+    lines = db.query(EeeTaxiAssetLine).filter_by(doc_id=doc.id).all()
+    what = ", ".join(f"{names[line.item_id].name if line.item_id in names else '?'} {line.quantity}" for line in lines)
+    total = links.rupees(bill_total(db, doc))
+    if total < 1:
+        raise ValueError("This bill has no amount to pay.")
+    return links.post(db, links.KIT, doc.id, on=on, amount=total, by=payer, remarks=f"Bill {doc.bill_no} of {doc.vendor}: {what}")
+
+
+def unpay_bill(db, doc: EeeTaxiAssetDoc) -> list[str]:
+    """Marked paid by mistake: its line leaves the Expense Book and the cash in hand has it back. The storage keys to delete."""
+    if links.linked(db, links.KIT, doc.id) is None:
+        raise ValueError("This bill is not marked paid.")
+    return links.take_back(db, links.KIT, doc.id)
 
 
 def add_issue(db, data: IssueIn, drivers: dict[str, DriverRow], editor: str) -> EeeTaxiAssetDoc:
@@ -316,8 +366,9 @@ def add_issue(db, data: IssueIn, drivers: dict[str, DriverRow], editor: str) -> 
     return doc
 
 
-def remove_doc(db, doc: EeeTaxiAssetDoc) -> None:
-    """Remove a bill or an issue (an admin). A bill whose stock has since been issued cannot go."""
+def remove_doc(db, doc: EeeTaxiAssetDoc) -> list[str]:
+    """Remove a bill or an issue. A bill whose stock has since been issued cannot go; a paid bill takes its line of
+    the Expense Book with it. Returns the storage keys of that payment's proof, to delete once committed."""
     if doc.kind == OPENING:
         raise ValueError("The opening count is corrected, not deleted.")
     if doc.kind == BILL and not doc.history:
@@ -329,9 +380,11 @@ def remove_doc(db, doc: EeeTaxiAssetDoc) -> None:
             if have["quantity"] < line.quantity or have["value"] < money(line.amount):
                 name = db.get(EeeTaxiAssetItem, line.item_id).name
                 raise ValueError(f"{name} of this bill has since been issued: deleting it would take the stock or its value below 0.")
+    stale = links.take_back(db, links.KIT, doc.id) if doc.kind == BILL else []
     db.query(EeeTaxiAssetLine).filter_by(doc_id=doc.id).delete()
     db.delete(doc)
     db.flush()
+    return stale
 
 
 # ---------- what the page gets ----------
@@ -344,15 +397,21 @@ def item_response(item: EeeTaxiAssetItem, held: dict | None) -> dict:
 
 
 def doc_response(doc: EeeTaxiAssetDoc, lines: list[EeeTaxiAssetLine], items: dict[str, EeeTaxiAssetItem],
-                 drivers: dict[str, DriverRow]) -> dict:
+                 drivers: dict[str, DriverRow], paid=None) -> dict:
+    """``paid`` is a bill's line of the Expense Book, when it has been paid."""
     shown = [{"item_id": line.item_id, "item": items[line.item_id].name if line.item_id in items else "?",
-              "quantity": line.quantity, "amount": float(money(line.amount))} for line in lines]
+              "quantity": line.quantity, "amount": float(money(line.amount)),
+              "gst_percent": float(line.gst_percent or 0), "gst": float(money(line.gst_amount))} for line in lines]
     in_master = doc.kind != ISSUE or (bool(doc.driver_id) and id_key(doc.driver_id) in drivers)
     return {
         "id": doc.id, "kind": doc.kind, "date": doc.doc_date.isoformat(), "bill_no": doc.bill_no, "vendor": doc.vendor,
         "driver_id": doc.driver_id or "", "driver_name": doc.driver_name, "vehicle_no": doc.vehicle_no, "remarks": doc.remarks,
         "history": doc.history, "lines": shown, "quantity": sum(line["quantity"] for line in shown),
-        "amount": round(sum(line["amount"] for line in shown), 2), "has_proof": bool(doc.proof_key or doc.proof_name),
+        "amount": round(sum(line["amount"] for line in shown), 2), "gst": round(sum(line["gst"] for line in shown), 2),
+        "paid": paid is not None, "paid_on": paid.expense_date.isoformat() if paid is not None else None,
+        "paid_by": paid.entered_by if paid is not None else "", "pay_proof": bool(paid is not None and paid.pay_proof_name),
+        "in_khata": bool(paid is not None and paid.khata_id),
+        "has_proof": bool(doc.proof_key or doc.proof_name),
         "proof_name": doc.proof_name, "in_appsheet": bool(doc.source_files), "source": doc.source,
         "entered_by": doc.created_by, "in_master": in_master,
     }
@@ -366,7 +425,8 @@ def page(db, drivers: dict[str, DriverRow]) -> dict:
     lines: dict[str, list[EeeTaxiAssetLine]] = defaultdict(list)
     for line in db.query(EeeTaxiAssetLine):
         lines[line.doc_id].append(line)
-    shown = [doc_response(doc, lines[doc.id], items, drivers) for doc in docs]
+    paid = links.linked_many(db, links.KIT)
+    shown = [doc_response(doc, lines[doc.id], items, drivers, paid.get(doc.id)) for doc in docs]
     opening = next((doc for doc in shown if doc["kind"] == OPENING), None)
     from app.services.eee_taxi_hiring import photo_ids   # the id of each driver's photo, shown in the form's driver list
     people = sorted(drivers.values(), key=lambda driver: driver.name.lower())

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.uploads import need_upload, read_upload
 from app.database import get_db
-from app.models import EeeTaxiBranchExpense, User
+from app.models import EeeTaxiAssetDoc, EeeTaxiBranchExpense, EeeTaxiDriverEntry, User
 from app.services import eee_rights, file_store
 from app.services import eee_taxi_expenses as expenses
 from app.services.auth import require_permission, require_super
@@ -143,6 +143,12 @@ def paid(expense_id: str, data: str = Form(...), proof: UploadFile | None = File
 @router.get("/{expense_id}/bill")
 def bill(expense_id: str, inline: bool = False, _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     expense = _expense(db, expense_id)
+    if expense.source in expenses.ORIGINS:
+        # Posted by another page: its bill is the evidence of the advance, or the Uniform & Kit bill's own copy.
+        origin = db.get(EeeTaxiDriverEntry if expense.source == "advance" else EeeTaxiAssetDoc, expense.source_id or "")
+        if origin is None or not origin.proof_name:
+            raise HTTPException(404, f"Nothing is attached to it on {expenses.ORIGINS[expense.source]}.")
+        return _file(origin, inline)
     if not expense.proof_name:
         raise HTTPException(404, "This expense has no bill here." + (" It is in AppSheet." if expense.appsheet_bill else ""))
     return _file(expense, inline)

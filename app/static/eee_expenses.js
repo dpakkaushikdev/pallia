@@ -84,7 +84,9 @@ function bxBill(e) {
 function bxDecision(e) {
   if (e.status === "pending") return "";
   const from = _bx.page.khata_from, line = text => `<span class="bx-note">${bxEsc(text)}</span>`;
-  return line(`${e.status === "approved" ? "Approved" : "Rejected"} by ${e.decided_by || "AppSheet"}${e.decision_note ? ": " + e.decision_note : ""}`)
+  // Posted by another page (an advance of Driver Debit Credit, a paid Uniform & Kit bill): it changes only there.
+  const said = e.origin ? `From ${e.origin}, entered by ${e.entered_by}` : `${e.status === "approved" ? "Approved" : "Rejected"} by ${e.decided_by || "AppSheet"}${e.decision_note ? ": " + e.decision_note : ""}`;
+  return line(said)
     + (e.paid_on ? line(`Paid ${dcDayText(e.paid_on)}${e.paid_ref ? `, ref ${e.paid_ref}` : ""}`) : "")
     + (e.pay_proof ? `<button type="button" class="ch-quick" ${onAttr("bxBillOpen", e.id, "payment")}>Payment proof</button>` : "")
     + (e.status === "approved" && e.pay_mode === "cash" && !e.khata_id && from && e.expense_date < from ? line("Spent before the khata began") : "");
@@ -124,7 +126,7 @@ function bxRender() {
   pgChips("#bxChips", Object.entries(BX_CHIPS).map(([key, label]) => ({ key, label, count: p.expenses.filter(e => bxInChip(e, key)).length })), _bx.chip, bxChip);
   pgRender({ name: "bx", body: "#bxBody", table: "#bxRows", list: "#bxList", count: "#bxCount", foot: "#bxFoot", noun: "expenses",
     rows: bxShown, total: () => p.expenses.length, key: e => e.id, empty: "No expense matches.", size: 100, scope: `${_bx.chip}|${$("#bxBranch").value}|${p.month}`,
-    acts: bxActs, main: e => `${bxEsc(e.expense_type)} · ${bxEsc(e.branch)}`, line: e => [bxPay(e), bxEsc(e.remarks || ""), bxDecision(e)], note: bxPill,
+    acts: bxActs, main: e => [e.expense_type, e.branch].filter(Boolean).map(bxEsc).join(" · "), line: e => [bxPay(e), bxEsc(e.remarks || ""), bxDecision(e)], note: bxPill,
     cardActs: e => `${bxBill(e)} ${bxActs(e)}` });
 }
 
