@@ -9,13 +9,18 @@ const BX_NOTES = "/api/eee-taxi/notifications";
 const _bx = { page: null, chip: "all", wallet: null, file: null, filters: {}, sort: null, wired: false };
 const BX_STATUS = { pending: "Pending", topay: "To pay", approved: "Approved", paid: "Paid", rejected: "Rejected" };
 // The page opens on All, so an expense stays where it was when it is approved (the user, 28 Dec 2026: "my main screen gets emptied").
-const BX_CHIPS = { all: "All", pending: "Pending", topay: "To pay", approved: "Approved", rejected: "Rejected" };
+// The last two are the lines another page posted (the user, 31 Dec 2026: "atleast show debit credit so that i know these
+// entries are picked from debit credit. also there will be bills related to uniform how i am gonna filter"): one press each.
+const BX_CHIPS = { all: "All", pending: "Pending", topay: "To pay", approved: "Approved", rejected: "Rejected",
+  "from:advance": "From Debit Credit", "from:kit_bill": "From Uniform & Kit" };
 const BX_COLUMNS = [
   { key: "date", name: "Date", dates: true, text: dayText, card: "meta", values: e => [e.expense_date], cardCell: e => bxEsc(dcDayText(e.expense_date)),
     cell: e => bxEsc(dcDayText(e.expense_date)) + (e.bill_date && e.bill_date !== e.expense_date ? `<span class="bx-note">bill ${bxEsc(dcDayText(e.bill_date))}</span>` : "") },
   { key: "heading", name: "Category", card: "meta", values: e => [bxHeading(e)] },
   { key: "type", name: "Sub-category", values: e => [e.expense_type],
     cell: e => `<b>${bxEsc(e.expense_type)}</b>${e.maintenance_type ? `<span class="bx-note">${bxEsc(e.maintenance_type)}</span>` : ""}${e.bill_type ? `<span class="bx-note">${bxEsc(e.bill_type)}</span>` : ""}` },
+  // Where the line was entered: here, or on the page that posted it, which is named in colour.
+  { key: "from", name: "From", values: e => [bxFrom(e)], cell: e => e.origin ? `<span class="bx-pill from">${bxEsc(bxFrom(e))}</span>` : `<span class="meta">${bxEsc(bxFrom(e))}</span>` },
   { key: "branch", name: "Branch", values: e => [e.branch] },
   { key: "amount", name: "Amount", number: true, money: true, foot: "sum", card: "side", values: e => [e.amount], cell: e => `<b>${hrMoney(e.amount)}</b>`, cardCell: e => hrMoney(e.amount) },
   { key: "pay", name: "Paid by", card: "line", values: e => [bxMode(e)], cell: bxPay, cardCell: e => bxEsc(bxMode(e) + (e.pay_to ? ` to ${e.pay_to}` : "")) },
@@ -31,6 +36,7 @@ function bxSay(text, ok = false, retry = null) { appSay(text, { tone: ok ? "ok" 
 function bxApproves() { return isSuper() || (!isAdmin() && eeeCan("accounts.approve", "e")); }
 function bxMine(e) { return !!currentUser && e.entered_by.toLowerCase() === currentUser.email.toLowerCase(); }
 function bxFind(id) { return _bx.page.expenses.find(e => e.id === id); }
+function bxFrom(e) { return e.origin ? e.origin.replace(/^Driver /, "") : e.source === "appsheet" ? "AppSheet" : "Expense Book"; }
 function bxHeading(e) { return (_bx.page && _bx.page.lookups.headings[e.heading]) || "No category yet"; }
 // Cash names whose cash it was when it was the maintenance manager's.
 function bxMode(e) { return e.pay_mode === "cash" && e.wallet === "maint" ? _bx.page.wallets.maint : (_bx.page && _bx.page.lookups.pay_modes[e.pay_mode]) || ""; }
@@ -74,6 +80,7 @@ function bxChip(chip) { _bx.chip = chip; bxRender(); }
 function bxInChip(e, chip = _bx.chip) {
   if (chip === "all") return true;
   if (chip === "topay") return bxState(e) === "topay";
+  if (chip.startsWith("from:")) return e.source === chip.slice(5);
   // A category's card: what was approved in the month under it ("head:" alone for an old one with no category).
   if (chip.startsWith("head:")) return e.status === "approved" && e.heading === chip.slice(5) && e.expense_date.startsWith(_bx.page.month);
   return e.status === chip;
