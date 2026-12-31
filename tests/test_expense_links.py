@@ -81,7 +81,7 @@ def _open_khata(client, boss, on=OPENED, amount=50000):
 
 
 def _entry(client, headers, method="post", url=ENTRIES, **more):
-    data = {"entry_date": TODAY.isoformat(), "branch": "Vasant Kunj", "driver_id": "EEED/VK/9001", "reason_code": SALARY_ADVANCE,
+    data = {"entry_date": TODAY.isoformat(), "branch": "Vasant Kunj", "driver_id": "EEED/VK/9001", "reason_code": OPERATION_ADVANCE,
             "amount": 270, "remarks": "Airport parking", **more}
     return getattr(client, method)(url, data={"data": json.dumps(data)}, files={"evidence": ("slip.png", _photo(), "image/png")}, headers=headers)
 
@@ -102,17 +102,17 @@ def test_an_advance_by_anyone_but_hr_goes_out_of_the_cash_in_hand_and_into_the_e
 
     saved = _entry(client, dispatcher)
     assert saved.status_code == 201, saved.text
-    assert saved.json()["cash_out"] == {"amount": 270, "in_khata": True, "sub_category": "Salary Advance"}
+    assert saved.json()["cash_out"] == {"amount": 270, "in_khata": True, "sub_category": "Operation Advance"}
 
     [line] = _book(client, boss)["expenses"]
-    assert (line["status"], line["pay_mode"], line["amount"], line["expense_type"], line["heading"]) == ("approved", "cash", 270, "Salary Advance", "operational")
+    assert (line["status"], line["pay_mode"], line["amount"], line["expense_type"], line["heading"]) == ("approved", "cash", 270, "Operation Advance", "operational")
     assert line["origin"] == "Driver Debit Credit" and line["entered_by"] == "dispatcher@links.test.com" and line["branch"] == "Vasant Kunj"
-    assert line["remarks"] == "Salary Advance to TEST DRIVER (EEED/VK/9001): Airport parking"
+    assert line["remarks"] == "Operation Advance to TEST DRIVER (EEED/VK/9001): Airport parking"
     assert _cash(client, boss) == 50000 - 270
     # Its bill is the entry's own evidence, opened from the Expense Book.
     assert line["has_bill"] and client.get(f"{EXPENSES}/{line['id']}/bill", headers=boss).status_code == 200
-    # The Operation Advance, the dispatcher's own line, goes the same way.
-    assert _entry(client, dispatcher, reason_code=OPERATION_ADVANCE, amount=100).json()["cash_out"]["amount"] == 100
+    # An admin is not HR: the manager's advance goes the same way.
+    assert _entry(client, boss, amount=100).json()["cash_out"]["amount"] == 100
     assert _cash(client, boss) == 50000 - 370
 
 
@@ -120,7 +120,7 @@ def test_hrs_advance_and_a_penalty_touch_neither_the_cash_nor_the_expense_book(c
     boss, dispatcher, hr = _boss(client), _dispatcher(client), _hr(client)
     _open_khata(client, boss)
 
-    assert _entry(client, hr, amount=5000).json()["cash_out"] is None                         # HR's goes with the salary
+    assert _entry(client, hr, reason_code=SALARY_ADVANCE, amount=5000).json()["cash_out"] is None   # HR's goes with the salary
     assert _entry(client, dispatcher, reason_code=NO_UNIFORM, amount=0).json()["cash_out"] is None   # a penalty is no cash
 
     assert _book(client, boss)["expenses"] == [] and _cash(client, boss) == 50000
@@ -155,7 +155,7 @@ def test_an_advance_given_before_the_khata_began_is_in_the_book_and_not_in_the_c
     early = (OPENED - timedelta(days=3)).isoformat()
     saved = _entry(client, dispatcher, entry_date=early, advance_date=early).json()
 
-    assert saved["cash_out"] == {"amount": 270, "in_khata": False, "sub_category": "Salary Advance"}
+    assert saved["cash_out"] == {"amount": 270, "in_khata": False, "sub_category": "Operation Advance"}
     with SessionLocal() as db:
         [line] = db.query(EeeTaxiBranchExpense).all()
         assert line.khata_id is None and line.expense_date.isoformat() == early
@@ -173,22 +173,53 @@ def test_nobody_changes_or_deletes_the_line_in_the_expense_book_itself(client):
     assert _cash(client, boss) == 50000 - 270
 
 
+def test_hr_gives_the_salary_advance_and_everybody_else_the_operation_advance(client):
+    """The user, 31 Dec 2026: "only HR will give salary advance, Amit or dispatcher will give only operational advance
+    better dont show them option same goes for the HR he dont see operational advance option"."""
+    boss, dispatcher, hr = _boss(client), _dispatcher(client), _hr(client)
+    _open_khata(client, boss)
+
+    # The form is told which advance line not to offer, and the server refuses it in words.
+    assert client.get(ENTRIES, headers=dispatcher).json()["lookups"]["not_offered"] == ["Salary Advance"]
+    assert client.get(ENTRIES, headers=boss).json()["lookups"]["not_offered"] == ["Salary Advance"]      # an admin is not HR
+    assert client.get(ENTRIES, headers=hr).json()["lookups"]["not_offered"] == ["Operation Advance"]
+    for who in (dispatcher, boss):
+        refused = _entry(client, who, reason_code=SALARY_ADVANCE)
+        assert refused.status_code == 400 and "Only HR gives a salary advance" in refused.json()["detail"]
+    refused = _entry(client, hr)
+    assert refused.status_code == 400 and "HR gives a Salary Advance" in refused.json()["detail"]
+    assert _book(client, boss)["expenses"] == [] and _cash(client, boss) == 50000
+
+    # HR's own, corrected by an admin under the line it has, is left to its line.
+    salary = _entry(client, hr, reason_code=SALARY_ADVANCE, amount=5000).json()
+    fixed = _entry(client, boss, "put", f"{ENTRIES}/{salary['id']}", reason_code=SALARY_ADVANCE, amount=4000)
+    assert fixed.status_code == 200 and fixed.json()["reason"] == "Salary Advance" and fixed.json()["cash_out"] is None
+    # And nobody but HR moves an entry onto the salary advance.
+    mine = _entry(client, dispatcher).json()
+    assert _entry(client, dispatcher, "put", f"{ENTRIES}/{mine['id']}", reason_code=SALARY_ADVANCE).status_code == 400
+
+
 def test_an_advance_stands_under_the_name_of_its_own_line_of_debit_credit(client):
-    """The user, 31 Dec 2026: "cant see salary advance anywhere in sub category". What is looked for is the entry's word."""
+    """The sub-category is the entry's own word. A dispatcher's Salary Advance of before the rule (December 2026 had
+    seven) stands under that name until it is moved to the Operation Advance, and its expense goes with it."""
+    from app.services import eee_taxi_expense_links as links
     boss, dispatcher = _boss(client), _dispatcher(client)
     _open_khata(client, boss)
-    salary = _entry(client, dispatcher).json()
-    _entry(client, dispatcher, reason_code=OPERATION_ADVANCE, amount=100)
+    old = _entry(client, dispatcher).json()
+    with SessionLocal() as db:          # as it was entered before the rule
+        row = db.get(EeeTaxiDriverEntry, old["id"])
+        row.reason, row.reason_code = "Salary Advance", SALARY_ADVANCE
+        links.sync_advance(db, row)     # its line of the book, as the script posted December's
+        db.commit()
+    _entry(client, dispatcher, amount=100)
 
     lines = _book(client, boss)["expenses"]
     assert sorted((line["expense_type"], line["amount"]) for line in lines) == [("Operation Advance", 100), ("Salary Advance", 270)]
     assert {line["heading"] for line in lines} == {"operational"}
-    # Both are sub-categories of the Expense master now, each once.
-    with SessionLocal() as db:
+    with SessionLocal() as db:          # both are sub-categories of the Expense master, each once
         assert sorted(head.name for head in db.query(EeeTaxiExpenseHead).filter(EeeTaxiExpenseHead.name.in_(OURS))) == ["Operation Advance", "Salary Advance"]
 
-    # The entry moved to the other line takes its expense with it.
-    moved = _entry(client, dispatcher, method="put", url=f"{ENTRIES}/{salary['id']}", reason_code=OPERATION_ADVANCE)
+    moved = _entry(client, dispatcher, method="put", url=f"{ENTRIES}/{old['id']}")
     assert moved.status_code == 200, moved.text
     assert {line["expense_type"] for line in _book(client, boss)["expenses"]} == {"Operation Advance"}
 
@@ -333,7 +364,7 @@ def test_the_script_posts_the_advances_entered_before_the_rule_once_and_only_wit
     boss, dispatcher, hr = _boss(client), _dispatcher(client), _hr(client)
     _open_khata(client, boss)
     assert _entry(client, dispatcher).status_code == 201
-    assert _entry(client, hr, amount=5000).status_code == 201
+    assert _entry(client, hr, reason_code=SALARY_ADVANCE, amount=5000).status_code == 201
     with SessionLocal() as db:          # as they stood before the rule: entered, and in no book
         db.query(EeeTaxiKhataEntry).filter(EeeTaxiKhataEntry.ref_type == "expense").delete(synchronize_session=False)
         db.query(EeeTaxiBranchExpense).delete()

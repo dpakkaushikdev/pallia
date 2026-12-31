@@ -128,6 +128,24 @@ def is_hr(db: Session, email: str) -> bool:
     return user.role != UserRole.ADMIN and eee_rights.allowed(rights_for(db, user), HR_SEES, eee_rights.SEE)
 
 
+SALARY, OPERATION = ADVANCE_LINES
+NOT_THEIRS = {SALARY: "Only HR gives a salary advance. Enter it as an Operation Advance.",
+              OPERATION: "An operation advance is given by a dispatcher or the manager. HR gives a Salary Advance."}
+
+
+def not_given_by(db: Session, email: str) -> str:
+    """The advance line an account does not give (the user, 31 Dec 2026: "only HR will give salary advance, Amit or
+    dispatcher will give only operational advance better dont show them option same goes for the HR"). HR has the
+    Salary Advance alone; everybody else, an admin included, the Operation Advance alone."""
+    return OPERATION if is_hr(db, email) else SALARY
+
+
+def check_advance_line(db: Session, email: str, line_name: str) -> None:
+    """Refuses, in words, an advance line picked by whoever does not give it."""
+    if line_name in ADVANCE_LINES and line_name == not_given_by(db, email):
+        raise ValueError(NOT_THEIRS[line_name])
+
+
 def is_cash_advance(db: Session, entry) -> bool:
     """An advance entered in this app, on Driver Debit Credit, by anyone but HR."""
     return (entry.source == "manual" and entry.amount_type == "Debit" and entry.reason in ADVANCE_LINES and not entry.section

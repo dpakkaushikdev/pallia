@@ -139,8 +139,14 @@ def test_an_entry_needs_evidence_a_driver_from_the_master_and_a_line_of_the_mast
 
 def test_a_not_fixed_line_takes_the_typed_amount_and_an_advance_its_date(client):
     headers = _headers(client)
+    with SessionLocal() as db:      # HR gives the salary advance (31 Dec 2026): an account that sees the Salary page
+        hr = db.query(User).filter(User.email == "ops-hr@test.com").first() or User(email="ops-hr@test.com")
+        hr.hashed_password, hr.role, hr.is_active, hr.permissions = get_password_hash("Password123"), UserRole.USER, True, ["eee_taxi", "eee_hr"]
+        db.add(hr)
+        db.commit()
+    token = client.post("/api/auth/login", json={"email": "ops-hr@test.com", "password": "Password123"}).json()["access_token"]
 
-    advance = _send(client, headers, _data(reason_code=SALARY_ADVANCE, amount=2500, advance_date="2026-12-01")).json()
+    advance = _send(client, {"Authorization": "Bearer " + token}, _data(reason_code=SALARY_ADVANCE, amount=2500, advance_date="2026-12-01")).json()
     arrear = _send(client, headers, _data(reason_code=ARREAR, amount=2000, advance_date="2026-12-01")).json()
     # The advance a dispatcher gives (airport parking and the like) is its own line; HR gives the salary advance.
     parking = _send(client, headers, _data(reason_code=OPERATION_ADVANCE, amount=270, advance_date="2026-12-02")).json()

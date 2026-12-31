@@ -354,7 +354,10 @@ function dcLine(code) { return _dc.lookups.types.find(line => line.code === code
 // The names on offer: the master's lines of the amount type and sub type picked, and the line an old entry has.
 function dcFillReasons(keep) {
   const amountType = $("#dcAmountType").value, subType = $("#dcSubType").value, row = _dc.editing;
-  const lines = dcLines().filter(line => line.active && line.amount_type === amountType && (!subType || line.sub_type === subType));
+  // The advance line this account does not give is not offered: HR gives the salary advance, everybody else the operation advance.
+  const notOffered = _dc.lookups.not_offered || [];
+  const lines = dcLines().filter(line => line.active && line.amount_type === amountType && (!subType || line.sub_type === subType)
+    && !notOffered.includes(line.name));
   let options = '<option value="">Pick what it is for</option>' + lines.map(line =>
     `<option value="${hrEsc(line.code)}">${hrEsc(line.name)}${line.sub_type === "Fixed" ? ` (${hrMoney(line.amount)})` : ""}</option>`).join("");
   if (row && row.reason_code && row.amount_type === amountType && !lines.some(line => line.code === row.reason_code)) {

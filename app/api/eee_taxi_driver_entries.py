@@ -62,8 +62,14 @@ def _section(section: str) -> str:
 def _save(db: Session, row: EeeTaxiDriverEntry, data: EntryIn, evidence, drivers: dict[str, DriverRow], user: User,
           section: str = "") -> tuple[list[str], object]:
     """Returns the storage keys to delete once committed, and the entry's line of the Expense Book when it has one."""
+    lines = {line.code: line for line in all_types(db)}
     try:
-        apply(row, data, drivers, {line.code: line for line in all_types(db)}, user.email, salary_months.locked_months(db), _section(section),
+        picked = lines.get(data.reason_code)
+        if picked is not None and data.reason_code != (row.reason_code or ""):
+            # An advance line newly picked: HR's is the salary advance, everybody else's the operation advance. An
+            # entry corrected under the line it already has is left to its line.
+            links.check_advance_line(db, user.email, picked.name)
+        apply(row, data, drivers, lines, user.email, salary_months.locked_months(db), _section(section),
               override=user.role == UserRole.ADMIN)   # an admin may change a Debited, Credited or Recoverable entry
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
@@ -93,7 +99,7 @@ def cash_by_day(date_from: date, date_to: date, client: str = "", _: User = Depe
 
 @router.get("")
 def list_entries(section: str = "", date_from: date | None = None, date_to: date | None = None, driver: str = "",
-                 _: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
+                 user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     """The entries of the page asking dated in the dates asked for, the newest first (the page filters, adds up and
     pages them); with no dates, every entry. The page always sends dates (the user, 23 Dec 2026: a list that loads
     whole is 800 KB an open and grows), so ``open_rows`` carries what stands outside them and is not yet settled --
@@ -125,7 +131,7 @@ def list_entries(section: str = "", date_from: date | None = None, date_to: date
             EeeTaxiDriverEntry.settled_in.is_(None), EeeTaxiDriverEntry.settled_as == TO_RECOVER)).order_by(*newest).limit(MAX_ROWS).all()
         open_rows = [row for row in standing if status_of(row) != SETTLED]   # a month paid before the web app reads Debited
     return {"rows": [row_response(row, drivers) for row in rows], "open_rows": [row_response(row, drivers) for row in open_rows],
-            "lookups": lookups(db, drivers)}
+            "lookups": {**lookups(db, drivers), "not_offered": [links.not_given_by(db, user.email)]}}
 
 
 class ExportIn(BaseModel):
