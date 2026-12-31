@@ -23,7 +23,7 @@ DRIVERS = [DriverRow(driver_id="d1", name="TEST DRIVER", truein_id="EEED/VK/9001
 TODAY = now_ist().date()
 OPENED = TODAY - timedelta(days=10)                       # the day the khata starts, with 50,000 in hand
 SALARY_ADVANCE, OPERATION_ADVANCE, NO_UNIFORM = "1019", "1024", "1010"
-OURS = ("Driver Advance", "Uniform & Kit")
+OURS = ("Salary Advance", "Operation Advance", "Uniform & Kit")
 
 
 def _photo() -> bytes:
@@ -102,10 +102,10 @@ def test_an_advance_by_anyone_but_hr_goes_out_of_the_cash_in_hand_and_into_the_e
 
     saved = _entry(client, dispatcher)
     assert saved.status_code == 201, saved.text
-    assert saved.json()["cash_out"] == {"amount": 270, "in_khata": True, "sub_category": "Driver Advance"}
+    assert saved.json()["cash_out"] == {"amount": 270, "in_khata": True, "sub_category": "Salary Advance"}
 
     [line] = _book(client, boss)["expenses"]
-    assert (line["status"], line["pay_mode"], line["amount"], line["expense_type"], line["heading"]) == ("approved", "cash", 270, "Driver Advance", "operational")
+    assert (line["status"], line["pay_mode"], line["amount"], line["expense_type"], line["heading"]) == ("approved", "cash", 270, "Salary Advance", "operational")
     assert line["origin"] == "Driver Debit Credit" and line["entered_by"] == "dispatcher@links.test.com" and line["branch"] == "Vasant Kunj"
     assert line["remarks"] == "Salary Advance to TEST DRIVER (EEED/VK/9001): Airport parking"
     assert _cash(client, boss) == 50000 - 270
@@ -155,7 +155,7 @@ def test_an_advance_given_before_the_khata_began_is_in_the_book_and_not_in_the_c
     early = (OPENED - timedelta(days=3)).isoformat()
     saved = _entry(client, dispatcher, entry_date=early, advance_date=early).json()
 
-    assert saved["cash_out"] == {"amount": 270, "in_khata": False, "sub_category": "Driver Advance"}
+    assert saved["cash_out"] == {"amount": 270, "in_khata": False, "sub_category": "Salary Advance"}
     with SessionLocal() as db:
         [line] = db.query(EeeTaxiBranchExpense).all()
         assert line.khata_id is None and line.expense_date.isoformat() == early
@@ -173,22 +173,24 @@ def test_nobody_changes_or_deletes_the_line_in_the_expense_book_itself(client):
     assert _cash(client, boss) == 50000 - 270
 
 
-def test_a_sub_category_renamed_on_the_master_takes_the_next_advance_with_it(client):
+def test_an_advance_stands_under_the_name_of_its_own_line_of_debit_credit(client):
+    """The user, 31 Dec 2026: "cant see salary advance anywhere in sub category". What is looked for is the entry's word."""
     boss, dispatcher = _boss(client), _dispatcher(client)
     _open_khata(client, boss)
-    _entry(client, dispatcher)
-    with SessionLocal() as db:
-        head = db.query(EeeTaxiExpenseHead).filter_by(name="Driver Advance").one()
-        head_id = head.id
-    renamed = client.put(f"/api/eee-taxi/expense-master/{head_id}", json={"heading": "operational", "name": "Advance to drivers", "active": True}, headers=boss)
-    assert renamed.status_code == 200, renamed.text
+    salary = _entry(client, dispatcher).json()
+    _entry(client, dispatcher, reason_code=OPERATION_ADVANCE, amount=100)
 
-    _entry(client, dispatcher, amount=100)
-
-    assert {line["expense_type"] for line in _book(client, boss)["expenses"]} == {"Advance to drivers"}
+    lines = _book(client, boss)["expenses"]
+    assert sorted((line["expense_type"], line["amount"]) for line in lines) == [("Operation Advance", 100), ("Salary Advance", 270)]
+    assert {line["heading"] for line in lines} == {"operational"}
+    # Both are sub-categories of the Expense master now, each once.
     with SessionLocal() as db:
-        db.query(EeeTaxiExpenseHead).filter_by(name="Advance to drivers").delete()
-        db.commit()
+        assert sorted(head.name for head in db.query(EeeTaxiExpenseHead).filter(EeeTaxiExpenseHead.name.in_(OURS))) == ["Operation Advance", "Salary Advance"]
+
+    # The entry moved to the other line takes its expense with it.
+    moved = _entry(client, dispatcher, method="put", url=f"{ENTRIES}/{salary['id']}", reason_code=OPERATION_ADVANCE)
+    assert moved.status_code == 200, moved.text
+    assert {line["expense_type"] for line in _book(client, boss)["expenses"]} == {"Operation Advance"}
 
 
 # ---- a Uniform & Kit bill: GST on a line, Paid or Not paid ----

@@ -32,9 +32,11 @@ from app.utils.clock import utcnow
 
 ADVANCE, KIT = "advance", "kit_bill"          # Expense.source; source_id is the entry's or the bill's id
 ORIGINS = {ADVANCE: "Driver Debit Credit", KIT: "Uniform & Kit"}
-# What a line is filed under the first time; after that it follows the last line of its kind, so a sub-category
-# renamed or moved on the Expense master takes the new lines with it.
-HEADS = {ADVANCE: ("operational", "Driver Advance"), KIT: ("operational", "Uniform & Kit")}
+# What a line is filed under. An advance stands under the name of its own line of Driver Debit Credit ("Salary
+# Advance", "Operation Advance"; the user, 31 Dec 2026: "cant see salary advance anywhere in sub category"), so what
+# is looked for in the book is the word on the entry. A kit bill follows the last kit bill's sub-category, so one
+# renamed or moved on the Expense master takes the new bills with it.
+HEADS = {ADVANCE: ("operational", "Salary Advance"), KIT: ("operational", "Uniform & Kit")}
 HR_SEES = ("hr.salary",)
 ADVANCE_LINES = ("Salary Advance", "Operation Advance")
 
@@ -52,13 +54,15 @@ def linked_many(db: Session, source: str) -> dict[str, Expense]:
     return {expense.source_id: expense for expense in db.query(Expense).filter(Expense.source == source)}
 
 
-def _head(db: Session, source: str) -> tuple[str, str]:
-    """The category and sub-category of a new line: the last line's when the master still has it, else the usual one,
-    which is added to the master the first time."""
-    last = db.query(Expense.heading, Expense.expense_type).filter(Expense.source == source).order_by(Expense.created_at.desc()).first()
-    if last is not None and last[0] and master.find(db, last[1], last[0]) is not None:
-        return last[0], last[1]
-    heading, name = HEADS[source]
+def _head(db: Session, source: str, name: str = "") -> tuple[str, str]:
+    """The category and sub-category of a line. With a name given, that sub-category; else the last line's when the
+    master still has it, else the usual one. One the master lacks is added to it."""
+    heading, usual = HEADS[source]
+    if not name:
+        last = db.query(Expense.heading, Expense.expense_type).filter(Expense.source == source).order_by(Expense.created_at.desc()).first()
+        if last is not None and last[0] and master.find(db, last[1], last[0]) is not None:
+            return last[0], last[1]
+        name = usual
     head = master.find(db, name, heading)
     if head is None:
         head = master.Head(heading=heading, name=name, active=True, created_by=ORIGINS[source])
@@ -71,16 +75,19 @@ def _khata_line(db: Session, expense: Expense) -> KhataEntry | None:
     return db.query(KhataEntry).filter(KhataEntry.ref_type == khata.EXPENSE, KhataEntry.ref_id == expense.id).first()
 
 
-def post(db: Session, source: str, ref_id: str, *, on: date, amount: int, by: str, remarks: str = "", branch: str = "") -> Expense:
-    """Makes the origin's line of the Expense Book, or brings it up to date, with its line of the khata."""
+def post(db: Session, source: str, ref_id: str, *, on: date, amount: int, by: str, remarks: str = "", branch: str = "", under: str = "") -> Expense:
+    """Makes the origin's line of the Expense Book, or brings it up to date, with its line of the khata. ``under`` names
+    its sub-category, which then follows the origin on a change as well."""
     expense = linked(db, source, ref_id)
     if expense is None:
-        heading, name = _head(db, source)
+        heading, name = _head(db, source, under)
         expense = Expense(source=source, source_id=ref_id, status="approved", pay_mode="cash", heading=heading, expense_type=name,
                           entered_by=by, decided_by=by, decided_at=utcnow(), decision_note=f"From {ORIGINS[source]}")
         db.add(expense)
     else:
         expense.updated_by = by
+        if under and expense.expense_type != under:
+            expense.heading, expense.expense_type = _head(db, source, under)
     expense.expense_date, expense.amount, expense.branch, expense.remarks = on, amount, branch, " ".join(remarks.split())[:300]
     db.flush()
     opening = khata.opening_entry(db)
@@ -134,7 +141,7 @@ def sync_advance(db: Session, entry) -> tuple[Expense | None, list[str]]:
     on = entry.advance_date or entry.entry_at.date()
     who = f"{entry.driver_name} ({entry.driver_id})" if entry.driver_id else entry.driver_name
     remarks = f"{entry.reason} to {who}" + (f": {entry.remarks}" if entry.remarks else "")
-    return post(db, ADVANCE, entry.id, on=on, amount=entry.amount, by=entry.created_by, remarks=remarks, branch=entry.branch or ""), []
+    return post(db, ADVANCE, entry.id, on=on, amount=entry.amount, by=entry.created_by, remarks=remarks, branch=entry.branch or "", under=entry.reason), []
 
 
 def how(expense: Expense | None) -> dict | None:
