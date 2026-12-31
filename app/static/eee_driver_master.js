@@ -248,7 +248,7 @@ function dmButtons() {
   if (_dm.fromTruein) {
     primary.textContent = "Sync from Truein now";
     primary.onclick = dmSync;
-    primary.title = "The list is also refreshed by itself when this page or the MIS is opened and the last check is more than 30 minutes old";
+    primary.title = "The list is also copied from Truein by itself every half an hour";
     primary.classList.toggle("hidden", !dmCan("e"));
   } else {
     primary.textContent = "Add driver";
@@ -517,11 +517,6 @@ function dmInit() {
              views: { overview: "#dmOverview", data: "#dmData" },
              labels: { overview: "Overview", data: "Data" },
              on: () => abDraw("driver") });   // the box that picks one driver, and their dashboard, are the Overview's
-    // A click on a row opens the driver (pgOn on #dmBody fires on any click inside the row, its buttons
-    // included). The buttons' old inline handlers began with event.stopPropagation(), which ran before the
-    // row's listener; data-stop runs at the document, after the row has fired. So a data-stop button on a row
-    // is fired here in the capture phase, and onFire's stopPropagation keeps the click off the row and off
-    // the document's own listener (it never fires twice).
     $("#dmHelp").innerHTML = "<p>Every driver and member of staff, as the MIS, the salary sheet and Driver Hiring know them. "
       + "<b>Overview</b> is the team as it stands &mdash; what it is made of, whose licence or details need putting right, and who is on duty "
       + "&mdash; and every figure on it opens those drivers under <b>Data</b>, which is the list itself. "

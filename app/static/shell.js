@@ -176,8 +176,9 @@ const SHELL_GROUPS = [
   ] },
   { id: "ops", label: "Ops", title: "Operations", icon: "wheel", tone: "#d97706", soft: "#fffbeb",
     blurb: "Trips, cash, kit, the gate and the fleet",
-    stat: sum => [{ v: shellNum(sum.out_now), label: "Cabs out now" },
-                  { v: shellMoney(sum.cash_pending), label: "Cash pending" }], pages: [
+    // stat: this module has a block of its own in the home summary (its pages' kpi read it), so whoever has it opens
+    // on the dashboard and the summary is asked for.
+    stat: true, pages: [
     // kpi(sum, all): the one figure this page's square carries, from the module's own block of the summary (all: the
     // whole of it). null when this user has no figure to see: the square is drawn plain.
     { id: "mis.trips", label: "Trip MIS", icon: "trips", ...shellEee("mis.trips", "eee-mis"),
@@ -214,8 +215,7 @@ const SHELL_GROUPS = [
   ] },
   { id: "ebilling", label: "Billing", title: "Billing", icon: "stack", tone: "#0d9488", soft: "#f0fdfa",
     blurb: "Invoices, Tally and the documents",
-    stat: sum => [{ v: shellNum(sum.waiting), label: "Invoices to make" },
-                  { v: shellNum(sum.done), label: "Invoices made" }], pages: [
+    stat: true, pages: [
     { id: "billing.invoices", label: "Invoices", icon: "invoice", ...shellEee("billing.invoices", "eee-billing") },
     { id: "billing.history", label: "Invoice History", icon: "history", ...shellEee("billing.history", "eee-history") },
     { id: "billing.tally", label: "Tally Export", icon: "export", ...shellEee("billing.tally", "eee-tally") },
@@ -224,8 +224,7 @@ const SHELL_GROUPS = [
   ] },
   { id: "maint", label: "Maint.", title: "Maintenance", icon: "garage", tone: "#e11d48", soft: "#fff1f2",
     blurb: "The cabs, their challans and their debits",
-    stat: sum => [{ v: shellNum(sum.unpaid), label: "Challans unpaid" },
-                  { v: shellMoney(sum.penalty), label: "Penalty on them" }], pages: [
+    stat: true, pages: [
     { id: "maint.master", label: "Vehicle Master", icon: "wrench-car", ...shellMaint("master") },
     { id: "maint.challan", label: "Challan", icon: "challan", ...shellMaint("challan") },
     { id: "maint.debit", label: "Maintenance Debit", icon: "tool", ...shellMaint("debit") },
@@ -234,8 +233,7 @@ const SHELL_GROUPS = [
   ] },
   { id: "hr", label: "HR", title: "HR", icon: "personnel", tone: "#7c3aed", soft: "#f5f3ff",
     blurb: "Salary, attendance and hiring",
-    stat: sum => [{ v: sum.month ? shellMoney(sum.net_pay) : undefined,
-                    label: `Paid for ${shellMonthName(sum.month)}` }], pages: [
+    stat: true, pages: [
     // The HR figures the summary already carries: nothing new is read for these squares.
     { id: "hr.salary", label: "Salary", icon: "payslip", ...shellHr("salary"),
       kpi: sum => (sum.month
@@ -255,8 +253,7 @@ const SHELL_GROUPS = [
   ] },
   { id: "masters", label: "Masters", title: "Masters", icon: "master", tone: "#475569", soft: "#f1f5f9",
     blurb: "Rates, clients, cabs and drivers",
-    stat: sum => [{ v: shellNum(sum.cabs), label: "Cabs" },
-                  { v: shellNum(sum.drivers), label: "Drivers" }], pages: [
+    stat: true, pages: [
     { id: "masters.rates", label: "Rate cards", icon: "tag", ...shellMaster("rates") },
     { id: "masters.clients", label: "Client entities", icon: "building", ...shellMaster("clients") },
     { id: "masters.cost_centres", label: "Cost centres", icon: "pie", ...shellMaster("cc") },
@@ -267,8 +264,7 @@ const SHELL_GROUPS = [
   ] },
   { id: "accounts", label: "Accounts", title: "Accounts", icon: "safe", tone: "#0f766e", soft: "#f0fdfa",
     blurb: "The cash in hand and what was spent",
-    stat: sum => [{ v: shellMoney(sum.balance), label: "Cash in hand" },
-                  { v: shellNum(sum.to_clear), label: "Expenses to approve" }], pages: [
+    stat: true, pages: [
     { id: "accounts.khata", label: "Khata book", icon: "ledger", ...shellEee("accounts.khata", "eee-khata") },
     { id: "accounts.expenses", label: "Expense Book", icon: "receipt", ...shellEee("accounts.expenses", "eee-expenses") },
   ] },
@@ -500,7 +496,7 @@ function homeRender() {
   // none at all, so both keep the plain hub of cards.
   const control = !driver && groups.some(group => group.stat);
   const body = !groups.length ? '<div class="home-empty">No page has been given to you yet. Ask an admin to set your rights.</div>'
-    : open ? homeModule(open) : control ? homeDash(groups) : homeHub(groups, driver);
+    : open ? homeModule(open) : control ? homeDash(groups) : homeHub(groups);
   $("#homePane").innerHTML = (open ? "" : hero + dash) + body;
   if (open) { $("#contentTitle").textContent = open.title; window.scrollTo(0, 0); }
   if (!open && driver && typeof dvDashboard === "function") dvDashboard();
@@ -922,7 +918,7 @@ function homeFleetCash(per, sum) {
 
 // The hub: a card a module, with what it is for, its live figures and its pages. A module of one page is
 // that page's own card, so a tap opens the page and there are no pills under it.
-function homeHub(groups, driver) {
+function homeHub(groups) {
   return `<div class="mod-cards">${groups.map(group => {
     const one = group.pages.length === 1 ? group.pages[0] : null;
     const to = one ? `href="#${one.address}" data-page="${one.id}"` : `href="#home/${group.id}" data-module="${group.id}"`;
@@ -934,9 +930,8 @@ function homeHub(groups, driver) {
         <span class="mod-name"><b>${shellEsc(group.title)}</b><small>${shellEsc(group.blurb || (one ? "" : `${group.pages.length} pages`))}</small></span>
         <em class="mod-go" aria-hidden="true">${shellSvg("chevron")}</em>
       </a>
-      <div class="mod-stats" data-stats="${group.id}">${homeStatHtml(group)}</div>
       ${pills}</section>`;
-  }).join("")}</div>${driver ? "" : ""}`;
+  }).join("")}</div>`;
 }
 
 // One module: a square a page, the module's colour band carrying the page's glyph and the page's own live
@@ -968,15 +963,6 @@ function homeSquare(page, sum) {
       <span class="mod-sq-body">${figure}
         <span class="mod-foot"><span>${shellEsc(page.label)}</span><em aria-hidden="true">${shellSvg("chevron")}</em></span>
       </span></a>`;
-}
-
-// A module's figures from the summary. Nothing is drawn until it lands, and a module with no figures of its
-// own (Administration, the Pallia modules, a driver's own pages) never has any.
-function homeStatHtml(group) {
-  if (!group.stat || !_shell.sum) return "";
-  const figures = group.stat(_shell.sum[group.id] || {}) || [];
-  return figures.filter(one => one && one.v !== undefined && one.v !== "").map(one =>
-    `<div class="mod-stat"><b>${shellEsc(String(one.v))}</b><span>${shellEsc(one.label)}</span></div>`).join("");
 }
 
 // ---- the rail (a computer) ----

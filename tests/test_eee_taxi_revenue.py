@@ -452,16 +452,6 @@ def test_the_mis_download_has_no_of_trips_last_and_ubers_cash_as_cash_to_be_coll
     assert (someone[7], someone[cash], someone[-1]) == ("Uber", 284.92, 1)
 
 
-def test_platform_cash_is_moved_into_cash_to_be_collected_once():
-    from scripts.move_platform_cash import moved_cash
-
-    uber = moved_cash("Uber", {"trip_fare": "785", "cash_collected": "120"})
-    rapido = moved_cash("Rapido", {"trip_fare": "937", "cash_collected": ""})
-    assert uber == {"trip_fare": "785", "cash_to_receive": "120"}
-    assert rapido == {"trip_fare": "937", "cash_to_receive": "937"}
-    assert moved_cash("Uber", uber) is None and moved_cash("Rapido", rapido) is None
-
-
 def test_the_day_of_the_files_name_must_be_over(client):
     """The user, 10 Dec 2026: the first date of the name is the day of the trips (a day's file ends at 4 am the next
     morning, so it is named that day to the next). The day must be over; nothing is saved by a refused file."""

@@ -22,6 +22,7 @@ from app.services.eee_taxi_contracts import day_lines
 from app.services.eee_taxi_drivers import DriverRow, get_driver_rows
 from app.services.eee_taxi_earnings import number
 from app.services.eee_taxi_mis import id_key
+from app.services.eee_taxi_mis_platforms import hours_number
 from app.services.eee_taxi_mis_zones import NOT_INCOME, PLATFORMS
 from app.services.eee_taxi_revenue_report import _trip_hours
 
@@ -52,18 +53,6 @@ def shift_of(driver: DriverRow | None) -> str:
     if driver is None or not (driver.shift or "").strip():
         return ""
     return "Night" if "night" in driver.shift.lower() else "Day"
-
-
-def hours_number(text: object) -> float:
-    """"41:42" -> 41.7; a plain number is kept."""
-    value = str(text or "").strip()
-    if ":" in value:
-        hours, _, minutes = value.partition(":")
-        try:
-            return int(hours) + int(minutes) / 60
-        except ValueError:
-            return 0.0
-    return number(value)
 
 
 def _attendance(day: date, drivers: dict[str, DriverRow]) -> tuple[dict[str, dict], dict]:
@@ -203,7 +192,7 @@ EPH_GOOD, EPH_FAIR = 250, 200
 
 def _colour_eph(sheet, column: str) -> None:
     """Conditional formatting, so the colours follow the figures when the hours are corrected in the file."""
-    from openpyxl.formatting.rule import CellIsRule
+    from openpyxl.formatting.rule import CellIsRule, FormulaRule
     from openpyxl.styles import Font, PatternFill
 
     if sheet.max_row < 2:
@@ -212,6 +201,9 @@ def _colour_eph(sheet, column: str) -> None:
     bands = (("greaterThanOrEqual", [str(EPH_GOOD)], "C6EFCE", "006100"),
              ("between", [str(EPH_FAIR), str(EPH_GOOD - 1)], "FFEB9C", "9C6500"),
              ("lessThan", [str(EPH_FAIR)], "FFC7CE", "9C0006"))
+    # A driver with no EPH holds "" from the formula, and in Excel a text is greater than any number: without this
+    # first rule, which colours nothing and stops the rest, every such blank took the green of 250 and over.
+    sheet.conditional_formatting.add(span, FormulaRule(formula=[f"ISTEXT({column}2)"], stopIfTrue=True))
     for operator, formula, fill, ink in bands:
         sheet.conditional_formatting.add(span, CellIsRule(operator=operator, formula=formula,
                                                           fill=PatternFill("solid", bgColor=fill), font=Font(color=ink)))

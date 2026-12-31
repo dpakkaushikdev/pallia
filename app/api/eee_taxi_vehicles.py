@@ -24,7 +24,6 @@ from app.services.eee_rights import ADD, DELETE, SEE, VEHICLE_PAGES, allowed, re
 from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.services.eee_taxi_files import FileStoreError, proof_bytes
 from app.services.eee_taxi_master_excel import VEHICLE_COLUMNS, XLSX_MEDIA_TYPE, build_master_workbook, download_name
-from app.services.eee_taxi_rates import get_edit_password_hash
 from app.services.eee_taxi_vehicles import (MAX_DISPATCHERS, VehicleRow, VehicleRows, change_vehicle_rows, get_dispatchers,
                                             get_vehicle_rows, parse_vehicle_csv, save_dispatchers, save_vehicle_rows)
 from app.services.master_rows import Change, Refused
@@ -61,7 +60,6 @@ def _response(db, full: bool = False):
         "rows": [row.model_dump() for row in get_vehicle_rows(db)],
         "updated_by": stored.updated_by if stored else None,
         "updated_at": stored.updated_at.isoformat() + "Z" if stored else None,
-        "has_edit_password": bool(get_edit_password_hash(db)),
         "dispatchers": get_dispatchers(db),
     }
     if full:   # the master page: each cab's live picture, papers and rental driver; the forms' lookups stay light
@@ -186,6 +184,12 @@ def add_row(body: VehicleIn, user: User = Depends(_eee_user), db: Session = Depe
 def edit_row(body: VehicleIn, user: User = Depends(_eee_user), db: Session = Depends(get_db, scope="function")):
     was = normalize_vehicle_no(body.was or body.row.vehicle_no)
     seen = body.seen if body.seen is not None and body.seen.vehicle_no == was else None
+    now = normalize_vehicle_no(body.row.vehicle_no)
+    if now != was and not db.query(EeeTaxiVehicleDoc).filter(EeeTaxiVehicleDoc.vehicle_no == now).count():
+        # A corrected plate takes its papers with it: left under the old one they showed on no cab and could not be
+        # opened, replaced or deleted, since the old plate is no longer in the master. Saved or refused with the row.
+        db.query(EeeTaxiVehicleDoc).filter(EeeTaxiVehicleDoc.vehicle_no == was).update(
+            {EeeTaxiVehicleDoc.vehicle_no: now}, synchronize_session=False)
     return _change(db, user, Change(was, body.row, seen))
 
 

@@ -37,6 +37,19 @@ def test_a_static_file_is_never_logged():
     assert "/static/" in main._UNTRACKED_PATHS
 
 
+def test_the_page_itself_costs_no_database_write():
+    """With the pool full the sign-in page must still open: the page, its service worker and the app link file
+    are answered without a row in the usage log (31 Dec 2026; the limiter already left them alone)."""
+    with TestClient(app) as client:
+        with SessionLocal() as db:
+            before = db.query(ApiUsageEvent).count()
+        assert client.get("/").status_code == 200
+        assert client.get("/sw.js").status_code == 200
+        assert client.get("/.well-known/assetlinks.json").status_code == 200
+        with SessionLocal() as db:
+            assert db.query(ApiUsageEvent).count() == before
+
+
 def test_every_request_session_is_closed_before_the_response_is_sent():
     """FastAPI 0.118+ runs a yield dependency's exit code AFTER the response by default (scope="request"), which
     on Vercel is inside the freeze window: get_db's close() -- the rollback -- could be frozen with the instance

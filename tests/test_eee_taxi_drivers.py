@@ -1,10 +1,7 @@
 """Driver master: protected row edits, and the one-time Master.xlsx load."""
-import io
-from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient
-from openpyxl import Workbook
 
 from tests.conftest import clear_drivers
 from app.database import SessionLocal
@@ -12,7 +9,7 @@ from app.main import app
 from app.models import EeeTaxiRateCard, User, UserRole
 from app.services.auth import get_password_hash
 from app.services.eee_taxi_drivers import DriverRows, get_driver_rows
-from scripts.import_eee_taxi_master import read_master_workbook
+
 
 ENDPOINT = "/api/eee-taxi/drivers"
 DRIVER = {"driver_id": "abc12345", "name": "TEST DRIVER", "truein_id": "EEED/VK/9999", "mobile": "9000000001"}
@@ -85,47 +82,6 @@ def test_empty_master_can_be_saved(client):
     assert client.put(ENDPOINT, json={"rows": [], "edit_password": "DriverEdit1"}, headers=headers).json()["rows"] == []
     with SessionLocal() as db:
         assert get_driver_rows(db) == []
-
-
-def _workbook():
-    book = Workbook()
-    drivers = book.active
-    drivers.title = "Driver Master"
-    drivers.append(["Driver ID", "Name", "Mobile", "Father Name", "Email ID", "Availability Status", "Status",
-                    "Date of Joining", "Branch", "Aadhar Number", "IFSC", "Driver License Expiry Date",
-                    "Emergency Contact Name", "Emergency Contact Number", "Emergency Contact Relationship",
-                    "Department", "Truein ID", "Alternate Mobile"])
-    drivers.append(["abc12345", " TEST DRIVER ", 9000000001, "TEST FATHER", "a@b.com", "Available", "Active",
-                    datetime(2026, 3, 9), "Test Branch", 123412341234, "TEST0000001", datetime(2038, 2, 19),
-                    "Test Contact", 9000000002, "Parent", "Ad-hoc", "EEED/VK/9999", "NA"])
-    drivers.append([None] * 18)
-    vehicles = book.create_sheet("Vehicle Master")
-    vehicles.append(["Vehicle ID", "Vehicle Number Plate", "Availability", "Pollution Expiry", "Make",
-                     "Regn Date", "Chassis no.", "Engine no.", "Customer"])
-    vehicles.append(["veh00001", "dl01ab0001", "Available", None, "TIGOR- XR", datetime(2023, 1, 17),
-                     "TESTCHASSIS0001", "TESTENGINE0001", "AD-HOC"])
-    out = io.BytesIO()
-    book.save(out)
-    return out.getvalue()
-
-
-def test_master_workbook_keeps_useful_driver_details_only():
-    vehicles, drivers = read_master_workbook(io.BytesIO(_workbook()))
-    assert [v.vehicle_no for v in vehicles] == ["DL01AB0001"]
-    assert vehicles[0].registration_date == "17/01/2023" and vehicles[0].chassis_no == "TESTCHASSIS0001"
-    [driver] = drivers
-    assert driver.model_dump() == {
-        "driver_id": "abc12345", "name": "TEST DRIVER", "truein_id": "EEED/VK/9999",
-        "mobile": "9000000001", "alternate_mobile": "", "father_name": "TEST FATHER", "email": "a@b.com",
-        "status": "Active", "availability": "Available", "branch": "Test Branch", "department": "Ad-hoc",
-        "date_of_joining": "09/03/2026", "gender": "", "shift": "", "dl_number": "", "dl_expiry": "19/02/2038", "emergency_contact_name": "Test Contact",
-        "emergency_contact_number": "9000000002", "emergency_contact_relationship": "Parent", "part_time_share": 35,
-        "room_charge": 0,
-        "uber_name": "",
-        "designation": "", "date_of_birth": "", "blood_group": "", "marital_status": "", "qualification": "", "category": "",
-        "staff_type": "", "contractor": "", "deactive_reason": "", "last_working_day": "", "id_type": "", "id_number": "", "id_valid_until": "",
-        "truein_photo": "",
-    }
 
 
 @pytest.mark.parametrize("given, kept", [("Active", "Active"), ("active ", "Active"), ("Deactive", "Deactive"),

@@ -148,6 +148,7 @@ def calculate_rental_fare(row: EeeTaxiRow, rates: RateCard) -> RentalFareResult:
 _EEE_STATE_CODE = "07"   # Delhi — EEE-Taxi's home state
 
 _CALC_EXTRA_HEADERS = [
+    "Row",              # the trip's line in the uploaded file: how an edited Calc_Trip_Fare finds its trip again
     "Booking Type",
     "Effective Package", "Billing Kms",
     "Extra Kms", "Extra Kms Charge",
@@ -217,6 +218,7 @@ def generate_full_calc_csv(
         writer.writerow(
             list(row.raw_values)
             + [
+                str(row.row_index),
                 row.booking_type,
                 eff_pkg,
                 billing_kms,
@@ -238,26 +240,58 @@ def generate_full_calc_csv(
     return buf.getvalue().encode("utf-8-sig")
 
 
-def parse_calc_csv(file_bytes: bytes) -> dict[int, Decimal]:
-    """Parse re-uploaded calculation CSV → {row_index: Calc_Trip_Fare}.
+def parse_calc_csv(file_bytes: bytes, strict: bool = False) -> dict[int, Decimal]:
+    """The re-uploaded calculated CSV as {row_index: Calc_Trip_Fare}, P2P and rental alike. The figure is the
+    column's own: the fare with Toll/MCD in it (``edited_fares`` takes the toll off again).
 
-    Works for both P2P and rental rows.
+    Until 31 Dec 2026 the file had no Row column and this looked for one, so every line was skipped and an edited fare
+    was dropped without a word. ``strict`` (a file somebody is uploading now) refuses a file without the two columns;
+    a file kept with a run started before that day is read as it always was: no edits.
     """
     text = file_bytes.decode("utf-8-sig")
     reader = csv.DictReader(io.StringIO(text))
+    if not {"Row", "Calc_Trip_Fare"}.issubset(reader.fieldnames or []):
+        if strict:
+            raise ValueError("This file has no Row and Calc_Trip_Fare columns. Download the calculated CSV again, "
+                             "change Calc_Trip_Fare there and upload that file.")
+        return {}
     overrides: dict[int, Decimal] = {}
-    for r in reader:
-        try:
-            row_idx  = int(str(r.get("Row", "")).strip())
-            fare_str = str(r.get("Calc_Trip_Fare", "")).strip()
-            if not fare_str:
-                continue
-            fare = Decimal(fare_str)
-            if fare > 0:
-                overrides[row_idx] = fare
-        except Exception:
+    for line, r in enumerate(reader, start=2):
+        fare_str = str(r.get("Calc_Trip_Fare") or "").strip().replace(",", "")
+        row_str = str(r.get("Row") or "").strip()
+        if not fare_str or not row_str:
             continue
+        try:
+            row_idx, fare = int(row_str), Decimal(fare_str)
+        except (ValueError, ArithmeticError):
+            if strict:
+                raise ValueError(f"Line {line} of the calculated CSV: Row '{row_str}' or Calc_Trip_Fare '{fare_str}' is not a number.") from None
+            continue
+        if fare.is_finite() and fare > 0:
+            overrides[row_idx] = fare
     return overrides
+
+
+def edited_fares(rows: list[EeeTaxiRow], uploaded: dict[int, Decimal], rates: RateCard) -> dict[int, Decimal]:
+    """The fares somebody changed in the calculated CSV, as {row_index: trip fare without toll}.
+
+    ``rows`` are the trips as parsed, before any rate-card tick, which is what the download was made from. The column
+    holds the fare with Toll/MCD, and the invoice adds the toll itself, so it comes off here. A line whose figure is
+    still what the download gave is no edit, so a file uploaded unchanged changes nothing.
+    """
+    edits: dict[int, Decimal] = {}
+    for row in rows:
+        if row.row_index not in uploaded:
+            continue
+        own = calculate_rental_fare(row, rates).trip_fare if row.booking_type == "rental" else row.trip_fare
+        fare = uploaded[row.row_index] - row.parking
+        if fare == own:
+            continue
+        if fare <= 0:
+            raise ValueError(f"Row {row.row_index}: Calc_Trip_Fare {uploaded[row.row_index]} is not more than its "
+                             f"Toll/MCD of {row.parking}. The column is the fare with the toll in it.")
+        edits[row.row_index] = fare
+    return edits
 
 
 def apply_fare_overrides(
@@ -267,7 +301,7 @@ def apply_fare_overrides(
 ) -> list[EeeTaxiRow]:
     """Return rows with trip_fare set correctly for invoice generation.
 
-    - If row_index is in overrides: use the override (user-edited value).
+    - If row_index is in overrides (``edited_fares``): use that fare, which is without toll.
     - Rental rows without override: auto-calculate from package formula.
     - P2P rows without override: pass through unchanged (package = flat fare).
     """

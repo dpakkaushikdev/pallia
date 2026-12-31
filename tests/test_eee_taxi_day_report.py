@@ -177,7 +177,9 @@ def test_the_excel_has_the_summary_the_drivers_and_the_trips(client, headers):
     span = "N2:N" + str(people.max_row - 1)
     rules = people.conditional_formatting[span]
     assert [(r.operator, r.formula) for r in rules] == [
+        (None, ["ISTEXT(N2)"]),     # a blank EPH is text, which Excel ranks above every number: it takes no colour
         ("greaterThanOrEqual", ["250"]), ("between", ["200", "249"]), ("lessThan", ["200"])]
+    assert rules[0].stopIfTrue and rules[0].dxf is None
     assert book["Trips"].max_row == 6
 
 

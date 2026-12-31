@@ -14,12 +14,12 @@ def trip_upload_as_csv(contents: bytes, filename: str | None) -> bytes:
     For workbooks, the active (first selected) sheet is converted. The billing
     parser and all downstream calculations continue to receive ordinary CSV.
     """
-    from openpyxl import load_workbook
     suffix = Path(filename or "").suffix.lower()
     if suffix == ".csv":
         return contents
     if suffix not in {".xlsx", ".xlsm"}:
         raise ValueError("Upload a .csv, .xlsx, or .xlsm trip file.")
+    from openpyxl import load_workbook   # half a second to import: only a workbook pays it
 
     try:
         workbook = load_workbook(io.BytesIO(contents), read_only=True, data_only=True)

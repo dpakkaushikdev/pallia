@@ -154,7 +154,7 @@ def download_history(body: ExportIn, _: User = Depends(_eee_user), db: Session =
             data = signed_pdf_bytes(inv) if str(getattr(inv.status, "value", inv.status)) == "done" else None
             if not data:
                 raise HTTPException(409, "Select only completed invoices with saved signed PDFs.")
-            name = archive_pdf_filename(inv, "Invoice")
+            name = archive_pdf_filename(inv)   # the signed PDF with its documents: named by the DS number alone, as in the client's ZIP
             if name in names:
                 name = f"{name[:-4]}_{inv.id}.pdf"
             names.add(name)

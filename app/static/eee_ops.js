@@ -374,7 +374,7 @@ function dcReasonPicked() {
   const code = $("#dcReason").value, line = dcLine(code), row = _dc.editing;
   const asEntered = !!row && code === row.reason_code;
   const fixed = line ? line.sub_type === "Fixed" : asEntered && row.sub_type === "Fixed";
-  if (asEntered) $("#dcAmount").value = row.amount;
+  if (asEntered) $("#dcAmount").value = dcSigned(row);   // a cash credit is a minus in the box, as in the list: 500 typed back would save it as a debit
   else if (line && line.sub_type === "Fixed") $("#dcAmount").value = line.amount;
   else if ($("#dcAmount").readOnly) $("#dcAmount").value = "";
   $("#dcAmount").readOnly = fixed;
@@ -405,7 +405,7 @@ function dcOpen(id) {
   $("#dcAmountType").value = row ? row.amount_type : "Debit";
   $("#dcSubType").value = "";
   $("#dcAmount").readOnly = false;
-  $("#dcAmount").value = row ? row.amount : "";
+  $("#dcAmount").value = row ? dcSigned(row) : "";
   dcFillReasons(row ? row.reason_code : "");
   dcReasonPicked();
   $("#dcAdvance").value = row ? row.advance_date : "";

@@ -37,6 +37,7 @@ from app.services.trip_upload import trip_upload_as_csv
 from app.services.eee_taxi_review import review_rows
 from app.services.eee_taxi_rental_calc import (
     apply_fare_overrides,
+    edited_fares,
     generate_full_calc_csv,
     parse_calc_csv,
 )
@@ -162,8 +163,12 @@ async def _prepared_rows(csv_bytes: bytes, calc_csv: Optional[UploadFile], use_c
         raw = await calc_csv.read()
         if raw.strip():
             calc_bytes = raw
-            overrides = parse_calc_csv(calc_bytes)
-            logger.info("Fare overrides from calculated CSV: {} rows", len(overrides))
+            try:
+                # Against the trips as parsed, before any rate-card tick: that is what the download was made from.
+                overrides = edited_fares(rows, parse_calc_csv(calc_bytes, strict=True), rates)
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from exc
+            logger.info("Fares changed in the calculated CSV: {} rows", len(overrides))
 
     # Rows the user chose to bill at the rate-card route fare; explicit
     # Calc_Trip_Fare edits from a re-uploaded CSV still win over this.
@@ -545,47 +550,3 @@ def download_documents(batch_id: str):
     filename = f"eee_taxi_documents_{batch_id[:8]}.zip"
     return Response(content=zip_bytes, media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})
-
-
-@router.get("/batch/{batch_id}/download-p2p")
-def download_p2p(batch_id: str):
-    """ZIP of P2P signed PDFs only."""
-    with SessionLocal() as db:
-        batch = db.get(EeeTaxiBatch, batch_id)
-        if batch is None:
-            raise HTTPException(status_code=404, detail="Batch not found.")
-        if batch.status not in _DOWNLOADABLE:
-            raise HTTPException(status_code=409, detail="Batch not yet completed.")
-        try:
-            zip_bytes = build_zip(batch_id, db, booking_type="p2p")
-        except ValueError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-
-    filename = f"eee_taxi_p2p_{batch_id[:8]}.zip"
-    return Response(
-        content=zip_bytes,
-        media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
-
-
-@router.get("/batch/{batch_id}/download-rental")
-def download_rental(batch_id: str):
-    """ZIP of Rental signed PDFs only."""
-    with SessionLocal() as db:
-        batch = db.get(EeeTaxiBatch, batch_id)
-        if batch is None:
-            raise HTTPException(status_code=404, detail="Batch not found.")
-        if batch.status not in _DOWNLOADABLE:
-            raise HTTPException(status_code=409, detail="Batch not yet completed.")
-        try:
-            zip_bytes = build_zip(batch_id, db, booking_type="rental")
-        except ValueError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-
-    filename = f"eee_taxi_rental_{batch_id[:8]}.zip"
-    return Response(
-        content=zip_bytes,
-        media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )

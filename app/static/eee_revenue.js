@@ -349,7 +349,8 @@ async function drDownload(button) {
     }
     const link = document.createElement("a");
     link.href = URL.createObjectURL(await resp.blob());
-    link.download = `Driver_Revenue_${_dr.report.from}_${_dr.report.to}.xlsx`;
+    // The server names the file for what is in it (a whole month is Driver_Revenue_Nov-26.xlsx).
+    link.download = ((resp.headers.get("content-disposition") || "").match(/filename="([^"]+)"/) || [])[1] || `Driver_Revenue_${_dr.report.from}_${_dr.report.to}.xlsx`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 4000);
   } catch (error) { drSay(error.message); }

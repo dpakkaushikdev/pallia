@@ -27,7 +27,7 @@ when a driver handed in more than he collected, and a slip must never print "-1,
 from __future__ import annotations
 
 import io
-from datetime import date
+from datetime import date, timedelta
 
 from app.models import EeeTaxiDriverFile
 from app.services.eee_taxi_mis import id_key
@@ -275,7 +275,7 @@ def build(db, row: dict, month_text: str, driver=None) -> bytes:
     page.setFont("Helvetica-Oblique", 7.5)
     page.setFillColor(colors.HexColor("#9ca3af"))
     page.drawString(left, 14 * mm, "A computer-generated salary slip. It needs no signature.")
-    page.drawRightString(right, 14 * mm, f"Issued {utcnow().date():%d %b %Y}")
+    page.drawRightString(right, 14 * mm, f"Issued {(utcnow() + timedelta(hours=5, minutes=30)).date():%d %b %Y}")
     page.showPage()
     page.save()
     return buffer.getvalue()

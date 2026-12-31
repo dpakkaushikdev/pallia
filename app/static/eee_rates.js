@@ -730,7 +730,10 @@ function eyReview() {
     next[el.dataset.ey] = el.type === "checkbox" ? el.checked : el.type === "number" ? Number(el.value) : el.value.trim();
   });
   $$("#mstEy [data-ey-package]").forEach(el => { next.packages[+el.dataset.eyPackage][el.dataset.eyKey] = Number(el.value); });
-  const changed = Object.keys(next).filter(k => JSON.stringify(next[k]) !== JSON.stringify(_ey.saved[k]));
+  // The server sends a rate as text ("1.5") and a number box gives a number: compared as they came, every rate read as
+  // changed, and the page could never say that nothing was.
+  const plain = value => JSON.stringify(value, (key, v) => (typeof v === "string" && v.trim() !== "" && isFinite(v) ? Number(v) : v));
+  const changed = Object.keys(next).filter(k => plain(next[k]) !== plain(_ey.saved[k]));
   if (!changed.length) { eyMessage("No changes to save.", true); return; }
   const labels = Object.assign({}, ...Object.values(EY_FIELDS), {packages: "Rental packages"});
   const showValue = value => typeof value === "object" ? value.map(p => `${p.hours}h/${p.kms}km: Rs ${p.fare}`).join("; ") : String(value);

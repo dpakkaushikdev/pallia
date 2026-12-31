@@ -9,7 +9,7 @@ document missing is counted, so a driver new in Truein shows at once. Drivers wh
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
 
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
@@ -117,7 +117,7 @@ class DetailsIn(BaseModel):
             day = date.fromisoformat(value)
         except ValueError as exc:
             raise ValueError(f"The {what} is not a date.") from exc
-        if day > date.today():
+        if day > (utcnow() + timedelta(hours=5, minutes=30)).date():   # India's day: the server's own is yesterday until 05:30
             raise ValueError(f"The {what} is still to come.")
         return day.isoformat()
 

@@ -287,11 +287,17 @@ async function umDriverList() {
     if (!picked) return;
     $("#umEmail").value = picked.row.email || "";
     $("#umFullName").value = picked.row.name;
+    // The password is this driver's: one filled in for the driver picked before does not stay in the box.
+    if ($("#umPassword").value === _umFilledPassword) $("#umPassword").value = "";
     // The password by the rule (the user, 15 Dec 2026), and whether he has a login already.
     try {
       const login = await api(`/api/eee-taxi/drivers/${encodeURIComponent(picked.row.driver_id)}/login`);
-      if (login.exists) { $("#umEmail").value = login.email; $("#umPassword").value = login.password || ""; }
+      const now = driverPicked($("#umDriver"));
+      if (!now || now.id !== picked.id) return;   // another driver was picked while this one was being read
+      if (login.exists) $("#umEmail").value = login.email;
+      if (login.exists) $("#umPassword").value = login.password || "";
       else if (login.suggested && !$("#umPassword").value) $("#umPassword").value = login.suggested;
+      _umFilledPassword = $("#umPassword").value;
       $("#umPwdHint").textContent = login.suggested ? `(by the rule: ${login.suggested})` : "(no date of birth in Truein: type one)";
       $("#umPwdHint").style.display = "";
       $("#userModalError").textContent = login.exists ? `${picked.name} has a login already (${login.email}). Save changes its e-mail and password.` : "";
@@ -436,6 +442,7 @@ async function pwSave() {
 // What the last save did, above the user list: a pop-up that just closes leaves the admin guessing.
 function usersSay(text, retry = null) { appSay(text, { tone: retry ? "err" : "info", action: retry ? { label: "Retry", fn: retry } : null }); }
 
+let _umFilledPassword = "";  // the password the Add User form filled in for the driver picked, so the next driver picked does not keep it
 let _umSavedPassword = "";   // a driver's password as the Edit pop-up opened: the box holds it, and it is sent only when changed
 
 function umShowPassword(show) {
@@ -459,7 +466,8 @@ function openCreateUserModal() {
   _umRights = {};
   umGroupOptions();
   $("#umGroup").value = "";
-  $("#umDriver").value = "";
+  driverPickSet($("#umDriver"), null);   // the box and the driver it holds: emptying the words alone kept the driver picked last time
+  _umFilledPassword = "";
   umGroupChange();
   $("#userModalError").textContent = "";
   $("#userModal").classList.remove("hidden");

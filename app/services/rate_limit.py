@@ -41,12 +41,6 @@ class RateLimiter:
             hits.append(now)
             return True, 0
 
-    def count(self, key: str, now: float | None = None) -> int:
-        now = time.monotonic() if now is None else now
-        with self._lock:
-            hits = self._hits.get(key) or ()
-            return sum(1 for at in hits if now - at < WINDOW_SECONDS)
-
     def reset(self) -> None:
         with self._lock:
             self._hits.clear()

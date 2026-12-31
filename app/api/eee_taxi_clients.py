@@ -16,7 +16,6 @@ from app.services.auth import require_permission
 from app.services.eee_taxi_client_master import (
     ClientMasterRow, ClientMasterRows, client_master_response, get_client_master, save_client_master,
 )
-from app.services.eee_taxi_rates import get_edit_password_hash
 
 router = APIRouter(prefix="/api/eee-taxi/clients", tags=["eee-taxi-clients"])
 _eee_user = require_permission("eee_taxi")
@@ -35,7 +34,6 @@ def read_clients(
 ) -> dict:
     """``figures``: the page asks for its strip in the same request (Q-15): how many entities each client has."""
     data = client_master_response(db, client_profile)
-    data["has_edit_password"] = bool(get_edit_password_hash(db))
     return masters.beside(db, user, masters.ENTITIES, data) if figures else data
 
 
@@ -51,7 +49,6 @@ def update_clients(
     after = get_client_master(db, client_profile)
     logger.info("{} client master saved by {}: {} entities", client_profile.upper(), user.email, len(after))
     data = client_master_response(db, client_profile)
-    data["has_edit_password"] = bool(get_edit_password_hash(db))
     data["change_counts"] = {
         "added": len(after.keys() - before.keys()),
         "removed": len(before.keys() - after.keys()),
@@ -95,7 +92,6 @@ async def import_pwc_clients(
     save_client_master(db, client_profile, validated.rows, user.email)
     logger.info("PWC client master replaced from workbook by {}: {} entities", user.email, len(validated.rows))
     data = client_master_response(db, client_profile)
-    data["has_edit_password"] = bool(get_edit_password_hash(db))
     data["change_counts"] = {"added": len(set(data_row.gstin for data_row in validated.rows) - before.keys()),
                              "removed": len(before.keys() - set(data_row.gstin for data_row in validated.rows)),
                              "imported": len(validated.rows)}

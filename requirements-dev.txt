@@ -2,6 +2,8 @@
 #   pip install -r requirements.txt -r requirements-dev.txt
 pytest>=8.0
 httpx>=0.27
+# run.py and the signing helper start with it; Vercel runs the app itself, so it is not in requirements.txt.
+uvicorn>=0.30
 
 # Ships real Postgres binaries so tests/test_postgres_migration.py can run the
 # startup migration against Postgres instead of SQLite. SQLite ignores VARCHAR

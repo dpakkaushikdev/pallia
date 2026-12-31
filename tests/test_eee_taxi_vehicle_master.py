@@ -111,6 +111,13 @@ def test_a_cabs_papers_one_a_kind_by_the_page_rights(client):
     assert client.delete(f"{API}/{ONE}/docs/{new_id}", headers=admin).status_code == 204
     assert client.get(f"{API}/{ONE}/docs/{new_id}", headers=adder).status_code == 404
     assert "Insurance" in client.get(f"{API}/{ONE}/docs", headers=adder).json()["missing"]
+    # A plate typed wrongly and corrected takes its papers with it: they were left behind under the old number.
+    row = next(found for found in client.get(API, headers=admin).json()["rows"] if found["vehicle_no"] == ONE)
+    fixed = client.put(f"{API}/rows", json={"was": ONE, "row": {**row, "vehicle_no": "DL52GD3007"}}, headers=admin)
+    assert fixed.status_code == 200, fixed.text
+    assert [d["kind"] for d in client.get(f"{API}/DL52GD3007/docs", headers=admin).json()["docs"]] == ["other", "other"]
+    assert client.put(f"{API}/rows", json={"was": "DL52GD3007", "row": row}, headers=admin).status_code == 200
+    assert len(client.get(f"{API}/{ONE}/docs", headers=admin).json()["docs"]) == 2
 
 
 def test_the_place_of_a_position_is_looked_up_once_a_spot(client, monkeypatch):

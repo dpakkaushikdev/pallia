@@ -45,7 +45,7 @@ def db():
         session.query(User).filter(User.email.like("punch-%@test.com") | (User.email == "punch9701@example.com")).delete(synchronize_session=False)
         save_driver_rows(session, [DRIVER, NIGHT], "test")
         eee_user_groups.seed(session)
-        driver_type = eee_user_groups.by_name(session, "Driver") if hasattr(eee_user_groups, "by_name") else None
+        driver_type = next((g for g in eee_user_groups.all_groups(session) if g.name == "Driver"), None)   # the driver is of the Driver type, as on live
         _user(session, "punch-admin@test.com", UserRole.ADMIN, ("eee_taxi", "eee_hr"))
         _user(session, "punch-hr@test.com", UserRole.USER, ("eee_taxi", "eee_hr", "r:hr.attendance=s"))
         _user(session, "punch-staff@test.com", UserRole.USER, ("eee_taxi", "r:masters.attendance=s"))

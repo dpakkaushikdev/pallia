@@ -70,6 +70,10 @@ def _not_the_super_admins(user: User, by: User) -> None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the super admin can change this account.")
 
 
+DRIVERS_LOGIN = ("This is a driver's login: it is of the Driver type and has no page rights. "
+                 "For office work give the person an account of his own, with another e-mail (+ Add User).")
+
+
 def _one_kind_of_login(db: Session, user: User | None, group_id: str | None, rights: dict | None) -> None:
     """One person, one kind of login (the user, 24 Dec 2026, after a driver's login given the Dispatcher type looped the
     home and took the app down): a driver's login (``driver_id`` set) is of the Driver type alone with no page rights,
@@ -78,9 +82,7 @@ def _one_kind_of_login(db: Session, user: User | None, group_id: str | None, rig
     is_driver_type = bool(driver_type and group_id == driver_type.id)
     if user is not None and user.driver_id:
         if not is_driver_type or any(eee_rights.clean_rights(rights or {}).values()):
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
-                                detail="This is a driver's login: it is of the Driver type and has no page rights. "
-                                       "For office work give the person an account of his own, with another e-mail (+ Add User).")
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=DRIVERS_LOGIN)
     elif is_driver_type:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                             detail="The Driver type is only for a driver's own login. Make one with + Add User, type Driver, "
@@ -224,6 +226,8 @@ def update_user(
         if user.id == current_user.id:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                                 detail="You cannot take Admin away from your own account. Ask another admin.")
+        if user.driver_id and body.role == UserRole.ADMIN.value:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=DRIVERS_LOGIN)
         user.role = UserRole(body.role)
     if user.role == UserRole.ADMIN:
         user.permissions = ALL_MODULES[:]
@@ -235,6 +239,8 @@ def update_user(
             _one_kind_of_login(db, user, group_id, rights)
             user.permissions = _permissions(db, rights, group_id)
         elif body.permissions is not None:
+            if user.driver_id:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=DRIVERS_LOGIN)
             user.permissions = [m for m in ALL_MODULES if m in body.permissions]
         if not user.permissions:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=NO_PAGE)

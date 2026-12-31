@@ -179,6 +179,8 @@ def approve(db: Session, expense: Expense, approver: User, heading: str = "", ex
     approvals.check(db, approver, expense.entered_by, "You entered this expense")
     if expense.status == APPROVED:
         raise ValueError("This expense is already approved.")
+    if expense.status == REJECTED:
+        raise ValueError("This expense was rejected. Refresh the page; a new expense is entered in its place.")
     if not expense.heading:
         head = _head(db, heading, expense_type)
         expense.expense_type, expense.heading, expense.updated_by = head.name, head.heading, approver.email
@@ -221,6 +223,8 @@ def reject(db: Session, expense: Expense, approver: User, note: str) -> Expense:
     approvals.check(db, approver, expense.entered_by, "You entered this expense")
     if expense.status == APPROVED:
         raise ValueError("This expense is approved: it cannot be rejected now.")
+    if expense.status == REJECTED:
+        raise ValueError("This expense is already rejected.")
     if not note.strip():
         raise ValueError("Say why it is rejected.")
     expense.status, expense.khata_id = REJECTED, None

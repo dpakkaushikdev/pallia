@@ -17,6 +17,11 @@ os.environ["SUPABASE_KEY"] = ""
 os.environ["TRUEIN_SUBSCRIPTION_KEY"] = ""
 os.environ["TRUEIN_ACCESS_KEY_ID"] = ""
 os.environ["TRUEIN_SECRET_ACCESS_KEY"] = ""
+# Nor the trackers or Surepass: each test that reaches them fakes them, and one that forgot would spend a cab's
+# 24 history calls a day or a paid lookup.
+os.environ["INTELLICAR_USERNAME"] = ""
+os.environ["INTELLICAR_PASSWORD"] = ""
+os.environ["AUTH_TOKEN_SUREPASS"] = ""
 # A test hammers one account far harder than a person would; the limit has its own test (tests/test_rate_limit.py).
 os.environ["RATE_LIMIT_PER_MINUTE"] = "1000000"
 

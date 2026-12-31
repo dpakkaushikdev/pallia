@@ -114,6 +114,15 @@ def test_one_person_has_one_kind_of_login(db):
         assert refused.status_code == 400
         # Its own type again, with nothing beyond it, is fine (the Edit form always sends the type back).
         assert client.patch(f"/api/auth/users/{aman['id']}", headers=admin, json={"group_id": driver, "rights": {}}).status_code == 200
+        # Nor is it made an Admin, nor given the older module ticks: both went round the rule until 31 Dec 2026.
+        for body in ({"role": "admin"}, {"permissions": ["eee_taxi", "eee_hr"]}):
+            refused = client.patch(f"/api/auth/users/{aman['id']}", headers=admin, json=body)
+            assert refused.status_code == 400 and "driver's login" in refused.json()["detail"]
+        # The Driver type keeps its name and has no page, or the logins of its drivers would stop being drivers'.
+        kept = {"name": "Driver", "note": "", "rights": {}}
+        assert client.put(f"/api/auth/groups/{driver}", headers=admin, json={**kept, "name": "Chauffeur"}).status_code == 400
+        assert client.put(f"/api/auth/groups/{driver}", headers=admin, json={**kept, "rights": {"mis.trips": "s"}}).status_code == 400
+        assert client.put(f"/api/auth/groups/{driver}", headers=admin, json={**kept, "note": "Their own app"}).status_code == 200
         # An office account cannot be given the Driver type, on making it or afterwards.
         made = client.post("/api/auth/register", headers=admin, json={
             "email": "office-not-driver@test.com", "password": "Password123", "group_id": driver})

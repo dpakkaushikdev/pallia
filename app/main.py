@@ -70,7 +70,6 @@ from app.api import rate_cards as rate_cards_api
 from app.config import settings
 from app.database import SessionLocal, init_db
 from app.models import ApiUsageEvent, User
-from app.services.supabase import record_api_event
 from app.utils.logging_config import setup_logging
 
 
@@ -80,7 +79,7 @@ THREADS = settings.worker_threads   # anyio's thread pool for sync endpoints and
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     setup_logging()
-    logger.info("Starting Automation Bot v{}", __version__)
+    logger.info("Starting Pallia webapp v{}", __version__)
     settings.refuse_unsafe()
     settings.ensure_dirs()
     init_db()
@@ -155,7 +154,9 @@ app.include_router(pallia_verification_api.router)
 # logged and never fails the request.
 
 # Requests that are not user activity and are not worth a database write.
-_UNTRACKED_PATHS = ("/healthz", "/static/", "/favicon.ico")
+# The page itself, its service worker and the app link file are among them: with the pool full, the sign-in page
+# must not wait on a connection it has no use for (the limiter leaves the same paths alone).
+_UNTRACKED_PATHS = ("/healthz", "/static/", "/favicon.ico", "/sw.js", "/.well-known/")
 
 
 def _caller(auth_header: str) -> str | None:
@@ -179,7 +180,6 @@ def _record_usage(auth_header: str, path: str, method: str, status_code: int, du
             db.add(ApiUsageEvent(user_id=user_id, path=path, method=method, status_code=status_code, duration_ms=duration_ms,
                                  request_id=request_id or None, error=error or None))
             db.commit()
-        record_api_event({"user_id": user_id, "path": path, "method": method, "status_code": status_code})
     except Exception:
         logger.exception("Failed to record API usage event")
 
@@ -206,7 +206,7 @@ async def capture_api_usage(request: Request, call_next):
         error = _where_it_broke(exc)
         response = JSONResponse({"detail": f"Something went wrong on the server. If it happens again, tell the admin this reference: {request_id}.",
                                  "request_id": request_id}, status_code=500)
-    if request.method != "OPTIONS" and not path.startswith(_UNTRACKED_PATHS):
+    if request.method != "OPTIONS" and path != "/" and not path.startswith(_UNTRACKED_PATHS):
         await run_in_threadpool(_record_usage, request.headers.get("Authorization", ""), path, request.method,
                                 response.status_code, int((time.monotonic() - started) * 1000), request_id, error)
     return response
@@ -219,7 +219,7 @@ async def capture_api_usage(request: Request, call_next):
 # of them sign in within the same minute.
 limiter = RateLimiter(settings.rate_limit_per_minute)
 limiter_signed_out = RateLimiter(settings.rate_limit_per_minute * 5)
-_UNLIMITED_PATHS = ("/static/", "/favicon.ico", "/sw.js", "/manifest.webmanifest", "/.well-known/", "/healthz")
+_UNLIMITED_PATHS = ("/static/", "/favicon.ico", "/sw.js", "/.well-known/", "/healthz")
 
 
 @app.middleware("http")

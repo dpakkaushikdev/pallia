@@ -106,7 +106,7 @@ def test_selected_history_download_contains_only_selected_signed_pdfs(db):
     db.commit()
     response = download_history(ExportIn(invoice_ids=["new-a", "new-a"]), _=None, db=db)
     with zipfile.ZipFile(io.BytesIO(response.body)) as archive:
-        assert archive.namelist() == ["DS-new-a_Invoice.pdf"]
+        assert archive.namelist() == ["DS-new-a.pdf"]
         assert archive.read(archive.namelist()[0]) == b"signed-new-a"
     with pytest.raises(HTTPException) as error:
         download_history(ExportIn(invoice_ids=["old"]), _=None, db=db)

@@ -212,3 +212,39 @@ def test_invoice_cut_off_while_generating_is_generated_again(client, admin):
     assert [i["status"] for i in shown["invoices"]] == ["pending"]
     done = client.post(f"/api/eee-taxi/batch/{batch_id}/generate-next", headers=admin).json()
     assert done["generated"]["status"] == "done"
+
+
+def test_a_fare_changed_in_the_calculated_csv_is_billed_and_an_unchanged_file_changes_nothing(client, admin):
+    """Until 31 Dec 2026 the PWC file had no Row column, so the re-upload found no trip and every edit was dropped
+    without a word. The column is the fare with Toll/MCD in it, and the invoice adds the toll itself."""
+    import csv as csv_module
+    import io
+
+    def review(calc: bytes | None = None):
+        files = {"csv_file": ("trips.csv", CSV, "text/csv")}
+        if calc is not None:
+            files["calc_csv"] = ("calc.csv", calc, "text/csv")
+        return client.post("/api/eee-taxi/preview", files=files, headers=admin)
+
+    before = review().json()["rows"]
+    made = client.post("/api/eee-taxi/calculate", files={"csv_file": ("trips.csv", CSV, "text/csv")}, headers=admin)
+    assert made.status_code == 200, made.text
+    lines = list(csv_module.reader(io.StringIO(made.content.decode("utf-8-sig"))))
+    head = lines[0]
+    assert "Row" in head
+    same = review(made.content)
+    assert same.status_code == 200 and same.json()["rows"] == before            # uploaded as downloaded: nothing moves
+
+    fare_at = head.index("Calc_Trip_Fare")
+    lines[1][fare_at] = str(float(lines[1][fare_at]) + 200)                      # the first trip, 200 more
+    out = io.StringIO()
+    csv_module.writer(out, lineterminator="\r\n").writerows(lines)
+    after = review(out.getvalue().encode("utf-8-sig")).json()["rows"]
+    assert float(after[0]["fare"]) == float(before[0]["fare"]) + 200
+    assert float(after[0]["toll"]) == float(before[0]["toll"])                   # the toll is not counted a second time
+    assert float(after[0]["total"]) == float(after[0]["fare"]) + float(after[0]["toll"]) + float(after[0]["gst"])
+    assert after[1] == before[1]                                                 # the trip nobody touched
+
+    # A file that is not the calculated CSV is refused in words, where it used to be taken and ignored.
+    stray = review(CSV)
+    assert stray.status_code == 400 and "Download the calculated CSV again" in stray.json()["detail"]

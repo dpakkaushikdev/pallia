@@ -124,7 +124,7 @@ All tokens live only in `.env` (gitignored). Some lines have spaces around `=` (
 | Service  | Where                                                                 | `.env` keys                                                        |
 |----------|-----------------------------------------------------------------------|--------------------------------------------------------------------|
 | GitHub   | https://github.com/dpakkaushikdev/pallia (git remote `origin`)         | `GITHUB_PALLIA_TOKEN`                                              |
-| Supabase | https://supabase.com/dashboard/project/qosjuevbofroyveckywm (the live one; the older `gwbaysnqswoiqhfqcial` survives only as a stale comment in `.env` and is **not** what the app reads) | `SUPABASE_DB_URL`, `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_ANALYTICS_TABLE` |
+| Supabase | https://supabase.com/dashboard/project/qosjuevbofroyveckywm (the live one; the older `gwbaysnqswoiqhfqcial` survives only as a stale comment in `.env` and is **not** what the app reads) | `SUPABASE_DB_URL`, `SUPABASE_URL`, `SUPABASE_KEY` |
 | Vercel   | https://vercel.com/dpakkaushikdev, project `pallia-eee-billing` (`prj_OqoD2E43o0zOo9Vl9Q6BlK1PgWFG`), live at https://pallia-eee-billing.vercel.app | `VERCEL_TOKEN` |
 
 **GitHub.** `origin` is `dpakkaushikdev/pallia`, the repo the app is deployed from, and the only remote in the `Desktop\pallia_webapp` checkout. (An older checkout had it as `pallia`, with `origin` pointing at the original `dpakkaushik/freight-billing-automation`; a push to `pallia` here fails.) `gh` is not installed, so use `git` and the REST API. Push without storing the token anywhere (Git Bash):
@@ -1056,6 +1056,55 @@ and three packages nothing imports (`pyhanko`, `jinja2`, `tenacity`).
 - `EeeTaxiInvoice.document_zip_data` is a column nothing reads or writes; dropping it is a revision.
 - The driver's home reads every submitted month's whole sheet to find his slip.
 
+**The second pass, the same day** (the user: "recheck and find anything more that is redundant , unneccesary and a
+bug"). Five more reviewers, by module; each finding read in the code first.
+
+**Cut:** `app/services/supabase.py` (on live it did nothing; on a local run with the Supabase keys set it posted this PC's
+requests into live's usage table), `scripts/import_eee_taxi_master.py` (its `--apply` would have deleted every cab and
+driver not in the workbook since Q-18) and `scripts/move_platform_cash.py` (done), the old bot's three stray files and
+`verify_auth_dashboard.py`, the two batch downloads by booking type, `has_edit_password` on every master's reply, the
+module cards' figure lists nobody drew (`stat: true` now only says the module has figures), and the README's half
+about the deleted bot. `signing_helper/` and `run.py` no longer ship in the function.
+
+**Faults that were live, and their rules:**
+
+- **A driver's login could be made an Admin from the Users page**, and given the older module ticks: both went round
+  `_one_kind_of_login`. Refused now, and **the Driver type keeps its name, has no page and is not deleted**.
+- **A cash credit opened in its form as a plus and saved as a debit** (-500 listed, 500 in the box): the form fills
+  `dcSigned(row)`.
+- **A rejected expense could still be approved** from a page opened earlier, and rejected twice. Rejected is final.
+- **The PWC calculated CSV's edited fares were never read**: the file had no column the reader could find a trip by.
+  It has a **Row** column now; only a fare that differs from the download's own is taken (`edited_fares`), with the toll
+  taken off, and a file without the column is refused in words.
+- **The Cash report was cut at 5,000 lines, newest days first, without a word**; it gives every line of its 93 days.
+- **A gate photo is kept on the phone before anything else is read** (the save and close came first, so a slow list
+  could lose them). A tracker's failed battery read no longer throws its position away; today's trail is read on
+  from its last point; a cab's km are due ten minutes early, so the two-hourly job does not skip every other run.
+- **A corrected plate takes its documents with it.** A blank EPH in the Day report's Excel is not coloured green.
+  The trip map's entry is made only once the map is drawn. The map's caption uses the font the app ships when the
+  server has none. EY's review no longer lists figures that did not change; EY's local count is Haryana's.
+- **The page itself costs no database write** (`/`, `/sw.js`, `/.well-known/`): with the pool full the sign-in page
+  still opens.
+- Add User forgets the driver and the password of the last one picked. A date "not after today" on a hiring file
+  and the day a slip is issued are India's day. Invoice History's ZIP names each PDF by the DS number alone.
+- **Tests:** every route under `/api/eee-taxi` is checked for a right from the app's own routes (the hand list was two
+  routers behind); the suite blanks the tracker and Surepass keys too; `uvicorn` is in `requirements-dev.txt`.
+
+**Found and left, his to decide:**
+
+- **The masters edit password that Documents still asks for cannot be set, changed or reset from any page** since
+  18 Dec 2026 (`/rates/password` has no caller). Documents needs a control for it, or to go by the ticks like the rest.
+- Cash Pending's worked-out entries are dated the 28th, so "this month so far" lists none of them until then (they
+  count on the cards); on a phone that page shows two sets of cards that differ for the same reason.
+- An online amount's photo may be an older one of another client's payment (Cash Collection, on an edit).
+- A stock count corrected to a value below what was issued since leaves the stock worth less than nothing.
+- A punch the phone kept and sent later is timed when it arrived; the phone's own time is kept and shown nowhere.
+- Routes kept "for a page left open" a week ago (`/masters/summary`, `/vehicles/overview`, `/mis/dashboard`,
+  `/mis/copy`, the twelve old rate addresses), `app/migrations/legacy.py`, `scripts/load_cash_pending.py` (November
+  alone), and the columns `ExternalApiEvent.lr_id` / `invoice_id` with `document_zip_data`: each can go when he says.
+- `.env` on this PC still holds fifteen keys of the old bot that no code reads, a Gemini key and a TMS password among
+  them: worth revoking, not only deleting.
+
 ## Reports and the Business dashboard (built 24 Dec 2026)
 
 The user, on seeing the MIS with Overview and Trips tabs: "MIS should be the part of operations. and reports should be a
@@ -1554,8 +1603,7 @@ passed unchanged (no handler returned a lazy ORM object), and
 `test_every_request_session_is_closed_before_the_response_is_sent` refuses a bare `Depends(get_db)`.
 **The rule this leaves:** on Vercel, **nothing may touch the database after the response is sent** -- no
 thread, no `BackgroundTasks`, no executor. Analytics that is not worth the request's time is not worth
-writing. The Supabase REST analytics post (`record_api_event`) is still fired off a thread, which is
-harmless: an HTTP call holds no backend.
+writing. (The Supabase REST analytics post that was still fired off a thread is gone since 31 Dec 2026.)
 **How to see it again:** `pg_stat_activity` on live -- `state = 'idle in transaction'` with
 `application_name = 'Supavisor'` and `now() - xact_start` in minutes is the signature; `max_connections` is
 60 and `idle_in_transaction_session_timeout` is 0, so nothing on the server side ever cleans such a session
@@ -2213,7 +2261,7 @@ Operations is a sidebar group like HR (EEE-Taxi, Operations, Driver Debit Credit
 **Uber and Rapido are part of the MIS, not a tab of their own** (the user, 3 Dec 2026, after a separate "Uber & Rapido" page had been built and was taken out again). Before adding a new kind of data, ask where in the existing MIS it belongs and show the column mapping first. Code: `app/services/eee_taxi_mis_platforms.py` (the day's row, saving), `app/services/eee_taxi_earnings.py` (reading Uber's file), `app/api/eee_taxi_mis.py` (`/upload-uber`), `misUber*` and `MIS_PLATFORM*` in `app/static/eee_mis.js`, tests in `tests/test_eee_taxi_revenue.py`.
 
 - **One MIS row a driver a day a platform.** Uber and Rapido give the day's totals, not trips, while corporate trips are entered one by one. Company Name is `Uber` or `Rapido` (`PLATFORMS` in `eee_taxi_mis_zones.py`). The user's mapping: **Trip Fare** = the day's earnings (Total Trip Fare the same), **Driver Hours** = hours online (Rapido: total login time), Driver ID, name and mobile from the driver master, Duty closed by = who uploaded or typed it. Everything else stays empty.
-- **The MIS has one column more, after the sheet's own 40: `No of Trips`**, filled on Uber and Rapido rows only (the server blanks it on a corporate trip): the rides the one row stands for. **Cash to be Collected** (the sheet's "Cash to be Recieved", renamed by the user on 8 Dec 2026; old sheets with the old heading still import) is the cash the driver must hand in, for all three: MMT's **Amount To Be Collected**, Uber's **Cash Collected** (until 8 Dec 2026 a column of its own, moved by `python -m scripts.move_platform_cash [--write]`; a row saved with the old key still reads), and on a Rapido row **the Trip Fare** (Rapido's earnings are all cash; the server sets it). Do not add more MIS columns without asking. Uber's other figures (hours on trip, confirmation rate, ...) ride on the row in `platform_details`, which is not a sheet column and is only read by the Driver Revenue report.
+- **The MIS has one column more, after the sheet's own 40: `No of Trips`**, filled on Uber and Rapido rows only (the server blanks it on a corporate trip): the rides the one row stands for. **Cash to be Collected** (the sheet's "Cash to be Recieved", renamed by the user on 8 Dec 2026; old sheets with the old heading still import) is the cash the driver must hand in, for all three: MMT's **Amount To Be Collected**, Uber's **Cash Collected** (until 8 Dec 2026 a column of its own, moved by a one-off script, deleted since; a row saved with the old key still reads), and on a Rapido row **the Trip Fare** (Rapido's earnings are all cash; the server sets it). Do not add more MIS columns without asking. Uber's other figures (hours on trip, confirmation rate, ...) ride on the row in `platform_details`, which is not a sheet column and is only read by the Driver Revenue report.
 - Such a row is **Closed once Trip Fare is in** (no drop time or kms), is **not flagged for a missing cab**, and a driver can have **only one a day on each platform** (a second is refused with 409).
 - **Uber** is uploaded with "Upload Uber file" on the MIS page: the "driver performance" file of Uber's portal (`20261202-20261203-driver_performance-....csv`). It has no date inside, no trips and no trip ids (one line a driver with the day's totals), and no Driver ID (the driver is found by phone in the driver master). **The day of the trips is the first date of the file's name** (the user, 10 Dec 2026, replacing the date picker of 9 Dec: "20261209-20261210-driver_performance-..." is data for 9th December ... trips till 4 am in 10th we keep as 9th December"): `_uber_day` in `app/api/eee_taxi_mis.py` takes the first date, refuses a name with no dates, a name spanning more than the day and the next (several days added together) and a day that is not over; no date is asked (`day` is ignored). **Duplicate check** (the user: "all cells of a row shouldnt be exactly same for the past two dates"): `repeated_rows` in `app/services/eee_taxi_mis_platforms.py` refuses the file (409, at the check step) when any driver's figures (earnings, hours online, rides, cash and Uber's other columns) are exactly those of his Uber row on one of the two days before (`REPEAT_DAYS`); my reading: one such driver refuses the whole file, as it means an earlier day's file uploaded again. Before 9 Dec 2026 a two-date name was read as the first day alone, and a file of 7 Dec downloaded at 15:17 on 8 Dec also held the 8th's trips so far: 12 of the 24 rows of 7 Dec were too high (cash 745.30, fare 2,634.54) and were put right on live on 9 Dec 2026 from the ops team's sheet through `save_days`; 7 and 8 Dec now equal the sheet (cash 14,096.60). So the file must be downloaded for the day and the next morning only. It is checked first and added on confirming; the same day again updates, never removes, and does not undo what a person typed on the row.
 - **One bad row does not stop an Uber upload** (the user, 19 Dec 2026: "just bcos a driver had a negative amount you stopped whole upload isnt right way to do it ... he can accept and upload all rows except the one with error or cancel and fix the row"). Uber's file of 18 Dec had a driver on **-15.00 earnings** (a clawback); `parse_trip` refuses a negative amount and nothing caught it, so the upload answered a bare 500. `row_problems` in `eee_taxi_mis_platforms.py` now gives the reason for each row that cannot go in — figures a trip cannot hold, or every figure being the same as a day before — `save_days` takes `skip`, and the endpoint answers 200 with `rejected` (the driver and the reason) instead of refusing the file. A repeat used to be a 409 for the whole file and is now just a listed row. **Decided (the user, 19 Dec 2026): a negative day is not recorded at all.** It is listed as a rejected row with its reason and the driver has no Uber row for that day, so the MIS stands below Uber's own file by the clawback. The reason is the salary: Trip Fare feeds the 35% share of a Part Time or Tata Play driver and the 65,000 of the senior incentive, and a minus day would quietly lower his pay.
@@ -2504,7 +2552,7 @@ Minimum before declaring done:
 
 1. `.\.venv\Scripts\python.exe -m ruff check app scripts tests` — passes.
 2. `.\.venv\Scripts\python.exe -m scripts.run_tests` — the whole suite in 4 parts at once, about a minute, green
-   (1,457 passed, 3 skipped on 31 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`). When the PC is short of memory a part
+   (1,455 passed, 3 skipped on 31 Dec 2026; the 3 skips are the USB-token tests, which need `pkcs11`). When the PC is short of memory a part
    hangs or node dies: run the files in four quarters, one after another (3.5 minutes).
    `-m pytest -p no:randomly -q` runs the same tests one after another. A failure here is a real
    regression, not environment noise.

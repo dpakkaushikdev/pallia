@@ -77,7 +77,6 @@ def test_empty_before_anything_is_saved(client, admin):
     data = client.get(URL, headers=admin).json()
     assert data["rows"] == []
     assert data["updated_at"] is None
-    assert data["has_edit_password"] is False
 
 
 def test_saving_needs_edit_on_the_page_and_no_password(client, admin, outsider):

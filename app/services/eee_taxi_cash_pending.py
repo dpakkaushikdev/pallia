@@ -225,7 +225,6 @@ def standing(db: Session, truein_id: str, rental: bool = False) -> dict[str, int
     return found
 
 
-MAX_DAY_ROWS = 5000
 
 
 def by_day(db: Session, start: date, end: date, client: str = "") -> list[dict]:
@@ -271,4 +270,4 @@ def by_day(db: Session, start: date, end: date, client: str = "") -> list[dict]:
                "pending": round(values["to_collect"] - values["collected"], 2)}
               for values in lines.values() if values["to_collect"] or values["collected"]]
     result.sort(key=lambda r: (r["date"], r["driver_name"].lower(), r["client"]))
-    return result[:MAX_DAY_ROWS]
+    return result   # every line of the dates: the endpoint takes 93 days at most, and a list cut short gave totals that were short

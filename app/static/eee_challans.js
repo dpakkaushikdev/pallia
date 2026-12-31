@@ -147,9 +147,6 @@ function chPayCell(row) {
     <button type="button" class="ch-quick ch-undo" onclick="chUnpay(this)" data-id="${hrEsc(row.id)}">Mark not paid</button>`;
 }
 
-const CH_FIELDS = ["challan_no", "vehicle_no", "offence_at", "location", "offence", "amount", "status", "payment_note",
-  "driver_id", "driver_name", "debit_month", "remarks"];
-function chBody(row) { return Object.fromEntries(CH_FIELDS.map(field => [field, row[field]])); }   // a row as the server takes it back
 
 function chReplaceRow(saved) {
   _ch.rows = _ch.rows.map(found => (found.id === saved.id ? saved : found));

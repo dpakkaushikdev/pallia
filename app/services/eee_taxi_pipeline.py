@@ -44,6 +44,7 @@ from app.services.eee_taxi_pdf import InvoiceContext, compute_tax, generate_eee_
 from app.services.eee_taxi_rates import RateCard
 from app.services.eee_taxi_rental_calc import (
     apply_fare_overrides,
+    edited_fares,
     calculate_rental_fare,
     parse_calc_csv,
 )
@@ -55,7 +56,7 @@ from app.services.ey_csv import parse_ey_csv
 from app.services.ey_fares import apply_ey_fares, parse_ey_overrides, fare_description
 from app.services.ey_pdf import generate_ey_pdf
 from app.services.eee_taxi_vehicles import vehicle_make_map, vehicle_display_name
-from app.services.eee_taxi_cost_centres import get_cost_centre_state, normalize_vehicle_no
+from app.services.eee_taxi_cost_centres import normalize_vehicle_no
 from app.utils.clock import utcnow
 
 
@@ -179,13 +180,15 @@ def batch_rows(batch: EeeTaxiBatch, rates: RateCard) -> list[EeeTaxiRow]:
     clients = restore_client_master(batch.client_master_snapshot, batch.client_profile or "pwc")
     _, rows = parse_eee_taxi_csv(bytes(batch.csv_data), rates, client_master=clients)
 
+    # The fares changed in the calculated CSV, against the trips as parsed (before any rate-card tick), as the review
+    # worked them out; a file kept with an older run has no Row column and holds no edits.
+    overrides: dict = {}
+    if batch.calc_csv_data:
+        overrides = edited_fares(rows, parse_calc_csv(bytes(batch.calc_csv_data)), rates)
+
     card_rows = set(batch.card_fare_rows or [])
     if card_rows:
         rows = apply_card_fares(rows, card_rows, rates)
-
-    overrides: dict = {}
-    if batch.calc_csv_data:
-        overrides = parse_calc_csv(bytes(batch.calc_csv_data))
     rows = apply_fare_overrides(rows, overrides, rates)
     return rows
 
@@ -371,7 +374,7 @@ def generate_next_invoice(batch_id: str, db: Session) -> dict:
         pdf_path, sig_box = build_invoice_pdf(
             row, invoice_no, batch.invoice_date, rates, output_dir,
             restore_client_master(batch.client_master_snapshot, batch.client_profile or "pwc"),
-            {c.vehicle_no: c.cost_centre for c in get_cost_centre_state(db).rows},
+            None,   # the cab's make is the vehicle master's; the cost centres were read here for every invoice and never used
             vehicle_make_map(db),
         )
 
@@ -455,20 +458,12 @@ def _unique_name(name: str, taken: set[str]) -> str:
     return candidate
 
 
-def build_zip(batch_id: str, db: Session, booking_type: str | None = None, with_documents: bool = False) -> bytes:
-    """Return a ZIP archive of signed PDFs in the batch.
-
-    booking_type=None  → all invoices
-    booking_type="p2p" → P2P only
-    booking_type="rental" → Rental only
-    """
-    q = db.query(EeeTaxiInvoice).filter(
+def build_zip(batch_id: str, db: Session, with_documents: bool = False) -> bytes:
+    """A ZIP of the batch's signed PDFs: the invoices alone, or each with its documents."""
+    invoices = db.query(EeeTaxiInvoice).filter(
         EeeTaxiInvoice.batch_id == batch_id,
         EeeTaxiInvoice.status == EeeTaxiInvoiceStatus.DONE,
-    )
-    if booking_type is not None:
-        q = q.filter(EeeTaxiInvoice.booking_type == booking_type)
-    invoices = q.all()
+    ).all()
 
     buf = io.BytesIO()
     taken: set[str] = set()
@@ -485,7 +480,7 @@ def build_zip(batch_id: str, db: Session, booking_type: str | None = None, with_
     return buf.getvalue()
 
 
-def build_documents_zip(batch_id: str, db: Session, booking_type: str | None = None) -> bytes:
+def build_documents_zip(batch_id: str, db: Session) -> bytes:
     """Return one PDF per signed invoice, containing only its supporting documents."""
     from pypdf import PdfReader, PdfWriter
 
@@ -493,8 +488,6 @@ def build_documents_zip(batch_id: str, db: Session, booking_type: str | None = N
         EeeTaxiInvoice.batch_id == batch_id,
         EeeTaxiInvoice.status == EeeTaxiInvoiceStatus.DONE,
     )
-    if booking_type is not None:
-        query = query.filter(EeeTaxiInvoice.booking_type == booking_type)
     invoices = query.order_by(EeeTaxiInvoice.row_index).all()
     buf = io.BytesIO()
     taken: set[str] = set()

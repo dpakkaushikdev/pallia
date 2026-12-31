@@ -1,11 +1,4 @@
-"""Automation Bot for Document Data Entry.
-
-Python-first FastAPI app that:
-  1. Receives uploaded document images
-  2. Runs OCR + field extraction
-  3. Asks the user to confirm / edit / reject fields
-  4. Queues confirmed jobs FIFO and feeds them to a Playwright worker
-     that submits records to the Pallia TMS portal.
-"""
+"""Pallia webapp: EEE-Taxi's operations (trips, masters, HR and salary, cash, maintenance, accounts, the drivers'
+own login, the trackers), with invoice signing and the vehicle verification API. CLAUDE.md is the reference."""
 
 __version__ = "0.1.0"

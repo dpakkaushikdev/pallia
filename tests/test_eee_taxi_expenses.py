@@ -145,6 +145,11 @@ def test_rejecting_needs_a_reason_and_tells_the_branch(client):
     assert (back["status"], back["decision_note"]) == ("rejected", "Bill is not readable")
     note = client.get(NOTES, headers=branch).json()["notes"][0]
     assert note["title"].startswith("Expense rejected") and "not readable" in note["text"]
+    # A page opened before the rejection still shows Approve: the expense stays rejected, with its reason.
+    late = client.post(f"{API}/{row['id']}/approve", json={}, headers=accounts)
+    assert late.status_code == 400 and "rejected" in late.json()["detail"]
+    assert client.post(f"{API}/{row['id']}/reject", json={"note": "Another reason"}, headers=accounts).status_code == 400
+    assert client.get(API, headers=branch).json()["expenses"][0]["decision_note"] == "Bill is not readable"
     assert client.delete(f"{API}/{row['id']}", headers=branch).status_code == 403
     admin = _boss(client)
     assert client.delete(f"{API}/{row['id']}", headers=admin).status_code == 204

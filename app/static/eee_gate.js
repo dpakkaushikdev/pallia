@@ -342,8 +342,8 @@ async function gtOutOpen() {
         checks: gtReadChecks(form, "out"), remarks: form.querySelector('[data-gt="remarks"]').value.trim() }) });
       close();
       gtSay(`${entry.vehicle_no} is out with ${entry.driver_name}.`, true);
+      gtPhotosAfter(entry.id, shots);   // kept on the phone before anything else is read: the app may be closed meanwhile
       await gtLoad();
-      gtPhotosAfter(entry.id, shots);
     } catch (error) { err.textContent = error.message; form.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
   });
   cab.focus();
@@ -376,8 +376,8 @@ async function gtInOpen(id) {
         remarks: form.querySelector('[data-gt="remarks"]').value.trim() }) });
       close();
       gtSay(`${entry.vehicle_no} is in.`, true);
+      gtPhotosAfter(id, shots);   // kept on the phone before anything else is read: the app may be closed meanwhile
       await gtLoad();
-      gtPhotosAfter(id, shots);
     } catch (error) { err.textContent = error.message; form.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
   });
   form.querySelector('[data-gt="kms_manual"]').focus();
@@ -416,8 +416,8 @@ function gtFixOpen(id) {
       await api(`${GT_API}/${encodeURIComponent(id)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       close();
       gtSay("Saved.", true);
+      gtPhotosAfter(id, shots);   // kept on the phone before anything else is read: the app may be closed meanwhile
       await gtLoad();
-      gtPhotosAfter(id, shots);
     } catch (error) { err.textContent = error.message; form.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
   });
 }

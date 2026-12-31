@@ -349,11 +349,17 @@ def draw_map(db, trip, who: str, force: bool = False) -> dict:
     cab = _cab(trip)
     if trip_map.window(trip) is None:   # before an entry is made for times that cannot be drawn
         raise MapNotDrawn("The pick-up and drop times do not make a window the tracker can be asked for.")
+    route = " ".join((trip.route_no or "").split()).upper()
+    if not route:
+        entry_for(db, profile, trip.route_no, who, trip_day(trip))   # says why: no route to hang a document on
+    there = db.scalar(select(EeeTaxiDocumentEntry).where(
+        EeeTaxiDocumentEntry.client_profile == profile, EeeTaxiDocumentEntry.route_no == route))
+    if there is not None and has(there, "gps") and not force:
+        return {"drawn": False, "already": True, "route_no": there.route_no}
+    db.commit()   # no pooled backend is held through the tracker and tile calls (24 Dec 2026)
+    # Drawn before an entry is made for it: a cab with no trail used to leave an empty entry in Documents.
+    drawn, points = picture(trip, cab, route)
     entry = entry_for(db, profile, trip.route_no, who, trip_day(trip))
-    if has(entry, "gps") and not force:
-        return {"drawn": False, "already": True, "route_no": entry.route_no}
-    db.commit()   # the entry stands; no pooled backend is held through the tracker and tile calls (24 Dec 2026)
-    drawn, points = picture(trip, cab, entry.route_no)
     _file_map(db, entry, trip, drawn, who)
     db.commit()
     return {"drawn": True, "already": False, "route_no": entry.route_no, "points": points, "size": len(drawn)}

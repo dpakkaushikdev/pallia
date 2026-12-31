@@ -17,7 +17,7 @@ const M_STEP = 30;                 // cards shown at a time
 const M_THUMBS = "eee-thumbs-v1";  // the phone's own store of small pictures
 const M_FULL_KEPT = 12;            // full photos kept in memory for the visit
 const _m = { on: false, home: false, kind: "", shown: { cx: M_STEP, dc: M_STEP }, rows: { cx: [], dc: [] },
-  pick: { cx: { client: "", branch: "" }, dc: { type: "", state: "" } }, detail: null, viewer: null, watch: null };
+  pick: { cx: { client: "", branch: "" }, dc: { type: "", state: "" } }, viewer: null, watch: null };
 const _mPictures = new Map();      // address -> promise of an object URL
 const _mFull = [];                 // addresses of the full photos kept, oldest first
 
@@ -368,7 +368,6 @@ function mMore(kind) { _m.shown[kind] += M_STEP; mCards(kind, _m.rows[kind], tru
 function mShow(kind, id) {
   const row = (kind === "cx" ? _cx.rows : _dc.rows).find(found => found.id === id);
   if (!row) return;
-  _m.detail = { kind, id };
   const files = mFiles(kind, row), amount = kind === "cx" ? hrMoney(mCashTotal(row)) : hrMoney(dcSigned(row));
   $("#mDetailTitle").textContent = kind === "cx" ? "Cash collection" : (row.reason || row.amount_type);
   $("#mDetailBody").innerHTML = `<div class="m-dhead">${driverFace(row.driver_name, mPhotoId(kind, row), "lg")}
@@ -387,7 +386,6 @@ function mShow(kind, id) {
 }
 
 function mDetailClose() {
-  _m.detail = null;
   $("#mDetail").classList.remove("open");
   $("#mDetailBody").innerHTML = "";
 }

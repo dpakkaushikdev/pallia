@@ -134,10 +134,13 @@ def lookups(db: Session) -> dict:
         drivers.append({"name": driver.name, "truein_id": driver.truein_id, "mobile": driver.mobile, "status": driver.status,
                         "photo": faces.get(key), "in": punch.get("in") or "", "out": punch.get("out") or ""})
     cabs = []
+    # Every cab's tracker reading in one read: asked cab by cab it was ninety queries each time the form opened.
+    fresh = {state.vehicle_no: (state.odometer, state.soc) for state in db.query(State)
+             if state.can_at is not None and now - state.can_at <= FRESH}
     for row in sorted(get_vehicle_rows(db), key=lambda row: row.vehicle_no):
         if row.vehicle_no in out_cabs:
             continue
-        kms, soc = reading(db, row.vehicle_no, now)
+        kms, soc = fresh.get(row.vehicle_no, (None, None))
         cabs.append({"vehicle_no": row.vehicle_no, "make": row.make, "availability": row.availability, "kms": kms, "soc": soc})
     return {"attendance": {"available": available, "note": note, "punched_in": len(punched)},
             "drivers": drivers, "cabs": cabs, "out": len(out), "checks": CHECKS, "photos": PHOTOS}

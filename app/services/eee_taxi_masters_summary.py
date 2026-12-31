@@ -20,6 +20,7 @@ from app.services import eee_user_groups
 from app.services.eee_rights import MASTER_PAGES, SEE, allowed
 from app.services.eee_taxi_client_master import client_master_response
 from app.services.eee_taxi_clients import is_local
+from app.services.ey_clients import ey_is_local
 from app.services.eee_taxi_cost_centres import get_cost_centre_state
 from app.services.eee_taxi_mis_query import _closed, field, ist_today
 from app.services.eee_taxi_vehicles import get_vehicle_rows
@@ -83,7 +84,9 @@ def _entities(db: Session) -> dict:
     entities = {}
     for profile in PROFILES:
         got = client_master_response(db, profile)
-        local = sum(1 for row in got["rows"] if is_local(row["gstin"]))
+        # EY is billed from Haryana and PWC from Delhi: "local" is the state that invoice is raised in.
+        same_state = ey_is_local if profile == "ey" else is_local
+        local = sum(1 for row in got["rows"] if same_state(row["gstin"]))
         entities[profile] = {"entities": len(got["rows"]), "local": local, "other": len(got["rows"]) - local,
                              "updated_by": got["updated_by"], "updated_at": got["updated_at"]}
     return entities

@@ -22,7 +22,6 @@ from app.services.eee_taxi_cost_centres import (
     parse_tally_cost_centres,
     save_cost_centres,
 )
-from app.services.eee_taxi_rates import get_edit_password_hash
 
 router = APIRouter(prefix="/api/eee-taxi/cost-centres", tags=["eee-taxi"])
 
@@ -45,7 +44,6 @@ def _response(db: Session) -> dict:
         "rows": [_row(c) for c in state.rows],
         "updated_by": state.updated_by,
         "updated_at": state.updated_at.isoformat() + "Z" if state.updated_at else None,
-        "has_edit_password": bool(get_edit_password_hash(db)),
     }
 
 

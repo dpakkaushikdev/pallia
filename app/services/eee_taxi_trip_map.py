@@ -18,6 +18,7 @@ import io
 import math
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from app.utils.logging_config import logger
 
@@ -186,7 +187,9 @@ def _route(draw, pixels):
 
 def _font(size):
     from PIL import ImageFont
-    for name in ("segoeui.ttf", "arial.ttf", "DejaVuSans.ttf"):
+    # The last is the font the app ships: a server with no fonts of its own drew the caption in Pillow's tiny default.
+    own = Path(__file__).resolve().parents[1] / "static" / "assets" / "fonts" / "DejaVuSans-Bold.ttf"
+    for name in ("segoeui.ttf", "arial.ttf", "DejaVuSans.ttf", str(own)):
         try:
             return ImageFont.truetype(name, size)
         except OSError:

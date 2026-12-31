@@ -102,6 +102,11 @@ def save(db: Session, data: GroupIn, by: str, group_id: str | None = None) -> Ee
     group = db.get(EeeTaxiUserGroup, group_id) if group_id else EeeTaxiUserGroup()
     if group is None:
         raise LookupError("This user type is no longer there.")
+    if group_id and (group.name or "").strip().lower() == "driver":
+        # The drivers' own logins are known by this type's name, and a driver's login has no page (24 Dec 2026).
+        if (data.name or "").strip().lower() != "driver" or any(_kept(data.rights).values()):
+            raise ValueError("The Driver type is the drivers' own login: its name stays and it has no page. "
+                             "For office work make another user type.")
     group.name = _name(db, data.name, group_id)
     group.note = (data.note or "").strip() or None
     group.rights = _kept(data.rights)
@@ -118,6 +123,8 @@ def remove(db: Session, group_id: str) -> None:
     group = db.get(EeeTaxiUserGroup, group_id)
     if group is None:
         raise LookupError("This user type is no longer there.")
+    if (group.name or "").strip().lower() == "driver":
+        raise ValueError("The Driver type is the drivers' own login and is not deleted.")
     members = _users_in(db, group_id)
     if members:
         raise ValueError(f"{len(members)} user{'s are' if len(members) != 1 else ' is'} of the type {group.name}: "

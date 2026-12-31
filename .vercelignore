@@ -13,3 +13,5 @@ logs/
 ruff.toml
 pytest.ini
 requirements-dev.txt
+signing_helper/
+run.py

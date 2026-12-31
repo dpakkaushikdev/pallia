@@ -1,5 +1,4 @@
 """Rights by page for EEE-Taxi users (the user, 9 Dec 2026)."""
-import importlib
 import re
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,11 +9,6 @@ from tests.conftest import make_user
 
 from app.services import eee_rights as r
 
-ROUTERS = ("eee_taxi eee_taxi_documents eee_taxi_rates rate_cards eee_taxi_cost_centres eee_taxi_clients eee_taxi_tally "
-           "eee_taxi_vehicles eee_taxi_drivers eee_taxi_hr eee_taxi_hiring eee_taxi_challans eee_taxi_driver_entries "
-           "eee_taxi_cash_collection eee_taxi_assets eee_taxi_revenue eee_taxi_mis eee_taxi_khata eee_taxi_driver_portal "
-           "eee_taxi_fleet eee_taxi_gate eee_taxi_expenses eee_taxi_expense_master eee_taxi_notifications eee_taxi_masters eee_taxi_home "
-           "eee_taxi_app_attendance eee_taxi_maintenance eee_taxi_spares eee_taxi_rental").split()
 
 
 def _user(perms, role="user"):
@@ -26,11 +20,18 @@ def _need(method, path, section=None, entry=None):
 
 
 def test_every_eee_route_has_a_right():
-    for name in ROUTERS:
-        for route in importlib.import_module(f"app.api.{name}").router.routes:
-            for method in route.methods:
-                path = route.path.replace("{", "").replace("}", "")
-                _need(method, path.split("/api/eee-taxi", 1)[1])   # raises LookupError when a route is missing
+    # Every route the app itself serves under /api/eee-taxi: a list of routers kept by hand here had fallen two behind.
+    from app.main import app
+    def walk(found):
+        for route in found:
+            inner = getattr(route, "original_router", None)   # an included router keeps its routes inside it
+            yield from walk(inner.routes) if inner is not None else [route]
+    routes = [route for route in walk(app.routes) if getattr(route, "path", "").startswith("/api/eee-taxi")]
+    assert len(routes) > 250
+    for route in routes:
+        for method in route.methods - {"HEAD", "OPTIONS"}:
+            path = route.path.replace("{", "").replace("}", "")
+            _need(method, path.split("/api/eee-taxi", 1)[1])   # raises LookupError when a route is missing
 
 
 def test_old_ticks_keep_what_they_gave():

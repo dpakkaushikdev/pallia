@@ -223,7 +223,8 @@ function bxEffect(e) {
   const p = _bx.page;
   if (e.pay_mode === "account") return `To be paid from the account to ${e.pay_to}. It stands under To pay until it is marked paid.`;
   if (!p.khata_from) return "The khata has no opening balance yet: set it on the Khata book first.";
-  if (e.expense_date < p.khata_from) return `Spent before the khata began on ${dcDayText(p.khata_from)}: the cash in hand stays at ${hrMoney(p.cash_in_hand)}.`;
+  if (e.expense_date < p.khata_from) return `Spent before the khata began on ${dcDayText(p.khata_from)}: the cash in hand ${"cash_in_hand" in p ? `stays at ${hrMoney(p.cash_in_hand)}` : "does not move"}.`;
+  if (!("cash_in_hand" in p)) return "It comes off the cash in hand.";   // an approver without See on the Khata book is not sent the figure
   return `Cash in hand goes from ${hrMoney(p.cash_in_hand)} to ${hrMoney(p.cash_in_hand - e.amount)}.`;
 }
 function bxApprove(id) {

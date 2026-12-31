@@ -23,7 +23,6 @@ from app.services.eee_taxi_hiring import photo_ids
 from app.services.eee_taxi_master_excel import DRIVER_COLUMNS, XLSX_MEDIA_TYPE, build_master_workbook, download_name
 from app.services.eee_taxi_mis import id_key
 from app.services.truein import is_configured
-from app.services.eee_taxi_rates import get_edit_password_hash
 from app.services.file_store import FileStoreError
 from app.services.master_rows import Change, Refused
 from app.utils.clock import utcnow
@@ -70,7 +69,6 @@ def _response(db):
         "locations": {row.truein_id: spots[key] for row in rows if (key := id_key(row.truein_id)) in spots},
         "updated_by": stored.updated_by if stored else None,
         "updated_at": stored.updated_at.isoformat() + "Z" if stored else None,
-        "has_edit_password": bool(get_edit_password_hash(db)),
     }
 
 

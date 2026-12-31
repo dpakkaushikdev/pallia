@@ -334,7 +334,7 @@ def test_a_modules_figures_are_a_block_the_summary_sends():
     # Day report's (Reports) read it out of the whole reply.
     assert drawing == sent - {"mis"} and "all.mis.trips_today" in _read("shell.js"), (drawing, sent)
     # The figures are read off the block, never off the whole reply: a card cannot reach into another module.
-    assert "group.stat(_shell.sum[group.id] || {})" in _read("shell.js")
+    assert "(_shell.sum || {})[group.id]" in _read("shell.js")
 
 
 def test_the_app_has_one_icon_system_and_one_logo():

@@ -102,25 +102,6 @@ class UnknownClientError(ValueError):
     """Raised when a GSTIN is not in CLIENT_MASTER."""
 
 
-_ZONE_TO_STATE: dict[str, str] = {
-    "delhi": "07", "airport": "07",
-    "gurgaon": "06", "gurugram": "06", "haryana": "06",
-    "noida": "09", "ghaziabad": "09",
-    "maharashtra": "27", "mumbai": "27", "pune": "27",
-    "bangalore": "29", "bengaluru": "29", "karnataka": "29",
-    "chennai": "33", "tamil nadu": "33",
-    "kolkata": "19", "west bengal": "19",
-    "hyderabad": "36", "telangana": "36",
-    "ahmedabad": "24", "gujarat": "24",
-    "faridabad": "06",
-}
-
-_BY_NAME: dict[str, list[ClientRecord]] = {}
-for _rec in CLIENT_MASTER.values():
-    _key = _rec.entity_name.lower().strip()
-    _BY_NAME.setdefault(_key, []).append(_rec)
-
-
 def lookup_client(gstin: str, client_master=None) -> ClientRecord:
     gstin = gstin.strip().upper()
     master = client_master or CLIENT_MASTER

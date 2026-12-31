@@ -62,7 +62,7 @@ function mstDashRender() {
     if (e) pgCards("#cmDash", [
       { key: "entities", label: `${profile.toUpperCase()} entities`, value: e.entities, tone: "lead",
         note: other ? `${profile === "pwc" ? "EY" : "PWC"} has ${other.entities}` : "" },
-      { key: "local", label: "Delhi GST (local)", value: e.local, note: "CGST and SGST" },
+      { key: "local", label: `${profile === "ey" ? "Haryana" : "Delhi"} GST (local)`, value: e.local, note: "CGST and SGST" },
       { key: "other", label: "Other states", value: e.other, note: "IGST" },
       { key: "saved", label: "Last saved", value: e.updated_at ? dcDayText(e.updated_at.slice(0, 10)) : "–",
         note: e.updated_by ? `by ${e.updated_by}` : "The built-in list" },

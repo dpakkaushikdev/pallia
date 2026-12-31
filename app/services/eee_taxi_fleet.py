@@ -41,6 +41,7 @@ PLACES_A_RUN = 8                          # positions put into words a run: Nomi
 PLACE_GAP_SECONDS = 1.1
 TRAIL_KEEP = timedelta(days=7)
 NO_SIGNAL_AFTER = timedelta(hours=6)      # a tracker quiet this long is "no signal"
+SYNC_SLACK = timedelta(minutes=10)         # a run that starts a little before the last one's hour still asks
 MOVE_METRES = 30                          # a trail keeps a point when the cab moved this far,
 POINT_EVERY = timedelta(seconds=60)       # or this much time passed, or the ignition changed
 MOVING_SPEED = 3.0                        # km/h: below it an ignition-on cab is idling, not moving
@@ -229,10 +230,17 @@ def _refresh_parallel(db: Session, budget_seconds: float, now: datetime, workers
             return cab, None, None, "late"
         try:
             gps = intellicar.last_location(cabs[cab].vehicle_no)
-            can = intellicar.latest_can(cabs[cab].vehicle_no) if cab in wants_can and time.monotonic() - started <= budget_seconds else None
-            return cab, gps, can, ""
         except intellicar.IntellicarError as exc:
             return cab, None, None, str(exc)[:120]
+        can = None
+        if cab in wants_can and time.monotonic() - started <= budget_seconds:
+            # A tracker that gives a position and no battery reading keeps its position: asked together, one refusal
+            # of the battery threw the position away, and such a cab drifted to No signal on every run of the cron.
+            try:
+                can = intellicar.latest_can(cabs[cab].vehicle_no)
+            except intellicar.IntellicarError as exc:
+                logger.info("Intellicar gave no battery reading for {}: {}", cab, str(exc)[:120])
+        return cab, gps, can, ""
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         answers = list(pool.map(ask, due))
@@ -379,7 +387,9 @@ def sync_today(db: Session, budget_seconds: float = 45.0, now: datetime | None =
         row = rows.get(cab)
         return row.updated_at if row is not None and row.source == "each" and row.updated_at else datetime.min
 
-    due = sorted((cab for cab in cabs if now - asked_at(cab) >= SYNC_EVERY), key=asked_at)
+    # The cron comes round every SYNC_EVERY to the second, a little early as often as late: without the slack a cab
+    # asked 1 h 59 m 53 s ago was "not due" and waited two hours more.
+    due = sorted((cab for cab in cabs if now - asked_at(cab) >= SYNC_EVERY - SYNC_SLACK), key=asked_at)
     db.commit()   # the reads are done; each cab below is its own short transaction
     started = time.monotonic()
     for cab in due:
@@ -442,26 +452,36 @@ def _point_out(at: datetime, lat: float, lng: float, speed: float | None, igniti
     return {"at": at.isoformat(timespec="seconds") + "Z", "lat": lat, "lng": lng, "speed": speed, "ignition": ignition}
 
 
+TRAIL_AGAIN = timedelta(minutes=20)       # a day still running is read on from where its trail stopped, at most this often
+_trail_asked: dict[tuple[str, date], datetime] = {}   # when this instance last asked, for a cab that has stood still since
+
+
 def trail(db: Session, vehicle_no: str, day: date) -> dict:
     """A cab's trail on a day: from the store when it has the day, else read from Intellicar once (one of the
-    24 history calls a cab a day), thinned, kept, and returned."""
+    24 history calls a cab a day), thinned, kept, and returned. Today's is read on from its last point, or the first
+    look of the morning stood for the whole day."""
     cab = plate(vehicle_no)
     start, end = day_bounds(day)
+    now = utcnow()
     stored = (db.query(EeeTaxiVehiclePoint).filter(EeeTaxiVehiclePoint.vehicle_no == cab, EeeTaxiVehiclePoint.at >= start,
                                                    EeeTaxiVehiclePoint.at < end).order_by(EeeTaxiVehiclePoint.at).all())
     ran = db.get(EeeTaxiVehicleDay, (cab, day))
     out = {"vehicle_no": cab, "day": day.isoformat(), "distance_km": ran.distance_km if ran else None, "from_store": True, "points": []}
-    if stored:
-        out["points"] = [_point_out(p.at, p.lat, p.lng, p.speed, p.ignition) for p in stored]
+    have = [_point_out(p.at, p.lat, p.lng, p.speed, p.ignition) for p in stored]
+    since = stored[-1].at if stored else None
+    stale = end > now and now - max(since or datetime.min, _trail_asked.get((cab, day), datetime.min)) >= TRAIL_AGAIN
+    if stored and not stale:
+        out["points"] = have
         return out
     out["from_store"] = False
     raw = []
     db.commit()   # the reads are done: no backend is held through the history call
-    for record in intellicar.gps_history(cab, start, min(end, utcnow())):
+    for record in intellicar.gps_history(cab, since or start, min(end, now)):
         lat, lng, at = _num(record.get("lat")), _num(record.get("lng")), _when(record, "commtime", "time", "timestamp")
-        if lat is None or lng is None or at is None or (lat == 0 and lng == 0):
+        if lat is None or lng is None or at is None or (lat == 0 and lng == 0) or (since and at <= since):
             continue
         raw.append({"at": at, "lat": lat, "lng": lng, "speed": _num(record.get("speed")), "ignition": _flag(record.get("ignstatus"))})
+    _trail_asked[(cab, day)] = now
     kept = thin(raw)
     for point in kept:
         db.add(EeeTaxiVehiclePoint(vehicle_no=cab, **point))
@@ -469,9 +489,9 @@ def trail(db: Session, vehicle_no: str, day: date) -> dict:
         # Not synced yet for that day: the trail is in hand, so note how many points it had.
         db.add(EeeTaxiVehicleDay(vehicle_no=cab, day=day, distance_km=0.0, points=len(raw), source="trail"))
     elif ran is not None:
-        ran.points = len(raw)
+        ran.points = (ran.points or 0) + len(raw) if since else len(raw)
     db.commit()
-    out["points"] = [_point_out(p["at"], p["lat"], p["lng"], p["speed"], p["ignition"]) for p in kept]
+    out["points"] = have + [_point_out(p["at"], p["lat"], p["lng"], p["speed"], p["ignition"]) for p in kept]
     return out
 
 

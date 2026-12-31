@@ -214,7 +214,8 @@ _RULES: list[tuple[str, str, tuple[str, ...] | str, str | None]] = [
     ("POST", r"/tally/history/download", ("billing.history",), SEE),
     ("DELETE", rf"/tally/invoices/{_ID}", ("billing.history",), DELETE),
     # Masters
-    ("POST", r"/rates/unlock", ("masters.rates",), SEE),
+    # Documents' "Edit with password" asks here too: an account with Documents and no Rate cards was refused (403).
+    ("POST", r"/rates/unlock", ("masters.rates", "billing.documents"), SEE),
     ("POST", r"/rates/password(/reset)?", ("masters.rates",), EDIT),
     ("PUT", rf"/(rate-cards/{_ID}|{_FORMER_RATES})", ("masters.rates",), EDIT),
     ("GET", rf"/rate-cards/{_ID}/history", ("masters.rates",), SEE),

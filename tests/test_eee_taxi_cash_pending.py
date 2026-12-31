@@ -216,3 +216,12 @@ def test_an_entry_worked_out_before_for_a_rental_driver_goes_on_the_next_sync(db
     db.commit()
     assert sync(db, MONTH)["removed"] == 1
     assert db.query(EeeTaxiDriverEntry).filter(EeeTaxiDriverEntry.source == "mis").count() == 0
+
+
+def test_the_form_opens_a_cash_credit_as_the_minus_it_is():
+    """A credit is listed as -500 and was opened as 500: saved with only its remark changed, the server read the
+    plus as a debit, so what the driver was owed became what he owes (found 31 Dec 2026)."""
+    from pathlib import Path
+    page = (Path(__file__).resolve().parents[1] / "app" / "static" / "eee_ops.js").read_text(encoding="utf-8")
+    assert '$("#dcAmount").value = row ? dcSigned(row) : "";' in page
+    assert 'if (asEntered) $("#dcAmount").value = dcSigned(row);' in page

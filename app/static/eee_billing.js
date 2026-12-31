@@ -8,6 +8,7 @@ let _eetCsvFile      = null;   // original File object, re-sent to /batch
 let _eetCalcCsvBlob  = null;   // calculated CSV blob for download
 let _eetCalcFilename = "calculated.csv";
 let _eetProfile = "pwc";
+let _eetPreviewAsk = 0;        // which reading of the review is the latest
 
 function eetTogglePinField() {
   refreshDscTokens("eetPin");
@@ -555,13 +556,16 @@ async function eetLoadPreview() {
   const mod = $("#eetModifiedCsvFile");
   if (mod && mod.files.length) fd.append("calc_csv", mod.files[0]);
   fd.append("use_card_fare_rows", eetChosenCardFareRows());
+  const asked = ++_eetPreviewAsk;   // a tick pressed while this one is being read asks again: the older answer is dropped
   try {
     const data = await api("/api/eee-taxi/preview", { method: "POST", body: fd });
+    if (asked !== _eetPreviewAsk) return;
     _eetReviewRows = data.rows;
     const known = new Set(_eetReviewRows.map(r => r.row_index));
     _eetExcluded = new Set([..._eetExcluded].filter(i => known.has(i)));
     eetRenderReview();
   } catch (e) {
+    if (asked !== _eetPreviewAsk) return;
     _eetReviewRows = [];
     box.innerHTML = `<div class="extraction-note err" style="display:block;white-space:pre-line;">Could not check the trips: ${rcEsc(e.message)}</div>`;
     eetUpdateReviewTotals();
