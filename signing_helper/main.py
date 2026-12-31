@@ -29,7 +29,7 @@ from signer import CertificateSelectionError, SigningError, TokenNotFound, Wrong
 from token_device import token_operation
 
 PORT = 7777
-VERSION = "1.15.0"   # 1.15: refresh CryptoID after token swaps without disrupting signing
+VERSION = "1.16.0"   # 1.16: find the footer when every word is a piece of its own (TMS invoices)
 MAX_ZIP_BYTES = 100 * 1024 * 1024
 MAX_ZIP_ENTRIES = 500
 MAX_ZIP_UNCOMPRESSED_BYTES = 200 * 1024 * 1024

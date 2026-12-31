@@ -249,3 +249,25 @@ def test_single_pdf_selection_error_is_returned_as_conflict(monkeypatch):
                                              "pin": "pin", "token_serial": "eee"})
     assert response.status_code == 409
     assert response.json()["detail"] == "Multiple signing identities"
+
+
+def test_a_footer_written_a_word_at_a_time_is_found_low_on_the_page():
+    """The Pallia TMS (mpdf-node) writes each word as a piece of its own; invoice
+    PTLM-Z-F2701917 of 31 Dec 2026 was refused for it, with its footer 44 pt up."""
+    from pypdf import PdfReader
+    from footer import find_footer_box
+
+    data = io.BytesIO()
+    pdf = canvas.Canvas(data, pagesize=(841.89, 595.28))
+    x = 11.5
+    for word in ["For", " PALLIA", " TRANS", " LOGISTICS", " PRIVATE", " LIMITED"]:
+        pdf.drawString(x, 113.7, word)
+        x += pdf.stringWidth(word) + 1
+    pdf.drawString(11.5, 44.4, "Authorised")
+    pdf.drawString(60, 44.4, "Signatory")
+    pdf.drawString(11.5, 36.7, "Head office address: Unit 701-705")
+    pdf.save()
+
+    x1, y1, x2, y2 = find_footer_box(PdfReader(io.BytesIO(data.getvalue())).pages[0])
+    assert 44.4 < y1 < y2 < 113.7
+    assert x1 < 60 < x2
